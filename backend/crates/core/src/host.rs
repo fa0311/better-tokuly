@@ -165,6 +165,15 @@ pub fn shown_address(url: &Url) -> String {
     }
 }
 
+/// The server requests to `url` go to, as what is allowed towards one server is
+/// counted: `host:port`, one key however the name is spelled. Every limit,
+/// slot or pause per server is keyed by this, or by [`Host`] where the port
+/// plays no part, never by the name as it is written.
+pub fn server(url: &Url) -> String {
+    let host = Host::of(url).map(|host| host.to_string()).unwrap_or_default();
+    format!("{host}:{}", url.port_or_known_default().unwrap_or(0))
+}
+
 /// Whether two addresses have one origin: scheme, host and port.
 pub fn same_origin(one: &Url, other: &Url) -> bool {
     one.scheme() == other.scheme() && Site::of(one).is_some_and(|site| Some(site) == Site::of(other))
@@ -276,6 +285,21 @@ mod tests {
         );
         assert_eq!(shown_address(&url("https://bаnk.example/login")), "https://xn--bnk-6cd.example/login");
         assert_eq!(shown_address(&url("mailto:mei@example.com")), "mailto:mei@example.com");
+    }
+
+    /// RFC 1034, section 3.1: a name with the root's dot is the same name. The
+    /// URL standard's parser keeps that dot, so a key made of `host_str` has two.
+    #[test]
+    fn a_server_is_counted_once_however_it_is_spelled() {
+        for spelling in [UNICODE, ASCII, "XN--Y8J6B9ETT.xn--w8j2f.COM", "とくりー.ゆき.com."] {
+            assert_eq!(server(&url(&format!("https://{spelling}/a"))), format!("{ASCII}:443"), "{spelling}");
+        }
+        assert_eq!(url("https://a.example./").host_str(), Some("a.example."), "why `server` is needed");
+        assert_eq!(server(&url("http://example.com./x")), "example.com:80");
+        assert_eq!(server(&url("https://example.com.:8443/x")), "example.com:8443");
+        assert_eq!(server(&url("http://127.0.0.1:8000/")), "127.0.0.1:8000");
+        assert_eq!(server(&url("http://127.0.0.1./")), "127.0.0.1:80");
+        assert_eq!(server(&url("http://[::1]:9000/")), "[::1]:9000");
     }
 
     #[test]

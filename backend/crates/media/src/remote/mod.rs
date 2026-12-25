@@ -50,7 +50,7 @@ use sha2::{Digest as _, Sha256};
 use tokuly_core::{
     auth::ClientMeta,
     egress::{self, Policy},
-    keys,
+    host, keys,
     prelude::*,
     storage::Bucket,
 };
@@ -176,11 +176,6 @@ fn signature_matches(core: &Core, kind: Kind, target: &str, signed: &str) -> boo
     keys::b64url_decode(signed).is_some_and(|tag| {
         tag.len() == 18 && core.keys.verify_mac(SIGNATURE_LABEL, signed_text(kind, target).as_bytes(), &tag)
     })
-}
-
-/// `host:port` of an address: what limits towards one site are counted by.
-fn server_of(url: &Url) -> String {
-    format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0))
 }
 
 /// The URL clients get for the file at `target`: a URL of
@@ -383,7 +378,7 @@ impl Media {
         if let (Kind::Image | Kind::Icon, Some((row, _))) = (kind, &looked_at) {
             return self.picture(row).await;
         }
-        let server = server_of(&url);
+        let server = host::server(&url);
         if limited(format!("media:remote-av-host:{server}"), HOST_REQUESTS_PER_MINUTE).await {
             return Err(Refused::Busy);
         }

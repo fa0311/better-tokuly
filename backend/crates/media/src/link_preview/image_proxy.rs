@@ -39,7 +39,13 @@ use axum::{
 use bytes::Bytes;
 use image::{DynamicImage, ImageReader, Limits};
 use sha2::{Digest as _, Sha256};
-use tokuly_core::{auth::ClientMeta, host::same_origin, keys, prelude::*, storage::Bucket};
+use tokuly_core::{
+    auth::ClientMeta,
+    host::{self, same_origin},
+    keys,
+    prelude::*,
+    storage::Bucket,
+};
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
@@ -288,7 +294,7 @@ impl Previews {
             return Err(Missing::Busy);
         }
         let _slot = self.work_slot(client).await.ok_or(Missing::Busy)?;
-        let server = super::server(&url);
+        let server = host::server(&url);
         if core
             .cache
             .rate_limit(&format!("media:link-image-host:{server}"), HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))

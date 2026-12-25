@@ -1139,6 +1139,34 @@ async fn a_host_that_is_down_is_left_alone() {
     assert_eq!((page.hits() - before, marks(&ext, &user).await), (failures + 8, 8));
 }
 
+/// Links that spell one host in several ways are links to one host.
+#[tokio::test]
+async fn a_host_is_left_alone_however_it_is_spelled() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("Spelled").await;
+    // Names under `.invalid` never resolve (RFC 6761), so every look fails.
+    let label = unique("h");
+    let ascii = format!("xn--y8j6b9ett.{label}.invalid");
+    let spellings = [
+        format!("とくりー.{label}.invalid"),
+        ascii.clone(),
+        ascii.to_uppercase(),
+        format!("とくりー.{label}.invalid."),
+    ];
+    let items = (1..)
+        .zip(&spellings)
+        .map(|(n, host)| ProfileLinkInput { url: format!("https://{host}/{n}"), ..Default::default() });
+    let links = ProfileLinkList { items: items.collect(), ..Default::default() };
+    update(&ext, &user, &UpdateProfileExtrasRequest { links: links.into(), ..Default::default() }).await.unwrap();
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 4);
+    let failures: Option<u32> = ext.app.core.cache.get_json(&format!("link-check-failing:{ascii}:443")).await.unwrap();
+    assert_eq!(
+        failures,
+        Some(tokuly_identity::link_check::HOST_FAILURES),
+        "all but the last were asked, and counted once"
+    );
+}
+
 // ───────────────────────────── pinned song ─────────────────────────────
 
 #[tokio::test]

@@ -18,6 +18,7 @@ use std::{
 use parking_lot::RwLock;
 use tokuly_core::{
     events::Event,
+    host::Host,
     outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
     prelude::*,
 };
@@ -138,8 +139,9 @@ impl Dev {
         if self.cfg.webhook_rate_per_minute == 0 {
             return Ok(true);
         }
-        let host =
-            url::Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
+        // The host alone: another port of it is the same machine.
+        let host = url::Url::parse(url).ok().and_then(|url| Host::of(&url)).map(|host| host.to_string());
+        let host = host.unwrap_or_default();
         match self
             .core
             .cache

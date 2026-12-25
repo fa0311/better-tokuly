@@ -449,7 +449,7 @@ impl Media {
         // What is not an address is told by the attempt.
         let Ok(url) = Url::parse(url) else { return Ok(true) };
         let most = if kind == Kind::Video { HOST_VIDEOS_PER_MINUTE } else { HOST_PICTURES_PER_MINUTE };
-        let limit = format!("media:remote-{}-host:{}", kind.segment(), super::server_of(&url));
+        let limit = format!("media:remote-{}-host:{}", kind.segment(), tokuly_core::host::server(&url));
         Ok(core.cache.rate_limit(&limit, most, Duration::from_secs(60)).await.is_ok())
     }
 

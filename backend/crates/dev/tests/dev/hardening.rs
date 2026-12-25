@@ -915,6 +915,18 @@ async fn one_persons_webhooks_cannot_flood_a_host() {
     assert_eq!(ctx.dev.fan_out(&to_bob).await.unwrap(), 1);
 }
 
+/// Every spelling of a host's name spends one budget.
+#[tokio::test]
+async fn a_host_has_one_budget_however_it_is_spelled() {
+    let ctx = start_with(DevConfig { webhook_rate_per_minute: 3, ..config() }).await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let ascii = "xn--y8j6b9ett.example";
+    for spelling in ["とくりー.example", ascii, "XN--Y8J6B9ETT.Example", "とくりー.example."] {
+        create_webhook(&ctx, &alice, &format!("https://{spelling}/hook"), &["friend.request_received"]).await;
+    }
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 3, "four webhooks, one host");
+}
+
 #[tokio::test]
 async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
     // Mail is delivered, so a confirmed address is asked for.

@@ -20,6 +20,7 @@ use tokuly_media::{
         Previews,
         image_proxy::{Kind, proxy_url},
     },
+    remote,
 };
 use tokuly_proto::media::*;
 
@@ -559,6 +560,46 @@ async fn endpoints_are_limited_per_server() {
     let found = preview(&h, &alice, &site.url(&format!("/names/{}", victim.origin))).await.expect("a preview");
     assert_eq!((found.title.as_str(), found.image_url.as_str()), ("Offer", ""));
     assert_eq!((site.hits(), victim.hits()), (1, 0));
+}
+
+/// The limits towards one server hold for every spelling of its name: pages,
+/// their pictures, and the recordings of other servers.
+#[tokio::test]
+async fn a_server_has_one_allowance_however_it_is_spelled() {
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let alice = h.app.user("alice").await;
+    let proxy = Proxy::new(&h);
+    let client = client_network();
+    let minute = std::time::Duration::from_secs(60);
+    // Names under `.invalid` never resolve (RFC 6761): only the counting is seen.
+    let label = tokuly_core::ids::random_base62(10).to_ascii_lowercase();
+    let ascii = format!("xn--y8j6b9ett.{label}.invalid");
+    let spellings = [
+        format!("とくりー.{label}.invalid"),
+        ascii.clone(),
+        ascii.to_uppercase(),
+        format!("とくりー.{label}.invalid."),
+    ];
+    let limits = [("preview-host", 30), ("link-image-host", 60), ("remote-av-host", 1200)];
+    let key = |name: &str| format!("media:{name}:{ascii}:443");
+    // All but four of each allowance are spent, then each spelling asks once.
+    for (name, most) in limits {
+        for _ in 4..most {
+            core.cache.rate_limit(&key(name), most, minute).await.unwrap();
+        }
+    }
+    for (n, host) in (1..).zip(&spellings) {
+        let page = format!("https://{host}/{n}");
+        preview(&h, &alice, &page).await;
+        assert_eq!(proxy.get(proxy.path(core, &page), client(n)).await.0, 404, "{host}");
+        let sound = remote::proxy_url(core, remote::Kind::Audio, &page);
+        let sound = sound[sound.find("/media/remote/").unwrap()..].to_owned();
+        assert_eq!(proxy.get(sound, client(n)).await.0, 404, "{host}");
+    }
+    for (name, most) in limits {
+        assert!(core.cache.rate_limit(&key(name), most, minute).await.is_err(), "{name}: four spellings, one server");
+    }
 }
 
 #[tokio::test]
