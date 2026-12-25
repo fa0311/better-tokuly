@@ -54,6 +54,12 @@ impl Shorts {
         let core = &self.core;
         let mut changed = 0;
         loop {
+            // Whoever adds a short holds the owner while they do, so once this
+            // had its turn, each short is either there to be found, or added by
+            // somebody who reads the lock as it is now.
+            let mut tx = core.db.begin().await?;
+            let locked = hold_owner(&mut tx, owner_id, Hold::Pass).await?;
+            tx.commit().await?;
             // Everything from elsewhere is read before a transaction opens, but
             // the lock again within it.
             let pending: Vec<ShortRow> = sqlx::query_as(concat!(
@@ -62,7 +68,7 @@ impl Shorts {
                 " FROM shorts s WHERE s.owner_id = $1 AND s.owner_locked <> $2 ORDER BY s.id LIMIT $3"
             ))
             .bind(owner_id)
-            .bind(tokuly_video::access::is_locked_now(core, owner_id).await?)
+            .bind(locked)
             .bind(BATCH)
             .fetch_all(&core.db)
             .await?;

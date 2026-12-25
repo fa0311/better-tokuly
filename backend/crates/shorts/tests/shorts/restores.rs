@@ -8,6 +8,13 @@ use tokuly_proto::{common::SubjectType, shorts::*};
 /// When a row was written.
 const BUT: &[&str] = &["media_asset_holders.created_at"];
 
+/// What search was told of the short, oldest first: whether it is to be found. The other tests of this database tell
+/// search of theirs meanwhile.
+async fn found(ctx: &Ctx, short: &Short) -> Vec<bool> {
+    let told = ctx.app.events("search.changed").await;
+    told.iter().filter(|event| event.data["id"] == short.id).map(|event| !event.data["doc"].is_null()).collect()
+}
+
 #[tokio::test]
 async fn a_short_comes_back_with_its_likes_saves_and_figures() {
     let ctx = start().await;
@@ -139,10 +146,57 @@ async fn a_short_of_an_account_locked_meanwhile_comes_back_unlisted() {
     ctx.set_locked(&alice, true).await;
     ctx.app.reverse_takedown(&takedown).await;
     tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
-    let written = ctx.app.events("search.changed").await.len();
+    let written = found(&ctx, &short).await.len();
     ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
     let row = ctx.row(&short.id).await;
     assert_eq!((row.owner_locked, row.listed), (true, false));
-    let since = ctx.app.events("search.changed").await.split_off(written);
-    assert!(since.iter().all(|event| event.data["doc"].is_null()), "{since:?}");
+    assert!(!found(&ctx, &short).await.split_off(written).contains(&true));
+}
+
+/// The account is locked while its short comes back: the restore has read that it is not, and its row is not there
+/// yet for the pass over the account's shorts to find.
+#[tokio::test]
+async fn a_lock_while_a_short_is_being_restored_leaves_it_unlisted() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let short = ctx.short(&owner, &ctx.channel(&owner, "main").await, "消されて戻る").await;
+    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+    tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+    ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+    ctx.app.reverse_takedown(&takedown).await;
+    tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+
+    let db = &ctx.app.core.db;
+    let mut kept = db.begin().await.unwrap();
+    let pid: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM content_takedown_rows WHERE action_id = $1 FOR UPDATE")
+            .bind(takedown.action_id)
+            .fetch_one(&mut *kept)
+            .await
+            .unwrap();
+    let locks = async {
+        // The restore has come as far as what is held here.
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(pid)
+        .fetch_one(db)
+        .await
+        .unwrap()
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        ctx.set_locked(&owner, true).await;
+        let let_go = async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            kept.rollback().await.unwrap();
+        };
+        tokio::join!(ctx.deliver_lock_change(&owner), let_go);
+    };
+    let both =
+        async { tokio::join!(ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()), locks) };
+    tokio::time::timeout(std::time::Duration::from_secs(60), both).await.expect("the restore and the lock");
+    let row = ctx.row(&short.id).await;
+    assert_eq!((row.owner_locked, row.listed), (true, false));
+    assert_ne!(found(&ctx, &short).await.last(), Some(&true), "the last word to search");
 }
