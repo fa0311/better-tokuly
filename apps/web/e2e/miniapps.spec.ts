@@ -22,6 +22,55 @@ const MESSAGES = "tokuly.chat.v1.MessageService";
 /** The address of a mini app that a test only sends to review: any server takes it, and nothing asks it. */
 const NEVER_OPENED = "https://example.com/";
 
+/** The example pair of RFC 7636, appendix B. */
+const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+/**
+ * A page that uses the API without the SDK: authorises one scope, redeems the
+ * code and calls with the token, from its frame's origin (`null`). It writes
+ * into `#log` what each call answered, by the reason a page of any site can read.
+ */
+const PLAIN = `<!doctype html><meta charset="utf-8"><title>plain</title>
+<pre id="log"></pre><button id="go">go</button>
+<script>
+const log = (line) => { document.getElementById("log").textContent += line + "\\n"; };
+const ask = (method, params) => new Promise((resolve, reject) => {
+  const id = method;
+  const listener = (event) => {
+    if (!event.data || event.data.id !== id) return;
+    removeEventListener("message", listener);
+    if (event.data.error) reject(new Error(event.data.error.data.reason)); else resolve(event.data.result);
+  };
+  addEventListener("message", listener);
+  parent.postMessage({ jsonrpc: "2.0", id, method: "tokuly/" + method, params }, "*");
+});
+document.getElementById("go").onclick = async () => {
+  try {
+    const { api, clientId } = await ask("hello", { protocol: 2 });
+    const { code } = await ask("authorize", { scopes: ["plans:read"], codeChallenge: "${CHALLENGE}" });
+    const redeem = () => fetch(api.baseUrl + "/oauth/token", { method: "POST", body: new URLSearchParams({
+      grant_type: "authorization_code", client_id: clientId, code, code_verifier: "${VERIFIER}" }) });
+    const token = await (await redeem()).json();
+    log("origin " + origin + ", " + token.token_type + ", " + token.scope + ", refresh " + ("refresh_token" in token));
+    const call = async (name, rpc, headers) => {
+      const response = await fetch(api.baseUrl + "/" + rpc, {
+        method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
+      log(name + " " + (response.ok ? "ok" : response.headers.get("x-tokuly-error")));
+    };
+    const held = { authorization: "Bearer " + token.access_token };
+    await call("read", "tokuly.plans.v1.PlanService/ListPlans", held);
+    await call("write", "tokuly.plans.v1.PlanService/CreatePlan", held);
+    await call("wallet", "tokuly.wallet.v1.WalletService/GetBalance", held);
+    await call("session only", "tokuly.dev.v1.AuthorizationService/ListAuthorizedApps", held);
+    await call("no token", "tokuly.plans.v1.PlanService/ListPlans", {});
+    log("again " + (await (await redeem()).json()).error);
+    await call("after", "tokuly.plans.v1.PlanService/ListPlans", held);
+  } catch (error) { log("failed " + error.message); }
+  log("done");
+};
+</script>`;
+
 /**
  * A page that does what a hostile mini app would: asks for what its manifest
  * does not, sends broken requests and reaches for the page around it. It
@@ -46,6 +95,7 @@ const ask = (call, id) => new Promise((resolve) => {
     ["share", { method: "shareCard", card: { title: "hi", path: "/" } }],
     ["broken", { method: "shareCard", card: { title: "hi", path: "https://evil.example/" } }],
     ["unknown", { method: "getLocation" }],
+    ["authorize", { method: "authorize", scopes: ["wallet:write"], codeChallenge: "${CHALLENGE}" }],
   ]) {
     const answer = await ask(call, name);
     log(name + " " + (answer.error ? answer.error.data.reason : "ok"));
@@ -63,7 +113,7 @@ test.describe("mini apps", () => {
   test.beforeEach(async ({ baseURL }) => {
     sample = await serveSample({
       hostOrigins: [new URL(baseURL ?? "").origin],
-      pages: { "/hostile.html": HOSTILE },
+      pages: { "/hostile.html": HOSTILE, "/plain.html": PLAIN },
     });
   });
   test.afterEach(async () => {
@@ -124,8 +174,14 @@ test.describe("mini apps", () => {
     // Friends: only the ones the person picks.
     await frameTakesInput(page);
     await frameOf(page).getByRole("button", { name: "ともだちをえらぶ" }).click();
-    const picker = page.getByRole("dialog");
-    await expect(picker).toContainText("ともだちをえらぼう");
+    // Asked for only now, and it is the one thing on the sheet: the profile is allowed already.
+    const second = page.getByRole("dialog").filter({ hasText: "に許可する？" });
+    await expect(second.getByTestId("mini-app-scopes").getByRole("listitem")).toHaveCount(1);
+    await expect(second.getByTestId("mini-app-scopes")).not.toContainText(
+      "あなたの表示名とアイコン",
+    );
+    await second.getByRole("button", { name: "許可する" }).click();
+    const picker = page.getByRole("dialog").filter({ hasText: "ともだちをえらぼう" });
     await picker.getByRole("button", { name: /yui/ }).click();
     await page.screenshot({ path: testInfo.outputPath("picker.png") });
     await picker.getByRole("button", { name: "1人をわたす" }).click();
@@ -249,6 +305,100 @@ test.describe("mini apps", () => {
     expect(messages.filter((message) => message.text.startsWith("割り勘:"))).toHaveLength(1);
   });
 
+  test("uses the API with what the person allows, asking for more only when a call needs it", async ({
+    page,
+    request,
+    me,
+  }, testInfo) => {
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/",
+      scopes: ["profile", "plans:read", "plans:write"],
+    });
+    const { plan } = await rpc<{ plan: { id: string } }>(
+      request,
+      "tokuly.plans.v1.PlanService/CreatePlan",
+      { title: "焼肉", emoji: "🍖" },
+      me,
+    );
+    await page.goto(`/miniapps/${appId}?o=${encodeURIComponent(sample.origin)}`);
+    const consent = page.getByRole("dialog");
+    const scopes = consent.getByTestId("mini-app-scopes").getByRole("listitem");
+    await consent.getByRole("button", { name: "許可する" }).click();
+    const mini = frameOf(page);
+    await expect(mini.locator("#hello")).toContainText(me.displayName);
+
+    // Reading the plans: a sheet with that one scope, in the consent screen's words.
+    await frameTakesInput(page);
+    await mini.getByRole("button", { name: "予定のひとと割る" }).click();
+    await expect(scopes).toHaveCount(1);
+    await expect(consent).toContainText("TokulyのIDやユーザー名");
+    await page.screenshot({ path: testInfo.outputPath("read.png") });
+    await consent.getByRole("button", { name: "許可する" }).click();
+    await mini.getByRole("button", { name: /焼肉/ }).click();
+    await page.screenshot({ path: testInfo.outputPath("plans.png") });
+
+    // Writing: a sheet of its own. A "no" is an answer the mini app reads.
+    await mini.getByRole("button", { name: "予定の支払いに書く" }).click();
+    await expect(scopes).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath("write.png") });
+    await consent.getByRole("button", { name: "今はしない" }).click();
+    await expect(mini.locator("#status")).toHaveText("許可されなかったよ");
+    const expenses = async () =>
+      (
+        await rpc<{ expenses?: { title: string; amount: string }[] }>(
+          request,
+          "tokuly.plans.v1.PlanService/ListExpenses",
+          { planId: plan.id },
+          me,
+        )
+      ).expenses ?? [];
+    expect(await expenses()).toHaveLength(0);
+    // No sheet opens for a moment after a "no" (`QUIET_AFTER_NO_MS`).
+    await page.waitForTimeout(3_100);
+    await mini.getByRole("button", { name: "予定の支払いに書く" }).click();
+    await consent.getByRole("button", { name: "許可する" }).click();
+    await expect(mini.locator("#status")).toHaveText("予定の支払いに書いたよ！");
+    expect(await expenses()).toMatchObject([{ title: "割り勘", amount: "12000" }]);
+
+    // It is one of the applications the person authorised; ending it there ends the token too.
+    await page.goto("/developers/authorized");
+    await expect(page.getByRole("main")).toContainText("割り勘");
+    await page.screenshot({ path: testInfo.outputPath("authorized.png") });
+    await rpc(request, "tokuly.dev.v1.AuthorizationService/RevokeAuthorizedApp", { appId }, me);
+    await page.goto(`/miniapps/${appId}?o=${encodeURIComponent(sample.origin)}`);
+    await expect(consent).toContainText("表示名とアイコン");
+  });
+
+  test("any page redeems a code and calls the API over plain HTTP, and reads why a call is refused", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/plain.html",
+      scopes: ["plans:read"],
+    });
+    await page.goto(`/miniapps/${appId}?o=${encodeURIComponent(sample.origin)}`);
+    await frameTakesInput(page);
+    const log = frameOf(page).locator("#log");
+    await frameOf(page).getByRole("button", { name: "go" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+    await expect(log).toContainText("done");
+    expect((await log.textContent())?.trim().split("\n")).toEqual([
+      "origin null, Bearer, plans:read, refresh false",
+      "read ok",
+      "write INSUFFICIENT_SCOPE",
+      "wallet INSUFFICIENT_SCOPE",
+      "session only SESSION_REQUIRED",
+      "no token SIGN_IN_REQUIRED",
+      // A code used twice was read by somebody else: what it gave ends too (RFC 6749, section 4.1.2).
+      "again invalid_grant",
+      "after TOKEN_INVALID",
+      "done",
+    ]);
+    await rpc(request, `${MINI_APPS}/RevokeMiniAppGrant`, { appId }, me);
+  });
+
   test("the bridge answers its own frame only, and only within the manifest", async ({
     page,
     request,
@@ -264,6 +414,7 @@ test.describe("mini apps", () => {
       "share NOT_IN_CONVERSATION",
       "broken INVALID_REQUEST",
       "unknown UNKNOWN_METHOD",
+      "authorize SCOPE_NOT_REQUESTED",
       "parent closed",
       "top stays",
       "storage closed",
@@ -278,7 +429,7 @@ test.describe("mini apps", () => {
         jsonrpc: "2.0",
         id: "forged",
         method: "tokuly/hello",
-        params: { protocol: 1 },
+        params: { protocol: 2 },
       };
       const helper = document.createElement("iframe");
       document.body.append(helper);
@@ -455,7 +606,7 @@ test.describe("mini apps", () => {
     await expect(frameOf(page).locator("#hello")).toContainText("こんにちは");
     await page.getByRole("link", { name: "もどる" }).click();
     await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}/about$`));
-    await expect(grants.getByText("許可ずみ")).toHaveCount(2);
+    await expect(grants.getByText("許可ずみ")).toHaveCount(1);
 
     // It is among the person's own now, until they remove it.
     await page.goto("/miniapps");

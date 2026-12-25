@@ -408,6 +408,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.4(@types/node@26.6.12)(jiti@2.7.0)(terser@5.51.4)
 
   apps/mobile:
     dependencies:

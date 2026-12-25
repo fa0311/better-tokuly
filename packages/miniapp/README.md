@@ -19,11 +19,25 @@ await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=
 
 - `tokuly.launch` says at which `path` you were opened (a card's `path`), the person's `language`, and
   `inConversation`: whether a card can be shared.
-- `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`, `requestSignIn` needs
-  `account`. A person's `id` is theirs in your mini app only.
+- `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`. A person's `id` is theirs in your mini app only.
 - A refused call throws a `BridgeError` with a `code`: `CANCELLED` when the person closed the sheet,
   `CONSENT_DENIED` when they said no, `NOT_IN_TOKULY` when the page is open in an ordinary browser tab.
 - The limits (a card's title, text and path) are `LIMITS` in `@tokuly/miniapp/protocol`.
+
+## Calling Tokuly's API
+
+```ts
+import { PlanService } from "@tokuly/miniapp/api/plans";
+
+const session = await tokuly.authorize(["plans:read"]); // asks for what the person has not allowed yet
+const { plans } = await session.client(PlanService).listPlans({});
+```
+
+- Your manifest names the scopes; ask for each when you need it. The token is renewed for you.
+- `session.fetch("/tokuly.plans.v1.PlanService/ListPlans", …)` calls without a typed client.
+- An application with a client secret authorises for its server: `tokuly.authorizeCode(scopes, codeChallenge)` gives
+  the code to redeem there.
+- `reasonOf(error)` is the reason of any refusal, the API's (`INSUFFICIENT_SCOPE`) or the bridge's (`SCOPE_NOT_REQUESTED`).
 
 ## While you build
 

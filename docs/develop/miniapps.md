@@ -1,13 +1,14 @@
 # Mini apps
 
 A mini app is the web page of a developer-platform application, opened inside Tokuly from a card
-in a conversation. It runs in a sandboxed frame (a web view on the phone) and reaches Tokuly only
-through a message bridge.
+in a conversation. It runs in a sandboxed frame (a web view on the phone). A message bridge gives it what
+needs no account data (who opened it, friends they pick, a card back to the chat) and authorises it by
+OAuth; with the access token it then calls the same API as every other application.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `2411_dev_mini_app_decisions.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
-| Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
+| Manifest, review, consent | crate `tokuly-dev` (`mini_apps.rs`, `mini_app_consents.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `2411_dev_mini_app_decisions.sql`, `2412_dev_mini_app_consents.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages, `/api/<domain>` for the typed clients of the API) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
 | Web host | `apps/web/src/features/miniapps` (`/miniapps`, `/miniapps/<id>`, `/miniapps/<id>/about`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
 | Mobile host | `apps/mobile/src/features/miniapps` (the same pages), `patches/react-native-webview@14.0.1.patch` |
@@ -25,7 +26,7 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 ```
 
 - A manifest is a name (1-30 characters), a line about it (up to 200 characters, may be empty), an
-  icon, a launch URL and the mini-app scopes it asks for. People open the approved copy (`live`); an edit makes a new draft revision and the approved
+  icon, a launch URL and the [scopes](#scopes-and-consent) it asks for. People open the approved copy (`live`); an edit makes a new draft revision and the approved
   copy keeps running until that revision is approved.
 - A moderator decides on the revision they read (`REVIEW_OUTDATED` when it changed or was decided
   since; one decision wins when two are made at once) and never on their own application
@@ -34,13 +35,13 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
   can change its pages at any time, a fake sign-in form included. People report a mini app from
   its page's menu (`SUBJECT_TYPE_APP`); moderation takes the application down.
 - The console (`/admin/mini-apps`) has three lists: waiting, live and taken down (`ListMiniAppReviews`),
-  searched by name. Each shows what the mini app may be given in the words people agree to, marks a
-  scope an update adds, and has the last ten decisions with who made them. The owner reads each
+  searched by name. Each shows what the mini app may be given in the words people agree to, marks the
+  sensitive scopes and any scope an update adds, and has the last ten decisions with who made them. The owner reads each
   reason, not who decided.
 - A moderator takes one mini app down (`TakeDownMiniApp`), with a reason. Nobody opens it, an update
-  under review is abandoned, what people granted it is withdrawn and its server's sign-ins end. The
+  under review is abandoned, what people granted it is withdrawn and its tokens end. The
   owner is notified (`dev.mini_app_taken_down`) and may submit a changed manifest; approved again, it
-  asks people again, and no sign-in from before counts until they agree. A page that is open at that moment
+  asks people again, and no token from before works. A page that is open at that moment
   stays until it is closed, and the server hands it nothing more. The application's other uses go on: taking down all of it is moderation's
   (`SUBJECT_TYPE_APP`).
 - Decisions stay with the application (`dev_mini_app_decisions`): taking the mini app out and putting
@@ -110,9 +111,9 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
 - Whether somebody is an adult is the answer of [the rule every kind of content has](backend/cross-domain.md#content-for-adults-only):
   under 18 and without a birthdate are the same.
 - For them it is not in the store, the picker or their own list. Its address, its card and every
-  call that opens it (a grant, handing over people, a sign-in) answer `ADULTS_ONLY`; the
+  call that opens it (a grant, handing over people, an authorization) answer `ADULTS_ONLY`; the
   screens say it in one line, without the name.
-- Its owner always has it. A sign-in given out before stays as it is: the mini app's server is
+- Its owner always has it. A token given out before stays as it is: the mini app is
   told nothing about the person's age.
 
 ## Security model
@@ -128,17 +129,19 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   `"null"`; the page itself, other frames and extensions are ignored. The SDK sends only to its
   parent, addressed by the origins the mini app lists in `hostOrigins`, and from the first answer
   on reads only that window's messages from that origin.
-- **People.** A mini app never learns Tokuly's user IDs or handles. Each person has an ID of
+- **People.** The bridge never gives out Tokuly's user IDs or handles. Each person has an ID of
   their own per mini app, a keyed hash of the two IDs under the server secret
   (`GetMiniAppPeople`): stable for that mini app, unrelated across mini apps, new when the secret
   is replaced. Besides it a mini app gets a display name and a picture. Only friends can be
-  picked (`PERSON_NOT_SHAREABLE`).
-- **Scopes.** Mini-app scopes, not API scopes, and no token: `profile` (the person), `friends`
-  (friends they pick each time) and `account` (see below). A call needs a scope the approved
-  manifest asks for (`SCOPE_NOT_REQUESTED` otherwise) and that the person granted. The first such
-  call asks once for every scope of the manifest; the grant (`GrantMiniApp`) is stored with the
-  approved origin and scope set it was given for, so a newly approved copy that changes either
-  asks again. The person withdraws it from the page's menu.
+  picked (`PERSON_NOT_SHAREABLE`). With an API scope a mini app sees Tokuly's IDs, as every
+  application does, and the consent sheet says so.
+- **The code.** An authorization code is bound to the application, the PKCE challenge, the person's
+  session and the origin the mini app was approved for, lasts 60 seconds and is redeemed once; used a second
+  time, the token it led to ends as well.
+- **The token.** It is held by the page alone, in memory: the sandbox has no storage. Without a
+  client secret there is no refresh token, so what leaks from a page is worth one access token's
+  lifetime at most. The API takes no cookie from another origin, so a page without a token is
+  signed out there ([origins](../domains/identity.md)).
 - **Sheets.** The mini app chooses when a sheet appears, so a button that hands something over
   (allow, give, send) works only after its sheet has been in front for a moment; after a "no" the
   mini app cannot open another for a few seconds (`QUIET_AFTER_NO_MS`). Once a button is pressed
@@ -148,7 +151,8 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   names the conversation, as an ordinary message from their session into the conversation the mini
   app was opened from: chat's rules apply. The message ID is made once per request, so sending
   again after a lost answer posts once.
-- Location and coin payments are not part of the bridge.
+- **Money.** A token with `wallet:write` spends through the same RPCs as any application's, within the
+  person's spending limit. There is no payment from a person to a mini app's developer.
 
 ## Bridge messages
 
@@ -159,39 +163,68 @@ request is `{ jsonrpc: "2.0", id, method: "tokuly/<name>", params }`, answered o
 whole number and comes back unchanged. Methods live under `tokuly/`, so another JSON-RPC talker
 in the same page is not mistaken for the bridge. Messages that are not requests of the bridge,
 notifications (no `id`) and batches are ignored, not answered. `tokuly/hello` carries
-`{ protocol: 1 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
+`{ protocol: 2 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
 with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words.
 
 | Method (under `tokuly/`) | Needs | Result |
 | --- | --- | --- |
-| `hello` | | the path, the language, whether it was opened from a conversation, granted scopes |
+| `hello` | | the path, the language, whether it was opened from a conversation, granted scopes, the client ID, the API's base URL and version |
 | `getProfile` | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
 | `pickFriends` | `friends` | the picked people, as `getProfile` (`max` up to 20) |
 | `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin) shared after the person confirms |
-| `requestSignIn` | `account` | `{ code }`: a one-time code for the mini app's server |
+| `authorize` | the scopes it names | `{ code }`: an authorization code for `scopes`, bound to `codeChallenge` |
 | `close` | | the page goes back to the chat |
 
 Fields, limits and reasons (`INVALID_REQUEST`, `SCOPE_NOT_REQUESTED`, `CONSENT_DENIED`,
-`CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`, `UNAVAILABLE`, …) are in
+`CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`, `RATE_LIMITED`, `UNAVAILABLE`, …) are in
 `packages/miniapp/src/protocol.ts`.
 
-## Signing in to the mini app's server
+## Scopes and consent
 
-With the `account` scope a mini app's server can know who it is talking to without trusting its
-page.
+A manifest names scopes of one catalogue (`ListMiniAppScopes`): every API scope an OAuth application can
+have, and three of the mini app's own.
 
-- The server makes a PKCE verifier for the browser session and gives the page its `S256`
-  challenge. The page calls `requestSignIn`; Tokuly (`StartMiniAppSignIn`) puts an authorization
-  code in the OAuth store for the mini app's application, scope `miniapp:account`, backed by the
-  session that asked. The page hands the code to its server, which redeems it once at
-  `POST /oauth/token` (`authorization_code`, `code_verifier`, the client secret) and introspects
-  the token at `POST /oauth/introspect` (RFC 7662, authenticated as the client).
-- Introspection describes only a client's own `miniapp:account` tokens; every other token is
-  `active: false`. Its `sub` is the person's ID for this mini app, the bridge's `id`; Tokuly's
-  user ID never goes out.
-- A `miniapp:account` token opens no API: the token verifier refuses it. Neither consent screen
-  grants that scope (`SCOPE_NOT_ALLOWED`), and only an application with a client secret may ask
-  for `account` (`MINI_APP_SCOPE_NEEDS_SECRET`).
+| Scope | What it opens |
+| --- | --- |
+| `profile` | the bridge's `getProfile` |
+| `friends` | the bridge's `pickFriends` |
+| `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
+| `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
+
+- A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
+  sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
+- What stays closed to every token stays closed here: account and password settings, sessions, buying
+  coins, payouts, the spending limit, moderation (`SESSION_REQUIRED`; the table is `tokuly_core::api_access`).
+- **One record.** What a person allowed an application, on the consent screen or in its mini app, is one
+  consent (`dev_oauth_consents`; the mini app's part in `dev_mini_app_consents`). The mini app is
+  listed under `/developers/authorized` like every application. Withdrawing there, in the mini app's menu or by removing
+  it from the person's list ends the whole consent, and every token and code of it, at once.
+- The mini app's part holds for the origin and the scopes the copy had when the person agreed: an approved update that changes the
+  origin or asks for more asks again.
+
+## Authorising
+
+The authorization code flow with PKCE of every OAuth application (RFC 6749, RFC 7636); only the way the code
+travels differs: over the bridge instead of a redirect, so there is no redirect URI.
+
+```
+page:   verifier, challenge = S256(verifier)
+page  ─ tokuly/authorize { scopes, codeChallenge } ─▶ Tokuly ─ sheet, if something is new ─▶ AuthorizeMiniApp
+page  ◀─ { code } ─
+        POST <api>/oauth/token   grant_type=authorization_code, client_id, code, code_verifier
+```
+
+- **Without a server** (an application without a client secret) the page redeems the code itself and gets an access
+  token and no refresh token. When it runs out, the page authorises again; no sheet appears while the person still allows the
+  scopes. `tokuly.authorize(scopes)` of the SDK does all of this and gives typed clients.
+- **With a server** (an application with a client secret) the server makes the verifier, the page passes the
+  challenge to `tokuly.authorizeCode(scopes, challenge)` and the code to its server, which redeems it with the secret and
+  gets a refresh token too.
+- To know who is signed in, a server asks `account` and introspects the token at `POST /oauth/introspect`
+  (RFC 7662, authenticated as the client). `sub` is the person's ID for this mini app, the bridge's `id`; Tokuly's
+  user ID is not in the answer.
+- The token endpoint and the API answer every origin with `Access-Control-Allow-Origin: *`, a frame's `null` among them, and the
+  reason of a refusal is readable there (`x-tokuly-error`).
 
 ## In the mobile app
 
@@ -210,7 +243,7 @@ origin.
 - **Who is talking.** Any frame can reach `ReactNativeWebView`. A message counts only from the
   main frame (`isTopFrame`, which the patch adds) of the approved origin; where the web view
   cannot tell, nothing counts.
-- **Nothing of the app.** No tokens; incognito, no third-party cookies, no files, no location,
+- **Nothing of the app.** Not its session or tokens; incognito, no third-party cookies, no files, no location,
   no new windows, no camera or microphone (`mediaCapturePermissionGrantType="deny"`, which the
   patch makes work on Android too). Nothing is downloaded (`onFileDownload` is empty; on Android
   the patch keeps the URL from the system's download manager, which would fetch it with the
