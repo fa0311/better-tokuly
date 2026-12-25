@@ -35,6 +35,9 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
         headerShadowVisible: false,
         headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
         contentStyle: { backgroundColor: colors.bg },
+        // An arrow alone, as on Android. iOS would name the page before, and the first page has no
+        // name but its route's, "(tabs)".
+        headerBackButtonDisplayMode: "minimal",
         // iOS draws a way back only to a screen of the same stack; Android looks further.
         ...(Platform.OS === "ios" && route.key && ownStack.has(route.key)
           ? { headerLeft: () => <BackButton /> }
@@ -58,7 +61,8 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
         return <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>;
       }}
     >
-      <Stack.Screen name={first} options={{ headerShown: false }} />
+      {/* What a screen reader says of the way back to it, and what a long press on the arrow lists. */}
+      <Stack.Screen name={first} options={{ headerShown: false, title: t("appName") }} />
       {SCREENS.filter((screen) => coversTabBar(screen) === covering).map((screen) => {
         // A destination of the navigation is titled by the navigation: the word its hub
         // entry and its section's pill show, the same as on the web.
