@@ -4,7 +4,7 @@ import { shortAddress, shownAddress } from "@tokuly/core/hosts";
 import { parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
 import { UserLink } from "#/components/identity";
-import { EmojiText } from "#/features/emoji";
+import { EmojiPicture, EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 
 /**
@@ -182,13 +182,7 @@ function InlineNode({ node, inLink }: { node: notes.TextInline; inLink?: boolean
     case "emoji": {
       const emoji = value.value;
       return emoji.image?.url ? (
-        <img
-          src={emoji.image.url}
-          alt={`:${emoji.name}:`}
-          title={`:${emoji.name}:`}
-          className="inline-block h-[1.4em] w-auto align-[-0.3em]"
-          loading="lazy"
-        />
+        <EmojiPicture code={`:${emoji.name}:`} url={emoji.image.url} />
       ) : local ? (
         <EmojiText text={`:${emoji.name}:`} />
       ) : (

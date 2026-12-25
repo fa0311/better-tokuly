@@ -67,8 +67,13 @@ export function FormScrollView(props: ComponentProps<typeof ScrollView>) {
         {...props}
         onLayout={(event) => {
           props.onLayout?.(event);
-          const typedIn = TextInput.State.currentlyFocusedInput();
-          if (typedIn && last.current?.contains(typedIn)) reveal(last.current);
+          // A frame later: React Native runs a frame's commands before it lays its views out
+          // (`MountItemDispatcher`), so a scroll asked for here would stop at the end the form had
+          // before the keyboard took its room.
+          requestAnimationFrame(() => {
+            const typedIn = TextInput.State.currentlyFocusedInput();
+            if (typedIn && last.current?.contains(typedIn)) reveal(last.current);
+          });
         }}
       />
     </Reveal>

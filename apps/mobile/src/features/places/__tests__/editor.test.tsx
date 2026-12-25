@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, geo } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -171,6 +171,16 @@ describe("the place editor", () => {
     expect(positionSoon).not.toHaveBeenCalled();
   });
 
+  it("says that a link's spot cannot be read, and starts where the phone is", async () => {
+    mockParams = { lat: "abc", lng: "139.8", name: "部室" };
+    const written = signIn();
+    await show(<NewPlaceScreen />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/リンクの場所/);
+    await fireEvent.press(screen.getByTestId("place-save"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.request).toMatchObject({ name: "部室", center: here });
+  });
+
   it("changes an own place, leaving its photo alone", async () => {
     const written = signIn();
     await show(<EditPlaceScreen placeId="p1" />);
@@ -207,6 +217,18 @@ describe("checking in", () => {
     });
   });
 
+  it("has the room of the places from the start: one line, whatever arrives", async () => {
+    let arrive = (_: unknown) => {};
+    signIn({ searchPlaces: () => new Promise((resolve) => (arrive = resolve)) });
+    await show(<CheckInScreen />);
+    const room = screen.getByTestId("check-in-where").props.style;
+    await screen.findByText("いまここ(渋谷)");
+    await act(async () => arrive({ results: [{ place: cafe, name: cafe.name }] }));
+    expect(await screen.findByTestId("check-in-where-p1")).toBeTruthy();
+    expect(screen.getByTestId("check-in-where").props.style).toEqual(room);
+    expect(screen.getByTestId("check-in-places").props.horizontal).toBe(true);
+  });
+
   it("here, at the spot itself", async () => {
     const written = signIn();
     await show(<CheckInScreen />);
@@ -220,7 +242,7 @@ describe("checking in", () => {
     jest.mocked(positionSoon).mockResolvedValueOnce(null);
     const written = signIn();
     await show(<CheckInScreen />);
-    expect(await screen.findByText(/いまどこにいるか、わからなかったよ/)).toBeTruthy();
+    expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
     expect(screen.getByTestId("check-in-submit").props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId("check-in-retry-position"));
     // The retry is asynchronous: "here" comes back before the check-in can use it.
@@ -238,6 +260,6 @@ describe("checking in", () => {
     } as never);
     signIn();
     await show(<CheckInScreen />);
-    expect(await screen.findByText(/いまどこにいるか、わからなかったよ/)).toBeTruthy();
+    expect(await screen.findByText(/現在地がわからないよ/)).toBeTruthy();
   });
 });

@@ -66,12 +66,28 @@ export function postOf(post: string): PostRef | null {
 export const postOnMapPath = ({ kind, id }: PostRef): string =>
   `/map?post=${encodeURIComponent(`${kind}:${id}`)}`;
 
+/** A coordinate as an address writes it. The web's router has made a number of it already. */
+const degrees = (value: unknown): number =>
+  typeof value === "string" && /^-?\d{1,3}(?:\.\d+)?(?:e-\d+)?$/.test(value)
+    ? Number(value)
+    : typeof value === "number"
+      ? value
+      : Number.NaN;
+
+/**
+ * The point two parts of an address name; `null` when either cannot be read or is not on the globe.
+ * Every coordinate out of an address is read here: a map given `NaN` takes the app down.
+ */
+export function pointFrom(lat: unknown, lng: unknown): MapPoint | null {
+  const point = { lat: degrees(lat), lng: degrees(lng) };
+  // Written so that `NaN` is refused as well.
+  return Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180 ? point : null;
+}
+
 /** `35.68,139.76` as a point on the map; anything else is none. */
 export function pointOf(at: string): MapPoint | null {
-  const [, lat, lng] = /^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(at) ?? [];
-  if (!lat || !lng) return null;
-  const point = { lat: Number(lat), lng: Number(lng) };
-  return Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180 ? point : null;
+  const [lat, lng, ...rest] = at.split(",");
+  return rest.length === 0 ? pointFrom(lat, lng) : null;
 }
 
 /** A point as an address writes it: what {@link pointOf} reads. */

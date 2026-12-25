@@ -60,13 +60,7 @@ export function ReactionEmoji({ emoji, custom, size = 20, className }: ReactionE
       </span>
     );
   if (custom)
-    return (
-      <EmojiImage
-        emoji={asCatalogEmoji(custom)}
-        size={size}
-        className={cn("inline-block w-auto", className)}
-      />
-    );
+    return <EmojiImage emoji={asCatalogEmoji(custom)} size={size} className={className} />;
   if (isCustomEmoji(emoji)) return <Emoji name={emoji} size={size} className={className} />;
   return <span className={className}>{emoji}</span>;
 }

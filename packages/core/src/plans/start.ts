@@ -1,4 +1,5 @@
 import { create, type geo, plans } from "@tokuly/api";
+import { pointOf } from "../map/address";
 import { mayNamePlace } from "../places";
 import type { StartPeople } from "./people";
 import type { PlanDraft } from "./plan";
@@ -34,22 +35,16 @@ export function planStart(query: Readonly<Record<string, unknown>>): PlanStart {
       : undefined;
   };
   const day = word("day");
-  const point = pointOf(word("at"));
+  const point = pointOf(word("at") ?? "");
   return {
     inviteeIds: [...new Set((word("invite") ?? "").split(",").filter(Boolean))],
     handle: word("handle"),
     group: word("group"),
     community: word("community"),
     placeId: word("place"),
-    spot: point && { ...point, name: word("name") },
+    spot: point ? { ...point, name: word("name") } : undefined,
     day: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined,
   };
-}
-
-function pointOf(text: string | undefined): { lat: number; lng: number } | undefined {
-  const [lat, lng, ...rest] = (text ?? "").split(",").map((part) => Number.parseFloat(part));
-  if (lat === undefined || lng === undefined || rest.length > 0) return undefined;
-  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
 }
 
 /**

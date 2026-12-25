@@ -1,17 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { namedIn, unreadKeys } from "@tokuly/i18n/read-check";
 import { describe, expect, it } from "vitest";
 
 const ja = import.meta.glob<{ default: object }>("./ja/*.ts", { eager: true });
-
-/** Every leaf key, plural suffixes folded. */
-function keys(strings: object, prefix = ""): string[] {
-  return Object.entries(strings).flatMap(([key, value]) =>
-    value && typeof value === "object"
-      ? keys(value, `${prefix}${key}.`)
-      : [`${prefix}${key}`.replace(/_(zero|one|two|few|many|other)$/, "")],
-  );
-}
 
 function sources(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -27,19 +19,13 @@ function sources(directory: string): string[] {
  */
 const READ_BY_REASON = ["errors."];
 
-// A key is read when the web's code names it whole, or names one of its groups followed by a
-// template part (`t(\`nav.${id}\`)`). Heuristic, but a key that matches neither is read by nothing.
+// The shared strings have the same test in `packages/i18n/src/used.test.ts`.
 describe("the web's own strings", () => {
-  const code = sources("src").join("\n");
+  const named = namedIn(sources("src").join("\n"));
   it.each(Object.keys(ja))("%s has no key nobody reads", (file) => {
-    const unread = [...new Set(keys(ja[file]?.default ?? {}))].filter((key) => {
-      if (code.includes(key) || READ_BY_REASON.some((group) => key.startsWith(group))) return false;
-      const parts = key.split(".");
-      for (let end = parts.length - 1; end > 0; end -= 1) {
-        if (code.includes(`${parts.slice(0, end).join(".")}.\${`)) return false;
-      }
-      return true;
-    });
+    const unread = unreadKeys(ja[file]?.default ?? {}, named).filter(
+      (key) => !READ_BY_REASON.some((group) => key.startsWith(group)),
+    );
     expect(unread).toEqual([]);
   });
 });

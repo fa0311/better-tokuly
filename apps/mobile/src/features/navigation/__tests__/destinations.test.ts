@@ -157,14 +157,11 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       const query = to.slice(to.indexOf("?"));
       expect(hrefOf(to)).toContain(query);
       if (/: (showOnMap|happened)$/.test(name)) continue;
-      const code = read(name);
-      // The form of a new plan hands all it is given to `planStart`, whose test reads the values.
-      if (name.endsWith(": plan")) {
-        expect(code).toContain("planStart(params)");
-        continue;
-      }
-      for (const part of query.slice(1).split("&"))
-        expect(code).toMatch(new RegExp(`\\b${part.split("=")[0]}\\?: string`));
+      // The form of a new plan and that of a new place hand all they are given to `planStart` and
+      // `placeDraft`, whose tests read the values.
+      expect(read(name)).toContain(
+        name.endsWith(": plan") ? "planStart(params)" : "placeDraft(useLocalSearchParams())",
+      );
     }
   });
 });

@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, media } from "@tokuly/api";
 import {
   CATEGORIES,
-  draftCenter,
   EMOJI_CHOICES,
   fixedPrivate,
   LABEL_ORDER,
@@ -56,20 +55,20 @@ const NO_CATEGORY = "none";
 /** `/places/new`: a new place, pin first. */
 export function NewPlaceScreen({ draft }: { draft: PlaceDraft }) {
   const { t } = useTranslation("places");
-  const given = draftCenter(draft);
   // Without a spot to start from, the pin starts where the device is.
   const here = useQuery({
     queryKey: ["geo", "device-position"],
     queryFn: currentPosition,
-    enabled: !given,
+    enabled: !draft.center,
     staleTime: 30_000,
     retry: false,
   });
-  if (!given && here.isPending) return <EditorSkeleton title={t("editor.newTitle")} />;
+  if (!draft.center && here.isPending) return <EditorSkeleton title={t("editor.newTitle")} />;
   return (
     <PlaceEditor
       title={t("editor.newTitle")}
-      initial={newPlaceForm(draft, given ?? here.data ?? DEFAULT_CENTER, (label) =>
+      unreadable={draft.unreadable}
+      initial={newPlaceForm(draft, draft.center ?? here.data ?? DEFAULT_CENTER, (label) =>
         t(`labels.${labelMeta(label).key}`),
       )}
     />
@@ -112,10 +111,13 @@ function PlaceEditor({
   title,
   placeId,
   initial,
+  unreadable = false,
 }: {
   title: string;
   placeId?: string;
   initial: PlaceForm;
+  /** The address named a spot that cannot be read. */
+  unreadable?: boolean;
 }) {
   const { t, i18n } = useTranslation("places");
   const queryClient = useQueryClient();
@@ -178,6 +180,11 @@ function PlaceEditor({
 
   return (
     <Page title={title} back={placeId ? `/places/${placeId}` : "/places"} wide>
+      {unreadable && (
+        <p role="alert" className="mb-3 px-1 text-sm font-bold text-danger">
+          {t("editor.unreadableSpot")}
+        </p>
+      )}
       <editor.AppForm>
         <editor.Form className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
           <div className="lg:sticky lg:top-20">

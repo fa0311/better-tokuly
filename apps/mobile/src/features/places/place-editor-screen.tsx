@@ -12,16 +12,15 @@ import { circleRing } from "@tokuly/core/map";
 import {
   CATEGORIES,
   DEFAULT_CENTER,
-  draftCenter,
   EMOJI_CHOICES,
   fixedPrivate,
   LABEL_ORDER,
   LABELS,
   type LatLng,
-  labelFromKey,
   labelMeta,
   newPlaceForm,
   type PlaceForm,
+  placeDraft,
   placeFormOf,
   placeKeys,
   placeRequest,
@@ -42,7 +41,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, ErrorNote, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
 import { Field } from "#/components/text-field";
@@ -64,29 +63,18 @@ const spotOf = (position: { lat: number; lng: number } | null | undefined): LatL
 
 /**
  * `/places/new`: a new place, pin first. A suggestion or a search hit
- * gives it a spot, a name or a kind (`lat`, `lng`, `name`, `label`);
+ * gives it a spot, a name or a kind (`placeDraft` reads them);
  * without a spot the pin starts where the phone is.
  */
 export function NewPlaceScreen() {
   const { t } = useTranslation(NS);
-  const params = useLocalSearchParams<{
-    lat?: string;
-    lng?: string;
-    name?: string;
-    label?: string;
-  }>();
-  const draft = {
-    lat: params.lat ? Number(params.lat) : undefined,
-    lng: params.lng ? Number(params.lng) : undefined,
-    name: params.name || undefined,
-    label: params.label ? labelFromKey(params.label) : undefined,
-  };
-  const given = draftCenter(draft);
-  const here = useDevicePosition(!given);
-  if (!given && here.isPending) return <Spinner />;
+  const draft = placeDraft(useLocalSearchParams());
+  const here = useDevicePosition(!draft.center);
+  if (!draft.center && here.isPending) return <Spinner />;
   return (
     <PlaceEditor
-      initial={newPlaceForm(draft, given ?? spotOf(here.data) ?? DEFAULT_CENTER, (label) =>
+      unreadable={draft.unreadable}
+      initial={newPlaceForm(draft, draft.center ?? spotOf(here.data) ?? DEFAULT_CENTER, (label) =>
         t(`labels.${labelMeta(label).key}`),
       )}
     />
@@ -110,7 +98,16 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   return <PlaceEditor placeId={placeId} initial={initial} />;
 }
 
-function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceForm }) {
+function PlaceEditor({
+  placeId,
+  initial,
+  unreadable = false,
+}: {
+  placeId?: string;
+  initial: PlaceForm;
+  /** The address named a spot that cannot be read. */
+  unreadable?: boolean;
+}) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -181,6 +178,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
 
   return (
     <Page testID="place-editor">
+      {unreadable && <ErrorNote>{t("editor.unreadableSpot")}</ErrorNote>}
       <EditorMap form={form} onMove={(center) => set({ center })} />
       <Text className="px-1 text-sm font-bold text-ink-soft">{t("mobile:places.pinHint")}</Text>
       {/* Its lines stay where nothing has a name: what is under it does not jump as the pin moves. */}

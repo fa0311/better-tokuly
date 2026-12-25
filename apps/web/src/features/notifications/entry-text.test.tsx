@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { EntryText } from "./entry-text";
 
-vi.mock("#/features/emoji", () => ({ EmojiText: ({ text }: { text: string }) => `here(${text})` }));
+vi.mock("#/features/emoji", async () => ({
+  ...(await vi.importActual<object>("#/features/emoji/emoji")),
+  EmojiText: ({ text }: { text: string }) => `here(${text})`,
+}));
 
 const draw = (kind: string, emojis: { name: string; image: { url: string } }[] = []) => {
   const entry = create(notify.NotificationSchema, { kind, title: "ボブ :cat:さん", emojis });

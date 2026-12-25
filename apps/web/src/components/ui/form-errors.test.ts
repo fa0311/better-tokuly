@@ -43,7 +43,8 @@ const NO_FORM: Record<string, number> = {
   "features/wallet/admin/payout-queue.tsx": 1,
   // The whole dialog becomes another.
   "features/map/sos-countdown.tsx": 1,
-  // Known when the form opens, in the place of the fields it closes.
+  // Known when the form opens: an address that could not be read, what closes the fields.
+  "features/places/place-editor-screen.tsx": 1,
   "features/spaces/space-form.tsx": 1,
 };
 

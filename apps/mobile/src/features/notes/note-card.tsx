@@ -17,7 +17,7 @@ import { useTheme } from "#/lib/theme";
 import { noteSubject } from "./actions";
 import { useNoteTopic } from "./live";
 import { NoteMedia } from "./media";
-import { NoteActions } from "./note-actions";
+import { NoteActions, NoteMenu } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText, openLink } from "./rich-text";
 
@@ -124,6 +124,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
               {noteAge(posted)}
               {note.editedAt ? ` · ${t("card.edited")}` : ""}
             </Text>
+            <NoteMenu note={note} renoter={renote?.user} />
           </>
         }
       >
@@ -139,9 +140,10 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
           </Text>
         )}
         <NoteBody note={note} />
-        <ReactionChips subject={noteSubject(note.id)} />
-        <NoteActions note={note} renoter={renote?.user} />
       </UserByline>
+      {/* As wide as the card, as on the web: beside the face, six buttons of 44 px pass its edge at 320 px. */}
+      <ReactionChips subject={noteSubject(note.id)} />
+      <NoteActions note={note} />
     </Pressable>
   );
 });

@@ -1,4 +1,6 @@
+import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { federation } from "@tokuly/api";
 import { publishedPack } from "./stamp-packs";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
@@ -388,4 +390,70 @@ for (const width of [320, 360])
       await expect(said(dialog)).toHaveText("コインが40枚たりないよ…");
       expect(await laid()).toEqual(before);
     });
+  });
+
+for (const outcome of ["arrives", "fails"] as const)
+  test(`an emoji in the words of an account elsewhere has its room: its picture ${outcome}`, async ({
+    page,
+    me: _,
+  }) => {
+    const address = "@bob@elsewhere.example";
+    const picture = "/media/remote/e2e-sunset.png";
+    // Answered here: the server the tests run against may not federate.
+    const { GetFederationSettingsResponseSchema, LookUpRemoteAccountResponseSchema } = federation;
+    const answer = (method: string, body: Uint8Array) =>
+      page.route(`**/api/**/${method}`, (route) =>
+        route.fulfill({ contentType: "application/proto", body: Buffer.from(body) }),
+      );
+    await answer(
+      "GetFederationSettings",
+      toBinary(
+        GetFederationSettingsResponseSchema,
+        create(GetFederationSettingsResponseSchema, {
+          settings: { enabled: true, address: "@me@here.example" },
+        }),
+      ),
+    );
+    await answer(
+      "LookUpRemoteAccount",
+      toBinary(
+        LookUpRemoteAccountResponseSchema,
+        create(LookUpRemoteAccountResponseSchema, {
+          account: {
+            id: "e2e",
+            actorUrl: "https://elsewhere.example/bob",
+            address,
+            displayName: "Bob",
+            fields: [{ name: "好きなもの", value: "夕焼け :sunset:" }],
+            emojis: [{ name: "sunset", image: { url: picture, width: 64, height: 64 } }],
+          },
+        }),
+      ),
+    );
+    let settle = () => {};
+    const asked = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    await page.route(`**${picture}`, async (route) => {
+      await asked;
+      if (outcome === "arrives") await route.fulfill({ path: "e2e/fixtures/remote-emoji.png" });
+      else await route.abort();
+    });
+    await page.goto("/settings/federation");
+    await page.getByRole("textbox", { name: "ほかのサーバーのアカウントを探す" }).fill(address);
+    await page.getByRole("button", { name: "探す" }).click();
+    const fields = page.getByTestId("remote-fields");
+    const emoji = fields.getByRole("img", { name: ":sunset:" });
+    await emoji.scrollIntoViewIfNeeded();
+    const room = () =>
+      fields.evaluate((element) => {
+        const img = element.querySelector("img")!.getBoundingClientRect();
+        return [element.getBoundingClientRect().height, img.width, img.height];
+      });
+    const before = await room();
+    settle();
+    await expect
+      .poll(() => emoji.evaluate((img: HTMLImageElement) => [img.complete, img.naturalWidth > 0]))
+      .toEqual([true, outcome === "arrives"]);
+    expect(await room()).toEqual(before);
   });

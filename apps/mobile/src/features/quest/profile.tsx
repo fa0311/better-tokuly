@@ -79,10 +79,13 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
               <ChevronRight size={16} color={colors.brand} />
             </View>
           </Pressable>
+          {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
           {read.showcase.length === 0 ? (
-            <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
+            <View className="min-h-[84px] justify-center">
+              <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
+            </View>
           ) : (
-            <View className="flex-row flex-wrap gap-x-3 gap-y-4">
+            <View className="min-h-[84px] flex-row flex-wrap gap-x-3 gap-y-4">
               {read.showcase.map((badge) => (
                 <Pressable
                   key={badge.key}
