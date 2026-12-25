@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
 import type { Versioned } from "./held-once";
-import { KEPT_GC_MS } from "./persist";
+import { KEPT_GC_MS } from "./kept-time";
 
 /**
  * Rule 5 of `docs/domains/realtime.md#client-contract` for a kind that belongs to the whole app (accounts,

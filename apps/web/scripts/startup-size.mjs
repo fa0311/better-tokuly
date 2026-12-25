@@ -133,6 +133,9 @@
  * whether the page may reload by itself, the reload, and the toast that offers it. A page whose build is
  * gone cannot load a chunk any more, so none of it can wait for the moment it is needed. The root is at
  * 276.2 kB and its budget 280 kB.
+ * Accounts and channels held once (#2661) add 1.3 kB to the root (276.5 before), the store and what finds
+ * them in an answer: it has to be there before the first answer is. A signed-in page had 0.1 kB left on
+ * main (212.9 of 213 kB) and is at 213.1 kB; its budget is 216 kB, about 1.5 % above what main had.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -16,7 +16,6 @@ export {
   encodeKept,
   fromKeptText,
   isKept,
-  KEPT_GC_MS,
   KEPT_MAX_AGE_MS,
   KEPT_VERSION,
   type KeptClient,

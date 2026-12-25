@@ -6,11 +6,11 @@ import {
   persistQueryClientSubscribe,
 } from "@tanstack/query-persist-client-core";
 import { HELD_ONCE_GC_MS, type HeldOnce, holdNewest, type Versioned } from "./held-once";
+import { KEPT_GC_MS } from "./kept-time";
 import {
   decodeKept,
   encodeKept,
   isHeldOnce,
-  KEPT_GC_MS,
   KEPT_MAX_AGE_MS,
   KEPT_VERSION,
   type KeptClient,
