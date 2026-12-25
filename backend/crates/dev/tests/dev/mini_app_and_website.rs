@@ -231,3 +231,39 @@ async fn agreeing_while_the_scopes_change_leaves_nothing_that_is_not_asked_for()
         assert!(held.iter().all(|scope| scope == "identity:read"), "round {round}: {held:?}");
     }
 }
+
+/// A token renewed while an update takes its scope away: whichever comes
+/// first, nothing that carries the scope is left, and a refusal is OAuth's.
+#[tokio::test]
+async fn renewing_while_the_scope_goes_leaves_no_token_that_carries_it() {
+    let w = world().await;
+    for round in 0..6 {
+        let app = w.mini_app(&["identity:read", "chat:read"], CONFIDENTIAL).await;
+        let held = from_the_mini_app(&w, &w.eve, &app, &["identity:read", "chat:read"]).await;
+        let draft = set(&w.ctx, &w.dana, &manifest(&app.id, LAUNCH_URL, &["identity:read"])).await;
+        submit(&w.ctx, &w.dana, &app.id).await.unwrap();
+        let (renewed, redeemed, reviewed) = tokio::join!(
+            renew(&w, &app, &held.refresh),
+            redeem(&w.ctx, &app, &held.code, &held.verifier),
+            review(&w.ctx, &w.mod_, &app.id, draft.revision, true, ""),
+        );
+        reviewed.unwrap();
+        for answer in [renewed, redeemed] {
+            if answer.status == 200 {
+                w.is_over(&w.eve, &access(&answer), "it carried a scope that went").await;
+            } else {
+                assert_eq!(answer.error(), "invalid_grant", "round {round}");
+            }
+        }
+        let left: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM (SELECT client_id, scopes FROM dev_oauth_access_tokens
+                 UNION ALL SELECT client_id, scopes FROM dev_oauth_refresh_tokens) t
+             WHERE client_id = $1 AND 'chat:read' = ANY(scopes)",
+        )
+        .bind(&app.id)
+        .fetch_one(&w.ctx.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(left, 0, "round {round}");
+    }
+}

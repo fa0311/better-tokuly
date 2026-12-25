@@ -25,8 +25,8 @@ use std::{
 
 use chrono::Utc;
 use oauth_as::{
-    AuthorizationRequest as LibraryRequest, Client, ClientAuth, ClientId, DeviceGrant, DeviceGrantState, GrantType,
-    SecretHash, SecretVerifier,
+    AuthorizationRequest as LibraryRequest, Client, ClientAuth, ClientId, DeviceGrant, DeviceGrantState, ErrorCode,
+    GrantType, SecretHash, SecretVerifier,
     authorization::{
         AuthorizationCodeRecord, AuthorizationError, AuthorizationErrorRedirect, ValidatedAuthorizationRequest,
     },
@@ -321,6 +321,15 @@ pub(crate) fn scope_set(scopes: &[String]) -> ScopeSet {
         .unwrap_or_else(|_| ScopeSet::empty())
 }
 
+/// Which of the scopes `asked` an application registered for `registered` may
+/// not ask for, for its developer: the library says only that there is one.
+fn beyond_registration(registered: &[String], asked: &str) -> Option<String> {
+    let asked = ScopeSet::parse(asked).ok()?;
+    let extra: Vec<&str> =
+        asked.iter().map(|scope| scope.as_str()).filter(|scope| !scopes::includes(registered, scope)).collect();
+    (!extra.is_empty()).then(|| format!("the application is not registered for: {}", extra.join(" ")))
+}
+
 /// A store failure as ours.
 pub(crate) fn storage(error: StorageError) -> AppError {
     AppError::internal(anyhow::anyhow!(error))
@@ -418,7 +427,14 @@ impl Dev {
         .or_not_found("CLIENT_NOT_FOUND", "unknown client_id")?;
         let outcome = match self.oauth().server.validate_authorization_request(&library_request(request)).await {
             Ok(validated) => Ok(validated),
-            Err(AuthorizationError::Redirect(redirect)) => Err(redirect),
+            Err(AuthorizationError::Redirect(mut redirect)) => {
+                if redirect.error.error == ErrorCode::InvalidScope
+                    && let Some(description) = beyond_registration(&app.scopes, &request.scope)
+                {
+                    redirect.error.error_description = Some(description.into());
+                }
+                Err(redirect)
+            }
             // The client is known, so what cannot be redirected is the redirect URI.
             Err(AuthorizationError::Direct(error)) => bail!(
                 invalid,
@@ -792,6 +808,17 @@ mod tests {
         assert_eq!(leads_to("https://xn--w8j2f.com/cb"), "ゆき.com");
         assert_eq!(leads_to("https://bаnk.example/cb"), "xn--bnk-6cd.example");
         assert_eq!(leads_to("app.example:/cb"), "app.example");
+    }
+
+    #[test]
+    fn a_developer_reads_which_scope_was_not_registered() {
+        let registered = ["chat:write".to_owned()];
+        assert_eq!(beyond_registration(&registered, "chat:read chat:write"), None, "writing includes reading");
+        assert_eq!(
+            beyond_registration(&registered, "chat:read miniapp:account geo:read").unwrap(),
+            "the application is not registered for: geo:read miniapp:account"
+        );
+        assert_eq!(beyond_registration(&registered, "not \"a scope"), None);
     }
 
     #[test]

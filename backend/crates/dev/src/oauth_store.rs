@@ -34,6 +34,7 @@
 //! Nothing here may panic: the library catches no unwind, and a panic
 //! between a take and its write-back disarms replay and reuse detection.
 use std::{
+    collections::BTreeMap,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -466,10 +467,10 @@ async fn end_issued(
     remove_issued(tx, which).await
 }
 
-/// Which of the consents for an application's mini app
+/// Which of the consents for the mini apps of applications
 /// ([`OAuthStore::end_mini_app_consents`]).
 pub struct MiniAppConsents<'a> {
-    pub client_id: &'a str,
+    pub client_ids: &'a [String],
     /// The approved copy's, the draft's or both.
     pub kinds: &'a [ConsentKind],
     /// Only those given for another origin than this.
@@ -580,42 +581,51 @@ impl OAuthStore {
         Ok(removed)
     }
 
-    /// Ends the consents people gave an application's mini app that `which`
-    /// names, on the caller's transaction, with everything issued from them.
-    /// What the same people allowed on the consent screen stays, and so do
-    /// its tokens.
+    /// Ends the consents people gave the mini apps that `which` names, on the
+    /// caller's transaction, with everything issued from them. What the same
+    /// people allowed on the consent screen stays, and so do its tokens.
     ///
-    /// The number of statements does not grow with the people. The client's
+    /// The number of statements does not grow with the people. A client's
     /// lock taken exclusive stands for the locks of all its consents: every
-    /// guarded write takes it shared first.
+    /// guarded write takes it shared first. All that goes is locked before
+    /// any of it does, in one order: the erasure of a person holds their
+    /// consents for every application at once.
     pub async fn end_mini_app_consents(
         &self,
         tx: &mut PgConnection,
         which: MiniAppConsents<'_>,
         window: RevocationWindow,
     ) -> Result<Removed, StorageError> {
-        reject_empty("client_id", which.client_id)?;
-        lock_exclusive(tx, &scope_key("client", which.client_id, "")).await?;
+        let mut client_ids = which.client_ids.to_vec();
+        client_ids.sort_unstable();
+        for client_id in &client_ids {
+            reject_empty("client_id", client_id)?;
+            lock_exclusive(tx, &scope_key("client", client_id, "")).await?;
+        }
+        let kinds: Vec<&str> = which.kinds.iter().map(|kind| kind.as_str()).collect();
+        let held: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT consent_id, client_id, kind, subject FROM dev_oauth_consents
+             WHERE client_id = ANY($1) AND kind = ANY($2) AND ($3::text IS NULL OR for_origin <> $3)
+               AND ($4::text IS NULL OR (subject <> $4 AND NOT is_adult(subject::uuid)))
+             ORDER BY consent_id FOR UPDATE",
+        )
+        .bind(&client_ids)
+        .bind(kinds)
+        .bind(which.not_for_origin)
+        .bind(which.not_adults_but)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let mut consent_ids = Vec::with_capacity(held.len());
+        let mut people: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for (consent_id, client_id, kind, subject) in held {
+            consent_ids.push(consent_id);
+            people.entry((client_id, kind)).or_default().push(subject);
+        }
+        delete_consents(tx, &consent_ids).await?;
         let mut removed = Removed::default();
-        for kind in which.kinds {
-            let held: Vec<String> = sqlx::query_scalar(
-                "SELECT consent_id FROM dev_oauth_consents
-                 WHERE client_id = $1 AND kind = $2 AND ($3::text IS NULL OR for_origin <> $3)
-                   AND ($4::text IS NULL OR (subject <> $4 AND NOT is_adult(subject::uuid)))
-                 ORDER BY consent_id FOR UPDATE",
-            )
-            .bind(which.client_id)
-            .bind(kind.as_str())
-            .bind(which.not_for_origin)
-            .bind(which.not_adults_but)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(db)?;
-            if held.is_empty() {
-                continue;
-            }
-            let subjects = delete_consents(tx, &held).await?;
-            removed.add(end_issued(tx, which.client_id, &subjects, &[*kind], window).await?);
+        for ((client_id, kind), subjects) in people {
+            removed.add(end_issued(tx, &client_id, &subjects, &[ConsentKind::read(&kind)?], window).await?);
         }
         Ok(removed)
     }

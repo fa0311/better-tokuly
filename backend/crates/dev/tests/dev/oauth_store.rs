@@ -407,7 +407,7 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
 
     let mut tx = app.core.db.begin().await.unwrap();
     let which = MiniAppConsents {
-        client_id: &client,
+        client_ids: std::slice::from_ref(&client),
         kinds: &ConsentKind::MINI_APP,
         not_for_origin: None,
         not_adults_but: None,
@@ -428,16 +428,19 @@ async fn a_write_in_flight_is_refused_by_the_end_of_its_own_consent_alone() {
 async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
     let Ctx { app, .. } = start().await;
     let store = OAuthStore::new(app.core.db.clone(), app.core.keys.clone());
-    let mini_app = store.of(ConsentKind::MiniApp);
+    // A developer has both: the approved copy's and the draft's.
+    let kinds = ConsentKind::MINI_APP.map(|kind| store.of(kind));
     for round in 0..12 {
         let new_ids = || (0..4).map(|_| uuid::Uuid::now_v7().to_string()).collect::<Vec<_>>();
         let (clients, people) = (new_ids(), new_ids());
         for client in &clients {
             for person in &people {
-                allow(&app.core.db, &mini_app, client, person, "chat:read").await;
-                for _ in 0..3 {
-                    let written = mini_app.put_token(token_of(client, person, "chat:read")).await.unwrap();
-                    assert_eq!(written, WriteOutcome::Applied);
+                for copy in &kinds {
+                    allow(&app.core.db, copy, client, person, "chat:read").await;
+                    for _ in 0..3 {
+                        let written = copy.put_token(token_of(client, person, "chat:read")).await.unwrap();
+                        assert_eq!(written, WriteOutcome::Applied);
+                    }
                 }
             }
         }
@@ -446,15 +449,18 @@ async fn erasing_people_while_their_mini_apps_end_deadlocks_nowhere() {
             let store = store.clone();
             running.spawn(async move { store.remove_subject(&person).await.map(|_| ()) });
         }
-        for (n, client) in clients.iter().cloned().enumerate() {
+        // One application is deleted, one mini app taken out, and two end in one go (developer mode).
+        for (n, ending) in
+            [&clients[..1], &clients[1..2], &clients[2..]].map(<[String]>::to_vec).into_iter().enumerate()
+        {
             let (store, db) = (store.clone(), app.core.db.clone());
             running.spawn(async move {
                 if n == 0 {
-                    return store.remove_client(&client, window()).await.map(|_| ());
+                    return store.remove_client(&ending[0], window()).await.map(|_| ());
                 }
                 let mut tx = db.begin().await.unwrap();
                 let which = MiniAppConsents {
-                    client_id: &client,
+                    client_ids: &ending,
                     kinds: &ConsentKind::MINI_APP,
                     not_for_origin: None,
                     not_adults_but: None,

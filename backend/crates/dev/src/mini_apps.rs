@@ -394,7 +394,7 @@ impl Dev {
     /// allowed it ends.
     async fn end_for_minors(&self, tx: &mut PgConnection, app: &AppRow) -> AppResult<Vec<String>> {
         let which = MiniAppConsents {
-            client_id: &app.id.to_string(),
+            client_ids: &[app.id.to_string()],
             kinds: &[ConsentKind::MiniApp],
             not_for_origin: None,
             not_adults_but: Some(&app.owner_id.to_string()),
@@ -462,22 +462,19 @@ impl MiniAppService for Dev {
             let mut ended = Vec::new();
             if !request.on {
                 // A draft runs in developer mode only, and so do the tokens it got.
-                let owned: Vec<Uuid> = sqlx::query_scalar(
-                    "SELECT m.app_id FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
-                     WHERE p.owner_id = $1 ORDER BY m.app_id",
+                let owned: Vec<String> = sqlx::query_scalar(
+                    "SELECT m.app_id::text FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1",
                 )
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
-                for app_id in owned {
-                    let which = MiniAppConsents {
-                        client_id: &app_id.to_string(),
-                        kinds: &[ConsentKind::MiniAppDraft],
-                        not_for_origin: None,
-                        not_adults_but: None,
-                    };
-                    ended.extend(self.end_mini_app_consents(&mut tx, which).await?);
-                }
+                let which = MiniAppConsents {
+                    client_ids: &owned,
+                    kinds: &[ConsentKind::MiniAppDraft],
+                    not_for_origin: None,
+                    not_adults_but: None,
+                };
+                ended = self.end_mini_app_consents(&mut tx, which).await?;
             }
             tx.commit().await?;
             self.forget_tokens(&ended).await;
@@ -626,7 +623,7 @@ impl MiniAppService for Dev {
             ensure!(deleted.rows_affected() == 1, not_found, "MINI_APP_NOT_FOUND", "this application has no mini app");
             self.release_mini_app_icons(&mut tx, app.id).await?;
             let which = MiniAppConsents {
-                client_id: &app.id.to_string(),
+                client_ids: &[app.id.to_string()],
                 kinds: &ConsentKind::MINI_APP,
                 not_for_origin: None,
                 not_adults_but: None,
@@ -1132,7 +1129,7 @@ impl MiniAppReviewService for Dev {
             let (name, launch_url) = taken.or_not_found("MINI_APP_NOT_FOUND", "no approved mini app")?;
             // Approved again, it asks people again.
             let which = MiniAppConsents {
-                client_id: &app_id.to_string(),
+                client_ids: &[app_id.to_string()],
                 kinds: &[ConsentKind::MiniApp],
                 not_for_origin: None,
                 not_adults_but: None,

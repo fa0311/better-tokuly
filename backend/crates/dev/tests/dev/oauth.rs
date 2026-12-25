@@ -289,6 +289,16 @@ async fn other_defects_are_reported_to_the_application_by_redirect() {
             .unwrap_err();
         assert_eq!(refused.reason, "AUTHORIZATION_REQUEST_INVALID");
     }
+    // The application hears which scope it was.
+    let wider = AuthorizationRequest { scope: "identity:read chat:read".into(), ..good.clone() };
+    match consent(&ctx, &user, wider).await.unwrap().result {
+        Some(get_consent_response::Result::RedirectUrl(url)) => {
+            let url = url::Url::parse(&url).unwrap();
+            let description = url.query_pairs().find(|(name, _)| name == "error_description").unwrap().1.into_owned();
+            assert!(description.ends_with(": chat:read"), "{description}");
+        }
+        other => panic!("expected a redirect, got {other:?}"),
+    }
     // No scope asks for everything registered.
     match consent(&ctx, &user, AuthorizationRequest { scope: String::new(), ..good.clone() }).await.unwrap().result {
         Some(get_consent_response::Result::Consent(consent)) => assert_eq!(consent.scopes.len(), 1),

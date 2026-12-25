@@ -169,7 +169,7 @@ impl AuthorizationService for Dev {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<Uuid> = page.decode()?;
             let mut rows: Vec<(Uuid, Uuid, Vec<String>, Time, Option<Time>)> = sqlx::query_as(
-concat!(
+                concat!(
                 "SELECT c.listed_id, c.client_id::uuid, ",
                 allowed_scopes!("c"),
                 // An application once, by the first consent it was given.

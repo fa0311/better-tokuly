@@ -479,7 +479,7 @@ impl AppService for Dev {
             let after: Option<(Option<Time>, Uuid)> = page.decode()?;
             let (after_used, after_id) = after.unzip();
             let mut rows: Vec<(Uuid, Uuid, Vec<String>, Time, Option<Time>)> = sqlx::query_as(
-concat!(
+                concat!(
                 "SELECT c.listed_id, c.subject::uuid, ",
                 allowed_scopes!("c"),
                 // A person once, by the consent that was used last.

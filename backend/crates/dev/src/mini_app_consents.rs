@@ -265,7 +265,7 @@ impl Dev {
     ) -> AppResult<Vec<String>> {
         let client_id = app_id.to_string();
         let which = MiniAppConsents {
-            client_id: &client_id,
+            client_ids: std::slice::from_ref(&client_id),
             kinds: &[kind],
             not_for_origin: Some(&origin_of(launch_url)),
             not_adults_but: None,
