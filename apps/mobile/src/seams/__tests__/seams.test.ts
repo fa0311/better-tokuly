@@ -168,6 +168,7 @@ describe("the features on the seams", () => {
       "moments/library",
       "moments/recap",
       "moments/settings",
+      "new-anonymous-group",
       "new-chat",
       "new-community",
       "new-group",
