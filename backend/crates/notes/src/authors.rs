@@ -78,15 +78,36 @@ pub(crate) async fn known(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> A
         .await?)
 }
 
-/// Records an author's state the first time this domain hears of them.
+/// Whether the account is suspended now (`None`: erased). Asked under the
+/// author's lock: of a suspension and its end handled at once, whoever comes
+/// later reads the later state.
+async fn suspended_now(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<Option<bool>> {
+    Ok(sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
+        .bind(author)
+        .fetch_optional(&mut **tx)
+        .await?)
+}
+
+/// Records an author's state the first time this domain hears of them (a
+/// suspended account's first note may be one it had scheduled).
 /// Never overwrites: only [`Notes::sync_author`] changes the copy.
 pub(crate) async fn record_first(tx: &mut Transaction<'_, Postgres>, author: Uuid, locked: bool) -> AppResult<()> {
-    sqlx::query("INSERT INTO note_authors (user_id, locked) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING")
-        .bind(author)
-        .bind(locked)
-        .execute(&mut **tx)
-        .await?;
+    let suspended = suspended_now(tx, author).await?.unwrap_or(false);
+    sqlx::query(
+        "INSERT INTO note_authors (user_id, locked, suspended) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO NOTHING",
+    )
+    .bind(author)
+    .bind(locked)
+    .bind(suspended)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
+}
+
+/// Locks the hashtags of the notes a pass re-lists, all at once: note by note,
+/// it and somebody's post with two of them would wait for each other.
+async fn lock_hashtags(tx: &mut Transaction<'_, Postgres>, rows: &[NoteRow]) -> AppResult<()> {
+    hashtags::lock(tx, &rows.iter().flat_map(|row| &row.hashtags).collect::<Vec<_>>()).await
 }
 
 /// Brings the row's `listed` mark (and what follows from it: the hashtag
@@ -150,6 +171,10 @@ impl Notes {
         loop {
             let mut tx = core.db.begin().await?;
             lock_author(&mut tx, author, true).await?;
+            // Suspended since the look above: this pass would list what the suspension took off.
+            if suspended_now(&mut tx, author).await? != Some(false) {
+                return Ok(changed);
+            }
             sqlx::query(
                 "INSERT INTO note_authors (user_id, locked) VALUES ($1, $2)
                  ON CONFLICT (user_id) DO UPDATE SET locked = EXCLUDED.locked, updated_at = now()
@@ -177,6 +202,7 @@ impl Notes {
                 tx.commit().await?;
                 return Ok(changed);
             }
+            lock_hashtags(&mut tx, &rows).await?;
             let changed_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
             let told = if locked { told_about(&mut tx, &rows).await? } else { HashMap::new() };
             for row in rows {
@@ -219,12 +245,7 @@ impl Notes {
         loop {
             let mut tx = core.db.begin().await?;
             lock_author(&mut tx, author, true).await?;
-            // Under the lock: of a suspension and its end handled at once, the later reads the later state.
-            let suspended: Option<bool> =
-                sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
-                    .bind(author)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let suspended = suspended_now(&mut tx, author).await?;
             let (Some(suspended), Some(known)) = (suspended, known(&mut tx, author).await?) else {
                 return Ok(suspended.unwrap_or(false)); // erased, or has no notes
             };
@@ -252,6 +273,7 @@ impl Notes {
                     .execute(&mut *tx)
                     .await?;
             }
+            lock_hashtags(&mut tx, &rows).await?;
             for row in rows {
                 relist(&mut tx, row, listed, &summary).await?;
             }

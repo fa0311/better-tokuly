@@ -258,16 +258,83 @@ async fn a_suspended_accounts_notes_are_in_no_count_until_it_is_back() {
     }
     assert_eq!(told().await, 0, "every domain hides the account by itself");
 
+    // The end was missed, and the suspension is heard of again after it.
+    suspend(&ctx, &author, true, false).await;
+    suspend(&ctx, &author, false, true).await;
+    let late = serde_json::json!({ "user_id": author.id });
+    deliver(&ctx, "identity.user.banned", &late).await;
+    assert_eq!(state().await, (1, true), "a late event reads how it is now");
+
+    // Posted while suspended, as a scheduled note is: counted when the account is back.
+    suspend(&ctx, &author, true, false).await;
+    ctx.notes.post_note(author.id, &format!("予約 #{tag}")).await.unwrap();
+    assert_eq!(state().await, (0, false));
+    suspend(&ctx, &author, false, false).await;
+    assert_eq!(state().await, (2, true));
+
     // Locked while suspended: that counts, and is told, when the account is back.
     suspend(&ctx, &author, true, false).await;
     ctx.set_locked(&author, true).await;
     ctx.deliver_lock_change(&author).await;
     assert_eq!((state().await, told().await), ((0, false), 0));
     suspend(&ctx, &author, false, false).await;
-    assert_eq!((state().await, told().await), ((0, false), 1));
+    assert_eq!((state().await, told().await), ((0, false), 2));
     ctx.set_locked(&author, false).await;
     ctx.deliver_lock_change(&author).await;
-    assert_eq!((state().await, told().await), ((1, true), 2));
+    assert_eq!((state().await, told().await), ((2, true), 4));
+
+    // The first note of an account this domain has not heard of.
+    let newcomer = ctx.member("newcomer").await;
+    suspend(&ctx, &newcomer, true, false).await;
+    ctx.notes.post_note(newcomer.id, &format!("はじめて #{tag}")).await.unwrap();
+    assert_eq!(hashtag_count(&ctx, &tag).await, 2);
+}
+
+#[tokio::test]
+async fn a_suspension_during_an_unlock_leaves_nothing_listed() {
+    let ctx = start().await;
+    let author = ctx.member("author").await;
+    let tag = unique("unlocked");
+    ctx.set_locked(&author, true).await;
+    ctx.deliver_lock_change(&author).await;
+    ctx.post(&author, &format!("たくさん #{tag}")).await;
+    // Several batches of notes, so that the suspension comes between two of them.
+    sqlx::query(
+        "WITH more AS (
+             INSERT INTO notes (id, author_id, text, visibility, listed, hashtags)
+             SELECT gen_random_uuid(), author_id, text, visibility, listed, hashtags
+             FROM notes, generate_series(1, 900) WHERE author_id = $1 RETURNING id
+         )
+         INSERT INTO note_hashtags (hashtag_id, note_id) SELECT h.id, more.id FROM hashtags h, more WHERE h.tag = $2",
+    )
+    .bind(author.id)
+    .bind(&tag)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let listed = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM notes WHERE author_id = $1 AND listed")
+            .bind(author.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    ctx.set_locked(&author, false).await;
+    let suspended = async {
+        while listed().await == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        suspend(&ctx, &author, true, false).await;
+    };
+    let (unlocked, ()) = tokio::join!(ctx.notes.sync_author(author.id), suspended);
+    assert!(unlocked.unwrap() < 901, "the suspension came in between");
+    assert_eq!((listed().await, hashtag_count(&ctx, &tag).await), (0, 0));
+
+    // A suspension and its end handled at once: as it is in the end.
+    suspend(&ctx, &author, false, true).await;
+    let passes = futures::future::join_all((0..3).map(|_| ctx.notes.sync_author(author.id))).await;
+    assert!(passes.iter().all(Result::is_ok));
+    assert_eq!((listed().await, hashtag_count(&ctx, &tag).await), (901, 901));
 }
 
 #[tokio::test]

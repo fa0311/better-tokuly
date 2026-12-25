@@ -70,8 +70,7 @@ pub struct NoteVisibilityChanged {
     /// that a public note of a locked account reads 6 (followers).
     pub visibility: i32,
     /// Who besides the author may still see the note: `None` when everyone
-    /// may (public, author not locked);
-    /// otherwise every one of them, as the
+    /// may (public, author not locked); otherwise every one of them, as the
     /// social graph's audience gives them (followers and friends, friends,
     /// close friends, circle members, the people a direct note names), plus
     /// for a reply the author of the note answered, minus anyone in a block

@@ -47,8 +47,8 @@ audiences are `tokuly_social::graph::ContentAudience`):
 
 Listed notes:
 
-- A note is `listed` when everyone may see it: public and its author neither locked nor suspended. Only listed notes are in search,
-  hashtag counts and trends, the global timeline, quotable, and renotable by people other than the author. A renote
+- A note is `listed` when everyone may see it: public and its author neither locked nor suspended. Only listed notes
+  are in search, hashtag counts and trends, the global timeline, quotable, and renotable by people other than the author. A renote
   never shows the note to anyone outside its audience. A lock or unlock applies at once.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
