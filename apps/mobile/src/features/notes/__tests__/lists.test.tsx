@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, identity, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -106,10 +106,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-/** To the members, once the timeline before them was read: its header, tabs included, is drawn anew then. */
 async function openMembers() {
-  await screen.findByText("まだノートがないよ");
-  await fireEvent.press(screen.getByTestId("list-tab-members"));
+  await fireEvent.press(await screen.findByTestId("list-tab-members"));
 }
 
 describe("note lists", () => {
@@ -179,6 +177,23 @@ describe("note lists", () => {
     await fireEvent.press(await screen.findByTestId("list-follow"));
     await waitFor(() => expect(written).toEqual([{ name: "follow", request: { listId: "l2" } }]));
     expect(await screen.findByText("フォロー中")).toBeTruthy();
+  });
+
+  it("keeps the follow button a finger is on when the timeline arrives", async () => {
+    const written = listsOf({ list: theirs });
+    const service = api().service as unknown as () => Record<string, unknown>;
+    let arrive: (page: unknown) => void = () => {};
+    const getListTimeline = () => new Promise((resolve) => (arrive = resolve));
+    jest
+      .mocked(api)
+      .mockReturnValue({ service: () => ({ ...service(), getListTimeline }) } as never);
+    await show(<ListScreen listId="l2" />);
+    const button = await screen.findByTestId("list-follow");
+    expect(screen.getByTestId("timeline-loading")).toBeOnTheScreen();
+    await act(async () => arrive({ entries: [], page: { nextCursor: "" } }));
+    expect(await screen.findByText("まだノートがないよ")).toBeOnTheScreen();
+    await fireEvent.press(button);
+    await waitFor(() => expect(written).toEqual([{ name: "follow", request: { listId: "l2" } }]));
   });
 
   it("puts a person from their profile on a list", async () => {
