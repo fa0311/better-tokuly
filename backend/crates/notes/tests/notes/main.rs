@@ -10,6 +10,7 @@ mod drafts;
 mod highlights;
 mod lists;
 mod mutes;
+mod note_counts;
 mod platform;
 mod posting;
 mod reactions;

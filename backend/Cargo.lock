@@ -9700,6 +9700,7 @@ dependencies = [
  "connectrpc",
  "futures",
  "protovalidate-buffa",
+ "rand 0.10.5",
  "redis",
  "regex",
  "serde",

@@ -19,7 +19,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Notes, authors, content, copy, drafts,
+    Notes, authors, content, copy, counts, drafts,
     events::RemovalReason,
     hashtags,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
@@ -137,6 +137,7 @@ impl Notes {
             said.facts.hashtags.iter().filter(|tag| !current.hashtags.contains(tag)).cloned().collect();
         // The mark moves the counts of every tag the note has.
         let marked = if edit.adults_only.is_some() { &current.hashtags } else { &removed };
+        counts::hold(&mut tx, current.author_id).await?;
         hashtags::lock(&mut tx, &marked.iter().chain(&added).collect::<Vec<_>>()).await?;
         let kind = SubjectType::SUBJECT_TYPE_NOTE;
         adults_only::mark_by_owner(&mut tx, NOTE_MARKS, kind, current.id, edit.adults_only).await?;
