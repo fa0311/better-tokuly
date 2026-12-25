@@ -66,6 +66,8 @@ export interface Replay {
   routes: readonly ReplayRoute[];
   /** The moments at which something changes, with the beginning and the end of the day. */
   marks: readonly number[];
+  /** Everywhere something of the day was, to have it in view. */
+  points: readonly Point[];
 }
 
 export interface ReplayInput {
@@ -106,7 +108,11 @@ export function replayOf({ span, now, listing, standing, friendIds, own }: Repla
     ...routes.flatMap(({ track }) => [startOf(track), endOf(track)]),
   ].filter((at) => at > span.from && at < span.to);
   const marks = [...new Set([span.from, ...moments, span.to])].sort((a, b) => a - b);
-  return { span, things, routes, marks };
+  const points = [
+    ...things.flatMap(({ at }) => (at === "pin" ? [] : [at])),
+    ...routes.flatMap(({ track }) => track.map(({ lat, lng }) => ({ lat, lng }))),
+  ];
+  return { span, things, routes, marks, points };
 }
 
 const startOf = (track: readonly Fix[]) => track[0]?.at ?? 0;
@@ -278,12 +284,4 @@ export const nextMark = ({ span, marks }: Replay, at: number): number =>
 export function markIndex({ marks }: Replay, at: number): number {
   const next = marks.findIndex((mark) => mark > at);
   return next < 0 ? marks.length - 1 : Math.max(0, next - 1);
-}
-
-/** Every point of the day, to have it in view. */
-export function replayPoints({ things, routes }: Replay): Point[] {
-  return [
-    ...things.flatMap(({ at }) => (at === "pin" ? [] : [at])),
-    ...routes.flatMap(({ track }) => track.map(({ lat, lng }) => ({ lat, lng }))),
-  ];
 }

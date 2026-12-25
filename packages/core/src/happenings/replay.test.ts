@@ -15,7 +15,6 @@ import {
   type ReplayInput,
   replayAt,
   replayOf,
-  replayPoints,
   replaySpan,
 } from "./replay";
 
@@ -232,7 +231,7 @@ describe("a play", () => {
   });
 
   it("has all of the day in view", () => {
-    expect(replayPoints(replay)).toHaveLength(2 + 3);
+    expect(replay.points).toHaveLength(2 + 3);
   });
 });
 

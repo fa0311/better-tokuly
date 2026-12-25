@@ -84,11 +84,21 @@ export {
   type ReplaySpeed,
   replayAt,
   replayOf,
-  replayPoints,
   replaySpan,
   STEP_MS,
   type Traveller,
 } from "./replay";
+export { NO_REPLAY, type ReplayState, replayOpened } from "./replay-open";
+export {
+  isEmptyDay,
+  type ReplayNote,
+  replayLoaded,
+  replayMoved,
+  replayNote,
+  replayPlayed,
+  replayToggled,
+  showsDay,
+} from "./replay-state";
 export {
   bumpFlight,
   callHappenings,
