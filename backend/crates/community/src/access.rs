@@ -135,6 +135,11 @@ impl Access {
         if self.has(permission) { Ok(()) } else { Err(permission_denied()) }
     }
 
+    /// Whether the caller may know that the community exists.
+    pub fn may_know(&self) -> bool {
+        !self.community.is_hidden() || self.is_member() || self.site_moderator
+    }
+
     /// Whether the caller may read boards and events.
     pub fn can_read(&self) -> bool {
         self.community.is_public() || self.is_member() || self.site_moderator
@@ -315,7 +320,7 @@ impl Community {
     /// community does not exist for outsiders.
     pub(crate) async fn access_to(&self, caller: &Caller, community: CommunityRow) -> AppResult<Access> {
         let access = self.stance(caller, community).await?;
-        if access.community.is_hidden() && !access.is_member() && !access.site_moderator {
+        if !access.may_know() {
             return Err(community_not_found());
         }
         Ok(access)
@@ -330,6 +335,44 @@ impl Community {
     pub(crate) async fn access_by_id(&self, caller: &Caller, community_id: Uuid) -> AppResult<Access> {
         let community = self.community_by_id(community_id).await?.ok_or_else(community_not_found)?;
         self.access_to(caller, community).await
+    }
+
+    /// What `caller` is to each of the communities `ids` that they may know
+    /// about ([`Self::access_by_id`] for many), as far as reading goes: a ban
+    /// or a pending request is left out, neither decides who reads.
+    pub(crate) async fn readable(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
+        let communities: Vec<CommunityRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            community_columns!(),
+            " FROM communities c WHERE c.id = ANY($1) AND c.deleted_at IS NULL"
+        ))
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let members: Vec<MemberRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            member_columns!(),
+            " FROM community_members m WHERE m.community_id = ANY($1) AND m.user_id = $2"
+        ))
+        .bind(ids)
+        .bind(caller.user_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut members: HashMap<Uuid, MemberRow> =
+            members.into_iter().map(|member| (member.community_id, member)).collect();
+        Ok(communities
+            .into_iter()
+            .map(|community| Access {
+                member: members.remove(&community.id),
+                community,
+                user_id: caller.user_id,
+                site_moderator: caller.site_moderator,
+                ban: None,
+                requested: false,
+            })
+            .filter(Access::may_know)
+            .map(|access| (access.community.id, access))
+            .collect())
     }
 
     /// Everyone hidden from `user_id` by a block, in either direction.

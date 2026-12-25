@@ -6,15 +6,39 @@
 //! domain's; this domain copies it onto its rows (`videos.owner_locked`,
 //! `playlists.owner_locked`) so SQL can decide.
 //!
-//! [`sync_owner`] (on `social.follow.settings_changed`, and after a video
-//! was created with a value that was out of date by the time it was
-//! stored) reads the social domain and brings the rows in line, in batches:
-//! search documents follow, and every published open video whose reach
+//! [`sync_owner`] (on `social.follow.settings_changed`) brings the rows in
+//! line in batches, as [`tokuly_social::lock_copies`] describes: search
+//! documents follow, and every published open video whose reach
 //! changed gets a `video.video.visibility_changed`, so notifications and
-//! feed entries of people outside the new audience are withdrawn. Reads do
-//! not wait for this: they ask whether the owner is locked
+//! feed entries of people outside the new audience are withdrawn. The hourly
+//! job `video.owner_locks` ([`sync_owners`]) runs it for whoever was missed.
+//! Reads do not wait for this: they ask whether the owner is locked
 //! ([`crate::access::Viewer::reaches_now`]), which covers the time until the
 //! copy catches up.
+//!
+//! **The order in which a transaction of this domain takes its locks**, so
+//! that no two wait for each other. Whoever needs several takes them in this
+//! order, and several of one kind by ID:
+//!
+//! 1. the owner ([`hold_owner`]): alone for the pass, a suspension and its
+//!    end; shared by what adds a row (an upload, a live archive, a playlist, a
+//!    restored takedown);
+//! 2. the other advisory locks: the account's channels, its playlists, an
+//!    upload (`replace::ensure_unused_in`), one person's rating of a video;
+//! 3. videos (publishing, an edit, a change of audience, a replaced file, a
+//!    processing result and a deletion hold one; the pass a batch; a deleted
+//!    channel, a suspension and an erased account many);
+//! 4. channels, counters among them: a video that is published, changes its
+//!    audience or goes also moves the count of its channel, by a trigger at the
+//!    end of the statement. Who then goes on to playlists, or to a second video,
+//!    locks the channel first;
+//! 5. playlists: the ones of the owner, and those that lose a deleted video or
+//!    get a restored one back (`playlists::lock_holding_in`);
+//! 6. watch parties: the open ones on a video that fewer may watch now;
+//! 7. what other domains keep: uploads (`assets`), the outbox.
+//!
+//! The one exception is a restored takedown: its video goes last, since nobody
+//! can hold a row that is not there yet.
 //!
 //! Channels keep no copy: a locked account's channel stays visible as a
 //! channel (it never reveals its owner), and only its page asks whether
@@ -23,44 +47,39 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
-use tokuly_social::graph::{self, ContentAudience};
+use tokuly_proto::video::PartyEndReason;
+use tokuly_social::{
+    graph::{self, ContentAudience},
+    lock_copies::{self, Hold},
+};
 
 use crate::{
-    access, channels, playlists, search,
+    access, channels, party, playlists, search,
     videos::{self, VideoRow, video_columns},
 };
 
 /// Videos re-checked per transaction when an account is locked or unlocked.
 const BATCH: i64 = 200;
 
-/// Re-reads whether `owner_id` is locked and brings this domain's copy, the
+/// Holds `owner_id` for the rest of `tx` and says whether their account is
+/// locked ([`lock_copies::hold`]): the first lock of a transaction that writes
+/// the copy.
+pub(crate) async fn hold_owner(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, how: Hold) -> AppResult<bool> {
+    lock_copies::hold(tx, "video", owner_id, how).await
+}
+
+/// Brings this domain's copy of whether `owner_id` is locked, the
 /// search index and the audiences other domains know in line. Idempotent
 /// (late or repeated events give the same result); returns how many videos
 /// changed.
 pub async fn sync_owner(core: &Core, owner_id: Uuid) -> AppResult<u64> {
-    let mut changed = 0;
-    // A lock and an unlock in quick succession can have their passes cross:
-    // the last word is whatever the social domain says once a pass is done.
-    loop {
-        let locked = access::is_locked_now(core, owner_id).await?;
-        changed += sync_to(core, owner_id, locked).await?;
-        if access::is_locked_now(core, owner_id).await? == locked {
-            return Ok(changed);
-        }
-    }
-}
-
-/// One pass of [`sync_owner`]: brings every row to `locked`.
-async fn sync_to(core: &Core, owner_id: Uuid, locked: bool) -> AppResult<u64> {
     // Everything from elsewhere is read before a transaction opens.
-    let tied: HashSet<Uuid> = if locked {
-        graph::audience_member_ids(core, owner_id, ContentAudience::Followers).await?.into_iter().collect()
-    } else {
-        HashSet::new()
-    };
+    let tied: HashSet<Uuid> =
+        graph::audience_member_ids(core, owner_id, ContentAudience::Followers).await?.into_iter().collect();
     let mut changed = 0;
     loop {
         let mut tx = core.db.begin().await?;
+        let locked = hold_owner(&mut tx, owner_id, Hold::Pass).await?;
         let rows: Vec<VideoRow> = sqlx::query_as(concat!(
             "SELECT ",
             video_columns!(),
@@ -103,19 +122,36 @@ async fn sync_to(core: &Core, owner_id: Uuid, locked: bool) -> AppResult<u64> {
                 changed += 1;
             }
         }
+        // Parties of a video that strangers may no longer watch end with it:
+        // a pass that breaks off here leaves none of them behind.
+        let parties = party::end_for_videos_in(&mut tx, &narrowed).await?;
         tx.commit().await?;
-        // Parties of a video that strangers may no longer watch end.
-        for video_id in narrowed {
-            crate::party::end_for_video(core, video_id).await?;
+        for audience in &parties {
+            party::push_ended(core, audience, PartyEndReason::PARTY_END_REASON_VIDEO_UNAVAILABLE).await;
         }
     }
+}
+
+/// Runs [`sync_owner`] for every account whose videos or playlists say
+/// something else than the account. Returns how many there were.
+pub async fn sync_owners(core: &Core) -> AppResult<usize> {
+    let mut behind = lock_copies::owners_behind(core, "videos").await?;
+    behind.extend(lock_copies::owners_behind(core, "playlists").await?);
+    behind.sort_unstable();
+    behind.dedup();
+    for owner_id in &behind {
+        sync_owner(core, *owner_id).await?;
+    }
+    Ok(behind.len())
 }
 
 /// The owner's playlists follow the lock: the copy, and the search
 /// documents of the public ones.
 async fn sync_playlists_in(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid, locked: bool) -> AppResult<()> {
     let changed: Vec<(Uuid, i32)> = sqlx::query_as(
-        "UPDATE playlists SET owner_locked = $2 WHERE owner_id = $1 AND owner_locked <> $2 RETURNING id, visibility",
+        "UPDATE playlists SET owner_locked = $2
+         WHERE id IN (SELECT id FROM playlists WHERE owner_id = $1 AND owner_locked <> $2 ORDER BY id FOR UPDATE)
+         RETURNING id, visibility",
     )
     .bind(owner_id)
     .bind(locked)

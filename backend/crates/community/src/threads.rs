@@ -1,6 +1,6 @@
 //! Threads: writing, editing and deleting them, the three list orders,
 //! pins, locks, announcements, follows and read markers.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder, Transaction};
@@ -180,6 +180,28 @@ impl Community {
         .bind(thread_id)
         .fetch_optional(&self.core.db)
         .await?)
+    }
+
+    /// Of the threads `ids`, those `caller` may see ([`Self::open_thread`] for many).
+    pub(crate) async fn visible_threads(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<Vec<ThreadRow>> {
+        let mut threads: Vec<ThreadRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            thread_columns!(),
+            " FROM community_threads t WHERE t.id = ANY($1) AND t.deleted_at IS NULL"
+        ))
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let communities: Vec<Uuid> =
+            threads.iter().map(|thread| thread.community_id).collect::<HashSet<_>>().into_iter().collect();
+        let (communities, blocked) =
+            tokio::try_join!(self.readable(caller, &communities), self.blocked(caller.user_id))?;
+        threads.retain(|thread| {
+            communities
+                .get(&thread.community_id)
+                .is_some_and(|access| access.can_read() && View { access, blocked: &blocked }.sees_thread(thread))
+        });
+        Ok(threads)
     }
 
     /// A thread by UUID or short ID, a removed one included for as long as

@@ -10,12 +10,16 @@ use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::{Identity, ProfileExtension};
 use tokuly_proto::{common::SubjectType, identity::Profile};
 
-use crate::{access::Viewer, model::StampView, packs, stamps, store};
+use crate::{
+    access::Viewer,
+    model::{PackRow, StampView},
+    packs, stamps, store,
+};
 
 /// Registers the resolvers, the profile's count and the exporter. Called once from `Stamp::new`.
 pub fn register(core: &Core, identity: &Identity) {
@@ -80,6 +84,17 @@ impl SubjectResolver for PackSubjects {
             interactions_enabled: pack.is_published(),
             own_replies: false,
         }))
+    }
+
+    /// The packs in the store, as the store shows them to the viewer: a draft
+    /// or one that was taken out of it is not there, not even for its maker.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let mut packs = packs::find_many(&self.core, ids).await?;
+        packs.retain(PackRow::is_published);
+        let holdings = packs::holdings(&self.core, viewer, ids).await?;
+        let viewer = viewer_of(viewer);
+        packs.retain(|pack| viewer.can_view(&pack.facts(), holdings.get(&pack.id).copied().unwrap_or_default()));
+        Ok(packs.into_iter().map(|pack| (pack.id, pack.creator_id.unwrap_or(NO_OWNER))).collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

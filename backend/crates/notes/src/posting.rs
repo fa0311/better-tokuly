@@ -28,7 +28,7 @@ use tokuly_proto::{
     media::{AssetKind, AssetPurpose, Attachment},
     notes::{AttachmentDetailsInput, Mention, NoteCounters, PlaceTag, PollInput, notes_event::Event as Push},
 };
-use tokuly_social::{InteractionKind, graph, reach};
+use tokuly_social::{InteractionKind, graph, lock_copies::Hold, reach};
 use tokuly_stamp::SendContext;
 
 use crate::{
@@ -961,7 +961,7 @@ impl Notes {
                 .fetch_all(&mut **tx)
                 .await?;
         for author in authors {
-            authors::lock_author(tx, author, false).await?;
+            authors::lock_author(tx, author, Hold::Row).await?;
         }
         // Locked in ID order, like every other statement that takes several notes, and with them those they answer
         // and quote: the deletion moves the counts of their authors, which come after every note.

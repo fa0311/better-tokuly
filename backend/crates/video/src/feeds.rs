@@ -357,11 +357,12 @@ pub async fn refresh_trending(core: &Core, half_life_hours: f64) -> AppResult<u6
          ), target AS (
              SELECT v.id, COALESCE(s.score, 0) AS score
              FROM videos v LEFT JOIN scored s ON s.video_id = v.id
-             WHERE s.video_id IS NOT NULL OR v.trending_score > 0
+             WHERE (s.video_id IS NOT NULL OR v.trending_score > 0)
+               AND v.trending_score IS DISTINCT FROM COALESCE(s.score, 0)
+             -- By ID, like whoever else holds many (`crate::locks`).
+             ORDER BY v.id FOR NO KEY UPDATE OF v
          )
-         UPDATE videos v SET trending_score = t.score
-         FROM target t
-         WHERE v.id = t.id AND v.trending_score IS DISTINCT FROM t.score",
+         UPDATE videos v SET trending_score = t.score FROM target t WHERE v.id = t.id",
     )
     .bind(half_life_hours)
     .execute(&core.db)

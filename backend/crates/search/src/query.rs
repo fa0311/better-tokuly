@@ -1,35 +1,33 @@
 //! The read path: asking the engine and turning its hits into API messages.
 //!
-//! - All kinds at once is one **federated** multi-search over every index:
-//!   the engine merges the hits (by relevance, then the shared `rank`) and a
-//!   merged facet on `kind` yields the per-tab counts in the same request.
-//! - One kind is a plain multi-search: the tab's query plus, on the first
-//!   page, a zero-hit query per other kind for their counts.
+//! **The index finds, the domains decide.** What the engine returns are
+//! candidates: a document says what everyone could find when it was written.
+//! Whether a thing is there for the caller now — its audience, its owner's
+//! lock, a block, a suspension, an age mark, a deletion, what it was made
+//! from — is asked of the domains that have the candidates, once per kind
+//! ([`Search::shown_among`], `tokuly_social::sight`), for everything that says
+//! anything about them:
+//!
+//! - **a page** ([`Search::page`]) is filled with candidates that are there,
+//!   reading on past those that are not, so it is as full, and the next one
+//!   as far away, as if they did not exist;
+//! - **the counts** ([`Search::count`]) are of what is there among all the
+//!   matches a query can be paged through.
+//!
+//! All kinds at once is one **federated** search over every index: the engine
+//! merges the hits (by relevance, then the shared `rank`). One kind is a plain
+//! search of its index.
 //!
 //! A document matches when it contains every word of the query (the last
 //! word may be a prefix, and longer words may be misspelt).
-//!
-//! Three filters are applied on our side of the engine, whatever it returns:
-//! content of users hidden from the caller by a block, content of suspended
-//! or deleted owners, what follows
-//! something of a third person (`SubjectResolver::follows_a_source`: a clip
-//! its stream or video, a short the clip it was posted from) that is not open
-//! to everyone today or is kept from the caller (an age limit), and accounts
-//! the caller may not find and hashtags with nothing for them. The first and the last two are also part of the
-//! engine filter (so counts and pages are right and tell nobody that something
-//! was left out; what no filter can express is asked about before the search,
-//! [`Search::kept_from`]);
-//! the others normally never match, because the indexer keeps such documents
-//! out, and exist for the moments before the indexer catches up and for a
-//! bot handed to another owner.
 use std::collections::{HashMap, HashSet};
 
 use meilisearch_sdk::{
     errors::{Error as EngineError, ErrorCode},
     indexes::Index,
-    search::{FederationOptions, MatchingStrategies, MergeFacets, SearchQuery, SearchResult, Selectors},
+    search::{FederationOptions, MatchingStrategies, SearchQuery, SearchResult, Selectors},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokuly_core::{prelude::*, subject::ShownNow, time::from_unix};
 use tokuly_proto::{
     common::SubjectType,
@@ -54,10 +52,9 @@ const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_ur
 /// is only known by it.
 const RETRIEVE_WITH_TEXT: &[&str] =
     &["id", "kind", "title", "text", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
-const COUNT_ONLY: &[&str] = &["id"];
-/// How many of a query's matches per kind are asked about before it is counted
-/// ([`Search::kept_from`]).
-const ASKED_ABOUT: usize = 200;
+const ID_ONLY: &[&str] = &["id"];
+/// Candidates read at once when a page is not full yet ([`Search::page`]).
+const READ_ON: usize = 200;
 const HIGHLIGHT_TITLE: &[&str] = &["title"];
 const HIGHLIGHT_TITLE_AND_TEXT: &[&str] = &["title", "text"];
 const CROP_TEXT: &[(&str, Option<usize>)] = &[("text", None)];
@@ -67,7 +64,6 @@ const ON_TAGS: &[&str] = &["tags"];
 const ON_NAMES: &[&str] = &["title", "handle", "tags"];
 const START_TAG: &str = "\u{E000}";
 const END_TAG: &str = "\u{E001}";
-const FACET_KIND: &str = "kind";
 
 const _: () = assert!(HIGHLIGHT_START == '\u{E000}' && HIGHLIGHT_END == '\u{E001}');
 
@@ -93,12 +89,11 @@ pub(crate) struct EngineQuery {
     pub filter: Option<String>,
     /// Explicit order, e.g. `["created_at:desc"]`; `None` = relevance.
     pub sort: Option<&'static [&'static str]>,
-    pub offset: usize,
+    /// Where the page starts; `None`: at the beginning.
+    pub from: Option<Next>,
     pub limit: usize,
     /// Return an excerpt of the body with each hit.
     pub snippets: bool,
-    /// Count the matches of every kind.
-    pub counts: bool,
     /// Favour names (users, channels, places, hashtags) when merging kinds.
     pub typeahead: bool,
     /// Leave out the kinds whose owner nobody else may search by
@@ -154,6 +149,11 @@ impl From<SearchResult<HitDoc>> for RawHit {
 }
 
 impl RawHit {
+    /// Its kind and ID; `None` for a kind this version does not know.
+    fn key(&self) -> Option<(&'static str, Uuid)> {
+        Some((kinds::by_name(&self.doc.kind)?.name, self.doc.id))
+    }
+
     /// Shows `warning` in place of the words, the hashtags among them and the picture.
     fn go_behind(&mut self, warning: &str) {
         self.doc.title = warning.to_owned();
@@ -167,25 +167,55 @@ impl RawHit {
     }
 }
 
+/// Where a page ended and the next one starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Next {
+    /// Position in the engine's list, as it was then.
+    at: usize,
+    /// The hit at that position, and the last one that was shown: the list
+    /// moves when documents come and go between two pages ([`Search::start`]).
+    hit: Uuid,
+    shown: Uuid,
+}
+
+/// A page of what is there for the caller.
+pub(crate) struct Found {
+    /// At most `limit` hits.
+    hits: Vec<RawHit>,
+    /// The next hit that is there for the caller, when there is one.
+    pub next: Option<Next>,
+    /// What the hashtags among `hits` are to the caller.
+    hashtags: HashMap<Uuid, Extra>,
+}
+
+type Extra = serde_json::Map<String, serde_json::Value>;
+
+/// The answer of [`Search::shown_among`].
+struct Shown {
+    ids: HashSet<(&'static str, Uuid)>,
+    /// What each hashtag among them is to the caller.
+    hashtags: HashMap<Uuid, Extra>,
+}
+
+/// How many matches of a query are there for the caller.
+#[derive(Debug, Default)]
+pub(crate) struct Counts {
+    /// In the selected tab.
+    pub total: i64,
+    /// Per kind (kinds without matches left out).
+    pub by_kind: Vec<KindCount>,
+}
+
 /// The hits as subjects (type and ID), those of a kind that is one.
 fn warnable(hits: &[RawHit]) -> impl Iterator<Item = (i32, Uuid)> + '_ {
     hits.iter().filter_map(|hit| Some((kinds::subject_type(&hit.doc.kind)? as i32, hit.doc.id)))
 }
 
-pub(crate) struct EngineAnswer {
-    /// At most `limit` hits.
-    pub hits: Vec<RawHit>,
-    /// Whether the engine has hits beyond this page.
-    pub has_more: bool,
-    /// Estimated matches for the query in the selected tab.
-    pub total: i64,
-    /// Matches per kind (kinds without matches left out); empty unless asked for.
-    pub counts: Vec<KindCount>,
-}
-
-/// The engine filter for a caller: nothing owned by `hidden` users, and only
-/// documents of `owner` when given. IDs are UUIDs, so quoting them is all
-/// the escaping there is to do.
+/// The engine filter for a caller: only documents of `owner` when given, and
+/// nothing owned by `hidden` users. The latter decides nothing (that is
+/// [`Search::shown_among`]): it keeps someone the caller blocked from filling
+/// all the candidates a query can be paged through. IDs are UUIDs, so quoting
+/// them is all the escaping there is to do.
 pub(crate) fn owner_filter(hidden: &[Uuid], owner: Option<Uuid>, owner_kinds_only: bool) -> Option<String> {
     let mut parts = Vec::new();
     if let Some(owner) = owner {
@@ -204,22 +234,8 @@ pub(crate) fn owner_filter(hidden: &[Uuid], owner: Option<Uuid>, owner_kinds_onl
     (!parts.is_empty()).then(|| parts.join(" AND "))
 }
 
-/// `filter`, and none of the documents `kept`.
-pub(crate) fn without(filter: Option<String>, kept: &[Uuid]) -> Option<String> {
-    if kept.is_empty() {
-        return filter;
-    }
-    let ids: Vec<String> = kept.iter().map(|id| format!("\"{id}\"")).collect();
-    let kept = format!("id NOT IN [{}]", ids.join(", "));
-    Some(filter.map_or(kept.clone(), |filter| format!("{filter} AND {kept}")))
-}
-
 /// The flag live sets on a clip that is channel content (filterable).
 pub(crate) const CHANNEL_CLIP: &str = "extra.channel_clip";
-
-fn count(kind: &Kind, matches: usize) -> Option<KindCount> {
-    (matches > 0).then(|| KindCount { kind: kind.proto.into(), count: matches as i64, ..Default::default() })
-}
 
 /// The engine query for one index.
 fn index_query<'a>(index: &'a Index, query: &'a EngineQuery) -> SearchQuery<'a, meilisearch_sdk::DefaultHttpClient> {
@@ -248,14 +264,14 @@ fn index_query<'a>(index: &'a Index, query: &'a EngineQuery) -> SearchQuery<'a, 
     built
 }
 
-/// The engine query that only counts an index's matches.
-fn count_query<'a>(index: &'a Index, query: &'a EngineQuery) -> SearchQuery<'a, meilisearch_sdk::DefaultHttpClient> {
+/// The engine query for the IDs of an index's matches, as far as one can page.
+fn ids_query<'a>(index: &'a Index, query: &'a EngineQuery) -> SearchQuery<'a, meilisearch_sdk::DefaultHttpClient> {
     let mut built = SearchQuery::new(index);
     built
         .with_query(&query.text)
         .with_locales(LOCALES)
-        .with_attributes_to_retrieve(Selectors::Some(COUNT_ONLY))
-        .with_limit(0);
+        .with_attributes_to_retrieve(Selectors::Some(ID_ONLY))
+        .with_limit(MAX_TOTAL_HITS);
     scope_and_filter(&mut built, query);
     built
 }
@@ -280,210 +296,216 @@ fn scope_and_filter<'a>(built: &mut SearchQuery<'a, meilisearch_sdk::DefaultHttp
     }
 }
 
-/// How many hits to ask for: one more than the page to learn whether there
-/// is another, without reaching past what the engine pages into.
-fn fetch_limit(query: &EngineQuery) -> usize {
-    (query.limit + 1).min(MAX_TOTAL_HITS.saturating_sub(query.offset))
-}
-
-/// A match as [`Search::kept_from`] asks for it.
+/// A match as [`Search::count`] asks for it.
 #[derive(Debug, Deserialize)]
 struct Matched {
     id: Uuid,
 }
 
+/// How many of a kind's matches are there, from how many of the `asked` ones
+/// are. `matches` is the engine's own number, an estimate once it is more than
+/// was asked about; the rest is then taken to be like what was.
+fn there(shown: usize, asked: usize, matches: usize) -> usize {
+    if matches <= asked || asked == 0 {
+        return shown;
+    }
+    shown + ((matches - asked) as f64 * shown as f64 / asked as f64) as usize
+}
+
 impl Search {
-    /// Of what `query` matches, what `caller` must not get and no filter can
-    /// say: content its source is kept from them with, accounts they may not
-    /// find, and hashtags with nothing for them. To be left out of the query ([`without`]), so that neither a
-    /// count nor a short page says that there was something.
-    ///
-    /// The first [`ASKED_ABOUT`] matches of each such kind are asked about, in
-    /// the order of the query. A query with more matches than that is an
-    /// estimate, which tells nothing about any one of them; the hits of every
-    /// page are asked about again ([`Self::present_hits`]).
-    pub(crate) async fn kept_from(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Vec<Uuid>> {
-        let following = self.core.subjects.asked_when_shown();
-        let kinds: Vec<(&'static Kind, Index)> = following
-            .iter()
-            .filter_map(|subject_type| kinds::by_subject_type(*subject_type as i32))
-            .chain(kinds::by_name(kinds::USER))
-            .chain(kinds::by_name(kinds::HASHTAG))
-            .filter(|kind| query.searches(kind) && (query.counts || query.kind.is_none_or(|tab| tab.name == kind.name)))
-            .map(|kind| (kind, self.index(kind)))
-            .collect();
-        if kinds.is_empty() {
+    /// Of `candidates` (a kind and an ID), those that are there for `caller`
+    /// right now. The one place where that is decided for anything a search
+    /// says. A kind that no domain of this process answers for has none.
+    async fn shown_among(&self, caller: Option<Uuid>, candidates: Vec<(&'static str, Uuid)>) -> AppResult<Shown> {
+        let (hashtags, subjects): (Vec<_>, Vec<_>) =
+            candidates.into_iter().partition(|(kind, _)| *kind == kinds::HASHTAG);
+        let hashtags: Vec<Uuid> = hashtags.into_iter().map(|(_, id)| id).collect();
+        let subjects: Vec<_> =
+            subjects.into_iter().filter_map(|(kind, id)| Some((kinds::subject_type(kind)? as i32, id))).collect();
+        let (seen, tagged) = tokio::try_join!(
+            tokuly_social::sight::seen(&self.core, caller, subjects),
+            self.core.hashtags.shown_now(&hashtags, caller),
+        )?;
+        let kind_of = |number: i32| kinds::by_subject_type(number).map(|kind| kind.name);
+        let mut ids: HashSet<(&'static str, Uuid)> =
+            seen.into_iter().filter_map(|(number, id)| Some((kind_of(number)?, id))).collect();
+        ids.extend(tagged.keys().map(|id| (kinds::HASHTAG, *id)));
+        Ok(Shown { ids, hashtags: tagged })
+    }
+
+    /// The page of `query` for `caller`: up to `limit` hits that are there for
+    /// them, from where the page before ended. Candidates that are not
+    /// are passed over and more are read in their place, as far as the engine
+    /// pages, so a page is short only when it is the last.
+    pub(crate) async fn page(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Found> {
+        let mut found = Found { hits: Vec::with_capacity(query.limit), next: None, hashtags: HashMap::new() };
+        let mut offset = self.start(query).await?;
+        // One more than the page, to learn whether there is another.
+        let mut read = query.limit + 1;
+        while offset < MAX_TOTAL_HITS {
+            read = read.min(MAX_TOTAL_HITS - offset);
+            let candidates = self.ask_engine(query, offset, read).await?;
+            let last = candidates.len() < read;
+            let shown = self.shown_among(caller, candidates.iter().filter_map(RawHit::key).collect()).await?;
+            found.hashtags.extend(shown.hashtags);
+            for (position, hit) in candidates.into_iter().enumerate() {
+                if !hit.key().is_some_and(|key| shown.ids.contains(&key)) {
+                    continue;
+                }
+                if found.hits.len() == query.limit {
+                    let shown = found.hits.last().map(|last| last.doc.id).unwrap_or_default();
+                    found.next = Some(Next { at: offset + position, hit: hit.doc.id, shown });
+                    return Ok(found);
+                }
+                found.hits.push(hit);
+            }
+            if last {
+                break;
+            }
+            offset += read;
+            read = READ_ON;
+        }
+        Ok(found)
+    }
+
+    /// Where in the engine's list the page of `query` starts now. Documents
+    /// that came or went since the page before was read (a lock that was
+    /// applied takes all of an account's) move what is behind them: the next
+    /// hit, or the one after the last that was shown, is looked for on both
+    /// sides of where it was. Of the two the nearer counts, since one that
+    /// changed its own rank says nothing of the others.
+    async fn start(&self, query: &EngineQuery) -> AppResult<usize> {
+        let Some(next) = query.from else { return Ok(0) };
+        if self.ids_at(query, next.at, 1).await?.first() == Some(&next.hit) {
+            return Ok(next.at);
+        }
+        let first = next.at.saturating_sub(READ_ON);
+        let around = self.ids_at(query, first, next.at + READ_ON - first).await?;
+        let position = |id: Uuid| around.iter().position(|at| *at == id).map(|position| first + position);
+        let found = [position(next.hit), position(next.shown).map(|position| position + 1)];
+        Ok(found.into_iter().flatten().min_by_key(|at| at.abs_diff(next.at)).unwrap_or(next.at))
+    }
+
+    /// The IDs of `limit` candidates from `offset` on.
+    async fn ids_at(&self, query: &EngineQuery, offset: usize, limit: usize) -> AppResult<Vec<Uuid>> {
+        let limit = limit.min(MAX_TOTAL_HITS.saturating_sub(offset));
+        if limit == 0 {
             return Ok(Vec::new());
         }
-        let mut request = self.core.search.multi_search();
-        for (_, index) in &kinds {
-            let mut matches = count_query(index, query);
-            matches.with_limit(ASKED_ABOUT);
-            if let Some(sort) = query.sort {
-                matches.with_sort(sort);
+        Ok(self.ask_engine(query, offset, limit).await?.into_iter().map(|hit| hit.doc.id).collect())
+    }
+
+    /// How many of the matches of `query` are there for `caller`, per kind and
+    /// in the tab. Every match a page can reach is asked about, so up to
+    /// [`MAX_TOTAL_HITS`] of a kind the number is exact; beyond, it is the
+    /// engine's estimate in the proportion found there ([`there`]).
+    pub(crate) async fn count(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Counts> {
+        let kinds: Vec<(&'static Kind, Index)> =
+            KINDS.iter().filter(|kind| query.searches(kind)).map(|kind| (kind, self.index(kind))).collect();
+        let answers = self
+            .with_indexes(|| async {
+                let mut request = self.core.search.multi_search();
+                for (_, index) in &kinds {
+                    request.with_search_query(ids_query(index, query));
+                }
+                Ok(request.execute::<Matched>().await?.results)
+            })
+            .await?;
+        let matched: Vec<(&'static Kind, Vec<Uuid>, usize)> = kinds
+            .iter()
+            .zip(answers)
+            .map(|((kind, _), answer)| {
+                let ids: Vec<Uuid> = answer.hits.into_iter().map(|hit| hit.result.id).collect();
+                let matches = answer.estimated_total_hits.unwrap_or(ids.len());
+                (*kind, ids, matches)
+            })
+            .collect();
+        let candidates = matched.iter().flat_map(|(kind, ids, _)| ids.iter().map(|id| (kind.name, *id))).collect();
+        let shown = self.shown_among(caller, candidates).await?.ids;
+        let mut counts = Counts::default();
+        for (kind, ids, matches) in matched {
+            let seen = ids.iter().filter(|id| shown.contains(&(kind.name, **id))).count();
+            let count = there(seen, ids.len(), matches) as i64;
+            if count == 0 {
+                continue;
             }
-            request.with_search_query(matches);
+            if query.kind.is_none_or(|tab| tab.name == kind.name) {
+                counts.total += count;
+            }
+            counts.by_kind.push(KindCount { kind: kind.proto.into(), count, ..Default::default() });
         }
-        let answer = tokio::time::timeout(REQUEST_TIMEOUT, request.execute::<Matched>())
-            .await
-            .map_err(|_| engine_timeout("searching"))?;
-        let answer = match answer {
-            Ok(answer) => answer,
-            // Nothing is indexed yet: the search itself creates the indexes.
-            Err(error) if is_code(&error, ErrorCode::IndexNotFound) => return Ok(Vec::new()),
-            Err(error) => return Err(engine_error("searching", error)),
-        };
-        let mut matched: HashMap<&str, Vec<Uuid>> = HashMap::new();
-        for ((kind, _), result) in kinds.iter().zip(answer.results) {
-            matched.insert(kind.name, result.hits.into_iter().map(|hit| hit.result.id).collect());
-        }
-        let people = matched.remove(kinds::USER).unwrap_or_default();
-        let findable = self.findable(caller, &people).await?;
-        let hashtags = matched.remove(kinds::HASHTAG).unwrap_or_default();
-        let mut kept: Vec<Uuid> = self.withheld(&matched, caller).await?.into_iter().collect();
-        kept.extend(people.into_iter().filter(|id| !findable.contains(id)));
-        if let Some(shown) = self.core.hashtags.shown_now(&hashtags, caller).await? {
-            kept.extend(hashtags.into_iter().filter(|id| !shown.contains_key(id)));
-        }
-        Ok(kept)
+        Ok(counts)
     }
 
-    /// The accounts of `people` that `caller` finds (the reach policy).
-    async fn findable(&self, caller: Option<Uuid>, people: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        tokuly_social::reach::may_many(&self.core, caller, people, tokuly_social::reach::Action::Find).await
-    }
-
-    /// Asks the engine. Sets the indexes up and asks once more when they turn
-    /// out to be missing, or to be from a version that could not filter by
-    /// everything (a process that started before setup ran).
-    pub(crate) async fn ask_engine(&self, query: &EngineQuery) -> AppResult<EngineAnswer> {
-        match self.ask_engine_once(query).await? {
+    /// Asks the engine something. Sets the indexes up and asks once more when
+    /// they turn out to be missing, or to be from a version that could not
+    /// filter by everything (a process that started before setup ran).
+    async fn with_indexes<T, F>(&self, ask: impl Fn() -> F) -> AppResult<T>
+    where
+        F: Future<Output = Result<T, EngineError>>,
+    {
+        let once =
+            || async { tokio::time::timeout(REQUEST_TIMEOUT, ask()).await.map_err(|_| engine_timeout("searching")) };
+        match once().await? {
             Err(error)
                 if is_code(&error, ErrorCode::IndexNotFound) || is_code(&error, ErrorCode::InvalidSearchFilter) =>
             {
                 tracing::warn!("search indexes missing or outdated; setting them up");
                 self.ensure_indexes().await?;
-                self.ask_engine_once(query).await?.map_err(|e| engine_error("searching", e))
+                once().await?.map_err(|e| engine_error("searching", e))
             }
             other => other.map_err(|e| engine_error("searching", e)),
         }
     }
 
-    /// One attempt. The outer error is ours (the engine did not answer in
-    /// time); the inner one is the engine's.
-    async fn ask_engine_once(&self, query: &EngineQuery) -> AppResult<Result<EngineAnswer, EngineError>> {
-        let request = async {
-            match query.kind {
-                None => self.ask_all_kinds(query).await,
-                Some(kind) => self.ask_one_kind(kind, query).await,
+    /// `limit` candidates for `query` from `offset` on: of its tab, or of
+    /// every kind in one federated request.
+    async fn ask_engine(&self, query: &EngineQuery, offset: usize, limit: usize) -> AppResult<Vec<RawHit>> {
+        let kinds: Vec<(&'static Kind, Index)> = KINDS
+            .iter()
+            .filter(|kind| query.searches(kind) && query.kind.is_none_or(|tab| tab.name == kind.name))
+            .map(|kind| (kind, self.index(kind)))
+            .collect();
+        if kinds.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with_indexes(|| async {
+            let mut request = self.core.search.multi_search();
+            if query.kind.is_some() {
+                for (_, index) in &kinds {
+                    let mut tab = index_query(index, query);
+                    tab.with_offset(offset).with_limit(limit);
+                    request.with_search_query(tab);
+                }
+                let answers = request.execute::<HitDoc>().await?.results;
+                return Ok(answers.into_iter().flat_map(|answer| answer.hits).map(RawHit::from).collect());
             }
-        };
-        tokio::time::timeout(REQUEST_TIMEOUT, request).await.map_err(|_| engine_timeout("searching"))
-    }
-
-    /// Every kind in one federated request.
-    async fn ask_all_kinds(&self, query: &EngineQuery) -> Result<EngineAnswer, EngineError> {
-        let indexes: Vec<(&'static Kind, Index)> =
-            KINDS.iter().filter(|kind| query.searches(kind)).map(|kind| (kind, self.index(kind))).collect();
-        let mut request = self.core.search.multi_search();
-        for (kind, index) in &indexes {
-            let weight = if query.typeahead { kind.typeahead_weight } else { kind.weight };
-            request.with_search_query_and_weight(index_query(index, query), weight);
-        }
-        let fetch = fetch_limit(query);
-        let federation = FederationOptions {
-            offset: Some(query.offset),
-            limit: Some(fetch),
-            facets_by_index: query
-                .counts
-                .then(|| indexes.iter().map(|(_, index)| (index.uid.clone(), vec![FACET_KIND.to_owned()])).collect()),
-            merge_facets: query.counts.then(MergeFacets::default),
-            ..Default::default()
-        };
-        let request = request.with_federation(federation);
-        let response = request.execute::<HitDoc>().await?;
-        let by_kind: HashMap<String, usize> =
-            response.facet_distribution.and_then(|mut facets| facets.remove(FACET_KIND)).unwrap_or_default();
-        let counts =
-            KINDS.iter().filter_map(|kind| count(kind, by_kind.get(kind.name).copied().unwrap_or(0))).collect();
-        let mut hits: Vec<RawHit> = response.hits.into_iter().map(RawHit::from).collect();
-        let has_more = hits.len() > query.limit;
-        hits.truncate(query.limit);
-        Ok(EngineAnswer { hits, has_more, total: response.estimated_total_hits as i64, counts })
-    }
-
-    /// One kind, plus zero-hit queries on the other indexes for their counts.
-    async fn ask_one_kind(&self, kind: &'static Kind, query: &EngineQuery) -> Result<EngineAnswer, EngineError> {
-        if !query.searches(kind) {
-            return Ok(EngineAnswer { hits: Vec::new(), has_more: false, total: 0, counts: Vec::new() });
-        }
-        let index = self.index(kind);
-        let others: Vec<(&'static Kind, Index)> = if query.counts {
-            KINDS
-                .iter()
-                .filter(|other| other.name != kind.name && query.searches(other))
-                .map(|other| (other, self.index(other)))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let mut request = self.core.search.multi_search();
-        let mut main = index_query(&index, query);
-        main.with_offset(query.offset).with_limit(fetch_limit(query));
-        request.with_search_query(main);
-        for (_, other_index) in &others {
-            request.with_search_query(count_query(other_index, query));
-        }
-        let response = request.execute::<HitDoc>().await?;
-        let mut results = response.results.into_iter();
-        let Some(main) = results.next() else {
-            return Ok(EngineAnswer { hits: Vec::new(), has_more: false, total: 0, counts: Vec::new() });
-        };
-        let total = main.estimated_total_hits.unwrap_or(main.hits.len());
-        let mut counts: Vec<KindCount> = Vec::new();
-        if query.counts {
-            let mut by_kind: HashMap<&str, usize> = HashMap::from([(kind.name, total)]);
-            for ((other, _), result) in others.iter().zip(results) {
-                by_kind.insert(other.name, result.estimated_total_hits.unwrap_or(0));
+            for (kind, index) in &kinds {
+                let weight = if query.typeahead { kind.typeahead_weight } else { kind.weight };
+                request.with_search_query_and_weight(index_query(index, query), weight);
             }
-            counts = KINDS.iter().filter_map(|k| count(k, by_kind.get(k.name).copied().unwrap_or(0))).collect();
-        }
-        let mut hits: Vec<RawHit> = main.hits.into_iter().map(RawHit::from).collect();
-        let has_more = hits.len() > query.limit;
-        hits.truncate(query.limit);
-        Ok(EngineAnswer { hits, has_more, total: total as i64, counts })
+            let federation = FederationOptions { offset: Some(offset), limit: Some(limit), ..Default::default() };
+            let response = request.with_federation(federation).execute::<HitDoc>().await?;
+            Ok(response.hits.into_iter().map(RawHit::from).collect())
+        })
+        .await
     }
 
-    /// Turns engine hits into API hits: drops what the caller must not see
-    /// and attaches owner summaries — except to channel content, which does
-    /// not name the account behind it to anyone but that account. A link to one
+    /// Turns what a page found into API hits: attaches owner summaries — except
+    /// to channel content, which does not name the account behind it to anyone
+    /// but that account — and what is not the document's to say. A link to one
     /// of our own things reads as what it names for the caller, in `language`.
-    pub(crate) async fn present_hits(
+    pub(crate) async fn present(
         &self,
         caller: Option<Uuid>,
         language: &str,
-        hidden: &[Uuid],
-        hits: Vec<RawHit>,
+        found: Found,
     ) -> AppResult<Vec<SearchHit>> {
-        let hidden: HashSet<Uuid> = hidden.iter().copied().collect();
+        let Found { hits, mut hashtags, .. } = found;
         let owner_ids: Vec<Uuid> =
             hits.iter().filter_map(|hit| hit.doc.owner_id).collect::<HashSet<_>>().into_iter().collect();
-        // `known` holds every owner that is an account; `active` those that
-        // are neither suspended nor deleted. An owner that is not an account
-        // (official content) is neither known nor filtered.
+        // An owner that is not an account (official content) has no summary.
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
-        let active: HashSet<Uuid> =
-            tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
-        let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
-        let findable = self.findable(caller, &people).await?;
-        let mut by_kind: HashMap<&str, Vec<Uuid>> = HashMap::new();
-        for hit in &hits {
-            by_kind.entry(&hit.doc.kind).or_default().push(hit.doc.id);
-        }
-        let withheld = self.withheld(&by_kind, caller).await?;
-        let hashtags = by_kind.remove(kinds::HASHTAG).unwrap_or_default();
-        let mut hashtags = self.core.hashtags.shown_now(&hashtags, caller).await?;
-        drop(by_kind);
         // The words of a document are matched, but not shown, while a content
         // warning is over them.
         let warned = self.core.subjects.behind_warning(warnable(&hits), caller).await?;
@@ -492,22 +514,15 @@ impl Search {
         // The bodies of `presented`, one each.
         let mut bodies: Vec<String> = Vec::with_capacity(hits.len());
         for mut hit in hits {
-            if withheld.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
-                continue;
-            }
             let Some(kind) = kinds::by_name(&hit.doc.kind) else { continue };
             // The document of a hashtag is a visitor's, and as old as its last change.
             if kind.name == kinds::HASHTAG
-                && let Some(hashtags) = &mut hashtags
+                && let Some(now) = hashtags.remove(&hit.doc.id)
+                && let Some(extra) = hit.doc.extra.as_object_mut()
             {
-                let Some(now) = hashtags.remove(&hit.doc.id) else { continue };
-                if let Some(extra) = hit.doc.extra.as_object_mut() {
-                    extra.extend(now);
-                }
+                extra.extend(now);
             }
             let owner = match hit.doc.owner_id {
-                Some(owner_id) if hidden.contains(&owner_id) => continue,
-                Some(owner_id) if known.contains_key(&owner_id) && !active.contains(&owner_id) => continue,
                 Some(owner_id) if caller != Some(owner_id) && kinds::hides_owner(kind.name, &hit.doc.extra) => None,
                 Some(owner_id) => known.get(&owner_id).cloned(),
                 None => None,
@@ -564,29 +579,6 @@ impl Search {
         }
     }
 
-    /// Of `matched` (IDs by kind), those that are not shown to `caller` today:
-    /// they are for adults only, or made from something else that not everyone
-    /// may open or that is kept from the caller. The owner of such a hit is whoever cut or posted it; whose
-    /// content it shows, and whether that is open, only its domain can say:
-    /// asked once per kind for all of them (`SubjectResolver::open_among`,
-    /// `Subjects::withheld`). A kind this process does not
-    /// serve has nobody to ask.
-    async fn withheld(&self, matched: &HashMap<&str, Vec<Uuid>>, caller: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
-        let mut withheld = HashSet::new();
-        let made_from = self.core.subjects.following_a_source();
-        for subject_type in self.core.subjects.asked_when_shown() {
-            let Some(kind) = kinds::by_subject_type(subject_type as i32) else { continue };
-            let Some(ids) = matched.get(kind.name).filter(|ids| !ids.is_empty()) else { continue };
-            let asked = ids.iter().map(|id| (subject_type as i32, *id));
-            withheld.extend(self.core.subjects.withheld(asked, caller).await?);
-            if made_from.contains(&subject_type) {
-                let open = self.core.subjects.open_among(subject_type, ids).await?;
-                withheld.extend(ids.iter().filter(|id| !open.contains(id)));
-            }
-        }
-        Ok(withheld)
-    }
-
     /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the
     /// caller gets it right now.
     async fn shown_by_source(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
@@ -607,22 +599,6 @@ impl Search {
 mod tests {
     use super::*;
 
-    fn query(offset: usize, limit: usize) -> EngineQuery {
-        EngineQuery {
-            text: "渋谷".into(),
-            scope: Scope::Everything,
-            kind: None,
-            filter: None,
-            sort: None,
-            offset,
-            limit,
-            snippets: true,
-            counts: false,
-            typeahead: false,
-            owner_kinds_only: false,
-        }
-    }
-
     #[test]
     fn the_filter_hides_blocked_owners_and_can_pin_one_owner() {
         let a = Uuid::from_u128(1);
@@ -638,28 +614,18 @@ mod tests {
     }
 
     #[test]
-    fn what_is_kept_from_the_caller_joins_the_filter() {
-        let a = Uuid::from_u128(1);
-        let kept = "id NOT IN [\"00000000-0000-0000-0000-000000000001\"]";
-        assert_eq!(without(None, &[]), None);
-        assert_eq!(without(None, &[a]).unwrap(), kept);
-        assert_eq!(without(Some("x = 1".into()), &[a]).unwrap(), format!("x = 1 AND {kept}"));
+    fn a_count_is_exact_while_every_match_was_asked_about() {
+        assert_eq!(there(7, 10, 10), 7);
+        assert_eq!(there(0, 10, 10), 0);
+        assert_eq!(there(0, 0, 0), 0);
+        // The engine's number is an estimate, and may be below what it returned.
+        assert_eq!(there(9, 10, 8), 9);
     }
 
     #[test]
-    fn one_extra_hit_is_fetched_but_never_past_the_engines_paging_limit() {
-        assert_eq!(fetch_limit(&query(0, 20)), 21);
-        assert_eq!(fetch_limit(&query(MAX_TOTAL_HITS - 20, 20)), 20);
-        assert_eq!(fetch_limit(&query(MAX_TOTAL_HITS - 5, 20)), 5);
-        assert_eq!(fetch_limit(&query(MAX_TOTAL_HITS, 20)), 0);
-    }
-
-    #[test]
-    fn kinds_without_matches_are_left_out_of_the_counts() {
-        let user = kinds::by_name("user").unwrap();
-        assert!(count(user, 0).is_none());
-        let counted = count(user, 3).unwrap();
-        assert_eq!(counted.count, 3);
-        assert_eq!(counted.kind.as_known(), Some(user.proto));
+    fn beyond_what_was_asked_about_a_count_is_in_proportion() {
+        assert_eq!(there(1000, 1000, 5000), 5000);
+        assert_eq!(there(500, 1000, 5000), 2500);
+        assert_eq!(there(0, 1000, 5000), 0);
     }
 }

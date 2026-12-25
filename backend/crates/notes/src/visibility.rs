@@ -286,11 +286,15 @@ impl Viewer {
     /// moment ago (the social domain knows, this domain's copy does not yet):
     /// their public notes must not reach the viewer unless they are tied to
     /// the author. Asks the social domain only about such rows.
-    pub async fn newly_locked(&self, core: &Core, rows: &[&NoteRow]) -> AppResult<HashSet<Uuid>> {
+    /// `rows`: the author of each, and whether it is listed.
+    pub async fn newly_locked(
+        &self,
+        core: &Core,
+        rows: impl Iterator<Item = (Uuid, bool)>,
+    ) -> AppResult<HashSet<Uuid>> {
         let mut doubtful: Vec<Uuid> = rows
-            .iter()
-            .filter(|row| row.listed && !self.is(row.author_id) && !self.is_tied_to(row.author_id))
-            .map(|row| row.author_id)
+            .filter(|(author_id, listed)| *listed && !self.is(*author_id) && !self.is_tied_to(*author_id))
+            .map(|(author_id, _)| author_id)
             .collect();
         if doubtful.is_empty() {
             return Ok(HashSet::new());
@@ -307,8 +311,8 @@ impl Viewer {
         rows: &mut Vec<T>,
         note: impl Fn(&T) -> &NoteRow,
     ) -> AppResult<()> {
-        let refs: Vec<&NoteRow> = rows.iter().map(&note).collect();
-        let locked = self.newly_locked(core, &refs).await?;
+        let authors = rows.iter().map(|row| (note(row).author_id, note(row).listed)).collect::<Vec<_>>();
+        let locked = self.newly_locked(core, authors.into_iter()).await?;
         if !locked.is_empty() {
             rows.retain(|row| {
                 let row = note(row);

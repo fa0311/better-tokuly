@@ -16,7 +16,11 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{
+    PgConnection, Postgres, Transaction,
+    postgres::{PgArguments, PgRow},
+    query::QueryAs,
+};
 use tokuly_core::{
     adults_only::{self, Following},
     db,
@@ -24,7 +28,11 @@ use tokuly_core::{
     outbound::{self, SearchDoc},
     prelude::*,
 };
-use tokuly_proto::notes::{Hashtag, TrendingHashtag};
+use tokuly_proto::{
+    common::Visibility,
+    notes::{Hashtag, TrendingHashtag},
+};
+use tokuly_social::sight;
 
 use crate::{
     Notes,
@@ -265,33 +273,57 @@ impl SeenHashtag {
     }
 }
 
-/// SQL: a query of `rest` on `h`, the hashtags with the `note_count` their viewer sees: without
-/// the notes for adults only that are kept from them, so that a count never disagrees with the page
-/// behind it. What is shown is chosen by that count, before a limit: chosen by another, a list
-/// would come out shorter than what there is. `$1` is the viewer, `$2` whether they
-/// [may see](adults_only::may_see) those; their own they do see: a moderator may mark a note of anybody.
-fn seen(rest: &str) -> String {
+/// SQL: a query of `rest` on `h`, the hashtags for which `asked` (a condition on `t`) holds, with the `note_count` their viewer sees: without
+/// the notes that are not there for them, so that a count never disagrees with the page behind it
+/// nor tells of what was left out. What is shown is chosen by that count, before a limit: chosen
+/// by another, a list would come out shorter than what there is.
+///
+/// `$1` is the viewer, `$2` whether they [may see](adults_only::may_see) notes for adults only
+/// (their own they do see: a moderator may mark a note of anybody), and `$3` the viewer and those
+/// whose listed notes are not there for them ([`sight::maybe_miscounted`]). Only the notes of `$3`
+/// are read, never all those of a hashtag; and of an author whose lock or suspension was applied
+/// to every note none, since none is listed.
+fn seen(asked: &str, rest: &str) -> String {
     format!(
-        "WITH own AS (
-             SELECT nh.hashtag_id, count(*) AS notes FROM notes n JOIN note_hashtags nh ON nh.note_id = n.id
-             WHERE n.author_id = $1 AND n.listed AND n.adults_only AND NOT $2
+        "WITH asked AS (
+             SELECT t.id, t.tag, t.note_count, t.adults_only_count FROM hashtags t WHERE {asked}
+         ), otherwise AS (
+             SELECT nh.hashtag_id, sum(CASE WHEN n.author_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END) AS notes
+             FROM unnest($3::uuid[]) AS o(id)
+             JOIN notes n ON n.author_id = o.id AND n.visibility = {public} AND n.listed AND n.hashtags <> '{{}}'
+             JOIN note_hashtags nh ON nh.note_id = n.id JOIN asked t ON t.id = nh.hashtag_id
+             WHERE NOT EXISTS (SELECT 1 FROM note_authors a WHERE a.user_id = o.id AND a.settled AND (a.locked OR a.suspended))
+               AND CASE WHEN n.author_id IS DISTINCT FROM $1 THEN $2 OR NOT n.adults_only ELSE n.adults_only AND NOT $2 END
              GROUP BY nh.hashtag_id
          ), h AS (
-             SELECT t.id, t.tag, CASE WHEN $2 THEN t.note_count
-                    ELSE GREATEST(t.note_count - t.adults_only_count, 0) + COALESCE(own.notes, 0) END AS note_count
-             FROM hashtags t LEFT JOIN own ON own.hashtag_id = t.id
-         ) {rest}"
+             SELECT t.id, t.tag, GREATEST(t.note_count - CASE WHEN $2 THEN 0 ELSE t.adults_only_count END
+                        - COALESCE(o.notes, 0), 0)::bigint AS note_count
+             FROM asked t LEFT JOIN otherwise o ON o.hashtag_id = t.id
+         ) {rest}",
+        public = Visibility::VISIBILITY_PUBLIC as i32,
     )
+}
+
+/// [`seen`] with what it asks of the viewer. The first own parameter of `asked` and `rest` is `$4`.
+async fn seen_by<'q, T>(
+    core: &Core,
+    viewer: Option<Uuid>,
+    asked: &str,
+    rest: &str,
+) -> AppResult<QueryAs<'q, Postgres, T, PgArguments>>
+where
+    T: for<'r> sqlx::FromRow<'r, PgRow>,
+{
+    let (adult, mut owners) =
+        tokio::try_join!(adults_only::may_see(core, viewer), sight::maybe_miscounted(core, viewer))?;
+    owners.extend(viewer);
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen(asked, rest))).bind(viewer).bind(adult).bind(owners))
 }
 
 /// The hashtag with this (normalized) tag as `viewer` sees it, if any note ever used it.
 pub(crate) async fn find(core: &Core, viewer: Option<Uuid>, tag: &str) -> AppResult<Option<SeenHashtag>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen("SELECT h.id, h.tag, h.note_count FROM h WHERE h.tag = $3")))
-        .bind(viewer)
-        .bind(adults_only::may_see(core, viewer).await?)
-        .bind(tag)
-        .fetch_optional(&core.db)
-        .await?)
+    let found = seen_by(core, viewer, "t.tag = $4", "SELECT h.id, h.tag, h.note_count FROM h").await?;
+    Ok(found.bind(tag).fetch_optional(&core.db).await?)
 }
 
 /// The hashtags of notes, for search ([`tokuly_core::hashtags`]).
@@ -300,11 +332,13 @@ pub(crate) struct FoundHashtags(pub Core);
 #[async_trait]
 impl HashtagSource for FoundHashtags {
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
-        let rows: Vec<SeenHashtag> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
-            "SELECT h.id, h.tag, h.note_count FROM h WHERE h.id = ANY($3) AND h.note_count > 0",
-        )))
-        .bind(viewer)
-        .bind(adults_only::may_see(&self.0, viewer).await?)
+        let rows: Vec<SeenHashtag> = seen_by(
+            &self.0,
+            viewer,
+            "t.id = ANY($4) AND t.note_count > 0",
+            "SELECT h.id, h.tag, h.note_count FROM h WHERE h.note_count > 0",
+        )
+        .await?
         .bind(ids)
         .fetch_all(&self.0.db)
         .await?;
@@ -318,12 +352,14 @@ impl HashtagSource for FoundHashtags {
 /// Hashtags starting with `prefix` that public notes carry which `viewer` may see, those with
 /// the most of them first.
 pub(crate) async fn complete(core: &Core, viewer: Option<Uuid>, prefix: &str, limit: i64) -> AppResult<Vec<Hashtag>> {
-    let rows: Vec<SeenHashtag> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
-        "SELECT h.id, h.tag, h.note_count FROM h WHERE h.tag LIKE $3 AND h.note_count > 0
-         ORDER BY h.note_count DESC, h.tag LIMIT $4",
-    )))
-    .bind(viewer)
-    .bind(adults_only::may_see(core, viewer).await?)
+    let rows: Vec<SeenHashtag> = seen_by(
+        core,
+        viewer,
+        "t.tag LIKE $4 AND t.note_count > 0",
+        "SELECT h.id, h.tag, h.note_count FROM h WHERE h.note_count > 0
+         ORDER BY h.note_count DESC, h.tag LIMIT $5",
+    )
+    .await?
     // `%` and `_` in what the user typed are literal characters, not wildcards.
     .bind(db::like_prefix(prefix))
     .bind(limit)
@@ -368,14 +404,16 @@ pub(crate) async fn trending(
         recent_note_count: i64,
         computed_at: DateTime<Utc>,
     }
-    let rows: Vec<Trend> = sqlx::query_as(sqlx::AssertSqlSafe(seen(
+    let rows: Vec<Trend> = seen_by(
+        core,
+        viewer,
+        "t.id IN (SELECT hashtag_id FROM hashtag_trends WHERE language = $4)",
         "SELECT h.id, h.tag, h.note_count, r.rank, r.recent_note_count, r.computed_at
          FROM hashtag_trends r JOIN h ON h.id = r.hashtag_id
-         WHERE h.note_count > 0 AND r.language = $3
-         ORDER BY r.rank LIMIT $4",
-    )))
-    .bind(viewer)
-    .bind(adults_only::may_see(core, viewer).await?)
+         WHERE h.note_count > 0 AND r.language = $4
+         ORDER BY r.rank LIMIT $5",
+    )
+    .await?
     .bind(language)
     .bind(limit)
     .fetch_all(&core.db)

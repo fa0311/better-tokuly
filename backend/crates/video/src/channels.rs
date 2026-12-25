@@ -179,27 +179,26 @@ pub async fn find_visible(core: &Core, viewer: &Viewer, reference: &str) -> AppR
         .ok_or_else(not_found)
 }
 
+/// The channels with these IDs, whoever may see them.
+pub(crate) async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<Vec<ChannelRow>> {
+    Ok(sqlx::query_as(concat!("SELECT ", channel_columns!(), " FROM channels c WHERE c.id = ANY($1)"))
+        .bind(ids)
+        .fetch_all(&core.db)
+        .await?)
+}
+
 /// Summaries of the given channels, keyed by ID. Unknown IDs are absent.
 pub async fn summaries(core: &Core, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ChannelSummary>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<ChannelRow> =
-        sqlx::query_as(concat!("SELECT ", channel_columns!(), " FROM channels c WHERE c.id = ANY($1)"))
-            .bind(ids)
-            .fetch_all(&core.db)
-            .await?;
-    Ok(rows.into_iter().map(|row| (row.id, row.summary())).collect())
+    Ok(find_many(core, ids).await?.into_iter().map(|row| (row.id, row.summary())).collect())
 }
 
 /// [`summaries`] of those channels `viewer` may see (as [`find_visible`]).
 pub async fn visible_summaries(core: &Core, viewer: &Viewer, ids: &[Uuid]) -> AppResult<HashMap<Uuid, ChannelSummary>> {
-    let rows: Vec<ChannelRow> =
-        sqlx::query_as(concat!("SELECT ", channel_columns!(), " FROM channels c WHERE c.id = ANY($1)"))
-            .bind(ids)
-            .fetch_all(&core.db)
-            .await?;
-    Ok(rows
+    Ok(find_many(core, ids)
+        .await?
         .into_iter()
         .filter(|row| viewer.may_see_owner(row.owner_id, row.suspended))
         .map(|row| (row.id, row.summary()))
@@ -430,6 +429,16 @@ async fn lock_owner(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, owner_id: Uu
     Ok(())
 }
 
+/// Locks the channels of an account by ID (`crate::locks`): for a change that
+/// is about more than one of them.
+async fn lock_owned_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, owner_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM channels WHERE owner_id = $1 ORDER BY id FOR UPDATE")
+        .bind(owner_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 fn handle_taken(error: AppError) -> AppError {
     if error.is_already_exists() {
         AppError::already_exists("HANDLE_TAKEN", "this channel handle is taken")
@@ -525,14 +534,21 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
     if let Some(trailer) = edit.trailer_video_id {
         if let Some(video_id) = trailer {
             // Featured videos are what everyone can see on the page.
-            let fits: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM videos WHERE id = $1 AND channel_id = $2 AND status = 3 AND visibility = 1)",
+            // Locked: a video goes before its channel (`crate::locks`).
+            let fits: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM videos WHERE id = $1 AND channel_id = $2 AND status = 3 AND visibility = 1
+                 FOR KEY SHARE",
             )
             .bind(video_id)
             .bind(channel.id)
-            .fetch_one(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?;
-            ensure!(fits, not_found, "TRAILER_NOT_FOUND", "the trailer must be a public video of this channel");
+            ensure!(
+                fits.is_some(),
+                not_found,
+                "TRAILER_NOT_FOUND",
+                "the trailer must be a public video of this channel"
+            );
         }
         sqlx::query("UPDATE channels SET trailer_video_id = $2 WHERE id = $1")
             .bind(channel.id)
@@ -581,6 +597,7 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
 pub async fn set_default(core: &Core, owner_id: Uuid, channel_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     lock_owner(&mut tx, owner_id).await?;
+    lock_owned_in(&mut tx, owner_id).await?;
     // Clear first: the partial unique index allows one default at any moment.
     sqlx::query("UPDATE channels SET is_default = false WHERE owner_id = $1 AND is_default AND id <> $2")
         .bind(owner_id)
@@ -610,11 +627,24 @@ pub async fn delete_in(
 ) -> AppResult<Aftermath> {
     lock_owner(tx, channel.owner_id).await?;
     let mut aftermath = Aftermath::default();
+    // The videos, then the channel (`crate::locks`): each video that goes counts on it.
     let video_rows = videos::of_channel_in(tx, channel.id).await?;
+    // With the account's others, one of which may become the default.
+    lock_owned_in(tx, channel.owner_id).await?;
+    let video_ids: Vec<Uuid> = video_rows.iter().map(|video| video.id).collect();
+    sqlx::query(
+        "SELECT 1 FROM playlists
+         WHERE channel_id = $1 OR id IN (SELECT playlist_id FROM playlist_items WHERE video_id = ANY($2))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(channel.id)
+    .bind(&video_ids)
+    .execute(&mut **tx)
+    .await?;
     for video in &video_rows {
         aftermath.merge(videos::delete_in(tx, video, actor, force_assets).await?);
     }
-    let playlist_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE channel_id = $1")
+    let playlist_ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE channel_id = $1 ORDER BY id")
         .bind(channel.id)
         .fetch_all(&mut **tx)
         .await?;

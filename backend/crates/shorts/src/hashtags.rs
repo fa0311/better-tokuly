@@ -24,6 +24,7 @@ use tokuly_proto::{
     common::PageInfo,
     shorts::{Hashtag, HashtagSort},
 };
+use tokuly_social::sight;
 
 use crate::{
     access::{self, Viewer},
@@ -85,22 +86,26 @@ impl SeenHashtag {
     }
 }
 
-/// SQL: the hashtags of `rest` (conditions on `h`, whose first own parameter is
-/// `$4`) of which a viewer may see a short ([`seen_by`]).
+/// SQL: the hashtags for which `asked` holds (a condition on `t`, whose first own
+/// parameter is `$4`) and of which a viewer may see a short ([`seen_by`]), in
+/// the `order` given (`ORDER BY` and `LIMIT` on `h`).
 ///
-/// Their counts leave out what is hidden from the viewer: the shorts of who is
-/// in a block with them, and those for adults only if they may not see such, but
-/// for their own. So a count never disagrees with the page behind it and gives
+/// Their counts leave out what is hidden from the viewer: the listed shorts of
+/// who is in a block with them or was locked or suspended a moment ago
+/// ([`sight::maybe_miscounted`]), and those for adults only if they may not see
+/// such, but for their own. So a count never disagrees with the page behind it and gives
 /// away what was left out, and since it is there before a limit, a list is never
 /// shorter than what there is. Search asks this for hundreds of hashtags at a
 /// time: how many are marked, with how many views, is stored, and otherwise only
-/// the shorts of the blocked and the viewer's own are read, never all those of a
+/// the shorts of those accounts and the viewer's own are read, never all those of a
 /// hashtag.
-fn seen(rest: &str) -> String {
+fn seen(asked: &str, order: &str) -> String {
     format!(
-        "WITH otherwise AS (
+        "WITH asked AS (
+             SELECT t.* FROM short_hashtags t WHERE t.use_count > 0 AND {asked}
+         ), otherwise AS (
              SELECT u.hashtag_id, sum(hides.sign) AS shorts, sum(hides.sign * s.view_count) AS views
-             FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
+             FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id JOIN asked t ON t.id = u.hashtag_id
              CROSS JOIN LATERAL (
                  SELECT CASE WHEN s.owner_id IS DISTINCT FROM $1 THEN 1 ELSE -1 END AS sign
              ) hides
@@ -113,19 +118,22 @@ fn seen(rest: &str) -> String {
                         - COALESCE(o.shorts, 0))::bigint AS shorts,
                     GREATEST(t.view_count - CASE WHEN $2 THEN 0 ELSE t.adults_only_view_count END
                         - COALESCE(o.views, 0), 0)::bigint AS views
-             FROM short_hashtags t LEFT JOIN otherwise o ON o.hashtag_id = t.id
-         ) SELECT h.* FROM h WHERE h.shorts > 0 AND {rest}"
+             FROM asked t LEFT JOIN otherwise o ON o.hashtag_id = t.id
+         ) SELECT h.* FROM h WHERE h.shorts > 0 {order}"
     )
 }
 
 /// [`seen`] with what it asks of the viewer.
-fn seen_by<'q>(
+async fn seen_by<'q>(
+    core: &Core,
     viewer: &Viewer,
-    rest: &str,
-) -> sqlx::query::QueryAs<'q, sqlx::Postgres, SeenHashtag, sqlx::postgres::PgArguments> {
+    asked: &str,
+    order: &str,
+) -> AppResult<sqlx::query::QueryAs<'q, sqlx::Postgres, SeenHashtag, sqlx::postgres::PgArguments>> {
     // Whose shorts may count otherwise for this viewer than for everybody.
-    let owners: Vec<Uuid> = viewer.blocked.iter().copied().chain(viewer.user_id).collect();
-    sqlx::query_as(sqlx::AssertSqlSafe(seen(rest))).bind(viewer.user_id).bind(viewer.adult).bind(owners)
+    let mut owners = sight::maybe_miscounted(core, viewer.user_id).await?;
+    owners.extend(viewer.user_id);
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(seen(asked, order))).bind(viewer.user_id).bind(viewer.adult).bind(owners))
 }
 
 /// The hashtags of shorts, for search ([`tokuly_core::hashtags`]).
@@ -135,7 +143,7 @@ pub(crate) struct FoundHashtags(pub Core);
 impl HashtagSource for FoundHashtags {
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
         let viewer = Viewer::load(&self.0, viewer).await?;
-        let rows = seen_by(&viewer, "h.id = ANY($4)").bind(ids).fetch_all(&self.0.db).await?;
+        let rows = seen_by(&self.0, &viewer, "t.id = ANY($4)", "").await?.bind(ids).fetch_all(&self.0.db).await?;
         Ok(rows
             .into_iter()
             .map(|row| (row.id, Extra::from_iter([("short_count".to_owned(), row.shorts.into())])))
@@ -234,17 +242,22 @@ pub async fn find(core: &Core, tag: &str) -> AppResult<Option<HashtagRow>> {
 
 /// The hashtag `tag` (normalized), if any public short that `viewer` may see carries it.
 pub async fn page_of(core: &Core, viewer: &Viewer, tag: &str) -> AppResult<Option<SeenHashtag>> {
-    Ok(seen_by(viewer, "h.tag = $4").bind(tag).fetch_optional(&core.db).await?)
+    Ok(seen_by(core, viewer, "t.tag = $4", "").await?.bind(tag).fetch_optional(&core.db).await?)
 }
 
 /// The trending hashtags, the strongest first.
 pub async fn trending(core: &Core, viewer: &Viewer, limit: i64) -> AppResult<Vec<SeenHashtag>> {
-    Ok(seen_by(viewer, "h.trend_rank > 0 ORDER BY h.trend_rank LIMIT $4").bind(limit).fetch_all(&core.db).await?)
+    Ok(seen_by(core, viewer, "t.trend_rank > 0", "ORDER BY h.trend_rank LIMIT $4")
+        .await?
+        .bind(limit)
+        .fetch_all(&core.db)
+        .await?)
 }
 
 /// Hashtags starting with `prefix` (normalized), the most used first.
 pub async fn suggest(core: &Core, viewer: &Viewer, prefix: &str, limit: i64) -> AppResult<Vec<SeenHashtag>> {
-    Ok(seen_by(viewer, "h.tag LIKE $4 ORDER BY h.shorts DESC, h.tag LIMIT $5")
+    Ok(seen_by(core, viewer, "t.tag LIKE $4", "ORDER BY h.shorts DESC, h.tag LIMIT $5")
+        .await?
         .bind(db::like_prefix(prefix))
         .bind(limit)
         .fetch_all(&core.db)

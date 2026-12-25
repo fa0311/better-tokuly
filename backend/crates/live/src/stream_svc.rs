@@ -199,13 +199,6 @@ impl LiveStreamService for Live {
             core.cache.rate_limit(&format!("live-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
             let row = streams::create(core, &channel, self.cfg.max_open_streams, edit).await?;
             audience::leave_out_streamer(core, &row).await?;
-            // Locked or unlocked since `create` read it: apply it now.
-            let row = if tokuly_video::access::is_locked_now(core, user_id).await? != row.owner_locked {
-                self.sync_owner_lock(user_id).await?;
-                streams::find_by_id(core, row.id).await?.ok_or_else(streams::not_found)?
-            } else {
-                row
-            };
             ok(CreateStreamResponse {
                 stream: Some(self.own_stream_proto(ctx.auth()?, &row).await?).into(),
                 ..Default::default()

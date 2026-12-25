@@ -348,6 +348,8 @@ is public).
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
+- Job `live.owner_locks` (hourly) — finds accounts whose streams say something else of their lock than the account (a
+  missed event, a pass that broke off) and applies it.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted
   streams past retention, finishes the gifts an earlier release left unfinished.
