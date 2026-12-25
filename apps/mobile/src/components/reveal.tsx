@@ -23,15 +23,22 @@ const CLEAR = 16;
 /**
  * How `scroller` brings a part into view: it stays where it is when the part is all to be seen, and
  * goes at once, not gliding, when it is not: the keyboard's own scrolling follows from there.
+ * `floor`: where the keyboard over the scroller begins, on the window. `typed`: the caret is in the
+ * part; one with no room to be seen whole then stays where the caret is.
  */
-export function useReveal(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
-  const reveal = (part: Part) => {
+export function useReveal(
+  scroller: RefObject<ComponentRef<typeof ScrollView> | null>,
+  floor = Number.POSITIVE_INFINITY,
+) {
+  const reveal = (part: Part, typed = false) => {
     const content = scroller.current?.getInnerViewRef();
     const window = scroller.current?.getNativeScrollRef();
     if (!content || !window) return;
     const seen = window.getBoundingClientRect();
     const place = part.getBoundingClientRect();
-    if (place.top >= seen.top && place.bottom <= seen.bottom) return;
+    const bottom = Math.min(seen.bottom, floor);
+    if (place.top >= seen.top && place.bottom <= bottom) return;
+    if (typed && place.height > bottom - seen.top) return;
     const y = place.top - content.getBoundingClientRect().top;
     scroller.current?.scrollTo({ y: Math.max(0, y - CLEAR), animated: false });
   };
