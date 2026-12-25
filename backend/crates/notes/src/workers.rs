@@ -15,7 +15,7 @@ use crate::{
     Notes,
     events::{
         ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED, StoryExpired,
-        USER_BLOCKED, USER_DELETED,
+        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
     },
     posting::{AntennaMatch, AntennaMatchJob, LinkPreview, LinkPreviewJob, PostNotify, PostNotifyJob},
 };
@@ -45,6 +45,14 @@ struct ExpireStories;
 impl Kind for ExpireStories {
     type Payload = Tick;
     const KIND: JobKind = JobKind::worker("notes.expire_stories");
+}
+
+/// Lists or unlists the notes of accounts whose suspension, or its end, was not heard of, every hour.
+struct AuthorStanding;
+
+impl Kind for AuthorStanding {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("notes.author_standing");
 }
 
 /// Ranks the hashtags, every `trend_interval_seconds`.
@@ -121,6 +129,19 @@ impl Notes {
         });
 
         let notes = self.clone();
+        // Run again: they are in line.
+        self.core.jobs.every(AuthorStanding, Schedule::HourlyAt(43), move || {
+            let notes = notes.clone();
+            async move {
+                match notes.sync_standings().await? {
+                    0 => {}
+                    accounts => tracing::info!(accounts, "notes brought in line with their authors' suspension"),
+                }
+                Ok(())
+            }
+        });
+
+        let notes = self.clone();
         // Run again: the same ranking is written.
         self.core.jobs.every(Trends, Schedule::about(self.cfg.trend_interval_seconds, 21), move || {
             let notes = notes.clone();
@@ -129,7 +150,7 @@ impl Notes {
     }
 
     /// Starts the notes workers (worker processes only): the consumer of
-    /// `identity.user.deleted`, `social.user.blocked`, `media.asset.deleted`,
+    /// `identity.user.deleted`, `.banned`, `.unbanned`, `social.user.blocked`, `media.asset.deleted`,
     /// `admin.content.removed` and `admin.content.restored`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
@@ -138,7 +159,16 @@ impl Notes {
             events::consume(
                 notes.core.bus.clone(),
                 "notes",
-                &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, ASSET_DELETED, CONTENT_REMOVED, RESTORED_TOPIC],
+                &[
+                    USER_DELETED,
+                    USER_BANNED,
+                    USER_UNBANNED,
+                    USER_BLOCKED,
+                    FOLLOW_SETTINGS_CHANGED,
+                    ASSET_DELETED,
+                    CONTENT_REMOVED,
+                    RESTORED_TOPIC,
+                ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 notes.core.shutdown.clone(),
@@ -160,9 +190,11 @@ impl Notes {
                 let block: BlockChanged = event.data()?;
                 self.on_user_blocked(block.user_id, block.blocked_id).await
             }
-            // Which way the setting went is read again from the social
+            // Which way it went is read again from the account and the social
             // domain: events may arrive late or twice.
-            FOLLOW_SETTINGS_CHANGED => self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ()),
+            USER_BANNED | USER_UNBANNED | FOLLOW_SETTINGS_CHANGED => {
+                self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ())
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,

@@ -127,6 +127,8 @@ pub struct StoryExpired {
 // ── consumed ──
 
 pub const USER_DELETED: &str = "identity.user.deleted";
+pub const USER_BANNED: &str = "identity.user.banned";
+pub const USER_UNBANNED: &str = "identity.user.unbanned";
 pub const USER_BLOCKED: &str = "social.user.blocked";
 pub const FOLLOW_SETTINGS_CHANGED: &str = "social.follow.settings_changed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";

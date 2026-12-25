@@ -719,8 +719,9 @@ impl Notes {
         // answer above, for a lock this domain has not heard of yet.
         authors::lock_author(&mut tx, author, false).await?;
         authors::record_first(&mut tx, author, locked_now).await?;
-        let copy_locked = authors::copy_says_locked(&mut tx, author).await?.unwrap_or(locked_now);
-        let listed = shared.visibility == visibility::PUBLIC && !(locked_now || copy_locked);
+        let known = authors::known(&mut tx, author).await?;
+        let copy_locked = known.map_or(locked_now, |known| known.locked);
+        let listed = shared.visibility == visibility::PUBLIC && !locked_now && known.is_none_or(authors::Known::lists);
         let sql = format!(
             "INSERT INTO notes AS n (id, author_id, text, attachments, asset_ids, stamp_id, place_name, place_lat, place_lng, place_id,
                                      visibility, content_warning, reply_to_id, reply_to_author_id, quote_of_id, hashtags, mentions, link_url,
@@ -1084,11 +1085,11 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?
             .or_not_found("NOTE_NOT_FOUND", "note not found")?;
-        let locked = authors::copy_says_locked(&mut tx, user_id).await?.unwrap_or(false);
+        let lists = authors::known(&mut tx, user_id).await?.is_none_or(authors::Known::lists);
         // Nothing to do only when the mark is right too: a public note stays
         // unlisted when its author was unlocked before they were 16
         // (`sync_author`), and asking for public again now lists it.
-        let listed = applied.visibility == visibility::PUBLIC && !locked;
+        let listed = applied.visibility == visibility::PUBLIC && lists;
         if Audience::of_note(&note) == applied && note.listed == listed {
             return Ok(note);
         }

@@ -568,8 +568,8 @@ async fn the_marked_posts_of_a_hashtag_stay_counted() {
         assert_eq!(counts().await, before, "{kind:?} given back");
     }
 
-    // The shorts of a suspended account leave the pages of their hashtags.
-    for (banned, expected) in [(true, (0, 0)), (false, (2, 1))] {
+    // What a suspended account posted leaves the pages of its hashtags.
+    for (banned, expected) in [(true, (0, 0, 0, 0)), (false, (2, 1, 2, 1))] {
         sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
             .bind(author.id)
             .bind(banned)
@@ -578,8 +578,7 @@ async fn the_marked_posts_of_a_hashtag_stay_counted() {
             .unwrap();
         let topic = if banned { "identity.user.banned" } else { "identity.user.unbanned" };
         deliver(topic, &of_author).await;
-        let (_, _, uses, marked) = counts().await;
-        assert_eq!((uses, marked), expected, "suspended: {banned}");
+        assert_eq!(counts().await, expected, "suspended: {banned}");
     }
 
     let note = json!({ "noteId": marked.0 });

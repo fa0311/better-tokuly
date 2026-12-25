@@ -1,17 +1,23 @@
-//! Locked accounts, as this domain keeps track of them.
+//! Locked and suspended accounts, as this domain keeps track of them.
 //!
 //! The public notes of a locked account reach only its followers and
 //! friends. Whether an account is locked is the social domain's; this
 //! domain keeps a copy (`note_authors`) so SQL can decide, and marks every
-//! public note of an unlocked author as `listed` — in search, in the hashtag
-//! counts and trends, in the global timeline, renotable and quotable by
-//! anyone.
+//! public note of an author who is neither locked nor suspended as `listed` —
+//! in search, in the hashtag counts and trends, in the global timeline,
+//! renotable and quotable by anyone. Nobody sees a suspended account's notes
+//! anyway; without the mark they are in no count either.
 //!
 //! Who writes what, and why it stays consistent:
 //! - [`Notes::sync_author`] (on `social.follow.settings_changed`, and after a
 //!   post that found the copy out of date) reads the social domain, stores
 //!   the copy and re-lists the author's public notes in batches, each under
 //!   the author's lock taken exclusively. An unlock lists them again;
+//! - a suspension and its end (`identity.user.banned`, `.unbanned`) do the same
+//!   ([`Notes::sync_standing`]), and tell nobody: every domain hides a
+//!   suspended account by itself. A lock changed meanwhile is applied, and
+//!   told, when the suspension ends. An account whose event was missed is found
+//!   by an hourly job ([`Notes::sync_standings`]);
 //! - posting and visibility changes take the same lock shared, so they
 //!   decide `listed` from a copy that no re-listing pass is halfway through;
 //! - reads double-check the social domain for rows that are listed and
@@ -50,24 +56,58 @@ pub(crate) async fn lock_author(tx: &mut Transaction<'_, Postgres>, author: Uuid
     Ok(())
 }
 
-/// Whether the author is locked as this domain's copy knows it (`None`:
-/// never heard of them).
-pub(crate) async fn copy_says_locked(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<Option<bool>> {
-    Ok(sqlx::query_scalar("SELECT locked FROM note_authors WHERE user_id = $1")
+/// The author as this domain's copy knows them.
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+pub(crate) struct Known {
+    pub locked: bool,
+    pub suspended: bool,
+}
+
+impl Known {
+    /// Whether their public notes are listed.
+    pub fn lists(self) -> bool {
+        !self.locked && !self.suspended
+    }
+}
+
+/// The copy (`None`: never heard of them).
+pub(crate) async fn known(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<Option<Known>> {
+    Ok(sqlx::query_as("SELECT locked, suspended FROM note_authors WHERE user_id = $1")
         .bind(author)
         .fetch_optional(&mut **tx)
         .await?)
 }
 
-/// Records an author's state the first time this domain hears of them.
+/// Whether the account is suspended now (`None`: erased). Asked under the
+/// author's lock: of a suspension and its end handled at once, whoever comes
+/// later reads the later state.
+async fn suspended_now(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> AppResult<Option<bool>> {
+    Ok(sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
+        .bind(author)
+        .fetch_optional(&mut **tx)
+        .await?)
+}
+
+/// Records an author's state the first time this domain hears of them (a
+/// suspended account's first note may be one it had scheduled).
 /// Never overwrites: only [`Notes::sync_author`] changes the copy.
 pub(crate) async fn record_first(tx: &mut Transaction<'_, Postgres>, author: Uuid, locked: bool) -> AppResult<()> {
-    sqlx::query("INSERT INTO note_authors (user_id, locked) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING")
-        .bind(author)
-        .bind(locked)
-        .execute(&mut **tx)
-        .await?;
+    let suspended = suspended_now(tx, author).await?.unwrap_or(false);
+    sqlx::query(
+        "INSERT INTO note_authors (user_id, locked, suspended) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO NOTHING",
+    )
+    .bind(author)
+    .bind(locked)
+    .bind(suspended)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
+}
+
+/// Locks the hashtags of the notes a pass re-lists, all at once: note by note,
+/// it and somebody's post with two of them would wait for each other.
+async fn lock_hashtags(tx: &mut Transaction<'_, Postgres>, rows: &[NoteRow]) -> AppResult<()> {
+    hashtags::lock(tx, &rows.iter().flat_map(|row| &row.hashtags).collect::<Vec<_>>()).await
 }
 
 /// Brings the row's `listed` mark (and what follows from it: the hashtag
@@ -103,8 +143,14 @@ impl Notes {
     /// note that changed, `notes.note.visibility_changed` tells the feed and
     /// notification domains (see `docs/domains/notes.md` for what `visible_to`
     /// holds in this case). Idempotent; returns how many notes changed.
+    ///
+    /// Of a suspended account nothing is listed, whatever its lock says: that
+    /// is applied when the suspension ends.
     pub async fn sync_author(&self, author: Uuid) -> AppResult<u64> {
         let core = &self.core;
+        if self.sync_standing(author).await? {
+            return Ok(0);
+        }
         let active: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)")
                 .bind(author)
@@ -125,6 +171,10 @@ impl Notes {
         loop {
             let mut tx = core.db.begin().await?;
             lock_author(&mut tx, author, true).await?;
+            // Suspended since the look above: this pass would list what the suspension took off.
+            if suspended_now(&mut tx, author).await? != Some(false) {
+                return Ok(changed);
+            }
             sqlx::query(
                 "INSERT INTO note_authors (user_id, locked) VALUES ($1, $2)
                  ON CONFLICT (user_id) DO UPDATE SET locked = EXCLUDED.locked, updated_at = now()
@@ -152,6 +202,7 @@ impl Notes {
                 tx.commit().await?;
                 return Ok(changed);
             }
+            lock_hashtags(&mut tx, &rows).await?;
             let changed_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
             let told = if locked { told_about(&mut tx, &rows).await? } else { HashMap::new() };
             for row in rows {
@@ -181,6 +232,68 @@ impl Notes {
             }
             tx.commit().await?;
         }
+    }
+}
+
+impl Notes {
+    /// Reads whether `author` is suspended and brings their public notes in
+    /// line: none is listed while they are, and afterwards they are again as
+    /// the lock this domain knows of says. Returns whether they are suspended.
+    async fn sync_standing(&self, author: Uuid) -> AppResult<bool> {
+        let core = &self.core;
+        let summary = tokuly_identity::summary(core, author).await?;
+        loop {
+            let mut tx = core.db.begin().await?;
+            lock_author(&mut tx, author, true).await?;
+            let suspended = suspended_now(&mut tx, author).await?;
+            let (Some(suspended), Some(known)) = (suspended, known(&mut tx, author).await?) else {
+                return Ok(suspended.unwrap_or(false)); // erased, or has no notes
+            };
+            if known.suspended == suspended {
+                return Ok(suspended);
+            }
+            let listed = Known { suspended, ..known }.lists();
+            let sql = format!(
+                "SELECT {NOTE_COLUMNS} FROM notes n
+                 WHERE n.author_id = $1 AND n.visibility = {public} AND n.listed <> $2
+                 ORDER BY n.id LIMIT $3 FOR UPDATE",
+                public = visibility::PUBLIC,
+            );
+            let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+                .bind(author)
+                .bind(listed)
+                .bind(RELIST_BATCH)
+                .fetch_all(&mut *tx)
+                .await?;
+            // The copy last: a pass that broke off is taken up again.
+            if rows.is_empty() {
+                sqlx::query("UPDATE note_authors SET suspended = $2, updated_at = now() WHERE user_id = $1")
+                    .bind(author)
+                    .bind(suspended)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            lock_hashtags(&mut tx, &rows).await?;
+            for row in rows {
+                relist(&mut tx, row, listed, &summary).await?;
+            }
+            tx.commit().await?;
+        }
+    }
+
+    /// Brings the notes of every account in line whose suspension, or its end,
+    /// this domain has not applied. Returns how many accounts there were.
+    pub async fn sync_standings(&self) -> AppResult<usize> {
+        let behind: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT a.user_id FROM note_authors a JOIN users u ON u.id = a.user_id
+             WHERE u.deleted_at IS NULL AND a.suspended <> (u.banned_at IS NOT NULL)",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        for author in &behind {
+            self.sync_author(*author).await?;
+        }
+        Ok(behind.len())
     }
 }
 

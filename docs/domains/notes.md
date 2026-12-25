@@ -47,8 +47,8 @@ audiences are `tokuly_social::graph::ContentAudience`):
 
 Listed notes:
 
-- A note is `listed` when everyone may see it: public and its author not locked. Only listed notes are in search,
-  hashtag counts and trends, the global timeline, quotable, and renotable by people other than the author. A renote
+- A note is `listed` when everyone may see it: public and its author neither locked nor suspended. Only listed notes
+  are in search, hashtag counts and trends, the global timeline, quotable, and renotable by people other than the author. A renote
   never shows the note to anyone outside its audience. A lock or unlock applies at once.
 - Other servers get listed notes only (`tokuly_notes::listed`, through a server bridge to the federation domain,
   as an anonymous viewer sees them); federation follows the events below to withdraw what stops being listed
@@ -152,7 +152,11 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 - `media.asset.deleted` — safety net for forced deletions: the upload leaves every note and story showing it; a note
   left with nothing and a story left without items are deleted (`media_deleted`).
 - `social.follow.settings_changed` — re-reads whether the account is locked and re-lists its public notes (search,
-  hashtag counts, global timeline), one `visibility_changed` per note that changed.
+  hashtag counts, global timeline), one `visibility_changed` per note that changed; of a suspended account once the
+  suspension ends.
+- `identity.user.banned` / `.unbanned` — reads whether the account is suspended and takes its public notes off the
+  lists that count (search, hashtag counts), or puts them back, as its lock says; no event, since every domain hides a
+  suspended account by itself. The timer `notes.author_standing` does it for an account whose event was missed.
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.
 
@@ -217,6 +221,7 @@ The event consumer and:
   (all three are queued in the transaction that posts the note);
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
+- timer `notes.author_standing` — lists or unlists the notes of accounts whose suspension, or its end, was missed, hourly;
 - timer `notes.trends` — recomputes `hashtag_trends` and `note_trends`, one at a time (advisory lock);
 - timer `notes.due` — closes ended polls and tells voters once; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;
