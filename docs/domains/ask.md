@@ -67,6 +67,9 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item may be gone
   while the case and the log's entry stay; an erased account is taken out. What is on the recipient's page is theirs,
   and a case about it is about them; taken down from there, it does not become the sender's by a second takedown.
+  An answer given to its sender alone is the recipient's to that sender, as any post is its author's to who can read it:
+  the sender reports it as theirs, and a sender on the staff takes it down as theirs, on their record and by name.
+  Nothing is hidden from that moderator, who sent the question to them.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
   that could not be paid when it ended is paid by the next `GetRound`; a bot's round ends with no reward.
