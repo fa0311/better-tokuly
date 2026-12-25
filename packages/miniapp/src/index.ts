@@ -40,7 +40,10 @@ export type { Card, ErrorCode, Launch, Person } from "./protocol.ts";
 export type { Session } from "./session.ts";
 
 export interface ConnectOptions {
-  /** The Tokuly origins this mini app accepts as its host, e.g. `["https://tokuly.app"]`. */
+  /**
+   * The Tokuly origins this mini app accepts as its host, e.g. `["https://tokuly.app"]`. A Japanese
+   * name may be written as people read it (`https://とくりー.example`).
+   */
   hostOrigins: string[];
   /** How long to wait for an answer that needs no person (default 10 s). */
   timeoutMs?: number;
@@ -82,6 +85,13 @@ interface NativeBridge {
   postMessage(message: string): void;
 }
 
+/** An address as a browser names its origin: the host in ASCII, no slash at the end. */
+function originOf(address: string): string {
+  if (!URL.canParse(address))
+    throw new TypeError(`hostOrigins takes origins such as https://tokuly.app, not ${address}`);
+  return new URL(address).origin;
+}
+
 /** The page's way to Tokuly: the native bridge in the mobile app, the parent window on the web. */
 export function browserEnvironment(hostOrigins: string[]): Environment {
   const native = (window as unknown as { ReactNativeWebView?: NativeBridge }).ReactNativeWebView;
@@ -96,6 +106,7 @@ export function browserEnvironment(hostOrigins: string[]): Environment {
     };
   if (window.parent === window || hostOrigins.length === 0)
     throw new BridgeError("NOT_IN_TOKULY", "this page is not open inside Tokuly");
+  const accepted = hostOrigins.map(originOf);
   // Until Tokuly answered, a request goes to each accepted origin: the browser
   // delivers it only if the parent has that origin. The one that answers is
   // the host from then on. (No `document.referrer`: a page the frame
@@ -103,12 +114,12 @@ export function browserEnvironment(hostOrigins: string[]): Environment {
   let host: string | undefined;
   return {
     send: (request) => {
-      for (const origin of host ? [host] : hostOrigins) window.parent.postMessage(request, origin);
+      for (const origin of host ? [host] : accepted) window.parent.postMessage(request, origin);
     },
     listen: (receive) =>
       window.addEventListener("message", (event) => {
         if (event.source !== window.parent) return;
-        if (host ? event.origin !== host : !hostOrigins.includes(event.origin)) return;
+        if (host ? event.origin !== host : !accepted.includes(event.origin)) return;
         host = event.origin;
         receive(event.data);
       }),

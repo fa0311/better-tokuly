@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { BridgeError, connect, type Environment } from "./index.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BridgeError, browserEnvironment, connect, type Environment } from "./index.ts";
 import { answer, type Request, readRequest, refuse } from "./protocol.ts";
 
 /** A host that answers every request with `reply`. */
@@ -96,5 +96,31 @@ describe("connect", () => {
     await expect(connect({ hostOrigins: [], timeoutMs: 10 }, silent)).rejects.toMatchObject({
       code: "TIMEOUT",
     });
+  });
+});
+
+describe("browserEnvironment", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("knows its host by the origin a browser names, however the developer wrote it", () => {
+    const ASCII = "https://xn--y8j6b9ett.xn--w8j2f.com";
+    const parent = { postMessage: vi.fn() };
+    let deliver: (event: unknown) => void = () => undefined;
+    vi.stubGlobal("window", {
+      parent,
+      addEventListener: (_: string, listener: typeof deliver) => {
+        deliver = listener;
+      },
+    });
+    const environment = browserEnvironment(["https://とくりー.ゆき.com/"]);
+    const heard: unknown[] = [];
+    environment.listen((data) => heard.push(data));
+    environment.send({ jsonrpc: "2.0", id: "1", method: "tokuly/hello" });
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.anything(), ASCII);
+    deliver({ source: parent, origin: "https://xn--w8j2f.com", data: "another site" });
+    deliver({ source: {}, origin: ASCII, data: "another window" });
+    deliver({ source: parent, origin: ASCII, data: "the host" });
+    expect(heard).toEqual(["the host"]);
+    expect(() => browserEnvironment(["tokuly.app"])).toThrow("https://tokuly.app");
   });
 });

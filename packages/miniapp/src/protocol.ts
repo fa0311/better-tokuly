@@ -327,7 +327,11 @@ export function readRequest(
         id,
         error: {
           code: "PROTOCOL_MISMATCH",
-          message: `this Tokuly speaks version ${PROTOCOL_VERSION} of the mini app protocol`,
+          message: `this Tokuly speaks version ${PROTOCOL_VERSION} of the mini app protocol: ${
+            typeof spoken === "number" && spoken > PROTOCOL_VERSION
+              ? "it is older than this mini app"
+              : "build the mini app with the current @tokuly/miniapp"
+          }`,
         },
       };
   }

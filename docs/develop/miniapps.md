@@ -113,8 +113,8 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
 - For them it is not in the store, the picker or their own list. Its address, its card and every
   call that opens it (a grant, handing over people, an authorization) answer `ADULTS_ONLY`; the
   screens say it in one line, without the name.
-- Its owner always has it. A token given out before stays as it is: the mini app is
-  told nothing about the person's age.
+- Its owner always has it. What the others allowed it before the mark ends with their tokens, as a
+  withdrawal does; the mini app is told nothing about anybody's age.
 
 ## Security model
 
@@ -200,7 +200,7 @@ have, and three of the mini app's own.
   listed under `/developers/authorized` like every application. Withdrawing there, in the mini app's menu or by removing
   it from the person's list ends the whole consent, and every token and code of it, at once.
 - The mini app's part holds for the origin and the scopes the copy had when the person agreed: an approved update that changes the
-  origin or asks for more asks again.
+  origin or the scopes ends it, with the application's tokens of those people, and asks again. What the consent screen gave stays.
 
 ## Authorising
 
@@ -223,7 +223,7 @@ page  ◀─ { code } ─
 - To know who is signed in, a server asks `account` and introspects the token at `POST /oauth/introspect`
   (RFC 7662, authenticated as the client). `sub` is the person's ID for this mini app, the bridge's `id`; Tokuly's
   user ID is not in the answer.
-- The token endpoint and the API answer every origin with `Access-Control-Allow-Origin: *`, a frame's `null` among them, and the
+- The token endpoint and the API answer every origin, a frame's `null` among them (without credentials), and the
   reason of a refusal is readable there (`x-tokuly-error`).
 
 ## In the mobile app

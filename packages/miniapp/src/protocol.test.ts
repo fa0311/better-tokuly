@@ -88,9 +88,16 @@ describe("readRequest", () => {
         id: "1",
         error: {
           code: "PROTOCOL_MISMATCH",
-          message: "this Tokuly speaks version 2 of the mini app protocol",
+          message: expect.stringContaining("version 2 of the mini app protocol"),
         },
       });
+    const said = (protocol: number) =>
+      readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/hello", params: { protocol } });
+    // Which side has to be updated.
+    expect(said(1)).toMatchObject({
+      error: { message: expect.stringContaining("current @tokuly/miniapp") },
+    });
+    expect(said(3)).toMatchObject({ error: { message: expect.stringContaining("older") } });
   });
 
   it("reads the calls", () => {

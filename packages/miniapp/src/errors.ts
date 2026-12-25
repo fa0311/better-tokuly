@@ -1,3 +1,4 @@
+import { ConnectError } from "@connectrpc/connect";
 import { errorReason } from "@tokuly/api/errors";
 import type { ErrorCode } from "./protocol.ts";
 
@@ -24,5 +25,7 @@ export class BridgeError extends Error {
  * network that is gone.
  */
 export function reasonOf(error: unknown): string | undefined {
-  return error instanceof BridgeError ? error.code : errorReason(error);
+  // A call that found its token old asks the bridge for another; Connect wraps what that refuses.
+  const refused = error instanceof ConnectError ? error.cause : error;
+  return refused instanceof BridgeError ? refused.code : errorReason(error);
 }

@@ -2,7 +2,7 @@ import { create, toBinary, toJson } from "@bufbuild/protobuf";
 import { calculatePKCECodeChallenge } from "oauth4webapi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountService, GetMeResponseSchema } from "./api/identity.ts";
-import { reasonOf } from "./errors.ts";
+import { BridgeError, reasonOf } from "./errors.ts";
 import type { Launch } from "./protocol.ts";
 import { openSession } from "./session.ts";
 
@@ -120,11 +120,15 @@ describe("openSession", () => {
     let answers = 0;
     const denied = await openSession(launch, ["identity:read"], async (scopes, challenge) => {
       answers += 1;
-      if (answers > 1) throw new Error("CONSENT_DENIED");
+      if (answers > 1) throw new BridgeError("CONSENT_DENIED", "the person said no");
       return server.authorizeCode(scopes, challenge);
     });
     server.valid.clear();
-    await expect(denied.client(AccountService).getMe({})).rejects.toThrow("CONSENT_DENIED");
+    const refused = await denied
+      .client(AccountService)
+      .getMe({})
+      .catch((error: unknown) => error);
+    expect(reasonOf(refused)).toBe("CONSENT_DENIED");
   });
 
   it("says the API's reason", async () => {
