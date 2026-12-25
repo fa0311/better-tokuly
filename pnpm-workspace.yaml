@@ -32,6 +32,17 @@ overrides:
   # babel-plugin-istanbul (through jest-expo) still asks for test-exclude 6, whose glob 7 has an
   # advisory and no fix; it only calls `new TestExclude(...).shouldInstrument()`, unchanged in 7.
   "test-exclude@<7": "^7.0.2"
+  # css-what before 8.1 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) and domutils
+  # before 4.1 (GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762,
+  # GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp) come with react-native-svg's css-select 5. It only calls
+  # the default export with an adapter of its own, unchanged in css-select 7. Drop this once
+  # react-native-svg depends on css-select 7.
+  "react-native-svg>css-select": "^7.0.0"
+  # parse5 7 (GHSA-wp8c-jm64-5g84) comes with the jsdom 26 of jest-environment-jsdom and its types,
+  # through jest-expo. Only the module format changed in 8, and Node requires ES modules. Drop this once
+  # jest-environment-jsdom takes a jsdom with parse5 8.
+  "jsdom@26>parse5": "^8.1.1"
+  "@types/jsdom@21>parse5": "^8.1.1"
 
 # Single source of truth for dependency versions shared across the monorepo.
 # Reference with `"<pkg>": "catalog:"` in a package.json.
@@ -126,16 +137,3 @@ patchedDependencies:
   react-native-screens@4.30.1: patches/react-native-screens@4.30.1.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
   sonner-native@0.28.0: patches/sonner-native@0.28.0.patch
-
-# Advisories `pnpm audit` does not fail for, each with why it cannot be reached.
-auditConfig:
-  ignoreGhsas:
-    # css-what (selectors that escape their scope when written back to a stylesheet, and deep
-    # nesting that overflows the stack): fixed only in 8.1, which css-select 5 does not take.
-    # It comes with react-native-svg, whose CSS support parses the <style> of an SVG. The app
-    # renders no SVG text through it: its only user, react-native-qrcode-svg, would for a logo
-    # given as an SVG asset, and the invite card's code has none. No selector comes from a
-    # person. Drop these once react-native-svg depends on css-select 7.
-    - GHSA-4x64-245j-54h4
-    - GHSA-2xp8-p559-r942
-    - GHSA-9j36-46c5-8qff
