@@ -10,6 +10,7 @@
 //! whom a reply answers, which a count of notes that answer nothing never meets.
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
+use tokuly_social::graph;
 
 use crate::visibility::{PRIVATE, Viewer, sees_note};
 
@@ -22,17 +23,29 @@ const AUDIENCES: &str = "(SELECT author_id, visibility, circle_id, listed, adult
 pub async fn seen_by(core: &Core, viewer: &Viewer, author: Uuid) -> AppResult<i64> {
     // The author sees their direct notes as every other: they are among the audiences.
     let sql = format!(
-        "SELECT (SELECT COALESCE(sum(c.notes), 0)::bigint FROM {AUDIENCES} WHERE {audience})
+        "SELECT COALESCE(sum(c.notes), 0)::bigint
               + (SELECT count(*) FROM notes n
                  WHERE n.author_id = $7 AND n.author_id <> $1 AND n.reply_to_id IS NULL AND n.visibility = {PRIVATE}
-                   AND n.direct_user_ids <> '{{}}' AND n.direct_user_ids @> ARRAY[$1]::uuid[] AND {note})",
+                   AND n.direct_user_ids <> '{{}}' AND n.direct_user_ids @> ARRAY[$1]::uuid[] AND {note}),
+                COALESCE(sum(c.notes) FILTER (WHERE c.listed), 0)::bigint
+         FROM {AUDIENCES} WHERE {audience}",
         audience = sees_note("c"),
         note = sees_note("n"),
     );
-    Ok(viewer.query_scalar(sql).bind(author).fetch_one(&core.db).await?)
+    let (seen, listed): (i64, i64) = viewer.query_as(sql).bind(author).fetch_one(&core.db).await?;
+    // A lock this domain has not heard of yet applies at once, as in the lists ([`Viewer::newly_locked`]).
+    if listed > 0
+        && !viewer.is(author)
+        && !viewer.is_tied_to(author)
+        && graph::locked_among(core, &[author]).await?.contains(&author)
+    {
+        return Ok(seen - listed);
+    }
+    Ok(seen)
 }
 
-/// How many notes of `author` everyone may see, replies included.
+/// How many notes of `author` everyone may see, replies included. The caller
+/// asks whether they were locked a moment ago ([`Notes::listed_note_count`](crate::Notes::listed_note_count)).
 pub async fn for_everyone(core: &Core, author: Uuid) -> AppResult<i64> {
     let sql = format!("SELECT COALESCE(sum(c.notes + c.replies), 0)::bigint FROM {AUDIENCES} WHERE {}", sees_note("c"));
     Ok(Viewer::anonymous().query_scalar(sql).bind(author).fetch_one(&core.db).await?)

@@ -226,6 +226,17 @@ async fn mark(ctx: &Ctx, note: &Note, adults_only: bool) {
     tx.commit().await.unwrap();
 }
 
+async fn deliver(ctx: &Ctx, topic: &str, data: &serde_json::Value) {
+    let event = Event {
+        id: Uuid::now_v7(),
+        topic: topic.to_owned(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: data.clone(),
+    };
+    ctx.notes.handle_event(event).await.unwrap();
+}
+
 #[tokio::test]
 async fn the_number_follows_what_happens_to_notes_and_their_author() {
     let ctx = start().await;
@@ -272,20 +283,10 @@ async fn the_number_follows_what_happens_to_notes_and_their_author() {
     }
 
     let taken = ctx.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &first.id).await;
-    let decide = async |topic: &str, data: &serde_json::Value| {
-        let event = Event {
-            id: Uuid::now_v7(),
-            topic: topic.to_owned(),
-            actor_id: None,
-            occurred_at: chrono::Utc::now(),
-            data: data.clone(),
-        };
-        ctx.notes.handle_event(event).await.unwrap();
-    };
-    decide("admin.content.removed", &taken.removed).await;
+    deliver(&ctx, "admin.content.removed", &taken.removed).await;
     assert_eq!(exact("taken down").await, [3, 3, 1, 0, 0]);
     ctx.app.reverse_takedown(&taken).await;
-    decide("admin.content.restored", &taken.restored).await;
+    deliver(&ctx, "admin.content.restored", &taken.restored).await;
     assert_eq!(exact("put back").await, [4, 4, 2, 1, 1]);
     ctx.delete_note(author, &named).await;
     assert_eq!(exact("deleted").await, [3, 3, 2, 1, 1]);
@@ -331,6 +332,104 @@ async fn changes_at_once_leave_the_right_number() {
         };
         tokio::join!(replies, marks, edits, changes, deletions, lock);
         assert_exact(&ctx, &[&author], &[("the author", &author)], "all at once").await;
+    }
+}
+
+/// Between a lock and its event the notes still look listed, and a list leaves them out: so does the number.
+#[tokio::test]
+async fn a_lock_not_heard_of_yet_counts_at_once() {
+    let ctx = start().await;
+    let (author, stranger) = (ctx.member("author").await, ctx.member("stranger").await);
+    let follower = ctx.member("follower").await;
+    ctx.follow(&follower, &author).await;
+    ctx.post(&author, "for everyone").await;
+    let told = async || {
+        let mut told = Vec::new();
+        for viewer in [Some(&author), Some(&follower), Some(&stranger), None] {
+            let request = GetProfileRequest {
+                by: Some(get_profile_request::By::UserId(author.id.to_string())),
+                ..Default::default()
+            };
+            let got: GetProfileResponse =
+                ctx.app.call("tokuly.identity.v1.ProfileService/GetProfile", viewer, &request).await.unwrap();
+            let request = GetUserTimelineRequest { user_id: author.id.to_string(), ..Default::default() };
+            let list: GetUserTimelineResponse = ctx.note("GetUserTimeline", viewer, &request).await.unwrap();
+            assert_eq!(got.profile.stats.note_count as usize, list.entries.len());
+            told.push(got.profile.stats.note_count);
+        }
+        told
+    };
+    assert_eq!(told().await, [1, 1, 1, 1]);
+    ctx.set_locked(&author, true).await;
+    assert_eq!(told().await, [1, 1, 0, 0], "before the event");
+    ctx.deliver_lock_change(&author).await;
+    assert_eq!(told().await, [1, 1, 0, 0], "after it");
+}
+
+/// Two people answer and quote each other in a channel while their notes are deleted, taken down and put back.
+#[tokio::test]
+async fn two_authors_at_once_leave_the_right_numbers() {
+    let ctx = start().await;
+    let tag = unique("both");
+    for round in 0..6 {
+        let (a, b) = (ctx.member("a").await, ctx.member("b").await);
+        let request = CreateChannelRequest { name: unique("channel"), ..Default::default() };
+        let made: CreateChannelResponse =
+            ctx.app.call("tokuly.notes.v1.NoteChannelService/CreateChannel", Some(&a), &request).await.unwrap();
+        let mut notes = Vec::new();
+        for n in 0..4 {
+            let who = if n % 2 == 0 { &a } else { &b };
+            let text = format!("{round} {n} #{tag}");
+            notes.push(ctx.post_with(who, &text, |r| r.channel_id = made.channel.id.clone()).await);
+        }
+        // Each other's: an answer that quotes, so a deletion moves two notes besides its own.
+        let mut answers = Vec::new();
+        for n in 0..4 {
+            let (who, quoted) = (if n % 2 == 0 { &b } else { &a }, notes[(n + 1) % 4].id.clone());
+            let text = format!("re #{tag}");
+            let answer = ctx.post_with(who, &text, |r| {
+                r.reply_to_id = notes[n].id.clone();
+                r.quote_of_id = quoted;
+            });
+            answers.push(answer.await);
+        }
+        let taken = ctx.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &answers[2].id).await;
+        deliver(&ctx, "admin.content.removed", &taken.removed).await;
+        ctx.app.reverse_takedown(&taken).await;
+
+        let more = futures::future::join_all((0..4).map(|n| {
+            let (who, on, quoted) = (if n % 2 == 0 { &b } else { &a }, &notes[n], notes[(n + 3) % 4].id.clone());
+            let request = CreateNoteRequest {
+                text: format!("again #{tag}"),
+                reply_to_id: on.id.clone(),
+                quote_of_id: quoted,
+                ..Default::default()
+            };
+            let ctx = &ctx;
+            async move {
+                let posted: Result<CreateNoteResponse, _> = ctx.note("CreateNote", Some(who), &request).await;
+                // Refused where what it answers or quotes was deleted, or not listed, first.
+                if let Err(e) = posted {
+                    assert!(["NOTE_NOT_FOUND", "NOTE_NOT_PUBLIC"].contains(&e.reason.as_str()), "{e}");
+                }
+            }
+        }));
+        let deletions = async {
+            tokio::join!(
+                ctx.delete_note(&b, &answers[0]),
+                ctx.delete_note(&a, &answers[1]),
+                ctx.delete_note(&b, &notes[3])
+            )
+        };
+        let back = deliver(&ctx, "admin.content.restored", &taken.restored);
+        let lock = async {
+            for locked in [true, false] {
+                ctx.set_locked(&a, locked).await;
+                ctx.deliver_lock_change(&a).await;
+            }
+        };
+        tokio::join!(more, deletions, back, lock);
+        assert_exact(&ctx, &[&a, &b], &[("one", &a), ("the other", &b)], "all at once").await;
     }
 }
 
