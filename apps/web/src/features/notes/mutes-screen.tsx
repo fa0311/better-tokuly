@@ -2,7 +2,11 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import { notesKeys } from "@tokuly/core/notes";
-import { MUTED_WORD_MAX, mutedWordRule } from "@tokuly/core/notes/rules";
+import {
+  MUTED_WORD_FIELD_OF_REASON,
+  MUTED_WORD_MAX,
+  mutedWordRule,
+} from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
@@ -51,7 +55,7 @@ export function MutesScreen() {
         await saveWords.mutateAsync([...plain, { text: value.word.trim(), regex: value.regex }]);
         formApi.reset({ ...value, word: "" }, { keepDefaultValues: true });
       } catch (error) {
-        showRefusal(formApi, error, { INVALID_MUTED_WORD: "word" }, "notes");
+        showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, "notes");
       }
     },
   });

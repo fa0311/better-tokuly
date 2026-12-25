@@ -14,6 +14,7 @@ import {
   antennaUsersRule,
   EXCLUDE_WORDS_MAX,
   excludeWordsRule,
+  KEYWORD_GROUP_FIELDS,
   KEYWORD_GROUPS_MAX,
   keywordGroupRule,
 } from "@tokuly/core/notes/rules";
@@ -192,7 +193,7 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           name="groups"
           mode="array"
           validators={{
-            onChangeListenTo: ["source"],
+            onChangeListenTo: ["source", ...KEYWORD_GROUP_FIELDS],
             onChange: ({ value, fieldApi }) =>
               antennaNeedsKeyword({
                 source: fieldApi.form.getFieldValue("source"),

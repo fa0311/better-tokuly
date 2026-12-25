@@ -19,6 +19,12 @@ export const questionRule = textRule({
   stored: cleanText,
 });
 
+/** Which field a refusal of a question, or of a response to a prompt, belongs under. */
+export const QUESTION_FIELD_OF_REASON = {
+  QUESTION_TEXT_INVALID: "text",
+  RESPONSE_TEXT_INVALID: "text",
+} as const;
+
 export const promptRule = textRule({
   max: PROMPT_MAX,
   reason: "PROMPT_TEXT_INVALID",
@@ -26,12 +32,16 @@ export const promptRule = textRule({
   stored: cleanText,
 });
 
+export const PROMPT_FIELD_OF_REASON = { PROMPT_TEXT_INVALID: "text" } as const;
+
 /** The line above the box; empty for the usual one. */
 export const boxPromptRule = textRule({
   max: BOX_PROMPT_MAX,
   reason: "BOX_PROMPT_INVALID",
   stored: cleanText,
 });
+
+export const BOX_PROMPT_FIELD_OF_REASON = { BOX_PROMPT_INVALID: "prompt" } as const;
 
 /** Words typed to add to the filter (`a, b`), each short enough: how many fit is `mutedWordsFit`. */
 export const mutedWordsRule = v.pipe(
@@ -45,3 +55,5 @@ export const mutedWordsRule = v.pipe(
 /** Whether the filter still has room for the words typed (`words` are those it has). */
 export const mutedWordsFit = (words: readonly string[], typed: string) =>
   new Set([...words, ...parseMutedWords(typed)]).size <= MUTED_WORDS_MAX;
+
+export const MUTED_WORDS_FIELD_OF_REASON = { MUTED_WORDS_INVALID: "words" } as const;

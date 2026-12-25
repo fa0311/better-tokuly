@@ -1,15 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
 import { notesKeys } from "@tokuly/core/notes";
+import {
+  MUTED_WORD_FIELD_OF_REASON,
+  MUTED_WORD_MAX,
+  mutedWordRule,
+} from "@tokuly/core/notes/rules";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -26,11 +32,9 @@ export function MutesScreen() {
     queryKey: notesKeys.mutes,
     queryFn: () => muteClient().getMuteSettings({}),
   });
-  const [word, setWord] = useState("");
-  const [regex, setRegex] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  /** One change; the timelines are read again without what is hidden now. */
+  /** One change, whose refusal is thrown; the timelines are read again without what is hidden now. */
   const change = async (send: () => Promise<unknown>): Promise<boolean> => {
     setSaving(true);
     try {
@@ -38,9 +42,6 @@ export function MutesScreen() {
       void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
       return true;
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "notes" }));
-      return false;
     } finally {
       setSaving(false);
     }
@@ -50,8 +51,21 @@ export function MutesScreen() {
     if (saved) toast.success(t("mutes.saved"));
     return saved;
   };
+  const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
   const show = (user: common.UserSummary) =>
-    change(() => muteClient().showRenotesFrom({ userId: user.id }));
+    change(() => muteClient().showRenotesFrom({ userId: user.id })).catch(say);
+  const words: Word[] = (settings.data?.words ?? []).map(({ text, regex }) => ({ text, regex }));
+  const form = useAppForm({
+    defaultValues: { word: "", regex: false },
+    onSubmit: async ({ value: { word, regex }, formApi }) => {
+      try {
+        if (await saveWords([...words, { text: word.trim(), regex }]))
+          formApi.reset({ word: "", regex }, { keepDefaultValues: true });
+      } catch (error) {
+        showRefusal(formApi, error, MUTED_WORD_FIELD_OF_REASON, "notes");
+      }
+    },
+  });
 
   if (settings.isLoadingError)
     return (
@@ -70,47 +84,50 @@ export function MutesScreen() {
       </Page>
     );
 
-  const words: Word[] = settings.data.words.map(({ text, regex }) => ({ text, regex }));
-  const typed = word.trim();
-  const add = async () => {
-    if (typed && (await saveWords([...words, { text: typed, regex }]))) setWord("");
-  };
   const hidden = settings.data.renotesHiddenFrom;
   return (
     <Page testID="mutes-screen" refresh={() => settings.refetch()}>
       <Section title={t("mutes.words")} lead={t("mutes.wordsHint")}>
-        <View className="flex-row items-end gap-2 px-4 pt-3">
+        <FieldRow className="flex-row items-end gap-2 px-4 pt-3">
           <View className="min-w-0 flex-1">
-            <TextField
-              testID="mutes-word"
-              label={t("mutes.newWord")}
-              value={word}
-              maxLength={100}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="done"
-              onChangeText={setWord}
-              onSubmitEditing={() => void add()}
-            />
+            <form.AppField name="word" validators={{ onChange: mutedWordRule }}>
+              {(field) => (
+                <field.TextField
+                  sends
+                  namespace="notes"
+                  testID="mutes-word"
+                  label={t("mutes.newWord")}
+                  maxLength={MUTED_WORD_MAX}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+              )}
+            </form.AppField>
           </View>
           {/* In a box of its own, which the row puts at the field's height. */}
           <View>
-            <Button
-              testID="mutes-add"
-              disabled={!typed || saving}
-              loading={saving}
-              onPress={() => void add()}
-            >
-              {t("mutes.add")}
-            </Button>
+            <form.AppForm>
+              <form.SubmitButton testID="mutes-add" disabled={saving}>
+                {t("mutes.add")}
+              </form.SubmitButton>
+            </form.AppForm>
           </View>
-        </View>
-        <SwitchRow
-          testID="mutes-regex"
-          label={t("mutes.regex")}
-          value={regex}
-          onChange={setRegex}
-        />
+        </FieldRow>
+        <form.AppField name="regex">
+          {(field) => (
+            <field.Control>
+              {(regex: boolean, change) => (
+                <SwitchRow
+                  testID="mutes-regex"
+                  label={t("mutes.regex")}
+                  value={regex}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
         {words.length > 0 && (
           <View testID="muted-words" className="flex-row flex-wrap gap-2 px-4 py-3">
             {words.map((muted, index) => (
@@ -126,7 +143,7 @@ export function MutesScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={t("mutes.remove", { word: muted.text })}
                   disabled={saving}
-                  onPress={() => void saveWords(words.filter((_, i) => i !== index))}
+                  onPress={() => void saveWords(words.filter((_, i) => i !== index)).catch(say)}
                   className="size-11 items-center justify-center"
                 >
                   <X size={16} color={colors["ink-soft"]} />

@@ -1,23 +1,30 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { ask, type MessageInitShape, toMillis } from "@tokuly/api";
 import {
   askKeys,
   BOX_PROMPT_MAX,
-  charCount,
   MUTED_WORD_MAX,
   MUTED_WORDS_MAX,
   parseMutedWords,
 } from "@tokuly/core/ask";
+import {
+  BOX_PROMPT_FIELD_OF_REASON,
+  boxPromptRule,
+  MUTED_WORDS_FIELD_OF_REASON,
+  mutedWordsFit,
+  mutedWordsRule,
+} from "@tokuly/core/ask/rules";
 import { compactAge } from "@tokuly/core/format";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useSenderBlocks, useSettings } from "./data";
@@ -36,24 +43,23 @@ export function SettingsScreen() {
   const queryClient = useQueryClient();
   const read = useSettings();
   const settings = read.data;
-  const [saving, setSaving] = useState(false);
 
-  /** Saves a change as the account in use now; `then` runs once it is saved. */
-  const save = async (change: SettingsChange, then?: () => void) => {
+  /**
+   * Saves a change as the account in use now: whether it was. A refusal is thrown, once what is
+   * shown follows the server again.
+   */
+  const save = async (change: SettingsChange): Promise<boolean> => {
     const { account, client } = boxAs();
-    setSaving(true);
     try {
       const saved = (await client.updateSettings(change)).settings;
-      if (!stillActive(account)) return;
+      if (!stillActive(account)) return false;
       queryClient.setQueryData(askKeys.settings, saved);
       void queryClient.invalidateQueries({ queryKey: ["ask", "box"] });
-      then?.();
+      return true;
     } catch (error) {
-      if (!stillActive(account)) return;
-      showAskError(error);
+      if (!stillActive(account)) return false;
       void queryClient.invalidateQueries({ queryKey: askKeys.settings });
-    } finally {
-      setSaving(false);
+      throw error;
     }
   };
   const shown = (change: Partial<ask.Settings>) =>
@@ -62,7 +68,7 @@ export function SettingsScreen() {
     );
   const flip = (field: Flag) => (value: boolean) => {
     shown({ [field]: value });
-    void save({ [field]: value });
+    save({ [field]: value }).catch(showAskError);
   };
 
   if (!settings) {
@@ -86,10 +92,7 @@ export function SettingsScreen() {
         <PromptField
           key={settings.boxPrompt}
           saved={settings.boxPrompt}
-          saving={saving}
-          onSave={(boxPrompt) =>
-            void save({ boxPrompt }, () => toast.success(t("settings.promptSaved")))
-          }
+          onSave={(boxPrompt) => save({ boxPrompt })}
         />
         <SelectField
           testID="ask-settings-audience"
@@ -99,7 +102,7 @@ export function SettingsScreen() {
             const audience =
               value === "signedIn" ? ask.AskerAudience.SIGNED_IN : ask.AskerAudience.FRIENDS;
             shown({ audience });
-            void save({ audience });
+            save({ audience }).catch(showAskError);
           }}
           options={[
             {
@@ -132,10 +135,9 @@ export function SettingsScreen() {
       <Section title={t("settings.filter")} lead={t("settings.filterLead")}>
         <MutedWords
           words={settings.mutedWords}
-          saving={saving}
           onChange={(words) => {
             shown({ mutedWords: words });
-            void save({ mutedWords: { words } });
+            return save({ mutedWords: { words } });
           }}
         />
       </Section>
@@ -163,45 +165,55 @@ export function SettingsScreen() {
 /** The line above the box: saved with its button, not on every key. */
 function PromptField({
   saved,
-  saving,
   onSave,
 }: {
   saved: string;
-  saving: boolean;
-  onSave(prompt: string): void;
+  onSave(prompt: string): Promise<boolean>;
 }) {
   const { t } = useTranslation("ask");
   const { t: tc } = useTranslation("common");
-  const [value, setValue] = useState(saved);
-  const changed = value.trim() !== saved;
-  const tooLong = charCount(value.trim()) > BOX_PROMPT_MAX;
-  const submit = () => {
-    if (changed && !tooLong) onSave(value.trim());
-  };
+  const form = useAppForm({
+    defaultValues: { prompt: saved },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        if (await onSave(value.prompt.trim())) toast.success(t("settings.promptSaved"));
+      } catch (error) {
+        showRefusal(formApi, error, BOX_PROMPT_FIELD_OF_REASON, "ask");
+      }
+    },
+  });
+  const { submitting } = useSubmitting(form);
+  const typed = useStore(form.store, (state) => state.values.prompt.trim());
   return (
     <View className="gap-2 border-b border-line px-4 py-3">
-      <TextField
-        testID="ask-settings-prompt"
-        label={t("settings.promptLabel")}
-        placeholder={t("settings.promptPlaceholder")}
-        value={value}
-        onChangeText={setValue}
-        onSubmitEditing={submit}
-        returnKeyType="done"
-        hint={t("settings.promptHint", { max: BOX_PROMPT_MAX })}
-      />
+      <SentFields sending={submitting}>
+        <form.AppField name="prompt" validators={{ onChange: boxPromptRule }}>
+          {(field) => (
+            <field.TextField
+              live
+              sends
+              namespace="ask"
+              testID="ask-settings-prompt"
+              label={t("settings.promptLabel")}
+              placeholder={t("settings.promptPlaceholder")}
+              returnKeyType="done"
+              hint={t("settings.promptHint", { max: BOX_PROMPT_MAX })}
+            />
+          )}
+        </form.AppField>
+      </SentFields>
       <View className="flex-row items-center justify-between gap-2">
-        <Counter text={value.trim()} max={BOX_PROMPT_MAX} />
-        <Button
-          testID="ask-settings-prompt-save"
-          size="sm"
-          variant="secondary"
-          disabled={!changed || tooLong}
-          loading={saving && changed}
-          onPress={submit}
-        >
-          {tc("actions.save")}
-        </Button>
+        <Counter text={typed} max={BOX_PROMPT_MAX} />
+        <form.AppForm>
+          <form.SubmitButton
+            testID="ask-settings-prompt-save"
+            size="sm"
+            variant="secondary"
+            disabled={typed === saved}
+          >
+            {tc("actions.save")}
+          </form.SubmitButton>
+        </form.AppForm>
       </View>
     </View>
   );
@@ -210,49 +222,57 @@ function PromptField({
 /** The owner's word filter: chips that can be taken out, and a field to add more (several at once, separated by commas). */
 function MutedWords({
   words,
-  saving,
   onChange,
 }: {
   words: string[];
-  saving: boolean;
-  onChange(words: string[]): void;
+  onChange(words: string[]): Promise<boolean>;
 }) {
   const { t } = useTranslation("ask");
   const { colors } = useTheme();
-  const [input, setInput] = useState("");
-
-  const add = () => {
-    const added = parseMutedWords(input).filter((word) => !words.includes(word));
-    if (added.length === 0) return setInput("");
-    if (added.some((word) => charCount(word) > MUTED_WORD_MAX))
-      return void toast.error(t("settings.filterTooLong", { max: MUTED_WORD_MAX }));
-    if (words.length + added.length > MUTED_WORDS_MAX)
-      return void toast.error(t("settings.filterTooMany", { max: MUTED_WORDS_MAX }));
-    onChange([...words, ...added]);
-    setInput("");
+  const form = useAppForm({
+    defaultValues: { words: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const added = parseMutedWords(value.words).filter((word) => !words.includes(word));
+      try {
+        if (added.length > 0) await onChange([...words, ...added]);
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, MUTED_WORDS_FIELD_OF_REASON, "ask");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.words.trim() !== "");
+  const problem = (text: string) => {
+    if (reasonOf(mutedWordsRule, text)) return t("settings.filterTooLong", { max: MUTED_WORD_MAX });
+    return mutedWordsFit(words, text)
+      ? undefined
+      : t("settings.filterTooMany", { max: MUTED_WORDS_MAX });
   };
 
   return (
     <View className="gap-3 p-4">
-      <TextField
-        testID="ask-settings-word"
-        label={t("settings.filter")}
-        placeholder={t("settings.filterPlaceholder")}
-        value={input}
-        onChangeText={setInput}
-        onSubmitEditing={add}
-        returnKeyType="done"
-      />
-      <Button
-        testID="ask-settings-word-add"
-        size="sm"
-        variant="secondary"
-        disabled={!input.trim()}
-        loading={saving && Boolean(input.trim())}
-        onPress={add}
-      >
-        {t("settings.filterAdd")}
-      </Button>
+      <form.AppField name="words" validators={{ onChange: ({ value }) => problem(value) }}>
+        {(field) => (
+          <field.TextField
+            sends
+            namespace="ask"
+            testID="ask-settings-word"
+            label={t("settings.filter")}
+            placeholder={t("settings.filterPlaceholder")}
+            returnKeyType="done"
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="ask-settings-word-add"
+          size="sm"
+          variant="secondary"
+          disabled={!typed}
+        >
+          {t("settings.filterAdd")}
+        </form.SubmitButton>
+      </form.AppForm>
       {words.length === 0 ? (
         <Text className="text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</Text>
       ) : (
@@ -267,7 +287,9 @@ function MutedWords({
                 accessibilityRole="button"
                 accessibilityLabel={t("settings.filterRemove", { word })}
                 hitSlop={8}
-                onPress={() => onChange(words.filter((known) => known !== word))}
+                onPress={() =>
+                  void onChange(words.filter((known) => known !== word)).catch(showAskError)
+                }
                 className="size-7 items-center justify-center rounded-full active:bg-surface-3"
               >
                 <X size={14} color={colors["ink-soft"]} />

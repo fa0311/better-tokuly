@@ -19,7 +19,10 @@ jest.mock("expo-router", () => ({
   useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
 let mockActive = () => true;
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ userId: "me" }),

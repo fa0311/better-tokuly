@@ -9,6 +9,11 @@ import {
   refreshChannel,
   storeChannel,
 } from "@tokuly/core/notes";
+import {
+  channelDescriptionRule,
+  channelNameRule,
+  NAMED_FIELD_OF_REASON,
+} from "@tokuly/core/notes/rules";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -18,10 +23,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
+import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
-import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
@@ -299,69 +304,80 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
 export function NewChannelScreen() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [color, setColor] = useState("");
-  const create = useMutation({
-    mutationFn: () =>
-      asAccount(
-        async () =>
-          (
-            await channelClient().createChannel({
-              name: name.trim(),
-              description: description.trim(),
-              color,
-              bannerAssetId: "",
-            })
-          ).channel!,
-      ),
-    onSuccess: (channel) => {
-      if (!channel) return;
-      storeChannel(queryClient, channel);
-      router.replace(`/notes/channels/${channel.id}`);
+  const form = useAppForm({
+    defaultValues: { name: "", description: "", color: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const client = channelClient();
+      try {
+        const channel = await asAccount(
+          async () =>
+            (
+              await client.createChannel({
+                name: value.name.trim(),
+                description: value.description.trim(),
+                color: value.color,
+                bannerAssetId: "",
+              })
+            ).channel!,
+        );
+        if (!channel) return;
+        storeChannel(queryClient, channel);
+        router.replace(`/notes/channels/${channel.id}`);
+      } catch (error) {
+        showRefusal(formApi, error, NAMED_FIELD_OF_REASON, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
+  const { submitting } = useSubmitting(form);
   return (
     <Page testID="new-channel">
-      <TextField
-        testID="channel-name"
-        label={t("form.name")}
-        placeholder={t("form.namePlaceholder")}
-        value={name}
-        maxLength={CHANNEL_NAME_MAX}
-        onChangeText={setName}
-        autoFocus
-      />
-      <TextField
-        testID="channel-description"
-        label={t("form.description")}
-        placeholder={t("form.descriptionPlaceholder")}
-        value={description}
-        maxLength={CHANNEL_DESCRIPTION_MAX}
-        multiline
-        onChangeText={setDescription}
-      />
-      <Field label={t("form.color")}>
-        <ColorSwatches
-          testID="channel-color"
-          colors={CHANNEL_COLORS}
-          value={color}
-          onChange={setColor}
-          label={(value) => t("form.colorLabel", { color: value })}
-          defaultLabel={t("form.colorDefault")}
-        />
-      </Field>
-      <Button
-        testID="channel-create"
-        block
-        size="lg"
-        loading={create.isPending}
-        disabled={name.trim() === ""}
-        onPress={() => create.mutate()}
-      >
-        {t("form.create")}
-      </Button>
+      <SentFields sending={submitting}>
+        <form.AppField name="name" validators={{ onChange: channelNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="channel-name"
+              label={t("form.name")}
+              placeholder={t("form.namePlaceholder")}
+              maxLength={CHANNEL_NAME_MAX}
+              autoFocus
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: channelDescriptionRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              testID="channel-description"
+              label={t("form.description")}
+              placeholder={t("form.descriptionPlaceholder")}
+              maxLength={CHANNEL_DESCRIPTION_MAX}
+              multiline
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="color">
+          {(field) => (
+            <field.Field label={t("form.color")}>
+              {(color: string, change) => (
+                <ColorSwatches
+                  testID="channel-color"
+                  colors={CHANNEL_COLORS}
+                  value={color}
+                  onChange={change}
+                  label={(value) => t("form.colorLabel", { color: value })}
+                  defaultLabel={t("form.colorDefault")}
+                />
+              )}
+            </field.Field>
+          )}
+        </form.AppField>
+      </SentFields>
+      <form.AppForm>
+        <form.SubmitButton testID="channel-create" block size="lg">
+          {t("form.create")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

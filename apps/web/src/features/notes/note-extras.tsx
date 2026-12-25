@@ -3,7 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
 import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
-import { noteTextRule, WARNING_MAX, warningTextRule } from "@tokuly/core/notes/rules";
+import {
+  NOTE_EDIT_FIELD_OF_REASON,
+  noteTextRule,
+  WARNING_MAX,
+  warningTextRule,
+} from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Dialog } from "#/components/ui/dialog";
@@ -37,7 +42,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
         toast.success(t("edit.saved"));
         onClose();
       } catch (error) {
-        showRefusal(formApi, error, { NOTE_TOO_LONG: "text", CW_TOO_LONG: "warning" }, "notes");
+        showRefusal(formApi, error, NOTE_EDIT_FIELD_OF_REASON, "notes");
       }
     },
   });
