@@ -1,8 +1,7 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import {
-  type ChangeDraft,
-  changeDraftValid,
   changeKindKey,
   changeKinds,
   changeRequest,
@@ -12,12 +11,22 @@ import {
   periodHasClass,
   refreshSchool,
 } from "@tokuly/core/school";
+import {
+  CHANGE_FIELD_OF_REASON,
+  moveProblem,
+  SCHOOL_MEMO_MAX,
+  SCHOOL_NAME_MAX,
+  schoolLineRule,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -61,8 +70,7 @@ function ChangeForm({
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const subjects = useSubjects();
-  const [draft, setDraft] = useState(() => newChangeDraft(day, period));
-  const update = (patch: Partial<ChangeDraft>) => setDraft({ ...draft, ...patch });
+  const [opened] = useState(() => newChangeDraft(day, period));
   const changes = day.classes.filter((item) => item.period === period && item.changeId);
   const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const done = (answer: unknown) => {
@@ -70,12 +78,21 @@ function ChangeForm({
     refreshSchool(queryClient, "timetable");
     onDone();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() => timetableClient().createTimetableChange(changeRequest(day, period, draft))),
-    onSuccess: done,
-    onError: failed,
+  const form = useAppForm({
+    defaultValues: opened,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        done(
+          await asAccount(() =>
+            timetableClient().createTimetableChange(changeRequest(day, period, value)),
+          ),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, CHANGE_FIELD_OF_REASON, NS);
+      }
+    },
   });
+  const { kind, subjectId, toPeriod } = useStore(form.store, (state) => state.values);
   const undo = useMutation({
     mutationFn: (changeId: string) =>
       asAccount(() => timetableClient().deleteTimetableChange({ changeId })),
@@ -83,11 +100,10 @@ function ChangeForm({
     onError: failed,
   });
   const kinds = changeKinds(periodHasClass(day, period));
-  const withClass =
-    draft.kind === school.ChangeKind.REPLACED || draft.kind === school.ChangeKind.EXTRA;
+  const withClass = kind === school.ChangeKind.REPLACED || kind === school.ChangeKind.EXTRA;
 
   return (
-    <ScrollView contentContainerClassName="gap-4 pb-4" keyboardShouldPersistTaps="handled">
+    <FormScrollView contentContainerClassName="gap-4 pb-4">
       <View className="gap-0.5">
         <Text className="text-xl font-black text-ink">
           {t("change.title", { date: dayLabel(day.date, i18n.language), period })}
@@ -117,37 +133,50 @@ function ChangeForm({
         <Chips
           label={t("change.kind")}
           testID="change-kind"
-          value={draft.kind}
-          options={kinds.map((kind) => ({
-            value: kind,
-            label: t(`change.${changeKindKey(kind)}`),
+          value={kind}
+          options={kinds.map((value) => ({
+            value,
+            label: t(`change.${changeKindKey(value)}`),
           }))}
-          onChange={(kind) => update({ kind })}
+          onChange={(next) => form.setFieldValue("kind", next)}
         />
       )}
-      {draft.kind === school.ChangeKind.CANCELLED && (
+      {kind === school.ChangeKind.CANCELLED && (
         <Text className="px-1 text-sm text-ink-soft">{t("change.cancelledHint")}</Text>
       )}
-      {draft.kind === school.ChangeKind.MOVED && (
+      {kind === school.ChangeKind.MOVED && (
         <>
-          <TextField
-            testID="change-to-date"
-            label={t("change.toDate")}
-            value={draft.toDate}
-            placeholder="2026-12-01"
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
-            onChangeText={(toDate) => update({ toDate })}
-          />
+          <form.AppField
+            name="toDate"
+            validators={{
+              onChange: ({ value, fieldApi }) =>
+                moveProblem({ ...fieldApi.form.state.values, toDate: value }, day.date, period),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace={NS}
+                testID="change-to-date"
+                label={t("change.toDate")}
+                placeholder="2026-12-01"
+                keyboardType="numbers-and-punctuation"
+                maxLength={10}
+              />
+            )}
+          </form.AppField>
           <Chips
             label={t("change.toPeriod")}
             testID="change-to-period"
-            value={draft.toPeriod}
+            value={toPeriod}
             options={day.periods.map((item) => ({
               value: item.number,
               label: t("day.period", { period: item.number }),
             }))}
-            onChange={(toPeriod) => update({ toPeriod })}
+            onChange={(next) => {
+              form.setFieldValue("toPeriod", next);
+              // The date is wrong or right with the period.
+              void form.validateField("toDate", "change");
+            }}
           />
         </>
       )}
@@ -155,14 +184,12 @@ function ChangeForm({
         <>
           <Chips
             label={
-              draft.kind === school.ChangeKind.REPLACED
-                ? t("change.replacedSubject")
-                : t("subjects.one")
+              kind === school.ChangeKind.REPLACED ? t("change.replacedSubject") : t("subjects.one")
             }
             testID="change-subject"
-            value={draft.subjectId}
+            value={subjectId}
             options={[
-              ...(draft.kind === school.ChangeKind.REPLACED
+              ...(kind === school.ChangeKind.REPLACED
                 ? [{ value: "", label: t("subjects.none") }]
                 : []),
               ...(subjects.data ?? []).map((subject) => ({
@@ -170,47 +197,56 @@ function ChangeForm({
                 label: subject.name,
               })),
             ]}
-            onChange={(subjectId) => update({ subjectId })}
+            onChange={(next) => form.setFieldValue("subjectId", next)}
           />
-          <View className="flex-row gap-3">
+          <FieldRow className="flex-row gap-3">
             <View className="flex-1">
-              <TextField
-                testID="change-teacher"
-                label={t("subjects.teacher")}
-                value={draft.teacher}
-                maxLength={40}
-                onChangeText={(teacher) => update({ teacher })}
-              />
+              <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace={NS}
+                    testID="change-teacher"
+                    label={t("subjects.teacher")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
             </View>
             <View className="flex-1">
-              <TextField
-                testID="change-room"
-                label={t("subjects.room")}
-                value={draft.room}
-                maxLength={40}
-                onChangeText={(room) => update({ room })}
-              />
+              <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace={NS}
+                    testID="change-room"
+                    label={t("subjects.room")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
             </View>
-          </View>
+          </FieldRow>
         </>
       )}
-      <TextField
-        testID="change-memo"
-        label={t("timetable.memo")}
-        value={draft.memo}
-        maxLength={200}
-        onChangeText={(memo) => update({ memo })}
-      />
-      <Button
-        testID="change-save"
-        block
-        loading={save.isPending}
-        disabled={!changeDraftValid(draft, day.date, period) || undo.isPending}
-        onPress={() => save.mutate()}
-      >
-        {t("change.save")}
-      </Button>
-    </ScrollView>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="change-memo"
+            label={t("timetable.memo")}
+            maxLength={SCHOOL_MEMO_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="change-save"
+          block
+          disabled={(kind === school.ChangeKind.EXTRA && !subjectId) || undo.isPending}
+        >
+          {t("change.save")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </FormScrollView>
   );
 }
 

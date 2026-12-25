@@ -241,7 +241,7 @@ export function FormTextField({
  * A control of the feature's own under its label (chips, a picker's button), with its error under
  * it: `children` gets the value, the setter and whether it is wrong.
  */
-function FormField<Value>({
+export function FormField<Value>({
   live,
   namespace,
   children,

@@ -10,7 +10,10 @@ import { Heatmap, Summary } from "../study-stats";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ timeZone: "Asia/Tokyo" }),
+}));
 jest.mock("@react-native-community/datetimepicker", () =>
   require("../../../components/datetimepicker.mock"),
 );

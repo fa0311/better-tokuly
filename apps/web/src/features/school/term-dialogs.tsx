@@ -22,9 +22,11 @@ import {
 import {
   endDateRule,
   MAX_PERIODS,
+  periodsProblem,
   SCHOOL_NAME_MAX,
   schoolDateRule,
   schoolLineRule,
+  TERM_FIELD_OF_REASON,
   termNameRule,
 } from "@tokuly/core/school/rules";
 import { Plus, Trash2, X } from "lucide-react";
@@ -45,14 +47,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError } from "./api";
 import { Segmented } from "./parts";
-
-/** Which field a refusal of the server belongs under. */
-const TERM_REFUSALS = {
-  TERM_NAME_INVALID: "name",
-  DATE_RANGE_INVALID: "endDate",
-  LAYOUT_INVALID: "periods",
-  WEEK_A_DATE_REQUIRED: "weekADate",
-} as const;
 
 /**
  * Creates a term or changes one: its name and dates, the period times (from
@@ -101,7 +95,7 @@ export function TermDialog({
         if (response.term) onSaved?.(response.term);
         onOpenChange(false);
       } catch (error) {
-        showRefusal(formApi, error, TERM_REFUSALS, "school");
+        showRefusal(formApi, error, TERM_FIELD_OF_REASON, "school");
       }
     },
   });
@@ -270,20 +264,11 @@ export function TermDialog({
                 {t("terms.addPeriod")}
               </Button>
             )}
-            {/* A time that does not read must not drop its period, and its classes with it. */}
             <form.AppField
               name="periods"
               validators={{
                 onChange: ({ value, fieldApi }) =>
-                  draftPeriods(
-                    { ...fieldApi.form.state.values, periods: value },
-                    presets.data,
-                  ).every(
-                    ({ start, end }) =>
-                      parseClock(start) !== undefined && parseClock(end) !== undefined,
-                  )
-                    ? undefined
-                    : "LAYOUT_INVALID",
+                  periodsProblem({ ...fieldApi.form.state.values, periods: value }, presets.data),
               }}
             >
               {(field) => <field.Errors namespace="school" />}

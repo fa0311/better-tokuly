@@ -6,12 +6,16 @@ import {
   momentLabel,
   refreshSchool,
   schoolQueries,
-  sessionTimesCheck,
   sourceKey,
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
-import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
+import {
+  SCHOOL_MEMO_MAX,
+  SESSION_FIELD_OF_REASON,
+  schoolMemoRule,
+  sessionTimesProblem,
+} from "@tokuly/core/school/rules";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -109,23 +113,6 @@ export function StudyLog() {
   );
 }
 
-/** What is wrong with the times of a form, said under its end. */
-function timesError(
-  times: { start: string; end: string },
-  zone: string,
-  timed?: { start: string; end: string },
-): "outside" | "TIME_RANGE_INVALID" | undefined {
-  const { outside, valid } = sessionTimesCheck(
-    {
-      ...times,
-      startedAt: fromLocalInput(times.start, zone),
-      endedAt: fromLocalInput(times.end, zone),
-    },
-    timed,
-  );
-  return outside ? "outside" : valid ? undefined : "TIME_RANGE_INVALID";
-}
-
 /** Logs study time after the fact. It counts in one's own totals, not in the friends' ranking. */
 function LogDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation("school");
@@ -153,12 +140,7 @@ function LogDialog({ onClose }: { onClose(): void }) {
         refreshSchool(queryClient, "study");
         onClose();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { TIME_RANGE_INVALID: "end", SESSION_OVERLAPS: "end" },
-          "school",
-        );
+        showRefusal(formApi, error, SESSION_FIELD_OF_REASON, "school");
       }
     },
   });
@@ -182,7 +164,7 @@ function LogDialog({ onClose }: { onClose(): void }) {
             validators={{
               onChangeListenTo: ["start"],
               onChange: ({ value, fieldApi }) =>
-                timesError({ start: fieldApi.form.state.values.start, end: value }, zone),
+                sessionTimesProblem({ start: fieldApi.form.state.values.start, end: value }, zone),
             }}
           >
             {(field) => (
@@ -257,12 +239,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
         });
         done();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { TIME_RANGE_INVALID: "end", SESSION_OVERLAPS: "end" },
-          "school",
-        );
+        showRefusal(formApi, error, SESSION_FIELD_OF_REASON, "school");
       }
     },
   });
@@ -329,7 +306,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
               validators={{
                 onChangeListenTo: ["start"],
                 onChange: ({ value, fieldApi }) => {
-                  const wrong = timesError(
+                  const wrong = sessionTimesProblem(
                     { start: fieldApi.form.state.values.start, end: value },
                     zone,
                     timed ? original : undefined,

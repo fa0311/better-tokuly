@@ -3,6 +3,7 @@ import type { school } from "@tokuly/api";
 import { nextSubjectColor, refreshSchool, SUBJECT_COLORS } from "@tokuly/core/school";
 import {
   SCHOOL_NAME_MAX,
+  SUBJECT_FIELD_OF_REASON,
   SUBJECT_SHORT_NAME_MAX,
   schoolLineRule,
   subjectEmojiRule,
@@ -86,12 +87,7 @@ export function SubjectsDialog({
         if (created) onCreated?.(created);
         if (created && startNew) onOpenChange(false);
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { SUBJECT_NAME_INVALID: "name", SUBJECT_NAME_TAKEN: "name" },
-          "school",
-        );
+        showRefusal(formApi, error, SUBJECT_FIELD_OF_REASON, "school");
       }
     },
   });

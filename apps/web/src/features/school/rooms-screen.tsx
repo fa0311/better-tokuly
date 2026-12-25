@@ -15,7 +15,13 @@ import {
   timerText,
   updateRoomRequest,
 } from "@tokuly/core/school";
-import { ROOM_CAP, roomCapRule, roomTitleRule, SCHOOL_NAME_MAX } from "@tokuly/core/school/rules";
+import {
+  ROOM_CAP,
+  ROOM_FIELD_OF_REASON,
+  roomCapRule,
+  roomTitleRule,
+  SCHOOL_NAME_MAX,
+} from "@tokuly/core/school/rules";
 import { Globe, Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { InlineFriendPicker } from "#/components/friend-picker";
@@ -197,12 +203,7 @@ export function RoomDialog({ room, onClose }: { room?: school.StudyRoom; onClose
         if (response.room)
           void navigate({ to: "/school/rooms/$roomId", params: { roomId: response.room.id } });
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { ROOM_TITLE_INVALID: "title", MEMBER_CAP_INVALID: "memberCap" },
-          "school",
-        );
+        showRefusal(formApi, error, ROOM_FIELD_OF_REASON, "school");
       }
     },
   });

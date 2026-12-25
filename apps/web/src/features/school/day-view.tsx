@@ -2,7 +2,6 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school, toMillis } from "@tokuly/api";
 import {
-  changeDraftValid,
   changeKindKey,
   changeKinds,
   changeRequest,
@@ -17,9 +16,10 @@ import {
   takesPlace,
 } from "@tokuly/core/school";
 import {
+  CHANGE_FIELD_OF_REASON,
+  moveProblem,
   SCHOOL_MEMO_MAX,
   SCHOOL_NAME_MAX,
-  schoolDateRule,
   schoolLineRule,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
@@ -28,7 +28,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
-import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
@@ -223,12 +223,7 @@ function ChangeDialog({
         await timetableClient().createTimetableChange(changeRequest(day, period, value));
         done();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { MOVE_TARGET_REQUIRED: "toDate", DATE_OUTSIDE_TERM: "toDate" },
-          "school",
-        );
+        showRefusal(formApi, error, CHANGE_FIELD_OF_REASON, "school");
       }
     },
   });
@@ -296,14 +291,7 @@ function ChangeDialog({
               validators={{
                 onChangeListenTo: ["toPeriod"],
                 onChange: ({ value, fieldApi }) =>
-                  reasonOf(schoolDateRule(), value) ??
-                  (changeDraftValid(
-                    { ...fieldApi.form.state.values, toDate: value },
-                    day.date,
-                    period,
-                  )
-                    ? undefined
-                    : "MOVE_TARGET_REQUIRED"),
+                  moveProblem({ ...fieldApi.form.state.values, toDate: value }, day.date, period),
               }}
             >
               {(field) => (

@@ -1,6 +1,10 @@
 import * as v from "valibot";
+import { reasonOf } from "../form";
 import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule, wholeNumberRule } from "../text-rules";
-import { isYmd } from "./dates";
+import { type ChangeDraft, changeDraftValid } from "./changes";
+import { fromLocalInput, isYmd, parseClock } from "./dates";
+import { type SessionTimes, sessionTimesCheck } from "./study";
+import { draftPeriods, type TermDraft } from "./terms";
 
 /** The rules of the school forms, with the server's reasons (`backend/crates/school/src/text.rs`). */
 
@@ -110,3 +114,70 @@ export const rankRule = wholeNumberRule({
   reason: "RESULT_INVALID",
   optional: true,
 });
+
+/** What is wrong with the date a class is moved to; it has to be another period than its own. */
+export const moveProblem = (draft: ChangeDraft, date: string, period: number) =>
+  reasonOf(schoolDateRule(), draft.toDate) ??
+  (changeDraftValid(draft, date, period) ? undefined : "MOVE_TARGET_REQUIRED");
+
+/** A time that does not read must not drop its period, and its classes with it. */
+export const periodsProblem = (draft: TermDraft, presets: Parameters<typeof draftPeriods>[1]) =>
+  draftPeriods(draft, presets).every(
+    ({ start, end }) => parseClock(start) !== undefined && parseClock(end) !== undefined,
+  )
+    ? undefined
+    : "LAYOUT_INVALID";
+
+/**
+ * What is wrong with the times of a session, on the account's clock. `outside`: longer than the
+ * server timed it (`timed`), which the form says in its own words.
+ */
+export function sessionTimesProblem(
+  { start, end }: SessionTimes,
+  zone: string,
+  timed?: SessionTimes,
+): "outside" | "TIME_RANGE_INVALID" | undefined {
+  const { outside, valid } = sessionTimesCheck(
+    { start, end, startedAt: fromLocalInput(start, zone), endedAt: fromLocalInput(end, zone) },
+    timed,
+  );
+  return outside ? "outside" : valid ? undefined : "TIME_RANGE_INVALID";
+}
+
+/** Which field of the school forms a refusal is about. */
+export const TERM_FIELD_OF_REASON = {
+  TERM_NAME_INVALID: "name",
+  DATE_RANGE_INVALID: "endDate",
+  LAYOUT_INVALID: "periods",
+  WEEK_A_DATE_REQUIRED: "weekADate",
+} as const;
+export const SUBJECT_FIELD_OF_REASON = {
+  SUBJECT_NAME_INVALID: "name",
+  SUBJECT_NAME_TAKEN: "name",
+} as const;
+export const CHANGE_FIELD_OF_REASON = {
+  MOVE_TARGET_REQUIRED: "toDate",
+  DATE_OUTSIDE_TERM: "toDate",
+} as const;
+export const ASSIGNMENT_FIELD_OF_REASON = {
+  ASSIGNMENT_TITLE_INVALID: "title",
+  DUE_REQUIRED: "due",
+  DUE_INVALID: "due",
+} as const;
+export const EXAM_FIELD_OF_REASON = {
+  EXAM_NAME_INVALID: "name",
+  DATE_RANGE_INVALID: "endDate",
+  DATE_OUTSIDE_EXAM: "endDate",
+} as const;
+export const EXAM_SUBJECT_FIELD_OF_REASON = {
+  DATE_OUTSIDE_EXAM: "date",
+  PERIOD_INVALID: "period",
+} as const;
+export const ROOM_FIELD_OF_REASON = {
+  ROOM_TITLE_INVALID: "title",
+  MEMBER_CAP_INVALID: "memberCap",
+} as const;
+export const SESSION_FIELD_OF_REASON = {
+  TIME_RANGE_INVALID: "end",
+  SESSION_OVERLAPS: "end",
+} as const;

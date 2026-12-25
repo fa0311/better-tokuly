@@ -1,12 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
 import type { GridEntry } from "@tokuly/core/school";
-import { useState } from "react";
+import {
+  SCHOOL_MEMO_MAX,
+  SCHOOL_NAME_MAX,
+  schoolLineRule,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, timetableClient } from "./data";
@@ -55,41 +61,42 @@ function EntryForm({
   onDone(): void;
 }) {
   const { t } = useTranslation(NS);
-  const [room, setRoom] = useState(entry.room);
-  const [teacher, setTeacher] = useState(entry.teacher);
-  const [memo, setMemo] = useState(entry.memo);
-  const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-  const save = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        timetableClient().putTimetableEntries({
-          termId,
-          entries: [
-            {
-              weekday: entry.weekday,
-              period: entry.period,
-              weekPattern: entry.weekPattern || school.WeekPattern.EVERY,
-              subjectId: entry.subject?.id ?? "",
-              room: room.trim(),
-              teacher: teacher.trim(),
-              color: entry.color,
-              memo: memo.trim(),
-            },
-          ],
-        }),
-      ),
-    onSuccess: (answer) => answer && onDone(),
-    onError: failed,
+  const form = useAppForm({
+    defaultValues: { room: entry.room, teacher: entry.teacher, memo: entry.memo },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await asAccount(() =>
+          timetableClient().putTimetableEntries({
+            termId,
+            entries: [
+              {
+                weekday: entry.weekday,
+                period: entry.period,
+                weekPattern: entry.weekPattern || school.WeekPattern.EVERY,
+                subjectId: entry.subject?.id ?? "",
+                room: value.room.trim(),
+                teacher: value.teacher.trim(),
+                color: entry.color,
+                memo: value.memo.trim(),
+              },
+            ],
+          }),
+        );
+        if (answer) onDone();
+      } catch (error) {
+        showRefusal(formApi, error, {}, NS);
+      }
+    },
   });
+  const { submitting } = useSubmitting(form);
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => timetableClient().deleteTimetableEntries({ termId, entryIds: [entry.id] })),
     onSuccess: (answer) => answer && onDone(),
-    onError: failed,
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
-  const busy = save.isPending || remove.isPending;
   return (
-    <View className="gap-4">
+    <FormScrollView contentContainerClassName="gap-4">
       <View className="gap-0.5">
         <Text className="text-xl font-black text-ink">
           {entry.subject?.emoji ? `${entry.subject.emoji} ` : ""}
@@ -107,48 +114,53 @@ function EntryForm({
               : ""}
         </Text>
       </View>
-      <TextField
-        testID="entry-room"
-        label={t("subjects.room")}
-        value={room}
-        maxLength={50}
-        onChangeText={setRoom}
-      />
-      <TextField
-        testID="entry-teacher"
-        label={t("subjects.teacher")}
-        value={teacher}
-        maxLength={50}
-        onChangeText={setTeacher}
-      />
-      <TextField
-        testID="entry-memo"
-        label={t("timetable.memo")}
-        hint={t("timetable.memoHint")}
-        value={memo}
-        maxLength={500}
-        multiline
-        onChangeText={setMemo}
-      />
-      <Button
-        testID="entry-save"
-        block
-        loading={save.isPending}
-        disabled={busy}
-        onPress={() => save.mutate()}
-      >
-        {t("mobile:school.saveClass")}
-      </Button>
+      <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="entry-room"
+            label={t("subjects.room")}
+            maxLength={SCHOOL_NAME_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="entry-teacher"
+            label={t("subjects.teacher")}
+            maxLength={SCHOOL_NAME_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="entry-memo"
+            label={t("timetable.memo")}
+            hint={t("timetable.memoHint")}
+            maxLength={SCHOOL_MEMO_MAX}
+            multiline
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton testID="entry-save" block disabled={remove.isPending}>
+          {t("mobile:school.saveClass")}
+        </form.SubmitButton>
+      </form.AppForm>
       <Button
         testID="entry-remove"
         block
         variant="ghost"
         loading={remove.isPending}
-        disabled={busy}
+        disabled={submitting || remove.isPending}
         onPress={() => remove.mutate()}
       >
         {t("timetable.removeClass")}
       </Button>
-    </View>
+    </FormScrollView>
   );
 }

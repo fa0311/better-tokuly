@@ -12,6 +12,7 @@ import {
   urgencyKey,
 } from "@tokuly/core/school";
 import {
+  ASSIGNMENT_FIELD_OF_REASON,
   ASSIGNMENT_TITLE_MAX,
   assignmentTitleRule,
   SCHOOL_MEMO_MAX,
@@ -250,12 +251,7 @@ export function AssignmentDialog({
         }
         done();
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { ASSIGNMENT_TITLE_INVALID: "title", DUE_REQUIRED: "due", DUE_INVALID: "due" },
-          "school",
-        );
+        showRefusal(formApi, error, ASSIGNMENT_FIELD_OF_REASON, "school");
       }
     },
   });

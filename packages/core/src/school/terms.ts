@@ -1,5 +1,5 @@
 import { school } from "@tokuly/api";
-import { clockInput, isYmd, layoutWeekdays, parseClock, WEEKDAYS } from "./dates";
+import { clockInput, layoutWeekdays, parseClock, WEEKDAYS } from "./dates";
 
 /**
  * A term as its form edits it, the same on every app: the period times as
@@ -87,25 +87,6 @@ export function draftPeriods(
   if (draft.periods.length > 0 || draft.preset === school.LayoutPreset.CUSTOM) return draft.periods;
   return toPeriodDrafts(
     presets?.find((info) => info.preset === draft.preset)?.layout?.periods ?? [],
-  );
-}
-
-/**
- * Whether a draft can be saved: a name, dates, periods whose times all read
- * (a typo must not drop a period, and its classes with it), a weekday, and
- * week A's date if it alternates.
- */
-export function termDraftValid(draft: TermDraft, periods: PeriodDraft[]): boolean {
-  return (
-    draft.name.trim() !== "" &&
-    isYmd(draft.startDate) &&
-    isYmd(draft.endDate) &&
-    periods.length > 0 &&
-    periods.every(
-      (period) => parseClock(period.start) !== undefined && parseClock(period.end) !== undefined,
-    ) &&
-    draft.weekdays.length > 0 &&
-    (!draft.alternating || isYmd(draft.weekADate))
   );
 }
 

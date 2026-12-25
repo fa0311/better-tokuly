@@ -1,6 +1,6 @@
 import { school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { draftPeriods, newTermDraft, termDraftValid, termFields, termSeason } from "./terms";
+import { draftPeriods, newTermDraft, termFields, termSeason } from "./terms";
 
 const presets = [
   {
@@ -33,16 +33,6 @@ describe("terms", () => {
     const draft = newTermDraft("2026-11-30", "後期");
     expect(draftPeriods(draft, presets)).toEqual([{ start: "08:40", end: "09:30" }]);
     expect(draftPeriods(draft, undefined)).toEqual([]);
-    expect(termDraftValid(draft, [])).toBe(false);
-    expect(termDraftValid(draft, draftPeriods(draft, presets))).toBe(true);
-    expect(termDraftValid({ ...draft, name: " " }, draftPeriods(draft, presets))).toBe(false);
-    // A time that does not read keeps the form from saving rather than dropping the period.
-    expect(
-      termDraftValid(draft, [
-        { start: "08:40", end: "09:30" },
-        { start: "9:4", end: "10:30" },
-      ]),
-    ).toBe(false);
   });
 
   it("become the request's fields, periods with unreadable times left out", () => {

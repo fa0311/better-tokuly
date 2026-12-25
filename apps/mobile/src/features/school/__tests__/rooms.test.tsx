@@ -15,6 +15,7 @@ import { RoomsScreen } from "../rooms-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: mockMe } }),
 }));
 jest.mock("#/lib/realtime", () => ({

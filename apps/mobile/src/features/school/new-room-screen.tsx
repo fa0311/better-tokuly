@@ -1,18 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { common } from "@tokuly/api";
-import { createRoomRequest, newRoomForm, refreshSchool, roomFormValid } from "@tokuly/core/school";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
+import { createRoomRequest, newRoomForm, refreshSchool } from "@tokuly/core/school";
+import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { nameOf, UserFace } from "#/components/identity";
 import { Page, Row, Section } from "#/components/page";
-import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
-import { errorMessage } from "#/lib/errors";
 import { asAccount, NS, roomClient } from "./data";
-import { RoomFormFields } from "./room-form";
+import { type RoomDraft, RoomFormFields } from "./room-form";
 import { takeSession } from "./session";
 import { SubjectChoice } from "./subject-choice";
 
@@ -23,36 +22,45 @@ import { SubjectChoice } from "./subject-choice";
 export function NewRoomScreen() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [form, setForm] = useState(newRoomForm);
-  const [subjectId, setSubjectId] = useState("");
-  const [invitees, setInvitees] = useState<common.UserSummary[]>([]);
   const [picking, setPicking] = useState(false);
-  const create = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        roomClient().createStudyRoom(
-          createRoomRequest(
-            form,
-            subjectId,
-            invitees.map((user) => user.id),
+  const form = useAppForm({
+    defaultValues: { ...newRoomForm(), subjectId: "", invitees: [] } as RoomDraft,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await asAccount(() =>
+          roomClient().createStudyRoom(
+            createRoomRequest(
+              value,
+              value.subjectId,
+              value.invitees.map((user) => user.id),
+            ),
           ),
-        ),
-      ),
-    onSuccess: (response) => {
-      if (!response) return;
-      takeSession(response.session, { heartbeatSeconds: response.heartbeatIntervalSeconds });
-      refreshSchool(queryClient, "rooms", "study");
-      if (response.room) router.replace(`/school/room?roomId=${response.room.id}`);
-      else router.back();
+        );
+        if (!response) return;
+        takeSession(response.session, { heartbeatSeconds: response.heartbeatIntervalSeconds });
+        refreshSchool(queryClient, "rooms", "study");
+        if (response.room) router.replace(`/school/room?roomId=${response.room.id}`);
+        else router.back();
+      } catch (error) {
+        showRefusal(formApi, error, ROOM_FIELD_OF_REASON, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const invitees = useStore(form.store, (state) => state.values.invitees);
 
   return (
     <Page testID="new-room">
       <Text className="text-sm text-ink-soft">{t("rooms.createLead")}</Text>
-      <RoomFormFields form={form} onChange={setForm} />
-      <SubjectChoice testID="room-subject" value={subjectId} onChange={setSubjectId} />
+      <RoomFormFields form={form} />
+      <form.AppField name="subjectId">
+        {(field) => (
+          <field.Control>
+            {(value: string, change) => (
+              <SubjectChoice testID="room-subject" value={value} onChange={change} />
+            )}
+          </field.Control>
+        )}
+      </form.AppField>
       <Section title={t("rooms.inviteFriends")}>
         {invitees.map((user) => (
           <Row
@@ -64,16 +72,11 @@ export function NewRoomScreen() {
         ))}
         <Row testID="room-invite" label={t("rooms.invite")} onPress={() => setPicking(true)} />
       </Section>
-      <Button
-        testID="room-create"
-        size="lg"
-        block
-        loading={create.isPending}
-        disabled={!roomFormValid(form)}
-        onPress={() => create.mutate()}
-      >
-        {t("rooms.createAction")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="room-create" block size="lg">
+          {t("rooms.createAction")}
+        </form.SubmitButton>
+      </form.AppForm>
       <FriendPicker
         testID="room-friend"
         visible={picking}
@@ -81,7 +84,7 @@ export function NewRoomScreen() {
         initial={invitees}
         confirmLabel={t("common:actions.done")}
         onConfirm={(chosen) => {
-          setInvitees(chosen);
+          form.setFieldValue("invitees", chosen);
           setPicking(false);
         }}
         onClose={() => setPicking(false)}

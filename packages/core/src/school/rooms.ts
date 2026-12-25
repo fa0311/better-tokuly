@@ -88,14 +88,6 @@ export function roomFormOf(room: school.StudyRoom): RoomForm {
   };
 }
 
-/** A room's size as typed: 2 to 50, or empty for the server's default. */
-export function roomFormValid(form: RoomForm): boolean {
-  if (!form.title.trim()) return false;
-  if (!form.memberCap.trim()) return true;
-  const cap = Number(form.memberCap);
-  return Number.isInteger(cap) && cap >= 2 && cap <= 50;
-}
-
 export function createRoomRequest(form: RoomForm, subjectId: string, inviteUserIds: string[]) {
   return {
     title: form.title.trim(),
