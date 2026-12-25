@@ -26,6 +26,7 @@ import {
   RpcError,
   refreshAccount,
   rpc,
+  shareLocation,
 } from "../e2e/support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "../e2e/videos";
 
@@ -176,6 +177,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         recordedAt: iso(Date.now() - (3 - minute) * 60_000),
       }));
       await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, who);
+      // The friends stand on the map; you have yet to choose, which is how everybody starts.
+      if (who !== me) await shareLocation(request, who);
     }
   });
   const place = await step("places", "", async () => {

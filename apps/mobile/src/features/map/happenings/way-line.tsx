@@ -8,9 +8,12 @@ const ROUND = { "line-cap": "round", "line-join": "round" } as const;
 export const WayLine = memo(function WayLine({
   id,
   points,
+  dashed = false,
 }: {
   id: string;
   points: readonly Spot[];
+  /** A way nobody went: only where it leads. */
+  dashed?: boolean;
 }) {
   return (
     <GeoJSONSource
@@ -25,13 +28,17 @@ export const WayLine = memo(function WayLine({
         id={`${id}-casing`}
         type="line"
         layout={ROUND}
-        paint={{ "line-color": "#17122b", "line-width": 8, "line-opacity": 0.9 }}
+        paint={{ "line-color": "#17122b", "line-width": 8, "line-opacity": dashed ? 0 : 0.9 }}
       />
       <Layer
         id={`${id}-line`}
         type="line"
         layout={ROUND}
-        paint={{ "line-color": "#7c5cff", "line-width": 5 }}
+        paint={{
+          "line-color": "#7c5cff",
+          "line-width": 5,
+          ...(dashed && { "line-dasharray": [1, 1.6] }),
+        }}
       />
     </GeoJSONSource>
   );

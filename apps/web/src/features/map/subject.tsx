@@ -15,6 +15,7 @@ import {
   placeClient,
   safetyClient,
 } from "./data";
+import { startMeet } from "./meet-store";
 import { type Panel, useMapUi } from "./ui-store";
 
 const clients = {
@@ -28,7 +29,8 @@ const clients = {
 /**
  * Opens what the address is about, once: the friend's sheet with the map on
  * their pin, for an SOS the person in need, for one's own the panel that ends it,
- * a gathering's, a place's or a point's sheet, somebody's reel, the list of a group's friends with the map around
+ * a gathering's, a place's or a point's sheet, somebody's reel, a friend picked to
+ * meet halfway, the list of a group's friends with the map around
  * them.
  * The page's address is the plain map again afterwards (`onTaken`), so that the same
  * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open.
@@ -95,6 +97,10 @@ export function OpenSubject({
               break;
             case "group":
               openAnd({ kind: "friends", memberIds: found.userIds }, found.userIds);
+              break;
+            case "meet":
+              startMeet(found.userId);
+              flyToUsers([found.userId]);
               break;
             case "reel":
               // It moves the map itself.

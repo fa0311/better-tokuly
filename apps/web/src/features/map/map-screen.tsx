@@ -34,6 +34,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Target,
   UserRound,
   Users,
 } from "lucide-react";
@@ -83,6 +84,7 @@ import { LinkedPointMarker } from "./linked-point";
 import { LocationAppCard } from "./location-app-card";
 import { DEFAULT_CENTER, fitMapToPoints, MapPin, MapView, useMap } from "./map-view";
 import { MeSheet } from "./me-sheet";
+import { endMeet, isMeeting, pickToMeet, startMeet, useMeet, useMeeting } from "./meet-store";
 import { useAwaitsOwn, useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import {
   ApproximateAreas,
@@ -117,6 +119,18 @@ const PostCard = onDemand(
 );
 const RecapSheet = onDemand(
   () => import("./happenings").then((module) => module.RecapSheet),
+  "toast",
+  "nothing",
+);
+
+// Meeting halfway: the bar that picks who, and the places in the middle.
+const MeetBar = onDemand(
+  () => import("./meet").then((module) => module.MeetBar),
+  "toast",
+  "nothing",
+);
+const MeetSheet = onDemand(
+  () => import("./meet").then((module) => module.MeetSheet),
   "toast",
   "nothing",
 );
@@ -224,7 +238,7 @@ export function MapScreen({
         <MapView initialCenter={view.center} initialZoom={view.zoom} finding={!named}>
           <Camera centerOnFirstFix={!view.remembered} />
           <RememberView />
-          <ReplayEnds asked={subject !== null} />
+          <ModesEnd asked={subject !== null} />
           <CreateHere />
           <LivePins />
           <LinkedPointMarker />
@@ -242,6 +256,7 @@ export function MapScreen({
           />
           <MapButtons />
           <BottomChrome />
+          <Meeting />
           {/* What was open when the map was left waits for what the address asks for, which takes its
               place: a sheet over the address before it is taken would stay in the history. */}
           {!subject && !panel && <PanelHost />}
@@ -418,21 +433,33 @@ function LivePins() {
   );
 }
 
+/** The bar that picks who meets halfway, while somebody is picking. */
+function Meeting() {
+  return useMeeting() ? <MeetBar /> : null;
+}
+
 /**
- * A replay ends with whatever is about now: an SOS, a panel about it, what an address leads to. The
- * map stays where that wants it.
+ * A replay ends with whatever is about now: an SOS, a panel about it, what an address leads to,
+ * friends being picked to meet halfway. Picking them ends with an SOS alone: it is about now
+ * itself, and what else opens lies over its bar. The map stays where that wants it.
  */
-function ReplayEnds({ asked }: { asked: boolean }) {
+function ModesEnd({ asked }: { asked: boolean }) {
   const { t } = useTranslation("map");
   const replaying = useReplaying();
+  const meeting = useMeeting();
   const { data: sos } = useActiveSos();
   const alarm = Boolean(sos?.mine) || sosUserIds(sos).size > 0;
   const live = useMapUi(({ stack }) => stack.some(isLivePanel));
   useEffect(() => {
-    if (!replaying || !(alarm || live || asked)) return;
+    if (!replaying || !(alarm || live || asked || meeting)) return;
     endReplay();
     if (alarm) toast(t("replay.sos"));
-  }, [replaying, alarm, live, asked]);
+  }, [replaying, alarm, live, asked, meeting]);
+  useEffect(() => {
+    if (!meeting || !alarm) return;
+    endMeet();
+    toast(t("meet.sos"));
+  }, [meeting, alarm]);
   return null;
 }
 
@@ -454,6 +481,9 @@ function FriendLayer() {
   });
   const [expanded, setExpanded] = useState<string | null>(null);
   const { open } = useMapUi();
+  const picked = useMeet((state) => state.picked);
+  const allPicked = (userIds: string[]) =>
+    picked !== null && userIds.length > 0 && userIds.every((id) => picked.includes(id));
 
   const gathered = new Set(
     (gatherings ?? []).flatMap((gathering) =>
@@ -535,6 +565,7 @@ function FriendLayer() {
   }, [map]);
 
   const select = (userId: string) => {
+    if (isMeeting()) return pickToMeet([userId]);
     open({ kind: "friend", userId });
     flyToUser(userId);
   };
@@ -552,6 +583,7 @@ function FriendLayer() {
         name={friendName(friend, user)}
         location={location}
         focused={focusedId === location.userId}
+        picked={allPicked([location.userId])}
         sos={inSos.has(location.userId)}
         showName={showNames || offset !== undefined}
         offset={offset}
@@ -606,6 +638,7 @@ function FriendLayer() {
                 (location) => friends[location.userId]?.user as common.UserSummary,
               )}
               expanded={isOpen}
+              picked={allPicked(stack.ids)}
               onSelect={() => {
                 if (isOpen) return setExpanded(null);
                 const open = openStack(
@@ -630,8 +663,11 @@ function FriendLayer() {
           </ClusterGroup>
         );
       })}
-      {(gatherings ?? []).map((gathering) =>
-        gathering.center ? (
+      {(gatherings ?? []).map((gathering) => {
+        const placed = gathering.members.flatMap(({ user }) =>
+          user && locations[user.id]?.position ? [user.id] : [],
+        );
+        return gathering.center ? (
           <GatheringMarker
             key={gathering.id}
             id={gathering.id}
@@ -641,13 +677,15 @@ function FriendLayer() {
               .map((member) => member.user)
               .filter((user): user is common.UserSummary => Boolean(user))}
             party={!gathering.atPrivatePlace}
+            picked={allPicked(placed)}
             onSelect={() => {
+              if (isMeeting()) return pickToMeet(placed);
               open({ kind: "gathering", id: gathering.id });
               if (gathering.center) flyTo(gathering.center.lng, gathering.center.lat, 16);
             }}
           />
-        ) : null,
-      )}
+        ) : null;
+      })}
     </>
   );
 }
@@ -726,6 +764,7 @@ function OpenPanel({ panel }: { panel: MapPanelId }) {
       replace: true,
     }).then(() => {
       if (panel === "replay") startReplay(map, accountToday());
+      else if (panel === "meet") startMeet();
       else useMapUi.getState().open({ kind: panel });
     });
   }, [navigate, panel]);
@@ -1072,6 +1111,7 @@ function MapButtons() {
             icon: <History />,
             onSelect: () => startReplay(map, accountToday()),
           },
+          { label: t("meet.open"), icon: <Target />, onSelect: () => startMeet() },
           {
             label: t("trips.title"),
             icon: <Navigation />,
@@ -1126,7 +1166,9 @@ function BottomChrome() {
   const flyToUser = useFlyToUser();
   const { open } = useMapUi();
   const now = useNow(30_000);
-  const shown = !useReplaying() && !wide && !sheetOpen;
+  const replaying = useReplaying();
+  const meeting = useMeeting();
+  const shown = !replaying && !meeting && !wide && !sheetOpen;
   const ref = useCoveredInset<HTMLDivElement>("bottom", shown);
   // The next thing to do on a map without friends: toasts stop above it.
   const invitation = useStandsOnBottom(ref);
@@ -1229,6 +1271,8 @@ function PanelHost() {
       return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
     case "flag":
       return <FlagSheet key={panel.flag.id} flag={panel.flag} />;
+    case "meet":
+      return <MeetSheet middle={panel.middle} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
     case "recap":

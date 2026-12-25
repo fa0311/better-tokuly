@@ -140,6 +140,7 @@
  * and entry, 0.2 kB, its composer loads when chosen. The budget is 1140 kB, about 1.5 % above what main had.
  * In the same budget a day's replay (#2212) loads with the happenings layer, after the map: what the map
  * has from the start is that one can be open, the way in and what ends it, 1.7 kB.
+ * Meeting halfway (#2212) does the same, 0.8 kB: its bar, its sheet and the reckoning load when it is opened.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

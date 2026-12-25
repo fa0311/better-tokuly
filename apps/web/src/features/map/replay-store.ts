@@ -3,6 +3,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { flushSync } from "react-dom";
 import { create } from "zustand";
+import { endMeet } from "./meet-store";
 import { type Panel, useMapUi } from "./ui-store";
 
 /** The map as it was before the replay: the camera, and what was open. */
@@ -35,6 +36,7 @@ export const isLivePanel = ({ kind }: Panel): boolean => LIVE.has(kind);
 
 /** Plays `date` on the map; `map` is remembered as it is. */
 export function startReplay(map: MapLibreMap, date: string): void {
+  endMeet();
   const { stack, close } = useMapUi.getState();
   // Asked for again while one plays: that one goes on.
   if (isReplaying()) {

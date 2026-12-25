@@ -18,7 +18,7 @@ export function LinkedPointMarker() {
 }
 
 /** Not a control: a tap goes through it to what is below. */
-function Mark({ at, icon }: { at: { lat: number; lng: number }; icon: ReactNode }) {
+export function Mark({ at, icon }: { at: { lat: number; lng: number }; icon: ReactNode }) {
   return (
     <MapPin lng={at.lng} lat={at.lat} zIndex={7}>
       <span

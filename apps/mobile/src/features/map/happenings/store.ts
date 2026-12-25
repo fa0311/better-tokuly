@@ -9,6 +9,7 @@ import { useState } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
+import { endMeet } from "../meet-store";
 import { endReplay, isReplaying, replayShown, useReplay, useReplaying } from "../replay-store";
 
 const CALM_KEY = "map.calm";
@@ -107,6 +108,7 @@ export function popped(id: string): void {
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
   endReplay();
+  endMeet();
   useHappenings.getState().setCalm(false);
   useHappenings.setState({
     layer: NO_HAPPENINGS,
