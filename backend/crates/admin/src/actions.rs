@@ -18,7 +18,7 @@ use crate::{
 
 macro_rules! action_columns {
     () => {
-        "id, shown_id, shown_at, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
+        "id, shown_id, shown_at, untimed, kind, moderator_id, target_user_id, target_hidden, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, created_at, \
          CASE WHEN kind IN (2, 3, 4, 5, 8, 9) AND target_user_id IS NOT NULL \
               THEN created_at + make_interval(days => appeal_days) END AS appeal_until, undone_at, \
          (SELECT p.id FROM moderation_appeals p WHERE p.action_id = moderation_actions.id) AS appeal_id, \
@@ -31,10 +31,11 @@ pub(crate) use action_columns;
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ActionRow {
     pub id: Uuid,
-    /// The ID and the time the log shows (`logs.rs`): of an entry about a
-    /// hidden author a random one, and the day.
+    /// The ID and the time the log shows (`logs.rs`): of an `untimed` entry a
+    /// random one, and the day.
     pub shown_id: Uuid,
     pub shown_at: DateTime<Utc>,
+    pub untimed: bool,
     pub kind: i32,
     pub moderator_id: Option<Uuid>,
     pub target_user_id: Option<Uuid>,
@@ -69,6 +70,7 @@ impl ActionRow {
             id: Uuid::now_v7(),
             shown_id: Uuid::now_v7(),
             shown_at: Utc::now(),
+            untimed: false,
             kind: kind as i32,
             moderator_id: None,
             target_user_id: None,
@@ -123,6 +125,8 @@ impl ActionRow {
             _ => None,
         };
         let opaque = shown == Shown::WithoutTarget;
+        // Whoever is named the author is told when it was too.
+        let day_only = self.untimed && !(self.target_hidden && shown == Shown::All);
         let text = |text: &str| if opaque || untold { String::new() } else { text.to_owned() };
         let id = |id: Option<Uuid>| id.filter(|_| !untold).map(|id| id.to_string()).unwrap_or_default();
         ModerationAction {
@@ -138,7 +142,8 @@ impl ActionRow {
             reason: text(&self.reason),
             note: text(&self.note),
             expires_at: opt_ts(self.expires_at.filter(|_| !opaque && !untold)),
-            created_at: ts(if opaque { crate::logs::day_of(self.created_at) } else { self.created_at }),
+            created_at: ts(if day_only { self.shown_at } else { self.created_at }),
+            day_only,
             undone_at: opt_ts(self.undone_at.map(|at| if opaque { crate::logs::day_of(at) } else { at })),
             appeal_id: id(self.appeal_id),
             appeal_state: buffa::EnumValue::<AppealState>::from(self.appeal_state),
@@ -167,6 +172,8 @@ pub(crate) struct NewAction<'a> {
     pub appeal_days: Option<i32>,
     /// The decision this one takes the place of.
     pub replaces: Option<Uuid>,
+    /// The log says the day, not the moment (`logs.rs`); always so of a hidden target.
+    pub untimed: bool,
 }
 
 impl<'a> NewAction<'a> {
@@ -184,7 +191,13 @@ impl<'a> NewAction<'a> {
             expires_at: None,
             appeal_days: None,
             replaces: None,
+            untimed: false,
         }
+    }
+
+    pub fn untimed(mut self) -> Self {
+        self.untimed = true;
+        self
     }
 
     /// The target may appeal for `days`; without a target nobody can.
@@ -235,8 +248,8 @@ impl<'a> NewAction<'a> {
     /// Appends the entry to the moderation log.
     pub async fn insert(self, conn: &mut PgConnection) -> AppResult<ActionRow> {
         Ok(sqlx::query_as(concat!(
-            "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden, replaces, appeal_days)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ",
+            "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden, replaces, appeal_days, untimed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ",
             action_columns!()
         ))
         .bind(self.kind as i32)
@@ -252,6 +265,7 @@ impl<'a> NewAction<'a> {
         .bind(self.target_hidden)
         .bind(self.replaces)
         .bind(self.appeal_days.filter(|_| self.target_user_id.is_some() && self.replaces.is_none()))
+        .bind(self.untimed)
         .fetch_one(conn)
         .await?)
     }

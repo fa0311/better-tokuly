@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { admin } from "@tokuly/api";
 import { useTranslation } from "#/lib/use-translation";
-import { formatDateTime } from "../format";
+import { formatDate, formatDateTime } from "../format";
 import { UserCell } from "../ui/user";
 import { ActionAftermath, ActionChip } from "./parts";
 
@@ -30,7 +30,9 @@ export function ActionList({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <ActionChip kind={action.kind} />
             <ActionAftermath action={action} />
-            <span className="text-xs text-ink-soft">{formatDateTime(action.createdAt)}</span>
+            <span className="text-xs text-ink-soft">
+              {(action.dayOnly ? formatDate : formatDateTime)(action.createdAt)}
+            </span>
             {showCase && action.caseId && (
               <Link
                 to="/admin/moderation/$caseId"

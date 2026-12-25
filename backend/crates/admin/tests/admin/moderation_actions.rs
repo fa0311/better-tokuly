@@ -21,7 +21,7 @@ use uuid::Uuid;
 use ModerationActionKind::{
     MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_DISMISS as DISMISS,
     MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
-    MODERATION_ACTION_KIND_WARN as WARN,
+    MODERATION_ACTION_KIND_UNSUSPEND as UNSUSPEND, MODERATION_ACTION_KIND_WARN as WARN,
 };
 
 #[tokio::test]
@@ -1876,4 +1876,165 @@ async fn an_involved_moderator_gets_no_current_subject() {
     let opened = get_case(&app, &neutral, &case_id.to_string()).await;
     assert!(!opened.moderation_case.conflict_of_interest);
     assert_eq!(opened.moderation_case.current_subject.title, "匿名の投稿");
+}
+
+/// Everything an entry says about before and after, by key.
+fn snapshots(entry: &AuditEntry) -> Vec<(String, serde_json::Value)> {
+    [&entry.before_json, &entry.after_json]
+        .into_iter()
+        .filter(|json| !json.is_empty())
+        .flat_map(|json| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(json).unwrap())
+        .collect()
+}
+
+/// The day and the random ID of an entry about a hidden author are not undone by its snapshots: a note, a decision and
+/// an answer have IDs that tell the time, and a reopened case had a time.
+#[tokio::test]
+async fn the_snapshots_of_an_entry_about_a_hidden_author_do_not_time_it() {
+    let (app, admin) = start().await;
+    let author = app.user("author").await;
+    let involved = app.user_with_roles("involved", &["admin"]).await;
+    let neutral = app.user_with_roles("neutral", &["admin"]).await;
+    let second = app.user_with_roles("second", &["admin"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    let note = AddCaseNoteRequest { case_id: case_id.clone(), body: "メモ".into(), ..Default::default() };
+    let _: AddCaseNoteResponse = app.call(&format!("{MODERATION}/AddCaseNote"), Some(&neutral), &note).await.unwrap();
+    let case = get_case(&app, &neutral, &case_id).await.moderation_case.into_option().unwrap();
+    let week =
+        ResolveCaseRequest { suspension_seconds: 604_800, ..resolution(&case, SUSPEND, "匿名での嫌がらせ") };
+    resolve(&app, &neutral, week).await.unwrap();
+    let reopen = ReopenCaseRequest { case_id: case_id.clone(), note: "もう一度".into(), ..Default::default() };
+    let _: ReopenCaseResponse = app.call(&format!("{MODERATION}/ReopenCase"), Some(&neutral), &reopen).await.unwrap();
+    // The author, free again, appeals, and the answer is a warning in its place.
+    let lift = UnsuspendUserRequest { user_id: author.id.to_string(), ..Default::default() };
+    let _: UnsuspendUserResponse = app.call(&format!("{USERS}/UnsuspendUser"), Some(&neutral), &lift).await.unwrap();
+    let author = app.sign_in(author.id).await;
+    let decided: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE target_user_id = $1 AND kind = 4")
+        .bind(author.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    appeal(&app, &author, &decided.to_string()).await.unwrap();
+    let answer = AnswerAppealRequest {
+        appeal_id: appeal_id(&app, &decided.to_string()).await,
+        outcome: AppealOutcome::APPEAL_OUTCOME_CHANGED.into(),
+        change_to: WARN.into(),
+        answer: "注意にするね".into(),
+        ..Default::default()
+    };
+    let _: AnswerAppealResponse =
+        app.call("tokuly.admin.v1.AppealService/AnswerAppeal", Some(&second), &answer).await.unwrap();
+
+    let mut entries = audit_by(&app, &involved, neutral.id).await;
+    entries.extend(audit_by(&app, &involved, second.id).await);
+    let hidden: Vec<&AuditEntry> = entries.iter().filter(|entry| entry.target_withheld).collect();
+    for action in ["case.note_added", "user.suspended", "case.reopened", "appeal.answered", "user.warned"] {
+        assert!(hidden.iter().any(|entry| entry.action == action), "{action}: {hidden:?}");
+    }
+    let staff = [neutral.id.to_string(), second.id.to_string()];
+    for entry in hidden {
+        for (key, value) in snapshots(entry) {
+            let Some(text) = value.as_str() else { continue };
+            let is_known = key == "case_id" || staff.iter().any(|id| id == text);
+            let is_timed = text.parse::<Uuid>().is_ok_and(|id| id.get_version_num() == 7)
+                || text.parse::<chrono::DateTime<chrono::Utc>>().is_ok();
+            assert!(is_known || !is_timed, "{}: {key} = {text}", entry.action);
+        }
+    }
+}
+
+/// A suspension that ran out ended to the minute as long after it began as it was given for: the logs say the day, for
+/// everybody, and no ID of a suspension says when it was.
+#[tokio::test]
+async fn the_end_of_a_suspension_does_not_say_when_it_began() {
+    let (app, admin) = start().await;
+    let user = app.user("user").await;
+    let staff = app.user_with_roles("staff", &["admin"]).await;
+    suspend_user(&app, &staff, &user, 86_400).await;
+    sqlx::query("UPDATE user_suspensions SET expires_at = now() WHERE user_id = $1")
+        .bind(user.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    admin.expire_due_suspensions().await.unwrap();
+
+    let history = ListModerationActionsRequest { user_id: user.id.to_string(), ..Default::default() };
+    let listed: ListModerationActionsResponse =
+        app.call(&format!("{MODERATION}/ListModerationActions"), Some(&staff), &history).await.unwrap();
+    let ended = listed.actions.iter().find(|a| a.kind == UNSUSPEND).expect("the end");
+    let log = ListAuditLogRequest { target_user_id: user.id.to_string(), ..Default::default() };
+    let logged: ListAuditLogResponse = app.call(&format!("{SYSTEM}/ListAuditLog"), Some(&staff), &log).await.unwrap();
+    let audited = logged.entries.iter().find(|e| e.action == "user.suspension_expired").expect("the end");
+    assert_eq!(
+        (ended.target_user.id.clone(), audited.target_user.id.clone()),
+        (user.id.to_string(), user.id.to_string())
+    );
+    for (id, at, day_only) in
+        [(&ended.id, &ended.created_at, ended.day_only), (&audited.id, &audited.created_at, audited.day_only)]
+    {
+        assert_eq!(id.parse::<Uuid>().unwrap().get_version_num(), 4);
+        assert_eq!((at.seconds % 86_400, at.nanos, day_only), (0, 0, true));
+    }
+    let began = listed.actions.iter().find(|a| a.kind == SUSPEND).expect("the beginning");
+    assert!(!began.day_only && began.created_at.nanos != 0, "what somebody did has its time");
+    let suspensions: Vec<String> = logged
+        .entries
+        .iter()
+        .flat_map(snapshots)
+        .filter(|(key, _)| key == "suspension_id")
+        .map(|(_, id)| id.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(suspensions.len(), 2);
+    assert!(suspensions.iter().all(|id| id.parse::<Uuid>().unwrap().get_version_num() == 4), "{suspensions:?}");
+}
+
+/// A block says who made it and when, and the addresses of a suspended account which blocks are theirs: together what
+/// the suspension of an untold day leaves out.
+#[tokio::test]
+async fn the_addresses_of_an_account_suspended_on_an_untold_day_are_for_a_colleague() {
+    let (app, admin) = start().await;
+    let (author, bystander) = (app.user("author").await, app.user("bystander").await);
+    let involved = app.user_with_roles("involved", &["moderator"]).await;
+    let neutral = app.user_with_roles("neutral", &["moderator"]).await;
+    let case_id = anonymous_case(&app, &admin, author.id, vec![involved.id]).await;
+    let case = get_case(&app, &neutral, &case_id).await.moderation_case.into_option().unwrap();
+    let day =
+        ResolveCaseRequest { suspension_seconds: 86_400, ..resolution(&case, SUSPEND, "匿名での嫌がらせ") };
+    resolve(&app, &neutral, day).await.unwrap();
+    suspend_user(&app, &neutral, &bystander, 86_400).await;
+    let own = app.user("own").await;
+    suspend_user(&app, &involved, &own, 86_400).await;
+
+    let asked = async |staff: &tokuly_testkit::TestUser, user: Uuid| {
+        let service = "tokuly.admin.v1.AccessBlockService";
+        let request = ListSuspendedUserAddressesRequest { user_id: user.to_string(), ..Default::default() };
+        let listed = app
+            .call::<_, ListSuspendedUserAddressesResponse>(
+                &format!("{service}/ListSuspendedUserAddresses"),
+                Some(staff),
+                &request,
+            )
+            .await;
+        let request = BlockSuspendedUserAddressesRequest {
+            user_id: user.to_string(),
+            addresses: vec!["203.0.113.9".into()],
+            duration_seconds: 86_400,
+            ..Default::default()
+        };
+        let blocked = app
+            .call::<_, BlockSuspendedUserAddressesResponse>(
+                &format!("{service}/BlockSuspendedUserAddresses"),
+                Some(staff),
+                &request,
+            )
+            .await;
+        (listed.err().map(|error| error.reason), blocked.err().map(|error| error.reason))
+    };
+    let refused = Some("CONFLICT_OF_INTEREST".to_owned());
+    // Whoever it is: a refusal for the author alone would name them.
+    for person in [&author, &bystander] {
+        assert_eq!(asked(&involved, person.id).await, (refused.clone(), refused.clone()));
+        assert_eq!(asked(&neutral, person.id).await, (None, Some("ADDRESS_NOT_OFFERED".to_owned())));
+    }
+    assert_eq!(asked(&involved, own.id).await.0, None, "whom they suspended themselves");
 }

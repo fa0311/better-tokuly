@@ -2,8 +2,10 @@
 //! tells when something about a hidden author was, and which days it does not
 //! tell a reader about anybody.
 //!
-//! An entry about a hidden author stands under its day (UTC) with a random ID,
-//! for every reader (`admin_log_shown_at`, `admin_log_shown_id`).
+//! An `untimed` entry stands under its day (UTC) with a random ID, for every
+//! reader (`admin_log_shown_at`, `admin_log_shown_id`): one about a hidden
+//! author, and the end of a suspension that ran out, since its moment less the
+//! length of the suspension is when that began.
 //!
 //! A reader who is involved in what that entry is about (`owners.rs`) can still
 //! compare: the account that was suspended on the day, the colleague who opened
@@ -33,7 +35,7 @@ pub(crate) type Place = (DateTime<Utc>, Uuid);
 /// Leaves out what a log says was before `since`. The day of an entry without a
 /// time is asked for by any time in it.
 pub(crate) fn push_since(query: &mut QueryBuilder<Postgres>, since: DateTime<Utc>) {
-    query.push(" AND shown_at >= admin_log_shown_at(target_hidden, ").push_bind(since).push(")");
+    query.push(" AND shown_at >= admin_log_shown_at(untimed, ").push_bind(since).push(")");
 }
 
 /// The page after `page`'s cursor, newest first: by what the log says, or the

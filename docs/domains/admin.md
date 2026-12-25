@@ -123,12 +123,18 @@ opened:
   record, for any reader: the moderation log and the audit log show it with a random ID (`shown_id`) under its day
   (`shown_at`), after the others of its day in no order, and page and filter by these; both and resolved cases withhold
   reason, note and expiry; the account's own history leaves it out; a suspension for such a post has no `case_id`. The
-  two logs share the rule (`src/logs.rs`, `admin_log_shown_at` and `admin_log_shown_id` in SQL).
+  before and after of an audit entry keep numbers, yes and no, and the texts `TOLD_OF_HIDDEN` names; what a new entry
+  adds is left out until it is named there. The two logs share the rule (`src/logs.rs`, `admin_log_shown_at` and
+  `admin_log_shown_id` in SQL).
+- **The end of a suspension that ran out** names the account and also stands under its day with a random ID (`day_only`),
+  for every reader: its moment less the length would be when the suspension began, and whoever reported the post is told
+  the moment its case was decided. The ID of a suspension is random for the same reason. Lifting one by hand says when.
 - **Untold days.** A day (UTC) on which a log has an entry about a hidden author is untold to every reader involved in that
   post: on it they are told nothing about any one person, whoever it is, except what they did themselves. An entry that
   names a person says who did what and when, but neither to whom nor why (`day_withheld`); a list filtered by an
   account, the account's history and its record in numbers leave the day out; a suspension of that day says since which
-  day and to which day, and neither who suspended nor why. Otherwise they would match the withheld entry with the one account
+  day and to which day, and neither who suspended nor why, and its addresses are refused (`CONFLICT_OF_INTEREST`), since
+  a block of one says who made it and when. Otherwise they would match the withheld entry with the one account
   suspended, or opened by the same colleague, on that day. The rule covers every account because one that covered only the
   author, or only the members of the group, would name them by applying. An unfiltered log keeps the withheld entries in
   their place: a log with silent gaps could not be relied on. Moderators who are not involved see such a day in full.
@@ -142,8 +148,9 @@ opened:
   - The ID of an appeal tells when it was sent. Nothing staff see of an account says when it appealed.
   - Cases opened before their group or community was asked about, whose group or community is gone, keep the owner's
     name: nothing says any more that it was hidden.
-  - An entry that hides its account without a subject (`ask.sender_revealed`) makes no day untold: nobody but the sender
-    and the recipient is involved, and the log does not say in what.
+  - An entry that hides its account without a subject (`ask.sender_revealed`) makes no day untold, although it says which
+    question it was, and a question taken down without a case names its sender: questions have no hidden owner yet
+    ([#2742](https://github.com/fa0311/better-tokuly/issues/2742)).
 - Unmasking is rate limited per staff member and hour (admins included, a reopened case counts once);
   past it `GetCase` answers `RATE_LIMITED`.
 

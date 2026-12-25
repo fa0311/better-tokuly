@@ -51,8 +51,7 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
       header: t("moderation.log.columns.time"),
       className: "whitespace-nowrap",
       cell: (row) => {
-        // Of an entry about a hidden author only the day is told.
-        const format = row.targetWithheld ? formatDate : formatDateTime;
+        const format = row.dayOnly ? formatDate : formatDateTime;
         return <span className="text-ink-soft">{format(row.createdAt)}</span>;
       },
     },

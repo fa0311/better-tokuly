@@ -473,10 +473,12 @@ impl Admin {
         NewAction::new(ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND, None)
             .target(Some(user_id))
             .texts("", "suspension expired")
+            .untimed()
             .insert(&mut tx)
             .await?;
         Audit::system("user.suspension_expired")
             .user(user_id)
+            .untimed()
             .before(serde_json::json!({ "suspended": true, "suspension_id": suspension_id }))
             .after(serde_json::json!({ "suspended": false }))
             .record(&mut *tx)

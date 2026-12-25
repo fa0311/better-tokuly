@@ -215,17 +215,17 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
 }
 
 /**
- * When it was; for a look that went on, also how often and when last. An entry about somebody hidden has only its day.
+ * When it was; for a look that went on, also how often and when last. Some entries have only their day.
  */
 function EntryTime({ entry }: { entry: admin.AuditEntry }) {
   const { t } = useTranslation("admin");
-  const format = entry.targetWithheld ? formatDate : formatDateTime;
+  const format = entry.dayOnly ? formatDate : formatDateTime;
   return (
     <span className="flex flex-col text-ink-soft">
       <span>{format(entry.createdAt)}</span>
       {entry.times > 1 && (
         <span className="text-xs">
-          {entry.targetWithheld
+          {entry.dayOnly
             ? t("audit.times", { count: entry.times })
             : t("audit.timesUntil", { count: entry.times, last: format(entry.lastAt) })}
         </span>

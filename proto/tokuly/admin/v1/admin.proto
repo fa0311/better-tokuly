@@ -371,6 +371,11 @@ message ModerationAction {
   // a day out, and its record in numbers does not count them. What the reader
   // did themselves is shown as ever.
   bool day_withheld = 16;
+  // `created_at` is the day (UTC) and `id` says nothing about when: an entry
+  // about an anonymous post, and the end of a suspension that ran out (its
+  // moment less the length is when the suspension began). Not so in `GetCase`
+  // where it names the author of the post.
+  bool day_only = 17;
 }
 
 // ───────────────────────────── Appeals ─────────────────────────────
@@ -1916,6 +1921,9 @@ message AuditEntry {
   // `target_user`, `target_id`, `reason` and the snapshots are empty. The log
   // filtered by an account leaves such entries out.
   bool day_withheld = 16;
+  // `created_at` and `last_at` are days (UTC), and `id` says nothing about
+  // when: an entry about an anonymous author, and `user.suspension_expired`.
+  bool day_only = 17;
 }
 
 message ListAuditLogRequest {

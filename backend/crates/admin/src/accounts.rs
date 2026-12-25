@@ -268,6 +268,14 @@ impl Admin {
             .collect())
     }
 
+    /// Whether the suspension of `user_id` began on a day that is untold to
+    /// `staff`: they see that it is suspended, and not why or by whom.
+    pub(crate) async fn is_suspension_untold(&self, staff: &Staff, user_id: Uuid) -> AppResult<bool> {
+        let row = self.account(user_id).await?;
+        let Some(at) = row.suspended_at() else { return Ok(false) };
+        Ok(self.untold_days(staff, [at]).await?.hide(staff, row.suspension_moderator_id, at))
+    }
+
     /// The current staff view of one account.
     pub(crate) async fn admin_user(&self, staff: &Staff, user_id: Uuid) -> AppResult<AdminUser> {
         let row = self.account(user_id).await?;

@@ -111,7 +111,12 @@ export function UserScreen({ userId }: { userId: string }) {
               <SuspensionCard
                 suspension={account.suspension}
                 onLift={() => setAction("unsuspend")}
-                onAddresses={account.user?.bot ? undefined : () => setAction("addresses")}
+                onAddresses={
+                  // Whoever is not told who suspended it leaves its addresses to a colleague.
+                  account.user?.bot || account.suspension.dayWithheld
+                    ? undefined
+                    : () => setAction("addresses")
+                }
               />
             )}
             <Section

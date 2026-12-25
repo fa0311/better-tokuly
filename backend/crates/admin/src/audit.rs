@@ -46,6 +46,8 @@ pub(crate) struct Audit {
     reason: String,
     before: Option<Value>,
     after: Option<Value>,
+    /// The log says the day, not the moment (`logs.rs`); always so of a hidden subject.
+    untimed: bool,
 }
 
 impl Audit {
@@ -72,7 +74,13 @@ impl Audit {
             reason: String::new(),
             before: None,
             after: None,
+            untimed: false,
         }
+    }
+
+    pub fn untimed(mut self) -> Self {
+        self.untimed = true;
+        self
     }
 
     /// The action targets an account.
@@ -190,8 +198,8 @@ impl Audit {
     /// Writes the entry. Pass the open transaction of the change it describes.
     pub async fn record<'e, E: PgExecutor<'e>>(self, executor: E) -> AppResult<()> {
         sqlx::query(
-            "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id, untimed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(self.actor_id)
         .bind(self.action)
@@ -205,6 +213,7 @@ impl Audit {
         .bind(self.hidden_subject.is_some())
         .bind(self.hidden_subject.map(|s| s.0))
         .bind(self.hidden_subject.map(|s| s.1))
+        .bind(self.untimed)
         .execute(executor)
         .await?;
         Ok(())
@@ -288,8 +297,9 @@ pub(crate) struct AuditRow {
     pub before: Option<Value>,
     pub after: Option<Value>,
     pub ip: String,
-    /// When it was, as far as the log says it: of an entry about a hidden author the day.
+    /// When it was, as far as the log says it: of an `untimed` entry the day.
     pub shown_at: DateTime<Utc>,
+    pub untimed: bool,
     pub times: i32,
     pub last_at: Option<DateTime<Utc>>,
 }
@@ -302,14 +312,19 @@ impl AuditRow {
     }
 }
 
+/// What the snapshot of an entry about an anonymous post keeps of what is not a
+/// number or a yes or no. Every other text may be something staff wrote, a time,
+/// an ID that tells one (of a note, a decision), or the suspension its author's
+/// account shows.
+const TOLD_OF_HIDDEN: &[&str] =
+    &["action", "asset_id", "assignee_id", "case_id", "outcome", "resolved_by", "status", "title"];
+
 /// The snapshot of an entry about an anonymous post, without what could be
-/// matched against its author's account (the suspension's ID and expiry)
-/// or say more than the entry shows (the note).
+/// matched against its author's account or say more than the entry shows. What a
+/// new snapshot adds is left out until it is in [`TOLD_OF_HIDDEN`].
 fn scrubbed(mut value: Value) -> Value {
     if let Some(object) = value.as_object_mut() {
-        for key in ["suspension_id", "replaced_suspension_id", "expires_at", "note"] {
-            object.remove(key);
-        }
+        object.retain(|key, value| value.is_boolean() || value.is_number() || TOLD_OF_HIDDEN.contains(&key.as_str()));
     }
     value
 }
@@ -358,7 +373,7 @@ impl Admin {
         page: &Page,
     ) -> AppResult<Vec<AuditRow>> {
         let mut query: QueryBuilder<Postgres> = QueryBuilder::new(
-            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, shown_at, times, last_at
+            "SELECT id, actor_id, action, target_type, target_id, target_user_id, target_hidden, reason, before, after, ip, shown_at, untimed, times, last_at
              FROM admin_audit_log WHERE true",
         );
         if let Some(actor_id) = filter.actor_id {
@@ -433,6 +448,7 @@ impl Admin {
                     .into(),
                 target_withheld: withheld,
                 day_withheld,
+                day_only: row.untimed,
                 reason: if withheld || day_withheld { String::new() } else { row.reason },
                 before_json: json(row.before.filter(|_| !day_withheld), withheld),
                 after_json: json(row.after.filter(|_| !day_withheld), withheld),
