@@ -36,6 +36,7 @@ use tokuly_social::reach;
 use crate::{
     Chat,
     access::{self, Access, Audience, Content, conversation_not_found},
+    assist::writing,
     conversations::not_allowed,
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MessageRow, SystemPayload, msg, pov},
@@ -410,6 +411,7 @@ impl Chat {
             .bind(&ids)
             .execute(&mut *tx)
             .await?;
+        writing::end_disappeared(&mut tx, &ids).await?;
         // Nobody fetches its uploads any more either, whoever kept their addresses.
         assets::withdraw(&mut tx, &ids.iter().copied().map(message_holder).collect::<Vec<_>>()).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = ANY($1)").bind(&ids).execute(&mut *tx).await?;

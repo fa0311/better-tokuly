@@ -178,7 +178,8 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
    wallet `revision`, chat `seq` / `readSeq` and
    `ReadState.version`, watch-party `sequence`, the emoji
-   catalogue's `version`. Where it exists, compare it on pushes and on reads.
+   catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the worker that writes it and whoever stops
+   it push from different processes). Where it exists, compare it on pushes and on reads.
 
 The helpers, in `@tokuly/core/query`:
 

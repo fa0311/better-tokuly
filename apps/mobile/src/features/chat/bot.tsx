@@ -1,6 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { botAgreementPoints, botHint, chatKeys, enableBot, putAnswer } from "@tokuly/core/chat";
+import {
+  botAgreementPoints,
+  botHint,
+  chatKeys,
+  enableBot,
+  putAnswer,
+  storeAnswer,
+} from "@tokuly/core/chat";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { Bot, ChevronRight } from "lucide-react-native";
@@ -55,6 +62,24 @@ export function useEnableBot(done?: string) {
       async (request) => (mine() ? assistClient().setBotEnabled(request) : undefined),
     );
   }, done);
+}
+
+/** Ends an answer the person asked for; what was written stays. A failure is a toast. */
+export function useStopAnswer() {
+  const queryClient = useQueryClient();
+  return async (message: chat.Message): Promise<boolean> => {
+    try {
+      const answer = await asAccount(() =>
+        storeAnswer(queryClient, message.conversationId, () =>
+          assistClient().stopBotAnswer({ messageId: message.id }),
+        ),
+      );
+      return answer !== undefined;
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "chat" }));
+      return false;
+    }
+  };
 }
 
 /**

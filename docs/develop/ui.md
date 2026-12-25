@@ -300,6 +300,9 @@ nobody can see is not worth work.
   (the last view, the person's first position, what the address is about), and its room is empty until then; after
   that it changes when the map moves, not when a sheet or a notice covers more of it.
 - **A list keeps its order and its place** across a reread.
+- **A message that grows while it is written grows downward, in its place**: an answer of Tokuly Bot has its place from the
+  first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
+  one control it has, to stop it, stands where its time comes to, in room of the same size.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
   new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).

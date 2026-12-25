@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  type BotReply,
   type BotTurn,
   holdAiProvider,
   offerStub,
@@ -77,10 +78,11 @@ async function send(page: Page, text: string): Promise<void> {
 async function withBot(
   request: Parameters<typeof adminAccount>[0],
   run: (stub: Stub, admin: Account) => Promise<void>,
+  { says = answers, pace }: { says?: (turn: BotTurn) => BotReply; pace?: number } = {},
 ): Promise<void> {
   const release = await holdAiProvider();
   const admin = await adminAccount(request);
-  const stub = await startBotStub(answers);
+  const stub = await startBotStub(says, pace);
   try {
     await offerStub(request, admin, stub);
     await run(stub, admin);
@@ -126,6 +128,120 @@ test("Tokuly Bot is found from a new chat, answers in its conversation, and can 
     await agree(page);
     await expect(page.getByTestId("bot-off")).toBeHidden();
   });
+});
+
+/** Slow enough to look on: about nine seconds. */
+const LONG = "むかしむかし、あるところに、おじいさんとおばあさんがいたよ。".repeat(8);
+
+test("an answer appears as it is written, whoever asked stops it, and one that breaks off says so", async ({
+  page,
+  request,
+  me: _me,
+}, testInfo) => {
+  const says = ({ prompt }: BotTurn): BotReply =>
+    prompt.split("<question>")[1]?.includes("切れる") ? { breaksOff: "えっとね、それは" } : LONG;
+  await withBot(
+    request,
+    async () => {
+      await page.goto("/chat");
+      await page.getByRole("button", { name: "新しいチャット" }).click();
+      await page.getByTestId("talk-to-bot").click();
+      await agree(page);
+      await send(page, "むかしばなしして");
+      const answer = page.getByTestId("message").filter({ has: page.getByTestId("answer-meta") });
+      const stop = answer.getByTestId("stop-answer");
+      await expect(stop).toBeVisible();
+      const words = async () => (await answer.locator("p[dir=auto]").innerText()).length;
+      const before = await words();
+      await expect.poll(words).toBeGreaterThan(before + 8);
+      await page.screenshot({ path: testInfo.outputPath("answer-writing.png") });
+      const width = (await answer.getByTestId("answer-meta").boundingBox())?.width;
+      await stop.click();
+      await expect(answer.getByTestId("answer-cut-short")).toHaveText("とめた");
+      const stopped = await words();
+      expect(stopped).toBeLessThan(LONG.length);
+      expect((await answer.getByTestId("answer-meta").boundingBox())?.width).toBe(width);
+      await page.screenshot({ path: testInfo.outputPath("answer-stopped.png") });
+
+      // The same from a read alone.
+      await page.reload();
+      await expect(answer.getByTestId("answer-cut-short")).toHaveText("とめた");
+      expect(await words()).toBe(stopped);
+
+      await send(page, "とちゅうで切れる話");
+      const broken = answer.filter({ hasText: "えっとね、それは" });
+      await expect(broken.getByTestId("answer-cut-short")).toHaveText("途中まで");
+      await page.screenshot({ path: testInfo.outputPath("answer-interrupted.png") });
+    },
+    { says, pace: 150 },
+  );
+});
+
+test("nothing moves above an answer that grows while somebody reads further up", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await withBot(
+    request,
+    async () => {
+      const aoi = await createAccount(request, "aoi");
+      await befriend(request, me, aoi);
+      const { settings } = await rpc<{ settings: { bot: { id: string } } }>(
+        request,
+        `${ASSIST}/GetAssistSettings`,
+        {},
+        me,
+      );
+      const { conversation } = await rpc<{ conversation: { id: string } }>(
+        request,
+        `${CONVERSATIONS}/CreateGroup`,
+        { name: "放課後メンバー", memberIds: [aoi.userId] },
+        me,
+      );
+      await rpc(
+        request,
+        `${CONVERSATIONS}/AddMembers`,
+        { conversationId: conversation.id, userIds: [settings.bot.id] },
+        me,
+      );
+      for (let count = 1; count <= 25; count++)
+        await rpc(
+          request,
+          "tokuly.chat.v1.MessageService/SendMessage",
+          {
+            conversationId: conversation.id,
+            clientId: crypto.randomUUID(),
+            text: `${count}ばんめ`,
+          },
+          count % 2 ? aoi : me,
+        );
+      await page.goto(`/chat/${conversation.id}`);
+      await composer(page).fill("@tokuly_bot むかしばなしして");
+      await page.getByTestId("bot-mention-hint").getByRole("button", { name: "確認する" }).click();
+      await agree(page);
+      await expect(page.getByTestId("bot-mention-hint")).toBeHidden();
+      await send(page, "@tokuly_bot むかしばなしして");
+      const answer = page.getByTestId("message").filter({ has: page.getByTestId("answer-meta") });
+      await expect(answer.getByTestId("stop-answer")).toBeVisible();
+
+      await page.getByTestId("message-list").hover();
+      await page.mouse.wheel(0, -900);
+      const read = page.getByTestId("message").filter({ hasText: "10ばんめ" });
+      await expect(read).toBeInViewport();
+      await page.waitForTimeout(400);
+      const top = async () => Math.round((await read.boundingBox())?.y ?? 0);
+      const at = await top();
+      const seen = new Set<number>();
+      for (let look = 0; look < 25; look++) {
+        seen.add(await top());
+        await page.waitForTimeout(200);
+      }
+      expect([...seen]).toEqual([at]);
+      await page.screenshot({ path: testInfo.outputPath("answer-elsewhere.png") });
+    },
+    { says: () => LONG, pace: 150 },
+  );
 });
 
 test("in a group, Tokuly Bot answers when mentioned", async ({ page, request, me }, testInfo) => {

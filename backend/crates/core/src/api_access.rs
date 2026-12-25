@@ -338,6 +338,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // The person's own answer, like the consent.
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
+        ("StopBotAnswer", Write, SignedIn),
         ("GetBotInstructions", Read, SignedIn),
         ("SetBotInstructions", Write, SignedIn),
     ]),

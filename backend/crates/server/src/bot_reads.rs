@@ -3,7 +3,7 @@
 //! said yes now, and no less than that without saying so.
 use std::sync::{Arc, Mutex};
 
-use axum::{Json, Router, extract::State, routing::post};
+use axum::{Json, Router, extract::State, response::Response, routing::post};
 use chrono::{Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -17,23 +17,18 @@ use tokuly_proto::{
     school::{CreateTermRequest, TimetableAudience, UpdateTermRequest},
     social::{RemoveFriendRequest, SendFriendRequestRequest, send_friend_request_request::Target},
 };
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{
+    TestApp, TestUser,
+    messages_api::{answer, text_of},
+};
 use uuid::Uuid;
 
 use crate::testing::every_domain_with;
 
 type Sent = Arc<Mutex<Vec<Value>>>;
 
-fn text_of(content: &Value) -> String {
-    match content {
-        Value::String(text) => text.clone(),
-        Value::Array(blocks) => blocks.iter().filter_map(|block| block["text"].as_str()).collect(),
-        _ => String::new(),
-    }
-}
-
 /// Asks for the tool a question names (`LOOK <tool> <arguments>`), and answers with what it gave.
-async fn model(State(sent): State<Sent>, Json(body): Json<Value>) -> Json<Value> {
+async fn model(State(sent): State<Sent>, Json(body): Json<Value>) -> Response {
     sent.lock().unwrap().push(body.clone());
     let turns = body["messages"].as_array().unwrap();
     let result = turns
@@ -52,10 +47,7 @@ async fn model(State(sent): State<Sent>, Json(body): Json<Value>) -> Json<Value>
         (None, None) if prompt.contains("hanahana") => (json!({ "type": "text", "text": "あの人" }), "end_turn"),
         (None, None) => (json!({ "type": "text", "text": "うん" }), "end_turn"),
     };
-    Json(json!({
-        "id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": [content],
-        "stop_reason": stop, "usage": { "input_tokens": 1, "output_tokens": 1 },
-    }))
+    answer(&body, json!([content]), stop)
 }
 
 struct Bot {

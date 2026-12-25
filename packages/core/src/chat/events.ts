@@ -8,7 +8,7 @@ import {
   readConversation,
 } from "./conversation-cache";
 import { chatKeys } from "./keys";
-import { storeCreated, storeReaction, storeRead, storeUpdated } from "./message-cache";
+import { storeCreated, storeGrown, storeReaction, storeRead, storeUpdated } from "./message-cache";
 import { countsAsUnread, laterSeq, mentionsUser } from "./model";
 import type { MessagePager } from "./pager";
 import { viewerIdIn } from "./shown";
@@ -139,6 +139,9 @@ export function applyChatEvent(
       break;
     case "messageUpdated":
       onUpdated(queryClient, event.value);
+      break;
+    case "answerGrew":
+      storeGrown(queryClient, event.value);
       break;
     case "reactionChanged":
       storeReaction(queryClient, event.value.conversationId, event.value.messageId, {

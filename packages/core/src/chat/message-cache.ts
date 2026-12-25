@@ -1,10 +1,18 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { chat } from "@tokuly/api";
 import { type ClientSource, pushAfter, pushTo } from "../query";
+import { grown, withLaterAnswer } from "./answer";
 import { patchConversation, readConversation } from "./conversation-cache";
 import { chatKeys } from "./keys";
 import { viewerIdIn } from "./shown";
-import { leavesGap, type Timeline, withCreated, withReaction, withUpdated } from "./timeline";
+import {
+  leavesGap,
+  type Timeline,
+  withCreated,
+  withGrown,
+  withReaction,
+  withUpdated,
+} from "./timeline";
 
 /**
  * Messages in the query cache: the window of a conversation's messages
@@ -39,6 +47,14 @@ export function writeTimeline(
   pushTo<Timeline>(queryClient, chatKeys.timeline(conversationId), change);
 }
 
+/** The conversation whose newest message has a new version; another message changes nothing. */
+function withPreview(conversation: chat.Conversation, message: chat.Message): chat.Conversation {
+  const last = conversation.lastMessage;
+  return last?.id === message.id
+    ? { ...conversation, lastMessage: withLaterAnswer(last, message) }
+    : conversation;
+}
+
 /**
  * The conversation after a message was added: its list preview. A copy that
  * already has the message (`lastSeq`) only takes its newer version.
@@ -47,10 +63,7 @@ function conversationWith(
   conversation: chat.Conversation,
   message: chat.Message,
 ): chat.Conversation {
-  if (message.seq <= conversation.lastSeq)
-    return conversation.lastMessage?.id === message.id
-      ? { ...conversation, lastMessage: message }
-      : conversation;
+  if (message.seq <= conversation.lastSeq) return withPreview(conversation, message);
   return {
     ...conversation,
     lastMessage: message,
@@ -87,8 +100,16 @@ export function storeCreated(queryClient: QueryClient, message: chat.Message): S
 /** The conversation's list preview after its newest message changed. */
 function storePreview(queryClient: QueryClient, message: chat.Message): void {
   patchConversation(queryClient, message.conversationId, (conversation) =>
-    conversation.lastMessage?.id === message.id
-      ? { ...conversation, lastMessage: message }
+    withPreview(conversation, message),
+  );
+}
+
+/** Stores the words an answer of Tokuly Bot has now, in the window and in the list preview. */
+export function storeGrown(queryClient: QueryClient, answer: chat.AnswerGrew): void {
+  writeTimeline(queryClient, answer.conversationId, (current) => withGrown(current, answer));
+  patchConversation(queryClient, answer.conversationId, (conversation) =>
+    conversation.lastMessage?.id === answer.messageId
+      ? { ...conversation, lastMessage: grown(conversation.lastMessage, answer) }
       : conversation,
   );
 }

@@ -1,4 +1,5 @@
 import { chat, type common, toMillis } from "@tokuly/api";
+import { isBeingWritten } from "./answer";
 import type { ListFilter } from "./keys";
 import type { Timeline } from "./timeline";
 
@@ -211,10 +212,18 @@ export function abilitiesOf(
     react: content && context.open && context.accepted,
     copy: content && message.text.length > 0,
     edit: editable,
-    forward: content && !secret && !once && message.kind !== chat.MessageKind.HELLO && !isPovReply,
+    // The server passes on, and the AI is given, whole answers.
+    forward:
+      content &&
+      !isBeingWritten(message) &&
+      !secret &&
+      !once &&
+      message.kind !== chat.MessageKind.HELLO &&
+      !isPovReply,
     pin: content && active && !secret && !once,
     delete: (content || (secret && !message.deleted)) && (mine || manages(context.role)),
-    translate: content && !secret && !anothers && message.text.trim().length > 0,
+    translate:
+      content && !isBeingWritten(message) && !secret && !anothers && message.text.trim().length > 0,
   };
 }
 

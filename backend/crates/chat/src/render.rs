@@ -355,6 +355,8 @@ impl Chat {
                 .unwrap_or(0);
             message.edited_at = opt_ts(row.edited_at);
             message.ai_messages_left_out = left_out.contains(&row.id);
+            message.answer_state = i32::from(row.answer_state.unwrap_or_default()).into();
+            message.answer_revision = row.answer_revision;
             messages.push(message);
         }
         // Videos as they are now, files through short-lived URLs, and what

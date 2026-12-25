@@ -255,6 +255,19 @@ impl AssistService for Chat {
         .await
     }
 
+    async fn stop_bot_answer(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, StopBotAnswerRequest>,
+    ) -> ServiceResult<StopBotAnswerResponse> {
+        handle(async {
+            let (access, row) = Chat::stop_bot_answer(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
+            let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
+            ok(StopBotAnswerResponse { message: message.into(), ..Default::default() })
+        })
+        .await
+    }
+
     async fn set_bot_tool_allowed(
         &self,
         ctx: RequestContext,

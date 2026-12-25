@@ -5,8 +5,11 @@
 //! The runtime has no HTTP engine of its own here: every request goes
 //! through [`GuardedHttp`], the outbound guard ([`tokuly_core::egress`]):
 //! the URL, what its name resolves to, the peer, and a capped answer. The
-//! assistant's requests ([`super::Assistant`]) are runs too, without tools. It also notes when the model declined, since a run that
-//! ends that way reports only a failed completion.
+//! assistant's requests ([`super::Assistant`]) are runs too, without tools
+//! and answered whole; the bot's are streamed (server-sent events, which the
+//! runtime reads) and shown as they are written ([`super::writing`]). It also
+//! notes when the model declined, since a run that ends that way reports only
+//! a failed completion.
 use std::{
     sync::{
         Arc,
@@ -16,14 +19,17 @@ use std::{
 };
 
 use bytes::Bytes;
-use rig_agent::{AgentBuilder, completion::PromptError};
+use futures::StreamExt as _;
+use rig_agent::{AgentBuilder, agent::MultiTurnStreamItem, completion::PromptError};
 use rig_core::{
     DynModel,
-    http_client::{self, HttpClientExt, LazyBody, MultipartForm, StreamingResponse},
+    http_client::{self, BoxedStream, HttpClientExt, LazyBody, MultipartForm, StreamingResponse, framing::Framing},
     message::AssistantContent,
     operation::Completion,
     providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
+    streaming::{Item, StreamEvent},
 };
+use tokio::sync::watch;
 use tokuly_core::{
     egress::{self, HostAllowance, Policy},
     prelude::*,
@@ -33,6 +39,7 @@ use url::Url;
 
 use super::{
     MAX_ATTEMPTS, ai_refused, ai_unavailable,
+    bot::MAX_ANSWER_CHARS,
     settings::{Route, ensure_agreed},
     tools::BotTools,
 };
@@ -63,7 +70,8 @@ fn guard_refused(what: &str, reason: impl std::fmt::Display) -> http_client::Err
 }
 
 impl GuardedHttp {
-    async fn exchange(&self, request: http::Request<Bytes>) -> http_client::Result<http::Response<LazyBody>> {
+    /// Sends a request and has the head of its answer, past every check of the guard.
+    async fn open(&self, request: http::Request<Bytes>) -> http_client::Result<reqwest::Response> {
         let (parts, body) = request.into_parts();
         let url = Url::parse(&parts.uri.to_string()).map_err(http_client::Error::permanent)?;
         egress::check_url_allowing(&url, self.policy, self.allowance.as_ref())
@@ -81,27 +89,61 @@ impl GuardedHttp {
             }
             outgoing = outgoing.header(name, value);
         }
-        let mut response = outgoing.body(body).send().await.map_err(|e| match egress::refusal_of(&e) {
+        let response = outgoing.body(body).send().await.map_err(|e| match egress::refusal_of(&e) {
             Some(refused) => guard_refused("address", refused),
             None => http_client::Error::transient(e.without_url()),
         })?;
         egress::check_peer_allowing(&response, self.policy, self.allowance.as_ref())
             .map_err(|refused| guard_refused("peer", refused))?;
-        let status = response.status();
-        let headers = response.headers().clone();
+        Ok(response)
+    }
+
+    async fn exchange(&self, request: http::Request<Bytes>) -> http_client::Result<http::Response<LazyBody>> {
+        let mut response = self.open(request).await?;
+        let head = head_of(&response);
         let bytes = egress::read_capped(&mut response, MAX_ANSWER_BYTES)
             .await
             .map_err(|e| http_client::Error::transient(e.without_url()))?;
-        if status.is_success() && declined(&bytes) {
+        if response.status().is_success() && declined(&bytes) {
             self.refused.store(true, Ordering::Relaxed);
         }
-        let mut answer = http::Response::builder().status(status);
-        for (name, value) in &headers {
-            answer = answer.header(name, value);
-        }
         let body: LazyBody = Box::pin(async move { Ok(bytes) });
-        answer.body(body).map_err(http_client::Error::permanent)
+        head.body(body).map_err(http_client::Error::permanent)
     }
+
+    /// An answer that is read as it comes, no more of it than of a whole one.
+    async fn stream(&self, request: http::Request<Bytes>) -> http_client::Result<StreamingResponse> {
+        let response = self.open(request).await?;
+        let head = head_of(&response);
+        // Whoever reads the events sees each chunk after this did: what a model wrote to
+        // decline is known for that before its first word is handed on.
+        let events = Framing::Sse.framer().filter(|_| response.status().is_success());
+        let reading = (response, events, MAX_ANSWER_BYTES, self.refused.clone());
+        let body = futures::stream::try_unfold(reading, |(mut response, mut events, room, refused)| async move {
+            if room == 0 {
+                return Err(http_client::Error::permanent("the answer is too long"));
+            }
+            let Some(mut chunk) = response.chunk().await.map_err(|e| http_client::Error::transient(e.without_url()))?
+            else {
+                return Ok(None);
+            };
+            chunk.truncate(room);
+            let room = room - chunk.len();
+            if let Some(events) = &mut events
+                && events.push(&chunk).flatten().any(|event| event_declines(event.as_bytes()))
+            {
+                refused.store(true, Ordering::Relaxed);
+            }
+            Ok(Some((chunk, (response, events, room, refused))))
+        });
+        head.body(Box::pin(body) as BoxedStream).map_err(http_client::Error::permanent)
+    }
+}
+
+/// The status and headers of an answer, for the runtime.
+fn head_of(response: &reqwest::Response) -> http::response::Builder {
+    let head = http::Response::builder().status(response.status());
+    response.headers().iter().fold(head, |head, (name, value)| head.header(name, value))
 }
 
 /// Whether an answer of the Messages or Chat Completions API says the model
@@ -113,6 +155,15 @@ fn declined(bytes: &[u8]) -> bool {
     answer["stop_reason"] == "refusal"
         || choice["finish_reason"] == "content_filter"
         || choice["message"]["refusal"].as_str().is_some_and(|text| !text.is_empty())
+}
+
+/// [`declined`] for one event of a streamed answer.
+fn event_declines(event: &[u8]) -> bool {
+    let Ok(event) = serde_json::from_slice::<serde_json::Value>(event) else { return false };
+    let choice = &event["choices"][0];
+    event["delta"]["stop_reason"] == "refusal"
+        || choice["finish_reason"] == "content_filter"
+        || choice["delta"]["refusal"].as_str().is_some_and(|text| !text.is_empty())
 }
 
 impl HttpClientExt for GuardedHttp {
@@ -133,8 +184,8 @@ impl HttpClientExt for GuardedHttp {
         async { Err(http_client::Error::permanent("the bot sends no forms")) }
     }
 
-    async fn send_streaming(&self, _: http::Request<Bytes>) -> http_client::Result<StreamingResponse> {
-        Err(http_client::Error::permanent("the bot does not stream"))
+    async fn send_streaming(&self, request: http::Request<Bytes>) -> http_client::Result<StreamingResponse> {
+        self.stream(request).await
     }
 }
 
@@ -231,13 +282,7 @@ impl Connected {
         fields: serde_json::Map<String, serde_json::Value>,
         turns: usize,
     ) -> Result<String, Failure> {
-        self.refused.store(false, Ordering::Relaxed);
-        let builder = AgentBuilder::new(self.model.clone())
-            .preamble(system)
-            .max_tokens(u64::from(MAX_TOKENS))
-            .additional_params(serde_json::Value::Object(merged(&self.extra, fields)))
-            .dynamic_tools(tools.all());
-        let answered = builder.build().prompt(prompt).max_turns(turns).await;
+        let answered = self.agent(system, tools, fields).prompt(prompt).max_turns(turns).await;
         // A declined answer must never pass for one: rig reads a Chat Completions `refusal` as
         // text, so the transport's note decides, whatever the run returned.
         if self.refused.load(Ordering::Relaxed) {
@@ -252,10 +297,71 @@ impl Connected {
                     _ => None,
                 })
                 .collect()),
-            Err(e) if refusal(&e) => Err(Failure::Refused),
-            Err(e) if retryable(&e) => Err(Failure::Transient(failure_of(&e))),
-            Err(e) => Err(Failure::Permanent { status: status_of(&e), reason: failure_of(&e) }),
+            Err(e) => Err(failed(&e)),
         }
+    }
+
+    /// [`Self::run`], telling `said` all the model wrote so far as it comes, for at most
+    /// `most` characters. What it wrote before it looked something up stays, as a paragraph.
+    async fn write(
+        &self,
+        system: &str,
+        prompt: &str,
+        tools: &BotTools,
+        most: usize,
+        said: &watch::Sender<String>,
+    ) -> Result<(), Failure> {
+        let mut answering =
+            self.agent(system, tools, serde_json::Map::new()).prompt(prompt).max_turns(MAX_TURNS).stream();
+        let mut whole = String::new();
+        let mut looked = false;
+        while let Some(item) = answering.next().await {
+            if self.refused.load(Ordering::Relaxed) {
+                return Err(Failure::Refused);
+            }
+            match item.map_err(|e| failed(&e))? {
+                MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Text { text, .. })) => {
+                    if std::mem::take(&mut looked) && !whole.trim().is_empty() {
+                        whole.push_str("\n\n");
+                    }
+                    whole.push_str(&text);
+                    said.send_replace(whole.clone());
+                    if whole.trim_start().chars().count() >= most {
+                        return Ok(());
+                    }
+                }
+                MultiTurnStreamItem::ToolExecutionStarted { .. } => looked = true,
+                MultiTurnStreamItem::FinalResponse(_) => return Ok(()),
+                _ => {}
+            }
+        }
+        Err(Failure::Transient("the stream ended without an end".to_owned()))
+    }
+
+    fn agent(
+        &self,
+        system: &str,
+        tools: &BotTools,
+        fields: serde_json::Map<String, serde_json::Value>,
+    ) -> rig_agent::Agent {
+        self.refused.store(false, Ordering::Relaxed);
+        AgentBuilder::new(self.model.clone())
+            .preamble(system)
+            .max_tokens(u64::from(MAX_TOKENS))
+            .additional_params(serde_json::Value::Object(merged(&self.extra, fields)))
+            .dynamic_tools(tools.all())
+            .build()
+    }
+}
+
+/// Why a run failed, from the library's error.
+fn failed(error: &PromptError) -> Failure {
+    if refusal(error) {
+        Failure::Refused
+    } else if retryable(error) {
+        Failure::Transient(failure_of(error))
+    } else {
+        Failure::Permanent { status: status_of(error), reason: failure_of(error) }
     }
 }
 
@@ -292,17 +398,25 @@ impl BotRun {
     }
 
     /// Runs the model on `prompt` with `tools` (and nothing else) at hand,
-    /// and returns its answer. Transient failures are tried again; retries
-    /// included, a run never takes longer than the AI timeout.
-    pub(crate) async fn answer(&self, system: &str, prompt: &str, tools: &BotTools) -> AppResult<String> {
+    /// and tells `said` its answer as it is written. Transient failures are
+    /// tried again until it said something: a second answer would not go on
+    /// from the first. Retries included, a run never takes longer than the AI
+    /// timeout.
+    pub(crate) async fn answer(
+        &self,
+        system: &str,
+        prompt: &str,
+        tools: &BotTools,
+        said: &watch::Sender<String>,
+    ) -> AppResult<()> {
         let run = &self.connected;
         let exchange = async {
             let mut attempt = 1;
             loop {
-                match run.run(system, prompt, tools, serde_json::Map::new(), MAX_TURNS).await {
-                    Ok(answer) => break Ok(answer),
+                match run.write(system, prompt, tools, MAX_ANSWER_CHARS, said).await {
+                    Ok(()) => break Ok(()),
                     Err(Failure::Refused) => break Err(ai_refused()),
-                    Err(Failure::Transient(failure)) if attempt < MAX_ATTEMPTS => {
+                    Err(Failure::Transient(failure)) if attempt < MAX_ATTEMPTS && said.borrow().is_empty() => {
                         tracing::warn!(attempt, %failure, provider = ?run.kind, "bot run failed; retrying");
                         tokio::time::sleep(Duration::from_millis(400 * u64::from(attempt) * u64::from(attempt))).await;
                         attempt += 1;
@@ -368,7 +482,7 @@ fn failure_of(error: &PromptError) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{declined, merged};
+    use super::{declined, event_declines, merged};
 
     #[test]
     fn body_fields_merge_one_object_level_down() {
@@ -394,5 +508,16 @@ mod tests {
         assert!(!declined(br#"{"type":"message","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn"}"#));
         assert!(!declined(br#"{"choices":[{"finish_reason":"stop","message":{"content":"hi","refusal":null}}]}"#));
         assert!(!declined(b"not json"));
+    }
+
+    #[test]
+    fn a_streamed_answer_that_declines_is_noticed_in_either_api() {
+        assert!(event_declines(br#"{"type":"message_delta","delta":{"stop_reason":"refusal"}}"#));
+        assert!(event_declines(br#"{"choices":[{"delta":{"refusal":"I can't"},"finish_reason":null}]}"#));
+        assert!(event_declines(br#"{"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#));
+        assert!(!event_declines(br#"{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#));
+        assert!(!event_declines(br#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}"#));
+        assert!(!event_declines(br#"{"choices":[{"delta":{"content":"hi","refusal":null}}]}"#));
+        assert!(!event_declines(b"[DONE]"));
     }
 }
