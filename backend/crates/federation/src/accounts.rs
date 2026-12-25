@@ -107,10 +107,17 @@ impl Federation {
     /// The account, if other servers may know it now: it federates, or would but for
     /// its suspension.
     pub(crate) async fn presented(&self, user_id: Uuid) -> AppResult<Option<LocalActor>> {
+        self.actor(user_id, false).await
+    }
+
+    /// The account as other servers may know it; `once_on`: as they will once it federates, which it does not yet.
+    async fn actor(&self, user_id: Uuid, once_on: bool) -> AppResult<Option<LocalActor>> {
         if !self.cfg.enabled {
             return Ok(None);
         }
-        let Some(account) = self.account(user_id).await?.filter(|account| account.enabled) else { return Ok(None) };
+        let Some(account) = self.account(user_id).await?.filter(|account| account.enabled || once_on) else {
+            return Ok(None);
+        };
         let user: Option<UserRow> = sqlx::query_as(
             "SELECT handle::text AS handle, display_name, bot, banned_at IS NOT NULL AS suspended FROM users
              WHERE id = $1 AND deleted_at IS NULL",
@@ -298,8 +305,17 @@ impl Federation {
         tokuly_core::to_end(async move { federation.turn_on(user_id).await }).await
     }
 
+    /// One transaction: from the cancelled farewell to the `Update` nothing is owed to the servers that were not told of
+    /// the account's key, and the hourly pass lets go of a server nothing is owed to.
     async fn turn_on(&self, user_id: Uuid) -> AppResult<()> {
+        // Read before the transaction, which asks no other domain.
+        let actor = self.actor(user_id, true).await?.filter(|actor| !actor.suspended);
+        let person = match &actor {
+            Some(actor) => Some(self.actor_document(actor).await?),
+            None => None,
+        };
         let mut tx = self.core.db.begin().await?;
+        let key = handover::lock(&mut tx, user_id).await?;
         sqlx::query("UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1")
             .bind(user_id)
             .execute(&mut *tx)
@@ -312,8 +328,14 @@ impl Federation {
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+        if let (Some(actor), Some(person)) = (actor, person)
+            && key.as_deref() == Some(actor.public_key_pem.as_str())
+        {
+            let update = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
+            handover::tell_the_untold(&mut tx, user_id, &update).await?;
+        }
         tx.commit().await?;
-        self.tell_the_untold(user_id).await
+        Ok(())
     }
 
     /// Takes the account off the fediverse: its followers' servers are told
@@ -328,7 +350,7 @@ impl Federation {
                 .fetch_optional(&mut **tx)
                 .await?;
         let Some((true, actor_id)) = account else { return Ok(()) };
-        let inboxes = delivery::inboxes(tx, user_id, Audience::EveryoneTold).await?;
+        let inboxes = delivery::inboxes(tx, user_id, Audience::KnownTo).await?;
         handover::farewell_owed(tx, user_id).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
         delivery::queue(tx, &Outgoing { user_id, kind: "delete_actor", activity: &farewell, note: None }, &inboxes)
@@ -405,7 +427,7 @@ impl Federation {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(former) = former else { bail!(precondition, "FEDERATION_OFF", "the account does not federate") };
-        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnowsKey).await?;
+        let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnownTo).await?;
         handover::begin(&mut tx, user_id, former, &inboxes).await?;
         delivery::queue(
             &mut tx,

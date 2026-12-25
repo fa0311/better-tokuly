@@ -30,6 +30,7 @@ use crate::{
     documents,
     following::RemoteRow,
     instances::covering_hosts,
+    known_to,
     remote::RemoteActor,
 };
 
@@ -152,6 +153,8 @@ impl Federation {
             .bind(follow_id)
             .execute(&mut **tx)
             .await?;
+        // It read the actor to ask, and has the key whatever the answer will be.
+        known_to::heard_from(tx, user_id, signer).await?;
         let (follows, hidden): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND state = 'accepted'),
                     EXISTS (SELECT 1 FROM federation_hidden_hosts WHERE user_id = $1 AND host = ANY($3))",

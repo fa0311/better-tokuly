@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2630_federation_poll_results.sql`, API `tokuly.federation.v1`
+`2633_federation_actor_read_last_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -218,7 +218,7 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 
 | | While suspended | When it ends |
 |---|---|---|
-| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account and to those of the accounts it follows or that asked to follow it (`Audience::KnowsKey`) | `Update(Person)` as the profile is, to the same servers |
+| Sent | `Update(Person)` with `suspended: true`, to every server the account is known to (`Audience::KnownTo`, [below](#a-replaced-key)) | `Update(Person)` as the profile is, to the same servers |
 | The actor | 200: `suspended`, the handle, the key and the inboxes, nothing else of the profile | as before |
 | WebFinger | answers | answers |
 | Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
@@ -361,11 +361,21 @@ signed with the key it knows. So a replaced key is kept until each server has th
 (`LastWords` in `handover.rs`): the `Update` with the account's new key, and the farewell, to a server that never took
 that `Update`. Everything else is signed with the account's own key.
 
-- The `Update` goes to every server that may have checked a signature of the account's (`Audience::KnowsKey`). Whatever
-  else the account sends to a server waits until that server answered it, and ten minutes more: Misskey answers first and stores
-  the key afterwards. A server that is down holds up only what goes to itself.
-  A server that holds no note of the account and has nobody left who follows it, asks to, or whom it follows, is not known any
-  more and not told, although it may have the key from an earlier follow.
+- The `Update` goes to every server the account is known to (`Audience::KnownTo`, `federation_known_to`): each one
+  something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
+  liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
+  since. It is written down where it happens (`known_to.rs`), in the transaction that queues the delivery or takes
+  what came in, and forgotten when that server took the account's farewell, which goes to the same servers, and
+  when the account's federation is purged (its next actor is another one). A farewell taken after the account
+  federates again leaves the server known.
+  A server is known by every inbox it was reached at or heard from, one row each. It is told at the inbox its
+  accounts share, once, when the account of it that was read last names one. Otherwise it is told at every inbox
+  it is known by: where each account has its own inbox, one may refuse what another takes (the inbox of somebody
+  who blocked the account), and one that is gone ends only its own delivery.
+  Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
+  Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
+  Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
+  believes the replaced key for whatever the account sends it later.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
 - `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
@@ -373,6 +383,9 @@ that `Update`. Everything else is signed with the account's own key.
   latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From
   then on it signs nothing, and the next hourly pass deletes it. A suspension or a farewell that has to be told in that
   time begins it again, for the servers still not told.
+- Turned off, the account owes those servers the farewell instead of the `Update`; turned on again, the `Update`
+  again. Each change takes back the one and queues the other in one transaction: the hourly pass lets go of a server
+  nothing is owed to, so there is no moment between the two.
 - Of an erased account, a replaced key stays only while the farewell is owed to a server that knows no newer one, no longer
   than that, and signs only the farewell: without it that server would keep the account and its posts. It goes with the
   last such delivery, or in the erasure itself when none is owed. The row has the key, its name and the day it was
