@@ -12,7 +12,7 @@
 //! the list behind it and gives a block away.
 use std::collections::{HashMap, HashSet};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, staff_looks::OpenedByRole};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::SubjectRef,
@@ -83,7 +83,7 @@ pub async fn shorts(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow]) -> AppR
 
 /// A short as the moderator reviewing it sees it: what they review is the
 /// video, whatever state it and the clip it was posted from are in.
-pub async fn for_review(domain: &Shorts, viewer: &Viewer, row: &ShortRow) -> AppResult<Short> {
+pub async fn for_review(domain: &Shorts, viewer: &Viewer, row: &ShortRow, _by: OpenedByRole) -> AppResult<Short> {
     let mut short =
         hydrated(domain, viewer, std::slice::from_ref(row), true).await?.pop().ok_or_else(shorts::not_found)?;
     short.playback = assets::video(&domain.core, row.asset_id).await?.into();

@@ -89,6 +89,7 @@ export {
   handleOfPath,
   inviteCodeOf,
   inviteHref,
+  isFollowable,
   isMember,
   isSiteModerator,
   isStaff,

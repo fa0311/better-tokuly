@@ -62,7 +62,7 @@ Vertical videos on the channels of [video](video.md).
   stays while the clip does). A short that has been reported, or that notified someone of
   a mention, is *withdrawn* instead (`SHORT_STATUS_WITHDRAWN`): gone for
   everyone including its owner, `shorts.short.deleted` emitted, but row and
-  media kept so moderators (never for their own shorts) can still read it and
+  media kept so moderators (never for their own shorts, and [on record](admin.md#behaviour)) can still read it and
   the notified accounts can still report it. Its video and cover leave their public
   addresses ([withdrawn](media.md#withdrawn-assets)): moderators watch them in the case, not on the short's page. It is deleted for good a
   retention period after the withdrawal, or at once by a takedown.

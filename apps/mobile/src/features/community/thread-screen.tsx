@@ -2,7 +2,6 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, isNotFound } from "@tokuly/api";
 import {
-  canRead,
   communityKeys,
   isMember,
   patchThread,
@@ -34,7 +33,6 @@ import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
-import { useMe } from "#/features/session/store";
 import { StampPicker } from "#/features/stamps/picker";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
@@ -66,7 +64,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
   useCommunitySubject(c);
-  useCommunityTopic(c, canRead(c ?? undefined, useMe()?.roles));
+  useCommunityTopic(c);
   const query = useThread(threadId);
   const thread = query.data;
   const [newestFirst, setNewestFirst] = useState(false);

@@ -216,9 +216,9 @@ impl Community {
             Err(error) if error.is_not_found() => return Err(thread_not_found()),
             Err(error) => return Err(error),
         };
-        access.require_read()?;
+        access.require_read().await?;
         let blocked = self.blocked(caller.user_id).await?;
-        if !(View { access: &access, blocked: &blocked }).sees_thread(&thread) {
+        if !(View { access: &access, blocked: &blocked }).sees_thread(&thread).await? {
             return Err(thread_not_found());
         }
         Ok((thread, access, blocked))

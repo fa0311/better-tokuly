@@ -3,7 +3,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::events::Event;
+use tokuly_core::{
+    events::Event,
+    staff_looks::{Look, LookKind},
+};
 use tokuly_proto::{common::SubjectType, stamp::*};
 use tokuly_stamp::{ensure_usable, stamp_refs};
 use uuid::Uuid;
@@ -295,4 +298,35 @@ async fn a_single_stamp_can_be_taken_down_with_every_saved_copy() {
         .handle_event(content_removed(SubjectType::SUBJECT_TYPE_STAMP, &pack.stamps[1].stamp_ref.id, &moderator))
         .await
         .unwrap();
+}
+
+/// Opened by the role on the ordinary page, and on record there; what is in
+/// the store is for everybody, and what waits in the queue was sent to them.
+#[tokio::test]
+async fn a_moderator_opening_a_pack_that_is_not_in_the_store_is_on_record() {
+    let ctx = start().await;
+    let (creator, user, moderator) = (ctx.app.user("creator").await, ctx.app.user("user").await, ctx.moderator().await);
+    let draft = id_of(&ctx.draft(&creator, "したがき", 0, &[]).await);
+    ctx.add_stamps(&creator, &draft, "下書き", 1).await;
+    let look = |pack: &str| {
+        let (kind, id) = (SubjectType::SUBJECT_TYPE_STAMP_PACK, pack.parse().unwrap());
+        Look::at_subject(LookKind::StampPack, kind, id, Some(creator.id))
+    };
+    assert_eq!(ctx.get_pack(Some(&user), &draft).await.unwrap_err().reason, "PACK_NOT_FOUND");
+    let seen = ctx.get_pack(Some(&moderator), &draft).await.unwrap();
+    assert_eq!(ctx.app.looks_of(&moderator), [look(&draft)]);
+    let one = GetStampRequest { stamp_id: seen.stamps[0].stamp_ref.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason("Store", "GetStamp", Some(&user), &one).await, "STAMP_NOT_FOUND");
+    let _: GetStampResponse = ctx.call("Store", "GetStamp", Some(&moderator), &one).await.unwrap();
+    assert_eq!(ctx.app.looks_of(&moderator), [look(&draft), look(&draft)]);
+
+    let published = ctx.published(&creator, "お店のパック", 0, &[], 1).await;
+    ctx.get_pack(Some(&moderator), &id_of(&published)).await.unwrap();
+    let one = GetStampRequest { stamp_id: published.stamps[0].stamp_ref.id.clone(), ..Default::default() };
+    let _: GetStampResponse = ctx.call("Store", "GetStamp", Some(&moderator), &one).await.unwrap();
+    queue(&ctx, &moderator).await;
+    // Their own draft is theirs.
+    let own = id_of(&ctx.draft(&moderator, "自分の", 0, &[]).await);
+    ctx.get_pack(Some(&moderator), &own).await.unwrap();
+    assert_eq!(ctx.app.looks_of(&moderator).len(), 2);
 }

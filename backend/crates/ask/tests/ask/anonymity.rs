@@ -442,7 +442,9 @@ async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace(
 
     // Staff are told who wrote it, once on the record.
     for _ in 0..2 {
-        let for_staff = subjects.resolve(question_type, &question.id, Some(moderator.id)).await.unwrap();
+        let role = ctx.app.site_role(&moderator);
+        let asked = subjects.resolve_asked_for(question_type, &question.id, Some(moderator.id), &role);
+        let for_staff = asked.await.unwrap();
         assert_eq!(for_staff.owner_id, sender.id);
     }
     // Each is told to the audit log, which makes one entry of them.
@@ -450,8 +452,9 @@ async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace(
     assert_eq!(ctx.app.looks_of(&moderator), [look.clone(), look]);
     assert!(ctx.app.looks_of(&owner).is_empty());
 
-    // Nobody else finds it: not a stranger, not a guest, not its sender.
-    for viewer in [Some(stranger.id), None, Some(sender.id)] {
+    // Nobody else finds it: not a stranger, not a guest, not its sender, nor
+    // whatever resolves it for a moderator without the role being asked.
+    for viewer in [Some(stranger.id), None, Some(sender.id), Some(moderator.id)] {
         assert_eq!(
             subjects.resolve(question_type, &question.id, viewer).await.unwrap_err().reason,
             "SUBJECT_NOT_FOUND",
@@ -466,6 +469,10 @@ async fn the_subject_resolver_names_the_sender_to_staff_only_and_leaves_a_trace(
         assert_eq!(published.owner_id, owner.id, "{viewer:?}");
         assert!(published.interactions_enabled);
     }
+    // For a moderator at work too, and that is no look.
+    let role = ctx.app.site_role(&moderator);
+    let published = subjects.resolve_asked_for(question_type, &question.id, Some(moderator.id), &role).await.unwrap();
+    assert_eq!((published.owner_id, ctx.app.looks_of(&moderator).len()), (owner.id, 2));
 
     // Likes and comments are counted on the question.
     subjects.counter_changed(question_type, Uuid::parse_str(&question.id).unwrap(), "like_count", 2).await.unwrap();
@@ -489,7 +496,12 @@ async fn a_moderator_is_an_ordinary_owner_of_their_own_box() {
         .app
         .core
         .subjects
-        .resolve(SubjectType::SUBJECT_TYPE_QUESTION, &question.id, Some(moderator.id))
+        .resolve_asked_for(
+            SubjectType::SUBJECT_TYPE_QUESTION,
+            &question.id,
+            Some(moderator.id),
+            &ctx.app.site_role(&moderator),
+        )
         .await
         .unwrap();
     assert!(own.owner_id.is_nil());
@@ -540,7 +552,9 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
     assert_eq!(for_owner.title, "ひどいことを書いて、すぐ消す");
     // And the report reaches the account that wrote it.
-    assert_eq!(subjects.resolve(question_type, &abuse.id, Some(moderator.id)).await.unwrap().owner_id, sender.id);
+    let role = ctx.app.site_role(&moderator);
+    let reported = subjects.resolve_asked_for(question_type, &abuse.id, Some(moderator.id), &role).await.unwrap();
+    assert_eq!(reported.owner_id, sender.id);
     assert_eq!(
         subjects.resolve(question_type, &abuse.id, Some(sender.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",
@@ -645,4 +659,31 @@ async fn an_old_unanswered_question_leaves_the_senders_list_whatever_became_of_i
         .await
         .unwrap();
     assert_eq!(kept.iter().map(Uuid::to_string).collect::<Vec<_>>(), [ignored.id, answered.id]);
+}
+
+/// What is on the page for friends is opened by the role alone; the look is at
+/// whoever's page it is on, and names no sender.
+#[tokio::test]
+async fn a_moderator_reading_an_answer_for_friends_is_on_record() {
+    let ctx = start().await;
+    let (owner, sender, friend) = (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Friend").await);
+    let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
+    ctx.befriend(&owner, &friend).await;
+    ctx.open_box(&owner, true).await;
+    let question = ctx.ask(&sender, &owner, "ともだちに").await;
+    ctx.answer(&owner, &question.id, "ともだちへのこたえ", AnswerAudience::ANSWER_AUDIENCE_FRIENDS).await;
+    let subjects = &ctx.app.core.subjects;
+    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    assert!(subjects.resolve(kind, &question.id, Some(moderator.id)).await.is_err());
+
+    let role = ctx.app.site_role(&moderator);
+    let seen = subjects.resolve_asked_for(kind, &question.id, Some(moderator.id), &role).await.unwrap();
+    assert_eq!(seen.owner_id, owner.id);
+    let look = Look::at(LookKind::AskItem, "question", Uuid::parse_str(&question.id).unwrap(), Some(owner.id));
+    assert_eq!(ctx.app.looks_of(&moderator), [look]);
+    // A moderator who is a friend reads it as one.
+    ctx.befriend(&owner, &moderator).await;
+    let role = ctx.app.site_role(&moderator);
+    subjects.resolve_asked_for(kind, &question.id, Some(moderator.id), &role).await.unwrap();
+    assert_eq!(ctx.app.looks_of(&moderator).len(), 1);
 }

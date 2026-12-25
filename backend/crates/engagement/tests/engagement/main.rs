@@ -11,3 +11,4 @@ mod links;
 mod moderation;
 mod restores;
 mod revocation;
+mod site_moderation;

@@ -17,7 +17,9 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
   a member only ever acts on members of a lower role. Responses with a `viewer` block tell the client what the caller
   may do.
 - **Site moderation.** Accounts with the site-wide `moderator` (or `admin`) role read every community, hidden ones
-  included, and may look up the author of an anonymous post. They hold no other community permission.
+  included, and may look up the author of an anonymous post. They hold no other community permission. Only calls that
+  read one community ask for the role, last of all (`Caller::reading_with`), and what it opens is in the audit log
+  ([looks of staff](admin.md#behaviour)); a moderator who is a member reads as one.
 - **Invites** are their creator's word and do not outlive their standing: an invite works only while its creator is a
   member who may still invite. They are revoked when the creator leaves, is removed or banned, or is demoted below the
   right to invite; turning "members can invite" off disables members' invites until it is on again.
@@ -176,7 +178,7 @@ Consumed (durable consumer `community`, `Community::handle_event`, every handler
 ## Realtime
 
 `CommunityEvent` on topic `community:<community uuid>`. The topic kind `community` is guarded: anyone for a public
-community, members (and site moderation) otherwise. Subscriptions end when access does (see
+community, members otherwise; the site role opens no topic. Subscriptions end when access does (see
 [realtime](realtime.md#ending-subscriptions)): every membership change (removal, ban, leaving, timeout, role change)
 re-checks that person's subscription and their `subject:` subscriptions (comments and counters of threads, replies
 and events); a community that stops being public re-checks every subscriber; a closed community closes the topic

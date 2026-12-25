@@ -12,7 +12,7 @@ use tokuly_social::graph;
 
 use crate::{
     Community,
-    access::{Access, Caller, community_not_found, not_a_member, permission_denied},
+    access::{Access, Caller, Entry, community_not_found, not_a_member, permission_denied},
     communities::lock,
     events::{self, MemberChanged},
     model::{
@@ -497,9 +497,7 @@ impl Community {
         friends_only: bool,
         page: &Page,
     ) -> AppResult<(Vec<pb::Member>, PageInfo)> {
-        if !access.is_member() && !access.site_moderator {
-            return Err(not_a_member());
-        }
+        let staff = access.is_staff() || matches!(access.require_directory().await?, Entry::SiteRole(_));
         let query = validate::query(query)?;
         if !query.is_empty() {
             let who = access.user_id.unwrap_or_default();
@@ -541,7 +539,6 @@ impl Community {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| (row.role, row.joined_at, row.user_id));
-        let staff = access.is_staff() || access.site_moderator;
         Ok((self.members_for(access.user_id, &rows, staff).await?, info))
     }
 
@@ -573,14 +570,12 @@ impl Community {
 
     /// One member, as the caller (a member) may see them.
     pub(crate) async fn get_member(&self, access: &Access, user_id: Uuid) -> AppResult<pb::Member> {
-        if !access.is_member() && !access.site_moderator {
-            return Err(not_a_member());
-        }
+        let staff = access.is_staff() || matches!(access.require_directory().await?, Entry::SiteRole(_));
         if self.blocked(access.user_id).await?.contains(&user_id) {
             return Err(member_not_found());
         }
         let member = self.member(access.community.id, user_id).await?.ok_or_else(member_not_found)?;
-        self.member_for(access.user_id, &member, access.is_staff() || access.site_moderator).await
+        self.member_for(access.user_id, &member, staff).await
     }
 
     /// The member `user_id`, who must rank below the caller for the caller
@@ -682,7 +677,7 @@ impl Community {
         .fetch_optional(&self.core.db)
         .await?
         .ok_or_else(not_a_member)?;
-        let access = Access { member: Some(updated), ..access.clone() };
+        let access = access.as_member(updated);
         access.viewer().ok_or_else(not_a_member)
     }
 

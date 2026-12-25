@@ -38,7 +38,7 @@ impl CommunityService for Domain {
         request: ServiceRequest<'_, GetCommunityRequest>,
     ) -> ServiceResult<GetCommunityResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
             ok(GetCommunityResponse { community: self.render_community(&access).await?.into(), ..Default::default() })
         })
@@ -292,7 +292,7 @@ impl CommunityService for Domain {
         request: ServiceRequest<'_, ListMembersRequest>,
     ) -> ServiceResult<ListMembersResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let role = request.role.to_i32();
@@ -308,7 +308,7 @@ impl CommunityService for Domain {
         request: ServiceRequest<'_, GetMemberRequest>,
     ) -> ServiceResult<GetMemberResponse> {
         handle(async {
-            let (caller, _) = Caller::signed_in(&ctx)?;
+            let caller = Caller::signed_in(&ctx)?.0.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
             let member = self.get_member(&access, parse_id(request.user_id)?).await?;
             ok(GetMemberResponse { member: member.into(), ..Default::default() })

@@ -1,7 +1,7 @@
 //! Creating, editing and deleting comments.
 use std::time::Duration;
 
-use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*, staff_looks::SiteRole};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, engagement::CreateCommentRequest, media::AssetPurpose};
 use tokuly_stamp::SendContext;
@@ -124,7 +124,10 @@ impl Engagement {
         // Where it goes: below a comment, or onto a subject.
         let (subject, thread, reply_to) = match parent_id {
             Some(parent_id) => {
-                let found = self.comment_for(parent_id, Some(user_id)).await?.ok_or_else(comment_not_found)?;
+                let found = self
+                    .comment_for(parent_id, Some(user_id), &SiteRole::default())
+                    .await?
+                    .ok_or_else(comment_not_found)?;
                 // Replying to a reply adds to the same thread.
                 let (thread, reply_to) = match (found.row.is_reply(), found.parent) {
                     (false, _) => (found.row, None),
@@ -428,7 +431,10 @@ impl Engagement {
         // An author can take their words back even where they can no longer
         // see the subject; everyone else has to see the comment first.
         if row.author_id != user_id {
-            let found = self.comment_for(comment_id, Some(user_id)).await?.ok_or_else(comment_not_found)?;
+            let found = self
+                .comment_for(comment_id, Some(user_id), &SiteRole::default())
+                .await?
+                .ok_or_else(comment_not_found)?;
             ensure!(
                 found.subject.is_owned_by(user_id),
                 denied,

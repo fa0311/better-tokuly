@@ -200,14 +200,12 @@ impl ShortService for Shorts {
                     // Moderators review what was reported, also after its
                     // owner deleted it, or while the clip it was posted from
                     // is kept from them; never their own shorts.
-                    let reviewing = ctx
-                        .maybe_auth()?
-                        .is_some_and(|auth| auth.has_role("moderator") && access::moderator_sees(auth.user_id, &row));
-                    if !reviewing {
+                    let role = core.staff_looks.role_of(&ctx)?;
+                    let Some(opened) = access::open_for_review(&role, viewer.user_id, &row).await? else {
                         shorts::ensure_watches(self, &viewer, &row).await?;
                         return Err(shorts::not_found());
-                    }
-                    hydrate::for_review(self, &viewer, &row).await?
+                    };
+                    hydrate::for_review(self, &viewer, &row, opened).await?
                 }
             };
             ok(GetShortResponse { short: short.into(), ..Default::default() })

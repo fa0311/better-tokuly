@@ -123,7 +123,7 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, ListChannelsRequest>,
     ) -> ServiceResult<ListChannelsResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
             ok(ListChannelsResponse { channels: self.list_channels(&access).await?, ..Default::default() })
         })
@@ -158,7 +158,7 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, GetThreadRequest>,
     ) -> ServiceResult<GetThreadResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let (thread, access, blocked) = self.open_thread(&caller, request.thread_id).await?;
             ok(GetThreadResponse {
                 thread: self.thread_response(&access, &blocked, &thread).await?.into(),
@@ -213,10 +213,10 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, ListThreadsRequest>,
     ) -> ServiceResult<ListThreadsResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let req = request.to_owned_message();
             let access = self.access(&caller, &req.community_id).await?;
-            access.require_read()?;
+            access.require_read().await?;
             let channel_id = match req.channel_id.trim() {
                 "" => None,
                 id => {
@@ -255,9 +255,9 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, ListAnnouncementsRequest>,
     ) -> ServiceResult<ListAnnouncementsResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let access = self.access(&caller, request.community_id).await?;
-            access.require_read()?;
+            access.require_read().await?;
             let blocked = self.blocked(caller.user_id).await?;
             let view = View { access: &access, blocked: &blocked };
             let page = Page::from_view(request.page.as_option(), 50);
@@ -468,7 +468,7 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, GetReplyRequest>,
     ) -> ServiceResult<GetReplyResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let (reply, access, blocked) = self.open_reply(&caller, request.reply_id).await?;
             let view = View { access: &access, blocked: &blocked };
             ok(GetReplyResponse { reply: self.render_reply(Some(&view), &reply).await?.into(), ..Default::default() })
@@ -514,7 +514,7 @@ impl CommunityBoardService for Domain {
         request: ServiceRequest<'_, ListRepliesRequest>,
     ) -> ServiceResult<ListRepliesResponse> {
         handle(async {
-            let caller = Caller::of(&ctx)?;
+            let caller = Caller::of(&ctx)?.reading_with(self.core.staff_looks.role_of(&ctx)?);
             let (thread, access, blocked) = self.open_thread(&caller, request.thread_id).await?;
             let view = View { access: &access, blocked: &blocked };
             let page = Page::from_view(request.page.as_option(), 100);

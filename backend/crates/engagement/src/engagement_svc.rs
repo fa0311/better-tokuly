@@ -92,7 +92,7 @@ impl EngagementService for Engagement {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let request = request.to_owned_message();
-            let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
+            let subject = self.subject_to_read(&ctx, request.subject.as_option()).await?;
             let requested_id = request.subject.as_option().map(|subject| subject.id.clone()).unwrap_or_default();
             let engagement = self.engagement_of(vec![(requested_id, subject)], viewer, map_reader(&ctx)?).await?.pop();
             ok(GetEngagementResponse { engagement: engagement.into(), ..Default::default() })

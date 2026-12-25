@@ -78,6 +78,7 @@ mod system_svc;
 mod users_svc;
 mod workers;
 
+pub use audit::CommunityNames;
 pub use config::AdminConfig;
 pub use evidence::ReportEvidence;
 pub use owners::HiddenOwners;
@@ -108,6 +109,8 @@ pub struct AdminInner {
     evidence: OnceLock<Arc<dyn ReportEvidence>>,
     /// Resolves reported content the way its reporters see it.
     reported: OnceLock<Arc<dyn ReportedSubjects>>,
+    /// Names the communities of the audit log.
+    community_names: OnceLock<Arc<dyn CommunityNames>>,
 }
 
 /// The admin domain. Cheap to clone.
@@ -136,6 +139,7 @@ impl Admin {
             hidden_owners: OnceLock::new(),
             evidence: OnceLock::new(),
             reported: OnceLock::new(),
+            community_names: OnceLock::new(),
         }));
         admin.register_jobs();
         Ok(admin)

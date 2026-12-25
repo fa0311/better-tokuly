@@ -67,7 +67,7 @@ impl ReactionService for Engagement {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let request = request.to_owned_message();
-            let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
+            let subject = self.subject_to_read(&ctx, request.subject.as_option()).await?;
             let page = page_of(request.page.as_option(), PAGE, PAGE_MAX);
             let kind = request.kind.as_known().unwrap_or_default();
             let (rows, info) = self.reactors(&subject, viewer, kind, &request.emoji, &page).await?;

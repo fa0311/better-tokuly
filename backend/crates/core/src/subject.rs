@@ -25,6 +25,7 @@ use crate::{
     api_tokens::Scopes,
     error::{AppError, AppResult},
     outbound::Localized,
+    staff_looks::SiteRole,
     time::Time,
 };
 
@@ -122,6 +123,19 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// but a report may see that.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve(id, viewer).await
+    }
+
+    /// Looks up a subject that [`Self::resolve`] does not give its viewer, for
+    /// site moderation: `viewer` asked for it by its ID and may hold `role`. A domain
+    /// that lets the role into more than a viewer sees answers here and
+    /// nowhere else, with what [`SiteRole::open`] gave it.
+    async fn resolve_for_staff(
+        &self,
+        _id: &str,
+        _viewer: Option<Uuid>,
+        _role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
     }
 
     /// Whether the subject is still there, asked on the transaction that files
@@ -335,6 +349,25 @@ impl Subjects {
             .resolve(id, viewer)
             .await?
             .ok_or_else(|| AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you"))
+    }
+
+    /// [`Self::resolve`] for `viewer` who makes this call themselves, and may
+    /// be of site moderation: what is not there for them as a viewer, `role`
+    /// may open (see [`SubjectResolver::resolve_for_staff`]). Never for a list,
+    /// a card or anything that runs without the person having asked for this.
+    pub async fn resolve_asked_for(
+        &self,
+        subject_type: SubjectType,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<SubjectInfo> {
+        match self.resolve(subject_type, id, viewer).await {
+            Err(error) if error.is_not_found() => {
+                self.resolver(subject_type)?.resolve_for_staff(id, viewer, role).await?.ok_or(error)
+            }
+            answer => answer,
+        }
     }
 
     /// Resolves a subject for filing a report (see

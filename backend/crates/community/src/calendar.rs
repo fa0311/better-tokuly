@@ -13,7 +13,7 @@ use tokuly_proto::{
 
 use crate::{
     Community,
-    access::{Access, Caller, not_a_member, permission_denied},
+    access::{Access, Caller, Entry, permission_denied},
     events::{self, EventAttended, EventChanged},
     model::{
         ATTENDEE_COLUMNS, AttendeeRow, CommunityRow, EventRow, MAX_EDITS, attendance, community_columns, event_columns,
@@ -187,7 +187,7 @@ impl Community {
             Err(error) if error.is_not_found() => return Err(event_not_found()),
             Err(error) => return Err(error),
         };
-        access.require_read()?;
+        access.require_read().await?;
         Ok((event, access))
     }
 
@@ -301,14 +301,7 @@ impl Community {
     /// Tells the community's topic that an event changed (or went away).
     /// The event travels as an outsider sees it: no viewer, no link.
     pub(crate) async fn push_event_changed(&self, community: &CommunityRow, event_id: Uuid) {
-        let outsider = Access {
-            community: community.clone(),
-            user_id: None,
-            site_moderator: false,
-            member: None,
-            ban: None,
-            requested: false,
-        };
+        let outsider = Access::outsider(community.clone());
         // Only a public community's events travel on the topic (see
         // `pushable`); elsewhere followers fetch the event by its ID.
         let event = match self.event_by_id(event_id).await {
@@ -841,10 +834,8 @@ impl Community {
         checked_in_only: bool,
         page: &Page,
     ) -> AppResult<(Vec<pb::Attendee>, PageInfo)> {
-        if !access.is_member() && !access.site_moderator {
-            return Err(not_a_member());
-        }
-        let manages = Self::manages_event(access, event) || access.site_moderator;
+        let by_role = matches!(access.require_directory().await?, Entry::SiteRole(_));
+        let manages = by_role || Self::manages_event(access, event);
         if checked_in_only && !manages {
             return Err(permission_denied());
         }

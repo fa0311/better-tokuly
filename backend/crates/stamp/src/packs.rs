@@ -8,6 +8,7 @@ use tokuly_core::{
     ids::Ref,
     outbound,
     prelude::*,
+    staff_looks::{Look, LookKind, SiteRole},
 };
 use tokuly_proto::{
     common::{StampRef, SubjectType},
@@ -294,6 +295,23 @@ impl Stamp {
         Ok((pack, holding))
     }
 
+    /// The pack `pack_ref` names for whoever opens its page, and as what they
+    /// see it: a draft and what was taken down open for site moderation too.
+    pub(crate) async fn pack_page(
+        &self,
+        viewer: Viewer,
+        role: &SiteRole,
+        pack_ref: &str,
+    ) -> AppResult<(PackRow, Viewer)> {
+        let refused = match self.visible_pack(&viewer, pack_ref).await {
+            Ok((pack, _)) => return Ok((pack, viewer)),
+            Err(error) => error,
+        };
+        let Some(pack) = find(&self.core, pack_ref).await? else { return Err(refused) };
+        let opened = role.open(look(pack.id, pack.creator_id)).await?.ok_or(refused)?;
+        Ok((pack, viewer.reviewing(opened)))
+    }
+
     /// The pack `pack_ref` names, whatever its state, if `user_id` has an
     /// unfinished purchase of it (see `purchases`) or owns it.
     pub(crate) async fn pack_being_bought(
@@ -320,6 +338,11 @@ impl Stamp {
         ensure!(viewer.manages(&pack.facts()), not_found, "PACK_NOT_FOUND", "stamp pack not found");
         Ok(pack)
     }
+}
+
+/// A look of site moderation at a pack only its creator sees otherwise.
+pub(crate) fn look(pack_id: Uuid, creator_id: Option<Uuid>) -> Look {
+    Look::at_subject(LookKind::StampPack, SubjectType::SUBJECT_TYPE_STAMP_PACK, pack_id, creator_id)
 }
 
 /// Leaves out of a query on `stamp_packs p` what is for adults only and may

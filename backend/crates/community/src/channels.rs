@@ -87,7 +87,7 @@ impl Community {
     /// The channels of a community in display order, with the caller's
     /// unread markers.
     pub(crate) async fn list_channels(&self, access: &Access) -> AppResult<Vec<pb::Channel>> {
-        access.require_read()?;
+        access.require_read().await?;
         let rows = self.channel_rows(access.community.id).await?;
         let unread: HashSet<Uuid> = match &access.member {
             Some(member) => {

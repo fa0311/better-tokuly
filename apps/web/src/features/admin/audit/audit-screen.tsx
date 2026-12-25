@@ -64,7 +64,16 @@ const ACTIONS: Record<string, string[]> = {
   ],
   "wallet.": ["wallet.viewed", "wallet.payout_viewed", "wallet.adjustments_viewed"],
   "badge.": ["badge.actions_viewed"],
-  "ask.": ["ask.sender_revealed"],
+  "ask.": ["ask.sender_revealed", "ask.viewed"],
+  "community.": [
+    "community.viewed",
+    "community.hidden_viewed",
+    "community.members_viewed",
+    "community.log_viewed",
+    "community.author_revealed",
+  ],
+  "short.": ["short.viewed"],
+  "stamp.": ["stamp.pack_viewed"],
   "flag.": ["flag.created", "flag.updated", "flag.deleted"],
   "announcement.": [
     "announcement.created",
@@ -290,6 +299,12 @@ function Target({ entry }: { entry: admin.AuditEntry }) {
         <code title={id} className="font-mono text-ink-soft">
           {shortId(id ?? entry.targetId)}
         </code>
+      </span>
+    );
+  } else if (type === "community" && entry.targetName) {
+    reference = (
+      <span title={entry.targetId} className="font-bold break-words">
+        {entry.targetName}
       </span>
     );
   } else if (type !== "user" && entry.targetId) {

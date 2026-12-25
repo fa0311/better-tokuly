@@ -12,6 +12,10 @@ use crate::{app::Domains, testing::every_domain};
 
 const MODERATION: &str = "admin.v1.ModerationService";
 
+/// Held by a test that stores cases as they were before a migration and applies it: it carries over the cases of every
+/// test in the database.
+static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn ask(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -> Result<Value, String> {
     app.call::<_, Value>(&format!("tokuly.{procedure}"), Some(user), &request).await.map_err(|error| error.reason)
 }
@@ -283,6 +287,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     let case = scene.case_about(&stamp).await;
     scene.assert_shown_outside_only(&case).await;
 
+    let carrying_over = CARRYING_OVER.lock().await;
     // As a case about it was stored before.
     let as_before = format!(
         "UPDATE moderation_cases SET owner_hidden = false WHERE id = '{case}';
@@ -293,6 +298,7 @@ async fn a_stamp_made_by_who_sent_it_there_names_nobody_to_them_either() {
     for _ in 0..2 {
         sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
     }
+    drop(carrying_over);
     scene.assert_shown_outside_only(&case).await;
 
     let unsend = json!({ "messageId": sent["message"]["id"] });
@@ -366,6 +372,7 @@ async fn cases_from_before_are_carried_over() {
         include_str!("../../../migrations/0635_chat_anonymous_uploads_unnamed.sql"),
         include_str!("../../../migrations/1612_admin_anonymous_group_cases.sql"),
     );
+    let _carrying_over = CARRYING_OVER.lock().await;
     // With the message there; then without it, found by the path of its case.
     for gone in [
         String::new(),
@@ -379,7 +386,7 @@ async fn cases_from_before_are_carried_over() {
         }
         let opened = json!({ "caseId": case });
         let opened = done(&scene.app, &scene.inside[0], &format!("{MODERATION}/GetCase"), opened).await;
-        assert!(scene.names_author(&opened), "a case of before names the author");
+        assert!(scene.names_author(&opened), "a case of before names the author: {opened}");
         sqlx::raw_sql(carry_over).execute(&scene.app.core.db).await.unwrap();
         scene.assert_shown_outside_only(&case).await;
         let named: i64 = sqlx::query_scalar(
@@ -397,5 +404,32 @@ async fn cases_from_before_are_carried_over() {
             .await
             .unwrap();
         assert!(unnamed, "of the message and of the case alike");
+    }
+}
+
+/// The ways of a moderator into a community they are not in, with every domain
+/// plugged in: the audit log has each, under the community's name.
+#[tokio::test]
+async fn the_audit_log_names_the_community_a_moderator_looked_into() {
+    let (app, _domains) = every_domain().await;
+    let (owner, staff) = (app.user("owner").await, app.user_with_roles("staff", &["moderator"]).await);
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let handle = format!("c{}", &Uuid::new_v4().simple().to_string()[..12]);
+    let made = json!({
+        "handle": handle, "name": "ひみつの部屋", "visibility": "COMMUNITY_VISIBILITY_HIDDEN",
+        "category": "COMMUNITY_CATEGORY_OTHER",
+    });
+    let made = done(&app, &owner, "community.v1.CommunityService/CreateCommunity", made).await;
+    let community = json!({ "communityId": made["community"]["id"] });
+    done(&app, &staff, "community.v1.CommunityBoardService/ListThreads", community.clone()).await;
+    done(&app, &staff, "community.v1.CommunityBoardService/ListThreads", community.clone()).await;
+    done(&app, &staff, "community.v1.CommunityService/ListMembers", community).await;
+    let log = json!({ "actorId": staff.id });
+    let log = done(&app, &boss, "admin.v1.SystemService/ListAuditLog", log).await;
+    let entries = log["entries"].as_array().unwrap();
+    for (action, times) in [("community.viewed", 3), ("community.members_viewed", 1)] {
+        let of: Vec<_> = entries.iter().filter(|entry| entry["action"] == action).collect();
+        assert!(of.iter().all(|entry| entry["targetName"] == "ひみつの部屋"), "{log}");
+        assert_eq!(of.iter().map(|entry| entry["times"].as_i64().unwrap()).sum::<i64>(), times, "{action}: {log}");
     }
 }

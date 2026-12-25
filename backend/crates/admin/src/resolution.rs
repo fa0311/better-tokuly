@@ -535,7 +535,9 @@ impl Admin {
         // The owning domain knows best, when it registered a resolver and
         // the content is visible to this moderator.
         if self.core.subjects.is_registered(subject_type) {
-            let found = match self.core.subjects.resolve(subject_type, reference, Some(staff.id)).await {
+            let role = staff.site_role(&self.core.staff_looks);
+            let asked = self.core.subjects.resolve_asked_for(subject_type, reference, Some(staff.id), &role).await;
+            let found = match asked {
                 Ok(info) => Some(info),
                 // Private content is hidden from the resolver's viewer check.
                 // Reported, it resolves the way its reporters see it (not for

@@ -15,10 +15,12 @@ use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use buffa::EnumValue;
+use connectrpc::RequestContext;
 use futures::StreamExt as _;
 use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
+    staff_looks::SiteRole,
     subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
     text::excerpt,
 };
@@ -167,12 +169,22 @@ impl Engagement {
         id: &str,
         viewer: Option<Uuid>,
     ) -> AppResult<Subject> {
+        self.subject_unguarded_by(kind, id, viewer, &SiteRole::default()).await
+    }
+
+    async fn subject_unguarded_by(
+        &self,
+        kind: SubjectType,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Subject> {
         let id = id.trim();
         // No resolver takes anything but a UUID, a short ID or a handle.
         if id.is_empty() || id.len() > 64 {
             return Err(not_found());
         }
-        let info = self.core.subjects.resolve(kind, id, viewer).await?;
+        let info = self.core.subjects.resolve_asked_for(kind, id, viewer, role).await?;
         Ok(Subject { key: SubjectKey::new(kind, info.id), info })
     }
 
@@ -181,7 +193,20 @@ impl Engagement {
     /// viewer and its owner; `UNSUPPORTED_SUBJECT` when no domain serves the
     /// type.
     pub(crate) async fn subject(&self, kind: SubjectType, id: &str, viewer: Option<Uuid>) -> AppResult<Subject> {
-        let subject = self.subject_unguarded(kind, id, viewer).await?;
+        self.subject_by(kind, id, viewer, &SiteRole::default()).await
+    }
+
+    /// [`Self::subject`] for the RPCs that read what is under one subject,
+    /// which site moderation may open with it: the comments on an event of a
+    /// closed community stand on a page they read by their role.
+    pub(crate) async fn subject_by(
+        &self,
+        kind: SubjectType,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Subject> {
+        let subject = self.subject_unguarded_by(kind, id, viewer, role).await?;
         if let (Some(viewer), Some(owner)) = (viewer, subject.owner())
             && viewer != owner
             && graph::is_blocked_either(&self.core, viewer, owner).await?
@@ -217,6 +242,16 @@ impl Engagement {
     ) -> AppResult<Subject> {
         let (kind, id) = requested(subject)?;
         self.subject(kind, id, viewer).await
+    }
+
+    /// [`Self::subject_by`] for the `SubjectRef` of a request.
+    pub(crate) async fn subject_to_read(
+        &self,
+        ctx: &RequestContext,
+        subject: Option<&SubjectRef>,
+    ) -> AppResult<Subject> {
+        let (kind, id) = requested(subject)?;
+        self.subject_by(kind, id, ctx.maybe_user_id()?, &self.core.staff_looks.role_of(ctx)?).await
     }
 
     /// Like [`Self::requested_subject`], but a subject named by UUID that no
@@ -304,8 +339,18 @@ struct CommentSubjects(Engagement);
 #[async_trait]
 impl SubjectResolver for CommentSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_for_staff(id, viewer, &SiteRole::default()).await
+    }
+
+    /// A comment is where its subject is, for site moderation too.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
         let Ok(comment_id) = Uuid::parse_str(id) else { return Ok(None) };
-        let Some(found) = self.0.comment_for(comment_id, viewer).await? else { return Ok(None) };
+        let Some(found) = self.0.comment_for(comment_id, viewer, role).await? else { return Ok(None) };
         let comment = &found.row;
         let title = match excerpt(&comment.text, 60) {
             excerpt if excerpt.is_empty() => "コメント".to_owned(),
