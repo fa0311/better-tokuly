@@ -6,6 +6,7 @@
 //! | typing and co-presence fan-out (gateway signals, queue groups) | — |
 //! | `chat.link_preview` job | — |
 //! | `chat.bot_reply` job (Tokuly Bot's answers) | — |
+//! | job `chat.bot_answers`: answers of Tokuly Bot whose writer is gone ([`crate::assist::writing`]) | 10 s |
 //! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
 //! | job `chat.presence`: co-presence of members who went away silently | 10 s |
 //! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
@@ -91,6 +92,14 @@ impl Kind for ViewOnce {
     const KIND: JobKind = JobKind::worker("chat.view_once");
 }
 
+/// Ends the answers of Tokuly Bot whose writer is gone (see [`crate::assist::writing`]).
+struct BotAnswers;
+
+impl Kind for BotAnswers {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.bot_answers");
+}
+
 impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -109,6 +118,13 @@ impl Chat {
         self.core.jobs.serve(BotReply, options, move |job: BotReplyJob| {
             let chat = chat.clone();
             async move { chat.answer_as_bot(job.message_id).await }
+        });
+
+        let chat = self.clone();
+        // Again after success: an answer that ended is not being written.
+        self.core.jobs.every(BotAnswers, Schedule::EverySeconds(10), move || {
+            let chat = chat.clone();
+            async move { chat.end_abandoned_answers().await.map(drop) }
         });
 
         let chat = self.clone();

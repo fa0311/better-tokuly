@@ -45,6 +45,7 @@ pub(crate) mod instructions;
 pub(crate) mod settings;
 mod svc;
 pub(crate) mod tools;
+pub(crate) mod writing;
 
 use agent::{Connected, Failure};
 use consent::{Origin, Sorted};

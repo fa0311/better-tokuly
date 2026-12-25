@@ -8,6 +8,7 @@
  */
 
 export { aiMessageUseAnswer, asksAiMessageUse } from "./ai-message-use";
+export { isAnswer, isBeingWritten } from "./answer";
 export {
   type AgreementHost,
   agreementPoints,

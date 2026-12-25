@@ -1,4 +1,5 @@
 import { chat, create, toMillis } from "@tokuly/api";
+import { grown, withLaterAnswer } from "./answer";
 import { reachedSeq } from "./model";
 
 /**
@@ -49,7 +50,10 @@ function sorted(messages: chat.Message[]): chat.Message[] {
  */
 function union(held: chat.Message[], fresh: chat.Message[]): chat.Message[] {
   const byId = new Map(held.map((message) => [message.id, message]));
-  for (const message of fresh) byId.set(message.id, message);
+  for (const message of fresh) {
+    const before = byId.get(message.id);
+    byId.set(message.id, before ? withLaterAnswer(before, message) : message);
+  }
   return sorted([...byId.values()]);
 }
 
@@ -149,13 +153,14 @@ export function withCreated(timeline: Timeline, message: chat.Message): Timeline
  * are theirs) is carried over from the copy already held.
  */
 export function mergeMessage(held: chat.Message, incoming: chat.Message): chat.Message {
+  const latest = withLaterAnswer(held, incoming);
   const mine = new Set(
     held.reactions.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji),
   );
   return {
-    ...incoming,
-    readCount: Math.max(held.readCount, incoming.readCount),
-    reactions: incoming.reactions.map((reaction) =>
+    ...latest,
+    readCount: Math.max(held.readCount, latest.readCount),
+    reactions: latest.reactions.map((reaction) =>
       mine.has(reaction.emoji) && !reaction.reactedByMe
         ? { ...reaction, reactedByMe: true }
         : reaction,
@@ -173,9 +178,19 @@ export function withUpdated(
   return {
     ...timeline,
     messages: timeline.messages.map((held) =>
-      held.id === message.id ? (fromEvent ? mergeMessage(held, message) : message) : held,
+      held.id === message.id
+        ? fromEvent
+          ? mergeMessage(held, message)
+          : withLaterAnswer(held, message)
+        : held,
     ),
   };
+}
+
+/** An answer of Tokuly Bot has more words. */
+export function withGrown(timeline: Timeline, answer: chat.AnswerGrew): Timeline {
+  if (!timeline.messages.some((held) => held.id === answer.messageId)) return timeline;
+  return { ...timeline, messages: timeline.messages.map((held) => grown(held, answer)) };
 }
 
 /** The reactions of a message after one person added or removed an emoji. */

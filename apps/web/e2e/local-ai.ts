@@ -115,6 +115,8 @@ export interface BotTurn {
   toolResult?: string;
 }
 
+export type BotReply = string | { call: string } | { breaksOff: string };
+
 /** The text of a Chat Completions content: a string, or text parts. */
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
@@ -126,10 +128,13 @@ function textOf(content: unknown): string {
 /**
  * A local server speaking OpenAI's Chat Completions protocol with tools, for
  * Tokuly Bot (whose runs call tools and answer in plain text). `answer`
- * returns the text to answer with, or `{ call }` to call a tool first.
+ * returns the text to answer with, `{ call }` to call a tool first, or `{ breaksOff }`: the words after
+ * which the connection is gone.
  */
 export async function startBotStub(
-  answer: (turn: BotTurn) => string | { call: string },
+  answer: (turn: BotTurn) => BotReply,
+  /** Milliseconds between two pieces of an answer. */
+  pace = 20,
 ): Promise<Stub> {
   const requests: Stub["requests"] = [];
   const server = http.createServer((incoming, outgoing) => {
@@ -153,28 +158,39 @@ export async function startBotStub(
         tools,
         toolResult: toolMessages.length ? textOf(toolMessages.at(-1)?.content) : undefined,
       });
-      const message =
-        typeof reply === "string"
-          ? { role: "assistant", content: reply }
-          : {
-              role: "assistant",
-              content: null,
-              tool_calls: [
-                { id: "call_1", type: "function", function: { name: reply.call, arguments: "{}" } },
-              ],
-            };
-      outgoing.setHeader("content-type", "application/json");
-      outgoing.end(
-        JSON.stringify({
-          id: "chatcmpl-stub",
-          object: "chat.completion",
-          model: "local-qwen",
-          choices: [
-            { index: 0, message, finish_reason: typeof reply === "string" ? "stop" : "tool_calls" },
-          ],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        }),
-      );
+      // The bot's answers are streamed (`stream: true`), a few characters at a time.
+      outgoing.setHeader("content-type", "text/event-stream");
+      const send = (delta: object, finish: string | null = null) =>
+        outgoing.write(
+          `data: ${JSON.stringify({
+            id: "chatcmpl-stub",
+            object: "chat.completion.chunk",
+            model: "local-qwen",
+            choices: [{ index: 0, delta, finish_reason: finish }],
+          })}\n\n`,
+        );
+      void (async () => {
+        if (typeof reply !== "string" && "call" in reply) {
+          const call = { name: reply.call, arguments: "{}" };
+          send({
+            role: "assistant",
+            tool_calls: [{ index: 0, id: "call_1", type: "function", function: call }],
+          });
+          send({}, "tool_calls");
+        } else {
+          const text = typeof reply === "string" ? reply : reply.breaksOff;
+          for (const piece of text.match(/.{1,4}/gsu) ?? []) {
+            send({ role: "assistant", content: piece });
+            await new Promise((resolve) => setTimeout(resolve, pace));
+          }
+          if (typeof reply !== "string") {
+            outgoing.destroy();
+            return;
+          }
+          send({}, "stop");
+        }
+        outgoing.end("data: [DONE]\n\n");
+      })();
     });
   });
   await new Promise<void>((resolve) => server.listen(0, STUB_HOST, resolve));

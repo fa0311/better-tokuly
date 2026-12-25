@@ -454,6 +454,11 @@ impl BotTools {
         self.tools.iter().map(|tool| tool.name().to_string()).collect()
     }
 
+    /// How many lookups this run made so far.
+    pub(crate) fn lookups(&self) -> usize {
+        self.looked_up.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
     /// Where the answer of this run comes from as far as the tools go.
     pub(crate) fn origin(&self) -> Origin {
         let looked_up = self.looked_up.lock().unwrap_or_else(PoisonError::into_inner).clone();

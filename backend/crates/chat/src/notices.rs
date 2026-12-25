@@ -455,6 +455,8 @@ mod tests {
             mls_control: false,
             expires_at: None,
             as_group: false,
+            answer_state: None,
+            answer_revision: 0,
         }
     }
 

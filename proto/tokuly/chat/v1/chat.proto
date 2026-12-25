@@ -920,6 +920,28 @@ message Message {
   // Show the group's name and icon for the sender; to who sent it, that the
   // others see it as the group's.
   bool as_group = 31;
+  // An answer of Tokuly Bot that is still being written, or that ended before
+  // it was whole. Unset for every other message.
+  AnswerState answer_state = 32;
+  // While `answer_state` is WRITING: which version of the growing text `text`
+  // is. A client keeps the higher one it has (AnswerGrew).
+  int32 answer_revision = 33;
+}
+
+// Where an answer of Tokuly Bot stands. The message is one message from its
+// first words on: its ID and its place stay, its text grows.
+enum AnswerState {
+  // Whole, or no answer of the bot.
+  ANSWER_STATE_UNSPECIFIED = 0;
+  // More is coming (AnswerGrew), then a `message_updated` with reason
+  // ANSWERED. It cannot be forwarded yet.
+  ANSWER_STATE_WRITING = 1;
+  // Somebody ended it: whoever asked stopped it (AssistService.StopBotAnswer)
+  // or took the question back, or the bot may not answer them there any more.
+  // What was written stays.
+  ANSWER_STATE_STOPPED = 2;
+  // The AI service or the server failed half-way. What was written stays.
+  ANSWER_STATE_INTERRUPTED = 3;
 }
 
 enum ViewOnceState {
@@ -1867,7 +1889,8 @@ service AssistService {
   // Tokuly Bot, the AI account of the server (`AssistSettings.bot`). It
   // answers a message in its direct conversation, and in a group a message
   // that mentions it (`@tokuly_bot`), with the AI provider of whoever wrote
-  // the message, as a reply to it, a few seconds later. What the AI service
+  // the message, as a reply to it that grows while it is written
+  // (`Message.answer_state`). What the AI service
   // receives: the latest text messages of the conversation, labelled by
   // speaker, without names, handles or IDs; in a group only those of
   // members who said yes to that and are not in a block with the asker
@@ -1901,6 +1924,13 @@ service AssistService {
   // Errors: BOT_TOOL_INVALID.
   rpc SetBotToolAllowed(SetBotToolAllowedRequest) returns (SetBotToolAllowedResponse);
 
+  // Ends an answer to the caller that is still being written; what was written
+  // stays, marked as stopped. Of an answer that ended before, the answer as it
+  // is.
+  // Errors: MESSAGE_NOT_FOUND, NOT_ALLOWED (somebody else asked, or it is no
+  // answer of the bot).
+  rpc StopBotAnswer(StopBotAnswerRequest) returns (StopBotAnswerResponse);
+
   // What the members of a conversation ask of Tokuly Bot there, whenever it
   // answers: how to talk, what about. Every member who accepted the
   // conversation sees it and may change it. The bot is given it as people's
@@ -1929,6 +1959,17 @@ message BotInstructions {
   // Who changed them last; unset when nobody did or the account is gone.
   tokuly.common.v1.UserSummary updated_by = 3;
   google.protobuf.Timestamp updated_at = 4;
+}
+
+message StopBotAnswerRequest {
+  string message_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message StopBotAnswerResponse {
+  Message message = 1;
 }
 
 message GetBotInstructionsRequest {
@@ -2796,6 +2837,7 @@ message ChatEvent {
     SecretTalkChanged secret_talk = 10;
     ReadStateChanged read_state = 11;
     MessagesExpired messages_expired = 12;
+    AnswerGrew answer_grew = 13;
   }
 }
 
@@ -2830,6 +2872,9 @@ enum MessageUpdateReason {
   MESSAGE_UPDATE_REASON_POV = 8;
   // Somebody opened a VIEW_ONCE message, or nobody is left who can.
   MESSAGE_UPDATE_REASON_VIEW_ONCE = 9;
+  // An answer of Tokuly Bot ended: `message` has its text as it stays, and in
+  // `answer_state` whether it is whole.
+  MESSAGE_UPDATE_REASON_ANSWERED = 10;
 }
 
 // A message changed; replace the local copy.
@@ -2902,6 +2947,17 @@ enum ConversationRemovalReason {
   CONVERSATION_REMOVAL_REASON_HIDDEN = 3;
   // The recipient declined the message request.
   CONVERSATION_REMOVAL_REASON_DECLINED = 4;
+}
+
+// An answer of Tokuly Bot has more words. `text` is all of it so far, so one
+// that got lost is made up for by the next. Apply it only to a message a
+// client has with `answer_state` WRITING and a lower `answer_revision`: one
+// that arrives late, or after the answer ended, changes nothing.
+message AnswerGrew {
+  string conversation_id = 1;
+  string message_id = 2;
+  string text = 3;
+  int32 revision = 4;
 }
 
 // The conversation left the recipient's list.

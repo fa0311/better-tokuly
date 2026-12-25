@@ -8,13 +8,22 @@ use crate::common;
 
 use std::sync::{Arc, Mutex};
 
-use axum::{Json, Router, extract::State, routing::post};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::State,
+    response::{IntoResponse as _, Response},
+    routing::post,
+};
 use common::*;
 use futures::future::BoxFuture;
 use tokuly_chat::{BotLookup, ChatConfig, Fits, Found, Thing};
 use tokuly_core::prelude::{AppError, AppResult};
 use tokuly_proto::chat::*;
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{
+    TestUser,
+    messages_api::{Paper, Pen, answer, event_stream, text_of},
+};
 use uuid::Uuid;
 
 const ANSWER: &str = "やっほー！なんでも聞いてね✨";
@@ -22,19 +31,19 @@ const ANSWER: &str = "やっほー！なんでも聞いてね✨";
 #[derive(Clone, Default)]
 pub(crate) struct Stub {
     prompts: Arc<Mutex<Vec<serde_json::Value>>>,
-}
-
-/// The text of a Messages API content: a string, or text blocks.
-fn text_of(content: &serde_json::Value) -> String {
-    match content {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(blocks) => blocks.iter().filter_map(|block| block["text"].as_str()).collect(),
-        _ => String::new(),
-    }
+    /// Writes the next answer piece by piece ([`Stub::pen`]).
+    pen: Arc<Mutex<Option<Paper>>>,
 }
 
 impl Stub {
-    fn count(&self) -> usize {
+    /// The next answer is written by the test.
+    pub(crate) fn pen(&self) -> Pen {
+        let (pen, paper) = Pen::new();
+        *self.pen.lock().unwrap() = Some(paper);
+        pen
+    }
+
+    pub(crate) fn count(&self) -> usize {
         self.prompts.lock().unwrap().len()
     }
 
@@ -53,27 +62,18 @@ impl Stub {
     }
 }
 
-fn answer(content: serde_json::Value, stop_reason: &str) -> Json<serde_json::Value> {
-    Json(serde_json::json!({
-        "id": "msg_stub",
-        "type": "message",
-        "role": "assistant",
-        "model": "stub",
-        "content": content,
-        "stop_reason": stop_reason,
-        "usage": { "input_tokens": 1, "output_tokens": 1 },
-    }))
-}
-
 /// Answers like the Messages API would, steered by marker words in the
 /// question. A question with LOOK asks for the first tool it is offered whose
 /// name it says, and answers with what the tool returned.
-async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>) -> Json<serde_json::Value> {
+async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>) -> Response {
     stub.prompts.lock().unwrap().push(body.clone());
+    if let Some(pen) = stub.pen.lock().unwrap().take() {
+        return pen.into_response();
+    }
     let prompt = text_of(&body["messages"][0]["content"]);
     let question = prompt.split("<question>").nth(1).unwrap_or_default();
     if question.contains("REFUSE") {
-        return answer(serde_json::json!([]), "refusal");
+        return answer(&body, serde_json::json!([]), "refusal");
     }
     let turns = body["messages"].as_array().cloned().unwrap_or_default();
     let tool_result = turns
@@ -82,6 +82,7 @@ async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>)
         .find(|block| block["type"] == "tool_result");
     if let Some(result) = tool_result {
         return answer(
+            &body,
             serde_json::json!([{ "type": "text", "text": format!("見たよ: {}", text_of(&result["content"])) }]),
             "end_turn",
         );
@@ -92,20 +93,33 @@ async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>)
         // Some services write a whole number as a float.
         let days = if question.contains("FLOAT") { serde_json::json!(2.0) } else { serde_json::json!(2) };
         return answer(
+            &body,
             serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": name, "input": { "days": days } }]),
             "tool_use",
         );
     }
-    answer(serde_json::json!([{ "type": "text", "text": ANSWER }]), "end_turn")
+    answer(&body, serde_json::json!([{ "type": "text", "text": ANSWER }]), "end_turn")
 }
 
 /// OpenAI's Chat Completions API declining whatever it is asked: no content, a
 /// `refusal` text.
-async fn declining_completions(
-    State(stub): State<Stub>,
-    Json(body): Json<serde_json::Value>,
-) -> Json<serde_json::Value> {
+async fn declining_completions(State(stub): State<Stub>, Json(body): Json<serde_json::Value>) -> Response {
+    let streamed = body["stream"] == true;
     stub.prompts.lock().unwrap().push(body);
+    if streamed {
+        let chunk = |delta: serde_json::Value, finish: serde_json::Value| {
+            let choice = serde_json::json!({ "index": 0, "delta": delta, "finish_reason": finish });
+            let chunk = serde_json::json!({
+                "id": "chatcmpl-stub", "object": "chat.completion.chunk", "model": "gpt-stub", "choices": [choice],
+            });
+            format!("data: {chunk}\n\n")
+        };
+        let declining =
+            chunk(serde_json::json!({ "role": "assistant", "refusal": "I can't help " }), serde_json::Value::Null)
+                + &chunk(serde_json::json!({ "refusal": "with that request." }), serde_json::Value::Null)
+                + &chunk(serde_json::json!({}), "stop".into());
+        return event_stream(Body::from(declining + "data: [DONE]\n\n"));
+    }
     Json(serde_json::json!({
         "id": "chatcmpl-stub",
         "object": "chat.completion",
@@ -117,6 +131,7 @@ async fn declining_completions(
         }],
         "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 },
     }))
+    .into_response()
 }
 
 pub(crate) async fn start_with_stub(change: impl FnOnce(&mut ChatConfig)) -> (Ctx, Stub) {
@@ -213,7 +228,7 @@ pub(crate) async fn ask(ctx: &Ctx, sender: &TestUser, conversation_id: &str, tex
 }
 
 /// The bot's answers in a conversation, as `viewer` sees them.
-async fn answers(ctx: &Ctx, viewer: &TestUser, conversation_id: &str, bot: Uuid) -> Vec<Message> {
+pub(crate) async fn answers(ctx: &Ctx, viewer: &TestUser, conversation_id: &str, bot: Uuid) -> Vec<Message> {
     let bot = bot.to_string();
     ctx.latest(viewer, conversation_id)
         .await
