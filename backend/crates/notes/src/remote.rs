@@ -16,7 +16,7 @@
 //! clients only through the media domain (`tokuly_media::remote`): fetched
 //! through the egress guard and screened like uploads, never hot-linked. A new
 //! post has its own looked at when it is stored. A post is read-only here: no
-//! likes, renotes, replies or quotes; it can be reported (SUBJECT_TYPE_NOTE,
+//! likes, renotes, replies or quotes, but its poll takes votes ([`crate::remote_polls`]); it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
@@ -34,6 +34,7 @@ use crate::{
     Notes,
     model::{TITLE_CHARS, named, to_json},
     mutes::TimelineFilter,
+    remote_polls::{self, Polled},
 };
 
 /// Posts from other servers dropped per statement by the retention pass.
@@ -65,7 +66,7 @@ pub struct RemoteEmoji {
 }
 
 impl RemoteEmoji {
-    fn to_proto(&self, core: &Core) -> TextEmoji {
+    pub(crate) fn to_proto(&self, core: &Core) -> TextEmoji {
         TextEmoji { name: self.name.clone(), image: proxied(core, &self.url, Kind::Icon).into(), ..Default::default() }
     }
 }
@@ -176,8 +177,19 @@ pub struct RemotePost {
     /// Its pictures, and its videos and recordings: at most 4 in all.
     pub images: Vec<RemoteImage>,
     pub media: Vec<RemoteMedia>,
+    pub poll: Polled,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+}
+
+/// What [`store`] took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taken {
+    Nothing,
+    /// Only newer counts, or another end, of a post's poll: the post itself reads as before.
+    Poll,
+    /// A new post, or a new version of one.
+    Post,
 }
 
 /// The files a post has looked at of its own: its pictures and videos. Avatars
@@ -333,11 +345,20 @@ pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<
     delete_authors(tx, &gone).await
 }
 
+/// An account of another server deleted itself. Its votes stay counted, like those of an account of this server that goes
+/// (`cleanup`). One that is only suspended is not forgotten before the poll ends: let back, it would vote again.
+pub async fn forget_voter(tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM note_poll_remote_votes WHERE actor_uri = $1").bind(actor_uri).execute(&mut *tx).await?;
+    Ok(())
+}
+
 /// Takes a new post (`edit` false) or a new version of one already taken
 /// (`edit` true). Nothing happens when nobody reads its author, when an
-/// edit names a post not taken, or when a moderator took it down. Whether
-/// it was stored.
-pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool> {
+/// edit names a post not taken, or when a moderator took it down.
+///
+/// Servers send a poll's new counts as an edit of the post. Whether it is one is told by what the post says: Mastodon
+/// leaves `updated` out for counts, FEP-9967 asks for it.
+pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken> {
     let read: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM note_remote_readers r JOIN note_remote_authors a ON a.id = r.author_id
                         WHERE a.actor_uri = $1)",
@@ -346,7 +367,7 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
     .fetch_one(&mut **tx)
     .await?;
     if !read {
-        return Ok(false);
+        return Ok(Taken::Nothing);
     }
     let author_id = author_id(tx, &post.author).await?;
     let body = to_json(&rich_text(&post.paragraphs))?;
@@ -354,31 +375,53 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
         Some(line) => (true, line.as_str()),
         None => (false, ""),
     };
-    let before: Vec<StoredFiles> = if edit {
-        sqlx::query_as(
-            "SELECT images, media FROM note_remote_notes
-             WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL FOR UPDATE",
+    let elsewhere = post.poll == Polled::Elsewhere;
+    let mut before: Vec<StoredFiles> = Vec::new();
+    if edit {
+        let stored: Option<StoredPost> = sqlx::query_as(
+            "SELECT id, images, media,
+                    (url, text, body, content_warning, content_warning_text, language, has_media, images, media, poll_elsewhere)
+                    = ($3::text, $4::text, $5::jsonb, $6::boolean, $7::text, $8::text, $9::boolean, $10::jsonb, $11::jsonb, $12::boolean) AS same
+             FROM note_remote_notes WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL FOR UPDATE",
         )
         .bind(&post.uri)
         .bind(author_id)
-        .fetch_all(&mut **tx)
-        .await?
-    } else {
-        Vec::new()
-    };
+        .bind(&post.url)
+        .bind(&post.text)
+        .bind(&body)
+        .bind(warned)
+        .bind(warning)
+        .bind(&post.language)
+        .bind(post.has_media)
+        .bind(to_json(&post.images)?)
+        .bind(to_json(&post.media)?)
+        .bind(elsewhere)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(stored) = stored else { return Ok(Taken::Nothing) };
+        // Other choices are an edit like another text. A post taken before polls were kept gets its poll silently.
+        if stored.same
+            && let Polled::Poll(poll) = &post.poll
+            && remote_polls::asks_the_same(tx, stored.id, poll).await? != Some(false)
+        {
+            remote_polls::store(tx, stored.id, &post.poll).await?;
+            return Ok(Taken::Poll);
+        }
+        before.push((stored.images, stored.media));
+    }
     // A post is its author's: an edit under another author's name changes nothing.
-    let taken = if edit {
-        sqlx::query(
+    let taken: Option<Uuid> = if edit {
+        sqlx::query_scalar(
             "UPDATE note_remote_notes SET url = $3, text = $4, body = $5, content_warning = $6, content_warning_text = $7,
-                    language = $8, has_media = $9, edited_at = $10, images = $12, media = $13
-             WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL",
+                    language = $8, has_media = $9, edited_at = $10, images = $12, media = $13, poll_elsewhere = $14
+             WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL RETURNING id",
         )
     } else {
-        sqlx::query(
+        sqlx::query_scalar(
             "INSERT INTO note_remote_notes (uri, author_id, url, text, body, content_warning, content_warning_text,
-                                            language, has_media, edited_at, published_at, images, media)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-             ON CONFLICT (author_id, uri) DO NOTHING",
+                                            language, has_media, edited_at, published_at, images, media, poll_elsewhere)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             ON CONFLICT (author_id, uri) DO NOTHING RETURNING id",
         )
     }
     .bind(&post.uri)
@@ -394,17 +437,26 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
     .bind(post.published_at)
     .bind(to_json(&post.images)?)
     .bind(to_json(&post.media)?)
-    .execute(&mut **tx)
+    .bind(elsewhere)
+    .fetch_optional(&mut **tx)
     .await?;
-    let taken = taken.rows_affected() > 0;
-    if taken {
-        let now = shown(&post.images, &post.media);
-        let mut dropped = stored(&before);
-        dropped.retain(|file| !now.contains(file));
-        files::let_go(tx, &dropped).await?;
-        files::take(tx, &now).await?;
-    }
-    Ok(taken)
+    let Some(note_id) = taken else { return Ok(Taken::Nothing) };
+    remote_polls::store(tx, note_id, &post.poll).await?;
+    let now = shown(&post.images, &post.media);
+    let mut dropped = stored(&before);
+    dropped.retain(|file| !now.contains(file));
+    files::let_go(tx, &dropped).await?;
+    files::take(tx, &now).await?;
+    Ok(Taken::Post)
+}
+
+/// A post as it was before an edit, and whether the edit says the `same`.
+#[derive(sqlx::FromRow)]
+struct StoredPost {
+    id: Uuid,
+    images: sqlx::types::Json<Vec<RemoteImage>>,
+    media: sqlx::types::Json<Vec<RemoteMedia>>,
+    same: bool,
 }
 
 /// What accounts on other servers did to a note of ours, as the federation
@@ -470,6 +522,7 @@ pub(crate) struct RemoteRow {
     pub has_media: bool,
     pub images: serde_json::Value,
     pub media: serde_json::Value,
+    pub poll_elsewhere: bool,
     pub published_at: Time,
     pub edited_at: Option<Time>,
     pub actor_uri: String,
@@ -480,7 +533,7 @@ pub(crate) struct RemoteRow {
 }
 
 const REMOTE_COLUMNS: &str = "n.id, n.url, n.text, n.body, n.content_warning, n.content_warning_text, n.language, \
-     n.has_media, n.images, n.media, n.published_at, n.edited_at, a.actor_uri, a.address, a.display_name, a.avatar_url, \
+     n.has_media, n.images, n.media, n.poll_elsewhere, n.published_at, n.edited_at, a.actor_uri, a.address, a.display_name, a.avatar_url, \
      a.emojis";
 
 impl RemoteRow {
@@ -497,7 +550,8 @@ impl RemoteRow {
     }
 
     /// The post as a note for clients; its pictures and its author's
-    /// avatar from this server, its videos and recordings streamed by it.
+    /// avatar from this server, its videos and recordings streamed by it. Its poll is
+    /// [`Notes::remote_notes`]'s to add.
     pub(crate) fn to_note(&self, core: &Core) -> Note {
         let images: Vec<RemoteImage> = serde_json::from_value(self.images.clone()).unwrap_or_default();
         let media: Vec<RemoteMedia> = serde_json::from_value(self.media.clone()).unwrap_or_default();
@@ -524,6 +578,7 @@ impl RemoteRow {
                 address: self.address.clone(),
                 url: self.url.clone(),
                 has_media: self.has_media,
+                poll_elsewhere: self.poll_elsewhere,
                 author_emojis: serde_json::from_value::<Vec<RemoteEmoji>>(self.emojis.clone())
                     .unwrap_or_default()
                     .iter()
@@ -617,6 +672,9 @@ impl Notes {
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
+        if !removed.is_empty() {
+            remote_polls::store(&mut tx, id, &Polled::Nothing).await?;
+        }
         files::let_go(&mut tx, &stored(&removed)).await?;
         tx.commit().await?;
         Ok(!removed.is_empty())

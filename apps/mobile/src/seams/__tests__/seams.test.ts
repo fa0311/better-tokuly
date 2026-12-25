@@ -120,6 +120,7 @@ describe("the features on the seams", () => {
       "chat/[id]/pins",
       "chat/[id]/removed",
       "chat/[id]/requests",
+      "chat/[id]/safety",
       "chat/[id]/search",
       "chat/calls",
       "chat/join/[code]",

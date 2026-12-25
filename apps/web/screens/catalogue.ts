@@ -203,7 +203,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("notes", {
-    "_app/notes.index.tsx": member(),
+    "_app/notes.index.tsx": member({
+      variants: ["home", "following"],
+      search: (_, variant) => (variant === "following" ? "tab=following" : undefined),
+    }),
     "_app/notes.$noteId.tsx": member({ params: (w) => ({ noteId: w.notes.withPictures }) }),
     "_app/notes.drafts.tsx": owner(),
     "_app/notes.lists.index.tsx": owner(),

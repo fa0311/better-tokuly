@@ -80,6 +80,7 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "note_remote_notes.images",
             "note_remote_notes.media",
             "note_remote_notes.url",
+            "note_remote_polls.emojis",
             "notifications.emojis",
             "notify_edits.emojis",
         ],

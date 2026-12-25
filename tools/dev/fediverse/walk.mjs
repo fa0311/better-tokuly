@@ -247,16 +247,73 @@ async function walk(Server) {
         expect(post.contentWarning && post.contentWarningText === "ネタバレ", "warned", post);
         return post.contentWarningText;
       });
-      await line("posts", OUT, "a poll (goes as a link)", async () => {
+      await line("posts", OUT, "a poll", async () => {
         const word = mark("poll");
-        await yui.post(word, { poll: { choices: ["あ", "い"], durationSeconds: "3600" } });
-        return (await arrives(bob, word)).html;
+        const choices = ["あ", "い 🌇"];
+        const own = await yui.post(word, { poll: { choices, durationSeconds: "3600" } });
+        const post = await arrives(bob, word);
+        expect((await bob.votes(post.id)).join() === "0,0", "a poll there", post);
+        await bob.vote(post.id, 1);
+        await yui.notes("VotePoll", {
+          noteId: own.id,
+          choices: [0],
+          choicesVersion: own.poll.choicesVersion,
+        });
+        const counted = await until(async () => {
+          const note = await yui.note(own.id);
+          return note.poll.voterCount === "2" && note;
+        });
+        expect(!Number(counted.counters?.replyCount ?? 0), "a vote is no reply", counted);
+        // The new counts go three minutes after the first vote. The voter's own is there at once.
+        await until(async () => (await bob.votes(post.id)).join() === "1,1", 240);
+        return counted.poll;
+      });
+      await line("posts", OUT, "a poll whose results are shown after voting", async () => {
+        const word = mark("poll");
+        const own = await yui.post(word, {
+          poll: {
+            choices: ["あ", "い"],
+            durationSeconds: "300",
+            resultsVisibility: "POLL_RESULTS_VISIBILITY_AFTER_VOTING",
+          },
+        });
+        const post = await arrives(bob, word);
+        await yui.notes("VotePoll", {
+          noteId: own.id,
+          choices: [0],
+          choicesVersion: own.poll.choicesVersion,
+        });
+        // Longer than counts everybody may see would take; then the poll ends.
+        await new Promise((after) => setTimeout(after, 200_000));
+        expect((await bob.votes(post.id)).join() === "0,0", "no counts before the end");
+        await until(async () => (await bob.votes(post.id)).join() === "1,0", 240);
+        return bob.votes(post.id);
       });
       await line("posts", IN, "a poll", async () => {
         const word = mark("poll");
-        await bob.post(word, { poll: ["あ", "い"] });
+        const asked = await bob.post(word, { poll: ["あ", "い 🌇"] });
         const post = await arrives(yui, word);
-        return { text: post.text, remote: post.remote };
+        const choices = post.poll.choices.map((choice) => choice.text);
+        expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
+        const { poll } = await yui.notes("VotePoll", {
+          noteId: post.id,
+          choices: [1],
+          choicesVersion: post.poll.choicesVersion,
+        });
+        expect(poll.choices[1].votes === "1", "the vote shows at once", poll);
+        await until(async () => (await bob.votes(asked.id)).join() === "0,1");
+        expect(
+          (await bob.timeline()).every((one) => !one.html?.includes("い 🌇")),
+          "a vote is no post there",
+        );
+        // Mastodon tells the new counts three minutes after a vote, Misskey at once.
+        const counted = await until(async () => {
+          const now = (await yui.timeline()).find((note) => note.id === post.id)?.poll;
+          return now && now.countedAt !== post.poll.countedAt && now;
+        }, 240);
+        expect(counted.choices[1].votes === "1", "counted once", counted);
+        expect(!counted.voteUndelivered, "arrived", counted);
+        return counted;
       });
       await line("posts", IN, "a quote", async () => {
         const word = mark("quote");

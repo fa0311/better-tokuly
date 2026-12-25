@@ -11,7 +11,7 @@ use tokuly_core::prelude::*;
 use tokuly_media::assets;
 use tokuly_proto::{
     media::Attachment,
-    notes::{AttachmentDetails, RichText, text_inline::Inline},
+    notes::{AttachmentDetails, Poll, RichText, text_inline::Inline},
 };
 
 use crate::{
@@ -35,14 +35,16 @@ pub struct ListedNote {
     pub reply_to_id: Option<Uuid>,
     /// Its pictures and videos as they are now, with their descriptions.
     pub media: Vec<(Attachment, AttachmentDetails)>,
-    /// It has more than this says: a poll, a stamp, a quote or a place.
+    /// Its poll, with the counts everyone may see now.
+    pub poll: Option<Poll>,
+    /// It has more than this says: a stamp, a quote or a place.
     pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
 }
 
 impl ListedNote {
-    fn from_row(row: NoteRow, reply_listed: bool, has_poll: bool, attachments: Vec<Attachment>) -> Self {
+    fn from_row(row: NoteRow, reply_listed: bool, poll: Option<Poll>, attachments: Vec<Attachment>) -> Self {
         let mentions = row.mentions();
         let mut body = row.body();
         markup::for_each_inline(&mut body, &mut |node| {
@@ -71,7 +73,8 @@ impl ListedNote {
             media,
             language: row.language,
             reply_to_id: row.reply_to_id.filter(|_| reply_listed),
-            has_more: has_poll || row.stamp_id.is_some() || row.quote_of_id.is_some() || row.place_name.is_some(),
+            poll,
+            has_more: row.stamp_id.is_some() || row.quote_of_id.is_some() || row.place_name.is_some(),
             created_at: row.created_at,
             edited_at: row.edited_at,
         }
@@ -90,11 +93,7 @@ impl Notes {
     async fn listed(&self, viewer: &Viewer, rows: Vec<NoteRow>) -> AppResult<Vec<ListedNote>> {
         let parents: Vec<Uuid> = rows.iter().filter_map(|row| row.reply_to_id).collect();
         let listed_parents = self.visible_notes(viewer, &parents).await?;
-        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-        let with_poll: Vec<Uuid> = sqlx::query_scalar("SELECT note_id FROM note_polls WHERE note_id = ANY($1)")
-            .bind(&ids)
-            .fetch_all(&self.core.db)
-            .await?;
+        let mut polls = self.poll_views(viewer, &rows.iter().collect::<Vec<_>>()).await?;
         let mut attachments: Vec<Vec<Attachment>> = rows.iter().map(NoteRow::attachments).collect();
         assets::refresh_attachments(&self.core, attachments.iter_mut().flatten()).await?;
         Ok(rows
@@ -102,8 +101,8 @@ impl Notes {
             .zip(attachments)
             .map(|(row, attachments)| {
                 let reply_listed = row.reply_to_id.is_some_and(|parent| listed_parents.contains_key(&parent));
-                let has_poll = with_poll.contains(&row.id);
-                ListedNote::from_row(row, reply_listed, has_poll, attachments)
+                let poll = polls.remove(&row.id);
+                ListedNote::from_row(row, reply_listed, poll, attachments)
             })
             .collect())
     }

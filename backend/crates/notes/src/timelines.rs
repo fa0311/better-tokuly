@@ -200,13 +200,18 @@ impl Notes {
         let remote = remote::unmuted(&filter, remote);
         let keys: Vec<Uuid> = local.iter().map(|row| row.entry_id).collect();
         let local = self.hydrate_entries(viewer, local).await?;
+        let there: Vec<Uuid> = remote.iter().map(|row| row.id).collect();
+        let remote = match viewer.id {
+            Some(user_id) => self.remote_notes(user_id, &remote).await?,
+            None => Vec::new(),
+        };
         // The two again in one order.
         let mut entries = Vec::with_capacity(local.len() + remote.len());
         let mut local = keys.into_iter().zip(local).peekable();
-        let mut remote = remote.into_iter().peekable();
+        let mut remote = there.into_iter().zip(remote).peekable();
         loop {
             let take_local = match (local.peek(), remote.peek()) {
-                (Some((key, _)), Some(there)) => *key > there.id,
+                (Some((key, _)), Some((there, _))) => key > there,
                 (Some(_), None) => true,
                 (None, Some(_)) => false,
                 (None, None) => break,
@@ -214,7 +219,7 @@ impl Notes {
             entries.push(if take_local {
                 local.next().unwrap().1
             } else {
-                TimelineEntry { note: remote.next().unwrap().to_note(&self.core).into(), ..Default::default() }
+                TimelineEntry { note: remote.next().unwrap().1.into(), ..Default::default() }
             });
         }
         Ok((entries, info))

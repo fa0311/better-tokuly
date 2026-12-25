@@ -9,7 +9,7 @@
 //! What an actor shows is what someone signed out sees of the profile: handle,
 //! name, avatar, header, bio, links and the day it was made. A note carries its
 //! text ([`crate::rich_text`]) with its hashtags and mentions, its pictures and
-//! videos, content warning, language and the note it answers. A stamp, a poll, a
+//! videos, content warning, language, its poll and the note it answers. A stamp, a
 //! place or a quoted note is not sent.
 use std::collections::HashMap;
 
@@ -20,6 +20,7 @@ use webfinger_rs::{Link, Rel, WebFingerResponse};
 
 use crate::{
     notes::{PublicFile, PublicNote},
+    polls,
     remote::{authority, authority_named},
     rich_text,
 };
@@ -240,7 +241,12 @@ fn actor_context() -> Value {
 
 /// `@context` of a document that holds a note.
 fn note_context() -> Value {
-    json!([ACTIVITY_STREAMS, { "Hashtag": "as:Hashtag", "sensitive": "as:sensitive" }])
+    json!([ACTIVITY_STREAMS, {
+        "Hashtag": "as:Hashtag",
+        "sensitive": "as:sensitive",
+        "toot": MASTODON,
+        "votersCount": "toot:votersCount",
+    }])
 }
 
 /// The media type of one of this server's own pictures, by its name: they are
@@ -369,7 +375,7 @@ fn finger(urls: &Urls, name: &str, actor: &str, profile: Option<&str>, rels: &[R
     answer
 }
 
-fn rfc3339(time: Time) -> String {
+pub(crate) fn rfc3339(time: Time) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
@@ -457,6 +463,9 @@ fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentione
     }
     if let Some(edited) = note.edited_at {
         object["updated"] = json!(rfc3339(edited));
+    }
+    if let Some(poll) = &note.poll {
+        polls::describe(poll, &mut object);
     }
     object
 }
@@ -549,6 +558,34 @@ pub fn answer(urls: &Urls, kind: &str, actor: Uuid, follow_id: &str, follower: &
         "to": [follower],
         "object": follow(urls, follow_id, follower, actor),
     })
+}
+
+/// A vote of `actor`'s in the poll `question` of `author` elsewhere (FEP-9967): a `Note` with the `name` of a
+/// choice, addressed to the author alone. Named as Mastodon and Misskey name theirs, which nobody can fetch; the
+/// `nth` choice of the vote `vote_id`, which [`vote_id`] reads back.
+pub fn vote(urls: &Urls, actor: Uuid, vote_id: Uuid, nth: usize, author: &str, question: &str, name: &str) -> Value {
+    let id = format!("{}#votes/{vote_id}/{nth}", urls.actor(actor));
+    json!({
+        "@context": ACTIVITY_STREAMS,
+        "id": format!("{id}/activity"),
+        "type": "Create",
+        "actor": urls.actor(actor),
+        "to": [author],
+        "object": {
+            "id": id,
+            "type": "Note",
+            "attributedTo": urls.actor(actor),
+            "to": [author],
+            "inReplyTo": question,
+            "name": name,
+        },
+    })
+}
+
+/// The vote that a `Create` made by [`vote`] is of.
+pub fn vote_id(activity: &Value) -> Option<Uuid> {
+    let (_, vote) = activity["object"]["id"].as_str()?.split_once("#votes/")?;
+    vote.split_once('/')?.0.parse().ok()
 }
 
 /// The `Follow` of an account elsewhere (`target`) that `actor` sends.
@@ -709,6 +746,7 @@ mod tests {
             language: "ja".into(),
             reply_to_id: None,
             media: Vec::new(),
+            poll: None,
             has_more: false,
             created_at: chrono::Utc::now(),
             edited_at: None,

@@ -11,6 +11,7 @@ use crate::{
     Notes,
     editing::Edit,
     hashtags,
+    polls::Picks,
     posting::{NewNote, requested_audience},
     reactions::Reaction,
     rules::{self, RULES_VERSION},
@@ -530,8 +531,22 @@ impl NoteService for Notes {
     ) -> ServiceResult<VotePollResponse> {
         handle(async {
             let request = request.to_owned_message();
-            let poll = self.vote(ctx.user_id()?, parse_id(&request.note_id)?, &request.choices).await?;
+            let picks = Picks { choices: &request.choices, version: &request.choices_version };
+            let poll = self.vote(ctx.user_id()?, parse_id(&request.note_id)?, picks).await?;
             ok(VotePollResponse { poll: poll.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_poll(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetPollRequest>,
+    ) -> ServiceResult<GetPollResponse> {
+        handle(async {
+            let viewer = self.viewer(&ctx).await?;
+            let poll = self.poll(&viewer, parse_id(request.note_id)?).await?;
+            ok(GetPollResponse { poll: poll.into(), ..Default::default() })
         })
         .await
     }

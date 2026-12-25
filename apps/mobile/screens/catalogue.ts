@@ -160,6 +160,11 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/chat/[id]/pins.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),
+    "(app)/chat/[id]/safety.tsx": member(undefined, {
+      params: (w) => ({ id: w.chat.direct }),
+      moving: true,
+      note: "The scanner of a secret talk's safety number; the world has no secret talk.",
+    }),
     "(app)/(pages)/chat/[id]/search.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
     }),
@@ -177,7 +182,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("notes", {
-    "(app)/(pages)/(tabs)/notes.tsx": member("_app/notes.index.tsx"),
+    "(app)/(pages)/(tabs)/notes.tsx": member((variant) => `_app/notes.index.tsx#${variant}`, {
+      variants: ["home", "following"],
+      search: (_, variant) => (variant === "following" ? "tab=following" : undefined),
+    }),
     "(app)/(pages)/notes/[id].tsx": member("_app/notes.$noteId.tsx", {
       params: (w) => ({ id: w.notes.withPictures }),
     }),

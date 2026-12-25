@@ -5,6 +5,7 @@ import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import {
   type Audience,
   addPostedNote,
+  castVote,
   clipKeys,
   countsBefore,
   notesKeys,
@@ -250,19 +251,19 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
 }
 
 /** Votes in a note's poll (votes are final and private); the poll as the server then shows it replaces the card's. */
-export function useVote(): (note: notes.Note, choices: number[]) => Promise<boolean> {
+export function useVote(): (
+  note: notes.Note,
+  poll: notes.Poll,
+  choices: number[],
+) => Promise<boolean> {
   const queryClient = useQueryClient();
-  return async (note, choices) => {
-    try {
-      const answer = await asAccount(() => noteClient().votePoll({ noteId: note.id, choices }));
-      if (!answer) return false;
-      const { poll } = answer;
-      if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
-      return true;
-    } catch (error) {
-      fail(error);
-      return false;
-    }
+  return async (note, read, choices) => {
+    const answer = await asAccount(() => castVote(noteClient(), note.id, read, choices));
+    if (!answer) return false;
+    const { poll, refused } = answer;
+    if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
+    if (refused) fail(refused);
+    return !refused;
   };
 }
 

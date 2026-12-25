@@ -145,6 +145,7 @@ export default {
     badge: "ほかのサーバー",
     open: "元の投稿を開く",
     media: "ほかの添付は元の投稿で見てね",
+    poll: "アンケートは元の投稿で見てね",
     video: "動画",
     audio: "音声",
     checking: "確認中だよ。もう少し待ってね",

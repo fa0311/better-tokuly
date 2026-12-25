@@ -394,7 +394,7 @@ async fn a_like_is_named_on_its_own_server() {
 
 /// An account of `host` as if fetched just now (no request leaves), followed
 /// by `user` and read in their timeline.
-async fn known_and_read(ctx: &Ctx, user: &TestUser, host: &str, name: &str) -> String {
+pub async fn known_and_read(ctx: &Ctx, user: &TestUser, host: &str, name: &str) -> String {
     let uri = format!("https://{host}/users/{name}");
     sqlx::query(
         "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem, username, fetched_at)

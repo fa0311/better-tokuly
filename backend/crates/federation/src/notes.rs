@@ -14,7 +14,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{
     media::{AssetStatus, Attachment},
-    notes::{AttachmentDetails, RichText},
+    notes::{AttachmentDetails, Poll, RichText},
 };
 
 use crate::html::Inline;
@@ -35,7 +35,9 @@ pub struct PublicNote {
     pub reply_to_id: Option<Uuid>,
     /// Its pictures and videos, in order.
     pub media: Vec<PublicMedia>,
-    /// It has something other servers are not sent: a poll, a stamp, a quote or a place.
+    /// Its poll, with the counts everyone may see now (`results_visible`).
+    pub poll: Option<Poll>,
+    /// It has something other servers are not sent: a stamp, a quote or a place.
     pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
@@ -108,6 +110,9 @@ pub trait PublicNotes: Send + Sync + 'static {
     async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>>;
     /// How many there are.
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64>;
+    /// Counts the vote of the account `actor_uri` elsewhere for `choice` in the note's poll. False: it does not count
+    /// (no such choice, the poll is over, or it was cast already).
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool>;
 }
 
 /// Until the server connects the notes domain: no notes at all.
@@ -129,6 +134,10 @@ impl PublicNotes for NoNotes {
 
     async fn count_by(&self, _: Uuid) -> AppResult<i64> {
         Ok(0)
+    }
+
+    async fn vote(&self, _: Uuid, _: &str, _: &str) -> AppResult<bool> {
+        Ok(false)
     }
 }
 
@@ -202,8 +211,77 @@ pub struct RemotePost {
     /// [`crate::inbox::MAX_ATTACHMENTS`] in all.
     pub images: Vec<RemoteImage>,
     pub media: Vec<RemoteMedia>,
+    pub poll: Polled,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+}
+
+/// What a post from another server asks ([`crate::polls`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Polled {
+    #[default]
+    Nothing,
+    Poll(RemotePoll),
+    /// A poll that is not taken (too many or too long choices): linked, not shown.
+    Elsewhere,
+}
+
+/// A poll of another server (`Question`), as it tells it now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemotePoll {
+    pub choices: Vec<RemoteChoice>,
+    /// Several may be picked.
+    pub multiple: bool,
+    /// People who voted, if it says.
+    pub voters: Option<i64>,
+    pub ends_at: Option<Time>,
+    pub closed: bool,
+    /// The custom emoji the choices name.
+    pub emojis: Vec<RemoteEmoji>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteChoice {
+    /// As its server writes it: what a vote names.
+    pub name: String,
+    /// As it is shown, cleaned.
+    pub text: String,
+    /// Its votes; `None` while its server keeps them back.
+    pub votes: Option<i64>,
+}
+
+/// The counts of a poll of ours changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TallyChange {
+    pub note_id: Uuid,
+    /// The account elsewhere that voted.
+    pub voter: Option<String>,
+    /// Everybody may see the counts.
+    pub public: bool,
+    /// The poll is over.
+    pub ended: bool,
+}
+
+/// A vote of someone here in a poll of another server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteVote {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    /// The author of the poll, and the poll.
+    pub actor_uri: String,
+    pub post_uri: String,
+    /// The names of the choices picked.
+    pub names: Vec<String>,
+}
+
+/// What became of a post handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taken {
+    Nothing,
+    /// Only what its poll counts, or when it ends.
+    Poll,
+    /// A new post, or a new version of one.
+    Post,
 }
 
 /// Where posts from other servers go. Every method writes in `tx`.
@@ -217,12 +295,17 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     /// of theirs that is kept.
     async fn author_changed(&self, tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()>;
     /// A new post (`edit` false) or a new version of one (`edit` true).
-    /// Whether it was taken.
-    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool>;
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken>;
+    /// Whether the vote `id` ([`RemoteVote::id`]) still stands, in a poll that is still open.
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool>;
+    /// The vote `id` did not reach the server of the poll, and will not.
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
+    /// The account deleted itself: which polls of ours it voted in is forgotten, and its votes stay counted.
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()>;
     /// What accounts elsewhere did to a note of ours, counted here now.
     async fn set_counts(
         &self,
@@ -256,8 +339,16 @@ impl RemoteTimeline for NoTimeline {
         Ok(())
     }
 
-    async fn store(&self, _: &mut Transaction<'_, Postgres>, _: &RemotePost, _: bool) -> AppResult<bool> {
+    async fn store(&self, _: &mut Transaction<'_, Postgres>, _: &RemotePost, _: bool) -> AppResult<Taken> {
+        Ok(Taken::Nothing)
+    }
+
+    async fn vote_stands(&self, _: Uuid) -> AppResult<bool> {
         Ok(false)
+    }
+
+    async fn vote_failed(&self, _: &mut PgConnection, _: Uuid) -> AppResult<()> {
+        Ok(())
     }
 
     async fn delete(&self, _: &mut PgConnection, _: &str, _: &str) -> AppResult<()> {
@@ -265,6 +356,10 @@ impl RemoteTimeline for NoTimeline {
     }
 
     async fn forget_author(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
+        Ok(())
+    }
+
+    async fn forget_voter(&self, _: &mut PgConnection, _: &str) -> AppResult<()> {
         Ok(())
     }
 

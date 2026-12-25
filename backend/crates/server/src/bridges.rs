@@ -17,11 +17,15 @@ use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
-use tokuly_federation::{People, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
+use tokuly_federation::{
+    Federation, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
+    RemoteVote, Taken, TallyChange,
+};
 use tokuly_media::{
     Media, assets,
     shown::{holders_showing, shown_by},
 };
+use tokuly_notes::remote_polls::RemoteVotes;
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
@@ -55,6 +59,7 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
     crate::bot_lookups::connect(core, domains);
     domains.federation.set_remote_timeline(Arc::new(PostsFromOtherServers { core: core.clone() }));
+    domains.notes.set_remote_votes(Arc::new(VotesElsewhere { federation: domains.federation.clone() }));
     domains.federation.set_people(Arc::new(PeopleWhoGoAlong { social: domains.social.clone() }));
 }
 
@@ -105,6 +110,7 @@ fn public_note(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         language: note.language,
         reply_to_id: note.reply_to_id,
         media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
+        poll: note.poll,
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
@@ -128,6 +134,10 @@ impl PublicNotes for NotesForFederation {
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64> {
         self.notes.listed_note_count(author_id).await
     }
+
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        self.notes.vote_from_elsewhere(note_id, actor_uri, choice).await
+    }
 }
 
 /// Posts from other servers: federation decides what is taken, the notes
@@ -149,6 +159,37 @@ fn remote_author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {
             .map(|emoji| tokuly_notes::remote::RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
             .collect(),
         suspended: author.suspended,
+    }
+}
+
+fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
+    use tokuly_notes::{
+        remote::RemoteEmoji,
+        remote_polls::{Polled as Kept, RemoteChoice, RemotePoll},
+    };
+    match poll {
+        Polled::Nothing => Kept::Nothing,
+        Polled::Elsewhere => Kept::Elsewhere,
+        Polled::Poll(poll) => Kept::Poll(RemotePoll {
+            choices: poll
+                .choices
+                .iter()
+                .map(|choice| RemoteChoice {
+                    name: choice.name.clone(),
+                    text: choice.text.clone(),
+                    votes: choice.votes,
+                })
+                .collect(),
+            multiple: poll.multiple,
+            voters: poll.voters,
+            ends_at: poll.ends_at,
+            closed: poll.closed,
+            emojis: poll
+                .emojis
+                .iter()
+                .map(|emoji| RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
+                .collect(),
+        }),
     }
 }
 
@@ -201,6 +242,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
                 height: item.height,
             })
             .collect(),
+        poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
     }
@@ -220,8 +262,20 @@ impl RemoteTimeline for PostsFromOtherServers {
         tokuly_notes::remote::author_changed(tx, &remote_author(changed)).await
     }
 
-    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool> {
-        tokuly_notes::remote::store(tx, &remote_post(post), edit).await
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken> {
+        Ok(match tokuly_notes::remote::store(tx, &remote_post(post), edit).await? {
+            tokuly_notes::remote::Taken::Nothing => Taken::Nothing,
+            tokuly_notes::remote::Taken::Poll => Taken::Poll,
+            tokuly_notes::remote::Taken::Post => Taken::Post,
+        })
+    }
+
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool> {
+        tokuly_notes::remote_polls::vote_stands(&self.core, id).await
+    }
+
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()> {
+        tokuly_notes::remote_polls::vote_failed(tx, id).await
     }
 
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()> {
@@ -230,6 +284,10 @@ impl RemoteTimeline for PostsFromOtherServers {
 
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
         tokuly_notes::remote::forget_author(tx, actor_uri).await
+    }
+
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+        tokuly_notes::remote::forget_voter(tx, actor_uri).await
     }
 
     async fn set_counts(
@@ -249,6 +307,47 @@ impl RemoteTimeline for PostsFromOtherServers {
 
     async fn post_origin(&self, note_id: Uuid) -> AppResult<Option<(String, String)>> {
         tokuly_notes::remote::origin(&self.core, note_id).await
+    }
+}
+
+/// Votes in polls of other servers: the notes domain keeps them, federation says who may cast one and sends it.
+struct VotesElsewhere {
+    federation: Federation,
+}
+
+#[async_trait]
+impl RemoteVotes for VotesElsewhere {
+    async fn may_vote(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
+        self.federation.may_vote_elsewhere(user_id, actor_uri).await
+    }
+
+    async fn send(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        vote: &tokuly_notes::remote_polls::RemoteVote,
+    ) -> AppResult<()> {
+        let vote = RemoteVote {
+            id: vote.id,
+            user_id: vote.user_id,
+            actor_uri: vote.actor_uri.clone(),
+            post_uri: vote.post_uri.clone(),
+            names: vote.names.clone(),
+        };
+        self.federation.send_vote(tx, &vote).await
+    }
+
+    async fn tally_changed(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        change: &tokuly_notes::remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        let change = TallyChange {
+            note_id: change.note_id,
+            voter: change.voter.clone(),
+            public: change.public,
+            ended: change.ended,
+        };
+        self.federation.tally_changed(tx, &change).await
     }
 }
 

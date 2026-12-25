@@ -146,6 +146,7 @@ export default {
     badge: "Other server",
     open: "Open the original",
     media: "More attachments are on the original post",
+    poll: "See the poll on the original post",
     video: "Video",
     audio: "Audio",
     checking: "Being checked, it will be here soon",

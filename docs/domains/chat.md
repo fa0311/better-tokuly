@@ -440,10 +440,24 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
   person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
   on every device that was in the talk, kept there.
-- **No safety numbers.** Comparing keys out of band finds a server that lies about them. The web gets its code from
-  that same server, which could as well send code that shows matching numbers, so they would promise more than they
-  hold; the list and the lines above show a stolen sign-in, the case that happens. The app's code does not come
-  from the server, so between two phones the numbers would hold: whether they get them is still open.
+- **Two phones can compare a safety number**, which finds a server that lies about keys: it is the same on both exactly
+  when both encrypt to the same devices with the same keys. The app has it under the list of 端末, as 60 digits to read
+  to each other and as a QR code to scan (`packages/secret-talk/src/safety.ts`).
+  - It is a SHA-512 fingerprint of every leaf in the group's own tree (whose device it is, its signature key), the
+    talk's ID and the format's version, never of the server's list. So it stays through refreshed keys and a group that
+    started over, and changes when a device joins, leaves or is replaced. MLS's `epoch_authenticator` (RFC 9420,
+    section 8.7) changes with every commit: a comparison would be void within a week, and people would learn to ignore
+    that. The code to scan carries the version, a hash that tells this talk from another, and the digits; one of another
+    version is refused, not compared.
+  - Found the same, the phone notes when, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
+    and tells nobody. The note ends for good with any change of the devices, also when the number is the old one again
+    later, and the sheet then says that nothing was compared since. "Not the same" marks nothing and stops nothing: it
+    says that the two phones do not see the same devices.
+  - The number is worked out when it is shown and stays in that screen's memory: no cache, log, report or request has it.
+  - **The web shows none.** It gets its code from that same server, which could as well send code that shows matching
+    numbers, so they would promise more than they hold; the list and the lines above show a stolen sign-in, the case
+    that happens. A browser that is in the talk is one of the devices the phones' number covers: they then see the same
+    key for it, which says nothing about the code that runs there.
 - **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
   storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
   expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices

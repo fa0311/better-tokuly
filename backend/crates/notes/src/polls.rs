@@ -5,10 +5,15 @@
 //! vote is final and voters can be told when the poll ends; nothing reads it
 //! back for anyone but the voter themself, and the counts are the only
 //! thing ever shown (to the people the results visibility allows).
+//!
+//! Accounts of other servers vote too (`note_poll_remote_votes`), by the same rules and into the same counts. Which of
+//! them may is the federation domain's to say; it also tells their servers the results ([`RemoteVotes::tally_changed`]).
+//!
+//! [`RemoteVotes::tally_changed`]: crate::remote_polls::RemoteVotes::tally_changed
 use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -23,6 +28,7 @@ use crate::{
     authors::Telling,
     content::NewPoll,
     model::{NoteRow, TITLE_CHARS, note_path, note_topic},
+    remote_polls::TallyChange,
     visibility::Viewer,
 };
 
@@ -45,14 +51,25 @@ pub(crate) struct PollRow {
     pub multiple: bool,
     pub results_visibility: i32,
     pub ends_at: DateTime<Utc>,
+    pub closed_at: Option<DateTime<Utc>>,
     pub voter_count: i64,
 }
 
-const POLL_COLUMNS: &str = "note_id, choices, votes, multiple, results_visibility, ends_at, voter_count";
+const POLL_COLUMNS: &str = "note_id, choices, votes, multiple, results_visibility, ends_at, closed_at, voter_count";
 
 impl PollRow {
+    /// Whether everybody may see the counts now, without voting.
+    pub fn counts_are_public(&self) -> bool {
+        self.closed() || self.results_visibility == ALWAYS
+    }
+
     fn closed(&self) -> bool {
-        self.ends_at <= Utc::now()
+        // Closed is closed, whatever this process's clock says.
+        self.closed_at.is_some() || self.ends_at <= Utc::now()
+    }
+
+    fn asked(&self) -> Asked<'_> {
+        Asked { choices: &self.choices, multiple: self.multiple, closed: self.closed() }
     }
 
     /// The poll as `viewer` sees it, with their own choices.
@@ -84,6 +101,7 @@ impl PollRow {
             results_visible,
             voter_count: if results_visible { self.voter_count } else { 0 },
             my_choices: mine.cloned().unwrap_or_default(),
+            choices_version: self.asked().version(),
             ..Default::default()
         }
     }
@@ -103,6 +121,65 @@ pub(crate) async fn insert(tx: &mut Transaction<'_, Postgres>, note_id: Uuid, po
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// The poll of a note, locked: votes in it are decided and counted one at a time, and none after it closed.
+async fn lock(tx: &mut PgConnection, note_id: Uuid) -> AppResult<Option<PollRow>> {
+    let sql = format!("SELECT {POLL_COLUMNS} FROM note_polls WHERE note_id = $1 FOR UPDATE");
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_optional(&mut *tx).await?)
+}
+
+/// Adds one to each of `picked`, and to the voters for somebody's first pick.
+async fn count(tx: &mut PgConnection, note_id: Uuid, picked: &[i32], first: bool) -> AppResult<PollRow> {
+    let sql = format!(
+        "UPDATE note_polls SET voter_count = voter_count + $3, votes = {} WHERE note_id = $1 RETURNING {POLL_COLUMNS}",
+        votes_moved("$2", "1")
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(note_id)
+        .bind(picked)
+        .bind(i64::from(first))
+        .fetch_one(&mut *tx)
+        .await?)
+}
+
+/// What a poll asks, whoever's it is.
+pub(crate) struct Asked<'a> {
+    pub choices: &'a [String],
+    pub multiple: bool,
+    pub closed: bool,
+}
+
+/// The picks of a vote, and the [`Asked::version`] of the choices they were picked from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Picks<'a> {
+    pub choices: &'a [i32],
+    pub version: &'a str,
+}
+
+impl Asked<'_> {
+    /// Which choices these are (`Poll.choices_version`).
+    pub fn version(&self) -> String {
+        let asked = serde_json::json!([self.multiple, self.choices]).to_string();
+        tokuly_core::keys::sha256_hex(asked.as_bytes())[..32].to_owned()
+    }
+
+    /// The one place that decides a vote, whoever's poll it is and wherever the voter: the poll still runs, it asks
+    /// what the voter read, and the picks (all of that voter's) are fine. The choices in order. That it is their first is for the row of the
+    /// vote to say. Asked while the poll is locked: what is decided is what is recorded.
+    pub fn decide(&self, picks: Picks<'_>) -> AppResult<Vec<i32>> {
+        ensure!(!self.closed, precondition, "POLL_CLOSED", "this poll has ended");
+        ensure!(self.version() == picks.version, precondition, "POLL_CHANGED", "this poll asks something else now");
+        check_choices(picks.choices, self.choices.len(), self.multiple)
+    }
+}
+
+/// SQL: `votes` with `by` added to each of `choices` (parameters, or SQL).
+pub(crate) fn votes_moved(choices: &str, by: &str) -> String {
+    format!(
+        "(SELECT array_agg(v + CASE WHEN (i - 1) = ANY({choices}) THEN {by} ELSE 0 END ORDER BY i)
+          FROM unnest(votes) WITH ORDINALITY AS t(v, i))"
+    )
 }
 
 /// Checks the picks of a vote: indexes in range, no repeats, exactly one
@@ -151,21 +228,33 @@ impl Notes {
             .collect())
     }
 
-    /// Records `user_id`'s vote in the poll of a note they can see.
-    pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, choices: &[i32]) -> AppResult<Poll> {
+    /// The poll of a note `viewer` can see, or of a post from another server they read, as it is now.
+    pub(crate) async fn poll(&self, viewer: &Viewer, note_id: Uuid) -> AppResult<Poll> {
+        let poll = match self.find_remote(viewer.id, note_id, false).await? {
+            Some(_) => match viewer.id {
+                Some(user_id) => self.remote_poll_views(user_id, &[note_id]).await?.remove(&note_id),
+                None => None,
+            },
+            None => {
+                let note = self.require_note(viewer, note_id).await?;
+                self.poll_views(viewer, &[&note]).await?.remove(&note_id)
+            }
+        };
+        poll.or_not_found("POLL_NOT_FOUND", "this note has no poll")
+    }
+
+    /// Records `user_id`'s vote in the poll of a note they can see, or of a post from another server they read.
+    pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, picks: Picks<'_>) -> AppResult<Poll> {
         let core = &self.core;
         core.cache.rate_limit(&format!("notes:vote:{user_id}"), VOTES_PER_MINUTE, Duration::from_secs(60)).await?;
+        if let Some(origin) = crate::remote::origin(core, note_id).await? {
+            return self.vote_elsewhere(user_id, note_id, origin, picks).await;
+        }
         let viewer = Viewer::load(core, Some(user_id)).await?;
         let note = self.require_note(&viewer, note_id).await?;
         let mut tx = core.db.begin().await?;
-        let sql = format!("SELECT {POLL_COLUMNS} FROM note_polls WHERE note_id = $1 FOR UPDATE");
-        let poll: PollRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-            .bind(note.id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .or_not_found("POLL_NOT_FOUND", "this note has no poll")?;
-        ensure!(!poll.closed(), precondition, "POLL_CLOSED", "this poll has ended");
-        let picked = check_choices(choices, poll.choices.len(), poll.multiple)?;
+        let poll = lock(&mut tx, note.id).await?.or_not_found("POLL_NOT_FOUND", "this note has no poll")?;
+        let picked = poll.asked().decide(picks)?;
         let voted = sqlx::query(
             "INSERT INTO note_poll_votes (note_id, user_id, choices) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
@@ -176,17 +265,50 @@ impl Notes {
         .await?
         .rows_affected();
         ensure!(voted == 1, already_exists, "ALREADY_VOTED", "you already voted in this poll");
-        let sql = format!(
-            "UPDATE note_polls SET voter_count = voter_count + 1,
-                    votes = (SELECT array_agg(v + CASE WHEN (i - 1) = ANY($2) THEN 1 ELSE 0 END ORDER BY i)
-                             FROM unnest(votes) WITH ORDINALITY AS t(v, i))
-             WHERE note_id = $1 RETURNING {POLL_COLUMNS}"
-        );
-        let poll: PollRow =
-            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note.id).bind(&picked).fetch_one(&mut *tx).await?;
+        let poll = count(&mut tx, note.id, &picked, true).await?;
+        self.remote_votes().tally_changed(&mut tx, &TallyChange::voted(&poll, None)).await?;
         tx.commit().await?;
         self.push_tally(&poll, false).await;
         Ok(poll.view(&viewer, note.author_id, Some(&picked)))
+    }
+
+    /// Counts the vote of an account of another server for `choice` in the poll of a note everyone may see. Servers send
+    /// one pick at a time, also where a poll allows several. False: it does not count, by the rules of any vote. The
+    /// federation domain, which asks, has decided whether this account may vote at all.
+    pub async fn vote_from_elsewhere(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        if self.find_note(&Viewer::anonymous(), note_id).await?.is_none() {
+            return Ok(false);
+        }
+        let mut tx = self.core.db.begin().await?;
+        let Some(poll) = lock(&mut tx, note_id).await? else { return Ok(false) };
+        let Some(index) = poll.choices.iter().position(|text| text == choice) else { return Ok(false) };
+        let pick = index as i32;
+        let mut picks: Vec<i32> =
+            sqlx::query_scalar("SELECT choices FROM note_poll_remote_votes WHERE note_id = $1 AND actor_uri = $2")
+                .bind(note_id)
+                .bind(actor_uri)
+                .fetch_optional(&mut *tx)
+                .await?
+                .unwrap_or_default();
+        let first = picks.is_empty();
+        picks.push(pick);
+        // It says what it read by naming the choice, which was found under the lock.
+        let asked = poll.asked();
+        let Ok(picks) = asked.decide(Picks { choices: &picks, version: &asked.version() }) else { return Ok(false) };
+        sqlx::query(
+            "INSERT INTO note_poll_remote_votes (note_id, actor_uri, choices) VALUES ($1, $2, $3)
+             ON CONFLICT (note_id, actor_uri) DO UPDATE SET choices = EXCLUDED.choices",
+        )
+        .bind(note_id)
+        .bind(actor_uri)
+        .bind(picks)
+        .execute(&mut *tx)
+        .await?;
+        let poll = count(&mut tx, note_id, &[pick], first).await?;
+        self.remote_votes().tally_changed(&mut tx, &TallyChange::voted(&poll, Some(actor_uri))).await?;
+        tx.commit().await?;
+        self.push_tally(&poll, false).await;
+        Ok(true)
     }
 
     /// Tells the note's topic that its poll moved. The topic is shared by
@@ -246,6 +368,12 @@ impl Notes {
             if marked == 0 {
                 continue; // another worker got there first
             }
+            // No vote is taken any more: who voted elsewhere is needed no longer.
+            sqlx::query("DELETE FROM note_poll_remote_votes WHERE note_id = $1")
+                .bind(poll.note_id)
+                .execute(&mut *tx)
+                .await?;
+            self.remote_votes().tally_changed(&mut tx, &TallyChange::ended(poll.note_id)).await?;
             for user_id in reached.iter().copied().chain(std::iter::once(note.author_id)) {
                 outbound::notify(&mut *tx, &poll_ended(user_id, &note, author.as_ref().map(|a| a.handle.as_str())))
                     .await?;
@@ -258,6 +386,10 @@ impl Notes {
     }
 }
 
+pub(crate) fn voted_poll_ended() -> Localized {
+    Localized::new("投票したアンケートの結果が出たよ！", "A poll you voted in has ended")
+}
+
 /// `notes.poll_ended`: a poll the recipient voted in (or wrote) ended.
 fn poll_ended(recipient: Uuid, note: &NoteRow, author_handle: Option<&str>) -> NotificationRequest {
     let (title, body) = if recipient == note.author_id {
@@ -265,10 +397,7 @@ fn poll_ended(recipient: Uuid, note: &NoteRow, author_handle: Option<&str>) -> N
     } else {
         let by = author_handle.map(|handle| format!("@{handle} ")).unwrap_or_default();
         let line = note.line(TITLE_CHARS);
-        (
-            Localized::new("投票したアンケートの結果が出たよ！", "A poll you voted in has ended"),
-            Localized::new(format!("{by}{}", line.ja), format!("{by}{}", line.en)),
-        )
+        (voted_poll_ended(), Localized::new(format!("{by}{}", line.ja), format!("{by}{}", line.en)))
     };
     NotificationRequest::new(recipient, "notes.poll_ended", title, body, note_path(note.id))
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note.id)
@@ -288,6 +417,7 @@ mod tests {
             multiple: false,
             results_visibility: visibility,
             ends_at: Utc::now() + chrono::Duration::seconds(ends_in),
+            closed_at: None,
             voter_count: 4,
         }
     }
@@ -306,6 +436,26 @@ mod tests {
         assert!(poll(AFTER_VOTING, -1).view(&viewer, author, None).results_visible);
         assert!(!poll(AFTER_END, 60).view(&viewer, author, Some(&vec![1])).results_visible);
         assert!(poll(AFTER_END, -1).view(&viewer, reader, None).closed);
+    }
+
+    #[test]
+    fn a_version_names_the_choices_in_their_order_and_nothing_else() {
+        let of = |choices: &[&str], multiple| {
+            let choices: Vec<String> = choices.iter().map(|&choice| choice.to_owned()).collect();
+            Asked { choices: &choices, multiple, closed: false }.version()
+        };
+        let version = of(&["a", "b"], false);
+        assert_eq!(version, of(&["a", "b"], false));
+        for other in
+            [of(&["c", "b"], false), of(&["b", "a"], false), of(&["a", "b"], true), of(&["a", "b", "c"], false)]
+        {
+            assert_ne!(version, other);
+        }
+        assert_ne!(of(&["a\",\"b"], false), version, "no choice reads as two");
+        let (counted, author) = (poll(ALWAYS, 60), Uuid::now_v7());
+        let later = PollRow { votes: vec![9, 9], voter_count: 18, ..poll(AFTER_END, -1) };
+        let shown = |poll: &PollRow| poll.view(&Viewer::default(), author, None).choices_version;
+        assert_eq!(shown(&counted), shown(&later));
     }
 
     #[test]

@@ -25,6 +25,7 @@
  */
 import * as mls from "ts-mls";
 import { decodePayload, encodePayload, isControl, type Payload } from "./payload";
+import { readSafetyCode, type SafetyNumber, safetyNumber } from "./safety";
 import { DEVICE, type SecretStore } from "./store";
 
 const SUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
@@ -221,7 +222,25 @@ export interface DeviceChange extends TalkDevice {
 export interface TalkDevices {
   now: TalkDevice[];
   changes: DeviceChange[];
+  /**
+   * When the person last found the safety number the same on the other's phone; `current` until a
+   * device joins or leaves. Known to this device only.
+   */
+  compared?: { at: number; current: boolean };
 }
+
+/** What comparing the other phone's safety code with this one's came to. */
+export type SafetyComparison =
+  | "same"
+  /** The two phones do not see the same devices. */
+  | "different"
+  | "otherTalk"
+  /** Made by an app that writes the code in another way. */
+  | "version"
+  /** Not a safety code. */
+  | "unknown"
+  /** This device has no number: it is not in the group, or the other person's are not. */
+  | "notReady";
 
 export type SyncStatus =
   /** The device is in the group and has read everything. */
@@ -380,11 +399,38 @@ function leavesOf(state: mls.ClientState): Leaf[] {
   return leaves;
 }
 
+/**
+ * The safety number of a group, from every leaf of its own tree, also one whose name could not be
+ * read. There is none before both people have a device in it: there is nothing to compare yet.
+ */
+async function safetyOf(
+  conversationId: string,
+  state: mls.ClientState,
+): Promise<SafetyNumber | undefined> {
+  if (new Set(leavesOf(state).map((leaf) => leaf.userId)).size < 2) return undefined;
+  return safetyNumber(
+    conversationId,
+    state.ratchetTree.flatMap((node) =>
+      node?.nodeType === mls.nodeTypes.leaf
+        ? [
+            {
+              identity: mls.encode(mls.credentialEncoder, node.leaf.credential),
+              signatureKey: node.leaf.signaturePublicKey,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
 /** The message an entry is an edit of. */
 const editedBy = (plain: Plain): string | undefined =>
   plain.kind === "message" && plain.payload.t === "edit" ? plain.payload.target : undefined;
 
-/** The devices of the group once it is at `state`; the browser's own coming in is no news to its person. */
+/**
+ * The devices of the group once it is at `state`; the browser's own coming in is no news to its person.
+ * A comparison of safety numbers was about the devices there were: any other set ends it, for good.
+ */
 function devicesAfter(
   before: TalkDevices | undefined,
   state: mls.ClientState,
@@ -395,9 +441,10 @@ function devicesAfter(
   const now = leavesOf(state).map(({ deviceId, userId }) => ({ deviceId, userId }));
   if (!before) return { now, changes: [] };
   const has = (list: TalkDevice[], id: string) => list.some((device) => device.deviceId === id);
-  const joined = now.filter((d) => d.deviceId !== own && !has(before.now, d.deviceId));
+  const fresh = now.filter((d) => !has(before.now, d.deviceId));
+  const joined = fresh.filter((d) => d.deviceId !== own);
   const left = before.now.filter((d) => !has(now, d.deviceId));
-  if (!joined.length && !left.length) return { now, changes: before.changes };
+  if (!fresh.length && !left.length) return { ...before, now };
   const said = (change: DeviceChange["change"]) => (device: TalkDevice) => ({
     ...device,
     epoch,
@@ -407,6 +454,7 @@ function devicesAfter(
   return {
     now,
     changes: [...before.changes, ...left.map(said("left")), ...joined.map(said("joined"))],
+    ...(before.compared && { compared: { ...before.compared, current: false } }),
   };
 }
 
@@ -559,6 +607,33 @@ export class SecretEngine {
   /** Which devices read a talk, as this device last saw it; `undefined` before it was in the group. */
   devices(conversationId: string): Promise<TalkDevices | undefined> {
     return this.store.get<TalkDevices>(K.devices(conversationId));
+  }
+
+  /** The talk's safety number, from this device's own state of the group; `undefined` while there is none. */
+  async safety(conversationId: string): Promise<SafetyNumber | undefined> {
+    const record = await this.store.get<GroupRecord>(K.group(conversationId));
+    return record && safetyOf(conversationId, decodeState(record.state));
+  }
+
+  /**
+   * Compares the code of the other person's phone with this device's state as it is now, and notes
+   * when they are the same. Anything else changes nothing.
+   */
+  compare(conversationId: string, scanned: string): Promise<SafetyComparison> {
+    return this.run(async () => {
+      const theirs = readSafetyCode(scanned);
+      if (theirs.kind !== "code") return theirs.kind;
+      const safety = await this.safety(conversationId);
+      const devices = await this.devices(conversationId);
+      const mine = safety && readSafetyCode(safety.code);
+      if (!devices || mine?.kind !== "code") return "notReady";
+      if (theirs.talk !== mine.talk) return "otherTalk";
+      if (theirs.digits !== mine.digits) return "different";
+      const marked: TalkDevices = { ...devices, compared: { at: this.now(), current: true } };
+      await this.store.write([[K.devices(conversationId), marked]]);
+      this.options.onDevices?.(conversationId, marked);
+      return "same";
+    });
   }
 
   /** Drops what the messages said that were unsent since this device last asked, read long ago or not. */

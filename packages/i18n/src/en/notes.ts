@@ -149,6 +149,7 @@ export default {
       resultsAlways: "Always",
       resultsAfterVoting: "After voting",
       resultsAfterEnd: "After it ends",
+      resultsElsewhere: "People on other servers see the results only once the poll ends",
       remove: "Remove poll",
       durations: {
         "300": "5 minutes",
@@ -355,7 +356,12 @@ export default {
     voted: "Voted!",
     mine: "Your choice",
     voters: "{{count}} voted",
+    votes: "{{count}} votes",
     hidden: "Results come later",
+    final: "A vote can't be changed later",
+    toAuthor: "Your vote goes to their server and can't be changed later",
+    countedAt: "Counted {{age}}",
+    undelivered: "Your vote didn't reach their server, so it doesn't count",
     ended: "Ended",
     minutesLeft: "{{count}} min left",
     hoursLeft: "{{count}} h left",
@@ -406,6 +412,7 @@ export default {
   },
   errors: {
     POLL_NOT_FOUND: "This note has no poll",
+    REMOTE_ACCOUNT_BLOCKED: "One of you blocked the other, so you can't vote",
     EDIT_WINDOW_CLOSED: "A note can be edited within an hour of posting",
     TOO_MANY_EDITS: "A note can be edited 10 times",
     TOO_MANY_PINNED: "Up to 5 pinned notes",

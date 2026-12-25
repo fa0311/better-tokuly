@@ -66,6 +66,7 @@ describe("the pages of the signed-in app", () => {
         .sort(),
     ).toEqual([
       "chat/[id]/index",
+      "chat/[id]/safety",
       "debug-ring",
       "live/[id]",
       "miniapps/[id]",

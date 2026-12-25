@@ -83,7 +83,6 @@ impl Ask {
     pub(crate) async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         unnamed_uploads::erase(&mut tx, user_id).await?;
-        moderated::erase(&mut tx, user_id).await?;
 
         // Their box, with its answers.
         let received: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(concat!(
@@ -147,6 +146,9 @@ impl Ask {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+
+        // Only now that no item has them: a look of staff at one was waited for above.
+        moderated::erase(&mut tx, user_id).await?;
 
         sqlx::query("DELETE FROM ask_rounds WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM ask_poll_exposure WHERE user_id = $1 OR friend_id = $1")

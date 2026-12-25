@@ -1,4 +1,6 @@
-import { notes } from "@tokuly/api";
+import { useQuery } from "@tanstack/react-query";
+import { federation, notes } from "@tokuly/api";
+import { federationQueries } from "@tokuly/core/federation";
 import {
   POLL_CHOICE_MAX_CHARS,
   POLL_DURATIONS,
@@ -8,6 +10,7 @@ import {
 import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { api } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 
 const RESULTS = [
@@ -29,13 +32,26 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
+/** Other servers cannot show the results to those who voted alone: they get them when the poll ends. */
+function ResultsElsewhere() {
+  const { t } = useTranslation("notes");
+  const { data } = useQuery(
+    federationQueries.settings(() => api().service(federation.FederationService)),
+  );
+  if (!data?.settings?.enabled) return null;
+  return <Text className="text-xs text-ink-soft">{t("compose.poll.resultsElsewhere")}</Text>;
+}
+
 /** The poll under the text: 2–10 choices, one or several picked, how long, who sees the results when. */
 export function PollEditor({
   poll,
+  forEveryone,
   onChange,
   onRemove,
 }: {
   poll: PollDraft;
+  /** Everyone may see the note, so it goes to other servers if the account federates. */
+  forEveryone: boolean;
   onChange(poll: PollDraft): void;
   onRemove(): void;
 }) {
@@ -119,6 +135,9 @@ export function PollEditor({
           />
         ))}
       </View>
+      {forEveryone && poll.results === notes.PollResultsVisibility.AFTER_VOTING && (
+        <ResultsElsewhere />
+      )}
     </View>
   );
 }

@@ -26,13 +26,13 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
-    Federation, FederationConfig, People, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
-    RemoteTimeline,
+    Federation, FederationConfig, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
+    RemoteTimeline, RemoteVote, Taken, TallyChange,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
 };
-use tokuly_notes::{Notes, NotesConfig};
+use tokuly_notes::{Notes, NotesConfig, remote_polls::RemoteVotes};
 use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{TestApp, TestUser};
@@ -43,7 +43,7 @@ pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0700"
 pub const HERE: &str = "http://localhost:8080";
 
 /// The bridge the server gives this domain, for the tests.
-struct NotesBridge(Notes);
+pub struct NotesBridge(pub Notes);
 
 fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
     PublicNote {
@@ -54,6 +54,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         language: note.language,
         reply_to_id: note.reply_to_id,
         media: note.media.iter().map(|(shown, details)| PublicMedia::of(shown, details)).collect(),
+        poll: note.poll,
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
@@ -77,6 +78,10 @@ impl PublicNotes for NotesBridge {
     async fn count_by(&self, author_id: Uuid) -> AppResult<i64> {
         self.0.listed_note_count(author_id).await
     }
+
+    async fn vote(&self, note_id: Uuid, actor_uri: &str, choice: &str) -> AppResult<bool> {
+        self.0.vote_from_elsewhere(note_id, actor_uri, choice).await
+    }
 }
 
 /// The other bridge the server gives this domain: posts from other servers.
@@ -97,6 +102,37 @@ fn author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {
             .map(|emoji| tokuly_notes::remote::RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
             .collect(),
         suspended: author.suspended,
+    }
+}
+
+fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
+    use tokuly_notes::{
+        remote::RemoteEmoji,
+        remote_polls::{Polled as Kept, RemoteChoice, RemotePoll},
+    };
+    match poll {
+        Polled::Nothing => Kept::Nothing,
+        Polled::Elsewhere => Kept::Elsewhere,
+        Polled::Poll(poll) => Kept::Poll(RemotePoll {
+            choices: poll
+                .choices
+                .iter()
+                .map(|choice| RemoteChoice {
+                    name: choice.name.clone(),
+                    text: choice.text.clone(),
+                    votes: choice.votes,
+                })
+                .collect(),
+            multiple: poll.multiple,
+            voters: poll.voters,
+            ends_at: poll.ends_at,
+            closed: poll.closed,
+            emojis: poll
+                .emojis
+                .iter()
+                .map(|emoji| RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
+                .collect(),
+        }),
     }
 }
 
@@ -148,6 +184,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
                 height: item.height,
             })
             .collect(),
+        poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
     }
@@ -167,8 +204,20 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::author_changed(tx, &author(changed)).await
     }
 
-    async fn store(&self, tx: &mut Transaction<'_, Postgres>, remote: &RemotePost, edit: bool) -> AppResult<bool> {
-        tokuly_notes::remote::store(tx, &remote_post(remote), edit).await
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken> {
+        Ok(match tokuly_notes::remote::store(tx, &remote_post(post), edit).await? {
+            tokuly_notes::remote::Taken::Nothing => Taken::Nothing,
+            tokuly_notes::remote::Taken::Poll => Taken::Poll,
+            tokuly_notes::remote::Taken::Post => Taken::Post,
+        })
+    }
+
+    async fn vote_stands(&self, id: Uuid) -> AppResult<bool> {
+        tokuly_notes::remote_polls::vote_stands(&self.core, id).await
+    }
+
+    async fn vote_failed(&self, tx: &mut PgConnection, id: Uuid) -> AppResult<()> {
+        tokuly_notes::remote_polls::vote_failed(tx, id).await
     }
 
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()> {
@@ -177,6 +226,10 @@ impl RemoteTimeline for TimelineBridge {
 
     async fn forget_author(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
         tokuly_notes::remote::forget_author(tx, actor_uri).await
+    }
+
+    async fn forget_voter(&self, tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
+        tokuly_notes::remote::forget_voter(tx, actor_uri).await
     }
 
     async fn set_counts(
@@ -196,6 +249,47 @@ impl RemoteTimeline for TimelineBridge {
 
     async fn post_origin(&self, note_id: Uuid) -> AppResult<Option<(String, String)>> {
         tokuly_notes::remote::origin(&self.core, note_id).await
+    }
+}
+
+/// Votes in polls of other servers: the notes domain keeps them, federation says who may cast one and sends it.
+struct VotesElsewhere {
+    federation: Federation,
+}
+
+#[async_trait]
+impl RemoteVotes for VotesElsewhere {
+    async fn may_vote(&self, user_id: Uuid, actor_uri: &str) -> AppResult<()> {
+        self.federation.may_vote_elsewhere(user_id, actor_uri).await
+    }
+
+    async fn send(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        vote: &tokuly_notes::remote_polls::RemoteVote,
+    ) -> AppResult<()> {
+        let vote = RemoteVote {
+            id: vote.id,
+            user_id: vote.user_id,
+            actor_uri: vote.actor_uri.clone(),
+            post_uri: vote.post_uri.clone(),
+            names: vote.names.clone(),
+        };
+        self.federation.send_vote(tx, &vote).await
+    }
+
+    async fn tally_changed(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        change: &tokuly_notes::remote_polls::TallyChange,
+    ) -> AppResult<()> {
+        let change = TallyChange {
+            note_id: change.note_id,
+            voter: change.voter.clone(),
+            public: change.public,
+            ended: change.ended,
+        };
+        self.federation.tally_changed(tx, &change).await
     }
 }
 
@@ -232,6 +326,8 @@ impl People for PeopleBridge {
 pub struct Ctx {
     pub app: TestApp,
     pub fed: Federation,
+    /// The notes domain itself; its API is [`Ctx::notes`].
+    pub notes_domain: Notes,
     pub notify: Notify,
     pub routes: Router,
     /// Whose following timeline `timeline_len` counts.
@@ -253,7 +349,7 @@ pub async fn start_with(cfg: FederationConfig) -> Ctx {
 
 /// A server whose own address is `public_url`.
 pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
-    let (mut domain, mut notifications) = (None, None);
+    let (mut domain, mut notifications, mut notes_domain) = (None, None, None);
     let configure = |core: &mut tokuly_core::config::Config| core.public_url = public_url.to_owned();
     let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social");
@@ -261,16 +357,18 @@ pub async fn start_at(public_url: &str, cfg: FederationConfig) -> Ctx {
         let fed = Federation::new(core.clone(), identity.clone(), cfg).expect("federation");
         fed.set_public_notes(Arc::new(NotesBridge(notes.clone())));
         fed.set_remote_timeline(Arc::new(TimelineBridge { core: core.clone() }));
+        notes.set_remote_votes(Arc::new(VotesElsewhere { federation: fed.clone() }));
         fed.set_people(Arc::new(PeopleBridge(social.clone())));
         let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify");
         let router = fed.register(notes.register(social.register(identity.register(notify.register(router)))));
-        (domain, notifications) = (Some(fed), Some(notify));
+        (domain, notifications, notes_domain) = (Some(fed), Some(notify), Some(notes));
         router
     })
     .await;
     let (fed, notify) = (domain.expect("register ran"), notifications.expect("register ran"));
     let routes = fed.http_routes();
-    Ctx { app, fed, notify, routes, reader: Mutex::default() }
+    let notes_domain = notes_domain.expect("register ran");
+    Ctx { app, fed, notes_domain, notify, routes, reader: Mutex::default() }
 }
 
 /// A transaction that has `tables` to itself, for a test that takes their triggers away; roll it back. It gets all of
@@ -750,11 +848,24 @@ impl Remote {
         activity: &Value,
         at: chrono::DateTime<chrono::Utc>,
     ) -> Request<Body> {
+        self.signed_with(origin, &self.key_id(name), name, path, activity, at)
+    }
+
+    /// With `name`'s key, said to be `key_id`.
+    pub fn signed_with(
+        &self,
+        origin: &str,
+        key_id: &str,
+        name: &str,
+        path: &str,
+        activity: &Value,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> Request<Body> {
         let body = activity.to_string().into_bytes();
         let url = url::Url::parse(&format!("{origin}{path}")).unwrap();
         let headers = signatures::sign_request(
             &self.key(name),
-            &self.key_id(name),
+            key_id,
             &Method::POST,
             &url,
             Some(&body),

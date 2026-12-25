@@ -844,6 +844,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListNoteEdits", Read, Guest),
         ("RedraftNote", Write, SignedIn),
         ("VotePoll", Write, SignedIn),
+        ("GetPoll", Read, Guest),
         ("GetNoteAnalytics", Read, SignedIn),
     ]),
     ("tokuly.notes.v1.NoteDraftService", &[

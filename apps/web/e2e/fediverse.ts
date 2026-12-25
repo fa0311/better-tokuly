@@ -30,6 +30,8 @@ export interface Fediverse {
   alias(name: string, actor: string | undefined): void;
   /** The server suspends `name` as Mastodon does (its document shows nothing of it), or ends that. */
   suspend(name: string, suspended: boolean): void;
+  /** Its inboxes refuse everything (401), as they do from a server they suspended, or no longer. */
+  refuse(refusing: boolean): void;
   /** The actor document of `name`, as this server hands it out. */
   document(name: string): Record<string, unknown>;
   close(): Promise<void>;
@@ -56,6 +58,7 @@ const FILES: Record<string, [string, Buffer]> = {
 export async function startFediverse(apiUrl: string, appHost: string): Promise<Fediverse> {
   const received: Record<string, unknown>[] = [];
   let base = "";
+  let refusing = false;
   const actor = (name: string) => `${base}/users/${name}`;
   const says = new Map<string, Record<string, unknown>>();
   const document = (name: string) => ({
@@ -108,6 +111,10 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
         return outgoing.end(file[1]);
       }
       const name = url.pathname.match(/^\/users\/([^/]+)(\/inbox)?$/);
+      if (name && incoming.method === "POST" && refusing) {
+        outgoing.statusCode = 401;
+        return outgoing.end();
+      }
       if (name && incoming.method === "POST") {
         received.push(JSON.parse(raw || "{}") as Record<string, unknown>);
         outgoing.statusCode = 202;
@@ -162,6 +169,9 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
     received,
     post,
     document,
+    refuse: (on) => {
+      refusing = on;
+    },
     move: (from, to, confirmed) => {
       says.set(from, { movedTo: actor(to) });
       if (confirmed) says.set(to, { alsoKnownAs: [actor(from)] });
@@ -198,6 +208,56 @@ export function publicNote(fediverse: Fediverse, name: string, content: string) 
     url: `http://${fediverse.host}/@${name}/${id}`,
     to: ["https://www.w3.org/ns/activitystreams#Public"],
     cc: [`${fediverse.actor(name)}/followers`],
+  };
+}
+
+/** A public poll of `name`'s (`Question`), one answer, as Mastodon writes it: the choices and their votes. */
+export function question(
+  fediverse: Fediverse,
+  name: string,
+  content: string,
+  choices: Record<string, number>,
+) {
+  return {
+    ...publicNote(fediverse, name, content),
+    type: "Question",
+    endTime: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    votersCount: Object.values(choices).reduce((sum, votes) => sum + votes, 0),
+    oneOf: options(choices),
+  };
+}
+
+/** The choices of a `Question` with the votes each has. */
+export function options(choices: Record<string, number>) {
+  return Object.entries(choices).map(([name, votes]) => ({
+    type: "Note",
+    name,
+    replies: { type: "Collection", totalItems: votes },
+  }));
+}
+
+/** `name`'s vote for `choice` in the poll `question` of `author`, as Mastodon sends it: to the author alone. */
+export function vote(
+  fediverse: Fediverse,
+  name: string,
+  asked: { question: string; author: string },
+  choice: string,
+) {
+  const id = `${fediverse.actor(name)}#votes/${randomUUID()}`;
+  return {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: `${id}/activity`,
+    type: "Create",
+    actor: fediverse.actor(name),
+    to: asked.author,
+    object: {
+      id,
+      type: "Note",
+      name: choice,
+      attributedTo: fediverse.actor(name),
+      inReplyTo: asked.question,
+      to: asked.author,
+    },
   };
 }
 

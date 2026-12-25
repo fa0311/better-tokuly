@@ -58,6 +58,8 @@ function account(
     draft?: notes.Draft;
     /** What GetStamp answers for a draft's stamp: the stamp, or "gone" (deleted). */
     stamp?: stamp.Stamp | "gone";
+    /** Whether the account is on other servers too. */
+    federates?: boolean;
     /** The note answered. */
     note?: notes.Note;
     createNote?: (request: Record<string, unknown>) => Promise<unknown>;
@@ -115,6 +117,9 @@ function account(
       getSettings: async () => ({
         settings: { privacy: { defaultNoteVisibility: common.Visibility.FRIENDS } },
       }),
+    },
+    "tokuly.federation.v1.FederationService": {
+      getFederationSettings: async () => ({ settings: { enabled: options.federates ?? false } }),
     },
     "tokuly.identity.v1.ProfileService": {
       searchUsers: async () => ({ results: [{ user: CAROL }] }),
@@ -245,6 +250,32 @@ describe("ComposeScreen", () => {
     await fireEvent.press(screen.getByTestId("note-post"));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
   });
+
+  it.each([
+    { federates: true, visibility: common.Visibility.PUBLIC, says: true },
+    { federates: true, visibility: common.Visibility.FOLLOWERS, says: false },
+    { federates: false, visibility: common.Visibility.PUBLIC, says: false },
+  ])(
+    "says when other servers show the results of a poll: $says ($federates, $visibility)",
+    async ({ federates, visibility, says }) => {
+      const line = "ほかのサーバーの人には、終わるまで結果は見えないよ";
+      const draft = create(notes.DraftSchema, {
+        id: "d-1",
+        content: { text: "どっち？", visibility },
+      });
+      jest.mocked(api).mockReturnValue(account({ federates, draft }).object as never);
+      await open(<ComposeScreen draft="d-1" />);
+      await fireEvent.press(await screen.findByTestId("note-add-poll"));
+      expect(screen.queryByText(line)).toBeNull();
+      await fireEvent.press(screen.getByText("投票したあと"));
+      if (says) {
+        expect(await screen.findByText(line)).toBeOnTheScreen();
+      } else {
+        await act(async () => {});
+        expect(screen.queryByText(line)).toBeNull();
+      }
+    },
+  );
 
   it("offers tags and people for what is being typed, and writes the one tapped in", async () => {
     const alice = account();
