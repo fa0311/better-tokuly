@@ -520,13 +520,19 @@ impl Chat {
             }
         }
         if let Some(stamp_id) = row.stamp_id {
-            tokuly_stamp::record_send(core, sender_id, stamp_id, SendContext::Chat).await?;
+            let context = if conv.is_anonymous() { SendContext::AnonymousChat } else { SendContext::Chat };
+            tokuly_stamp::record_send(core, sender_id, stamp_id, context).await?;
         }
         if interaction.is_some() {
             let event = AnalyticsEvent::new("chat.message.send")
                 .user(Some(sender_id))
                 .subject("conversation", conv.id)
-                .props(serde_json::json!({ "kind": row.kind, "group": conv.is_group(), "forwarded": row.forwarded }));
+                .props(serde_json::json!({
+                    "kind": row.kind,
+                    "group": conv.is_group(),
+                    "anonymous": conv.is_anonymous(),
+                    "forwarded": row.forwarded,
+                }));
             core.analytics.track(event).await;
         }
         Ok(())

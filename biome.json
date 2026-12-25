@@ -153,6 +153,21 @@
       "includes": [
         "apps/mobile/src/**",
         "apps/mobile/app/**",
+        "packages/api/src/**",
+        "packages/core/src/**",
+        "packages/i18n/src/**",
+        "packages/realtime/src/**",
+        "packages/secret-talk/src/**",
+        "!apps/mobile/src/**/__tests__/**",
+        "!packages/**/*.test.ts",
+        "!packages/**/*.test.tsx"
+      ],
+      "plugins": ["./apps/mobile/lint/no-late-method.grit"]
+    },
+    {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
         "!apps/mobile/src/**/__tests__/**",
         "!apps/mobile/src/lib/layout.tsx"
       ],

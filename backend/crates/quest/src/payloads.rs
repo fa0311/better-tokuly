@@ -135,10 +135,21 @@ struct Tracked {
     props: serde_json::Value,
 }
 
-/// Analytics events that name nothing but their user: the deed is the
-/// tracked user's (`stamp.send`).
-pub fn actor(event: &Event) -> Vec<Deed> {
-    event.actor_id.map(Deed::by).into_iter().collect()
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct StampProps {
+    context: String,
+}
+
+/// Analytics `stamp.send` (user = sender, props `{ context, pack_id }`): a
+/// stamp. One in an anonymous group earns nothing, like the message it is
+/// ([`chat_message`]).
+pub fn stamp_sent(event: &Event) -> Vec<Deed> {
+    let (Some(sender), Some(tracked)) = (event.actor_id, payload::<Tracked>(event)) else { return Vec::new() };
+    match StampProps::deserialize(&tracked.props).unwrap_or_default().context.as_str() {
+        "anonymous_chat" => Vec::new(),
+        _ => vec![Deed::by(sender)],
+    }
 }
 
 // ── identity ──
@@ -340,16 +351,22 @@ pub fn studied(event: &Event) -> Vec<Deed> {
 #[serde(default)]
 struct MessageProps {
     group: bool,
+    anonymous: bool,
 }
 
 /// Analytics `chat.message.send` (user = sender, subject = conversation,
-/// props `{ kind, group, forwarded }`): a message, aimed at the other
-/// member when the conversation is a direct one.
+/// props `{ kind, group, anonymous, forwarded }`): a message, aimed at the
+/// other member when the conversation is a direct one. One in an anonymous
+/// group earns nothing: a friend who is in it would see whose XP rises when a
+/// persona writes.
 pub fn chat_message(event: &Event) -> Vec<Deed> {
     let (Some(sender), Some(tracked)) = (event.actor_id, payload::<Tracked>(event)) else { return Vec::new() };
+    let props = MessageProps::deserialize(&tracked.props).unwrap_or_default();
+    if props.anonymous {
+        return Vec::new();
+    }
     let mut deed = Deed::by(sender);
-    let group = MessageProps::deserialize(&tracked.props).map(|props| props.group).unwrap_or(false);
-    if let Some(conversation) = tracked.subject_id.filter(|_| !group) {
+    if let Some(conversation) = tracked.subject_id.filter(|_| !props.group) {
         deed.towards.push(Target::DirectChat(conversation));
     }
     vec![deed]
@@ -752,7 +769,7 @@ mod tests {
         assert!(friend_accepted(&event("social.friend.accepted", None, json!({}))).is_empty());
         assert!(friend_accepted(&event("social.friend.accepted", None, serde_json::Value::Null)).is_empty());
         assert!(joined(&event("identity.user.created", None, json!({ "handle": "x" }))).is_empty());
-        assert!(actor(&event("stamp.send", None, json!({}))).is_empty());
+        assert!(stamp_sent(&event("stamp.send", None, json!({}))).is_empty());
         assert!(
             share(&event("engagement.share.recorded", None, json!({ "user_id": null, "subject_id": Uuid::now_v7() })))
                 .is_empty()
@@ -870,6 +887,17 @@ mod tests {
     }
 
     #[test]
+    fn a_stamp_earns_except_in_an_anonymous_group() {
+        let (sender, stamp) = ids();
+        let sent = |context: &str| {
+            let tracked = AnalyticsEvent::new("stamp.send").user(Some(sender)).subject("stamp", stamp);
+            stamp_sent(&analytics_as_event(tracked.props(json!({ "context": context, "pack_id": null }))))
+        };
+        assert_eq!(sent("chat"), vec![Deed::by(sender)]);
+        assert!(sent("anonymous_chat").is_empty());
+    }
+
+    #[test]
     fn a_direct_message_is_aimed_at_the_conversation_and_a_group_message_at_nobody() {
         let (sender, conversation) = ids();
         let tracked = AnalyticsEvent::new("chat.message.send")
@@ -886,6 +914,12 @@ mod tests {
             .subject("conversation", conversation)
             .props(json!({ "kind": 1, "group": true }));
         assert_eq!(chat_message(&analytics_as_event(tracked)), vec![Deed::by(sender)]);
+        // In an anonymous group nobody is seen to have written.
+        let tracked = AnalyticsEvent::new("chat.message.send")
+            .user(Some(sender))
+            .subject("conversation", conversation)
+            .props(json!({ "kind": 1, "group": true, "anonymous": true }));
+        assert!(chat_message(&analytics_as_event(tracked)).is_empty());
         // Without a sender there is nobody to credit.
         assert!(chat_message(&analytics_as_event(AnalyticsEvent::new("chat.message.send"))).is_empty());
     }

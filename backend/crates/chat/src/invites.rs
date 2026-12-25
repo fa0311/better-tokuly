@@ -223,10 +223,12 @@ impl Chat {
             conversation_id: invite.conversation_id.to_string(),
             code: invite.code.clone(),
             url: self.core.web_url(&path_of(&invite.code)),
-            creator: creator.into(),
             expires_at: opt_ts(invite.expires_at),
             max_uses: invite.max_uses,
-            use_count: invite.use_count,
+            // Only in an anonymous group is no maker told: there a link given to
+            // one person would tell by its count which persona is theirs.
+            use_count: if creator.is_some() { invite.use_count } else { 0 },
+            creator: creator.into(),
             created_at: ts(invite.created_at),
             active: invite.active,
             ..Default::default()
@@ -283,6 +285,10 @@ impl Chat {
             "MAX_USES_INVALID",
             "an invite can be used up to {MAX_INVITE_USES} times, or without limit (0)"
         );
+        // A link for one person that has stopped working says who came in just then.
+        if max_uses > 0 {
+            shown::ensure_not_anonymous(&access.conv)?;
+        }
         self.limit_making(user_id).await?;
         let creator = self.maker_shown(&access.conv, user_id).await?;
         assets::admit_held_by(&self.core, &icon_holder(conversation_id), &[], assets::Audience::OPEN).await?;
@@ -363,13 +369,15 @@ impl Chat {
     }
 
     /// The invites that work, then those that ended after someone used them;
-    /// a member who does not manage the group sees their own working ones.
+    /// a member who does not manage the group sees their own working ones. In an
+    /// anonymous group the ended ones are left out: that one is there says it was used.
     pub(crate) async fn list_group_invites(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
     ) -> AppResult<Vec<pb::GroupInvite>> {
         let access = self.invitable_group(user_id, conversation_id).await?;
+        let told = !access.conv.is_anonymous();
         let rows: Vec<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH known AS (
                  SELECT {} FROM chat_invites i WHERE i.conversation_id = $1 AND ($2 OR i.created_by = $3)),
@@ -384,12 +392,11 @@ impl Chat {
         .bind(conversation_id)
         .bind(access.me.manages())
         .bind(user_id)
-        .bind(MAX_ENDED_INVITES)
+        .bind(if told { MAX_ENDED_INVITES } else { 0 })
         .fetch_all(&self.core.db)
         .await?;
         let creators: Vec<Uuid> = rows.iter().map(|row| row.created_by).collect();
         let summaries = tokuly_identity::summaries(&self.core, &creators).await?;
-        let told = !access.conv.is_anonymous();
         let creator = |row: &InviteRow| told.then(|| users::pick(&summaries, row.created_by));
         Ok(rows.iter().map(|row| self.invite_proto(row, creator(row))).collect())
     }

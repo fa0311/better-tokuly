@@ -294,7 +294,9 @@ disappearing messages, moderation.
 - **Coming in** is by a group invite only, and is the person's own act: nobody's privacy setting is asked, and nobody
   can add another. An invite is the group's: it does not say who made it and outlives their membership. Who has to ask
   can write a few words (`JoinGroupByInviteRequest.message`); the managers see these and the persona, and the words are
-  erased with the answer. The list of who came by an invite is refused.
+  erased with the answer. The list of who came by an invite is refused, and so is what would say it in numbers: such
+  an invite has no limit of uses and no count of them, and is not listed once it ended. Somebody who gives one link to one person
+  and lets nobody else in still knows who came: they made it so, and nothing here can hide it.
 - **Removal follows the account.** Who was removed cannot come back by a link, under any persona. Only they are told so.
 - **Blocks change nothing there.** A person who blocked somebody would otherwise learn which persona they are, by a message
   that is missing or an error that differs. So joining, writing, typing marks, reactions and notifications take no
@@ -302,6 +304,10 @@ disappearing messages, moderation.
 - **What a member may see is not told by what is missing.** A live message is one copy for all: a stamp for adults only is
   left out of it whoever the members are (elsewhere it is in when all are adults), and shows to those who may see it
   when they read the conversation.
+- **A copy out of there has no known author.** Whether the AI may read a forwarded message follows its first author's
+  consent and blocks, so a copy that says who wrote it would tell. It is never given to the AI, whoever wrote or forwarded it.
+- **Nothing that others see moves with it.** Messages and stamps sent there earn no XP ([quest](quest.md)) and count for no
+  ranking between friends.
 - **Read marks are counts.** `ReadReceipt` and `read_receipt` name nobody. Presence is not shown.
 - **Refused** (`NOT_IN_ANONYMOUS_GROUP`): calls, POV requests, photos that open once, Tokuly Bot, adding members, and AI help
   that reads other members' messages. A disappearing timer asks nobody's setting, and joining does not turn it off.
@@ -531,7 +537,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 | `chat.pov` | other side of a POV request; in a group, every other member is asked | inbox + push | `data.event` is `requested`, `answered` or `saved`. Not for members who muted the conversation, have it open, have not accepted it, or (groups) are in a block with the actor. |
 | `chat.secret` | the friend invited to a secret talk | inbox + push | Secret messages notify as `chat.message` with a locked placeholder. |
 
-Analytics events `chat.message.send` and `chat.call.end`. Messages and call minutes feed the best-friend ranking
+Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`) and `chat.call.end`. Messages and call minutes feed the best-friend ranking
 (`tokuly_social::graph::record_interaction`).
 
 ## Background work

@@ -70,6 +70,13 @@ pub async fn owned(core: &Core, owner_id: Uuid, stamp_id: Uuid) -> AppResult<Sta
         .ok_or_else(stamps::not_found)
 }
 
+/// Whose a personal stamp is, for moderation: nobody who received one is told.
+pub async fn owner_of(core: &Core, stamp_id: Uuid) -> AppResult<Option<Uuid>> {
+    let owner: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT owner_id FROM stamps WHERE id = $1").bind(stamp_id).fetch_optional(&core.db).await?;
+    Ok(owner.flatten())
+}
+
 /// Deletes a personal stamp and lets go of its upload. Copies other people
 /// saved are theirs and stay: each holds the upload in its own right.
 pub async fn delete(core: &Core, owner_id: Uuid, stamp_id: Uuid) -> AppResult<()> {

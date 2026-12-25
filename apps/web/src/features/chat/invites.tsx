@@ -133,9 +133,13 @@ function RowsSkeleton() {
   );
 }
 
-/** What an invite allows, in words: how many used it, and until when it works. */
+/**
+ * What an invite allows, in words: how many used it (not told in an anonymous group, where it would
+ * say who a persona is), and until when it works.
+ */
 function useTerms() {
   const { t } = useTranslation("chat");
+  const { conversation } = useConversationContext();
   return (invite: groupInvites.GroupInvite) => {
     const uses =
       invite.maxUses > 0
@@ -146,7 +150,7 @@ function useTerms() {
       : invite.expiresAt
         ? t("invite.expires", { time: dateTime(toMillis(invite.expiresAt)) })
         : t("invite.noExpiry");
-    return `${uses} · ${until}`;
+    return isAnonymous(conversation) ? until : `${uses} · ${until}`;
   };
 }
 
@@ -242,15 +246,17 @@ function InvitesDialog({
                 label: t(groupInviteExpiryKey(seconds)),
               }))}
             />
-            <SelectField
-              label={t("invite.maxUses")}
-              value={uses}
-              onChange={setUses}
-              options={GROUP_INVITE_USES.map((count) => ({
-                value: String(count),
-                label: count === 0 ? t("invite.unlimited") : t("invite.people", { count }),
-              }))}
-            />
+            {!isAnonymous(conversation) && (
+              <SelectField
+                label={t("invite.maxUses")}
+                value={uses}
+                onChange={setUses}
+                options={GROUP_INVITE_USES.map((count) => ({
+                  value: String(count),
+                  label: count === 0 ? t("invite.unlimited") : t("invite.people", { count }),
+                }))}
+              />
+            )}
           </div>
           <Button
             icon={<Plus className="size-4" />}

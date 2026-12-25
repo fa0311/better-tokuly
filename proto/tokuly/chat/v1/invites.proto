@@ -21,13 +21,13 @@ service GroupInviteService {
   // owner and admins make one, nobody is told who did, and it works on when
   // they leave. A secret talk has no invites (NOT_A_GROUP).
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, EXPIRY_INVALID,
-  // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED, ASSET_BEING_CHECKED (the
-  // group's picture cannot be shown to everyone, or not yet; the page of an
-  // invite does).
+  // MAX_USES_INVALID, NOT_IN_ANONYMOUS_GROUP (a limit of uses there),
+  // TOO_MANY_INVITES, RATE_LIMITED, ASSET_BEING_CHECKED (the group's picture
+  // cannot be shown to everyone, or not yet; the page of an invite does).
   rpc CreateGroupInvite(CreateGroupInviteRequest) returns (CreateGroupInviteResponse);
   // The invites of a group, newest first: those that work, then (for the owner
-  // and admins) the latest that ended after someone used them. A member who is
-  // neither sees their own working ones.
+  // and admins) the latest that ended after someone used them, except in an
+  // anonymous group. A member who is neither sees their own working ones.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
   rpc ListGroupInvites(ListGroupInvitesRequest) returns (ListGroupInvitesResponse);
   // Ends an invite; the link and the QR code stop working at once. For its
@@ -102,7 +102,9 @@ message GroupInvite {
   google.protobuf.Timestamp expires_at = 6;
   // How many people may use it; 0 = no limit.
   int32 max_uses = 7;
-  // People who joined by it, and those who wait for approval.
+  // People who joined by it, and those who wait for approval. Always 0 in an
+  // anonymous group, where the count of a link that one person was given would
+  // tell which persona is theirs.
   int32 use_count = 8;
   google.protobuf.Timestamp created_at = 9;
   // It can be used now: not ended, expired or used up.
@@ -116,7 +118,8 @@ message CreateGroupInviteRequest {
   ];
   // Seconds until it expires, at most 30 days; 0 = never.
   int32 expires_in_seconds = 2;
-  // How many people may use it, at most 1000; 0 = no limit.
+  // How many people may use it, at most 1000; 0 = no limit, the only one an
+  // anonymous group has (NOT_IN_ANONYMOUS_GROUP otherwise).
   int32 max_uses = 3;
 }
 

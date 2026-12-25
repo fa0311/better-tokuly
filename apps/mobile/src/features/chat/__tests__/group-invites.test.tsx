@@ -142,6 +142,21 @@ it("offers no code to pass on once a link ended", async () => {
   expect(screen.queryByTestId("invite-revoke")).toBeNull();
 });
 
+it("neither limits nor counts who comes by a link of an anonymous group", async () => {
+  const conversation = create(chat.ConversationSchema, {
+    ...group(chat.MemberRole.OWNER),
+    kind: chat.ConversationKind.ANONYMOUS_GROUP,
+  });
+  server({
+    getConversation: { conversation, readCursors: [] },
+    listGroupInvites: { invites: [invite("a", { creator: undefined })] },
+  });
+  await show(<GroupInvitesScreen conversationId="g1" />);
+  expect(await screen.findByTestId("invite-expiry")).toBeTruthy();
+  expect(screen.queryByTestId("invite-uses")).toBeNull();
+  expect(screen.queryByText(/人が使用/)).toBeNull();
+});
+
 it("lets a waiting person in", async () => {
   const sent = server();
   await show(<JoinRequestsScreen conversationId="g1" />);

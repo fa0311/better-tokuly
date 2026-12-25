@@ -707,8 +707,15 @@ impl Chat {
         // The copies, in the order the originals were sent.
         let mut originals: Vec<MessageRow> = Vec::with_capacity(sources.len());
         for message_id in &sources {
-            let (access, original) = self.message_access(user_id, *message_id).await?;
+            let (access, mut original) = self.message_access(user_id, *message_id).await?;
             access::ensure_not_secret(&access.conv)?;
+            if access.conv.is_anonymous() {
+                // Whether the AI may read a copy follows its author's consent and blocks: whoever
+                // forwards a persona's words would learn by it which account wrote them. A copy out
+                // of there has no known author, the forwarder's own words too.
+                original.forwarded = true;
+                original.forwarded_sender_id = None;
+            }
             originals.push(original);
         }
         originals.sort_by_key(|row| (row.created_at, row.seq));

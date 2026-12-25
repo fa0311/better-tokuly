@@ -330,7 +330,8 @@ impl SocialGraph for SocialGraphForDevelopers {
 /// queue gets the answer.
 ///
 /// An upload that screening asks about hides its owner where what shows it
-/// does (an anonymous post, a question asked without a name).
+/// does (an anonymous post, a question asked without a name). A personal stamp
+/// names its owner to nobody but them and a report.
 struct AnonymousAuthors {
     core: Core,
     community: Community,
@@ -342,10 +343,16 @@ impl HiddenOwners for AnonymousAuthors {
         if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
             return assets::owner_of(&self.core, subject_id).await;
         }
+        if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
+            return tokuly_stamp::personal::owner_of(&self.core, subject_id).await;
+        }
         self.community.author_for_moderation(subject_type, subject_id).await
     }
 
     async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+        if subject_type == SubjectType::SUBJECT_TYPE_STAMP {
+            return Ok(false);
+        }
         if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
             return self.community.is_party_for_moderation(subject_type, subject_id, user_id).await;
         }

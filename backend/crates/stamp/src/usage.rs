@@ -26,6 +26,8 @@ pub const STATS_TIME_ZONE: &str = "Asia/Tokyo";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SendContext {
     Chat,
+    /// An anonymous group: counted as chat, and nothing others see may move with it.
+    AnonymousChat,
     LiveChat,
     Comment,
     Note,
@@ -37,7 +39,7 @@ impl SendContext {
     /// The value stored in `stamp_usage.context` (`tokuly.stamp.v1.UsageContext`).
     pub fn code(self) -> i32 {
         let context = match self {
-            Self::Chat => UsageContext::USAGE_CONTEXT_CHAT,
+            Self::Chat | Self::AnonymousChat => UsageContext::USAGE_CONTEXT_CHAT,
             Self::LiveChat => UsageContext::USAGE_CONTEXT_LIVE_CHAT,
             Self::Comment => UsageContext::USAGE_CONTEXT_COMMENT,
             Self::Note => UsageContext::USAGE_CONTEXT_NOTE,
@@ -50,6 +52,7 @@ impl SendContext {
     pub fn name(self) -> &'static str {
         match self {
             Self::Chat => "chat",
+            Self::AnonymousChat => "anonymous_chat",
             Self::LiveChat => "live_chat",
             Self::Comment => "comment",
             Self::Note => "note",
@@ -276,6 +279,7 @@ mod tests {
         let names: std::collections::HashSet<&str> = all.iter().map(|c| c.name()).collect();
         assert_eq!((codes.len(), names.len()), (5, 5));
         assert_eq!(SendContext::Chat.code(), 1);
+        assert_eq!((SendContext::AnonymousChat.code(), SendContext::AnonymousChat.name()), (1, "anonymous_chat"));
         assert_eq!(SendContext::Map.code(), 5);
     }
 }

@@ -369,6 +369,45 @@ async fn nothing_tells_who_a_persona_is() {
     ctx.json("GroupInvite", "JoinGroupByInvite", &waiting, json!({ "code": group.code, "message": "いれてほしい" }))
         .await;
 
+    // What other domains keep or are asked about these messages. Quest gives XP that friends see, and
+    // a subject with an owner is kept from whoever is in a block with them.
+    let kept: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT sender_id, stamp_id FROM chat_messages WHERE conversation_id = $1::uuid AND stamp_id IS NOT NULL",
+    )
+    .bind(&group.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(kept.len(), 5);
+    let subjects = &ctx.app.core.subjects;
+    for (sender, stamp) in kept {
+        let (kind, stamp) = (SubjectType::SUBJECT_TYPE_STAMP, stamp.unwrap().to_string());
+        let asked = subjects.resolve(kind, &stamp, Some(waiting.id)).await.unwrap();
+        assert!(asked.owner_id.is_nil(), "a stamp somebody made names them");
+        assert_eq!(subjects.resolve(kind, &stamp, Some(sender)).await.unwrap().owner_id, sender);
+        assert_eq!(subjects.resolve_for_report(kind, &stamp, Some(waiting.id)).await.unwrap().owner_id, sender);
+    }
+    ctx.app.flush_analytics().await;
+    let events = &ctx.app.core.analytics.ch;
+    let count = async |more: &str| -> u64 {
+        let sql = format!("SELECT count() FROM events WHERE toString(user_id) = ? AND {more}");
+        events.query(&sql).bind(friend.id.to_string()).fetch_one().await.unwrap()
+    };
+    let hidden = "(name = 'chat.message.send' AND JSONExtractBool(props, 'anonymous')) \
+                  OR (name = 'stamp.send' AND JSONExtractString(props, 'context') = 'anonymous_chat')";
+    assert_eq!(count(&format!("({hidden})")).await, 4, "three messages and the stamp among them");
+    assert_eq!(count(&format!("name IN ('chat.message.send', 'stamp.send') AND NOT ({hidden})")).await, 0);
+    let copied = json!({
+        "messageIds": [said[1]], "conversationIds": [ctx.anonymous_group(&stranger).await.id], "clientId": client_id(),
+    });
+    let copy = ctx.json("Message", "ForwardMessages", &stranger, copied).await["messages"][0]["id"].clone();
+    let author: Option<Uuid> = sqlx::query_scalar("SELECT forwarded_sender_id FROM chat_messages WHERE id = $1::uuid")
+        .bind(copy.as_str().unwrap())
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(author, None, "a copy that left the group has no known author");
+
     // The list above is every RPC there is.
     let target = ctx.persona(&victim, &group).await.id;
     let walked: BTreeSet<String> = every_rpc(&group, &said[1], &said[0], &target)
@@ -634,6 +673,7 @@ async fn a_manager_answers_a_persona_and_what_it_wrote() {
 async fn a_link_is_the_groups_and_only_managers_make_one() {
     let ctx = start().await;
     let (owner, member, late) = (ctx.app.user("owner").await, ctx.app.user("member").await, ctx.app.user("late").await);
+    let guest = ctx.app.user("guest").await;
     let group = ctx.anonymous_group(&owner).await;
     ctx.come_in(&member, &group).await;
     let conv = json!({ "conversationId": group.id });
@@ -644,6 +684,16 @@ async fn a_link_is_the_groups_and_only_managers_make_one() {
     assert_eq!(ctx.refusal("GroupInvite", "ListGroupInviteUses", &owner, uses).await, ANONYMOUS_REFUSAL);
     let listed = ctx.json("GroupInvite", "ListGroupInvites", &owner, conv.clone()).await;
     assert!(listed["invites"][0].get("creator").is_none());
+    // Somebody came by it. A link for one person would tell by any of these which persona is theirs.
+    assert!(listed["invites"][0].get("useCount").is_none(), "{listed}");
+    let once = json!({ "conversationId": group.id, "maxUses": 1 });
+    assert_eq!(ctx.refusal("GroupInvite", "CreateGroupInvite", &owner, once).await, ANONYMOUS_REFUSAL);
+    let second = ctx.json("GroupInvite", "CreateGroupInvite", &owner, conv.clone()).await["invite"].clone();
+    ctx.json("GroupInvite", "JoinGroupByInvite", &guest, json!({ "code": second["code"] })).await;
+    let ended = json!({ "conversationId": group.id, "inviteId": second["id"] });
+    ctx.json("GroupInvite", "RevokeGroupInvite", &owner, ended).await;
+    let listed = ctx.json("GroupInvite", "ListGroupInvites", &owner, conv.clone()).await;
+    assert_eq!(listed["invites"].as_array().unwrap().len(), 1, "an ended link is not told to have been used");
     let seen: Value = ctx
         .app
         .call("tokuly.chat.v1.GroupInviteService/PreviewGroupInvite", None, &json!({ "code": group.code }))

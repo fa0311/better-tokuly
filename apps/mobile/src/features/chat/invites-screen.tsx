@@ -39,8 +39,11 @@ const failed = (error: unknown) => toast.error(errorMessage(error, { namespace: 
 const useInvites = (conversationId: string) =>
   useQuery(groupInviteQueries.invites(inviteClient, conversationId));
 
-/** What an invite allows, in words: how many used it, and until when it works. */
-function useTerms() {
+/**
+ * What an invite allows, in words: how many used it (not told in an anonymous group, where it would
+ * say who a persona is), and until when it works.
+ */
+function useTerms(conversation: chat.Conversation | undefined) {
   const { t } = useTranslation("chat");
   return (invite: groupInvites.GroupInvite) => {
     const uses =
@@ -52,7 +55,7 @@ function useTerms() {
       : invite.expiresAt
         ? t("invite.expires", { time: dateTime(toMillis(invite.expiresAt)) })
         : t("invite.noExpiry");
-    return `${uses} · ${until}`;
+    return conversation && isAnonymous(conversation) ? until : `${uses} · ${until}`;
   };
 }
 
@@ -64,8 +67,8 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const terms = useTerms();
   const conversation = useConversation(conversationId);
+  const terms = useTerms(conversation.data);
   const invites = useInvites(conversationId);
   const [expiry, setExpiry] = useState(String(GROUP_INVITE_EXPIRY_DEFAULT));
   const [uses, setUses] = useState("0");
@@ -147,16 +150,18 @@ export function GroupInvitesScreen({ conversationId }: { conversationId: string 
             label: t(groupInviteExpiryKey(seconds)),
           }))}
         />
-        <SelectField
-          testID="invite-uses"
-          label={t("invite.maxUses")}
-          value={uses}
-          onChange={setUses}
-          options={GROUP_INVITE_USES.map((count) => ({
-            value: String(count),
-            label: count === 0 ? t("invite.unlimited") : t("invite.people", { count }),
-          }))}
-        />
+        {!isAnonymous(group) && (
+          <SelectField
+            testID="invite-uses"
+            label={t("invite.maxUses")}
+            value={uses}
+            onChange={setUses}
+            options={GROUP_INVITE_USES.map((count) => ({
+              value: String(count),
+              label: count === 0 ? t("invite.unlimited") : t("invite.people", { count }),
+            }))}
+          />
+        )}
       </Section>
       <Button
         testID="invite-create"
@@ -219,7 +224,7 @@ function InviteDetail({
   const { t } = useTranslation(["chat", "common"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const terms = useTerms();
+  const terms = useTerms(conversation);
   const share = useShareSheet(groupInviteSubject(invite), { title: conversation.name });
   const which = { conversationId: conversation.id, inviteId: invite.id };
   const key = chatKeys.invites(conversation.id);

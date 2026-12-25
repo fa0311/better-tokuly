@@ -465,8 +465,12 @@ async fn packs_and_stamps_are_subjects_for_likes_comments_and_reports() {
     assert_eq!((stamp.owner_id, stamp.title.as_str(), stamp.interactions_enabled), (creator.id, "スタンプ1", false));
     assert_eq!(stamp.path, format!("/stamps/{}", pack.summary.short_id));
     let personal = ctx.personal(&user, "").await;
-    let personal_info =
-        subjects.resolve(SubjectType::SUBJECT_TYPE_STAMP, &personal.stamp_ref.id, Some(creator.id)).await.unwrap();
+    let kind = SubjectType::SUBJECT_TYPE_STAMP;
+    // Whose a personal stamp is, a report says and nothing else, except to its owner.
+    let asked = |viewer: Uuid| subjects.resolve(kind, &personal.stamp_ref.id, Some(viewer));
+    assert!(asked(creator.id).await.unwrap().owner_id.is_nil());
+    assert_eq!(asked(user.id).await.unwrap().owner_id, user.id);
+    let personal_info = subjects.resolve_for_report(kind, &personal.stamp_ref.id, Some(creator.id)).await.unwrap();
     assert_eq!(
         (personal_info.owner_id, personal_info.title.as_str(), personal_info.path.as_str()),
         (user.id, "スタンプ", "/stamps")

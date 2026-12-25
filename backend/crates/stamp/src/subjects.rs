@@ -15,7 +15,7 @@ use tokuly_core::{
 use tokuly_identity::{Identity, ProfileExtension};
 use tokuly_proto::{common::SubjectType, identity::Profile};
 
-use crate::{access::Viewer, packs, stamps, store};
+use crate::{access::Viewer, model::StampView, packs, stamps, store};
 
 /// Registers the resolvers, the profile's count and the exporter. Called once from `Stamp::new`.
 pub fn register(core: &Core, identity: &Identity) {
@@ -99,7 +99,25 @@ struct StampSubjects {
 
 #[async_trait]
 impl SubjectResolver for StampSubjects {
+    /// Names nobody for a personal stamp of somebody else. Whoever received one
+    /// is not told whose it is (`StampRef`), and a subject with an owner is kept
+    /// from people in a block with them: blocking somebody would show whether
+    /// the stamp is theirs, and who the persona in an anonymous group is that sent it.
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let found = self.lookup(id, viewer).await?;
+        Ok(found.map(|(view, info)| {
+            let told = view.pack_id.is_some() || view.owner_id == viewer;
+            if told { info } else { SubjectInfo { owner_id: NO_OWNER, ..info } }
+        }))
+    }
+
+    async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(self.lookup(id, viewer).await?.map(|(_, info)| info))
+    }
+}
+
+impl StampSubjects {
+    async fn lookup(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<(StampView, SubjectInfo)>> {
         let Ok(stamp_id) = Uuid::parse_str(id) else { return Ok(None) };
         let Some(view) =
             stamps::view(&self.core, viewer, stamp_id).await?.filter(|view| view.visible_to(&viewer_of(viewer)))
@@ -110,7 +128,7 @@ impl SubjectResolver for StampSubjects {
             Some(pack_id) => packs::find_by_id(&self.core.db, pack_id).await?.map(|pack| pack.path()),
             None => None,
         };
-        Ok(Some(SubjectInfo {
+        let info = SubjectInfo {
             id: view.id,
             owner_id: view.responsible_user().unwrap_or(NO_OWNER),
             title: if view.name.is_empty() { "スタンプ".to_owned() } else { view.name.clone() },
@@ -119,7 +137,8 @@ impl SubjectResolver for StampSubjects {
             // A single stamp can be reported, not liked or commented on.
             interactions_enabled: false,
             own_replies: false,
-        }))
+        };
+        Ok(Some((view, info)))
     }
 }
 
