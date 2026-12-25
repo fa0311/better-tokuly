@@ -45,6 +45,7 @@ impl World {
         let observer = ctx.app.user("observer").await;
         let shy = ctx.app.user("shy").await;
         let quiet = ctx.app.user("quiet").await;
+        ctx.app.start_versions_alike(&[&host, &observer, &shy, &quiet]).await;
         if hidden_from_start {
             for hidden in [&shy, &quiet] {
                 ctx.set_privacy(hidden, |privacy| privacy.share_online_status = Some(false)).await;

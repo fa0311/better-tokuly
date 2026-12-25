@@ -142,6 +142,7 @@ impl World {
     /// Ren — by an override, or by a default with an exception for Kai.
     async fn start(ctx: &Ctx, spots: &Spots, roams: bool, by_default: bool, t0: DateTime<Utc>) -> World {
         let (aoi, ren, kai) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await);
+        ctx.app.start_versions_alike(&[&aoi, &ren, &kai]).await;
         for (a, b) in [(&aoi, &ren), (&aoi, &kai), (&ren, &kai)] {
             ctx.befriend(a, b).await;
         }

@@ -211,6 +211,7 @@ struct World {
 impl World {
     async fn run(ctx: &Ctx, plan: Plan, world: usize) -> (World, Vec<(String, Value)>) {
         let (aoi, ren) = (discoverable(ctx, "aoi").await, discoverable(ctx, "ren").await);
+        ctx.app.start_versions_alike(&[&aoi, &ren]).await;
         let claim = somewhere();
         let ren_at = offset(claim, plan.ren_bearing, 8.0);
         let (bearing, meters) = plan.aoi_truth[world];
