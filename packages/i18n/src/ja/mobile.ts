@@ -388,8 +388,7 @@ export default {
     opensAt: "{{host}} をブラウザでひらくよ",
   },
   places: {
-    noRecentPosition:
-      "いまどこにいるか、わからなかったよ。位置情報をオンにして、少し待ってからもう一度ためしてね",
+    noRecentPosition: "現在地がわからないよ。位置情報をオンにして、もう一度ためしてね",
     pinHint: "マップを動かして、ピンを場所に合わせてね",
   },
   footprints: {

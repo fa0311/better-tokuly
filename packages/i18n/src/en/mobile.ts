@@ -383,8 +383,7 @@ export default {
     opensAt: "Opens {{host}} in the browser",
   },
   places: {
-    noRecentPosition:
-      "We couldn't tell where you are right now. Turn location on, wait a moment and try again",
+    noRecentPosition: "We can't find you. Turn location on, then try again",
     pinHint: "Move the map to put the pin on the spot",
   },
   footprints: {

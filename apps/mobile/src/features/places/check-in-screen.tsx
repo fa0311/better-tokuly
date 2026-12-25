@@ -293,7 +293,7 @@ function Where({ children }: { children: ReactNode }) {
   const { t } = useTranslation(NS);
   return (
     <Field label={t("checkIn.where")}>
-      <View testID="check-in-where" className="min-h-[68px] gap-1.5">
+      <View testID="check-in-where" className="min-h-[76px] gap-1.5">
         {children}
       </View>
     </Field>

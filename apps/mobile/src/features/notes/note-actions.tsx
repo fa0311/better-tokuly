@@ -88,7 +88,7 @@ export function NoteActions({ note }: { note: notes.Note }) {
     });
 
   return (
-    <ContentActions className="-ml-2 flex-nowrap justify-between pr-2">
+    <ContentActions className="-mx-2 flex-nowrap justify-between">
       <ActionButton
         icon={MessageCircle}
         label={t("actions.reply")}
