@@ -3,7 +3,7 @@
 //! ActivityPub has no word for it. Its only way to take an account back, `Delete`, is for good (6.4), and servers
 //! drop the account, its posts and every follow with it. Mastodon defined one, and this server says and hears the
 //! same: the actor's document stays, has `suspended` (`toot:suspended`) and shows nothing else of the account, and an
-//! `Update` of it tells every server that knows the account ([`Audience::KnowsKey`]). When the suspension
+//! `Update` of it tells every server that knows the account ([`Audience::KnownTo`]). When the suspension
 //! ends the document is whole again and another `Update` tells the same servers. Followers and follows stay on both
 //! sides all along. The farewell is for an account that is erased, or turned off by its owner.
 //!
@@ -163,7 +163,7 @@ impl Federation {
                     .execute(&mut *tx)
                     .await?;
                 let update = documents::update_actor(&self.urls, account.actor_id, person, new_id());
-                let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnowsKey).await?;
+                let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnownTo).await?;
                 handover::owe_again(&mut tx, user_id).await?;
                 let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
                 delivery::queue(&mut tx, &out, &inboxes).await?;

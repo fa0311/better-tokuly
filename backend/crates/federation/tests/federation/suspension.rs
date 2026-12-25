@@ -204,7 +204,7 @@ async fn what_was_to_go_out_meanwhile_goes_out_after() {
     ctx.fed.note_deleted(gone, yui.id).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
     assert_eq!(count(&remote, "Create"), 1);
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
 
     lift(&ctx, &yui).await;
     // First that it is back, then the rest.
@@ -682,14 +682,14 @@ async fn what_waits_for_a_suspension_without_an_end_does_not_pile_up() {
     ctx.send(remote.signed("dave", "/ap/inbox", &undo)).await;
     let waiting = async || (held_deliveries(&ctx, &yui).await, held_notes(&ctx, &yui).await);
     assert_eq!(waiting().await, (3, 1));
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(waiting().await, (2, 1), "the answer to who left");
     for table in ["federation_deliveries WHERE user_id", "federation_held_notes WHERE author_id"] {
         let (table, column) = table.split_once(" WHERE ").unwrap();
         let sql = format!("UPDATE {table} SET created_at = now() - interval '31 days' WHERE {column} = $1");
         sqlx::query(sqlx::AssertSqlSafe(sql)).bind(yui.id).execute(&ctx.app.core.db).await.unwrap();
     }
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(waiting().await, (1, 0), "the answer to who still follows");
     lift(&ctx, &yui).await;
     a_while_later(&ctx, &yui).await;

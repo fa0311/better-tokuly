@@ -380,6 +380,7 @@ async fn blocked(ctx: &Ctx, count: i64) {
 #[tokio::test]
 async fn a_key_replaced_while_the_account_moves_is_told_with_the_move() {
     let ctx = start().await;
+    let _counted = no_pass().await;
     let (there, new) = (Remote::start().await, Remote::start().await);
     for key_first in [true, false] {
         let (yui, old) = followed_from(&ctx, &[&there]).await;
@@ -481,6 +482,35 @@ async fn who_turns_it_on_again_tells_the_servers_that_were_not_told() {
     assert_eq!(kept(&ctx, &yui).await, 0);
 }
 
+/// The hourly pass lets go of a server nothing is owed to. Turning it on takes the farewell back and owes the `Update`
+/// in one step, so the pass finds no moment between the two.
+#[tokio::test]
+async fn the_hourly_pass_beside_turning_it_on_again_lets_go_of_no_server() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, old) = followed_from(&ctx, &[&remote]).await;
+    let new = replace_key(&ctx, &yui).await;
+    let fed = ctx.fed.clone();
+    let pass = tokio::spawn(async move {
+        loop {
+            // It goes over every account of the database the tests share: one of another test may be in its way.
+            let _ = hourly_pass(&fed).await;
+            tokio::task::yield_now().await;
+        }
+    });
+    for _ in 0..4 {
+        for enabled in [false, true] {
+            ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+        }
+    }
+    pass.abort();
+    assert_eq!(kept(&ctx, &yui).await, 1);
+    ctx.deliver_all(&yui).await;
+    let told = remote.received().pop().unwrap();
+    assert!(told.signed_by(&old));
+    assert_eq!(told.activity()["object"]["publicKey"]["publicKeyPem"], new);
+}
+
 #[tokio::test]
 async fn an_erased_account_keeps_a_replaced_key_until_its_farewell_is_taken() {
     let ctx = start().await;
@@ -516,7 +546,7 @@ async fn an_erased_account_keeps_a_replaced_key_until_its_farewell_is_taken() {
     assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
     // Neither the event come twice nor the hourly pass takes it from the farewell; the other server needs it no more.
     ctx.account_event(&yui, "deleted").await;
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     ctx.time_passes(&yui).await;
     let other = pending_to(&ctx, &yui, &told, "delete_actor").await[0];
     assert_eq!(deliver(&ctx, other).await, Outcome::Delivered);
@@ -556,7 +586,7 @@ async fn an_erased_account_keeps_no_replaced_key_past_the_last_attempt_or_the_ti
             let before = signed_with(&remote, &old);
             deliver(&ctx, farewell).await;
             assert_eq!(signed_with(&remote, &old), before);
-            ctx.fed.purge().await.unwrap();
+            ctx.purge().await;
         } else {
             last_attempt(&ctx, farewell).await;
             deliver(&ctx, farewell).await;
@@ -597,14 +627,14 @@ async fn a_replaced_key_nobody_needs_is_not_kept() {
     assert_eq!(kept(&ctx, &yui).await, 1);
 
     // What told of the new key was cancelled (the server was suspended by staff, say): the hourly pass lets go.
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(kept(&ctx, &yui).await, 1, "still owed");
     sqlx::query("UPDATE federation_deliveries SET status = 'cancelled' WHERE user_id = $1 AND kind = 'update_actor'")
         .bind(yui.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(kept(&ctx, &yui).await, 0);
 }
 
@@ -617,7 +647,7 @@ async fn a_replaced_key_ends_when_a_delivery_would_be_given_up_on() {
     replace_key(&ctx, &yui).await;
     // 46 h 45 min of attempts with the settings as they come, and ten minutes.
     owed_for(&ctx, &yui, 46 * 60 + 54).await;
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(kept(&ctx, &yui).await, 1);
     // Another change of the key does not begin the time again.
     replace_key(&ctx, &yui).await;
@@ -625,7 +655,7 @@ async fn a_replaced_key_ends_when_a_delivery_would_be_given_up_on() {
     // It signs nothing more, also before the hourly pass.
     ctx.deliver_all(&yui).await;
     assert_eq!(signed_with(&remote, &old), before);
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(kept(&ctx, &yui).await, 0);
 }
 
@@ -653,4 +683,117 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
     ctx.deliver_all(&yui).await;
     assert_eq!(signed_with(&remote, &new).len(), 2);
     assert_eq!(signed_with(&remote, &old), before);
+}
+
+/// The servers the account is known to.
+async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+    sqlx::query_scalar("SELECT host FROM federation_known_to WHERE user_id = $1 ORDER BY host")
+        .bind(user.id)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// `alice` of `remote` unfollows.
+async fn unfollow(ctx: &Ctx, user: &TestUser, remote: &Remote) {
+    let undo = remote.activity("alice", "Undo", &remote.follow("alice", &ctx.actor_url(user).await));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &undo)).await.status, 202);
+    assert_eq!(ctx.follower_count(user).await, 0);
+}
+
+/// It read the actor for the follow and keeps the key. Nothing of the account points there any more: no follower,
+/// no note. A Misskey there would believe the replaced key for ever, and take nothing of a later follow.
+#[tokio::test]
+async fn a_server_whose_follow_ended_before_any_note_is_told_of_the_new_key_and_of_the_farewell() {
+    let ctx = start().await;
+    let (remote, never) = (Remote::start().await, Remote::start().await);
+    let (yui, old) = followed_from(&ctx, &[&remote]).await;
+    unfollow(&ctx, &yui, &remote).await;
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+
+    let new = replace_key(&ctx, &yui).await;
+    let update = pending_to(&ctx, &yui, &remote, "update_actor").await;
+    assert_eq!(update.len(), 1, "once, at the server's shared inbox");
+    assert_eq!(deliver(&ctx, update[0]).await, Outcome::Delivered);
+    let told = remote.received().pop().unwrap();
+    assert!(told.signed_by(&old));
+    assert_eq!(told.activity()["object"]["publicKey"]["publicKeyPem"], new);
+    assert!(never.received().is_empty(), "a server that was sent nothing is not known");
+
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    ctx.time_passes(&yui).await;
+    let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await;
+    assert_eq!(farewell.len(), 1);
+    assert_eq!(deliver(&ctx, farewell[0]).await, Outcome::Delivered);
+    assert!(known_to(&ctx, &yui).await.is_empty(), "it took the farewell and has nothing of the account");
+}
+
+/// A farewell that was given up on leaves the server known: it still has the account.
+#[tokio::test]
+async fn a_server_that_did_not_take_the_farewell_stays_known() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    last_attempt(&ctx, farewell).await;
+    remote.away(true);
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert!(pending_to(&ctx, &yui, &remote, "delete_actor").await.is_empty(), "given up on");
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+}
+
+/// What an account elsewhere did to this one says that its server read the actor: a like of a note, before anything
+/// was sent there.
+#[tokio::test]
+async fn a_server_that_liked_a_note_is_known() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert!(known_to(&ctx, &yui).await.is_empty());
+    let like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+}
+
+/// Migration 2631 on what was there before it: followers, follows, requests, notes held and deliveries.
+#[tokio::test]
+async fn the_servers_known_before_are_carried_over() {
+    let ctx = start().await;
+    let (follows, got_a_note, only_asked) = (Remote::start().await, Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &follows, "alice").await;
+    follower(&ctx, &yui, &got_a_note, "alice").await;
+    published(&ctx, &yui).await;
+    unfollow_of(&ctx, &yui, &got_a_note).await;
+    let like = only_asked.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{}", last_note(&ctx, &yui).await)));
+    assert_eq!(ctx.send(only_asked.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    let mut before = known_to(&ctx, &yui).await;
+    before.sort();
+    let mut all = [follows.host(), got_a_note.host(), only_asked.host()];
+    all.sort();
+    assert_eq!(before, all);
+
+    let db = &ctx.app.core.db;
+    sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(yui.id).execute(db).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/2631_federation_known_to_before.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    assert_eq!(known_to(&ctx, &yui).await, before);
+}
+
+async fn unfollow_of(ctx: &Ctx, user: &TestUser, remote: &Remote) {
+    let undo = remote.activity("alice", "Undo", &remote.follow("alice", &ctx.actor_url(user).await));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &undo)).await.status, 202);
+}
+
+async fn last_note(ctx: &Ctx, user: &TestUser) -> Uuid {
+    sqlx::query_scalar("SELECT note_id FROM federation_notes WHERE author_id = $1 ORDER BY published_at DESC LIMIT 1")
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
 }

@@ -21,6 +21,9 @@
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
+//! Which servers an account is known to is kept as well ([`crate::known_to`]), written with every delivery that
+//! is stored here.
+//!
 //! Which servers hold a note is kept with it (`federation_note_inboxes`): an
 //! inbox is written down just before a Create or Update is sent there, because one whose
 //! answer never came may have it too, and forgotten once the Delete of the note
@@ -44,7 +47,7 @@ use crate::{
     Federation, documents,
     handover::{self, LastWords, Signer},
     keys::SigningKey,
-    signatures,
+    known_to, signatures,
 };
 
 /// How much of an inbox's answer is read.
@@ -107,16 +110,12 @@ pub(crate) enum Audience {
     /// A note is gone: the servers that hold it, and the followers and everyone it
     /// named, moved or in a block too.
     NoteGone(Uuid),
-    /// Everyone who may hold something of the account: the servers that hold one of its
-    /// notes, its followers and the accounts its published notes named, moved or in a block too. And
-    /// those that were not told of the account's key.
-    EveryoneTold,
     /// What the account's profile says now: its followers, and the servers not told of its key yet. The `Update`
     /// that was to tell those is not sent any more when the profile says otherwise than it (a move).
     Profile,
-    /// Everyone who may have checked a signature of the account's: like [`Self::EveryoneTold`], and the
-    /// servers of the accounts it follows and of those that asked to follow it (they read its actor to ask).
-    KnowsKey,
+    /// Every server the account is known to ([`crate::known_to`]): each may have its actor, its key or a note
+    /// of it. For what all of them must hear: another key, a suspension, the farewell.
+    KnownTo,
 }
 
 /// The server an inbox is on (`host[:port]`).
@@ -132,33 +131,19 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
     const NAMED_UNBLOCKED: &str = "UNION SELECT m.actor_uri FROM federation_note_mentions m WHERE m.note_id = $2
          AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
          AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)";
-    const NAMED_EVER: &str = "UNION SELECT m.actor_uri FROM federation_notes n
-         JOIN federation_note_mentions m USING (note_id) WHERE n.author_id = $1 AND n.state = 'published'";
     const ACTIVE: &str = "WHERE a.moved_at IS NULL";
     const HOLDING: &str = "UNION SELECT inbox FROM federation_note_inboxes WHERE note_id = $2
          UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
                JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
-    const HOLDING_ANY: &str = "UNION SELECT i.inbox FROM federation_notes n
-               JOIN federation_note_inboxes i USING (note_id) WHERE n.author_id = $1
-         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_notes n
-               JOIN federation_interactions x USING (note_id)
-               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE n.author_id = $1
-         UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1";
-    const FOLLOWED_OR_ASKING: &str = "UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_following f
-               JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
-         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_follow_requests r
-               JOIN federation_remote_actors a ON a.uri = r.actor_uri WHERE r.user_id = $1";
     const UNTOLD: &str =
         "UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL";
-    let knowing = format!("{HOLDING_ANY} {FOLLOWED_OR_ASKING}");
     let (named, standing, holding, note_id) = match audience {
+        Audience::KnownTo => return known_to::inboxes(tx, user_id).await,
         Audience::Followers => ("", ACTIVE, "", None),
         Audience::Profile => ("", ACTIVE, UNTOLD, None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
         Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
         Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
-        Audience::EveryoneTold => (NAMED_EVER, "", HOLDING_ANY, None),
-        Audience::KnowsKey => (NAMED_EVER, "", knowing.as_str(), None),
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
@@ -233,6 +218,9 @@ async fn store(
 ) -> AppResult<()> {
     let batches: Vec<Uuid> = to.chunks(BATCH).flat_map(|chunk| std::iter::repeat_n(new_id(), chunk.len())).collect();
     let (nth, inboxes): (Vec<i32>, Vec<&str>) = to.iter().copied().unzip();
+    if let Some(user_id) = user_id {
+        known_to::sent_to(tx, user_id, &inboxes).await?;
+    }
     let stored: Vec<Uuid> = sqlx::query_scalar(
         "WITH stored AS (
              INSERT INTO federation_deliveries (user_id, kind, activity_id, note_id, generation, inbox, activity, batch)
@@ -657,6 +645,10 @@ impl Federation {
         // Taken back there, or it never will be. Not sent, the server still holds it.
         if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
             forget_inbox(&mut tx, delivery).await?;
+        }
+        if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
+        {
+            known_to::gone_from(&mut tx, user_id, &delivery.inbox).await?;
         }
         if let Some(key) = key {
             handover::settle(&mut tx, delivery, outcome, next.is_none(), &key).await?;

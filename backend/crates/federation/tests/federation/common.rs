@@ -238,6 +238,21 @@ pub struct Ctx {
     reader: Mutex<Option<TestUser>>,
 }
 
+/// The hourly pass goes over every account of the database the tests share, and waits for a row that one of them
+/// holds. A test that counts who waits for its row keeps the pass out for that time ([`no_pass`]).
+static PASS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+/// The hourly pass, alone.
+pub async fn hourly_pass(fed: &Federation) -> tokuly_core::error::AppResult<()> {
+    let _alone = PASS.write().await;
+    fed.purge().await
+}
+
+/// No hourly pass runs while this is held.
+pub async fn no_pass() -> tokio::sync::RwLockReadGuard<'static, ()> {
+    PASS.read().await
+}
+
 /// Federation on, loopback allowed (the fake server lives there).
 pub fn config() -> FederationConfig {
     FederationConfig { enabled: true, allow_loopback: true, ..Default::default() }
@@ -444,6 +459,11 @@ impl Ctx {
         ] {
             sqlx::query(sql).bind(user.id).execute(&self.app.core.db).await.unwrap();
         }
+    }
+
+    /// The hourly pass.
+    pub async fn purge(&self) {
+        hourly_pass(&self.fed).await.unwrap();
     }
 
     /// Makes every pending delivery of `user`; the kinds sent.

@@ -109,6 +109,9 @@ impl DataExporter for FederationExporter {
                  FROM federation_note_mentions m JOIN federation_notes n USING (note_id)
                  WHERE n.author_id = $1 ORDER BY n.published_at, m.address"
             ).await?,
+            "known_to_servers": section(
+                "SELECT to_jsonb(host) FROM federation_known_to WHERE user_id = $1 ORDER BY host"
+            ).await?,
             "published_notes": section(
                 "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'published_at', published_at,
                         'held_at', ARRAY(SELECT inbox FROM federation_note_inboxes i WHERE i.note_id = n.note_id ORDER BY inbox))
