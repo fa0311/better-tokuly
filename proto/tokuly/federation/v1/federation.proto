@@ -59,15 +59,17 @@ service FederationService {
   // where the caller stands with it. The caller must federate.
   // Errors:
   // FEDERATION_OFF, INVALID_ADDRESS, REMOTE_ACCOUNT_NOT_FOUND (no such
-  // account, or its server gave no usable answer), RATE_LIMITED.
+  // account, or its server gave no usable answer), REMOTE_ACCOUNT_SUSPENDED
+  // (its own server suspended it), RATE_LIMITED.
   rpc LookUpRemoteAccount(LookUpRemoteAccountRequest) returns (LookUpRemoteAccountResponse);
   // Follows an account on another server (`actor_url` of a lookup). A
   // signed Follow goes to its server; the follow is pending until that
   // server accepts it, and from then on the account's public posts arrive
   // in the caller's following timeline. Following again is not an error.
   // Errors:
-  // FEDERATION_OFF, REMOTE_ACCOUNT_NOT_FOUND, REMOTE_ACCOUNT_BLOCKED (one
-  // of the two blocked the other), REMOTE_SERVER_LIMITED (staff limited its
+  // FEDERATION_OFF, REMOTE_ACCOUNT_NOT_FOUND, REMOTE_ACCOUNT_SUSPENDED (its
+  // own server suspended it), REMOTE_ACCOUNT_BLOCKED (one of the two blocked
+  // the other), REMOTE_SERVER_LIMITED (staff limited its
   // server), REMOTE_ACCOUNT_MOVED (`moved`: follow the account it moved to),
   // FOLLOWING_LIMIT_REACHED, RATE_LIMITED.
   rpc FollowRemoteAccount(FollowRemoteAccountRequest) returns (FollowRemoteAccountResponse);

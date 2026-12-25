@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2618_federation_told_moved.sql`, API `tokuly.federation.v1`
+`2619_federation_suspension.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -71,6 +71,50 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
 
+## A suspended account
+
+A suspension hides the account on other servers in a way its end undoes. ActivityPub has no activity for that: its
+`Delete` is for good (6.4), and servers drop the account, its posts and every follow with it. Tokuly says and hears what
+Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
+
+| | While suspended | When it ends |
+|---|---|---|
+| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account (`Audience::EveryoneTold`) | `Update(Person)` as the profile is, to the same servers |
+| The actor | 200: `suspended`, the handle, the key and the inboxes, nothing else of the profile | as before |
+| WebFinger | answers | answers |
+| Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
+| Followers and follows, both ways | kept | kept |
+| New posts, edits, answers to follows | wait | go out ten minutes after the `Update`, edits after the notes |
+
+- What takes something back goes out during a suspension too: a note that is deleted, or marked for adults only, is
+  withdrawn at once (`Delete`), and its URL answers 410; a follow that ends (`Undo`) or is refused (`Reject`) is told.
+- A `Follow` that arrives meanwhile is taken, and its answer waits like everything else, so the follower's server shows a request
+  until then. Likes, boosts, replies and mentions are acknowledged and dropped. `Undo`, `Block`, `Accept`, `Reject` and
+  posts of accounts it follows are handled as always.
+- What waits is a delivery with the status `held`, or a row in `federation_held_notes` for a note that was not yet made
+  into deliveries (scheduled, or its video still being made). Each looks again at the end whether it is still wanted, and a note whether
+  that server is still to be sent it. Notes and edits wait 30 days at most: a suspension may have no end.
+- The ten minutes are for the `Update` to arrive first, also at a server that was just restarting: Mastodon drops what an
+  account it takes for suspended sends.
+- Mastodon deletes what it has of an account 30 days after it heard of the suspension, ends the follows both ways and
+  keeps the account suspended as if its own staff had decided it. The end of a longer suspension brings nothing back
+  there, and the account is seen again only when that server's staff lift theirs.
+- What other servers were last told is `federation_accounts.told_suspended`. It is compared with `users.banned_at` under
+  the row's lock (`standing.rs`), so events may come twice, late or in the other order. The hourly housekeeping makes up for one
+  that never came, or that came while the server's switch was off.
+- A ban without an end is a suspension without an end: nothing erases the account by itself. The farewell
+  (`Delete(Person)`) goes out when the account is erased or its owner turns federation off.
+- Misskey does not know `suspended`: the posts it already has stay visible there, and nothing new arrives. Its
+  own suspensions send a `Delete`, which is taken here as an account that is gone.
+- An account that was suspended when a suspension still sent the farewell is off. When its suspension ends its owner
+  turns federation on again; the followers it had elsewhere are not restored, because their servers deleted the follow.
+
+An account elsewhere whose document says `suspended` is hidden here the same way (`suspended_there_at`, apart from staff's
+own `suspended_at`): its posts leave the timelines, it can be neither looked up nor followed (`REMOTE_ACCOUNT_SUSPENDED`), and nothing new of
+it is taken. Only its own server can say so: in an `Update` the account signed, or in its document read there. What was known of its profile and every follow is kept, and is there again once its document no longer
+says so. Who follows it sees it in the list of follows by name and address alone, and can unfollow. If it posts although it
+counts as suspended, its server is asked how it stands, so an end nobody told of is found.
+
 ## Endpoints
 
 The edge forwards these to the API unchanged; each answers 404 while the server
@@ -78,19 +122,19 @@ does not federate.
 
 | Path | What |
 |---|---|
-| `GET /.well-known/webfinger?resource=acct:<handle>@<host>` | the actor of an account that federates |
+| `GET /.well-known/webfinger?resource=acct:<handle>@<host>` | the actor of an account that federates, suspended or not |
 | `GET /ap/users/<actor id>` | the actor (`Person`, `Service` for bots), with its public key |
 | `GET /ap/users/<actor id>/outbox` | `Create(Note)` for the notes everyone may see, paged |
 | `GET /ap/users/<actor id>/followers`, `/following` | counts only |
 | `POST /ap/users/<actor id>/inbox`, `POST /ap/inbox` | activities from other servers |
-| `GET /ap/notes/<id>` | a note everyone may see, or a Tombstone (410) once withdrawn |
+| `GET /ap/notes/<id>` | a note everyone may see, a Tombstone (410) once withdrawn, 403 while its author is suspended |
 | `GET /ap/actor` | the server's actor, whose key signs fetches |
 | `GET /.well-known/nodeinfo`, `/nodeinfo/2.1` | where the NodeInfo document is; NodeInfo 2.1 |
 
 ## For other domains
 
 Nothing calls in. The server bridges two traits, `tokuly_federation::PublicNotes`
-(the notes everyone may see, to `tokuly_notes::listed`) and `RemoteTimeline`
+(the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`) and `RemoteTimeline`
 (posts of accounts elsewhere that people here follow, to
 `tokuly_notes::remote`, in the same transaction). Counts of likes, boosts and
 replies from elsewhere are handed to notes through
@@ -132,8 +176,8 @@ are handled while the server's switch is off too, publications are not):
 - `identity.user.deleted` — the account is taken off the fediverse like one
   turned off (`Delete(Person)`); its blocks, hidden servers and interactions go
   now, its key, publications and deliveries once nothing is left to deliver.
-- `identity.user.banned` — the same farewell; the account stays off after the
-  suspension is lifted until its owner turns it on.
+- `identity.user.banned`, `identity.user.unbanned` — other servers are told how the
+  account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
   `social.follow.settings_changed` — what a profile shows someone signed out may
   read otherwise: `federation.announce_profile` is queued if the account federates.
@@ -185,15 +229,16 @@ hidden.
   Mastodon and Misskey do not look at the ID of a report (Flag): one sent twice is two
   reports to their moderators. Everything else finds its first effect there and changes nothing.
 - Job `federation.publish_note` (`{ note_id, author_id, publication, until }`), one a
-  note — looks every 20 seconds whether the note's video has its file, then sends it.
+  note — looks every 20 seconds whether the note's video has its file, then sends it; also sends what waited for the
+  end of a suspension.
 - Job `federation.follow_move` (`{ from, to }`), one a moved account — blocks and follows
   of the old account become ones of the new.
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
-- Timer `federation.measure`, every minute — how many deliveries wait.
+- Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
-- Timer `federation.housekeeping`, hourly — drops settled deliveries, turned-off accounts (their keys) a day
+- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).

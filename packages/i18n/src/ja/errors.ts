@@ -1154,6 +1154,7 @@ export default {
   REMOTE_SERVER_LIMITED: "このサーバーのアカウントは、いまは新しくフォローできないよ",
   INVALID_ADDRESS: "アドレスは @name@server.example の形で入れてね",
   REMOTE_ACCOUNT_NOT_FOUND: "そのアカウントは見つからなかったよ",
+  REMOTE_ACCOUNT_SUSPENDED: "このアカウントは、元のサーバーで停止されているよ",
   REMOTE_ACCOUNT_BLOCKED: "ブロックしているか、されているからフォローできないよ",
   REMOTE_ACCOUNT_MOVED: "このアカウントは引っ越したから、もうフォローできないよ",
   REMOTE_UNAVAILABLE: "相手のサーバーからファイルを取ってこられなかったよ",

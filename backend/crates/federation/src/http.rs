@@ -9,8 +9,10 @@
 //! - `GET /.well-known/nodeinfo`, `GET /nodeinfo/2.1` — NodeInfo (`nodeinfo`)
 //!
 //! While the server does not federate, all of them answer 404; so does
-//! everything of an account that does not federate (off, suspended,
-//! deleted), exactly as for an account that does not exist.
+//! everything of an account that does not federate (off, deleted), exactly as
+//! for an account that does not exist. Of a suspended account WebFinger and the
+//! actor answer, and the actor says that it is suspended; the rest is refused
+//! (403), which tells nobody that anything is gone.
 use std::time::Duration;
 
 use axum::{
@@ -112,10 +114,10 @@ async fn webfinger(
         if !federation.urls.is_host(host) {
             return not_found();
         }
-        federation.federating_by_handle(handle).await
+        federation.presented_by_handle(handle).await
     } else {
         match federation.urls.actor_id(resource) {
-            Some(id) => federation.federating_actor(id).await,
+            Some(id) => federation.presented_actor(id).await,
             None => return not_found(),
         }
     };
@@ -166,13 +168,21 @@ async fn instance_actor(State(federation): State<Federation>, client: Option<Ext
     }
 }
 
-/// The account behind `/ap/users/<actor id>`, if it federates.
-async fn account(federation: &Federation, id: &str) -> Result<documents::LocalActor, Response> {
+/// The account behind `/ap/users/<actor id>`, if it federates or is suspended.
+async fn presented(federation: &Federation, id: &str) -> Result<documents::LocalActor, Response> {
     let Ok(id) = id.parse::<Uuid>() else { return Err(not_found()) };
-    match federation.federating_actor(id).await {
+    match federation.presented_actor(id).await {
         Ok(Some(account)) => Ok(account),
         Ok(None) => Err(not_found()),
         Err(e) => Err(failed(e)),
+    }
+}
+
+/// The account behind `/ap/users/<actor id>/…`: what it published is had while it federates.
+async fn account(federation: &Federation, id: &str) -> Result<documents::LocalActor, Response> {
+    match presented(federation, id).await? {
+        account if account.suspended => Err(StatusCode::FORBIDDEN.into_response()),
+        account => Ok(account),
     }
 }
 
@@ -184,7 +194,7 @@ async fn actor(
     if let Err(response) = admit(&federation, &client).await {
         return response;
     }
-    match account(&federation, &id).await {
+    match presented(&federation, &id).await {
         Ok(account) => match federation.actor_document(&account).await {
             Ok(document) => activity_json(&document),
             Err(e) => failed(e),
@@ -319,19 +329,30 @@ async fn note(
         Ok(public) => public,
         Err(e) => return failed(e),
     };
+    let state = match state {
+        Ok(state) => state,
+        Err(e) => return failed(e.into()),
+    };
+    if public.is_none() && state.as_ref().is_none_or(|(_, state)| state == "published") {
+        // Hidden by its author's suspension alone: it comes back.
+        match federation.suspended_author_of(note_id).await {
+            Ok(true) => return StatusCode::FORBIDDEN.into_response(),
+            Ok(false) => {}
+            Err(e) => return failed(e),
+        }
+    }
     let public = match (state, public) {
-        (Err(e), _) => return failed(e.into()),
-        (Ok(Some((_, state))), Some(public)) if state == "published" => public,
-        (Ok(None), Some(public)) => public,
+        (Some((_, state)), Some(public)) if state == "published" => public,
+        (None, Some(public)) => public,
         // Withdrawn here, or no longer everyone's: gone, as other servers were told.
-        (Ok(Some(_)), _) => {
+        (Some(_), _) => {
             return document(
                 StatusCode::GONE,
                 "application/activity+json; charset=utf-8",
                 &documents::tombstone(&federation.urls, note_id),
             );
         }
-        (Ok(None), None) => return not_found(),
+        (None, None) => return not_found(),
     };
     // Everyone may see it: served while its author federates.
     let account = match federation.federating(public.author_id).await {

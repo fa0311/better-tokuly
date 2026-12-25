@@ -98,6 +98,10 @@ pub enum PublicFile {
 pub trait PublicNotes: Send + Sync + 'static {
     /// The note, if everyone may see it now.
     async fn note(&self, note_id: Uuid) -> AppResult<Option<PublicNote>>;
+    /// The author of a note everyone could see but for its author's suspension: it is
+    /// hidden while that lasts, and until the notes domain has worked through its end.
+    /// `None` for a note hidden for any other reason too, or shown.
+    async fn hidden_by_suspension(&self, note_id: Uuid) -> AppResult<Option<Uuid>>;
     /// The author's notes everyone may see, newest first, older than `before`.
     async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>>;
     /// How many there are.
@@ -110,6 +114,10 @@ pub(crate) struct NoNotes;
 #[async_trait]
 impl PublicNotes for NoNotes {
     async fn note(&self, _: Uuid) -> AppResult<Option<PublicNote>> {
+        Ok(None)
+    }
+
+    async fn hidden_by_suspension(&self, _: Uuid) -> AppResult<Option<Uuid>> {
         Ok(None)
     }
 
@@ -134,6 +142,8 @@ pub struct RemoteAuthor {
     pub avatar_url: String,
     /// The custom emoji its name uses.
     pub emojis: Vec<RemoteEmoji>,
+    /// Its own server suspended it: its posts are shown to nobody until that ends.
+    pub suspended: bool,
 }
 
 /// A custom emoji of another server (`Emoji` in a `tag`): its shortcode

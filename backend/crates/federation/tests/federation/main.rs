@@ -12,3 +12,4 @@ mod moderation;
 mod moving;
 mod publishing;
 mod settings;
+mod suspension;

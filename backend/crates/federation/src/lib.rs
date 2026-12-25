@@ -73,6 +73,7 @@ mod reports;
 pub mod rich_text;
 mod service;
 pub mod signatures;
+mod standing;
 mod workers;
 
 pub use config::FederationConfig;

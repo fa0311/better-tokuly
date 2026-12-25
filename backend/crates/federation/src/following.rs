@@ -70,6 +70,21 @@ fn account_view(
     let picture = |url: &str, kind: Kind| {
         (!url.is_empty()).then(|| Image { url: remote_files::proxy_url(core, kind, url), ..Default::default() })
     };
+    // Hidden by its own server: only who it is, so that its follow can be ended.
+    let named;
+    let actor = if actor.suspended_there_at.is_some() {
+        named = RemoteActor {
+            avatar_url: String::new(),
+            header_url: String::new(),
+            summary: String::new(),
+            fields: Default::default(),
+            emojis: Default::default(),
+            ..actor.clone()
+        };
+        &named
+    } else {
+        actor
+    };
     RemoteAccount {
         id: actor.id.to_string(),
         avatar: picture(&actor.avatar_url, Kind::Icon).into(),
@@ -165,7 +180,8 @@ impl Federation {
             return Ok(HashMap::new());
         }
         let known: Vec<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE uri = ANY($1) AND suspended_at IS NULL"
+            "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE uri = ANY($1) AND suspended_at IS NULL
+             AND suspended_there_at IS NULL"
         )))
         .bind(moved.iter().filter_map(|actor| actor.moved_to.as_deref()).collect::<Vec<_>>())
         .fetch_all(&self.core.db)
@@ -200,6 +216,19 @@ impl Federation {
         }
     }
 
+    /// `actor`, unless its own server suspended it (`REMOTE_ACCOUNT_SUSPENDED`): then there is nothing to show and
+    /// nobody to follow. What is kept may be a day old, so its server is asked whether it still does.
+    async fn shown_there(&self, actor: RemoteActor, requester: Option<&str>) -> AppResult<RemoteActor> {
+        if actor.suspended_there_at.is_none() {
+            return Ok(actor);
+        }
+        match self.actor_now(&actor.uri, requester).await {
+            Ok((now, _)) if now.suspended_there_at.is_none() => Ok(now),
+            Err(error @ (FetchError::Limited | FetchError::Gone)) => Err(not_found(error)),
+            _ => Err(AppError::not_found("REMOTE_ACCOUNT_SUSPENDED", "its own server suspended the account")),
+        }
+    }
+
     /// `LookUpRemoteAccount`: the account at an address or actor URL.
     pub(crate) async fn look_up(
         &self,
@@ -222,6 +251,7 @@ impl Federation {
             self.actor_by_address(&name, &host, requester).await
         }
         .map_err(not_found)?;
+        let actor = self.shown_there(actor, requester).await?;
         self.get_to_know_successor(&actor, requester).await;
         self.view(user_id, &actor).await
     }
@@ -236,6 +266,7 @@ impl Federation {
         let me = self.require_federating(user_id).await?;
         self.limit_follow_changes(user_id).await?;
         let mut actor = self.actor_at(actor_url, requester).await.map_err(not_found)?;
+        actor = self.shown_there(actor, requester).await?;
         // What is kept may be a day old: it may have come back.
         if actor.moved_at.is_some()
             && let Ok((now, _)) = self.actor_now(actor_url, requester).await

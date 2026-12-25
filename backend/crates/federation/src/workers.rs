@@ -30,7 +30,7 @@ impl Kind for RereadFollowers {
     const KIND: JobKind = JobKind::worker("federation.reread_followers");
 }
 
-/// Removes what is past its keep-by date, every hour.
+/// Puts right what other servers were told of suspensions, and removes what is past its keep-by date, every hour.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -81,7 +81,10 @@ impl Federation {
         let federation = self.clone();
         self.core.jobs.every(Housekeeping, Schedule::HourlyAt(41), move || {
             let federation = federation.clone();
-            async move { federation.purge().await }
+            async move {
+                federation.sync_standings().await?;
+                federation.purge().await
+            }
         });
     }
 

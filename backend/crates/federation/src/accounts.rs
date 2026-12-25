@@ -7,6 +7,9 @@
 //! deleted). Turning it off — or erasing the account — tells
 //! the followers' servers the actor is gone (`Delete(Person)`, which takes
 //! its notes with it there); the key stays until that is delivered.
+//!
+//! A suspended account is hidden, not gone ([`crate::standing`]): it still has an
+//! actor, which says that it is suspended ([`Federation::presented`]).
 use std::{sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +26,7 @@ use crate::{
     delivery::{self, Audience, Outgoing},
     documents::{self, Face, LocalActor},
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
+    standing,
 };
 
 /// Changes of the setting one account may make per hour (each on makes a key).
@@ -42,12 +46,13 @@ pub(crate) struct AccountRow {
 
 const ACCOUNT_COLUMNS: &str = "user_id, actor_id, enabled, private_key, public_key_pem, key_created_at";
 
-/// The public face of an account in good standing.
+/// The public face of an account.
 #[derive(Debug, sqlx::FromRow)]
 struct UserRow {
     handle: String,
     display_name: String,
     bot: bool,
+    suspended: bool,
 }
 
 /// Makes a key off the async threads (RSA key generation takes a while).
@@ -70,13 +75,19 @@ impl Federation {
 
     /// The account, if it federates now (see the module documentation).
     pub(crate) async fn federating(&self, user_id: Uuid) -> AppResult<Option<LocalActor>> {
+        Ok(self.presented(user_id).await?.filter(|account| !account.suspended))
+    }
+
+    /// The account, if other servers may know it now: it federates, or would but for
+    /// its suspension.
+    pub(crate) async fn presented(&self, user_id: Uuid) -> AppResult<Option<LocalActor>> {
         if !self.cfg.enabled {
             return Ok(None);
         }
         let Some(account) = self.account(user_id).await?.filter(|account| account.enabled) else { return Ok(None) };
         let user: Option<UserRow> = sqlx::query_as(
-            "SELECT handle::text AS handle, display_name, bot FROM users
-             WHERE id = $1 AND banned_at IS NULL AND deleted_at IS NULL",
+            "SELECT handle::text AS handle, display_name, bot, banned_at IS NOT NULL AS suspended FROM users
+             WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(user_id)
         .fetch_optional(&self.core.db)
@@ -92,12 +103,14 @@ impl Federation {
             bot: user.bot,
             avatar_url,
             public_key_pem: account.public_key_pem,
+            suspended: user.suspended,
         }))
     }
 
     /// The account's actor document as it is now.
     pub(crate) async fn actor_document(&self, account: &LocalActor) -> AppResult<serde_json::Value> {
-        let face = self.identity.public_face(account.id).await?.map(|face| Face {
+        let face = if account.suspended { None } else { self.identity.public_face(account.id).await? };
+        let face = face.map(|face| Face {
             bio: face.bio,
             header_url: face.banner.map(|image| image.url).filter(|url| !url.is_empty()),
             links: face.links.into_iter().map(|link| (link.title, link.url)).collect(),
@@ -106,22 +119,22 @@ impl Federation {
         Ok(documents::actor(&self.urls, account, face.as_ref()))
     }
 
-    /// The account with this handle, if it federates now.
-    pub(crate) async fn federating_by_handle(&self, handle: &str) -> AppResult<Option<LocalActor>> {
+    /// The account with this handle, as [`Self::presented`].
+    pub(crate) async fn presented_by_handle(&self, handle: &str) -> AppResult<Option<LocalActor>> {
         let id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE handle = $1::citext")
             .bind(handle)
             .fetch_optional(&self.core.db)
             .await?;
         match id {
-            Some(id) => self.federating(id).await,
+            Some(id) => self.presented(id).await,
             None => Ok(None),
         }
     }
 
-    /// The account other servers know by `actor_id`, if it federates now.
-    pub(crate) async fn federating_actor(&self, actor_id: Uuid) -> AppResult<Option<LocalActor>> {
+    /// The account other servers know by `actor_id`, as [`Self::presented`].
+    pub(crate) async fn presented_actor(&self, actor_id: Uuid) -> AppResult<Option<LocalActor>> {
         match self.account_of_actor(actor_id).await? {
-            Some(user_id) => self.federating(user_id).await,
+            Some(user_id) => self.presented(user_id).await,
             None => Ok(None),
         }
     }
@@ -287,12 +300,15 @@ impl Federation {
         )
         .await?;
         self.unfollow_all(&mut tx, user_id, actor_id).await?;
-        sqlx::query("UPDATE federation_accounts SET enabled = false, disabled_at = now() WHERE user_id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE federation_accounts SET enabled = false, disabled_at = now(), told_suspended = false WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM federation_followers WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         delivery::forget_notes(&mut tx, user_id, None).await?;
+        standing::drop_held(&mut tx, user_id).await?;
         // The notes went with the actor; turned on again, they are not sent again.
         sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
             .bind(user_id)
@@ -324,7 +340,7 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         let updated = sqlx::query(
             "UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_created_at = now(), announced = $4
-             WHERE user_id = $1 AND enabled",
+             WHERE user_id = $1 AND enabled AND NOT told_suspended", // suspended meanwhile: nobody would be told of the key
         )
         .bind(user_id)
         .bind(sealed)
@@ -422,6 +438,6 @@ pub(crate) struct AnnounceJob {
 }
 
 /// What `federation_accounts.announced` remembers of an actor document.
-fn digest_of(person: &serde_json::Value) -> Vec<u8> {
+pub(crate) fn digest_of(person: &serde_json::Value) -> Vec<u8> {
     Sha256::digest(person.to_string()).to_vec()
 }

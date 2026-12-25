@@ -63,6 +63,10 @@ impl PublicNotes for NotesBridge {
         Ok(self.0.listed_note(note_id).await?.map(public))
     }
 
+    async fn hidden_by_suspension(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
+        self.0.hidden_by_suspension(note_id).await
+    }
+
     async fn notes_by(&self, author_id: Uuid, before: Option<Uuid>, limit: i64) -> AppResult<Vec<PublicNote>> {
         Ok(self.0.listed_notes_by(author_id, before, limit).await?.into_iter().map(public).collect())
     }
@@ -89,6 +93,7 @@ fn author(author: &RemoteAuthor) -> tokuly_notes::remote::RemoteAuthor {
             .iter()
             .map(|emoji| tokuly_notes::remote::RemoteEmoji { name: emoji.name.clone(), url: emoji.url.clone() })
             .collect(),
+        suspended: author.suspended,
     }
 }
 
@@ -354,6 +359,28 @@ impl Ctx {
         .unwrap()
     }
 
+    /// The account is suspended, or no longer; nobody has heard of it yet.
+    pub async fn set_banned(&self, user: &TestUser, banned: bool) {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(user.id)
+            .bind(banned)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// `identity.user.<what>` of `user` arrives (`banned`, `unbanned`, `deleted`).
+    pub async fn account_event(&self, user: &TestUser, what: &str) {
+        let event = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: format!("identity.user.{what}"),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": user.id }),
+        };
+        self.fed.on_account_event(&event).await.unwrap();
+    }
+
     /// Makes every pending delivery of `user`; the kinds sent.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
@@ -443,6 +470,8 @@ struct RemoteState {
     aliases: Mutex<HashMap<String, String>>,
     /// The property (`movedTo`, `copiedTo`) and the account others say they are now.
     successors: Mutex<HashMap<String, (&'static str, String)>>,
+    /// The accounts their server suspended.
+    suspended: Mutex<Vec<String>>,
     /// The accounts whose documents are not to be had for now.
     busy: Mutex<Vec<String>>,
     /// The accounts whose documents were asked for, each time.
@@ -485,6 +514,7 @@ impl Remote {
             gone: Mutex::default(),
             aliases: Mutex::default(),
             successors: Mutex::default(),
+            suspended: Mutex::default(),
             busy: Mutex::default(),
             asked: Mutex::default(),
             received: Mutex::default(),
@@ -549,6 +579,13 @@ impl Remote {
     /// From now on `name` has not moved.
     pub fn stay(&self, name: &str) {
         self.state.successors.lock().unwrap().remove(name);
+    }
+
+    /// The server suspends `name`, as Mastodon does, or (`suspended` false) no longer.
+    pub fn suspend(&self, name: &str, suspended: bool) {
+        let mut state = self.state.suspended.lock().unwrap();
+        state.retain(|other| other != name);
+        state.extend(suspended.then(|| name.to_owned()));
     }
 
     /// The actor's document answers 503, or (`busy` false) is there again.
@@ -714,6 +751,14 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
     });
     if let Some((property, actor)) = remote.state.successors.lock().unwrap().get(name) {
         document[*property] = json!(actor);
+    }
+    if remote.state.suspended.lock().unwrap().iter().any(|suspended| suspended == name) {
+        document["suspended"] = json!(true);
+        document["name"] = json!(username);
+        document["summary"] = json!("");
+        for shown in ["icon", "image", "attachment", "tag", "alsoKnownAs", "movedTo"] {
+            document.as_object_mut().unwrap().remove(shown);
+        }
     }
     document
 }

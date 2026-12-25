@@ -175,40 +175,6 @@ async fn a_narrowed_note_leaves_the_log_at_once() {
 }
 
 #[tokio::test]
-async fn a_suspension_says_goodbye_and_stays_off() {
-    let ctx = start().await;
-    let remote = Remote::start().await;
-    let yui = followed(&ctx, &remote).await;
-    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
-        .bind(yui.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let event = tokuly_core::events::Event {
-        id: uuid::Uuid::now_v7(),
-        topic: "identity.user.banned".into(),
-        actor_id: None,
-        occurred_at: chrono::Utc::now(),
-        data: json!({ "user_id": yui.id }),
-    };
-    ctx.fed.on_account_event(&event).await.unwrap();
-    ctx.fed.on_account_event(&event).await.unwrap();
-    // The farewell goes out although the account is suspended.
-    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor"]);
-    assert_eq!(remote.activities().last().unwrap()["type"], "Delete");
-    assert_eq!(ctx.follower_count(&yui).await, 0);
-    // Lifted: the account is back, federation stays off until its owner turns it on.
-    sqlx::query("UPDATE users SET banned_at = NULL WHERE id = $1")
-        .bind(yui.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let settings = ctx.rpc("GetFederationSettings", Some(&yui), json!({})).await.unwrap();
-    assert_eq!(settings["settings"]["enabled"], serde_json::Value::Null);
-    assert_eq!(ctx.get(&ctx.actor_path(&yui).await).await.status, 404);
-}
-
-#[tokio::test]
 async fn withdrawals_still_go_out_once_the_server_stops_federating() {
     let ctx = start().await;
     let remote = Remote::start().await;
@@ -248,19 +214,14 @@ async fn withdrawals_still_go_out_once_the_server_stops_federating() {
     assert_eq!(sent, [("create".to_owned(), false), ("delete".to_owned(), true)]);
     assert_eq!(remote.received().len(), before + 1);
     // The account's farewell, decided after the switch, goes out too.
-    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
-        .bind(yui.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let banned = tokuly_core::events::Event {
+    let deleted = tokuly_core::events::Event {
         id: uuid::Uuid::now_v7(),
-        topic: "identity.user.banned".into(),
+        topic: "identity.user.deleted".into(),
         actor_id: None,
         occurred_at: chrono::Utc::now(),
         data: json!({ "user_id": yui.id }),
     };
-    off.on_account_event(&banned).await.unwrap();
+    off.on_account_event(&deleted).await.unwrap();
     let (id, kind, _) = ctx.pending(&yui).await.remove(0);
     assert_eq!(kind, "delete_actor");
     assert_eq!(off.deliver(id).await.unwrap(), Some(tokuly_federation::delivery::Outcome::Delivered));
