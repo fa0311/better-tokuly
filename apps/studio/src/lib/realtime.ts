@@ -1,6 +1,7 @@
 import { common, realtime as rt } from "@tokuly/api";
 import { RealtimeClient } from "@tokuly/realtime";
 import { api } from "./api";
+import { every } from "./clock";
 import { APP_VERSION } from "./config";
 import { deviceId } from "./desktop";
 
@@ -24,5 +25,7 @@ export const realtime = new RealtimeClient({
   appVersion: `studio-${APP_VERSION}`,
   deviceId: deviceId(),
   webTransport: false,
+  // The gateway drops who is silent for a minute, and notices are told while the window is hidden.
+  every,
 });
 realtime.onVersionMismatch((mismatch) => api.versionGate.close(mismatch));

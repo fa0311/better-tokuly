@@ -8,6 +8,8 @@
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+use crate::clock::Clocks;
+
 pub const MAIN: &str = "main";
 pub const CHAT: &str = "chat";
 
@@ -21,11 +23,13 @@ pub fn open_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let handle = app.clone();
     WebviewWindowBuilder::from_config(app, config)?
         .on_new_window(move |url, features| open_chat(&handle, &url, features))
-        // Another page has nothing in the window the one before it drew into.
+        // Another page has nothing in the window the one before it drew into, nor its clocks.
         .on_page_load(|main, load| {
-            if load.event() == PageLoadEvent::Started
-                && let Some(chat) = main.get_webview_window(CHAT)
-            {
+            if load.event() != PageLoadEvent::Started {
+                return;
+            }
+            main.state::<Clocks>().stop_all();
+            if let Some(chat) = main.get_webview_window(CHAT) {
                 let _ = chat.destroy();
             }
         })
