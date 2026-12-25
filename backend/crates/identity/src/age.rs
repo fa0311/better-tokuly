@@ -90,6 +90,18 @@ pub async fn is_minor(core: &Core, user_id: Uuid) -> AppResult<bool> {
     Ok(!adult)
 }
 
+/// Whether `user_id` is `years` old today, for an age an operator sets; no
+/// birthdate is not. For 18 as such ask [`is_minor`].
+pub async fn has_reached(core: &Core, user_id: Uuid, years: u32) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND birthdate <= current_date - make_interval(years => $2))",
+    )
+    .bind(user_id)
+    .bind(years as i32)
+    .fetch_one(&core.db)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

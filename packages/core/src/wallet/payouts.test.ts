@@ -41,7 +41,7 @@ describe("asking for a payout", () => {
     );
   });
 
-  it("waits for the age of 18, however much there is", () => {
+  it("waits for the age the server sets, however much there is", () => {
     const young = create(wallet.GetEarningsSummaryResponseSchema, {
       ...summary(900n),
       payoutAgeRestricted: true,

@@ -103,6 +103,7 @@ impl Wallet {
             currency: self.cfg.payout_currency.clone(),
             minor_per_100_coins: self.cfg.payout_minor_per_100_coins,
             platform_fee_percent: self.cfg.platform_fee_percent as i32,
+            min_age: self.cfg.payout_min_age as i32,
             ..Default::default()
         }
     }
@@ -141,7 +142,7 @@ impl Wallet {
             by_reason,
             series: self.earnings_series(user_id, period, time_zone).await?,
             payout_terms: self.payout_terms().into(),
-            payout_age_restricted: tokuly_identity::age::is_minor(&self.core, user_id).await?,
+            payout_age_restricted: !self.old_enough_for_payouts(user_id).await?,
             ..Default::default()
         })
     }

@@ -1130,7 +1130,7 @@ export default {
   PAYOUT_NOT_FOUND: "この出金申請は見つからなかったよ",
   PAYOUT_NOT_OPEN: "この申請はすでに完了しているよ",
   PAYOUT_NOT_PENDING: "審査待ちの申請だけが対象だよ",
-  PAYOUT_UNDER_AGE: "出金は18歳からだよ。収益はそれまで残るよ",
+  PAYOUT_UNDER_AGE: "まだ出金を申請できる年齢じゃないよ。収益はなくならずに残るよ",
   PERIOD_TOO_LONG: "期間が長すぎるよ",
   PURCHASES_UNAVAILABLE: "ただいまコインを購入できないよ",
   PURCHASE_NOT_FOUND: "この購入は見つからなかったよ",

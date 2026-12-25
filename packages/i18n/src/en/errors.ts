@@ -1130,7 +1130,7 @@ export default {
   PAYOUT_NOT_FOUND: "This payout request couldn't be found",
   PAYOUT_NOT_OPEN: "This request is already closed",
   PAYOUT_NOT_PENDING: "Only requests still in review can be changed",
-  PAYOUT_UNDER_AGE: "Payouts are from age 18. Your earnings stay until then",
+  PAYOUT_UNDER_AGE: "You're not old enough to ask for a payout yet. Your earnings are kept",
   PERIOD_TOO_LONG: "That period is too long",
   PURCHASES_UNAVAILABLE: "Coins can't be bought right now",
   PURCHASE_NOT_FOUND: "This purchase couldn't be found",

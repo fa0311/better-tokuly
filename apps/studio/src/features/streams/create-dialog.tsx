@@ -87,7 +87,6 @@ function CreateForm({
   const { t } = useTranslation("studio");
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
-  // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
   // What the form starts with is what it opened with: a read behind it moves nothing.
   const [before] = useState(() => newStreamForm(last, "", zone));
   const [chat] = useState(() => newStreamChat(last));

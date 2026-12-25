@@ -880,6 +880,11 @@
 # (TOKULY_WALLET_PAYOUT_MIN_COINS; restart: api, worker)
 # payout_min_coins = 1000
 
+# Age from which an account may ask for a payout, at least 13. What it earns before is kept. Set it
+# to what your law and your payment provider ask for. A protection: not changed from the console.
+# (TOKULY_WALLET_PAYOUT_MIN_AGE; restart: api, worker)
+# payout_min_age = 18
+
 # Currency payouts are made in (ISO 4217).
 # (TOKULY_WALLET_PAYOUT_CURRENCY; restart: api, worker)
 # payout_currency = "JPY"

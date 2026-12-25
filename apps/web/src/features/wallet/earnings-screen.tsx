@@ -197,7 +197,9 @@ function EarningsHero({
             className="mt-2 text-center text-sm font-bold text-balance text-ink-soft"
             data-testid="payout-under-age"
           >
-            {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate")}
+            {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
+              age: terms?.minAge,
+            })}
           </p>
         ) : open ? (
           <p className="mt-2 text-center text-sm font-bold text-ink-soft">

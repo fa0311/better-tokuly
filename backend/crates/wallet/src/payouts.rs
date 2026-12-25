@@ -13,14 +13,13 @@
 //! releases it, paying settles it (see [`crate::ledger_tx`]). The status
 //! column is therefore always the truth about where the coins are.
 //!
-//! # From the age of 18
+//! # From which age
 //!
-//! Anyone earns, whatever their age; a payout is asked for from 18 on
-//! ([`tokuly_identity::age::is_minor`], on the day of the request). Being
-//! paid is an agreement a minor needs a guardian's consent for (Civil Code,
-//! article 5), and nothing here takes a guardian's consent. Until then the
-//! earnings stay where they are. The rule is about opening a request: one
-//! that is open is reviewed and paid whatever the age.
+//! Anyone earns, whatever their age; a payout is asked for from the age the
+//! server sets (`TOKULY_WALLET_PAYOUT_MIN_AGE`, on the day of the request:
+//! [`Wallet::old_enough_for_payouts`]). Until then the earnings stay where
+//! they are. The rule is about opening a request: one that is open is
+//! reviewed and paid whatever the age. Why: `docs/domains/wallet.md`.
 use tokuly_core::{
     keys::Keys,
     outbound::{self, Localized, NotificationRequest},
@@ -210,6 +209,12 @@ fn review_note(note: &str, required: bool) -> AppResult<String> {
 }
 
 impl Wallet {
+    /// Whether `user_id` may ask for a payout by their age today; no
+    /// birthdate counts as too young.
+    pub(crate) async fn old_enough_for_payouts(&self, user_id: Uuid) -> AppResult<bool> {
+        age::has_reached(&self.core, user_id, self.cfg.payout_min_age).await
+    }
+
     /// Opens a payout request for `user_id` and locks the coins.
     /// See `EarningsService.RequestPayout`.
     pub(crate) async fn open_payout(&self, user_id: Uuid, input: &PayoutInput) -> AppResult<PayoutRow> {
@@ -218,10 +223,11 @@ impl Wallet {
         }
         // Asked on the pool, so before the transaction below holds a connection.
         ensure!(
-            !age::is_minor(&self.core, user_id).await?,
+            self.old_enough_for_payouts(user_id).await?,
             precondition,
             "PAYOUT_UNDER_AGE",
-            "payouts are for accounts of 18 and over; the earnings stay until then"
+            "payouts are for accounts of {} and over; the earnings are kept",
+            self.cfg.payout_min_age
         );
         self.core
             .cache

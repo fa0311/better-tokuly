@@ -532,10 +532,10 @@ mod tests {
     /// add it below with the reason.
     #[test]
     fn nobody_else_decides_by_age() {
-        const ASKS: [&str; 2] = ["age::is_minor(", "age::minor_on("];
+        const ASKS: [&str; 3] = ["age::is_minor(", "age::minor_on(", "age::has_reached("];
         // (file under backend/crates, why it may read the age itself)
         const SELF_REGARDING: [(&str, &str); 2] = [
-            ("live/src/gifts.rs", "a minor receives no paid gifts"),
+            ("wallet/src/payouts.rs", "from which age one's own earnings are paid out"),
             ("wallet/src/spending.rs", "a minor's own monthly payment limit"),
         ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

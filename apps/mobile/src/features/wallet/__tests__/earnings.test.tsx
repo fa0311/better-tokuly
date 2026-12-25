@@ -46,6 +46,7 @@ function server(
           minorPer100Coins: 100n,
           currency: "JPY",
           platformFeePercent: 30,
+          minAge: 16,
         },
       });
     },
@@ -228,11 +229,11 @@ describe("asking for a payout", () => {
     await waitFor(async () => expect(await requestButton()).toBeEnabled());
   });
 
-  it("waits for the age of 18, and says so instead of what else is missing", async () => {
+  it("waits for the age the server sets, and says so instead of what else is missing", async () => {
     server(200n, [], true);
     await show(<EarningsScreen />);
     // Nobody's birthdate is known here: the sentence says where to give it.
-    expect(await screen.findByTestId("payout-under-age")).toHaveTextContent(/18歳/);
+    expect(await screen.findByTestId("payout-under-age")).toHaveTextContent(/16歳/);
     expect(screen.queryByTestId("payout-blocked")).toBeNull();
     expect(await requestButton()).toBeDisabled();
   });

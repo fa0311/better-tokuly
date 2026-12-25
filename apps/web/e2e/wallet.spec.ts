@@ -519,7 +519,9 @@ test.describe("earnings", () => {
     const available = page.getByRole("region", { name: "出金できる収益" });
     await expect(available.getByText(coins(2500))).toBeVisible();
     await expect(available.getByRole("button", { name: "出金を申請する" })).toBeDisabled();
-    await expect(available.getByTestId("payout-under-age")).toContainText("出金は18歳から");
+    await expect(available.getByTestId("payout-under-age")).toContainText(
+      "出金は18歳になったら申請できるよ",
+    );
     await expect(requestPayout(request, teen, 1500)).rejects.toThrow(/PAYOUT_UNDER_AGE/);
     expect((await balanceOf(request, teen)).earnings).toBe("2500");
   });

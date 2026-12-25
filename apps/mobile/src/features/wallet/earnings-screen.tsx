@@ -174,7 +174,9 @@ function Available({
       </Button>
       {underAge ? (
         <Text testID="payout-under-age" className="text-center text-sm font-bold text-ink-soft">
-          {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate")}
+          {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
+            age: terms?.minAge,
+          })}
         </Text>
       ) : open ? (
         <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
