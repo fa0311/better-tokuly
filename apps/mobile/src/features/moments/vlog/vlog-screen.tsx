@@ -365,9 +365,11 @@ function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boolean })
       <Text accessibilityRole="header" className="text-sm font-black text-ink-soft">
         {vlogHourLabel(i18n, hour, dated ? today : undefined)}
       </Text>
-      <View className="flex-row flex-wrap gap-2">
+      <View className="-m-1 flex-row flex-wrap">
         {hour.vlogs.map((vlog) => (
-          <VlogTile key={vlog.id} vlog={vlog} />
+          <View key={vlog.id} className="w-1/3 p-1">
+            <VlogTile vlog={vlog} />
+          </View>
         ))}
       </View>
     </View>
@@ -386,7 +388,7 @@ function VlogTile({ vlog }: { vlog: moments.Vlog }) {
       accessibilityRole="button"
       accessibilityLabel={vlog.mine ? t("vlog.ownCard", { time }) : t("vlog.openCard", { name })}
       onPress={() => router.push({ pathname: "/vlog/[id]", params: { id: vlog.id } })}
-      className="aspect-[3/4] w-[31.5%] overflow-hidden rounded-control active:opacity-80"
+      className="aspect-[3/4] overflow-hidden rounded-control active:opacity-80"
       style={{ backgroundColor: vlog.video?.poster?.dominantColor || colors["surface-2"] }}
     >
       {poster && (

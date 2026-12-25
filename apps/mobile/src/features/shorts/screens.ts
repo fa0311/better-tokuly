@@ -4,6 +4,8 @@ import type { ScreenEntry } from "#/seams/screens";
 const playerOptions = () => ({
   title: "",
   headerTransparent: true,
+  // Every page's header has the page's ground, which would cover the short's top.
+  headerStyle: { backgroundColor: "transparent" },
   headerTintColor: "#ffffff",
   contentStyle: { backgroundColor: "#000000" },
 });

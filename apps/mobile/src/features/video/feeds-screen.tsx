@@ -16,11 +16,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { CARD, EDGE, useCards } from "#/components/cards";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { alertError, feedClient, useFeed, videoClient } from "./data";
@@ -36,7 +36,7 @@ const { VideoCategory } = video;
 export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
-  const { width } = useLayout();
+  const cards = useCards(300);
   const [feed, setFeed] = useState<Feed>("home");
   const [category, setCategory] = useState<video.VideoCategory>(VideoCategory.UNSPECIFIED);
   const [dismissed, setDismissed] = useState<Record<string, Dismissal>>({});
@@ -92,12 +92,13 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
         <Stack.Screen options={{ headerRight: () => library }} />
       )}
       <FlashList
+        {...cards.list}
         data={videos}
         keyExtractor={(summary) => summary.id}
         refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
         onEndReached={() => loadMore(query)}
         ListHeaderComponent={
-          <View className="gap-3 pt-3 pb-4">
+          <View className={`gap-3 pt-3 pb-4 ${EDGE}`}>
             <View className="flex-row px-4">
               <Tabs
                 testID="video-feed"
@@ -148,7 +149,7 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
         }
         renderItem={({ item }) =>
           dismissed[item.id] ? (
-            <View className="mx-4 mb-5 flex-row items-center gap-3 rounded-card bg-surface-2 px-4 py-4">
+            <View className="mx-2 mb-5 flex-row items-center gap-3 rounded-card bg-surface-2 px-4 py-4">
               <Text className="flex-1 text-sm font-bold text-ink-soft">
                 {dismissed[item.id]?.kind === "video"
                   ? t("feeds.dismissedVideo")
@@ -159,28 +160,30 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
               </Pressable>
             </View>
           ) : (
-            <VideoCard
-              summary={item}
-              source={FEED_SOURCES[feed]}
-              layout="large"
-              width={width}
-              menu={
-                feed === "home"
-                  ? [
-                      {
-                        key: "not-interested",
-                        label: t("feeds.notInterested"),
-                        onPress: () => dismiss(item, "video"),
-                      },
-                      {
-                        key: "hide-channel",
-                        label: t("feeds.hideChannel"),
-                        onPress: () => dismiss(item, "channel"),
-                      },
-                    ]
-                  : []
-              }
-            />
+            <View className={CARD}>
+              <VideoCard
+                summary={item}
+                source={FEED_SOURCES[feed]}
+                layout="large"
+                width={cards.picture}
+                menu={
+                  feed === "home"
+                    ? [
+                        {
+                          key: "not-interested",
+                          label: t("feeds.notInterested"),
+                          onPress: () => dismiss(item, "video"),
+                        },
+                        {
+                          key: "hide-channel",
+                          label: t("feeds.hideChannel"),
+                          onPress: () => dismiss(item, "channel"),
+                        },
+                      ]
+                    : []
+                }
+              />
+            </View>
           )
         }
         ListFooterComponent={<LoadMore query={query} />}

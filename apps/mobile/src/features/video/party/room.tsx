@@ -35,6 +35,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { VideoStage } from "#/components/video-stage";
 import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
@@ -190,7 +191,7 @@ export function PartyRoomView({
         }}
       />
       <KeyboardAvoidingView className="flex-1">
-        <View className="aspect-video w-full bg-black">
+        <VideoStage>
           {playable ? (
             <PartyPlayer
               key={videoId}
@@ -208,7 +209,7 @@ export function PartyRoomView({
           ) : (
             <Skeleton className="size-full rounded-none" />
           )}
-        </View>
+        </VideoStage>
         <View className="gap-0.5 px-4 py-2">
           <Text numberOfLines={1} className="text-sm font-black text-ink">
             {party.video?.title}

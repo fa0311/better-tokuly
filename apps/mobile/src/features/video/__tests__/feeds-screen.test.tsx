@@ -2,8 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
 import { router } from "expo-router";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import { Room } from "#/lib/layout";
 import { testQueryClient } from "#/testing/query";
 import { FeedsScreen } from "../feeds-screen";
 
@@ -19,7 +21,7 @@ function signedIn(home: video.VideoSummary[], uploads: video.VideoSummary[]) {
   jest.mocked(api).mockReturnValue({ service: () => services } as never);
 }
 
-async function show() {
+async function show(width: number | null = null) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -28,7 +30,9 @@ async function show() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <FeedsScreen />
+        <Room width={width}>
+          <FeedsScreen />
+        </Room>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -41,6 +45,22 @@ const processing = create(video.VideoSummarySchema, {
   status: video.VideoStatus.SCHEDULED,
   processing: video.ProcessingState.PROCESSING,
   channel: { id: "c1", name: "わたしのチャンネル", handle: "mine" },
+});
+
+/** How wide the picture of the one card is on a page of `width`. */
+async function pictureIn(width: number) {
+  signedIn([processing], [processing]);
+  await show(width);
+  await screen.findByText("はじめての動画");
+  const { style } = screen.getByTestId("video-picture").props;
+  await screen.unmount();
+  return StyleSheet.flatten(style).width;
+}
+
+it("has one card across on a phone, and two and three where there is room (#1203)", async () => {
+  expect(await pictureIn(360)).toBe(328);
+  expect(await pictureIn(673)).toBe(312.5);
+  expect(await pictureIn(1152)).toBeCloseTo(362.7, 1);
 });
 
 describe("the video home (#1213)", () => {

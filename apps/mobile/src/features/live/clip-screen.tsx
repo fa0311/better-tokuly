@@ -15,6 +15,7 @@ import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { VideoStage } from "#/components/video-stage";
 import { CommentThread } from "#/features/comments";
 import {
   CommentAction,
@@ -68,8 +69,10 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
   useRenditionLimit(player, clip.playback);
   if (clip.status === ClipStatus.READY && uri)
     return (
-      <View testID="clip-player" className="-mx-4 aspect-video bg-black">
-        <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
+      <View className="-mx-4">
+        <VideoStage testID="clip-player">
+          <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
+        </VideoStage>
       </View>
     );
   const failed = clip.status === ClipStatus.FAILED;

@@ -17,6 +17,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
+import { VideoStage } from "#/components/video-stage";
 import {
   CommentAction,
   ContentActions,
@@ -169,10 +170,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
     }
   };
   return (
-    <View
-      testID="upcoming-stage"
-      className="aspect-video w-full items-center justify-center bg-[#17122b]"
-    >
+    <VideoStage testID="upcoming-stage" className="items-center justify-center bg-[#17122b]">
       {poster && (
         <Image
           source={poster}
@@ -217,7 +215,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           </Button>
         )}
       </View>
-    </View>
+    </VideoStage>
   );
 }
 
@@ -235,7 +233,7 @@ function EndedStage({
   const archive = stream.archiveStatus;
   if (replay.source || replay.loading) {
     return (
-      <View testID="archive-player" className="aspect-video w-full bg-black">
+      <VideoStage testID="archive-player">
         {replay.source && (
           <VideoView
             player={replay.player}
@@ -245,14 +243,11 @@ function EndedStage({
           />
         )}
         {replay.loading && <ActivityIndicator className="absolute inset-0" color="#ffffff" />}
-      </View>
+      </VideoStage>
     );
   }
   return (
-    <View
-      testID="ended-stage"
-      className="aspect-video w-full items-center justify-center bg-[#17122b]"
-    >
+    <VideoStage testID="ended-stage" className="items-center justify-center bg-[#17122b]">
       {poster && (
         <Image
           source={poster}
@@ -272,7 +267,7 @@ function EndedStage({
           <Text className="text-sm font-bold text-white/85">{t("ended.noArchive")}</Text>
         )}
       </View>
-    </View>
+    </VideoStage>
   );
 }
 

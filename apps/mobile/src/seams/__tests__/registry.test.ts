@@ -30,6 +30,7 @@ describe("the seam registries", () => {
       "spaces",
       "video",
       "web",
+      "widget",
     ]);
     expect(areasOf("tabs")).toEqual(["chat", "map", "notes", "profile", "shorts"]);
     expect(areasOf("profile")).toEqual([

@@ -9,6 +9,7 @@ import { SectionPills } from "#/features/navigation/section-switcher";
 import { NewsScreen, useNewsParams } from "#/features/news/news-screen";
 import { ShortsTabScreen } from "#/features/shorts/feed-screen";
 import { FeedsScreen } from "#/features/video/feeds-screen";
+import { Column } from "#/lib/layout";
 
 type Section = "video" | "shorts" | "live" | "news";
 
@@ -33,10 +34,15 @@ export function WatchTabScreen() {
         value={section}
         onChange={(id) => setSection(id as Section)}
       />
-      {section === "video" && <FeedsScreen inWatchTab />}
-      {section === "shorts" && <ShortsTabScreen />}
-      {section === "live" && <BrowseLiveScreen inWatchTab />}
-      {section === "news" && <NewsScreen params={news} inWatchTab />}
+      {section === "shorts" ? (
+        <ShortsTabScreen />
+      ) : (
+        <Column width="wide">
+          {section === "video" && <FeedsScreen inWatchTab />}
+          {section === "live" && <BrowseLiveScreen inWatchTab />}
+          {section === "news" && <NewsScreen params={news} inWatchTab />}
+        </Column>
+      )}
     </SafeAreaView>
   );
 }

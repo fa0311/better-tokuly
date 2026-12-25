@@ -239,7 +239,8 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
   tabs alone and would go away on every page opened over them.
 - **Nothing lies across a hinge.** While the phone is held half open (or its hinge covers the screen) `useLayout().fold`
   says where. Upright, a page, a sheet and the pill keep to one side and the chat puts a pane on each; lying,
-  sheets and the map's cards stay below it. The posture counts once it is held, so that opening or shutting the phone shows
+  sheets and the map's cards stay below it and a video fills the half above it (`components/video-stage.tsx`, the
+  one box a page's player stands in: 16:9, never more than half of the window). The posture counts once it is held, so that opening or shutting the phone shows
   no layout in between.
 - **A resize restarts nothing** (`configChanges` in `app.config.ts`): the page, what was typed, where it was scrolled
   to, an open sheet and what plays stay. So a component is never another one, or under another `key`, at another

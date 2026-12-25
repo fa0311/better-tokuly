@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "watch/index" },
+  { name: "watch/index", width: "wide" },
   // The video's own title is under the player; the header stays short.
   { name: "watch/[videoId]", options: () => ({ title: "" }) },
   { name: "watch/library", options: () => ({ title: i18n.t("video:app.library") }) },

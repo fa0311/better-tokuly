@@ -16,10 +16,6 @@ const WRITTEN_BY_SQL: &[(&str, &str, &str)] = &[
     ("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user"),
 ];
 
-/// Functions that emit the topic they are given, always with one kind of key: the file, the call and
-/// the kind. The topics are read where they are called, in the same crate.
-const HELPERS: &[(&str, &str, &str)] = &[("media/src/events.rs", "tell(", "asset")];
-
 /// Where `emit` itself, its wrapper and the helper of the tests are.
 const NO_PRODUCERS: &[&str] = &["core/src/events.rs", "core/src/core.rs", "testkit/src/lib.rs"];
 
@@ -160,31 +156,8 @@ fn emitted() -> Keys {
                 let at = format!("{name}:{}", before.lines().count());
                 let arguments = arguments(&source[start + call.len()..]);
                 let arguments = &arguments[usize::from(on_the_bus)..];
-                if let Some((.., of)) = HELPERS.iter().find(|(file, ..)| file == name)
-                    && arguments[0] == "topic"
-                {
-                    assert_eq!(kind(&arguments[1], &at), *of, "{at}: the kind of key of a helper");
-                    continue;
-                }
                 for topic in topics(&arguments[0], before, &constants, &at) {
                     keys.entry(topic).or_default().insert(kind(&arguments[1], &at));
-                }
-            }
-            for (file, call, of) in HELPERS {
-                if name.split('/').next() != file.split('/').next() {
-                    continue;
-                }
-                for (start, _) in source.match_indices(call) {
-                    let before = &source[..start];
-                    if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
-                        continue;
-                    }
-                    let at = format!("{name}:{}", before.lines().count());
-                    // After the connection.
-                    let topic = &arguments(&source[start + call.len()..])[1];
-                    for topic in topics(topic, before, &constants, &at) {
-                        keys.entry(topic).or_default().insert((*of).to_owned());
-                    }
                 }
             }
             for (start, insert) in source.match_indices("INSERT INTO outbox (") {
