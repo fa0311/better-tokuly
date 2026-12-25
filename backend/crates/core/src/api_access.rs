@@ -468,6 +468,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("MarkMiniApp", Session, Staff),
         ("TakeDownMiniApp", Session, Staff),
     ]),
+    // Asking is the application's; paying is the person's own, with their session.
+    ("tokuly.dev.v1.AppPaymentService", &[
+        ("RequestAppPayment", With(&["wallet:write"]), SignedIn),
+        // The handler tells the payer's token of this application from every other.
+        ("GetAppPayment", Any, SignedIn),
+        ("ConfirmAppPayment", Session, SignedIn),
+        ("DeclineAppPayment", Session, SignedIn),
+        ("RefundAppPayment", With(&["wallet:write"]), SignedIn),
+        ("ListAppPayments", With(&["wallet:read"]), SignedIn),
+    ]),
     ("tokuly.dev.v1.ReferenceService", &[
         ("ListServices", Any, Anyone),
         ("GetMethod", Any, Anyone),

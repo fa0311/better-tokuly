@@ -127,6 +127,17 @@ settings of `[wallet]` bear on it; none of them can be changed from the console:
 | `payout_min_coins`, `payout_currency`, `payout_minor_per_100_coins` | The smallest payout, its currency and its rate. Staff approve and send each payout by hand |
 | `minor_monthly_limit_yen` (5,000) | The most an account under 18 can spend in a month |
 
+People can also pay the developer of an application in coins ([dev](../domains/dev.md#payments)), which then become
+that developer's earnings. Coins that are spent with somebody other than the operator may fall under other rules
+than coins spent with the operator (in Japan the Payment Services Act tells prepaid instruments used with their
+issuer from those used with third parties). These settings of `[dev]` bear on it:
+
+| Setting | What it is for |
+|---|---|
+| `app_payments` (on) | Whether such payments are taken at all |
+| `max_app_payment` (10,000) | The most coins one payment may be |
+| `app_payment_fee_percent` (30) | The part of a payment the platform keeps |
+
 ## Other servers (federation)
 
 `TOKULY_FEDERATION_ENABLED=true` lets people here take part in the fediverse (Mastodon, Misskey and others); each turns it on for

@@ -29,6 +29,7 @@ enum Topic {
     DailyBonus,
     LiveGift,
     StampPack,
+    AppPayment,
     Impressions,
     PayoutRejected,
     PayoutCancelled,
@@ -43,6 +44,7 @@ fn topic(reason: &str) -> Topic {
         "daily_bonus" => Topic::DailyBonus,
         "live" => Topic::LiveGift,
         "stamp" => Topic::StampPack,
+        "dev" => Topic::AppPayment,
         "monetization" => Topic::Impressions,
         "payout" if reason == "payout.rejected" => Topic::PayoutRejected,
         "payout" if reason == "payout.cancelled" => Topic::PayoutCancelled,
@@ -68,6 +70,8 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
         ("transfer", Topic::LiveGift) => ("ライブギフトを送ったよ", "Sent a live gift"),
         ("transfer", Topic::StampPack) if received => ("スタンプパックが売れたよ", "Sold a stamp pack"),
         ("transfer", Topic::StampPack) => ("スタンプパックを購入したよ", "Bought a stamp pack"),
+        ("transfer", Topic::AppPayment) if received => ("アプリで支払いがあったよ", "Payment in your app"),
+        ("transfer", Topic::AppPayment) => ("アプリで支払ったよ", "Paid in an app"),
         ("transfer", _) if received => ("コインを受け取ったよ", "Coins received"),
         ("transfer", _) => ("コインを送ったよ", "Coins sent"),
 
@@ -91,6 +95,7 @@ pub fn earnings_label(reason: &str) -> Localized {
     match topic(reason) {
         Topic::LiveGift => Localized::new("ライブギフト", "Live gifts"),
         Topic::StampPack => Localized::new("スタンプパックの売上", "Stamp pack sales"),
+        Topic::AppPayment => Localized::new("アプリでの支払い", "Payments in your apps"),
         Topic::Impressions => Localized::new("インプレッション収益", "Impression earnings"),
         _ => Localized::new(format!("その他（{reason}）"), format!("Other ({reason})")),
     }
@@ -106,6 +111,8 @@ mod tests {
         assert_eq!(describe("transfer", "live.gift", 0, 210).ja, "ライブギフトを受け取ったよ");
         assert_eq!(describe("transfer", "stamp.pack", -120, 0).en, "Bought a stamp pack");
         assert_eq!(describe("transfer", "stamp.pack", 0, 84).en, "Sold a stamp pack");
+        assert_eq!(describe("transfer", "dev.payment", -100, 0).en, "Paid in an app");
+        assert_eq!(describe("transfer", "dev.payment", 0, 70).en, "Payment in your app");
     }
 
     #[test]

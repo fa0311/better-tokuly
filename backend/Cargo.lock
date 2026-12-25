@@ -9298,6 +9298,7 @@ dependencies = [
  "tokuly-proto",
  "tokuly-social",
  "tokuly-testkit",
+ "tokuly-wallet",
  "tower",
  "tracing",
  "url",

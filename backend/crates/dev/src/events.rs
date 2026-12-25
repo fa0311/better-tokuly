@@ -88,3 +88,21 @@ pub struct AssetDeleted {
 pub struct DeliverJob {
     pub delivery_id: Uuid,
 }
+
+/// `dev.payment.paid` / `.refunded`: a person paid an application's owner, or
+/// the owner gave it back. No actor, and the payer only as the application
+/// knows them: the payload goes to the owner's webhooks as it is.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentEvent {
+    pub payment_id: Uuid,
+    pub app_id: Uuid,
+    pub owner_id: Uuid,
+    /// The payer's ID for this application (`MiniAppPerson.app_user_id`).
+    pub app_user_id: String,
+    /// Coins the person paid.
+    pub amount: i64,
+    /// Coins that reached the owner's earnings after the fee.
+    pub net: i64,
+    pub title: String,
+    pub reference: String,
+}

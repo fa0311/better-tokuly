@@ -1571,3 +1571,146 @@ message TakeDownMiniAppRequest {
 message TakeDownMiniAppResponse {
   MiniAppReview review = 1;
 }
+
+// ───────────────────────────── payments ─────────────────────────────
+
+// Payments in coins from a person to an application's owner. The application
+// asks for one, the person confirms it in Tokuly's own sheet, and the coins
+// reach the owner's earnings, minus the platform fee. Tokuly keeps no
+// catalogue and no record of what was bought: a payment is a title, an amount
+// and a reference of the developer's own.
+//
+// A developer delivers what was paid for once `GetAppPayment` says `PAID` or
+// the webhook `app_payment.paid` arrived, never on the word of the page.
+//
+// Common errors: PAYMENTS_OFF (the server does not take them),
+// PAYMENT_NOT_FOUND (also one of somebody else).
+service AppPaymentService {
+  // Asks for a payment; moves nothing. Called with the person's OAuth token of
+  // the application (scope `wallet:write`), or by Tokuly's own client for a
+  // mini app the person has open and has granted `wallet:write`. The same
+  // `idempotency_key` answers the same payment. It can be confirmed for 15
+  // minutes.
+  // Errors: APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED, AMOUNT_INVALID,
+  // TITLE_INVALID, REFERENCE_INVALID, OWN_APPLICATION (an application's owner
+  // does not pay themselves), NOT_FOR_BOTS, RATE_LIMITED.
+  rpc RequestAppPayment(RequestAppPaymentRequest) returns (RequestAppPaymentResponse);
+  // The payer reads it (signed in, or with their token of this application);
+  // so does the application's owner (signed in, or with a personal token).
+  rpc GetAppPayment(GetAppPaymentRequest) returns (GetAppPaymentResponse);
+  // The person pays. Session only: no token moves coins to its developer.
+  // Confirming a paid payment again answers it and moves nothing.
+  // Errors: PAYMENT_EXPIRED, PAYMENT_DECLINED, PAYMENT_REFUNDED,
+  // INSUFFICIENT_COINS, SPENDING_LIMIT_REACHED (the payer's own monthly
+  // limit), APP_SUSPENDED (the application is disabled, or its owner
+  // suspended or gone), NOT_FOR_BOTS.
+  rpc ConfirmAppPayment(ConfirmAppPaymentRequest) returns (ConfirmAppPaymentResponse);
+  // The person says no. Session only.
+  // Errors: PAYMENT_PAID.
+  rpc DeclineAppPayment(DeclineAppPaymentRequest) returns (DeclineAppPaymentResponse);
+  // The owner gives a payment back, whole: signed in, or with a personal
+  // token (scope `wallet:write`). Refunding a refunded payment answers it.
+  // Errors: PAYMENT_NOT_PAID, REFUND_IMPOSSIBLE (the earnings were paid out
+  // or spent back, or an account of the payment is gone).
+  rpc RefundAppPayment(RefundAppPaymentRequest) returns (RefundAppPaymentResponse);
+  // The paid and refunded payments of one of the caller's applications,
+  // newest first: signed in, or with a personal token (scope `wallet:read`).
+  rpc ListAppPayments(ListAppPaymentsRequest) returns (ListAppPaymentsResponse);
+}
+
+enum AppPaymentState {
+  APP_PAYMENT_STATE_UNSPECIFIED = 0;
+  // Asked for; waits for the person.
+  APP_PAYMENT_STATE_REQUESTED = 1;
+  APP_PAYMENT_STATE_PAID = 2;
+  APP_PAYMENT_STATE_DECLINED = 3;
+  // Nobody confirmed it in time.
+  APP_PAYMENT_STATE_EXPIRED = 4;
+  APP_PAYMENT_STATE_REFUNDED = 5;
+}
+
+message AppPayment {
+  string id = 1;
+  // Empty once the application is deleted.
+  string app_id = 2;
+  // As it was called when it asked.
+  string app_name = 3;
+  // Who is paid: the application's owner. Unset once that account is gone.
+  tokuly.common.v1.UserSummary developer = 4;
+  // The payer as the application knows them (`MiniAppPerson.app_user_id`).
+  // The owner is told no more of who paid.
+  string app_user_id = 5;
+  // Coins.
+  int64 amount = 6;
+  // What the person reads in the sheet and in their history: 1 to 80
+  // characters on one line.
+  string title = 7;
+  // The developer's own, at most 200 characters; Tokuly does not read it.
+  string reference = 8;
+  AppPaymentState state = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+  google.protobuf.Timestamp paid_at = 12;
+  google.protobuf.Timestamp refunded_at = 13;
+  // What reached the owner's earnings after the fee. To the owner only; 0
+  // until paid.
+  int64 net = 14;
+}
+
+message RequestAppPaymentRequest {
+  // The application. With an OAuth token: empty, or the token's own.
+  string app_id = 1;
+  int64 amount = 2;
+  string title = 3;
+  string reference = 4;
+  // 8 to 64 characters of `A-Z a-z 0-9 . _ : -`.
+  string idempotency_key = 5;
+  // For Tokuly's own client: the owner's draft of the mini app is open.
+  bool draft = 6;
+}
+
+message RequestAppPaymentResponse {
+  AppPayment payment = 1;
+}
+
+message GetAppPaymentRequest {
+  string id = 1;
+}
+
+message GetAppPaymentResponse {
+  AppPayment payment = 1;
+}
+
+message ConfirmAppPaymentRequest {
+  string id = 1;
+}
+
+message ConfirmAppPaymentResponse {
+  AppPayment payment = 1;
+}
+
+message DeclineAppPaymentRequest {
+  string id = 1;
+}
+
+message DeclineAppPaymentResponse {
+  AppPayment payment = 1;
+}
+
+message RefundAppPaymentRequest {
+  string id = 1;
+}
+
+message RefundAppPaymentResponse {
+  AppPayment payment = 1;
+}
+
+message ListAppPaymentsRequest {
+  string app_id = 1;
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListAppPaymentsResponse {
+  repeated AppPayment payments = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
