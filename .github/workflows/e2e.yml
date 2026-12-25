@@ -465,7 +465,10 @@ jobs:
             # ([touch-log]) and skipped frames (Choreographer), a crash at launch. On failure,
             # also what the device shows.
             adb logcat -G 32M
-            maestro test apps/mobile/maestro --env SERVER="$SERVER" --test-output-dir "$RUNNER_TEMP/mobile-screenshots" --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro"; status=$?; adb logcat -d -v threadtime > "$RUNNER_TEMP/maestro-logcat.txt"; [ $status -eq 0 ] || { adb exec-out screencap -p > "$RUNNER_TEMP/maestro-screen.png"; exit 1; }
+            # Maestro's driver listens on the device, on a port Maestro picks among the machine's free
+            # ones: one the device was using already ended the shard before its first flow. 7001 lies below
+            # the ports a device gives out (https://github.com/mobile-dev-inc/maestro/issues/3684).
+            maestro test --driver-host-port 7001 apps/mobile/maestro --env SERVER="$SERVER" --test-output-dir "$RUNNER_TEMP/mobile-screenshots" --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro"; status=$?; adb logcat -d -v threadtime > "$RUNNER_TEMP/maestro-logcat.txt"; [ $status -eq 0 ] || { adb exec-out screencap -p > "$RUNNER_TEMP/maestro-screen.png"; exit 1; }
 
       - name: Keep the Maestro output
         if: always()
