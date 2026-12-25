@@ -27,12 +27,14 @@ use tokuly_proto::{
         RemoteAccount, RemoteAccountRef, RemoteEmoji, RemoteFollowRefusal, RemoteFollowState, RemoteProfileField,
     },
 };
+use tokuly_social::admission;
 
 use crate::{
     Federation,
     accounts::follow_counts,
     delivery::{self, Outgoing},
     documents::{self, LocalActor},
+    follow_requests::{self, hold_followers},
     inbox::Answer,
     instances::{Policy, covering_hosts},
     notes,
@@ -161,10 +163,15 @@ fn suspended_there() -> AppError {
     AppError::not_found("REMOTE_ACCOUNT_SUSPENDED", "its own server suspended the account")
 }
 
+/// An account elsewhere in a list of someone here, who blocked none of them.
 #[derive(sqlx::FromRow)]
-struct FollowingRow {
-    id: Uuid,
-    state: String,
+pub(crate) struct RemoteRow {
+    /// The entry in the list (`row_id`: the account has an `id` of its own).
+    #[sqlx(rename = "row_id")]
+    pub id: Uuid,
+    pub created_at: Time,
+    /// How the caller follows it, if they do.
+    state: Option<String>,
     #[sqlx(flatten)]
     actor: RemoteActor,
 }
@@ -271,8 +278,8 @@ impl Federation {
         }
     }
 
-    /// The account at an address or actor URL as it is kept here, if `user_id` follows it, is followed by it or
-    /// blocked it, and staff did not suspend it or its server.
+    /// The account at an address or actor URL as it is kept here, if `user_id` follows it, is followed by it (or
+    /// asked to be) or blocked it, and staff did not suspend it or its server.
     async fn tied_to(&self, user_id: Uuid, address: &str) -> AppResult<Option<RemoteActor>> {
         let (uri, name, host) = match (self.check_remote_url(address), parse_address(address)) {
             (Ok(url), _) => (url.to_string(), String::new(), String::new()),
@@ -284,6 +291,7 @@ impl Federation {
              WHERE (a.uri = $2 OR (a.host = $4 AND lower(a.username) = lower($3)))
                AND (EXISTS (SELECT 1 FROM federation_following f WHERE f.user_id = $1 AND f.actor_uri = a.uri)
                  OR EXISTS (SELECT 1 FROM federation_followers f WHERE f.user_id = $1 AND f.actor_uri = a.uri)
+                 OR EXISTS (SELECT 1 FROM federation_follow_requests r WHERE r.user_id = $1 AND r.actor_uri = a.uri)
                  OR EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = a.uri))
              ORDER BY a.fetched_at DESC LIMIT 1",
             columns = crate::remote::prefixed_actor_columns("a"),
@@ -508,6 +516,7 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         self.block_in(&mut tx, user_id, actor_uri).await?;
         tx.commit().await?;
+        admission::elsewhere_changed(&self.core, user_id).await;
         Ok(())
     }
 
@@ -518,6 +527,7 @@ impl Federation {
         user_id: Uuid,
         actor_uri: &str,
     ) -> AppResult<()> {
+        hold_followers(tx, user_id).await?;
         sqlx::query(
             "INSERT INTO federation_blocked_actors (user_id, actor_uri) VALUES ($1, $2) ON CONFLICT DO NOTHING",
         )
@@ -531,17 +541,12 @@ impl Federation {
             .await?;
         if let Some(actor_id) = actor_id {
             self.end_follow(tx, user_id, actor_id, actor_uri).await?;
-            let follower: Option<(String, String)> = sqlx::query_as(
-                "DELETE FROM federation_followers f USING federation_remote_actors a
-                 WHERE a.uri = f.actor_uri AND f.user_id = $1 AND f.actor_uri = $2
-                 RETURNING f.follow_id, a.inbox",
-            )
-            .bind(user_id)
-            .bind(actor_uri)
-            .fetch_optional(&mut **tx)
-            .await?;
-            if let Some((follow_id, inbox)) = follower {
-                let reject = documents::answer(&self.urls, "Reject", actor_id, &follow_id, actor_uri, new_id());
+            if let Some(ended) = follow_requests::end(tx, user_id, actor_uri, None).await? {
+                let inbox: String = sqlx::query_scalar("SELECT inbox FROM federation_remote_actors WHERE uri = $1")
+                    .bind(actor_uri)
+                    .fetch_one(&mut **tx)
+                    .await?;
+                let reject = documents::answer(&self.urls, "Reject", actor_id, &ended.follow_id, actor_uri, new_id());
                 delivery::queue(tx, &Outgoing { user_id, kind: "reject", activity: &reject, note: None }, &[inbox])
                     .await?;
             }
@@ -565,8 +570,8 @@ impl Federation {
     /// `ListRemoteFollowing`, newest first.
     pub(crate) async fn list_following(&self, user_id: Uuid, page: &Page) -> AppResult<(Vec<RemoteAccount>, PageInfo)> {
         let before: Option<Uuid> = page.decode()?;
-        let mut rows: Vec<FollowingRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT f.id, f.state, {columns}
+        let mut rows: Vec<RemoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT f.id AS row_id, f.created_at, f.state, {columns}
              FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
              WHERE f.user_id = $1 AND ($2::uuid IS NULL OR f.id < $2)
              ORDER BY f.id DESC LIMIT $3",
@@ -578,6 +583,11 @@ impl Federation {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| row.id);
+        Ok((self.views(&rows).await?, info))
+    }
+
+    /// The accounts of a list as its owner sees them.
+    pub(crate) async fn views(&self, rows: &[RemoteRow]) -> AppResult<Vec<RemoteAccount>> {
         let successors = self.successors(rows.iter().map(|row| &row.actor)).await?;
         let policies = self.policies_of(rows.iter().map(|row| row.actor.host.as_str())).await?;
         let accounts = rows.iter().map(|row| {
@@ -585,9 +595,9 @@ impl Federation {
             // A blocked account is followed by nobody who blocked it.
             let policy = policies.get(&row.actor.host).copied().unwrap_or(Policy::None);
             let refusal = refusal(&row.actor, policy, false);
-            account_view(&self.core, &row.actor, successor, Some(&row.state), false, refusal)
+            account_view(&self.core, &row.actor, successor, row.state.as_deref(), false, refusal)
         });
-        Ok((accounts.collect(), info))
+        Ok(accounts.collect())
     }
 
     /// `Accept` or `Reject` (`accepted`) of a Follow sent from here.
@@ -644,6 +654,8 @@ impl Federation {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         };
         let mut tx = self.core.db.begin().await?;
+        hold_followers(&mut tx, user_id).await?;
+        let mut asked = false;
         if blocked {
             sqlx::query(
                 "INSERT INTO federation_blocked_by (user_id, actor_uri) VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -653,12 +665,12 @@ impl Federation {
             .execute(&mut *tx)
             .await?;
             // They no longer take anything from here; nothing to tell them.
-            for sql in [
-                "DELETE FROM federation_following WHERE user_id = $1 AND actor_uri = $2",
-                "DELETE FROM federation_followers WHERE user_id = $1 AND actor_uri = $2",
-            ] {
-                sqlx::query(sql).bind(user_id).bind(&signer.uri).execute(&mut *tx).await?;
-            }
+            sqlx::query("DELETE FROM federation_following WHERE user_id = $1 AND actor_uri = $2")
+                .bind(user_id)
+                .bind(&signer.uri)
+                .execute(&mut *tx)
+                .await?;
+            asked = follow_requests::end(&mut tx, user_id, &signer.uri, None).await?.is_some_and(|ended| ended.asked);
             self.timeline().remove_reader(&mut tx, user_id, Some(&signer.uri)).await?;
         } else {
             sqlx::query("DELETE FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2")
@@ -668,6 +680,9 @@ impl Federation {
                 .await?;
         }
         tx.commit().await?;
+        if asked {
+            admission::elsewhere_changed(&self.core, user_id).await;
+        }
         Ok((StatusCode::ACCEPTED, if blocked { "blocked" } else { "unblocked" }))
     }
 }

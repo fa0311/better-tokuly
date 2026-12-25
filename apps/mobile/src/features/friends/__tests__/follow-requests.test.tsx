@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { social } from "@tokuly/api";
+import { create, federation, social } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -15,21 +15,44 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: 
 const person = (handle: string, name: string) => ({ id: handle, handle, displayName: name });
 
 /**
- * One request to the viewer (from aoi) and one the viewer sent (to rin); what
- * was sent. `switchFirst` answers each write only after the person switched
+ * One request to the viewer (from aoi) and one the viewer sent (to rin), and `elsewhere` one from
+ * another server; what was sent. `switchFirst` answers each write only after the person switched
  * to another account.
  */
-function serve({ switchFirst = false } = {}) {
+function serve({ switchFirst = false, elsewhere = false } = {}) {
   let switched = false;
   const sent: string[] = [];
   let incoming = [{ id: "r1", from: person("aoi", "あおい"), knownFollowerCount: 2 }];
   let outgoing = [{ id: "r2", to: person("rin", "りん") }];
+  let remote = elsewhere
+    ? [
+        create(federation.RemoteFollowRequestSchema, {
+          id: "r3",
+          account: {
+            id: "a1",
+            address: "@mei@social.example",
+            actorUrl: "https://social.example/users/mei",
+            displayName: "めい",
+          },
+        }),
+      ]
+    : [];
   const client = {
     service: () => ({
       listFollowRequests: async (request: { direction: social.FollowRequestDirection }) => {
         const requests =
           request.direction === social.FollowRequestDirection.INCOMING ? incoming : outgoing;
         return { requests, incomingCount: incoming.length, page: { nextCursor: "" } };
+      },
+      listRemoteFollowRequests: async () => ({
+        requests: remote,
+        total: remote.length,
+        page: { nextCursor: "" },
+      }),
+      respondRemoteFollowRequest: async (request: { requestId: string; approve: boolean }) => {
+        sent.push(`${request.approve ? "approve" : "decline"} ${request.requestId}`);
+        remote = remote.filter((row) => row.id !== request.requestId);
+        return {};
       },
       respondFollowRequest: async (request: { requestId: string; approve: boolean }) => {
         sent.push(`${request.approve ? "approve" : "decline"} ${request.requestId}`);
@@ -85,6 +108,24 @@ describe("follow requests", () => {
     await fireEvent.press(screen.getByTestId("follow-cancel-rin"));
     await waitFor(() => expect(screen.queryByTestId("follow-request-sent-rin")).toBeNull());
     expect(sent).toEqual(["approve r1", "cancel r2"]);
+  });
+
+  it("shows who asks from another server, says that declining is told there, and answers", async () => {
+    const sent = serve({ elsewhere: true });
+    await show();
+    const row = await screen.findByTestId("remote-follow-request-mei@social.example");
+    expect(row).toHaveTextContent(/めい/);
+    expect(row).toHaveTextContent(/@mei@social\.example/);
+    expect(screen.getByText(/相手のサーバーに伝わるよ/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("follow-decline-aoi"));
+    await waitFor(() => expect(screen.queryByTestId("follow-request-aoi")).toBeNull());
+    // The empty line is for a list with nobody in it.
+    expect(screen.queryByText("届いているフォローリクエストはないよ")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("remote-follow-approve-mei@social.example"));
+    await waitFor(() => expect(screen.queryByTestId("remote-follow-requests")).toBeNull());
+    expect(screen.getByText("届いているフォローリクエストはないよ")).toBeOnTheScreen();
+    expect(sent).toEqual(["decline r1", "approve r3"]);
   });
 
   it("leaves the lists alone when the account changed while the answer was on its way", async () => {

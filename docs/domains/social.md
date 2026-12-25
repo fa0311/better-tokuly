@@ -20,7 +20,9 @@ Three relationships, none of which implies another:
   approves its followers (declining is silent; after an unlock the job
   `social.approve_waiting` approves, a batch at a time, the requests still
   waiting that the reach policy lets through; locking again stops it). An account starts
-  unlocked. Who may follow, or ask to, is the reach policy's
+  unlocked. What becomes of a follow, from here or from another server, is decided in one place (`admission`).
+  Requests of accounts elsewhere are kept, answered and approved after an unlock by the federation domain
+  ([a locked account](federation.md#a-locked-account)). Who may follow, or ask to, is the reach policy's
   (`reach::Action::Follow`): the person's own setting `follows_from` (everyone by default). Whom it leaves out is
   refused (`FOLLOW_NOT_ALLOWED`), by a locked account too, and the person hears nothing of it; a friend request
   likewise (`friend_requests_from`, `FRIEND_REQUESTS_RESTRICTED`). Refused attempts count toward the limits: follows 200

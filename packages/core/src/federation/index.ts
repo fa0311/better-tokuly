@@ -4,7 +4,9 @@
  * address looks like and where the caller stands with an account elsewhere.
  * The screens stay in each app.
  */
+import type { InfiniteData } from "@tanstack/query-core";
 import { federation } from "@tokuly/api";
+import { followKeys } from "../friends/keys";
 import { hostOf } from "../links/own";
 import { type ClientSource, nextCursor } from "../query";
 
@@ -26,6 +28,19 @@ export const federationKeys = {
   account: (address: string) => ["federation", "account", address] as const,
 };
 
+/** Takes an answered request out of the loaded ones at once (they are read again behind it). */
+export const dropFollowRequest = (
+  data: InfiniteData<federation.ListRemoteFollowRequestsResponse> | undefined,
+  requestId: string,
+) =>
+  data && {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      requests: page.requests.filter((request) => request.id !== requestId),
+    })),
+  };
+
 /** Query options of federation. Each app adds `enabled` and its hooks around them. */
 export const federationQueries = {
   settings: (client: Federation) => ({
@@ -44,6 +59,15 @@ export const federationQueries = {
     queryKey: federationKeys.followers,
     queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
       client().listRemoteFollowers({ page: { cursor: pageParam, limit: 30 } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+  }),
+
+  /** Accounts on other servers that ask to follow the caller, newest first. */
+  followRequests: (client: Federation) => ({
+    queryKey: followKeys.remoteRequests,
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listRemoteFollowRequests({ page: { cursor: pageParam, limit: 30 } }, { signal }),
     initialPageParam: "",
     getNextPageParam: nextCursor,
   }),

@@ -12,7 +12,7 @@ export const FRIEND_PUSHES: ReadonlySet<string> = new Set([
 
 /**
  * The social pushes about follows: a request came or went, one was approved, those waiting at an
- * unlock were, a new follower. After one `refreshFollows` reads the follows again.
+ * unlock were, a new follower, those of other servers changed. After one `refreshFollows` reads the follows again.
  */
 export const FOLLOW_PUSHES: ReadonlySet<string> = new Set([
   "followRequestReceived",
@@ -20,6 +20,7 @@ export const FOLLOW_PUSHES: ReadonlySet<string> = new Set([
   "followRequestApproved",
   "followRequestsApprovedCount",
   "newFollower",
+  "remoteFollowRequestsChanged",
 ]);
 
 /**

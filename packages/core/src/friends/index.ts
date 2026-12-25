@@ -25,7 +25,7 @@ export {
 export { FOLLOW_PUSHES, FRIEND_PUSHES, forgetUserFriends } from "./forget";
 export { friendInviteHref } from "./invite";
 export { circleKeys, followKeys, friendKeys } from "./keys";
-export { friendQueries } from "./queries";
+export { followRequestCount, friendQueries } from "./queries";
 export { friendRequestRefused } from "./reach";
 export { mutualFriendsOf, requestNote } from "./requests";
 export { scannedFriendPath } from "./scan";

@@ -690,13 +690,32 @@ async function walk(Server) {
           await stays(5, async () =>
             (await bob.postsOf(there)).find((one) => one.html?.includes(after)),
           );
-          await eve.follow(there);
-          await pause(4);
-          const newly = await eve.relation(there);
+          // Who asks now waits; a decline and an approval reach the server that asked.
+          const asks = async () => {
+            await eve.follow(there);
+            await until(async () => (await eve.relation(there)).asked);
+            return until(
+              async () =>
+                (await kai.federation("ListRemoteFollowRequests")).requests?.find(
+                  (one) => one.account.address === eve.address,
+                )?.id,
+            );
+          };
+          await kai.federation("RespondRemoteFollowRequest", { requestId: await asks() });
+          await until(async () => !(await eve.relation(there)).asked);
+          await kai.federation("RespondRemoteFollowRequest", {
+            requestId: await asks(),
+            approve: true,
+          });
+          const newly = await until(async () => {
+            const is = await eve.relation(there);
+            return is.following && is;
+          });
+          const lockedThere = (await bob.show(there)).locked;
           await kai.rpc("social.v1.FollowService/UpdateFollowSettings", {
             settings: { locked: false },
           });
-          return { "a new follow meanwhile": newly, shown: (await bob.show(there)).locked };
+          return { "a new follow, approved": newly, "shown as locked": lockedThere };
         },
       );
     },

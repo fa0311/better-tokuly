@@ -104,6 +104,64 @@ function MovedLine({ account: { moved, movedTo } }: { account: federation.Remote
 }
 
 /**
+ * An account elsewhere in a row of a list, which opens its profile: its name beside the row's
+ * buttons (`children`) and its address below both, over the whole width, since it does not fit beside
+ * a button. One its own server suspended says so before the address: the row is as high as the others,
+ * and nothing in it moves when a suspension begins or ends.
+ */
+export function RemoteAccountRow({
+  account,
+  suspended,
+  testID,
+  children,
+}: {
+  account: federation.RemoteAccount;
+  suspended: boolean;
+  testID: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("federation");
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="link"
+      onPress={() => openRemoteProfile(account.address)}
+      className="gap-2 px-4 py-3 active:bg-surface-2"
+    >
+      <View className="flex-row items-center gap-3">
+        <UserFace link={false} user={asUser(account)} size="md" />
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-3">
+            <View className="min-w-0 flex-1">
+              <RemoteName account={account} />
+            </View>
+            {children}
+          </View>
+          <Text className="mt-1 text-sm text-ink-soft" numberOfLines={1}>
+            {suspended ? (
+              <Text testID="remote-suspended" className="font-bold">
+                {t("account.suspendedThere")}
+                {" · "}
+              </Text>
+            ) : null}
+            {shownAccount(account.address)}
+          </Text>
+        </View>
+      </View>
+      <MovedLine account={account} />
+    </Pressable>
+  );
+}
+
+const RemoteName = ({ account }: { account: federation.RemoteAccount }) => (
+  <UserName
+    user={asUser(account)}
+    drawName={(text, size) => remoteEmojiText(text, account.emojis, size)}
+    link={false}
+  />
+);
+
+/**
  * An account on another server: its name, address and profile text, the
  * caller's follow and block. `compact`: a row of a list that opens the
  * profile. Every change is sent as the account that pressed.
@@ -284,45 +342,11 @@ export function RemoteAccountView({
   );
   if (followOnly) return followButton;
   const address = shownAccount(account.address);
-  const name = (
-    <UserName
-      user={asUser(account)}
-      drawName={(text, size) => remoteEmojiText(text, account.emojis, size)}
-      link={false}
-    />
-  );
-
-  // The address stands below the name and the button, over the whole width: it does not fit beside a
-  // button. One its own server suspended says so before it: the row is as high as the others, and
-  // nothing in it moves when a suspension begins or ends.
   if (compact)
     return (
-      <Pressable
-        testID="remote-account"
-        accessibilityRole="link"
-        onPress={() => openRemoteProfile(account.address)}
-        className="gap-2 px-4 py-3 active:bg-surface-2"
-      >
-        <View className="flex-row items-center gap-3">
-          <UserFace link={false} user={asUser(account)} size="md" />
-          <View className="min-w-0 flex-1">
-            <View className="flex-row items-center gap-3">
-              <View className="min-w-0 flex-1">{name}</View>
-              {followButton}
-            </View>
-            <Text className="mt-1 text-sm text-ink-soft" numberOfLines={1}>
-              {suspended ? (
-                <Text testID="remote-suspended" className="font-bold">
-                  {t("account.suspendedThere")}
-                  {" · "}
-                </Text>
-              ) : null}
-              {address}
-            </Text>
-          </View>
-        </View>
-        <MovedLine account={account} />
-      </Pressable>
+      <RemoteAccountRow testID="remote-account" account={account} suspended={suspended}>
+        {followButton}
+      </RemoteAccountRow>
     );
 
   return (
@@ -339,7 +363,7 @@ export function RemoteAccountView({
       <View className="flex-row items-center gap-3">
         <UserFace link={false} user={asUser(account)} size="lg" />
         <View className="min-w-0 flex-1">
-          {name}
+          <RemoteName account={account} />
           <Text className="text-sm text-ink-soft" numberOfLines={1}>
             🌐 {address}
           </Text>

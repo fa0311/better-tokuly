@@ -72,6 +72,8 @@ export default {
     cancel: "キャンセル",
     known: "あなたのフォロー中の{{count}}人がフォローしてるよ",
     silent: "削除しても相手には通知されないよ",
+    elsewhere: "ほかのサーバーから",
+    told: "ほかのサーバーのアカウントは、削除すると相手のサーバーに伝わるよ",
     approved: "承認したよ！",
     declined: "削除したよ",
   },
@@ -99,7 +101,7 @@ export default {
     requestsRow: "フォローリクエストを見る",
     unlockTitle: "鍵を外す？",
     unlockBody:
-      "待っている{{count}}件のリクエストは順番に承認されるよ！削除したリクエストは、相手に知らせずにそのまま消えるよ。",
+      "待っている{{count}}件のリクエストは順番に承認されるよ！削除したリクエストは、承認されずに消えたままだよ。",
     unlockConfirm: "鍵を外す",
     lockedToast: "鍵アカウントにしたよ🔒",
     unlockedToast: "鍵を外したよ！",

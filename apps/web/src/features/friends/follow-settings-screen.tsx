@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { followRequestCount } from "@tokuly/core/friends";
 import { ChevronRight, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -7,6 +8,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { federationClient } from "#/features/federation";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
@@ -15,14 +17,15 @@ import { followClient, followKeys, refreshFollows, useFollowPushes } from "./fol
 export function FollowSettingsScreen() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
-  useFollowPushes();
   const settings = useQuery({
     queryKey: followKeys.settings,
     queryFn: () => followClient().getFollowSettings({}),
   });
+  useFollowPushes();
+  const waiting = useQuery(followRequestCount(followClient, federationClient));
   const [confirmUnlock, setConfirmUnlock] = useState(false);
   const locked = settings.data?.settings?.locked ?? false;
-  const pending = settings.data?.pendingRequestCount ?? 0;
+  const pending = waiting.data ?? settings.data?.pendingRequestCount ?? 0;
 
   const update = useMutation({
     mutationFn: (lock: boolean) =>
@@ -65,7 +68,8 @@ export function FollowSettingsScreen() {
             }
             hint={locked ? t("settings.lockOnHint") : t("settings.lockOffHint")}
             checked={locked}
-            disabled={update.isPending}
+            // How many an unlock lets in is asked about below: known first.
+            disabled={update.isPending || waiting.isPending}
             onChange={(next) =>
               !next && pending > 0 ? setConfirmUnlock(true) : update.mutate(next)
             }

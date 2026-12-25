@@ -9,6 +9,7 @@ use crate::{
     accounts::{self, Announce, AnnounceJob},
     cleanup,
     delivery::{Deliver, DeliverJob},
+    follow_requests::{ApproveWaiting, ApproveWaitingJob},
     leaving::{CarryFollowers, MoveJob, SendMove},
     moving::{FollowMove, FollowMoveJob},
     publishing::{self, Publish, PublishJob},
@@ -69,6 +70,12 @@ impl Federation {
         self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
             let federation = federation.clone();
             async move { federation.announce_profile(job.user_id).await }
+        });
+        // Run again: who was let in waits no more.
+        let federation = self.clone();
+        self.core.jobs.serve(ApproveWaiting, ServeOptions::default(), move |job: ApproveWaitingJob| {
+            let federation = federation.clone();
+            async move { federation.approve_waiting(job.user_id).await }
         });
         // Run again: who went along already is no longer among those to go.
         let federation = self.clone();

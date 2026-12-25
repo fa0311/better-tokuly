@@ -13,6 +13,7 @@ import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
+import { RemoteFollowRequests, useRemoteFollowRequests } from "#/features/federation";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -49,13 +50,15 @@ function dropRequest(
 
 /**
  * Follow requests: people asking to follow the viewer's locked account
- * (承認 / 削除 — declining is silent), and the requests the viewer sent.
+ * (承認 / 削除 — declining is silent), those on other servers under them, and the requests the
+ * viewer sent.
  */
 export function FollowRequests() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   useFollowPushes();
   const incoming = useRequestList(social.FollowRequestDirection.INCOMING);
+  const elsewhere = useRemoteFollowRequests();
   const outgoing = useRequestList(social.FollowRequestDirection.OUTGOING);
   // The second list stands under the first.
 
@@ -89,13 +92,14 @@ export function FollowRequests() {
   });
 
   const incomingRows = incoming.data?.pages.flatMap((page) => page.requests) ?? [];
+  const nobodyElsewhere = !elsewhere.data?.pages.some((page) => page.requests.length > 0);
   const outgoingRows = outgoing.data?.pages.flatMap((page) => page.requests) ?? [];
 
   return (
     <div className="flex flex-col gap-6" data-testid="follow-requests">
       <section>
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
-        {incoming.isPending ? (
+        {incoming.isPending || elsewhere.isPending ? (
           <Held>
             <RowsSkeleton />
           </Held>
@@ -138,11 +142,14 @@ export function FollowRequests() {
                 ),
             )}
             <LoadMore query={incoming} />
+            <p className="px-3 pt-1 text-xs text-ink-faint">{t("requests.silent")}</p>
           </>
         ) : (
-          <p className="px-3 py-4 text-sm text-ink-faint">{t("requests.emptyIncoming")}</p>
+          nobodyElsewhere && (
+            <p className="px-3 py-4 text-sm text-ink-faint">{t("requests.emptyIncoming")}</p>
+          )
         )}
-        <p className="px-3 pt-1 text-xs text-ink-faint">{t("requests.silent")}</p>
+        {!incoming.isPending && <RemoteFollowRequests query={elsewhere} />}
       </section>
       <section>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>

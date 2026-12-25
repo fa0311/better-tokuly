@@ -1,8 +1,28 @@
-import { social } from "@tokuly/api";
+import { type federation, social } from "@tokuly/api";
 import type { ClientSource } from "../query";
-import { friendKeys } from "./keys";
+import { followKeys, friendKeys } from "./keys";
 
 type Friends = ClientSource<typeof social.FriendService>;
+type Follows = ClientSource<typeof social.FollowService>;
+type Federation = ClientSource<typeof federation.FederationService>;
+
+/**
+ * How many wait for the viewer to answer their wish to follow, people here and accounts on other
+ * servers together: they stand on one screen, and an unlock lets both in.
+ */
+export const followRequestCount = (follows: Follows, elsewhere: Federation) => ({
+  queryKey: followKeys.incomingCount,
+  queryFn: async () => {
+    const [here, there] = await Promise.all([
+      follows().listFollowRequests({
+        direction: social.FollowRequestDirection.INCOMING,
+        page: { limit: 1 },
+      }),
+      elsewhere().listRemoteFollowRequests({ page: { limit: 1 } }),
+    ]);
+    return here.incomingCount + there.total;
+  },
+});
 
 /** Query options of friends. Each app adds its hooks around them. */
 export const friendQueries = {

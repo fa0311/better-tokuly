@@ -45,6 +45,7 @@ use tokuly_proto::{
 
 use crate::{
     Social,
+    admission::{self, Outcome},
     audience::locked_sql,
     circles::{self, CircleExits},
     copy,
@@ -267,14 +268,15 @@ impl Social {
         }
         moves::ensure_not_moved(&core.db, followee).await?;
         // Their own setting. Asked before the transaction (it reads through the pool).
-        let welcome = reach::may(core, Some(follower), followee, reach::Action::Follow).await?;
-        ensure!(welcome, denied, "FOLLOW_NOT_ALLOWED", "this account does not take follows from you");
+        let Some(admitted) = admission::admit(core, follower, followee).await? else {
+            bail!(denied, "FOLLOW_NOT_ALLOWED", "this account does not take follows from you")
+        };
         let sender = users::summary(core, follower).await?;
 
         let mut tx = core.db.begin().await?;
         graph::lock_pair(&mut tx, follower, followee).await?;
         graph::lock_following_of(&mut tx, follower).await?;
-        graph::lock_follow_settings(&mut tx, followee, false).await?;
+        let outcome = admitted.settle(&mut tx).await?;
         let state = PairState::load(&mut *tx, follower, followee).await?;
         state.ensure_followable()?;
         if state.following {
@@ -298,8 +300,7 @@ impl Social {
             "you follow as many accounts as you can"
         );
         let name = people::name_of(&sender);
-        let locked = is_locked(&mut *tx, followee).await?;
-        if locked {
+        if outcome == Outcome::Asks {
             let request: RequestRow = sqlx::query_as(
                 "INSERT INTO follow_requests (follower_id, followee_id) VALUES ($1, $2)
                  RETURNING id, follower_id, followee_id, created_at",
@@ -316,21 +317,10 @@ impl Social {
                 &FollowRequested { request_id: request.id, follower_id: follower, followee_id: followee },
             )
             .await?;
-            let text = copy::follow_request(&name);
-            outbound::notify(
-                &mut *tx,
-                &NotificationRequest::new(
-                    followee,
-                    "social.follow_request",
-                    text.title,
-                    text.body,
-                    "/friends/follow-requests",
-                )
+            let notice = admission::request_notice(followee, &name, follower)
                 .actor(follower)
-                .subject(SubjectType::SUBJECT_TYPE_USER, follower)
-                .collapse(format!("social.follow_request:{follower}")),
-            )
-            .await?;
+                .subject(SubjectType::SUBJECT_TYPE_USER, follower);
+            outbound::notify(&mut *tx, &notice).await?;
             tx.commit().await?;
             let for_followee = self.follow_requests_to_proto(followee, vec![request.clone()]).await?.remove(0);
             self.push(followee, Push::FollowRequestReceived(Box::new(for_followee))).await;

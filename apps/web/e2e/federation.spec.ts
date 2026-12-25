@@ -432,3 +432,60 @@ test("an account names another one of its owner's, moves to it, and comes back",
     await fediverse.close();
   }
 });
+
+test("a locked account is asked before anybody elsewhere follows it, and its answer reaches their server", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  await needsFederation(request, me);
+  const { settings } = await rpc<{ settings: { actorUrl: string } }>(
+    request,
+    `${FEDERATION}/UpdateFederationSettings`,
+    { enabled: true },
+    me,
+  );
+  await rpc(
+    request,
+    "tokuly.social.v1.FollowService/UpdateFollowSettings",
+    { settings: { locked: true } },
+    me,
+  );
+  const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  const answered = (type: string, name: string) =>
+    fediverse.received.filter(
+      (one) =>
+        one.type === type && (one.object as { actor?: string }).actor === fediverse.actor(name),
+    ).length;
+  try {
+    await signInAs(page, me);
+    await page.goto("/friends/follow-requests");
+    await expect(page.getByText("届いているフォローリクエストはないよ")).toBeVisible();
+    // They come in while the page is open.
+    for (const name of ["haruka", "mei"])
+      expect(
+        await fediverse.post(name, activity(fediverse, name, "Follow", settings.actorUrl)),
+      ).toBe(202);
+    const rows = page.getByTestId("remote-follow-request");
+    await expect(rows).toHaveCount(2);
+    const haruka = rows.filter({ hasText: `@haruka@${fediverse.host}` });
+    const mei = rows.filter({ hasText: `@mei@${fediverse.host}` });
+    await expect(page.getByText(/削除すると相手のサーバーに伝わるよ/)).toBeVisible();
+    expect(answered("Accept", "haruka") + answered("Reject", "mei")).toBe(0);
+
+    await haruka.getByRole("button", { name: "承認" }).click();
+    await expect(haruka).toHaveCount(0);
+    await mei.getByRole("button", { name: "削除" }).click();
+    await expect(mei).toHaveCount(0);
+    await expect(page.getByText("届いているフォローリクエストはないよ")).toBeVisible();
+    await expect.poll(() => answered("Accept", "haruka")).toBe(1);
+    await expect.poll(() => answered("Reject", "mei")).toBe(1);
+
+    await page.goto("/settings/federation");
+    await expect(page.getByText(`@haruka@${fediverse.host}`)).toBeVisible();
+    await expect(page.getByText(`@mei@${fediverse.host}`)).toHaveCount(0);
+  } finally {
+    await fediverse.close();
+  }
+});

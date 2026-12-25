@@ -262,6 +262,14 @@ pub async fn may(core: &Core, actor: Option<Uuid>, target: Uuid, action: Action)
     Ok(allowed_among(core, actor, &[target], action, false).await?.contains_key(&target))
 }
 
+/// Whether the setting of `target` lets a stranger do `action`, whatever the
+/// state of the account: for whoever decides that on its own, as federation
+/// does. Anyone else asks [`may`].
+pub async fn setting_admits_strangers(core: &Core, target: Uuid, action: Action) -> AppResult<bool> {
+    let privacy = settings::privacy_of(core, target).await?;
+    Ok(admits(verdict(action, Relationship::Stranger), Relationship::Stranger, &privacy))
+}
+
 /// [`may`], with the two known to have met in person (the caller holds the
 /// proof: an invite code of the target, a nearby sighting).
 pub async fn may_in_person(core: &Core, actor: Uuid, target: Uuid, action: Action) -> AppResult<bool> {

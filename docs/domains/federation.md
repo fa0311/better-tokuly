@@ -47,7 +47,9 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   is still being made goes out when the file is there, or after six hours without
   it. A video that is only a stream (over a minute), a quote, a stamp, a poll and a place are not sent:
   the note ends with a link to itself here instead.
-- People elsewhere follow it (accepted at once); the owner can remove or block them.
+- People elsewhere follow it, and the owner can remove or block them. Whether a `Follow` stands at once is the social
+  domain's rule, the same as for a follow of this server (`tokuly_social::admission`): a locked account is
+  [asked first](#a-locked-account).
   One whose account says it moved (`movedTo`, [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md))
   is inactive: it is sent no new post and no change of the profile, is no longer counted or listed, and cannot follow.
   Its server still has what it was sent before, and hears what becomes of it like every server that holds a note. Its
@@ -107,6 +109,27 @@ from the last one, undone or not.
 
 Whether an account moved is one row, read through `tokuly_identity::moves` by everything that publishes for an account or gives it a follower.
 
+## A locked account
+
+Its actor says `manuallyApprovesFollowers: true`, and an `Update` goes out when the lock changes. A `Follow` is answered
+with `Accept` or `Reject` (ActivityPub 7.5); until the owner answers it gets neither, which is what a pending request is:
+Mastodon and Misskey show one to whoever asked, take it back with `Undo`, and drop it at a `Reject`.
+
+| What happens to a request (`federation_follow_requests`) | Here | Its server hears |
+|---|---|---|
+| The `Follow` comes again | the same request, no second notification | nothing |
+| The owner approves, or unlocks the account | a follower | `Accept` |
+| The owner declines it or blocks the account | gone | `Reject` |
+| `Undo` of it, or a `Block` from there | gone | nothing |
+| Its account is deleted there, or it or its server is suspended by staff | gone | nothing |
+| Its account moved, or its own server suspended it | not shown or counted until that ends | nothing |
+| Staff limit its server | shown; it can be declined, not approved (`REMOTE_SERVER_LIMITED`) | nothing |
+
+Unlike a request of someone here, one that is declined is told, so the screens say so. A request is no follower: the counts
+move when it is approved. Requests count toward the limit of followers, and one account may ask another ten times a day.
+Who followed before the lock stays. The notes of a locked account do not leave the server, so an approved follower
+gets them only once it is unlocked.
+
 ## A suspended account
 
 A suspension hides the account on other servers in a way its end undoes. ActivityPub has no activity for that: its
@@ -124,7 +147,7 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 
 - What takes something back goes out during a suspension too: a note that is deleted, or marked for adults only, is
   withdrawn at once (`Delete`), and its URL answers 410; a follow that ends (`Undo`) or is refused (`Reject`) is told.
-- A `Follow` that arrives meanwhile is taken, and its answer waits like everything else, so the follower's server shows a request
+- A `Follow` that arrives meanwhile is taken (a locked account is asked, and sees it after), and its answer waits like everything else, so the follower's server shows a request
   until then. Likes, boosts, replies and mentions are acknowledged and dropped. `Undo`, `Block`, `Accept`, `Reject` and
   posts of accounts it follows are handled as always.
 - What waits is a delivery with the status `held`, or a row in `federation_held_notes` for a note that was not yet made
@@ -188,7 +211,8 @@ does not federate.
 
 ## For other domains
 
-Nothing calls in. The server bridges three traits, `tokuly_federation::PublicNotes`
+Nothing calls in, and of the social domain it asks what becomes of a follow (`tokuly_social::admission`) and who is
+locked (`audience::locked_among`). The server bridges three traits, `tokuly_federation::PublicNotes`
 (the notes everyone may see, and whether only a suspension hides one, to `tokuly_notes::listed`) and `RemoteTimeline`
 (posts of accounts elsewhere that people here follow, to
 `tokuly_notes::remote`, in the same transaction), and `People` (followers, follows and blocks here, to `tokuly_social`). Counts of likes, boosts and
@@ -235,7 +259,8 @@ are handled while the server's switch is off too, publications are not):
   account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
   `social.follow.settings_changed` — what a profile shows someone signed out may
-  read otherwise: `federation.announce_profile` is queued if the account federates.
+  read otherwise, or whether it approves its followers: `federation.announce_profile` is queued if the account federates.
+  An unlock also queues `federation.approve_waiting`.
 - `admin.content.removed` — `SUBJECT_TYPE_REMOTE_ACCOUNT` only: the account
   elsewhere is suspended here (follows both ways and its posts go; it is no
   longer heard, looked up or followed).
@@ -261,6 +286,8 @@ served by this server; a push keeps their `:name:`, as Mastodon's and Misskey's 
 | `note.remote_moved` | who follows it here | an account elsewhere moved; one entry an account, and once a move. In the inbox alone when the follow went along to the new account. With a push when it could not, unless they hide the old one's server |
 | `federation.move_failed` | the account | its own move was taken back, because the new account no longer confirmed it; opens `/settings/move`, with a push |
 
+`social.follow_request` (the social domain's own notification) says that an account elsewhere asks to follow a locked
+account, unless the owner hides its server or staff silenced it.
 A move opens the new account's profile, or the old one's when the new one is suspended or a block stands between them:
 nobody is led there, and the entry does not name it.
 Likes and boosts open the note; a reply or mention opens its author's profile
@@ -291,6 +318,8 @@ hidden.
   of the old account become ones of the new.
 - Jobs `federation.send_move` and `federation.carry_followers` (`{ user_id, move_id }`), one each an account that moves — see
   [moving an account](#moving-an-account).
+- Job `federation.approve_waiting` (`{ user_id }`), one an account — after an unlock, accepts the requests that wait, 100 at a
+  time; it stops when the account is locked again, and leaves what `follows_from` or a limited server keeps out.
 - Job `federation.announce_profile` (`{ user_id }`), one an account — sends the actor to
   its followers' servers if it changed.
 - Timer `federation.measure`, every minute — how many deliveries wait to be sent; not those held for a suspended account.

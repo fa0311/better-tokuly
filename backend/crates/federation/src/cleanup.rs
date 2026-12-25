@@ -79,6 +79,10 @@ impl DataExporter for FederationExporter {
                 "SELECT jsonb_build_object('actor', actor_uri, 'followed_at', created_at)
                  FROM federation_followers WHERE user_id = $1 ORDER BY created_at"
             ).await?,
+            "remote_follow_requests": section(
+                "SELECT jsonb_build_object('actor', actor_uri, 'asked_at', created_at)
+                 FROM federation_follow_requests WHERE user_id = $1 ORDER BY created_at"
+            ).await?,
             "hidden_remote_servers": section(
                 "SELECT jsonb_build_object('host', host, 'hidden_at', created_at)
                  FROM federation_hidden_hosts WHERE user_id = $1 ORDER BY created_at"

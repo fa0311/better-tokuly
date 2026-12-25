@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
-import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { followKeys, followRequestCount, refreshFollows } from "@tokuly/core/friends";
 import { router, Stack } from "expo-router";
 import { Check, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,11 @@ import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import {
+  federationClient,
+  RemoteFollowRequests,
+  useRemoteFollowRequests,
+} from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -66,13 +71,9 @@ function useRequestWrite<T extends { requestId: string }>(
   });
 }
 
-/** How many people are waiting for the viewer to approve their follow (the requests tab's badge). */
+/** How many wait for the viewer to approve their follow, here and elsewhere (the requests tab's badge). */
 export function useFollowRequestCount(): number {
-  const count = useQuery({
-    queryKey: followKeys.incomingCount,
-    queryFn: () => followClient().listFollowRequests({ direction: INCOMING, page: { limit: 1 } }),
-  });
-  return count.data?.incomingCount ?? 0;
+  return useQuery(followRequestCount(followClient, federationClient)).data ?? 0;
 }
 
 function SectionTitle({ children }: { children: string }) {
@@ -81,12 +82,14 @@ function SectionTitle({ children }: { children: string }) {
 
 /**
  * Follow requests, as the web's: people asking to follow the viewer's locked
- * account (承認 / 削除 — declining is silent), and the requests the viewer sent.
+ * account (承認 / 削除 — declining is silent), those on other servers under them, and the requests the
+ * viewer sent.
  */
 export function FollowRequests() {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
   const incoming = useRequestList(INCOMING);
+  const elsewhere = useRemoteFollowRequests();
   const outgoing = useRequestList(OUTGOING);
   const respond = useRequestWrite(
     INCOMING,
@@ -99,13 +102,14 @@ export function FollowRequests() {
     () => t("toast.withdrawn"),
   );
   const incomingRows = incoming.data?.pages.flatMap((page) => page.requests) ?? [];
+  const nobodyElsewhere = !elsewhere.data?.pages.some((page) => page.requests.length > 0);
   const outgoingRows = outgoing.data?.pages.flatMap((page) => page.requests) ?? [];
 
   return (
     <View testID="follow-requests" className="gap-2">
       <View>
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
-        {incoming.isPending ? (
+        {incoming.isPending || elsewhere.isPending ? (
           <Spinner />
         ) : incoming.isLoadingError ? (
           <LoadFailed
@@ -152,10 +156,25 @@ export function FollowRequests() {
               ),
           )
         ) : (
-          <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
+          nobodyElsewhere &&
+          !elsewhere.isLoadingError && (
+            <Text className="px-4 py-3 text-sm text-ink-soft">{t("requests.emptyIncoming")}</Text>
+          )
         )}
         <LoadMore query={incoming} button />
-        <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
+        {incomingRows.length > 0 && (
+          <Text className="px-4 pt-1 text-xs text-ink-faint">{t("requests.silent")}</Text>
+        )}
+        {elsewhere.isLoadingError ? (
+          <LoadFailed
+            compact
+            error={elsewhere.error}
+            namespace="follows"
+            retry={() => void elsewhere.refetch()}
+          />
+        ) : (
+          !incoming.isPending && <RemoteFollowRequests query={elsewhere} />
+        )}
       </View>
       <View>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>

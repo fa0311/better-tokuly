@@ -139,6 +139,36 @@ impl FederationService for Federation {
         .await
     }
 
+    async fn list_remote_follow_requests(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListRemoteFollowRequestsRequest>,
+    ) -> ServiceResult<ListRemoteFollowRequestsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_reads(user_id).await?;
+            let page = Page::from_view(request.page.as_option(), 100);
+            let (requests, info, total) = self.list_follow_requests(user_id, &page).await?;
+            ok(ListRemoteFollowRequestsResponse { requests, page: info.into(), total, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn respond_remote_follow_request(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RespondRemoteFollowRequestRequest>,
+    ) -> ServiceResult<RespondRemoteFollowRequestResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let request_id = parse_id(request.request_id)
+                .map_err(|_| AppError::not_found("REQUEST_NOT_FOUND", "follow request not found"))?;
+            self.respond_follow_request(user_id, request_id, request.approve).await?;
+            ok(RespondRemoteFollowRequestResponse::default())
+        })
+        .await
+    }
+
     async fn look_up_remote_account(
         &self,
         ctx: RequestContext,

@@ -27,6 +27,7 @@ use crate::{
     Federation,
     delivery::{self, Audience, Outgoing},
     documents::{self, Face, LocalActor, MovedTo},
+    follow_requests::{ApproveWaiting, ApproveWaitingJob, hold_followers},
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
     standing,
 };
@@ -118,6 +119,7 @@ impl Federation {
         let Some(user) = user else { return Ok(None) };
         let summary = tokuly_identity::summary(&self.core, user_id).await?;
         let moved = moves::moved_to(&self.core.db, user_id).await?;
+        let locked = !tokuly_social::audience::locked_among(&self.core, &[user_id]).await?.is_empty();
         let avatar_url = summary.avatar.as_option().map(|image| image.url.clone()).filter(|url| !url.is_empty());
         Ok(Some(LocalActor {
             id: user_id,
@@ -127,6 +129,7 @@ impl Federation {
             bot: user.bot,
             avatar_url,
             public_key_pem: account.public_key_pem,
+            locked,
             suspended: user.suspended,
             moved: moved.map(|moved| MovedTo { uri: moved.target_uri, at: moved.moved_at }),
             also_known_as: self.aliases_of(user_id).await?,
@@ -301,6 +304,7 @@ impl Federation {
     /// dropped. Does nothing for an account that does not federate.
     pub(crate) async fn withdraw(&self, user_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
+        hold_followers(&mut tx, user_id).await?;
         let account: Option<(bool, Uuid)> =
             sqlx::query_as("SELECT enabled, actor_id FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
                 .bind(user_id)
@@ -322,7 +326,12 @@ impl Federation {
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("DELETE FROM federation_followers WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+        for sql in [
+            "DELETE FROM federation_followers WHERE user_id = $1",
+            "DELETE FROM federation_follow_requests WHERE user_id = $1",
+        ] {
+            sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+        }
         delivery::forget_notes(&mut tx, user_id, None).await?;
         standing::drop_held(&mut tx, user_id).await?;
         // The notes went with the actor; turned on again, they are not sent again.
@@ -378,15 +387,18 @@ impl Federation {
 
     /// Something a profile shows changed ([`PROFILE_TOPICS`]): of an account
     /// that federates, its followers' servers are told a little later, once for
-    /// all that changes meanwhile.
+    /// all that changes meanwhile. An unlock also lets in who waits elsewhere.
     pub async fn on_profile_event(&self, event: &Event) -> AppResult<()> {
-        let Ok(ProfileEvent { user_id }) = event.data::<ProfileEvent>() else { return Ok(()) };
+        let Ok(ProfileEvent { user_id, locked }) = event.data::<ProfileEvent>() else { return Ok(()) };
         if !self.cfg.enabled || self.account(user_id).await?.is_none_or(|account| !account.enabled) {
             return Ok(());
         }
         let mut tx = self.core.db.begin().await?;
         let soon = EnqueueOptions { run_at: Some(chrono::Utc::now() + ANNOUNCE_AFTER) };
         jobs::enqueue(&mut tx, Announce, &AnnounceJob { user_id }, soon).await?;
+        if locked == Some(false) {
+            jobs::enqueue(&mut tx, ApproveWaiting, &ApproveWaitingJob { user_id }, EnqueueOptions::default()).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
@@ -438,6 +450,9 @@ const ANNOUNCE_AFTER: chrono::Duration = chrono::Duration::seconds(30);
 #[derive(Deserialize)]
 struct ProfileEvent {
     user_id: Uuid,
+    /// Of `social.follow.settings_changed`.
+    #[serde(default)]
+    locked: Option<bool>,
 }
 
 /// The job that tells the followers' servers of a changed profile, one at a

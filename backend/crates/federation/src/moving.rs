@@ -155,7 +155,8 @@ impl Federation {
         let (goes_along, follows): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_following WHERE actor_uri = $1)
                  OR EXISTS (SELECT 1 FROM federation_blocked_actors WHERE actor_uri = $1),
-                    EXISTS (SELECT 1 FROM federation_followers WHERE actor_uri = $1)",
+                    EXISTS (SELECT 1 FROM federation_followers WHERE actor_uri = $1)
+                 OR EXISTS (SELECT 1 FROM federation_follow_requests WHERE actor_uri = $1)",
         )
         .bind(from)
         .fetch_one(&self.core.db)
@@ -222,7 +223,7 @@ impl Federation {
         Ok((StatusCode::ACCEPTED, "moved"))
     }
 
-    /// Reads again the documents of followers elsewhere not read for a week, those
+    /// Reads again the documents of followers elsewhere, and of who asks to be one, not read for a week, those
     /// longest unread first: an account that moved goes quiet, and its server
     /// need not tell this one. Every hour (`workers`); two runs at once share them.
     pub async fn reread_followers(&self) -> AppResult<()> {
@@ -230,7 +231,8 @@ impl Federation {
             "UPDATE federation_remote_actors SET reread_at = now() WHERE uri IN (
                  SELECT a.uri FROM federation_remote_actors a
                  WHERE GREATEST(a.fetched_at, a.reread_at) < now() - interval '7 days' AND a.suspended_at IS NULL
-                   AND EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
+                   AND (EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
+                     OR EXISTS (SELECT 1 FROM federation_follow_requests r WHERE r.actor_uri = a.uri))
                  ORDER BY GREATEST(a.fetched_at, a.reread_at) LIMIT $1 FOR UPDATE SKIP LOCKED)
              RETURNING uri",
         )

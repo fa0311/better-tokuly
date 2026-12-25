@@ -72,6 +72,8 @@ export default {
     cancel: "Cancel",
     known: "Followed by {{count}} people you follow",
     silent: "Deleting a request doesn't tell them",
+    elsewhere: "From other servers",
+    told: "Deleting a request from another server tells that server",
     approved: "Approved!",
     declined: "Deleted",
   },
@@ -99,7 +101,7 @@ export default {
     requestsRow: "See follow requests",
     unlockTitle: "Make your account public?",
     unlockBody:
-      "The {{count}} waiting requests will be approved one after another! Requests you deleted are quietly dropped.",
+      "The {{count}} waiting requests will be approved one after another! Requests you deleted stay gone.",
     unlockConfirm: "Make public",
     lockedToast: "Your account is private now 🔒",
     unlockedToast: "Your account is public now!",
