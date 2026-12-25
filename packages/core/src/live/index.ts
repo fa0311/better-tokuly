@@ -54,6 +54,7 @@ export { liveKeys } from "./keys";
 export {
   activeHighlights,
   addChatMessages,
+  authorName,
   CHAT_LIMIT,
   CHAT_MAX_LENGTH,
   CHAT_ROLE_KEYS,

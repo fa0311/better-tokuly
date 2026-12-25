@@ -289,6 +289,11 @@ export function canMention(message: live.ChatMessage): boolean {
   return user !== undefined && !user.deleted;
 }
 
+/** Who a chat line is from in the desktop studio, as text: the channel for the streamer, the person otherwise. */
+export function authorName(message: live.ChatMessage): string {
+  return message.author?.channel?.name || message.author?.user?.displayName || "";
+}
+
 /** The `@handle` a reply to this line starts with, as it is now; empty where nobody can be mentioned. */
 export function mentionOf(message: live.ChatMessage, newest: Newest): string {
   const { user } = newest({ user: message.author?.user });

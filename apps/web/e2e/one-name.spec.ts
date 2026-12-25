@@ -69,10 +69,12 @@ async function namesSeen(page: Page): Promise<{ both: string[]; frames: number }
   });
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
 /** Where each thing that carries its ID in `attribute` stands, by that ID. */
 const places = (page: Page, attribute: string) =>
   page.evaluate(
-    (attribute) =>
+    (attribute): Record<string, Box> =>
       Object.fromEntries(
         [...document.querySelectorAll(`main [${attribute}]`)].map((element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
