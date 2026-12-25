@@ -91,6 +91,9 @@ impl World {
                         // A handle is made unique per test user; the display name is the label.
                         if key == "handle" {
                             *field = Value::String("<handle>".into());
+                        } else if key == "version" {
+                            // A summary's version starts at a random number in each world.
+                            *field = Value::String("<version>".into());
                         } else {
                             walk(field, names);
                         }
