@@ -76,9 +76,48 @@ impl HashtagRow {
     }
 }
 
-/// What of each hashtag is hidden from `viewer`: the public shorts carrying
-/// it whose owner is in a block with them, or that are for adults only and
-/// the viewer may not see those, as `(shorts, their views)`.
+/// How many of the public shorts of each hashtag are hidden from `viewer`:
+/// those whose owner is in a block with them, and those for adults only if they
+/// may not see such. Search asks this for hundreds of hashtags at a time, so it
+/// reads the shorts of the accounts the viewer is in a block with and their
+/// own, never all those of a hashtag: how many are marked is stored.
+async fn hidden_shorts(core: &Core, viewer: &Viewer, hashtags: &[HashtagRow]) -> AppResult<HashMap<Uuid, i64>> {
+    let mut hidden: HashMap<Uuid, i64> = hashtags
+        .iter()
+        .filter(|row| !viewer.adult && row.adults_only_count > 0)
+        .map(|row| (row.id, row.adults_only_count))
+        .collect();
+    // Without a block only marked shorts are hidden, and the viewer's own are not.
+    let (ids, owners): (Vec<Uuid>, Vec<Uuid>) = if viewer.blocked.is_empty() {
+        (hidden.keys().copied().collect(), viewer.user_id.into_iter().collect())
+    } else {
+        (hashtags.iter().map(|row| row.id).collect(), viewer.blocked.iter().copied().chain(viewer.user_id).collect())
+    };
+    if ids.is_empty() || owners.is_empty() {
+        return Ok(hidden);
+    }
+    let otherwise: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT u.hashtag_id,
+                count(*) FILTER (WHERE s.owner_id IS DISTINCT FROM $3 AND ($4 OR NOT s.adults_only))
+                    - count(*) FILTER (WHERE s.owner_id = $3 AND s.adults_only AND NOT $4)
+         FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
+         WHERE s.owner_id = ANY($2) AND s.listed AND u.hashtag_id = ANY($1)
+         GROUP BY u.hashtag_id",
+    )
+    .bind(ids)
+    .bind(owners)
+    .bind(viewer.user_id)
+    .bind(viewer.adult)
+    .fetch_all(&core.db)
+    .await?;
+    for (id, shorts) in otherwise {
+        *hidden.entry(id).or_default() += shorts;
+    }
+    Ok(hidden)
+}
+
+/// What of each hashtag is hidden from `viewer`, as `(shorts, their views)`:
+/// [`hidden_shorts`] with the views, for a page that shows those too.
 /// Taken off the counts a viewer is shown, so that a count never
 /// disagrees with the page behind it and gives away what was left out.
 pub async fn hidden_uses(
@@ -86,17 +125,13 @@ pub async fn hidden_uses(
     viewer: &Viewer,
     hashtags: &[HashtagRow],
 ) -> AppResult<HashMap<Uuid, (i64, i64)>> {
-    // Only marked shorts are hidden from somebody without blocks.
-    let hashtag_ids: Vec<Uuid> = hashtags
-        .iter()
-        .filter(|row| !viewer.blocked.is_empty() || (!viewer.adult && row.adults_only_count > 0))
-        .map(|row| row.id)
-        .collect();
+    let shorts = hidden_shorts(core, viewer, hashtags).await?;
+    let hashtag_ids: Vec<Uuid> = shorts.iter().filter(|(_, count)| **count > 0).map(|(id, _)| *id).collect();
     if hashtag_ids.is_empty() {
         return Ok(Default::default());
     }
-    let rows: Vec<(Uuid, i64, i64)> = sqlx::query_as(
-        "SELECT u.hashtag_id, count(*), COALESCE(sum(s.view_count), 0)::bigint
+    let views: HashMap<Uuid, i64> = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT u.hashtag_id, COALESCE(sum(s.view_count), 0)::bigint
          FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
          WHERE u.hashtag_id = ANY($1)
            AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4))
@@ -107,8 +142,10 @@ pub async fn hidden_uses(
     .bind(viewer.adult)
     .bind(viewer.user_id)
     .fetch_all(&core.db)
-    .await?;
-    Ok(rows.into_iter().map(|(id, shorts, views)| (id, (shorts, views))).collect())
+    .await?
+    .into_iter()
+    .collect();
+    Ok(shorts.into_iter().map(|(id, count)| (id, (count, views.get(&id).copied().unwrap_or(0)))).collect())
 }
 
 /// The hashtags in `rows` as `viewer` sees them, leaving out those of which
@@ -134,8 +171,8 @@ impl HashtagSource for FoundHashtags {
             return Ok(HashMap::new());
         }
         let viewer = Viewer::load(&self.0, viewer).await?;
-        let hidden = hidden_uses(&self.0, &viewer, &rows).await?;
-        let counted = rows.iter().map(|row| (row.id, row.to_proto(hidden.get(&row.id)).short_count));
+        let hidden = hidden_shorts(&self.0, &viewer, &rows).await?;
+        let counted = rows.iter().map(|row| (row.id, row.use_count - hidden.get(&row.id).copied().unwrap_or(0)));
         let there = counted.filter(|(_, count)| *count > 0);
         Ok(there.map(|(id, count)| (id, Extra::from_iter([("short_count".to_owned(), count.into())]))).collect())
     }

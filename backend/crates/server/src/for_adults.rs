@@ -479,36 +479,39 @@ async fn a_hashtag_only_something_for_adults_carries_is_found_by_adults_alone() 
     }
 }
 
+/// The counts of a hashtag, of its notes and of its shorts: all, and those for
+/// adults only. What is stored is exactly what is there.
+async fn counts(app: &TestApp, tag: &str) -> (i64, i64, i64, i64) {
+    let stored: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT h.note_count, h.adults_only_count, s.use_count, s.adults_only_count
+         FROM hashtags h JOIN short_hashtags s ON s.tag = h.tag WHERE h.tag = $1",
+    )
+    .bind(tag)
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    let there: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT n.of_all, n.marked, s.of_all, s.marked
+         FROM (SELECT count(*) AS of_all, count(*) FILTER (WHERE adults_only) AS marked
+               FROM notes WHERE listed AND $1 = ANY(hashtags)) n,
+              (SELECT count(*) AS of_all, count(*) FILTER (WHERE adults_only) AS marked
+               FROM shorts WHERE listed AND $1 = ANY(hashtags)) s",
+    )
+    .bind(tag)
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(stored, there);
+    stored
+}
+
 /// Everything that moves the count of a hashtag moves the count of what is for adults with it.
 #[tokio::test]
 async fn the_marked_posts_of_a_hashtag_stay_counted() {
     let (app, domains) = every_domain().await;
     let (author, channel) = poster(&app, "author", 30).await;
     let tag = unique("counted");
-    // Of notes and of shorts: all, and those for adults only, which are exactly what is there.
-    let counts = async || {
-        let stored: (i64, i64, i64, i64) = sqlx::query_as(
-            "SELECT h.note_count, h.adults_only_count, s.use_count, s.adults_only_count
-             FROM hashtags h JOIN short_hashtags s ON s.tag = h.tag WHERE h.tag = $1",
-        )
-        .bind(&tag)
-        .fetch_one(&app.core.db)
-        .await
-        .unwrap();
-        let there: (i64, i64, i64, i64) = sqlx::query_as(
-            "SELECT n.of_all, n.marked, s.of_all, s.marked
-             FROM (SELECT count(*) AS of_all, count(*) FILTER (WHERE adults_only) AS marked
-                   FROM notes WHERE listed AND $1 = ANY(hashtags)) n,
-                  (SELECT count(*) AS of_all, count(*) FILTER (WHERE adults_only) AS marked
-                   FROM shorts WHERE listed AND $1 = ANY(hashtags)) s",
-        )
-        .bind(&tag)
-        .fetch_one(&app.core.db)
-        .await
-        .unwrap();
-        assert_eq!(stored, there);
-        stored
-    };
+    let counts = async || counts(&app, &tag).await;
     let deliver = async |topic: &str, data: &Value| {
         let (id, occurred_at) = (Uuid::now_v7(), chrono::Utc::now());
         let event = Event { id, topic: topic.to_owned(), actor_id: None, occurred_at, data: data.clone() };
@@ -522,8 +525,8 @@ async fn the_marked_posts_of_a_hashtag_stay_counted() {
     assert_eq!(counts().await, (2, 1, 2, 1), "posted");
     // What the migrations count for the posts from before them.
     for (table, migration) in [
-        ("hashtags", include_str!("../../../migrations/0714_notes_hashtags_adults_only.sql")),
-        ("short_hashtags", include_str!("../../../migrations/1008_shorts_hashtags_adults_only.sql")),
+        ("hashtags", include_str!("../../../migrations/0715_notes_hashtags_adults_only_counted.sql")),
+        ("short_hashtags", include_str!("../../../migrations/1009_shorts_hashtags_adults_only_counted.sql")),
     ] {
         let forget = format!("UPDATE {table} SET adults_only_count = 0 WHERE tag = $1");
         sqlx::query(sqlx::AssertSqlSafe(forget)).bind(&tag).execute(&app.core.db).await.unwrap();
@@ -579,6 +582,143 @@ async fn the_marked_posts_of_a_hashtag_stay_counted() {
     let short = json!({ "shortId": marked.1 });
     ask(&app, Some(&author), "shorts.v1.ShortService/DeleteShort", &short).await.expect("deleted");
     assert_eq!(counts().await, (1, 0, 1, 0), "deleted");
+}
+
+/// Two writers at once leave the counts right, and none waits for the other in a circle.
+#[tokio::test]
+async fn the_marked_posts_of_a_hashtag_stay_counted_when_everything_happens_at_once() {
+    let (app, _domains) = every_domain().await;
+    let (author, channel) = poster(&app, "author", 30).await;
+    let edit = async |(note, short): &(String, String), words: &str, adults_only: bool| {
+        let of_note = json!({ "noteId": note, "text": words, "adultsOnly": adults_only });
+        let of_short = json!({ "shortId": short, "caption": words, "adultsOnly": adults_only });
+        tokio::join!(
+            ask(&app, Some(&author), "notes.v1.NoteService/EditNote", &of_note),
+            ask(&app, Some(&author), "shorts.v1.ShortService/UpdateShort", &of_short),
+        )
+    };
+    for _ in 0..6 {
+        // Each has the hashtag the other gets, and both are marked with it.
+        let (one, two) = (unique("a"), unique("b"));
+        let first = note_and_short(&app, &author, &channel, &one, false).await;
+        let second = note_and_short(&app, &author, &channel, &two, false).await;
+        let both = format!("#{one} #{two}");
+        let ((a, b), (c, d)) = tokio::join!(edit(&first, &both, true), edit(&second, &both, true));
+        for edited in [a, b, c, d] {
+            edited.expect("edited");
+        }
+        for tag in [&one, &two] {
+            assert_eq!(counts(&app, tag).await, (2, 2, 2, 2));
+        }
+
+        // Staff take the mark off while the author takes the hashtag away, and while they delete the post.
+        let unmark = async |kind: SubjectType, id: &str| {
+            let marks = app.core.subjects.marks(kind).unwrap();
+            let mut tx = app.core.db.begin().await.unwrap();
+            adults_only::mark_by_staff(&mut tx, marks, kind, id.parse().unwrap(), false).await.unwrap();
+            tx.commit().await.unwrap();
+        };
+        let delete = async |(note, short): &(String, String)| {
+            let (note, short) = (json!({ "noteId": note }), json!({ "shortId": short }));
+            let (note, short) = tokio::join!(
+                ask(&app, Some(&author), "notes.v1.NoteService/DeleteNote", &note),
+                ask(&app, Some(&author), "shorts.v1.ShortService/DeleteShort", &short),
+            );
+            note.and(short).expect("deleted");
+        };
+        let only_one = format!("#{one}");
+        let (_, _, _, _, (a, b), ()) = tokio::join!(
+            unmark(SUBJECT_TYPE_NOTE, &first.0),
+            unmark(SUBJECT_TYPE_SHORT, &first.1),
+            unmark(SUBJECT_TYPE_NOTE, &second.0),
+            unmark(SUBJECT_TYPE_SHORT, &second.1),
+            edit(&first, &only_one, true),
+            delete(&second),
+        );
+        a.and(b).expect("edited");
+        let (notes, _, shorts, _) = counts(&app, &one).await;
+        assert_eq!((notes, shorts), (1, 1));
+        assert_eq!(counts(&app, &two).await, (0, 0, 0, 0));
+    }
+}
+
+/// The number a search has is that of the page, whoever is in a block with whom.
+#[tokio::test]
+async fn a_hashtag_has_one_number_in_search_and_on_its_page() {
+    let (app, domains) = every_domain_with(|cfg| cfg.search.index_prefix = tokuly_testkit::search_index_prefix()).await;
+    domains.search.setup().await.expect("indexes");
+    let (author, channel) = poster(&app, "author", 30).await;
+    let (young, their_channel) = poster(&app, "young", 17).await;
+    let tag = unique("number");
+    note_and_short(&app, &author, &channel, &tag, false).await;
+    note_and_short(&app, &author, &channel, &tag, true).await;
+    note_and_short(&app, &young, &their_channel, &tag, false).await;
+    let theirs = note_and_short(&app, &young, &their_channel, &tag, false).await;
+    let mut tx = app.core.db.begin().await.unwrap();
+    for (kind, id) in [(SUBJECT_TYPE_NOTE, &theirs.0), (SUBJECT_TYPE_SHORT, &theirs.1)] {
+        let marks = app.core.subjects.marks(kind).unwrap();
+        adults_only::mark_by_staff(&mut tx, marks, kind, id.parse().unwrap(), true).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let (adult, minor) = (app.user_aged("adult", Some(18)).await, app.user_aged("minor", Some(17)).await);
+    let (adult_apart, minor_apart) = (app.user_aged("a", Some(18)).await, app.user_aged("b", Some(17)).await);
+    for blocker in [&adult_apart, &minor_apart] {
+        let block = json!({ "userId": author.id });
+        ask(&app, Some(blocker), "social.v1.FriendService/BlockUser", &block).await.expect("blocked");
+    }
+    domains.shorts.run_ranking().await.unwrap();
+    for event in app.events("search.changed").await {
+        domains.search.handle_event(event).await.unwrap();
+    }
+    domains.search.flush().await.unwrap();
+
+    let expected = [
+        (Some(&adult), 4),
+        (Some(&author), 4),
+        (Some(&minor), 2),
+        (None, 2),
+        // Their own, which a moderator marked.
+        (Some(&young), 3),
+        (Some(&adult_apart), 2),
+        (Some(&minor_apart), 1),
+    ];
+    for (viewer, shorts) in expected {
+        let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+        let page = ask(&app, viewer, "shorts.v1.ShortDiscoveryService/GetHashtag", &json!({ "tag": tag })).await;
+        let page = page.expect("a page");
+        assert_eq!(page["hashtag"]["shortCount"], json!(shorts.to_string()), "{who}: {page}");
+        let listed = json!({ "tag": tag, "sort": "HASHTAG_SORT_RECENT" });
+        let listed = ask(&app, viewer, "shorts.v1.ShortDiscoveryService/ListHashtagShorts", &listed).await.unwrap();
+        assert_eq!(listed["shorts"].as_array().map_or(0, Vec::len) as i64, shorts, "{who}: {listed}");
+        let notes = ask(&app, viewer, "notes.v1.NoteService/GetHashtagTimeline", &json!({ "tag": tag })).await.unwrap();
+        let notes = notes["hashtag"]["noteCount"].as_str().and_then(|text| text.parse().ok());
+        assert_eq!(found(&app, viewer, &tag).await, (2, notes, Some(shorts)), "{who}");
+    }
+}
+
+/// A hashtag that trends, and whose notes were all marked since the ranking was made.
+#[tokio::test]
+async fn a_trending_hashtag_goes_with_its_last_note_for_everybody() {
+    let (app, _domains) = every_domain().await;
+    let (author, channel) = poster(&app, "author", 30).await;
+    let (adult, minor) = (app.user_aged("adult", Some(18)).await, app.user_aged("minor", Some(17)).await);
+    let tag = unique("trend");
+    let posted = note_and_short(&app, &author, &channel, &tag, false).await;
+    sqlx::query(
+        "INSERT INTO hashtag_trends (language, hashtag_id, rank, score, recent_note_count, computed_at)
+         SELECT '', id, 1, 1, 1, now() FROM hashtags WHERE tag = $1",
+    )
+    .bind(&tag)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    for adults_only in [false, true] {
+        mark(&app, &author, &posted, &tag, adults_only).await;
+        for (viewer, there) in [(Some(&adult), true), (Some(&minor), !adults_only), (None, !adults_only)] {
+            let trends = ask(&app, viewer, "notes.v1.NoteService/ListTrendingHashtags", &json!({})).await.unwrap();
+            assert_eq!(trends.to_string().contains(&tag), there, "marked: {adults_only}: {trends}");
+        }
+    }
 }
 
 /// A notification about something for adults is in no inbox of anybody else,

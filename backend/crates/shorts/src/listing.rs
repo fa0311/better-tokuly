@@ -294,6 +294,15 @@ async fn sync_counts_in(tx: &mut Tx<'_>, row: &mut ShortRow, public: bool) -> Ap
     Ok(())
 }
 
+/// Locks the hashtags among `tags` that exist, in tag order.
+pub(crate) async fn lock_hashtags_in(tx: &mut Tx<'_>, tags: &[&str]) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
+        .bind(tags)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Makes the short's rows on hashtag pages exactly `hashtags`, moving each
 /// hashtag's `use_count`, and `adults_only_count` for a marked one, with them.
 async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) -> AppResult<()> {
@@ -315,10 +324,7 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
     // other instead of deadlocking.
     let touched: Vec<&str> =
         added.iter().map(|tag| tag.as_str()).chain(gone.iter().map(|(_, tag)| tag.as_str())).collect();
-    sqlx::query("SELECT 1 FROM short_hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE")
-        .bind(&touched)
-        .execute(&mut **tx)
-        .await?;
+    lock_hashtags_in(tx, &touched).await?;
     let marked = i64::from(row.adults_only);
     let removed: Vec<Uuid> = gone.iter().map(|(id, _)| *id).collect();
     if !added.is_empty() {

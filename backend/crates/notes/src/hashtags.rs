@@ -147,6 +147,18 @@ pub(crate) async fn unlink(
     Ok(())
 }
 
+/// Locks the hashtags among `tags` that exist, in tag order, for a change that
+/// takes several steps (a mark, then the tags of a new text). Each step locks
+/// in that order by itself; two notes changed at once would still wait for each
+/// other in a circle when a later step needs a tag before one of an earlier.
+pub(crate) async fn lock(conn: &mut PgConnection, tags: &[&String]) -> AppResult<()> {
+    if tags.is_empty() {
+        return Ok(());
+    }
+    sqlx::query("SELECT 1 FROM hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE").bind(tags).execute(conn).await?;
+    Ok(())
+}
+
 /// What a note does to the counts of its tags.
 pub(crate) struct Change<'a> {
     tags: &'a [String],
@@ -341,7 +353,8 @@ fn counts(u: &str, min_age_hours: i64) -> String {
 }
 
 /// The current trending ranking, best first, and when it was computed. The
-/// ranking is everybody's, the counts are what `viewer` may see.
+/// ranking is everybody's, the counts are what `viewer` may see; a hashtag whose
+/// notes were all marked since the ranking was made is there for those who see them.
 pub(crate) async fn trending(
     core: &Core,
     viewer: Option<Uuid>,
@@ -371,6 +384,7 @@ pub(crate) async fn trending(
     let hashtags = rows
         .iter()
         .zip(&counted)
+        .filter(|(_, hashtag)| hashtag.note_count > 0)
         .map(|(row, hashtag)| TrendingHashtag {
             hashtag: hashtag.to_proto().into(),
             rank: row.rank,
