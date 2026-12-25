@@ -139,7 +139,7 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 
 | | While suspended | When it ends |
 |---|---|---|
-| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account and to those of the accounts it follows (`Audience::KnowsKey`) | `Update(Person)` as the profile is, to the same servers |
+| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account and to those of the accounts it follows or that asked to follow it (`Audience::KnowsKey`) | `Update(Person)` as the profile is, to the same servers |
 | The actor | 200: `suspended`, the handle, the key and the inboxes, nothing else of the profile | as before |
 | WebFinger | answers | answers |
 | Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
@@ -280,7 +280,7 @@ that `Update`. Everything else is signed with the account's own key.
 - The `Update` goes to every server that may have checked a signature of the account's (`Audience::KnowsKey`). Whatever
   else the account sends to a server waits until that server answered it, and ten minutes more: Misskey answers first and stores
   the key afterwards. A server that is down holds up only what goes to itself.
-  A server that holds no note of the account and has nobody left who follows it, or whom it follows, is not known any
+  A server that holds no note of the account and has nobody left who follows it, asks to, or whom it follows, is not known any
   more and not told, although it may have the key from an earlier follow.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
 - `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server

@@ -257,6 +257,31 @@ async fn an_update_on_its_way_when_the_key_is_replaced_again_counts() {
 }
 
 #[tokio::test]
+async fn a_server_that_waits_for_the_answer_to_a_follow_is_told() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let lock = json!({ "settings": { "locked": true } });
+    let _: serde_json::Value =
+        ctx.app.call("tokuly.social.v1.FollowService/UpdateFollowSettings", Some(&yui), &lock).await.unwrap();
+    let follow = remote.follow("alice", &ctx.actor_url(&yui).await);
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 202);
+    let old = key_of(&ctx, &yui).await;
+    let new = replace_key(&ctx, &yui).await;
+
+    let asked = ctx.rpc("ListRemoteFollowRequests", Some(&yui), json!({})).await.unwrap()["requests"][0]["id"].clone();
+    ctx.rpc("RespondRemoteFollowRequest", Some(&yui), json!({ "requestId": asked, "approve": true })).await.unwrap();
+    let accept = pending_to(&ctx, &yui, &remote, "accept").await[0];
+    assert!(waits(&deliver(&ctx, accept).await));
+    assert_eq!(deliver(&ctx, pending_to(&ctx, &yui, &remote, "update_actor").await[0]).await, Outcome::Delivered);
+    assert!(remote.received().pop().unwrap().signed_by(&old));
+    ctx.time_passes(&yui).await;
+    assert_eq!(deliver(&ctx, accept).await, Outcome::Delivered);
+    let sent = remote.received().pop().unwrap();
+    assert!(sent.activity()["type"] == "Accept" && sent.signed_by(&new));
+}
+
+#[tokio::test]
 async fn a_server_with_only_a_followed_account_is_told_also_through_a_suspension() {
     let ctx = start().await;
     let remote = Remote::start().await;

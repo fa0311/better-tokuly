@@ -115,7 +115,7 @@ pub(crate) enum Audience {
     /// that was to tell those is not sent any more when the profile says otherwise than it (a move).
     Profile,
     /// Everyone who may have checked a signature of the account's: like [`Self::EveryoneTold`], and the
-    /// servers of the accounts it follows.
+    /// servers of the accounts it follows and of those that asked to follow it (they read its actor to ask).
     KnowsKey,
 }
 
@@ -144,11 +144,13 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
                JOIN federation_interactions x USING (note_id)
                JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE n.author_id = $1
          UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1";
-    const FOLLOWED: &str = "UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_following f
-               JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1";
+    const FOLLOWED_OR_ASKING: &str = "UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_following f
+               JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
+         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_follow_requests r
+               JOIN federation_remote_actors a ON a.uri = r.actor_uri WHERE r.user_id = $1";
     const UNTOLD: &str =
         "UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL";
-    let holding_or_followed = format!("{HOLDING_ANY} {FOLLOWED}");
+    let knowing = format!("{HOLDING_ANY} {FOLLOWED_OR_ASKING}");
     let (named, standing, holding, note_id) = match audience {
         Audience::Followers => ("", ACTIVE, "", None),
         Audience::Profile => ("", ACTIVE, UNTOLD, None),
@@ -156,7 +158,7 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
         Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
         Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
         Audience::EveryoneTold => (NAMED_EVER, "", HOLDING_ANY, None),
-        Audience::KnowsKey => (NAMED_EVER, "", holding_or_followed.as_str(), None),
+        Audience::KnowsKey => (NAMED_EVER, "", knowing.as_str(), None),
     };
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
