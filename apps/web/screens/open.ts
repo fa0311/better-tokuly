@@ -127,3 +127,28 @@ export async function replayIs(page: Page, variant: string): Promise<void> {
     await bar.getByRole("slider").press("End");
   }
 }
+
+/** The states of meeting halfway on the map (`/map?panel=meet`), which no address reaches. */
+export async function meetIs(page: Page, variant: string): Promise<void> {
+  const faces = page.getByTestId("meet-face");
+  await faces.nth(2).waitFor({ timeout: 20_000 });
+  if (variant === "meet") return;
+  await faces.nth(0).click();
+  if (variant === "meet-one") return;
+  await faces.nth(1).click();
+  if (variant === "meet-ready") return;
+  const SEARCH = "**/tokuly.geo.v1.PlaceService/SearchPlaces*";
+  if (variant === "meet-loading") await page.route(SEARCH, () => {});
+  if (variant === "meet-failed")
+    await page.route(SEARCH, (route) =>
+      route.fulfill({ status: 403, json: { code: "permission_denied", message: "" } }),
+    );
+  // An answer without a place is an empty message.
+  if (variant === "meet-empty")
+    await page.route(SEARCH, (route) =>
+      route.fulfill({ contentType: "application/proto", body: Buffer.alloc(0) }),
+    );
+  await page.getByTestId("meet-find").click();
+  await page.getByTestId("meet-sheet").waitFor();
+  if (variant !== "meet-loading") await page.getByTestId("meet-without-place").waitFor();
+}

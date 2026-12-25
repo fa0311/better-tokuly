@@ -27,7 +27,7 @@ test("a plan opens with the friend and with the place it was started from, and o
     friend,
   );
 
-  await page.goto(`/plans/new?invite=${friend.userId}&handle=${friend.handle}`);
+  await page.goto(`/plans/new?invite=${friend.userId}`);
   await expect(page.getByText(friend.displayName).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("from-friend.png"), fullPage: true });
 

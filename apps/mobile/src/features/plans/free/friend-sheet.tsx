@@ -21,11 +21,9 @@ import { setPlanDraft } from "../draft";
 import { useAnswerFree, useFreeAlerts } from "./data";
 
 /** To the new-plan screen with this friend invited, and the day and place their status gave. */
-export function planWith(user: { id: string; handle: string }, draft?: PlanDraft) {
+export function planWith(user: { id: string }, draft?: PlanDraft) {
   if (draft) setPlanDraft(draft);
-  router.push(
-    `/plans/new?invite=${encodeURIComponent(user.id)}&handle=${encodeURIComponent(user.handle)}`,
-  );
+  router.push(`/plans/new?invite=${encodeURIComponent(user.id)}`);
 }
 
 /**

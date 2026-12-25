@@ -13,6 +13,8 @@ import { type ActiveSos, readActiveSos, type SosClient } from "./sos";
 export type FoundSubject =
   /** A friend; `sos` is the running one the link was about. */
   | { kind: "friend"; userId: string; sos?: geo.Sos }
+  /** A friend to meet halfway: the first one picked. */
+  | { kind: "meet"; userId: string }
   /** What a friend, or the viewer, did lately. */
   | { kind: "reel"; userId: string }
   /** The viewer's own SOS: the panel that ends it. */
@@ -60,6 +62,7 @@ export async function findSubject(
       return { kind: "friend", userId: sos.user.id, sos };
     }
     case "friend":
+    case "meet":
     case "reel": {
       if (kind === "reel" && id === viewerId) return { kind, userId: id };
       const friend = await ask<social.Friend[], social.Friend>(

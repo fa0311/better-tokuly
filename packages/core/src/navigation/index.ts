@@ -782,8 +782,27 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
       en: ["replay", "play the day", "time lapse", "yesterday", "look back", "what happened"],
     },
   },
+  {
+    id: "meet",
+    path: "/map?panel=meet",
+    label: "map:meet.open",
+    icon: "Target",
+    keywords: {
+      ja: [
+        "まんなか",
+        "真ん中",
+        "中間地点",
+        "集合場所",
+        "待ち合わせ",
+        "まちあわせ",
+        "どこで会う",
+        "あいだの場所",
+      ],
+      en: ["halfway", "middle", "meeting point", "where to meet", "in between", "midpoint"],
+    },
+  },
 ];
-export type MapPanelId = "ghost" | "replay";
+export type MapPanelId = "ghost" | "replay" | "meet";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {

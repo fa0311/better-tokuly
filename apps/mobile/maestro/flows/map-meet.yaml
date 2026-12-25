@@ -1,0 +1,79 @@
+appId: app.tokuly.mobile
+name: Two friends picked on the map meet at a place in the middle, as a plan
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-meet.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- waitForAnimationToEnd
+
+# From a friend's card, with them picked already.
+- tapOn: { id: "map-show-everyone" }
+- waitForAnimationToEnd
+- tapOn: { id: "friend-pin-${output.west}" }
+- extendedWaitUntil:
+    visible: { id: "map-sheet" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-meet-01-card
+- tapOn: { id: "action-meet" }
+- extendedWaitUntil:
+    visible: { id: "meet-one" }
+    timeout: 15000
+- assertNotVisible: { id: "map-sheet" }
+- waitForAnimationToEnd
+- takeScreenshot: map-meet-02-one
+
+# The other one by their pin: it picks, and opens nothing.
+- tapOn: { id: "map-show-everyone" }
+- waitForAnimationToEnd
+- tapOn: { id: "friend-pin-${output.east}" }
+- assertVisible: { id: "meet-ready" }
+- assertNotVisible: { id: "map-sheet" }
+- takeScreenshot: map-meet-03-ready
+
+- tapOn: { id: "meet-find" }
+- extendedWaitUntil:
+    visible: { id: "meet-place-0" }
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: ${output.near}
+- takeScreenshot: map-meet-04-places
+
+# Back leads to who is picked, and from there to the map as it was.
+- back
+- assertVisible: { id: "meet-ready" }
+- tapOn: { id: "meet-find" }
+- tapOn: { id: "meet-place-0" }
+- extendedWaitUntil:
+    visible: { id: "plan-new" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-meet-05-composer
+- tapOn: { id: "plan-form-title" }
+- inputText: "takopa"
+- hideKeyboard
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env:
+      ID: plan-create
+- extendedWaitUntil:
+    visible: "takopa"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: ${output.near}
+- takeScreenshot: map-meet-06-plan
+- back
+- extendedWaitUntil:
+    visible: { id: "map-screen" }
+    timeout: 15000
+- assertNotVisible: { id: "meet-bar" }
+- assertNotVisible: { id: "map-sheet" }
+- waitForAnimationToEnd
+- takeScreenshot: map-meet-07-map-again

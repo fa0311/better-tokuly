@@ -9,6 +9,7 @@ import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import { create } from "zustand";
 import { api } from "#/lib/api";
+import { endMeet } from "./meet-store";
 import { endReplay, isReplaying, useReplay } from "./replay-store";
 
 const CALM_KEY = "tokuly.map.calm";
@@ -82,6 +83,7 @@ export function wereOpened(ids: readonly string[]): void {
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
   endReplay();
+  endMeet();
   useHappenings.setState({
     layer: NO_HAPPENINGS,
     playing: null,

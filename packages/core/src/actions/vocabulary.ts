@@ -14,6 +14,7 @@ export const ACTIONS = {
   bump: { label: "map:nudge.bump", icon: "Zap" },
   buzz: { label: "map:nudge.buzz", icon: "Vibrate" },
   knock: { label: "map:nudge.knock", icon: "Hand" },
+  meet: { label: "map:meet.open", icon: "Target" },
   reel: { label: "map:actions.stories", icon: "CirclePlay" },
   alert: { label: "map:actions.alert", icon: "BellRing" },
   profile: { label: "map:actions.profile", icon: "UserRound" },

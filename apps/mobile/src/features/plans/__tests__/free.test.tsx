@@ -137,7 +137,7 @@ describe("ひま", () => {
 
     // The plan the server prepared goes along to the new-plan screen.
     await act(() => fireEvent.press(screen.getByTestId("free-make-plan")));
-    expect(router.push).toHaveBeenCalledWith("/plans/new?invite=aoi&handle=aoi");
+    expect(router.push).toHaveBeenCalledWith("/plans/new?invite=aoi");
     expect(takePlanDraft()?.title).toBe("カラオケ");
   });
 

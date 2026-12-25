@@ -279,17 +279,15 @@ describe("PlanNewScreen", () => {
     expect(router.replace).toHaveBeenCalledWith("/plans/p2");
   });
 
-  it("finds the friend from their profile among many friends", async () => {
+  it("asks along whoever it was started with among more friends than one page holds", async () => {
     signIn();
     const service = jest.mocked(api)().service(plans.PlanService) as unknown as Record<
       string,
       unknown
     >;
-    // Only the first hundred friends come without a search; ゆい is not among them.
-    service.listFriends = async ({ query }: { query: string }) => ({
-      friends: query === "yui" ? [{ user: YUI }] : [],
-    });
-    await show(<PlanNewScreen start={{ inviteeIds: ["yui"], handle: "yui" }} />);
+    service.listFriends = async ({ page }: { page: { cursor: string } }) =>
+      page.cursor ? { friends: [{ user: YUI }] } : { friends: [], page: { nextCursor: "2" } };
+    await show(<PlanNewScreen start={{ inviteeIds: ["yui"] }} />);
     expect(await screen.findByText("ゆい")).toBeOnTheScreen();
   });
 
