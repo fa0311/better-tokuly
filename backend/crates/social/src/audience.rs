@@ -397,11 +397,13 @@ pub async fn reached_among_in(
         ContentAudience::Circle(id) => (true, Some(id)),
         _ => (false, None),
     };
+    // The owner's blocks are looked up once, by their index. Asked per reader
+    // (`EXISTS` with either side) it reads every block there is.
     let reached: Vec<Uuid> = sqlx::query_scalar(
         "SELECT u.id FROM users u
          WHERE u.id = ANY($2) AND u.id <> $1 AND u.deleted_at IS NULL AND u.banned_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM user_blocks_with_bots b
-                           WHERE (b.blocker_id = $1 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $1))
+           AND u.id NOT IN (SELECT blocked_id FROM user_blocks_with_bots WHERE blocker_id = $1
+                            UNION ALL SELECT blocker_id FROM user_blocks_with_bots WHERE blocked_id = $1)
            AND ($3 OR EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = u.id AND f.friend_id = $1)
                 OR (NOT $4 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = u.id AND f.followee_id = $1)))
            AND (NOT $5 OR EXISTS (SELECT 1 FROM circle_members m JOIN circles c ON c.id = m.circle_id

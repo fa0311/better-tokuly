@@ -293,13 +293,14 @@ async fn members_leave_circles_when_their_tie_ends() {
 async fn the_audience_api_covers_followers_friends_and_circles() {
     let ctx = start().await;
     let core = &ctx.app.core;
-    let (owner, friend, follower, close, stranger, blocked) = (
+    let (owner, friend, follower, close, stranger, blocked, blocks) = (
         ctx.app.user("owner").await,
         ctx.app.user("friend").await,
         ctx.app.user("follower").await,
         ctx.app.user("close").await,
         ctx.app.user("stranger").await,
         ctx.app.user("blocked").await,
+        ctx.app.user("blocks").await,
     );
     ctx.befriend(&owner, &friend).await;
     ctx.follow(&follower, &owner).await;
@@ -311,17 +312,19 @@ async fn the_audience_api_covers_followers_friends_and_circles() {
     ctx.add_to_circle(&owner, &club.id, &[&friend]).await.unwrap();
     let club_id: Uuid = club.id.parse().unwrap();
     ctx.block(&owner, &blocked).await;
+    ctx.block(&blocks, &owner).await;
 
     use ContentAudience::*;
     let audiences = [Public, Followers, Friends, CloseFriends, Circle(club_id), Circle(Uuid::now_v7()), Private];
     // (viewer, what they see of each audience above)
-    let expect: [(Option<&TestUser>, [bool; 7]); 7] = [
+    let expect: [(Option<&TestUser>, [bool; 7]); 8] = [
         (Some(&owner), [true, true, true, true, true, true, true]),
         (Some(&friend), [true, true, true, false, true, false, false]),
         (Some(&follower), [true, true, false, false, false, false, false]),
         (Some(&close), [true, true, false, true, false, false, false]),
         (Some(&stranger), [true, false, false, false, false, false, false]),
         (Some(&blocked), [false; 7]),
+        (Some(&blocks), [false; 7]),
         (None, [true, false, false, false, false, false, false]),
     ];
     let check = |locked: bool| {
