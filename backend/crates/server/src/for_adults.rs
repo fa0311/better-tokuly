@@ -528,10 +528,15 @@ async fn the_marked_posts_of_a_hashtag_stay_counted() {
         ("hashtags", include_str!("../../../migrations/0715_notes_hashtags_adults_only_counted.sql")),
         ("short_hashtags", include_str!("../../../migrations/1009_shorts_hashtags_adults_only_counted.sql")),
     ] {
+        let mut tx = app.core.db.begin().await.unwrap();
+        // It counts the hashtags of the other tests too, which write meanwhile: locked in their order.
+        let lock = format!("SELECT 1 FROM {table} ORDER BY tag FOR UPDATE");
+        sqlx::query(sqlx::AssertSqlSafe(lock)).execute(&mut *tx).await.unwrap();
         let forget = format!("UPDATE {table} SET adults_only_count = 0 WHERE tag = $1");
-        sqlx::query(sqlx::AssertSqlSafe(forget)).bind(&tag).execute(&app.core.db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(forget)).bind(&tag).execute(&mut *tx).await.unwrap();
         let backfill = &migration[migration.find("UPDATE ").expect("a backfill")..];
-        sqlx::raw_sql(sqlx::AssertSqlSafe(backfill)).execute(&app.core.db).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(backfill)).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
     }
     assert_eq!(counts().await, (2, 1, 2, 1), "counted by the migrations");
     mark(&app, &author, &marked, &tag, false).await;
