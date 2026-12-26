@@ -366,8 +366,8 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
         .unwrap();
     assert_eq!(sent_before, 1);
     // ...and the sweep finishes them, once.
-    assert_eq!(ctx.live.settle_unfinished_gifts().await, 1);
-    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
+    assert_eq!(ctx.live.settle_unfinished_gifts().await.unwrap(), 1);
+    assert_eq!(ctx.live.settle_unfinished_gifts().await.unwrap(), 0);
     let settled = gifts::find_by_id(&ctx.app.core, stuck).await.unwrap().unwrap();
     assert!(settled.is_settled());
     assert_eq!(
@@ -399,7 +399,7 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     .execute(db)
     .await
     .unwrap();
-    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
+    assert_eq!(ctx.live.settle_unfinished_gifts().await.unwrap(), 0);
     let listed: ListSentGiftsResponse =
         ctx.call(GIFTS, "ListSentGifts", Some(&broke), &ListSentGiftsRequest::default()).await.unwrap();
     assert!(listed.gifts.is_empty());
@@ -439,7 +439,7 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     assert!(gifts::find_by_id(&ctx.app.core, lost).await.unwrap().is_none());
     assert_eq!((ctx.balance(&bob).await.0, ctx.balance(&alice).await.1), (coins_before, earnings_before));
     // The sweep finds nothing left to do, and the sender's history has no trace of it.
-    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
+    assert_eq!(ctx.live.settle_unfinished_gifts().await.unwrap(), 0);
     let moved: i64 = sqlx::query_scalar("SELECT count(*) FROM wallet_entries WHERE memo ->> 'gift_id' = $1")
         .bind(lost.to_string())
         .fetch_one(db)

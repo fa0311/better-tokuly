@@ -380,11 +380,16 @@ impl Ask {
         for id in prompts {
             purged += u64::from(turns.took(id, self.purge_prompt(id).await).unwrap_or(false));
         }
-        let rounds = sqlx::query("DELETE FROM ask_rounds WHERE completed_at < now() - make_interval(days => $1)")
-            .bind(ROUND_RETENTION_DAYS)
-            .execute(db)
-            .await
-            .map_err(AppError::from);
+        // One whose reward is still owed stays until it is paid. One that earned nothing owes nothing, also when
+        // the process stopped before that was written down.
+        let rounds = sqlx::query(
+            "DELETE FROM ask_rounds WHERE completed_at < now() - make_interval(days => $1)
+             AND (rewarded_at IS NOT NULL OR reward_coins = 0)",
+        )
+        .bind(ROUND_RETENTION_DAYS)
+        .execute(db)
+        .await
+        .map_err(AppError::from);
         purged += turns.took("rounds", rounds).map_or(0, |rounds| rounds.rows_affected());
         turns.end().map(|()| purged)
     }
