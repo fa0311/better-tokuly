@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     events::{self as bus, ConsumeOptions, Event},
     export::DataExporter,
@@ -116,9 +117,10 @@ impl Plans {
     /// plan reminders go out, attendance of finished plans is announced,
     /// polls past their deadline close, people who have not answered a poll
     /// are reminded, countdowns that reached zero and anniversary milestones
-    /// are announced. Run by the worker every few seconds; several processes
-    /// may run it at once (rows are claimed with `SKIP LOCKED`). Public so
-    /// tests and operators can trigger a pass.
+    /// are announced. Each of them is claimed (`SKIP LOCKED`), marked and told
+    /// in a transaction of its own, so that one that fails keeps no other from
+    /// its turn, and several processes may run this at once. Public so tests
+    /// and operators can trigger a pass.
     pub async fn run_due_work(&self) -> AppResult<WorkDone> {
         let mut turns = Turns::new("plans that are due");
         let done = WorkDone {
@@ -139,109 +141,66 @@ impl Plans {
     /// Reminds the people going (or maybe going) to the plans whose reminder
     /// of this kind is due. Returns how many plans were handled.
     async fn send_plan_reminders(&self, reminder: Reminder) -> AppResult<u64> {
-        let core = &self.core;
+        let due: Vec<(Uuid, Uuid)> = sqlx::query_as(match reminder {
+            Reminder::DayBefore => {
+                "SELECT id, host_id FROM plans WHERE day_before_due_at <= now() ORDER BY day_before_due_at"
+            }
+            Reminder::Soon => "SELECT id, host_id FROM plans WHERE before_due_at <= now() ORDER BY before_due_at",
+        })
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut done = 0;
+        let mut turns = Turns::new("reminding of a plan");
+        for (plan_id, host_id) in due {
+            let went = self.send_plan_reminder(reminder, plan_id, host_id).await;
+            done += u64::from(turns.took(plan_id, went).unwrap_or(false));
+        }
+        turns.end().map(|()| done)
+    }
+
+    /// Reminds of one plan; false if another worker has it, or there was
+    /// nothing to say.
+    async fn send_plan_reminder(&self, reminder: Reminder, plan_id: Uuid, host_id: Uuid) -> AppResult<bool> {
+        // A reminder speaks for the host. Who is in a block with them is
+        // asked first: the transaction below uses its own connection only,
+        // and claims the plan only while it is still theirs.
+        let hidden = graph::blocked_ids_either(&self.core, host_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        let claimed: Option<bool> = sqlx::query_scalar(match reminder {
+            Reminder::DayBefore => {
+                "SELECT COALESCE(day_before_sent_for = sort_at, false) FROM plans
+                 WHERE id = $1 AND host_id = $2 AND day_before_due_at <= now() FOR UPDATE SKIP LOCKED"
+            }
+            Reminder::Soon => {
+                "SELECT COALESCE(before_sent_for = sort_at, false) FROM plans
+                 WHERE id = $1 AND host_id = $2 AND before_due_at <= now() FOR UPDATE SKIP LOCKED"
+            }
+        })
+        .bind(plan_id)
+        .bind(host_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(sent_already) = claimed else { return Ok(false) };
+        let plan: PlanRow = sqlx::query_as(match reminder {
+            Reminder::DayBefore => concat!(
+                "UPDATE plans p SET day_before_due_at = NULL, day_before_sent_for = sort_at WHERE p.id = $1 RETURNING ",
+                plan_columns!()
+            ),
+            Reminder::Soon => concat!(
+                "UPDATE plans p SET before_due_at = NULL, before_sent_for = sort_at WHERE p.id = $1 RETURNING ",
+                plan_columns!()
+            ),
+        })
+        .bind(plan_id)
+        .fetch_one(&mut *tx)
+        .await?;
         // A reminder that came due again for a start time it was already
         // sent for (the lead time was changed back and forth) is dropped.
-        let resent = match reminder {
-            Reminder::DayBefore => {
-                "UPDATE plans SET day_before_due_at = NULL WHERE day_before_due_at <= now() AND day_before_sent_for = sort_at"
-            }
-            Reminder::Soon => {
-                "UPDATE plans SET before_due_at = NULL WHERE before_due_at <= now() AND before_sent_for = sort_at"
-            }
-        };
-        sqlx::query(resent).execute(&core.db).await?;
-
-        // A reminder speaks for the host. Who is in a block with each host is
-        // asked first: the transaction below uses its own connection only,
-        // and claims only the plans of the hosts asked about.
-        let hosts: Vec<Uuid> = sqlx::query_scalar(match reminder {
-            Reminder::DayBefore => "SELECT DISTINCT host_id FROM plans WHERE day_before_due_at <= now()",
-            Reminder::Soon => "SELECT DISTINCT host_id FROM plans WHERE before_due_at <= now()",
-        })
-        .fetch_all(&core.db)
-        .await?;
-        let mut hidden: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        for host in &hosts {
-            hidden.insert(*host, graph::blocked_ids_either(core, *host).await?);
-        }
-
-        let mut tx = core.db.begin().await?;
-        let due: Vec<PlanRow> = match reminder {
-            Reminder::DayBefore => {
-                sqlx::query_as(concat!(
-                    "UPDATE plans p SET day_before_due_at = NULL, day_before_sent_for = sort_at
-                     WHERE p.id IN (SELECT id FROM plans WHERE day_before_due_at <= now() AND host_id = ANY($1) ORDER BY day_before_due_at LIMIT 100 FOR UPDATE SKIP LOCKED)
-                     RETURNING ",
-                    plan_columns!()
-                ))
-                .bind(&hosts)
-                .fetch_all(&mut *tx)
-                .await?
-            }
-            Reminder::Soon => {
-                sqlx::query_as(concat!(
-                    "UPDATE plans p SET before_due_at = NULL, before_sent_for = sort_at
-                     WHERE p.id IN (SELECT id FROM plans WHERE before_due_at <= now() AND host_id = ANY($1) ORDER BY before_due_at LIMIT 100 FOR UPDATE SKIP LOCKED)
-                     RETURNING ",
-                    plan_columns!()
-                ))
-                .bind(&hosts)
-                .fetch_all(&mut *tx)
-                .await?
-            }
-        };
-        let now = now();
-        for plan in &due {
-            // A reminder that comes after the plan started (the worker was
-            // down) would only confuse.
-            let Some(starts_at) = plan.sort_at.filter(|starts_at| *starts_at > now && plan.is_active()) else {
-                continue;
-            };
-            let text = match reminder {
-                Reminder::DayBefore => copy::reminder_day_before(&plan.name(), &plan.schedule().text()),
-                Reminder::Soon => {
-                    // Normally the configured lead time; the real one when the worker ran late.
-                    let left = ((starts_at - now).num_seconds() + 59) / 60;
-                    let minutes = if (left - plan.remind_minutes_before as i64).abs() <= 2 {
-                        plan.remind_minutes_before
-                    } else {
-                        left.max(1) as i32
-                    };
-                    copy::reminder_soon(&plan.name(), minutes, &plan.place_name)
-                }
-            };
-            // Not to someone in a block with the host: blocking the host
-            // stops what the host's plan sends.
-            let going: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp IN ($2, $3) AND NOT (user_id = ANY($4))",
-            )
-            .bind(plan.id)
-            .bind(Rsvp::RSVP_GOING as i32 as i16)
-            .bind(Rsvp::RSVP_MAYBE as i32 as i16)
-            .bind(hidden.get(&plan.host_id).map(Vec::as_slice).unwrap_or_default())
-            .fetch_all(&mut *tx)
-            .await?;
-            for user_id in going {
-                let mut request = NotificationRequest::new(
-                    user_id,
-                    "plans.reminder",
-                    text.title.clone(),
-                    text.body.clone(),
-                    plan_path(plan.id),
-                )
-                .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
-                .collapse(format!("plans.reminder:{}", plan.id));
-                // The host is the one behind a reminder, for whatever the
-                // notify domain decides by actor (mutes, blocks).
-                if user_id != plan.host_id {
-                    request = request.actor(plan.host_id);
-                }
-                outbound::notify(&mut *tx, &request).await?;
-            }
+        if !sent_already {
+            remind_of_plan(&mut tx, reminder, &plan, &hidden).await?;
         }
         tx.commit().await?;
-        Ok(due.len() as u64)
+        Ok(!sent_already)
     }
 
     /// For plans whose time has passed: emits `plans.plan.attended` and
@@ -249,49 +208,68 @@ impl Plans {
     /// a plan that is moved to another day afterwards is not counted again.
     /// Returns how many plans were handled.
     async fn announce_attendance(&self) -> AppResult<u64> {
+        let over: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM plans WHERE attended_due_at <= now() AND attended_at IS NULL ORDER BY attended_due_at",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut done = 0;
+        let mut turns = Turns::new("announcing who attended a plan");
+        for plan_id in over {
+            done += u64::from(turns.took(plan_id, self.announce_attendance_of(plan_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| done)
+    }
+
+    /// The attendance of one plan; false if another worker has it.
+    async fn announce_attendance_of(&self, plan_id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let over: Vec<PlanRow> = sqlx::query_as(concat!(
+        let claimed: Option<PlanRow> = sqlx::query_as(concat!(
             "UPDATE plans p SET attended_due_at = NULL, attended_at = now()
-             WHERE p.id IN (SELECT id FROM plans WHERE attended_due_at <= now() AND attended_at IS NULL ORDER BY attended_due_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+             WHERE p.id = (SELECT id FROM plans WHERE id = $1 AND attended_due_at <= now() AND attended_at IS NULL FOR UPDATE SKIP LOCKED)
              RETURNING ",
             plan_columns!()
         ))
-        .fetch_all(&mut *tx)
+        .bind(plan_id)
+        .fetch_optional(&mut *tx)
         .await?;
-        for plan in over.iter().filter(|plan| plan.is_active()) {
-            let attendees: Vec<Uuid> = sqlx::query_scalar(
+        let Some(plan) = claimed else { return Ok(false) };
+        let attendees: Vec<Uuid> = if plan.is_active() {
+            sqlx::query_scalar(
                 "SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp = $2 ORDER BY user_id",
             )
             .bind(plan.id)
             .bind(Rsvp::RSVP_GOING as i32 as i16)
             .fetch_all(&mut *tx)
-            .await?;
-            for user_id in &attendees {
-                let attended = PlanAttended {
-                    plan_id: plan.id,
-                    user_id: *user_id,
-                    host_id: plan.host_id,
-                    attendee_ids: attendees.clone(),
-                };
-                bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
-                // One entry per person, in their own log, naming the others:
-                // together the entries are visible to the participants and nobody else.
-                let where_id = self.record_place(&mut tx, plan, *user_id, false).await?;
-                let entry = ActivityEntry::new(
-                    *user_id,
-                    "plans.attended",
-                    ActivityAudience::Private,
-                    copy::plan_attended_summary(&plan.name()),
-                )
-                .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
-                .with(attendees.iter().copied().filter(|other| other != user_id).take(20))
-                .path(plan_path(plan.id))
-                .happened_at(where_id);
-                outbound::activity(&mut *tx, &entry).await?;
-            }
+            .await?
+        } else {
+            Vec::new()
+        };
+        for user_id in &attendees {
+            let attended = PlanAttended {
+                plan_id: plan.id,
+                user_id: *user_id,
+                host_id: plan.host_id,
+                attendee_ids: attendees.clone(),
+            };
+            bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
+            // One entry per person, in their own log, naming the others:
+            // together the entries are visible to the participants and nobody else.
+            let where_id = self.record_place(&mut tx, &plan, *user_id, false).await?;
+            let entry = ActivityEntry::new(
+                *user_id,
+                "plans.attended",
+                ActivityAudience::Private,
+                copy::plan_attended_summary(&plan.name()),
+            )
+            .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
+            .with(attendees.iter().copied().filter(|other| other != user_id).take(20))
+            .path(plan_path(plan.id))
+            .happened_at(where_id);
+            outbound::activity(&mut *tx, &entry).await?;
         }
         tx.commit().await?;
-        Ok(over.len() as u64)
+        Ok(true)
     }
 
     /// Removes everything this domain holds about a deleted account. Plans
@@ -556,6 +534,57 @@ impl Plans {
 enum Reminder {
     DayBefore,
     Soon,
+}
+
+/// Writes the reminder of a plan for everybody going or maybe going, except
+/// `hidden`: blocking the host stops what the host's plan sends.
+async fn remind_of_plan(conn: &mut PgConnection, reminder: Reminder, plan: &PlanRow, hidden: &[Uuid]) -> AppResult<()> {
+    let now = now();
+    // A reminder that comes after the plan started (the worker was down)
+    // would only confuse.
+    let Some(starts_at) = plan.sort_at.filter(|starts_at| *starts_at > now && plan.is_active()) else {
+        return Ok(());
+    };
+    let text = match reminder {
+        Reminder::DayBefore => copy::reminder_day_before(&plan.name(), &plan.schedule().text()),
+        Reminder::Soon => {
+            // Normally the configured lead time; the real one when the worker ran late.
+            let left = ((starts_at - now).num_seconds() + 59) / 60;
+            let minutes = if (left - plan.remind_minutes_before as i64).abs() <= 2 {
+                plan.remind_minutes_before
+            } else {
+                left.max(1) as i32
+            };
+            copy::reminder_soon(&plan.name(), minutes, &plan.place_name)
+        }
+    };
+    let going: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT user_id FROM plan_participants WHERE plan_id = $1 AND rsvp IN ($2, $3) AND NOT (user_id = ANY($4))",
+    )
+    .bind(plan.id)
+    .bind(Rsvp::RSVP_GOING as i32 as i16)
+    .bind(Rsvp::RSVP_MAYBE as i32 as i16)
+    .bind(hidden)
+    .fetch_all(&mut *conn)
+    .await?;
+    for user_id in going {
+        let mut request = NotificationRequest::new(
+            user_id,
+            "plans.reminder",
+            text.title.clone(),
+            text.body.clone(),
+            plan_path(plan.id),
+        )
+        .subject(SubjectType::SUBJECT_TYPE_PLAN, plan.id)
+        .collapse(format!("plans.reminder:{}", plan.id));
+        // The host is the one behind a reminder, for whatever the
+        // notify domain decides by actor (mutes, blocks).
+        if user_id != plan.host_id {
+            request = request.actor(plan.host_id);
+        }
+        outbound::notify(&mut *conn, &request).await?;
+    }
+    Ok(())
 }
 
 /// Groups `(key, member)` pairs by key.

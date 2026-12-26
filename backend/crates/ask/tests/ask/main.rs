@@ -4,6 +4,7 @@ mod account_state;
 mod anonymity;
 mod common;
 mod concurrency;
+mod failing_row;
 mod polls;
 mod prompts;
 mod question_box;
