@@ -156,7 +156,8 @@ server keeps all this: [payments](../domains/dev.md#payments).
 **Try it in your draft**, with developer mode on: there a payment is a trial. The sheet says so, and everything goes as it
 would (the answer of `pay`, `GetAppPayment`, the webhooks, giving it back), but no coins move, whatever your balance. A
 trial has `trial: true` in `GetAppPayment` and in the data of the webhook, and a `net` of 0: have your server look at it
-before it hands over or counts anything, since no coins were paid. The page is not told: `pay` answers as for a payment. In the approved mini app its owner cannot pay (`INVALID_REQUEST`).
+before it hands over or counts anything, since no coins were paid. The page is not told: `pay` answers as for a payment.
+In the approved mini app its owner cannot pay (`INVALID_REQUEST`).
 
 ## Review
 
