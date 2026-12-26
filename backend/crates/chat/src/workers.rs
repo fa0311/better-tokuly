@@ -13,6 +13,7 @@
 //! | job `chat.view_once`: photos and videos everyone has opened ([`crate::view_once`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions; where stamps that are gone were sent | 1 h |
+//! | job `chat.link_preview`: hands the looks at links that the release before queued on to media ([`crate::links`]) | — |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use tokuly_core::{
     events::{self, ConsumeOptions},

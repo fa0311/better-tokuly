@@ -272,6 +272,7 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 The card of a note's first link is looked up by [media](media.md#links-in-texts), which has notes push
 `link_preview_resolved` at every look that changes it. Besides that, the event consumer and:
 
+- job `notes.link_preview` — hands on to media the looks that the release before queued ([until when](../agents/release.md)).
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice. Who may see the note is read in that
   transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas). Whoever cannot open the note yet,
