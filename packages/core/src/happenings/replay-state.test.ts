@@ -4,6 +4,7 @@ import type { Happening } from "./model";
 import type { Replay } from "./replay";
 import { NO_REPLAY, replayOpened } from "./replay-open";
 import {
+  ownWay,
   replayLoaded,
   replayMoved,
   replayNote,
@@ -92,9 +93,20 @@ describe("what the bar says", () => {
     expect(note({ day: undefined, state: opened, failed: true })).toBe("failed");
     expect(note({ day: { happenings: [], since: 1 }, own: "failed" })).toBe("cut");
     expect(note({ own: "failed" })).toBe("ownRoute");
-    // The viewer's own way may still be all there is of the day.
-    expect(note({ state: empty, own: "pending" })).toBe("loading");
+    // The day is made once the viewer's own way is known.
+    expect(note({ state: opened, own: "pending" })).toBe("loading");
     expect(note({ state: empty })).toBe("empty");
+  });
+});
+
+describe("the viewer's own way", () => {
+  const read = { data: undefined, isLoadingError: false, isPaused: false };
+
+  it("is waited for, but not when it cannot come", () => {
+    expect(ownWay(read)).toBe("pending");
+    expect(ownWay({ ...read, data: { points: [] } })).toBe("read");
+    expect(ownWay({ ...read, isLoadingError: true })).toBe("failed");
+    expect(ownWay({ ...read, isPaused: true })).toBe("failed");
   });
 });
 

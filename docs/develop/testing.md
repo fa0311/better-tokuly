@@ -151,6 +151,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   for the server's state, not for time.
 - A flow starts the app afresh through `subflows/launch.yaml`, and taps through
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
+- CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
+  itself. A flow about something that moves is run both ways before it is merged; without animations, inside
+  `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).
 - The CI build logs every tap the app takes (`EXPO_PUBLIC_TOUCH_LOG=1`, `src/lib/touch-log.ts`)
   and keeps the device's logcat, so a tap that seems lost shows how far it got.
 - Against the development client (`DEV_CLIENT_URL`, [`linux.md`](../agents/environments/linux.md#emulator-vm-gpu))

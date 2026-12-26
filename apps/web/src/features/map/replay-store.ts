@@ -3,6 +3,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { flushSync } from "react-dom";
 import { create } from "zustand";
+import { accountToday } from "#/lib/account-time";
 import { endMeet } from "./meet-store";
 import { type Panel, useMapUi } from "./ui-store";
 
@@ -34,8 +35,8 @@ const LIVE: ReadonlySet<Panel["kind"]> = new Set([
 ]);
 export const isLivePanel = ({ kind }: Panel): boolean => LIVE.has(kind);
 
-/** Plays `date` on the map; `map` is remembered as it is. */
-export function startReplay(map: MapLibreMap, date: string): void {
+/** Plays today on the map; `map` is remembered as it is. */
+export function startReplay(map: MapLibreMap): void {
   endMeet();
   const { stack, close } = useMapUi.getState();
   // Asked for again while one plays: that one goes on.
@@ -54,7 +55,9 @@ export function startReplay(map: MapLibreMap, date: string): void {
     stack,
   };
   close();
-  useReplay.setState((state) => ({ ...replayOpened(state, date, serverNow()), before }));
+  // One clock says which day it is and how far that day has come.
+  const now = serverNow();
+  useReplay.setState((state) => ({ ...replayOpened(state, accountToday(now), now), before }));
 }
 
 /** Another day of the same replay. */

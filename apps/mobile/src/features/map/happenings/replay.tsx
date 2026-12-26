@@ -1,12 +1,15 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
+import { zonedDate } from "@tokuly/core/format";
 import {
   dayQuery,
   firstReplayDay,
   type HappeningDay,
   isEmptyDay,
   markIndex,
+  type OwnWay,
+  ownWay,
   REPLAY_SPEEDS,
   type Replay,
   type ReplaySpan,
@@ -20,6 +23,7 @@ import {
   STEP_MS,
 } from "@tokuly/core/happenings";
 import { shiftDay, toTrack } from "@tokuly/core/history";
+import { serverNow } from "@tokuly/core/server/clock";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react-native";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,9 +32,10 @@ import { useReducedMotion } from "react-native-reanimated";
 import { IconButton } from "#/components/icon-button";
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { Slider } from "#/components/slider";
-import { useAccountTimeZone, useAccountToday, useRoute } from "#/features/history/data";
+import { useAccountTimeZone, useRoute } from "#/features/history/data";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { useNow } from "#/lib/clock";
 import { usePlayClock } from "#/lib/play-clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useFriendsById } from "../data";
@@ -91,8 +96,10 @@ function Played({
   const still = useReducedMotion() || calm;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
   const own = useRoute(date);
+  const way = ownWay(own);
   const replay =
     day.data &&
+    way !== "pending" &&
     replayOf({
       span,
       now,
@@ -136,7 +143,7 @@ function Played({
       span={span}
       day={day.data}
       failed={day.isLoadingError}
-      own={own.isLoadingError ? "failed" : own.data ? "read" : "pending"}
+      own={way}
       still={still}
       onRetry={() => void day.refetch()}
       onHeight={around.onHeight}
@@ -184,7 +191,7 @@ function ReplayBar({
   span: ReplaySpan;
   day: HappeningDay | undefined;
   failed: boolean;
-  own: "pending" | "failed" | "read";
+  own: OwnWay;
   still: boolean;
   onRetry(): void;
   onHeight(height: number): void;
@@ -193,7 +200,8 @@ function ReplayBar({
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const online = useOnline();
-  const today = useAccountToday();
+  // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
+  const today = zonedDate(serverNow(useNow(MINUTE)), zone);
   const state = useReplay();
   const { replay, at, playing, speed } = state;
   const note = replayNote({ state, day, failed, own });
