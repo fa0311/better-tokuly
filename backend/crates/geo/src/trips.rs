@@ -9,7 +9,7 @@
 //!
 //! A trip is made of the traveller's true position, so it is shown only to
 //! the friends it is shared with who see the traveller precisely
-//! ([`Geo::trip_viewers`]). A trip towards a friend also says where that
+//! ([`TripRow::viewers`]). A trip towards a friend also says where that
 //! friend is (the distance left, the arrival): besides the friend, only
 //! people who see both of them precisely get it, and only while the
 //! traveller sees the friend precisely too.
@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
@@ -32,8 +33,8 @@ use crate::{
     math::{self, Point},
     places::{self, PRIVATE, PUBLIC},
     routing,
+    sight::{self, Onlookers},
     state::LiveState,
-    visibility,
 };
 
 const ACTIVE: i16 = TripStatus::TRIP_STATUS_ACTIVE as i16;
@@ -109,6 +110,26 @@ impl TripRow {
         self.dest_told_name.as_deref().unwrap_or(&self.dest_name)
     }
 
+    /// Whom the trip says something about: the traveller, and the friend they
+    /// are heading to.
+    fn people(&self) -> Vec<Uuid> {
+        std::iter::once(self.user_id).chain(self.dest_user_id).collect()
+    }
+
+    /// The friends who may see the trip, given who sees its [`Self::people`]:
+    /// those it is shared with (all friends when the list is empty) who see the
+    /// traveller precisely — and, for a trip towards a friend, who are that
+    /// friend or see them precisely as well, while the traveller does too.
+    fn viewers(&self, onlookers: &Onlookers) -> Vec<Uuid> {
+        let mut viewers = onlookers.of(self.user_id);
+        viewers.retain(|friend| self.shared_with.is_empty() || self.shared_with.contains(friend));
+        if let Some(destination) = self.dest_user_id {
+            let traveller_sees = onlookers.sees(destination, self.user_id);
+            viewers.retain(|viewer| *viewer == destination || (traveller_sees && onlookers.sees(destination, *viewer)));
+        }
+        viewers
+    }
+
     /// The trip as `viewer` may see it. Where the destination is a friend or
     /// a private place, only the traveller gets coordinates and the route.
     fn message(&self, user: tokuly_proto::common::UserSummary, viewer: Uuid) -> Trip {
@@ -159,31 +180,34 @@ impl Geo {
         Ok(row.message(tokuly_identity::summary(&self.core, row.user_id).await?, viewer))
     }
 
-    /// The friends who may see a trip right now: those it is shared with
-    /// (all friends when the list is empty) who see the traveller's precise
-    /// location — and, for a trip towards a friend, who are that friend or
-    /// see them precisely as well, while the traveller does too.
-    pub(crate) async fn trip_viewers(&self, row: &TripRow) -> AppResult<Vec<Uuid>> {
-        let now = Utc::now();
-        let traveller = self.ctx_of(row.user_id).await?;
-        let mut viewers: Vec<Uuid> = self
-            .precise_viewers(row.user_id, &traveller)
-            .await?
-            .into_iter()
-            .filter(|friend| row.shared_with.is_empty() || row.shared_with.contains(friend))
-            .collect();
-        if let Some(destination) = row.dest_user_id {
-            let theirs = self.ctx_of(destination).await?;
-            let traveller_sees = visibility::sees_precisely(&theirs, row.user_id, now);
-            let friends_of_destination = graph::friend_ids(&self.core, destination).await?;
-            viewers.retain(|viewer| {
-                *viewer == destination
-                    || (traveller_sees
-                        && friends_of_destination.contains(viewer)
-                        && visibility::sees_precisely(&theirs, *viewer, now))
-            });
+    /// The friends who may see a trip right now.
+    async fn trip_viewers(&self, row: &TripRow) -> AppResult<Vec<Uuid>> {
+        Ok(row.viewers(&self.onlookers(&row.people()).await?))
+    }
+
+    /// Tells `row`'s viewers, on the transaction that asked who they are.
+    async fn tell_of_trip(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        row: &TripRow,
+        onlookers: &Onlookers,
+        kind: &str,
+        title: Localized,
+    ) -> AppResult<()> {
+        for recipient in row.viewers(onlookers) {
+            let notification = NotificationRequest::new(
+                recipient,
+                kind,
+                title.clone(),
+                Localized::default(),
+                format!("/map?friend={}", row.user_id),
+            )
+            .actor(row.user_id)
+            .collapse(format!("geo.trip:{}", row.id))
+            .data(serde_json::json!({ "trip_id": row.id }));
+            outbound::notify(&mut **tx, &notification).await?;
         }
-        Ok(viewers)
+        Ok(())
     }
 
     /// Pushes the trip to its traveller and the friends who may see it, each in their own view.
@@ -295,29 +319,11 @@ impl Geo {
     /// its recap ([`crate::wheres`]); one that was abandoned, replaced or cut
     /// off with a friendship gets none.
     async fn finish_trip(&self, trip_id: Uuid, status: i16, completed: bool) -> AppResult<Option<TripRow>> {
-        // Who to tell, worked out before the transaction takes a connection.
-        let mut announcement = None;
-        let before = self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE);
-        let recap = match &before {
-            Some(before) if completed => self.wants_recap(before.user_id).await?,
-            _ => false,
-        };
-        if status == ARRIVED
-            && let Some(before) = before.filter(|row| row.notify_on_arrival)
-        {
-            let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
-            let destination = before.told_name();
-            let title = if destination.is_empty() {
-                Localized::new(format!("{name}さんが到着したよ！"), format!("{name} has arrived"))
-            } else {
-                Localized::new(
-                    format!("{name}さんが{destination}に到着したよ！"),
-                    format!("{name} arrived at {destination}"),
-                )
-            };
-            announcement = Some((title, self.trip_viewers(&before).await?));
-        }
+        let Some(before) = self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE) else { return Ok(None) };
+        // (What the traveller is called says nothing about where anyone is.)
+        let name = tokuly_identity::summary(&self.core, before.user_id).await?.display_name;
         let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &before.people()).await?;
         let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE geo_trips SET status = $2, ended_at = now(),
                     distance_remaining_m = CASE WHEN $2 = {ARRIVED} THEN 0 ELSE distance_remaining_m END
@@ -327,30 +333,27 @@ impl Geo {
         .bind(status)
         .fetch_optional(&mut *tx)
         .await?;
-        if let (Some(row), Some((title, recipients))) = (&row, &announcement) {
-            for recipient in recipients {
-                let notification = NotificationRequest::new(
-                    *recipient,
-                    "geo.trip_arrived",
-                    title.clone(),
-                    Localized::default(),
-                    format!("/map?friend={}", row.user_id),
+        let Some(row) = row else { return Ok(None) };
+        let onlookers = self.onlookers_in(&mut tx, &held).await?;
+        if status == ARRIVED && row.notify_on_arrival {
+            let destination = row.told_name();
+            let title = if destination.is_empty() {
+                Localized::new(format!("{name}さんが到着したよ！"), format!("{name} has arrived"))
+            } else {
+                Localized::new(
+                    format!("{name}さんが{destination}に到着したよ！"),
+                    format!("{name} arrived at {destination}"),
                 )
-                .actor(row.user_id)
-                .collapse(format!("geo.trip:{}", row.id))
-                .data(serde_json::json!({ "trip_id": row.id }));
-                outbound::notify(&mut *tx, &notification).await?;
-            }
+            };
+            self.tell_of_trip(&mut tx, &row, &onlookers, "geo.trip_arrived", title).await?;
         }
-        if let Some(row) = &row {
-            self.close_trail(&mut tx, row, recap).await?;
-        }
+        let recap =
+            completed && onlookers.ctx(row.user_id).is_some_and(|ctx| ctx.active && ctx.privacy.share_posts_on_map);
+        self.close_trail(&mut tx, &row, recap).await?;
         tx.commit().await?;
-        if let Some(row) = &row {
-            self.invalidate_ctx(&[row.user_id]).await;
-            self.push_trip(row).await?;
-        }
-        Ok(row)
+        self.invalidate_ctx(&[row.user_id]).await;
+        self.push_trip(&row).await?;
+        Ok(Some(row))
     }
 
     /// Recomputes the active trip of `user_id` from their new position:
@@ -485,6 +488,8 @@ impl TripService for Geo {
             let straight_m = math::distance(origin, destination.point);
             let name = tokuly_identity::summary(&self.core, user_id).await?.display_name;
             let mut tx = self.core.db.begin().await?;
+            let people: Vec<Uuid> = std::iter::once(user_id).chain(destination.user_id).collect();
+            let held = sight::hold(&mut tx, &people).await?;
             let replaced: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "UPDATE geo_trips SET status = {CANCELLED}, ended_at = now() WHERE user_id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
             )))
@@ -520,29 +525,20 @@ impl TripService for Geo {
             .bind(&destination.told_name)
             .fetch_one(&mut *tx)
             .await?;
-            tx.commit().await?;
-            self.invalidate_ctx(&[user_id]).await;
             // People picked by name are told — those who may see the trip;
             // "all friends" just see it on the map.
-            let told: Vec<Uuid> =
-                self.trip_viewers(&row).await?.into_iter().filter(|viewer| sharees.contains(viewer)).collect();
-            if !told.is_empty() {
-                let mut tx = self.core.db.begin().await?;
+            if !sharees.is_empty() {
                 let destination = row.told_name();
                 let title = if destination.is_empty() {
                     Localized::new(format!("{name}さんが移動を開始したよ"), format!("{name} is on the way"))
                 } else {
                     Localized::new(format!("{name}さんが{destination}に向かっているよ"), format!("{name} is heading to {destination}"))
                 };
-                for recipient in &told {
-                    let notification = NotificationRequest::new(*recipient, "geo.trip_started", title.clone(), Localized::default(), format!("/map?friend={user_id}"))
-                        .actor(user_id)
-                        .collapse(format!("geo.trip:{}", row.id))
-                        .data(serde_json::json!({ "trip_id": row.id }));
-                    outbound::notify(&mut *tx, &notification).await?;
-                }
-                tx.commit().await?;
+                let onlookers = self.onlookers_in(&mut tx, &held).await?;
+                self.tell_of_trip(&mut tx, &row, &onlookers, "geo.trip_started", title).await?;
             }
+            tx.commit().await?;
+            self.invalidate_ctx(&[user_id]).await;
             if let Some(replaced) = &replaced {
                 self.push_trip(replaced).await?;
             }

@@ -1,7 +1,7 @@
 //! Ghost mode settings: the default for everyone and per-friend overrides,
 //! optionally timed. What the rules *mean* is in [`crate::visibility`]; this
 //! module stores them and takes the frozen copy of the pin when a FROZEN rule
-//! begins.
+//! begins. Whatever changes a rule holds its owner alone ([`crate::sight`]).
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
@@ -13,6 +13,7 @@ use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
+    sight,
     state::Pin,
 };
 
@@ -196,6 +197,7 @@ impl Geo {
         let state = self.load_state(owner).await?;
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let mut tx = self.core.db.begin().await?;
+        sight::hold_alone(&mut tx, owner).await?;
         if viewers.is_empty() {
             if mode == PRECISE {
                 // Back to precise for everyone: exceptions saying "precise" say nothing any more.
@@ -290,6 +292,7 @@ impl Geo {
         let state = self.load_state(owner).await?;
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let mut tx = self.core.db.begin().await?;
+        sight::hold_alone(&mut tx, owner).await?;
         for viewer in alerted {
             let Some(rule) = ctx.ghost.rule_for(*viewer, now.timestamp_millis()).filter(|rule| rule.mode != PRECISE)
             else {
@@ -354,6 +357,7 @@ impl Geo {
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let default = ctx.ghost.default_rule(now.timestamp_millis()).filter(|rule| rule.mode != PRECISE);
         let mut tx = self.core.db.begin().await?;
+        sight::hold_alone(&mut tx, owner).await?;
         let mut ended = 0;
         for viewer in viewers {
             let expired = ctx.ghost.overrides.get(viewer).filter(|rule| rule.mode != PRECISE);
