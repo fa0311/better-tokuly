@@ -282,39 +282,74 @@ async fn using_a_token_records_when_and_from_where() {
 }
 
 #[tokio::test]
-async fn a_password_change_revokes_the_tokens_made_before_it() {
+async fn a_token_made_before_a_password_change_or_reset_is_refused_at_once() {
     let ctx = start().await;
-    let alice = ctx.app.user("alice").await;
-    let (_, used) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    let (_, unused) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    assert!(whoami(&ctx, &with_token(&alice, &used)).await.is_ok());
+    for how in [NewPassword::Changed, NewPassword::Reset] {
+        let alice = user_with_password(&ctx, "alice").await;
+        let (_, used) = personal_token(&ctx, &alice, &["identity:read"]).await;
+        let (_, unused) = personal_token(&ctx, &alice, &["identity:read"]).await;
+        assert!(whoami(&ctx, &with_token(&alice, &used)).await.is_ok());
 
-    // Identity changes the password (it has no event for it yet): the next
-    // look at the database notices.
-    sqlx::query("UPDATE users SET password_hash = 'a-new-argon2-hash' WHERE id = $1")
-        .bind(alice.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(whoami(&ctx, &with_token(&alice, &unused)).await.unwrap_err().reason, "TOKEN_REVOKED");
-    // That revoked every token made before the change, cached or not.
-    assert_eq!(whoami(&ctx, &with_token(&alice, &used)).await.unwrap_err().reason, "TOKEN_REVOKED");
-    let reasons: Vec<String> = sqlx::query_scalar("SELECT revoked_reason FROM dev_tokens WHERE user_id = $1")
-        .bind(alice.id)
-        .fetch_all(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(reasons, ["password_changed", "password_changed"]);
-    // A token made with the new password works.
-    let (_, fresh) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    assert!(whoami(&ctx, &with_token(&alice, &fresh)).await.is_ok());
+        let alice = secure(&ctx, &alice, how).await;
+        // Before the event arrives, the next look at the database notices.
+        assert_eq!(whoami(&ctx, &with_token(&alice, &unused)).await.unwrap_err().reason, "TOKEN_REVOKED", "{how:?}");
+        // That revoked every token made before, a kept answer or not.
+        assert_eq!(whoami(&ctx, &with_token(&alice, &used)).await.unwrap_err().reason, "TOKEN_REVOKED", "{how:?}");
+        assert_eq!(revoked_reasons(&ctx, &alice).await, ["password_changed", "password_changed"]);
 
-    // And the event, once identity emits it, does the same without waiting.
-    ctx.dev
-        .on_account_event(&event("identity.user.password_changed", serde_json::json!({ "user_id": alice.id })))
-        .await
-        .unwrap();
-    assert_eq!(whoami(&ctx, &with_token(&alice, &fresh)).await.unwrap_err().reason, "TOKEN_REVOKED");
+        // A token made with the new password works, and the event, late and twice, changes nothing about it.
+        let (_, fresh) = personal_token(&ctx, &alice, &["identity:read"]).await;
+        for _ in 0..2 {
+            assert!(whoami(&ctx, &with_token(&alice, &fresh)).await.is_ok(), "{how:?}");
+            ctx.dev.on_account_event(&password_event(&ctx, &alice).await).await.unwrap();
+        }
+        assert!(whoami(&ctx, &with_token(&alice, &fresh)).await.is_ok(), "{how:?}");
+        assert_eq!(revoked_reasons(&ctx, &alice).await.len(), 2);
+    }
+}
+
+/// The event ends what is in use: its kept answer would last a minute.
+#[tokio::test]
+async fn the_event_of_a_password_change_ends_a_token_whose_answer_is_kept() {
+    let ctx = start().await;
+    for how in [NewPassword::Changed, NewPassword::Reset] {
+        let alice = user_with_password(&ctx, "alice").await;
+        let (token, used) = personal_token(&ctx, &alice, &["identity:read"]).await;
+        assert!(whoami(&ctx, &with_token(&alice, &used)).await.is_ok());
+        let alice = secure(&ctx, &alice, how).await;
+        let (_, fresh) = personal_token(&ctx, &alice, &["identity:read"]).await;
+        let event = password_event(&ctx, &alice).await;
+        // Made under the old password after the change began (`occurred_at`), before it committed.
+        sqlx::query("UPDATE dev_tokens SET created_at = $2 + interval '1 millisecond' WHERE id = $1::uuid")
+            .bind(&token.id)
+            .bind(event.occurred_at)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        ctx.dev.on_account_event(&event).await.unwrap();
+        assert_eq!(whoami(&ctx, &with_token(&alice, &used)).await.unwrap_err().reason, "TOKEN_REVOKED", "{how:?}");
+        assert!(whoami(&ctx, &with_token(&alice, &fresh)).await.is_ok(), "{how:?}");
+    }
+}
+
+/// Why the event alone is not enough: creating a token reads the password, and
+/// may commit after the change and its event are through.
+#[tokio::test]
+async fn a_token_stored_after_the_event_but_made_under_the_old_password_is_refused() {
+    let ctx = start().await;
+    let alice = user_with_password(&ctx, "alice").await;
+    let (token, slow) = personal_token(&ctx, &alice, &["identity:read"]).await;
+    let alice = secure(&ctx, &alice, NewPassword::Changed).await;
+    ctx.dev.on_account_event(&password_event(&ctx, &alice).await).await.unwrap();
+    // As its own transaction would have left it, committing only now.
+    sqlx::query(
+        "UPDATE dev_tokens SET revoked_at = NULL, revoked_reason = DEFAULT, created_at = now() WHERE id = $1::uuid",
+    )
+    .bind(&token.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(whoami(&ctx, &with_token(&alice, &slow)).await.unwrap_err().reason, "TOKEN_REVOKED");
 }
 
 #[tokio::test]

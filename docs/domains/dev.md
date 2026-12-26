@@ -34,9 +34,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   everything except reading webhooks, deliveries, usage and the reference. No token is handed a playback token for a
   restricted stream. `live:read` and `spaces:read` show who is inside and are marked sensitive.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
-  revocation, bans noticed through events, bot switches and application takedowns have it forgotten, so they apply to the
-  next request. While Valkey does not answer, tokens are judged against the database. A password change
-  is noticed when the entry expires (see events). A streaming response is cut off when its token is revoked or
+  revocation, bans and password changes noticed through events, bot switches and application takedowns have it forgotten, so they apply to the
+  next request. While Valkey does not answer, tokens are judged against the database. What an event
+  brings takes effect when it arrives, at the latest when the entry expires, within a minute. A streaming response is cut off when its token is revoked or
   expires (re-verified periodically).
 - **Refusals.** A token is refused while the account it acts as, or the person who made it, is suspended. While the
   application is disabled or its owner is suspended, under the minimum age or held until it confirms its address, an
@@ -242,15 +242,20 @@ Emitted:
 Consumed:
 
 - Consumer `dev-accounts` (`Dev::on_account_event`; every branch gives the same result run twice or late, since what a
-  ban or password change revokes is what existed when it happened, `occurred_at`):
+  ban revokes is what existed when it happened, `occurred_at`, and what a password change revokes is what was made
+  under another password):
   - `identity.user.banned` — revokes every token the account created (its own and its bots') and every token acting as
     it, and its authorizations of applications existing at that moment. Unbanning restores nothing; the tokens of
     applications the account owns are refused while it is suspended.
   - `identity.user.unbanned` — nothing restored; what was not revoked is judged afresh at once instead of when the
     cached refusal expires.
-  - `identity.user.password_changed` — revokes every personal and bot token the account created before the change.
-    Identity does not emit this event: until it does, each token remembers a fingerprint of its creator's password
-    hash and tokens made under another password are revoked when next verified against the database.
+  - `identity.user.password_changed` — a change or a reset: revokes every personal and bot token the account created
+    under the password before. This is one rule with two parts: **a token is good for the password it was made
+    under**. Each token remembers a fingerprint of its creator's password hash (`dev_tokens.password_mark`), and both
+    parts compare it. The check at verification refuses a token whenever the database is asked. The event revokes the
+    rows, used again or not, and drops the kept answers. Neither does without the other: before the event arrives only
+    the check refuses, and it alone catches a token whose creation read the old password and was stored after the event
+    was handled; without the event a kept answer lasts up to a minute, and an unused token stays listed as live.
   - `identity.user.birthdate_given` — credentials are judged afresh: while the account is under the minimum age
     (`Identity::too_young`) its tokens, its bots' tokens and what it granted to applications are refused
     like revoked ones (an application learns nothing about the age), the applications it owns are suspended, and its
