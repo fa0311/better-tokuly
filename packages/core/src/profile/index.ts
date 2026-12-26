@@ -16,7 +16,7 @@ export {
   profileLinkUrl,
 } from "./extras";
 export { profileKeys } from "./keys";
-export { profileQuery, relationshipOf } from "./queries";
+export { personQuery, profileQuery, relationshipOf } from "./queries";
 export {
   friendState,
   type RelationKind,
