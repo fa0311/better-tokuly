@@ -143,14 +143,40 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
 **Hand it over from your own server, never on the word of the page**, which anybody can change. The server asks Tokuly:
 
 - `GetAppPayment` with the person's token of your application ([with a server](#authorising)) or a personal token of yours:
-  `state` is `APP_PAYMENT_STATE_PAID`, and `app_id`, `amount` and `reference` are those of the order. Or
-- the webhook `app_payment.paid`, which arrives also when the page was closed before it heard the answer.
+  `state` is `APP_PAYMENT_STATE_PAID`, `app_id`, `amount` and `reference` are those of the order, and `trial` is not
+  set. Or
+- the webhook `app_payment.paid`, with the same checks, which arrives also when the page was closed before it heard the
+  answer.
 
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
 platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
-server keeps all this: [payments](../domains/dev.md#payments). An application's owner cannot pay themselves
-(`INVALID_REQUEST`), so try a purchase with a second account in the approved mini app.
+server keeps all this: [payments](../domains/dev.md#payments).
+
+**Try it in your draft**, with developer mode on: there a payment is a trial. The sheet says so, and everything goes as it
+would (the answer of `pay`, `GetAppPayment`, the webhooks, giving it back), but no coins move, whatever your balance. A
+trial has `trial: true` in `GetAppPayment` and in the data of the webhook, and a `net` of 0: have your server look at it
+before it hands over or counts anything, since no coins were paid. The page is not told: `pay` answers as for a payment.
+In the approved mini app its owner cannot pay (`INVALID_REQUEST`).
+
+### Without a mini app
+
+Payments are for every application, also one that lives on a website or a phone. Ask for `wallet:write` with the
+[OAuth flow](../domains/dev.md) as for any scope, then, for each payment:
+
+1. Your server calls `RequestAppPayment` with the person's token: `amount`, `title`, `reference`, `idempotency_key` as
+   above, and `redirect_uri`, one of the redirect addresses your application registered, exactly as registered (any port
+   of a loopback address). Another one is refused (`REDIRECT_URI_MISMATCH`).
+2. Send the person's browser to `confirm_url` from the answer, Tokuly's page for this payment. They see what a mini app's
+   sheet shows, and pay or not. They have 15 minutes.
+3. They come back to your address with `payment_id` and `payment_state` (`paid`, `declined`, `expired` or `refunded`) added
+   to its query. Anybody can type such an address: use it to know which payment to look at, check that it is one this
+   person was asked for, and [hand over](#selling-something) on `GetAppPayment` or the webhook only. Not everybody comes
+   back, so do not wait for it.
+
+Without `redirect_uri` the page leads nowhere and tells the person to go back to your application themselves: for a
+program without a browser, which shows `confirm_url` as a link or a code. A trial is a mini app's only; an application's
+owner cannot pay themselves (`OWN_APPLICATION`), so try it with a second account.
 
 ## Review
 

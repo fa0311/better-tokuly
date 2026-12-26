@@ -65,6 +65,7 @@ pub mod shown;
 mod store;
 pub mod takedown;
 pub mod testing;
+pub mod text_links;
 mod timed;
 mod upload;
 mod weights;
@@ -74,7 +75,7 @@ pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
 pub use janitor::Sweep;
 pub use lifecycle::{ProcessAsset, ProcessJob, TranscodeTurn};
-pub use link_preview::{Later, Looked, Looks, link_preview};
+pub use link_preview::{Later, Looked, Looks};
 pub use process::{
     ProcessError, ProcessResult,
     encode::{EncodeSettings, Hardware, LiveRung, VideoEncoders},
@@ -324,6 +325,28 @@ impl Media {
         self.core.jobs.every(Screening, Schedule::EveryMinutes(1, 0), move || {
             let media = media.clone();
             async move { media.sweep_screening().await }
+        });
+
+        let media = self.clone();
+        // Again after success: the link was looked up.
+        let options = ServeOptions { concurrency: 8, time_limit: Duration::from_secs(120) };
+        self.core.jobs.serve(text_links::LookUp, options, move |job: text_links::LookUpJob| {
+            let media = media.clone();
+            async move { text_links::look(&media.core, &media.previews, job).await }
+        });
+
+        let core = self.core.clone();
+        // Again after success: a text has one waiting job.
+        self.core.jobs.every(text_links::Sweep, Schedule::EveryMinutes(5, 1), move || {
+            let core = core.clone();
+            async move { text_links::sweep(&core).await.map(drop) }
+        });
+
+        let media = self.clone();
+        // Again after success: it goes on from where it was.
+        self.core.jobs.every(text_links::Walk, Schedule::EveryMinutes(1, 0), move || {
+            let media = media.clone();
+            async move { text_links::walk(&media.core, &media.previews).await.map(drop) }
         });
 
         let media = self.clone();

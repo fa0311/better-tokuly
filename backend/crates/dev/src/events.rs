@@ -103,6 +103,9 @@ pub struct PaymentEvent {
     pub amount: i64,
     /// Coins that reached the owner's earnings after the fee.
     pub net: i64,
+    /// The owner tried it in their own draft: no coins moved.
+    #[serde(default)]
+    pub trial: bool,
     pub title: String,
     pub reference: String,
 }

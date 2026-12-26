@@ -84,6 +84,34 @@ export default {
     buy: "Buy coins",
     limit: "See your limit",
     paid: "Paid!",
+    /** Tokuly's own page for a payment (`/pay/<id>`), where an application sends the person. */
+    page: {
+      title: "Coin payment",
+      maker: "App by @{{handle}}",
+      redirectHost: "After you answer, you'll go to {{host}}.",
+      leaving: "Taking you back to the app…",
+      toApp: "Back to the app",
+      done: "Go back to the app. You can close this page.",
+      outcome: {
+        paid: "Paid!",
+        declined: "You didn't pay",
+        expired: "This payment ran out of time",
+        refunded: "This payment was given back",
+      },
+      notFound: "The link may be old, or it's for another account.",
+      badRedirect: "The return address isn't valid, so you weren't taken there.",
+      signIn: "Paying an app needs a Tokuly account. Log in and you'll come back to this page.",
+      framed:
+        "For your safety, payments can't be opened inside another page. Open Tokuly directly and try again.",
+    },
+    trial: {
+      title: "Try paying?",
+      lead: "No coins will move!",
+      note: "This is your own draft, so it's only a trial. You keep your coins, and your history won't show it.",
+      confirm_one: "Try paying {{coins}} coin",
+      confirm_other: "Try paying {{coins}} coins",
+      paid: "Trial done!",
+    },
   },
   history: {
     title: "Coin history",

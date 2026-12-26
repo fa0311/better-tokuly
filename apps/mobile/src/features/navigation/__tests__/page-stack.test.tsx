@@ -1,10 +1,14 @@
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { useEffect } from "react";
 import { Text } from "react-native";
 import { coversTabBar, SCREENS } from "#/seams/screens";
+import NotFound from "../../../../app/+not-found";
 import PagesLayout, * as pages from "../../../../app/(app)/(pages)/_layout";
 import TabsLayout, * as tabs from "../../../../app/(app)/(pages)/(tabs)/_layout";
+import AuthLayout from "../../../../app/(auth)/_layout";
+import Start from "../../../../app/index";
+import { useSessionStore } from "../../session/store";
 import { PageStack } from "../page-stack";
 import { followLink, openTab, useTabsUnder } from "../tabs-under";
 
@@ -22,6 +26,10 @@ function Outer() {
 }
 
 const page = (name: string) => () => <Text>{name}</Text>;
+
+/** How many sets of tabs the navigation holds. */
+const setsOfTabs = (app: { getRouterState(): unknown }) =>
+  JSON.stringify(app.getRouterState()).split('"name":"(tabs)"').length - 1;
 
 /** The signed-in app's own layouts, over pages that only say their names. */
 const APP = {
@@ -152,6 +160,58 @@ describe("a link from outside", () => {
   });
 });
 
+/** The routes beside the signed-in app, as the root has them. */
+const WHOLE = {
+  ...APP,
+  _layout: () => <Stack screenOptions={{ headerShown: false }} />,
+  index: { default: Start },
+  "+not-found": { default: NotFound },
+  "(auth)/_layout": { default: AuthLayout },
+  "(auth)/sign-in": page("the sign-in"),
+  "(auth)/welcome": page("the welcome"),
+};
+
+describe("an address that is no route of the app, opened while it is up", () => {
+  beforeEach(() => useSessionStore.setState({ state: { status: "signedIn" } } as never));
+
+  it.each([
+    ["/chat", "/chats"],
+    ["/", "/map"],
+    ["/sign-in", "/map"],
+    ["/u/haru/followers", "/u/haru/follows"],
+    ["/settings/no-such-setting", "/web"],
+  ])("%s leads to %s, over the one app there is, and the tab bar answers", async (link, to) => {
+    const app = await renderRouter(WHOLE, { initialUrl: "/me" });
+    await go(() => {
+      followLink(`tokuly:/${link}`);
+    });
+    expect(app.getPathname()).toBe(to);
+    expect(setsOfTabs(app)).toBe(1);
+    await fireEvent.press(screen.getByTestId("tab-notes"));
+    expect(app.getPathname()).toBe("/notes");
+    expect(screen.getByText("the notes")).toBeTruthy();
+  });
+
+  it("is told to be no page when it is none, and leads back or to the start", async () => {
+    const app = await renderRouter(WHOLE, { initialUrl: "/me" });
+    const open = () => go(() => void followLink("tokuly://no/such/page"));
+    await open();
+    expect(screen.getByTestId("no-such-page")).toBeTruthy();
+    await go(() => router.back());
+    expect(app.getPathname()).toBe("/me");
+    await open();
+    await fireEvent.press(screen.getByTestId("no-such-page-home"));
+    expect(app.getPathname()).toBe("/map");
+    expect(setsOfTabs(app)).toBe(1);
+  });
+
+  it("is opened the same way when it started the app", async () => {
+    const app = await renderRouter(WHOLE, { initialUrl: "/chat" });
+    expect(app.getPathname()).toBe("/chats");
+    expect(setsOfTabs(app)).toBe(1);
+  });
+});
+
 describe("openTab", () => {
   it("leaves the tabs as they were: none starts over", async () => {
     await renderRouter({ ...APP, "(app)/(pages)/(tabs)/notes": Notes }, { initialUrl: "/notes" });
@@ -161,10 +221,6 @@ describe("openTab", () => {
     expect(screen.getByText("the notes")).toBeTruthy();
     expect(started).toHaveBeenCalledTimes(1);
   });
-
-  /** How many sets of tabs the navigation holds. */
-  const setsOfTabs = (app: { getRouterState(): unknown }) =>
-    JSON.stringify(app.getRouterState()).split('"name":"(tabs)"').length - 1;
 
   it("goes back to the tabs from any depth, and leaves nothing over them", async () => {
     const app = await renderRouter(APP, { initialUrl: "/chats" });

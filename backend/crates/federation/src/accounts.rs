@@ -27,7 +27,7 @@ use crate::{
     Federation,
     delivery::{self, Audience, Outgoing},
     documents::{self, Face, LocalActor, MovedTo},
-    follow_requests::{ApproveWaiting, ApproveWaitingJob, hold_followers},
+    follow_requests::{self, ApproveWaiting, ApproveWaitingJob, hold_followers},
     handover,
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
     standing,
@@ -373,12 +373,8 @@ impl Federation {
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
-        for sql in [
-            "DELETE FROM federation_followers WHERE user_id = $1",
-            "DELETE FROM federation_follow_requests WHERE user_id = $1",
-        ] {
-            sqlx::query(sql).bind(user_id).execute(&mut **tx).await?;
-        }
+        sqlx::query("DELETE FROM federation_followers WHERE user_id = $1").bind(user_id).execute(&mut **tx).await?;
+        follow_requests::end_all_to(tx, user_id).await?;
         delivery::forget_notes(tx, user_id, None).await?;
         for vote in standing::drop_held(tx, user_id).await? {
             self.vote_failed(tx, &vote).await?;

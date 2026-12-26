@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, engagement } from "@tokuly/api";
+import { common, create, engagement, media } from "@tokuly/api";
+import { addressPreview } from "@tokuly/core/link-cards";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, Text } from "react-native";
@@ -10,6 +11,10 @@ import { testQueryClient } from "#/testing/query";
 import { LinkCard, TextLinkCard } from "../link-card";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
+}));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/lib/config", () => ({
   ...jest.requireActual("#/lib/config"),
@@ -197,5 +202,33 @@ describe("TextLinkCard", () => {
     expect(await screen.findByTestId("link-card")).toBeTruthy();
     expect(screen.getByText("outside")).toBeTruthy();
     expect(asked).toEqual([[NOTE]]);
+  });
+
+  it("shows the card of a link elsewhere, and reads the rest of one that came too early", async () => {
+    const url = "https://example.com/a";
+    const card = { url, title: "見つかった", state: media.LinkPreviewState.CARD };
+    const getLinkPreview = jest.fn(async () => ({
+      preview: create(media.LinkPreviewSchema, card),
+    }));
+    jest.mocked(api).mockReturnValue({ service: () => ({ getLinkPreview }) } as never);
+    const known = create(media.LinkPreviewSchema, {
+      ...card,
+      url: "https://b.example/",
+      title: "もう読んだ",
+    });
+    await render(
+      wrap(
+        <>
+          <TextLinkCard text={url} preview={addressPreview(url)} />
+          <TextLinkCard text={known.url} preview={known} />
+        </>,
+      ),
+    );
+    expect(screen.getAllByTestId("site-card")).toHaveLength(2);
+    const before = screen.getAllByTestId("site-card")[0]?.props.style;
+    expect(await screen.findByText("見つかった")).toBeTruthy();
+    expect(screen.getAllByTestId("site-card")[0]?.props.style).toEqual(before);
+    expect(screen.getByText("もう読んだ")).toBeTruthy();
+    expect(getLinkPreview.mock.calls).toEqual([[{ url }]]);
   });
 });

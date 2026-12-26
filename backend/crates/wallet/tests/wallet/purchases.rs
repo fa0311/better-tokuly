@@ -322,7 +322,7 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
     // While the provider cannot be asked, an overdue purchase waits rather than being written off.
     *fakepay.down.lock().unwrap() = true;
     overdue(unreachable.id.clone()).await;
-    wallet.close_checkouts().await.unwrap();
+    assert_eq!(wallet.close_checkouts().await.unwrap_err().reason, "FAKEPAY_DOWN", "and the round says so");
     assert_eq!(get(&app, &buyer, &unreachable.id).await.status.as_known(), PENDING);
     let err = confirm(&app, &buyer, &unreachable.id).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("unavailable", "PAYMENT_PROVIDER_ERROR"));

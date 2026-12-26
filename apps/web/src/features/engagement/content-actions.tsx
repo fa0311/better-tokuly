@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { useCommentInAddress } from "#/features/comments/address";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { askToSignUp } from "#/stores/guest-prompt";
@@ -321,6 +322,8 @@ export function CommentAction({
   const { data } = useEngagement(subject);
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
+  // The sheet opens by itself at a comment the address leads to.
+  const linked = useCommentInAddress() !== undefined;
   return (
     <>
       <ActionButton
@@ -334,7 +337,7 @@ export function CommentAction({
         }}
         {...props}
       />
-      {used && (
+      {!onOpen && (used || linked) && (
         <Suspense fallback={null}>
           <CommentsSheet
             open={open}

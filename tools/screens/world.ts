@@ -11,6 +11,8 @@ export interface World {
   password: string;
   me: Person;
   friend: Person;
+  /** A friend whose bio has a link to another site. */
+  linker: Person;
   admin: Person;
   friendInviteCode: string;
   liveShareToken: string;
@@ -59,8 +61,16 @@ export interface World {
     mine: string;
     highlight: string;
   };
-  community: { handle: string; inviteCode: string; thread: string; event: string };
-  plans: { plan: string; poll: string; countdown: string; anniversary: string };
+  /** `linkThread`, `linkEvent`, `linkPlan`: their texts have links to other sites. */
+  community: {
+    handle: string;
+    inviteCode: string;
+    thread: string;
+    event: string;
+    linkThread: string;
+    linkEvent: string;
+  };
+  plans: { plan: string; linkPlan: string; poll: string; countdown: string; anniversary: string };
   video: {
     channel: string;
     channelHandle: string;
@@ -98,6 +108,9 @@ export interface World {
     bot: string;
     webhook: string;
     miniApp: string;
+    /** Somebody else's application that is no mini app, and a payment it asked the main person for (15 minutes long). */
+    shop: string;
+    payment: string;
   };
   /** Steps that failed, with the error: their screens show what is missing. */
   gaps: { step: string; error: string }[];

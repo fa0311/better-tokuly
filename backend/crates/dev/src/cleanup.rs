@@ -303,14 +303,14 @@ impl DataExporter for DevExporter {
                  FROM dev_mini_app_uses u JOIN dev_mini_apps m ON m.app_id = u.app_id WHERE u.user_id = $1 ORDER BY u.used_at DESC, u.app_id"
             ).await?,
             "app_payments": section(
-                "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'amount', amount, 'state', state,
+                "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'amount', amount, 'state', state, 'trial', trial,
                         'created_at', created_at, 'paid_at', paid_at, 'refunded_at', refunded_at)
                  FROM dev_app_payments WHERE payer_id = $1 ORDER BY id"
             ).await?,
             // Not who paid: that is another person's.
             "app_payments_received": section(
                 "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'reference', reference, 'amount', amount,
-                        'net', net, 'state', state, 'paid_at', paid_at, 'refunded_at', refunded_at)
+                        'net', net, 'state', state, 'trial', trial, 'paid_at', paid_at, 'refunded_at', refunded_at)
                  FROM dev_app_payments WHERE owner_id = $1 AND state IN ('paid', 'refunded') ORDER BY id"
             ).await?,
             "developer_mode": section(

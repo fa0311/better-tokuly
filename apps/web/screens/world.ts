@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
+import { askPayment, consentToPay, shopApplication } from "../e2e/app-payments";
 import {
   createCommunity,
   createThread,
@@ -265,6 +266,28 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     return share.token ?? share.url?.split("/").pop() ?? "";
   });
 
+  /** The page a found card shows. */
+  const article = async () => {
+    const { profile } = await rpc<{ profile: { user: { avatar: { url: string } } } }>(
+      request,
+      "tokuly.identity.v1.ProfileService/GetProfile",
+      { userId: aoi.userId },
+      me,
+    );
+    return {
+      title: "駅前に新しいカフェがオープン",
+      description: "ラテアートの体験もできるお店を取材しました。",
+      // One of this server's own: the only picture that is there without the internet.
+      imageUrl: profile.user.avatar.url,
+    };
+  };
+  /** The address of a page the server knows already. */
+  const known = async () => {
+    const site = linkedSite(`news-${crypto.randomUUID().slice(-8)}`);
+    site.answers(await article());
+    return site.url;
+  };
+
   /** Texts with a link, one in each state of its card: not looked at yet, nothing found, found; and a player. */
   const linked = async (
     table: "chat_messages" | "notes",
@@ -276,22 +299,20 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     const found = linkedSite("news");
     const id = await send(`これ気になる ${found.url}`);
     await found.notAsked(table, id);
-    const { profile } = await rpc<{ profile: { user: { avatar: { url: string } } } }>(
-      request,
-      "tokuly.identity.v1.ProfileService/GetProfile",
-      { userId: aoi.userId },
-      me,
-    );
-    found.answers({
-      title: "駅前に新しいカフェがオープン",
-      description: "ラテアートの体験もできるお店を取材しました。",
-      // One of this server's own: the only picture that is there without the internet.
-      imageUrl: profile.user.avatar.url,
-    });
+    found.answers(await article());
     found.look(table, id);
     const waiting = linkedSite("slow");
     await waiting.notAsked(table, await send(`あとで読む ${waiting.url}`));
   };
+
+  await step("a bio with a link", undefined, async () =>
+    rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateProfile",
+      { bio: `カフェの記事を書きました ${await known()} よんでね` },
+      yui,
+    ),
+  );
 
   // ── Chat ───────────────────────────────────────────────────────────────
   const noChat = { direct: "", group: "", links: "", groupInvite: { id: "", code: "" } };
@@ -606,7 +627,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   // ── Communities ────────────────────────────────────────────────────────
   const community = await step(
     "community",
-    { handle: "", inviteCode: "", thread: "", event: "" },
+    { handle: "", inviteCode: "", thread: "", event: "", linkThread: "", linkEvent: "" },
     async () => {
       const created = await createCommunity(request, me);
       await rpc(
@@ -654,7 +675,38 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         },
         me,
       );
+      const linkThread = await createThread(
+        request,
+        channelId,
+        aoi,
+        "撮影会のあとに行くお店",
+        `ここはどう？ ${await known()}`,
+      );
+      for (const body of [
+        `いいね！こっちも気になる ${await known()}`,
+        `地図はこれ ${linkedSite("www.nothing-here").url}`,
+      ])
+        await rpc(
+          request,
+          "tokuly.community.v1.CommunityBoardService/CreateReply",
+          { threadId: linkThread.id, body },
+          ren,
+        );
+      const { event: linkEvent } = await rpc<{ event: { id: string } }>(
+        request,
+        "tokuly.community.v1.CommunityEventService/CreateEvent",
+        {
+          communityId: created.id,
+          title: "カフェめぐり",
+          description: `このお店に行きます ${await known()}`,
+          startsAt: iso(Date.now() + 5 * DAY),
+          place: { name: "駅前のカフェ", location: offset(HOME, 400, 200) },
+        },
+        me,
+      );
       return {
+        linkThread: linkThread.shortId || linkThread.id,
+        linkEvent: linkEvent.id,
         handle: created.handle,
         inviteCode: await inviteCode(request, created, me),
         thread: thread.shortId || thread.id,
@@ -667,7 +719,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   const PLANS = "tokuly.plans.v1";
   const plans = await step(
     "plans",
-    { plan: "", poll: "", countdown: "", anniversary: "" },
+    { plan: "", linkPlan: "", poll: "", countdown: "", anniversary: "" },
     async () => {
       const { plan } = await rpc<{ plan: { id: string } }>(
         request,
@@ -682,16 +734,26 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         },
         me,
       );
-      await rpc(
+      const { plan: linkPlan } = await rpc<{ plan: { id: string } }>(
         request,
         `${PLANS}.PlanService/CreatePlan`,
         {
           title: "カラオケ",
           emoji: "🎤",
+          description: `クーポンあるよ ${await known()}`,
           time: { startAt: iso(Date.now() + 4 * DAY), endAt: iso(Date.now() + 4 * DAY + 3 * HOUR) },
           inviteeIds: [kai.userId, yui.userId],
         },
         me,
+      );
+      await rpc(
+        request,
+        "tokuly.engagement.v1.CommentService/CreateComment",
+        {
+          subject: { type: "SUBJECT_TYPE_PLAN", id: linkPlan.id },
+          text: `曲のリストつくった ${await known()}`,
+        },
+        kai,
       );
       await rpc(
         request,
@@ -739,7 +801,13 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { window: "FREE_WINDOW_TODAY", note: "放課後ひま！", audience: "FREE_AUDIENCE_FRIENDS" },
         aoi,
       ).catch(() => {});
-      return { plan: plan.id, poll: poll.id, countdown: countdown.id, anniversary: anniversary.id };
+      return {
+        plan: plan.id,
+        linkPlan: linkPlan.id,
+        poll: poll.id,
+        countdown: countdown.id,
+        anniversary: anniversary.id,
+      };
     },
   );
 
@@ -1224,7 +1292,16 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   // ── Developers ─────────────────────────────────────────────────────────
   const dev = await step(
     "developers",
-    { app: "", clientId: "", redirectUri: "", bot: "", webhook: "", miniApp: "" },
+    {
+      app: "",
+      clientId: "",
+      redirectUri: "",
+      bot: "",
+      webhook: "",
+      miniApp: "",
+      shop: "",
+      payment: "",
+    },
     async () => {
       const DEV = "tokuly.dev.v1";
       const redirectUri = "http://127.0.0.1:9/callback";
@@ -1305,6 +1382,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { appId: mini.id, revision: review.revision, approve: true },
         admin,
       );
+      const shop = await shopApplication(request, stranger);
       return {
         app: app.id,
         clientId: app.clientId ?? app.id,
@@ -1312,6 +1390,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         bot: bot.user.id,
         webhook: webhook.id,
         miniApp: mini.id,
+        shop,
+        payment: await payment(request, shop, me),
       };
     },
   );
@@ -1467,6 +1547,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     password: PASSWORD,
     me: person(me),
     friend: person(aoi),
+    linker: person(yui),
     admin: person(admin),
     friendInviteCode,
     liveShareToken,
@@ -1626,8 +1707,19 @@ async function renewParty(request: APIRequestContext, world: World): Promise<voi
   world.video.partyCode = session.party.code;
 }
 
+/** A payment the application asks `person` for; it waits 15 minutes for their answer. */
+async function payment(request: APIRequestContext, shop: string, person: Account): Promise<string> {
+  const token = await consentToPay(request, shop, person);
+  return (await askPayment(request, token, `screens-${Date.now()}`)).payment.id;
+}
+
+async function renewPayment(request: APIRequestContext, world: World): Promise<void> {
+  const person = await refreshAccount(request, asAccount(world.me));
+  world.dev.payment = await payment(request, world.dev.shop, person);
+}
+
 /** What a screen can have made again just before its shot (`renew` in the catalogue). */
-export const renewals = { party: renewParty } satisfies Record<
+export const renewals = { party: renewParty, payment: renewPayment } satisfies Record<
   string,
   (request: APIRequestContext, world: World) => Promise<void>
 >;

@@ -1,7 +1,7 @@
 import { create, media } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import embeds from "./embeds.json";
-import { addressPreview, embedOf, firstPreview, siteCard } from "./index";
+import { addressPreview, embedOf, firstPreview, pendingPreviewQuery, siteCard } from "./index";
 
 const { CARD, NONE, PENDING } = media.LinkPreviewState;
 const preview = (fields: Partial<Omit<media.LinkPreview, "$typeName" | "$unknown">>) =>
@@ -69,5 +69,21 @@ describe("a text the server has not seen", () => {
     });
     expect(firstPreview("リンクなし")).toBeUndefined();
     expect(addressPreview(`https://example.com/${"a".repeat(2048)}`)).toBeUndefined();
+  });
+});
+
+describe("a preview that nobody pushes the rest of", () => {
+  const url = "https://example.com/a";
+  const read = (getLinkPreview: () => Promise<unknown>) =>
+    pendingPreviewQuery(() => ({ getLinkPreview }) as never, url).queryFn();
+
+  it("is read from the server", async () => {
+    const preview = { url, title: "見つかった" };
+    expect(await read(async () => ({ preview }))).toBe(preview);
+  });
+
+  it("is the plain link when there is nothing, or no answer", async () => {
+    for (const answer of [async () => ({}), async () => Promise.reject(new Error("busy"))])
+      expect(await read(answer)).toMatchObject({ url, siteName: "example.com", state: NONE });
   });
 });

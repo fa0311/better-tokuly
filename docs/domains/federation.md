@@ -316,6 +316,9 @@ Emitted:
 - `federation.interaction.withdrawn` — a reply or mention from elsewhere no
   longer counts: its post was deleted or narrowed there, or its account or
   server is gone.
+- `federation.follow_request.withdrawn` — a request to follow a locked account
+  is gone without its owner's answer: every row of [the table](#a-locked-account) that says "gone",
+  unless the owner declined it. Notify takes its notification back.
 - `federation.interaction.edited` — the post of a reply or mention was edited
   there and is still public: `body` is what its notifications quote now, `emojis` the
   custom emoji of its server that the body names (name and picture, served here),

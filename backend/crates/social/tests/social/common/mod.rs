@@ -9,6 +9,7 @@ use std::{
 
 use rand::RngExt as _;
 use tokuly_core::events::Event;
+use tokuly_notify::{Notify, NotifyConfig};
 use tokuly_proto::{
     common::LatLng,
     identity::{PrivacyChange, UpdateSettingsRequest, UpdateSettingsResponse},
@@ -22,7 +23,7 @@ use tokuly_social::{
 use tokuly_testkit::{FrameListener, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "1200"];
 
 pub const FRIENDS: &str = "tokuly.social.v1.FriendService";
 pub const INTERACTIONS: &str = "tokuly.social.v1.InteractionService";
@@ -39,6 +40,8 @@ pub const QUIET: Duration = Duration::from_millis(300);
 pub struct Ctx {
     pub app: TestApp,
     pub social: Social,
+    /// The notification domain, for [`Ctx::inbox`].
+    pub notify: Notify,
     /// Stands in for the geo domain's check of claimed positions.
     pub claims: Arc<FakePositionCheck>,
 }
@@ -93,19 +96,21 @@ pub async fn start_unchecked() -> Ctx {
 }
 
 async fn start_checked(cfg: SocialConfig, checked: bool) -> Ctx {
-    let mut social = None;
+    let (mut social, mut notifications) = (None, None);
     let claims = Arc::new(FakePositionCheck::default());
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let domain = Social::new(core.clone(), identity.clone(), cfg).expect("social config");
         if checked {
             domain.set_position_check(claims.clone());
         }
-        let router = domain.register(identity.register(router));
-        social = Some(domain);
+        let notify = Notify::new(core.clone(), identity.clone(), NotifyConfig::default()).expect("notify config");
+        let router = domain.register(identity.register(notify.register(router)));
+        (social, notifications) = (Some(domain), Some(notify));
         router
     })
     .await;
-    Ctx { app, social: social.expect("register ran"), claims }
+    let (social, notify) = (social.expect("register ran"), notifications.expect("register ran"));
+    Ctx { app, social, notify, claims }
 }
 
 impl Ctx {
@@ -117,6 +122,24 @@ impl Ctx {
         request: &Req,
     ) -> Result<Resp, tokuly_testkit::RpcError> {
         self.app.call(&format!("{FRIENDS}/{method}"), Some(user), request).await
+    }
+
+    /// The kinds in `user`'s inbox once the notification domain has handled
+    /// everything stored so far that names them.
+    pub async fn inbox(&self, user: &TestUser) -> Vec<String> {
+        let id = user.id.to_string();
+        for event in self.app.events("").await {
+            if tokuly_notify::consumer::TOPICS.contains(&event.topic.as_str()) && event.data.to_string().contains(&id) {
+                self.notify.handle_event(event).await.expect("notify handles it");
+            }
+        }
+        let inbox: serde_json::Value = self
+            .app
+            .call("tokuly.notify.v1.InboxService/ListNotifications", Some(user), &serde_json::json!({}))
+            .await
+            .expect("inbox");
+        let entries = inbox["notifications"].as_array().into_iter().flatten();
+        entries.map(|entry| entry["kind"].as_str().unwrap_or_default().to_owned()).collect()
     }
 
     /// Calls an `InteractionService` RPC.

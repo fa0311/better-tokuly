@@ -7,9 +7,8 @@
 use crate::common;
 
 use common::*;
-use tokuly_chat::LinkPreviewJob;
 use tokuly_core::{egress::pauses, events::Event};
-use tokuly_media::{Looks, testing::set_video_step};
+use tokuly_media::{Looks, testing::set_video_step, text_links};
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
     common::SubjectType,
@@ -859,7 +858,7 @@ async fn link_previews_whose_job_was_lost_are_queued_again() {
         let db = ctx.app.core.db.clone();
         async move {
             sqlx::query(sqlx::AssertSqlSafe(format!(
-                "UPDATE chat_messages SET created_at = now() - interval '{interval}' WHERE id = $1::uuid"
+                "UPDATE chat_messages SET link_set_at = now() - interval '{interval}' WHERE id = $1::uuid"
             )))
             .bind(message_id)
             .execute(&db)
@@ -871,7 +870,7 @@ async fn link_previews_whose_job_was_lost_are_queued_again() {
     age(ancient.id.clone(), "2 days").await;
 
     // Other tests share the database: at least the one waiting here is queued.
-    assert!(ctx.chat.sweep_link_previews().await.unwrap() >= 1);
+    assert!(text_links::sweep(&ctx.app.core).await.unwrap() >= 1);
     let checked = |message_id: String| {
         let db = ctx.app.core.db.clone();
         async move {
@@ -884,22 +883,13 @@ async fn link_previews_whose_job_was_lost_are_queued_again() {
     };
     assert!(checked(ancient.id.clone()).await, "links nobody looked up for a day are given up on");
     assert!(!checked(waiting.id.clone()).await && !checked(recent.id.clone()).await, "the job does the looking up");
-    ctx.chat
-        .resolve_link_preview(LinkPreviewJob { message_id: waiting.id.parse().unwrap(), before: Looks::default() })
-        .await
-        .unwrap();
+    ctx.look_up(waiting.id.parse().unwrap(), Looks::default()).await.unwrap();
     assert!(checked(waiting.id.clone()).await);
     assert_eq!(ctx.message(&hanako, &waiting.id).await.link_preview.embed_id, "video/bbbbbbbbbbb");
     // A message without a link, or one that does not exist, is nothing to do.
     let plain = ctx.text(&taro, &direct.id, "リンクなし").await;
-    ctx.chat
-        .resolve_link_preview(LinkPreviewJob { message_id: plain.id.parse().unwrap(), before: Looks::default() })
-        .await
-        .unwrap();
-    ctx.chat
-        .resolve_link_preview(LinkPreviewJob { message_id: Uuid::now_v7(), before: Looks::default() })
-        .await
-        .unwrap();
+    ctx.look_up(plain.id.parse().unwrap(), Looks::default()).await.unwrap();
+    ctx.look_up(Uuid::now_v7(), Looks::default()).await.unwrap();
 }
 
 /// A site nobody was allowed to ask this minute: the link is plain for now, is looked at again, and
@@ -923,13 +913,13 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
             "SELECT (payload ->> 'looks')::int, (payload ->> 'waits')::int, extract(epoch FROM run_at - now())::float8 / 60
              FROM graphile_worker._private_jobs WHERE key = $1",
         )
-        .bind(format!("chat.link_preview:{}", item.id))
+        .bind(format!("media.text_link:chat_messages:{}", item.id))
         .fetch_optional(db)
         .await
         .unwrap()
         .map(|(looks, waits, minutes)| (looks, waits, minutes.ceil() as i64))
     };
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks::default() }).await.unwrap();
+    ctx.look_up(message_id, Looks::default()).await.unwrap();
     let plain = ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), (host.as_str(), ""));
     // The next minute has a place for it, and waiting costs no look.
@@ -937,12 +927,12 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
 
     // Still none, twice; then its site could not be asked: once more, much later.
     let mut events = ctx.listen(&hanako).await;
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks { looks: 0, waits: 1 } }).await.unwrap();
+    ctx.look_up(message_id, Looks { looks: 0, waits: 1 }).await.unwrap();
     assert!(matches!(queued().await, Some((0, 2, 1 | 2))), "{:?}", queued().await);
     let site = url.parse().unwrap();
     let failure = pauses::Failure { asked: &site, site: Some(&site), retry_after: None };
     pauses::failed(&ctx.app.core.cache, failure).await;
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks { looks: 1, waits: 2 } }).await.unwrap();
+    ctx.look_up(message_id, Looks { looks: 1, waits: 2 }).await.unwrap();
     assert_eq!(queued().await, Some((2, 2, 30)));
 
     // The site has been read meanwhile.
@@ -952,7 +942,7 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
         .execute(db)
         .await
         .unwrap();
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks { looks: 2, waits: 0 } }).await.unwrap();
+    ctx.look_up(message_id, Looks { looks: 2, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
         "Read at last"
@@ -960,9 +950,6 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let told = updated_messages(&ctx.events(&mut events).await);
     assert_eq!(told.len(), 1, "only the look that found something");
     assert_eq!(told[0].0.link_preview.title, "Read at last");
-    // Queued by the release before, which did not count its looks.
-    let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "message_id": item.id })).unwrap();
-    assert_eq!(job.before, Looks::default());
 }
 
 /// A later look fills what the first one left open. One that brings nothing leaves the title that
@@ -995,7 +982,7 @@ async fn a_later_look_that_fails_keeps_what_was_found() {
     let direct = ctx.direct(&taro, &hanako).await;
     let item = ctx.text(&taro, &direct.id, &url).await;
     let message_id: Uuid = item.id.parse().unwrap();
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks::default() }).await.unwrap();
+    ctx.look_up(message_id, Looks::default()).await.unwrap();
     assert_eq!(
         ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
         "Half"
@@ -1003,14 +990,14 @@ async fn a_later_look_that_fails_keeps_what_was_found() {
 
     // Now the page cannot be asked either.
     sqlx::query("DELETE FROM link_previews WHERE url = $1").bind(&url).execute(db).await.unwrap();
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks { looks: 1, waits: 0 } }).await.unwrap();
+    ctx.look_up(message_id, Looks { looks: 1, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
         "Half"
     );
 
     found(serde_json::json!({ "url": url, "title": "Whole" }), false).await;
-    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, before: Looks { looks: 2, waits: 0 } }).await.unwrap();
+    ctx.look_up(message_id, Looks { looks: 2, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
         "Whole"

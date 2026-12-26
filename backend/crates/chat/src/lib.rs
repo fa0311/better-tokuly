@@ -93,7 +93,6 @@ pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
 pub use groups::{GroupMembership, GroupName, group_member_ids, group_membership, group_names, groups_of};
-pub use send::{LinkPreview, LinkPreviewJob};
 pub use server_notices::{
     NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, Notices, direct_conversations_of,
 };
@@ -159,6 +158,8 @@ impl Chat {
         }));
         subjects::register_invites(&chat);
         social.set_reach_answers(Arc::new(chat.clone()));
+        chat.register_texts();
+        chat.register_lookups_before();
         chat.register_jobs();
         Ok(chat)
     }

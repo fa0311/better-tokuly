@@ -84,6 +84,35 @@ export default {
     buy: "コインを買う",
     limit: "上限を見る",
     paid: "支払ったよ！",
+    /** Tokuly's own page for a payment (`/pay/<id>`), where an application sends the person. */
+    page: {
+      title: "コインの支払い",
+      maker: "@{{handle}} がつくったアプリ",
+      redirectHost: "答えたあとは {{host}} に移動するよ。",
+      leaving: "アプリにもどっているよ…",
+      toApp: "アプリにもどる",
+      done: "アプリにもどってね。この画面は閉じて大丈夫だよ。",
+      outcome: {
+        paid: "支払ったよ！",
+        declined: "支払わなかったよ",
+        expired: "支払いの時間が切れたよ",
+        refunded: "この支払いは返金されているよ",
+      },
+      notFound: "リンクが古いか、別のアカウントでログインしているのかも。",
+      badRedirect: "もどり先のアドレスが正しくないため、移動しなかったよ。",
+      signIn:
+        "アプリへの支払いには、Tokulyへのログインが必要だよ。ログインしたら、この画面に戻ってくるよ。",
+      framed:
+        "安全のため、支払いの画面はほかのページの中では開けないよ。Tokulyを直接開いて、もう一度ためしてね。",
+    },
+    trial: {
+      title: "おためしで支払う？",
+      lead: "コインは動かないよ！",
+      note: "自分の下書きだから、おためしだよ。コインは減らないし、履歴にものこらないよ。",
+      confirm_one: "おためしで{{coins}}コイン支払う",
+      confirm_other: "おためしで{{coins}}コイン支払う",
+      paid: "おためしで支払ったよ！",
+    },
   },
   history: {
     title: "コインの履歴",

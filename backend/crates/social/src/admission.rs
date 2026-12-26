@@ -60,11 +60,14 @@ impl Admitted {
 }
 
 /// "X wants to follow you", for the owner of a locked account. `requester`:
-/// whose request it is, so that asking again replaces the entry.
-pub fn request_notice(owner: Uuid, name: &str, requester: Uuid) -> NotificationRequest {
+/// whose request it is, so that asking again replaces the entry. `request_id`
+/// is what the entry is withdrawn by when they take the request back: whoever
+/// adds to its `data` leaves that in.
+pub fn request_notice(owner: Uuid, name: &str, requester: Uuid, request_id: Uuid) -> NotificationRequest {
     let text = copy::follow_request(name);
     NotificationRequest::new(owner, "social.follow_request", text.title, text.body, REQUESTS_PATH)
         .collapse(format!("social.follow_request:{requester}"))
+        .data(serde_json::json!({ "request_id": request_id }))
 }
 
 /// Tells `owner`'s devices that the requests of accounts on other servers, or

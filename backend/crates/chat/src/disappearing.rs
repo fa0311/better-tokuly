@@ -527,7 +527,7 @@ mod tests {
     /// message whose time is over. Add a query here only with a reason.
     #[test]
     fn only_these_queries_read_messages_that_disappeared() {
-        const EXCEPTIONS: [(&str, usize, &str); 12] = [
+        const EXCEPTIONS: [(&str, usize, &str); 11] = [
             ("assist/bot.rs", 1, "whether a question was unsent while the bot answered it"),
             ("assist/instructions.rs", 1, "a report about a message takes the chat's along, expired or not"),
             ("cleanup.rs", 2, "an upload is taken off the row, and an erased account's lookups go, expired or not"),
@@ -538,7 +538,6 @@ mod tests {
             ("search.rs", 1, "when a message was sent, to tell where to look"),
             ("send.rs", 2, "a client ID is unique among all rows"),
             ("server_notices.rs", 1, "a notice's key is unique among all rows"),
-            ("links.rs", 0, "updates only"),
             ("subjects.rs", 1, "a report locks what it is about"),
         ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

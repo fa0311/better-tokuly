@@ -216,6 +216,7 @@ impl Community {
             pseudonym: pseudonym.into(),
             title: row.title.clone(),
             body: row.body.clone(),
+            link_preview: row.link.shown(&self.core).into(),
             mentions: row.mentions(),
             images: row.images(),
             stamp: stamp.into(),
@@ -313,6 +314,7 @@ impl Community {
                     author: author.into(),
                     pseudonym: pseudonym.into(),
                     body: row.body.clone(),
+                    link_preview: row.link.shown(&self.core).into(),
                     mentions: row.mentions(),
                     images: row.images(),
                     stamp: row.stamp_id.and_then(|id| stamps.get(&id).cloned()).into(),
@@ -422,6 +424,7 @@ mod tests {
             edit_count: 0,
             deleted_at: None,
             created_at: now(),
+            link: Default::default(),
         }
     }
 

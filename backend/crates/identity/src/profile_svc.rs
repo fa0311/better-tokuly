@@ -77,6 +77,7 @@ impl Identity {
         let mut profile = Profile {
             user: user.summary().into(),
             bio: user.bio.clone(),
+            link_preview: user.link.shown(&self.core).into(),
             banner: image_from_json(user.banner.as_ref()).into(),
             joined_at: ts(user.created_at),
             status: user.status().into(),

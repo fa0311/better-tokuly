@@ -105,7 +105,12 @@ function QueueItem({
           createdAtMs={Number(post.createdAt?.seconds ?? 0n) * 1000}
         />
       </div>
-      <PostBody body={post.body} mentions={post.mentions} className="mt-2" />
+      <PostBody
+        body={post.body}
+        mentions={post.mentions}
+        preview={post.linkPreview}
+        className="mt-2"
+      />
       {post.images.length > 0 && (
         <div className="mt-2">
           <PostImages images={post.images} mine={post.viewer?.mine ?? false} />

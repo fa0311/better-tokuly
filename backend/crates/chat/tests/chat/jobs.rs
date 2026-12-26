@@ -9,11 +9,12 @@ use std::{
 
 use crate::common::*;
 use axum::{Json, Router, routing::post};
-use tokuly_chat::{BotReply, BotReplyJob, ChatConfig, LinkPreview, NoticeBatch, Notices};
+use tokuly_chat::{BotReply, BotReplyJob, ChatConfig, NoticeBatch, Notices};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, Kind as _},
     outbound::Localized,
 };
+use tokuly_media::text_links::LookUp;
 use tokuly_proto::chat::*;
 use uuid::Uuid;
 
@@ -82,7 +83,7 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
     let question = ctx.text(&taro, &direct.id, "http://localhost:8080/watch/dQw4w9WgXcQ これみた？").await;
     let message_id: Uuid = question.id.parse().unwrap();
     assert!(ctx.app.job_waits(BotReply::KIND, message_id).await);
-    assert!(ctx.app.job_waits(LinkPreview::KIND, message_id).await);
+    assert!(ctx.app.job_waits(LookUp::KIND, format!("chat_messages:{message_id}")).await);
 
     let notice = NoticeBatch {
         conversation_ids: vec![direct.id.parse().unwrap()],
@@ -104,11 +105,6 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
         let latest = ctx.latest(&taro, &direct.id).await;
         latest.iter().any(|message| message.text == "やっほー")
             && latest.iter().any(|message| message.system.notice.is_set())
-            && sqlx::query_scalar::<_, bool>("SELECT link_checked_at IS NOT NULL FROM chat_messages WHERE id = $1")
-                .bind(message_id)
-                .fetch_one(db)
-                .await
-                .unwrap()
     })
     .await;
     tokio::time::sleep(Duration::from_secs(2)).await;

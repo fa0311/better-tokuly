@@ -1,10 +1,18 @@
+import { useQuery } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
-import { addressPreview, type SiteCard as Card, siteCard } from "@tokuly/core/link-cards";
+import {
+  addressPreview,
+  type SiteCard as Card,
+  pendingPreviewQuery,
+  siteCard,
+} from "@tokuly/core/link-cards";
 import { Link2, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { linkPreviewImage } from "#/lib/link-preview-image";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { useOpenPath } from "./open-path";
 
 const BOX =
@@ -31,6 +39,20 @@ export function SiteCardContent({ preview }: { preview: media.LinkPreview }) {
       <Row card={card} />
     </a>
   );
+}
+
+/**
+ * `SiteCardContent` for a text whose changes nobody pushes: a preview that came before its site was
+ * asked is read once, by whoever is signed in, and fills the card in place.
+ */
+export function ReadSiteCardContent({ preview }: { preview: media.LinkPreview }) {
+  const signedIn = Boolean(useMe());
+  const pending = preview.state === media.LinkPreviewState.PENDING;
+  const { data } = useQuery({
+    ...pendingPreviewQuery(() => api().service(media.MediaService), preview.url),
+    enabled: pending && signedIn,
+  });
+  return <SiteCardContent preview={(pending && data) || preview} />;
 }
 
 /**

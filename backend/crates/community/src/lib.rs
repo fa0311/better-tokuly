@@ -106,6 +106,9 @@ impl Community {
         let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg }));
         subjects::register(&community);
         core.takedowns.register(cleanup::KEPT);
+        for texts in [model::THREAD_TEXTS, model::REPLY_TEXTS, model::EVENT_TEXTS] {
+            core.text_tables.register(texts);
+        }
         core.copies.register(&[
             Copied::json("communities", "community:icon:", &["icon"]),
             Copied::json("communities", "community:banner:", &["banner"]),

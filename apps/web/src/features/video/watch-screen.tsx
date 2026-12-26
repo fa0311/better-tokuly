@@ -290,7 +290,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
               key={summary.id}
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
               subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
-              focusCommentId={search.comment}
               video={
                 item.playback
                   ? { currentTime: () => player.current?.currentTime() ?? 0, seekTo }

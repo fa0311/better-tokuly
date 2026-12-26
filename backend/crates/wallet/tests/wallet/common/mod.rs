@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test binary uses its own subset
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -135,6 +135,8 @@ pub struct FakePay {
     pub voided: Mutex<Vec<String>>,
     /// Makes `cancel_checkout` fail: the checkout stays payable.
     pub refuse_voids: Mutex<bool>,
+    /// The provider answers nothing but errors about these checkouts.
+    pub stuck: Mutex<HashSet<String>>,
 }
 
 impl FakePay {
@@ -162,14 +164,14 @@ impl PaymentProvider for FakePay {
     }
 
     async fn confirm(&self, _order: &PurchaseOrder, reference: &str, _client_proof: &str) -> AppResult<PaymentState> {
-        if *self.down.lock().unwrap() {
+        if *self.down.lock().unwrap() || self.stuck.lock().unwrap().contains(reference) {
             return Err(AppError::unavailable("FAKEPAY_DOWN", "fakepay is down"));
         }
         Ok(self.states.lock().unwrap().get(reference).cloned().unwrap_or(PaymentState::Pending))
     }
 
     async fn cancel_checkout(&self, _order: &PurchaseOrder, reference: &str) -> AppResult<()> {
-        if *self.refuse_voids.lock().unwrap() {
+        if *self.refuse_voids.lock().unwrap() || self.stuck.lock().unwrap().contains(reference) {
             return Err(AppError::unavailable("FAKEPAY_DOWN", "fakepay is down"));
         }
         self.voided.lock().unwrap().push(reference.to_owned());

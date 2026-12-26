@@ -9460,6 +9460,7 @@ dependencies = [
  "tokio",
  "tokuly-ask",
  "tokuly-core",
+ "tokuly-emoji",
  "tokuly-geo",
  "tokuly-identity",
  "tokuly-live",
@@ -9828,6 +9829,7 @@ dependencies = [
  "tokio",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-media",
  "tokuly-proto",
  "tokuly-social",
  "tokuly-testkit",
@@ -9957,6 +9959,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -9999,6 +10002,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10056,6 +10060,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10144,6 +10149,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10529,6 +10535,7 @@ dependencies = [
  "tokio-stream",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-notify",
  "tokuly-proto",
  "tokuly-testkit",
  "tracing",

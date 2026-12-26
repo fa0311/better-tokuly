@@ -39,6 +39,8 @@ async fn the_workers_pick_up_signals_jobs_and_events() {
     let direct = ctx.direct(&taro, &hanako).await;
     let conversation_id: Uuid = direct.id.parse().unwrap();
     ctx.chat.spawn_workers();
+    // The look-up of a link is a job of the media domain.
+    let _media = tokuly_media::Media::new(ctx.app.core.clone(), tokuly_media::MediaConfig::default()).unwrap();
     ctx.app.core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     // What the gateway publishes is not kept for who comes later. Jobs and events are.
     for subject in [TYPING_SUBJECT, CONVERSATION_PRESENCE_SUBJECT] {

@@ -71,7 +71,7 @@ describe("a payment", () => {
     await payment.confirm();
     expect(heard).toEqual([{ id: "p1", state: "paid" }]);
     expect(sheet()).toBeUndefined();
-    expect(host.paid).toHaveBeenCalledOnce();
+    expect(host.paid).toHaveBeenCalledExactlyOnceWith(false);
     expect(host.ended).toHaveBeenCalledOnce();
     expect(host.decline).not.toHaveBeenCalled();
   });
@@ -114,6 +114,17 @@ describe("a payment", () => {
     await payment.close(false);
     expect(host.decline).toHaveBeenCalledOnce();
     expect(heard).toEqual(["SPENDING_LIMIT"]);
+  });
+
+  it("says of a trial that it was one, to the host", async () => {
+    const trial = (state: dev.AppPaymentState) => ({ ...inState(state), trial: true });
+    const { payment, host, heard } = await start({
+      request: async () => trial(dev.AppPaymentState.REQUESTED),
+      confirm: async () => trial(dev.AppPaymentState.PAID),
+    });
+    await payment.confirm();
+    expect(heard).toEqual([{ id: "p1", state: "paid" }]);
+    expect(host.paid).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it("never says unpaid of a payment that may have been paid", async () => {

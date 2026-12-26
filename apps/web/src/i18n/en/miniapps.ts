@@ -20,7 +20,6 @@ export default {
     title: 'Allow "{{name}}"?',
     lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",
     sensitive: "Sensitive",
-    knowsIds: "With this, the app also learns who you and others are on Tokuly: IDs and usernames.",
     revokeHint: "You can withdraw this any time from the mini app's menu.",
     allow: "Allow",
     deny: "Not now",

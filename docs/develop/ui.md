@@ -498,6 +498,13 @@ layout differs by surface (a rail over a short, a row under a note); the parts d
 component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over a stage that keeps playing
 (`features/comments` in both apps). Every kind of content whose subject takes comments shows them.
 
+An address the server publishes for a comment (`<subject path>?comment=<id>`) opens the thing with that comment in
+view, lit, and nothing moves once it is shown. The two components read the address themselves, so a page has to do
+no more than mount one: on the web the inline thread shows it (it holds its list until the comment is there) and a
+sheet opens by itself; in the app it is always the sheet, since what stands above an inline thread there goes on
+loading. An address that leads to a reply (`?comment=` of an answer) shows it first under its comment. A community
+thread does the same with `?reply=<id>`.
+
 The set is `ContentActions` of `features/engagement`, in this order: `LikeAction` (a heart, pink once given;
 `ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (the share sheet, below),
 `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
@@ -581,11 +588,15 @@ and for someone who may not.
   Nothing is loaded from them until the person presses, and the player takes the same frame.
 - **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
   The text alone says which, so the number of cards is known at once.
-- **Where**: a chat message and a note. A secret talk has none, since asking would tell the server what was said; an
-  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; and
-  neither has a text whose links nobody looks up (a comment, a bio, a description): there the link stands in the text.
+- **Where**: a chat message, a note, a comment, a bio, a plan's description, a community's threads, replies and
+  events. A secret talk has none, since asking would tell the server what was said; an
+  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; an answer in the question box
+  has none, since nobody looks its links up: there the link stands in the text.
+- A chat message and a note are told when the page was read. The other texts are not: whoever opens one before that asks for
+  the rest once, and it takes its place in the card.
 
-`SiteCard` of `features/engagement` draws it in both apps, from `siteCard` of `@tokuly/core/link-cards`, which
+`SiteCard` of `features/engagement` draws it in both apps (`TextLinkCard` with the text's `preview`, for the
+texts nobody pushes), from `siteCard` of `@tokuly/core/link-cards`, which
 turns the server's `LinkPreview` ([its states](../domains/media.md#link-previews)) into lines, picture and
 frame; `firstPreview` gives a message being sent its card before the server has it. `e2e/link-cards.spec.ts`
 measures that nothing moves through the states, and `site-card.test.tsx` (app) that the frame is one.

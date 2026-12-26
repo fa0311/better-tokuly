@@ -47,7 +47,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | emoji | 1700 | identity, media |
 | ask | 1800 | social, media, stamp, wallet |
 | quest | 1900 | social, wallet |
-| plans | 2000 | social |
+| plans | 2000 | social, media |
 | school | 2100 | social |
 | spaces | 2200 | social |
 | community | 2300 | social, media, stamp |

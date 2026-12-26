@@ -16,6 +16,9 @@ export default {
       "まだ読み込みが終わってないよ。終わったらすぐ送るね。ずっとこのままなら、もう一度ひらいてね",
   },
   appName: "Tokuly",
+  /** Wherever a person lets an application use the API with their account, by any scope. */
+  appKnowsIds:
+    "これを許可すると、このアプリにはTokulyのIDやユーザー名など、あなたやほかの人がだれなのかも伝わるよ。",
   onTheMap: {
     label: "地図にのせる",
     hint: "これが見えるともだちに、いまの場所も見えるよ",

@@ -14,4 +14,9 @@ export default [
     path: /^\/miniapps\/([0-9a-f-]{36})$/i,
     screen: (match) => `/miniapps/${match[1]!.toLowerCase()}`,
   },
+  // Where an application that is no mini app sends a person to pay.
+  {
+    path: /^\/pay\/([0-9a-f-]{36})\/?$/i,
+    screen: (match) => `/pay/${match[1]!.toLowerCase()}`,
+  },
 ] satisfies LinkTarget[];

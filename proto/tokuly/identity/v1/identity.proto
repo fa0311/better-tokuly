@@ -22,6 +22,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
+import "tokuly/media/v1/media.proto";
 
 // ───────────────────────────── Auth ─────────────────────────────
 
@@ -1759,6 +1760,10 @@ enum Relationship {
 message Profile {
   tokuly.common.v1.UserSummary user = 1;
   string bio = 2;
+  // Preview of the first link in `bio`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 22;
   tokuly.common.v1.Image banner = 3;
   google.protobuf.Timestamp joined_at = 4;
   Status status = 5;

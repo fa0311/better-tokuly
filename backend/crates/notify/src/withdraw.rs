@@ -52,10 +52,18 @@ pub struct Rule {
     /// The content is hidden, not gone: the user named by this payload field
     /// (its owner) keeps their entries, and nothing is remembered.
     pub hidden_except: Option<&'static str>,
+    /// See [`Withdrawal::whole`].
+    pub whole: bool,
 }
 
 const fn gone(topic: &'static str, id_field: &'static str) -> Rule {
-    Rule { topic, id_field, kinds: &[], hidden_except: None }
+    Rule { topic, id_field, kinds: &[], hidden_except: None, whole: false }
+}
+
+/// A request that was taken back before it was answered. Its entry stands for
+/// all requests of that one person, of which only the newest can be waiting.
+const fn request_withdrawn(topic: &'static str) -> Rule {
+    Rule { whole: true, ..gone(topic, "request_id") }
 }
 
 /// The events that withdraw notifications. Each producer's entries carry the
@@ -80,6 +88,9 @@ pub const RULES: &[Rule] = &[
     // or narrowed to an audience nobody here is known to be in: only its
     // own notifications go, not the others about the note it answered.
     gone("federation.interaction.withdrawn", "interaction_id"),
+    request_withdrawn("social.friend.request_withdrawn"),
+    request_withdrawn("social.follow.request_withdrawn"),
+    request_withdrawn("federation.follow_request.withdrawn"),
 ];
 
 /// How an event that changes who may see content withdraws notifications.
@@ -116,6 +127,16 @@ pub(crate) const UNWITHDRAWABLE_CATEGORY: &str = "system";
 /// recipients never holds one long transaction.
 const BATCH: i64 = 1000;
 
+/// Whether the newest event of an entry is about `$1`: its data names it.
+macro_rules! shows {
+    () => {
+        "EXISTS (
+             SELECT 1 FROM jsonb_each_text(CASE WHEN jsonb_typeof(data) = 'object' THEN data ELSE '{}' END) e
+             WHERE e.key LIKE '%\\_id' AND e.value = $1::text
+         )"
+    };
+}
+
 /// Whether [`Notify::withdraw_batch`] left work for another batch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Batch {
@@ -135,6 +156,9 @@ pub struct Withdrawal {
     /// Gone for good: remembered, so late requests and queued pushes about
     /// it are dropped.
     pub remember: bool,
+    /// An entry whose newest event is about it goes, whatever it folded in
+    /// before: that was the same thing, asked earlier.
+    pub whole: bool,
     /// The content's audience changed: remembered and ordered by its time.
     pub audience: Option<Audience>,
 }
@@ -172,6 +196,7 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
             kinds: &[],
             except_users: Vec::new(),
             remember: true,
+            whole: false,
             audience: None,
         }));
     }
@@ -189,6 +214,7 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
         kinds: rule.kinds,
         except_users: rule.hidden_except.and_then(|field| uuid_field(event, field)).into_iter().collect(),
         remember: rule.hidden_except.is_none() && rule.kinds.is_empty(),
+        whole: rule.whole,
         audience: None,
     }))
 }
@@ -220,6 +246,7 @@ fn audience_change(event: &Event, rule: &AudienceRule) -> Option<Withdrawal> {
         kinds: &[],
         except_users,
         remember: false,
+        whole: false,
         audience: Some(Audience { owner_id, visible_to, changed_at }),
     })
 }
@@ -359,7 +386,7 @@ impl Notify {
             // A grouped entry folded in other events too: it loses this one
             // (and its text, when this was the one it showed), and stays.
             // Content that is the entry's subject takes the whole entry.
-            let shrunk = sqlx::query(
+            let shrunk = sqlx::query(concat!(
                 "UPDATE notifications n SET
                     refs = array_remove(n.refs, $1),
                     group_count = n.group_count - 1,
@@ -367,47 +394,53 @@ impl Notify {
                     body_en = CASE WHEN shows THEN '' ELSE n.body_en END,
                     image_url = CASE WHEN shows THEN NULL ELSE n.image_url END
                  FROM (
-                     SELECT id, EXISTS (
-                         SELECT 1 FROM jsonb_each_text(CASE WHEN jsonb_typeof(data) = 'object' THEN data ELSE '{}' END) e
-                         WHERE e.key LIKE '%\\_id' AND e.value = $1::text
-                     ) AS shows
+                     SELECT id, ",
+                shows!(),
+                " AS shows
                      FROM notifications
                      WHERE refs @> ARRAY[$1]::uuid[] AND category <> $2
                        AND NOT user_id = ANY($3)
                        AND (cardinality($4::text[]) = 0 OR kind = ANY($4))
                        AND ($6::timestamptz IS NULL OR occurred_at <= $6)
                        AND group_count > 1 AND subject_id IS DISTINCT FROM $1
+                       AND NOT ($7 AND ",
+                shows!(),
+                ")
                      LIMIT $5
                  ) t
-                 WHERE n.id = t.id",
-            )
+                 WHERE n.id = t.id"
+            ))
             .bind(withdrawal.ref_id)
             .bind(UNWITHDRAWABLE_CATEGORY)
             .bind(&withdrawal.except_users)
             .bind(withdrawal.kinds)
             .bind(BATCH)
             .bind(until)
+            .bind(withdrawal.whole)
             .execute(&mut *tx)
             .await?
             .rows_affected();
-            let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            let removed: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
                 "DELETE FROM notifications WHERE id IN (
                      SELECT id FROM notifications
                      WHERE refs @> ARRAY[$1]::uuid[] AND category <> $2
                        AND NOT user_id = ANY($3)
                        AND (cardinality($4::text[]) = 0 OR kind = ANY($4))
                        AND ($6::timestamptz IS NULL OR occurred_at <= $6)
-                       AND (group_count <= 1 OR subject_id = $1)
+                       AND (group_count <= 1 OR subject_id = $1 OR ($7 AND ",
+                shows!(),
+                "))
                      LIMIT $5
                  )
-                 RETURNING user_id, id",
-            )
+                 RETURNING user_id, id"
+            ))
             .bind(withdrawal.ref_id)
             .bind(UNWITHDRAWABLE_CATEGORY)
             .bind(&withdrawal.except_users)
             .bind(withdrawal.kinds)
             .bind(BATCH)
             .bind(until)
+            .bind(withdrawal.whole)
             .fetch_all(&mut *tx)
             .await?;
             tx.commit().await?;

@@ -1,8 +1,8 @@
 //! Link previews: Open Graph / Twitter-card metadata of a web page, plus
 //! recognition of links that embed (YouTube, Spotify, this instance).
 //!
-//! Other domains call [`link_preview`]; clients call
-//! `MediaService.GetLinkPreview`. Both go through [`Previews::preview`]:
+//! The texts people write have theirs looked up by [`crate::text_links`]; clients call
+//! `MediaService.GetLinkPreview`. Both go through [`Previews::look`]:
 //!
 //! 1. the URL is normalised and validated;
 //! 2. links to this instance are answered without any request (the client
@@ -25,7 +25,7 @@
 //! The pictures of a preview are never handed out as the other site's
 //! addresses: [`image_proxy`] serves them from this instance, so viewing a
 //! preview tells the other site nothing about the viewer.
-use std::{sync::OnceLock, time::Duration};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -199,27 +199,6 @@ impl Endpoint {
         let gap = preview.title.is_empty() || preview.image_url.is_empty();
         Looked { later: self.later.filter(|_| gap), preview: Some(preview) }
     }
-}
-
-/// Fetches (or recalls) the preview of `url`: the plain one ([`plain`]) when
-/// the page has nothing to show, cannot be reached, or may not be fetched.
-/// `None` only for a page of this instance that is not one thing. The only
-/// error is `URL_INVALID` (besides infrastructure failures). Its
-/// `image_url` and `favicon_url` are URLs of this instance
-/// ([`image_proxy`]), whatever the page referred to.
-///
-/// Callers are expected to rate-limit their own users; the fetch itself is
-/// throttled per target host.
-pub async fn link_preview(core: &Core, url: &str) -> AppResult<Looked> {
-    static STRICT: OnceLock<Previews> = OnceLock::new();
-    let previews = match STRICT.get() {
-        Some(previews) => previews,
-        None => {
-            let built = Previews::new(Policy::default(), core.cfg.public_url()).map_err(AppError::internal)?;
-            STRICT.get_or_init(|| built)
-        }
-    };
-    previews.look(core, url).await
 }
 
 /// The preview of a link to another site when none could be made: where the
@@ -419,7 +398,15 @@ impl Previews {
         Ok(shown(core, Some(input), self.look(core, input).await?.preview, true))
     }
 
-    /// See [`link_preview`].
+    /// Fetches (or recalls) the preview of `input`: the plain one ([`plain`]) when
+    /// the page has nothing to show, cannot be reached, or may not be fetched.
+    /// None only for a page of this instance that is not one thing. The only
+    /// error is `URL_INVALID` (besides infrastructure failures). Its
+    /// `image_url` and `favicon_url` are URLs of this instance
+    /// ([`image_proxy`]), whatever the page referred to.
+    ///
+    /// Callers are expected to rate-limit their own users; the fetch itself is
+    /// throttled per target host.
     pub async fn look(&self, core: &Core, input: &str) -> AppResult<Looked> {
         // The cache keeps the pictures' own addresses (the proxy needs them
         // to sign); clients only ever get the proxied ones.

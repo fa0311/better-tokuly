@@ -66,3 +66,4 @@ tokuly-shorts.workspace = true
 tokuly-live.workspace = true
 tokuly-stamp.workspace = true
 tokuly-ask.workspace = true
+tokuly-emoji.workspace = true
