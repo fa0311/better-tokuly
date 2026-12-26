@@ -543,16 +543,17 @@ function Host({
     }
   };
 
-  // Whatever took the page off its origin (a redirect or a form a platform
-  // did not ask about, a question Android stopped waiting for after 250 ms,
-  // a frame iOS mistook), it is not shown, and no answer goes there. Progress
-  // too: iOS reports a start only for what it took for the main frame, and a
-  // page that never finishes loading would never report the end.
   /** The page goes: a link in it, a reload, a process that ended. */
   const onLeft = () => {
     calls.left();
     dropGone();
   };
+
+  // Whatever took the page off its origin (a redirect or a form a platform
+  // did not ask about, a question Android stopped waiting for after 250 ms,
+  // a frame iOS mistook), it is not shown, and no answer goes there. Progress
+  // too: iOS reports a start only for what it took for the main frame, and a
+  // page that never finishes loading would never report the end.
   const onNavigation = (state: Pick<WebViewNavigation, "url" | "canGoBack">) => {
     canGoBack.current = state.canGoBack;
     if (state.url && state.url !== "about:blank" && !mayLoad({ url: state.url }, origin)) {
