@@ -202,15 +202,25 @@ pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult
     let preview = encoded(looked.preview)?;
     let found = preview.is_some();
     let mut tx = core.db.begin().await?;
-    // Only if the link is still the one that was looked up (the text may have been edited meanwhile).
+    // Only if the link is still the one that was looked up: the text may have been edited meanwhile, and the
+    // lookup of its new link waits under the same key.
+    let current: Option<i32> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT 1 FROM {table} WHERE id = $1 AND link_url = $2 AND {live} FOR NO KEY UPDATE"
+    )))
+    .bind(id)
+    .bind(&url)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if current.is_none() {
+        return Ok(());
+    }
     let stored = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {table} SET link_preview = $2, link_checked_at = now()
-         WHERE id = $1 AND link_url = $3 AND {live}
-           AND ((link_checked_at IS NULL AND link_preview IS NULL) OR ($4 AND link_preview IS DISTINCT FROM $2))"
+         WHERE id = $1
+           AND ((link_checked_at IS NULL AND link_preview IS NULL) OR ($3 AND link_preview IS DISTINCT FROM $2))"
     )))
     .bind(id)
     .bind(preview)
-    .bind(&url)
     .bind(replaces)
     .execute(&mut *tx)
     .await?;

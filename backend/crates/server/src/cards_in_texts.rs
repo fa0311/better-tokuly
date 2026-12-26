@@ -215,3 +215,85 @@ async fn every_table_of_texts_finds_what_waits_by_an_index() {
     }
     text_links::sweep(&app.core).await.unwrap();
 }
+
+/// Migrations 0642 and 0725: what waited for a look when the server was upgraded has it afterwards. A later look at a
+/// site that could not be asked is known by its job alone: its text has the plain card by then.
+#[tokio::test]
+async fn looks_that_waited_before_the_upgrade_go_on() {
+    let (app, _domains) = every_domain().await;
+    let core = &app.core;
+    let previews = Previews::new(Policy::default(), core.cfg.public_url()).unwrap();
+    let (nora, emma) = (app.user("nora").await, app.user("emma").await);
+    for (from, to) in [(&nora, &emma), (&emma, &nora)] {
+        done(&app, from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+    }
+    let group = json!({ "name": "リンク", "memberIds": [emma.id] });
+    let group = done(&app, &nora, "chat.v1.ConversationService/CreateGroup", group).await;
+    let chat = group["conversation"]["id"].clone();
+    let rules = done(&app, &emma, "notes.v1.NoteService/GetNoteRules", json!({})).await;
+    done(&app, &emma, "notes.v1.NoteService/AgreeToNoteRules", json!({ "version": rules["version"] })).await;
+    let mut waiting = Vec::new();
+    for (table, kind, field) in
+        [("chat_messages", "chat.link_preview", "message_id"), ("notes", "notes.link_preview", "note_id")]
+    {
+        for looks in [0, 1] {
+            let url = format!("https://{}.invalid/news", Uuid::now_v7().simple());
+            let id = if table == "notes" {
+                let note = json!({ "text": url, "visibility": "VISIBILITY_PRIVATE" });
+                done(&app, &emma, "notes.v1.NoteService/CreateNote", note).await["note"]["id"].clone()
+            } else {
+                let message = json!({ "conversationId": chat, "clientId": Uuid::now_v7(), "text": url });
+                done(&app, &nora, "chat.v1.MessageService/SendMessage", message).await["message"]["id"].clone()
+            };
+            let id: Uuid = id.as_str().expect("an ID").parse().unwrap();
+            if looks > 0 {
+                let plain = format!("UPDATE {table} SET link_preview = $2, link_checked_at = now() WHERE id = $1");
+                sqlx::query(sqlx::AssertSqlSafe(plain))
+                    .bind(id)
+                    .bind(json!({ "url": url, "siteName": "x.invalid" }))
+                    .execute(&core.db)
+                    .await
+                    .unwrap();
+            }
+            // As the release before left it.
+            sqlx::query("DELETE FROM graphile_worker._private_jobs WHERE key = $1")
+                .bind(format!("media.text_link:{table}:{id}"))
+                .execute(&core.db)
+                .await
+                .unwrap();
+            sqlx::query("SELECT enqueue_jobs($1, ARRAY[$2::jsonb], ARRAY[$3], now() + interval '30 minutes', 3)")
+                .bind(kind)
+                .bind(json!({ field: id, "looks": looks, "waits": 0 }))
+                .bind(format!("{kind}:{id}"))
+                .execute(&core.db)
+                .await
+                .unwrap();
+            answers(&app, &url, "あとで").await;
+            waiting.push((table, id));
+        }
+    }
+    for migration in [
+        include_str!("../../../migrations/0642_chat_link_set_at.sql"),
+        include_str!("../../../migrations/0725_notes_link_checked.sql"),
+    ] {
+        // The columns above it are there already.
+        let jobs = migration.find("INSERT INTO graphile_worker").expect("what it does with the jobs");
+        sqlx::raw_sql(&migration[jobs..]).execute(&core.db).await.unwrap();
+    }
+    for (table, id) in waiting {
+        let (kind, payload, in_time): (String, Value, bool) = sqlx::query_as(
+            "SELECT t.identifier, j.payload::jsonb, j.run_at > now() + interval '20 minutes'
+             FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id WHERE j.key = $1",
+        )
+        .bind(format!("media.text_link:{table}:{id}"))
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+        assert_eq!((kind.as_str(), in_time), ("media.text_link", true), "{table}");
+        text_links::look(core, &previews, serde_json::from_value(payload).unwrap()).await.unwrap();
+        let sql = format!("SELECT link_preview->>'title' FROM {table} WHERE id = $1");
+        let title: Option<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(&core.db).await.unwrap();
+        assert_eq!(title.as_deref(), Some("あとで"), "{table}");
+    }
+}

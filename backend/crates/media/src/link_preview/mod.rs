@@ -1,8 +1,8 @@
 //! Link previews: Open Graph / Twitter-card metadata of a web page, plus
 //! recognition of links that embed (YouTube, Spotify, this instance).
 //!
-//! Other domains call [`link_preview`]; clients call
-//! `MediaService.GetLinkPreview`. Both go through [`Previews::preview`]:
+//! The texts people write have theirs looked up by [`crate::text_links`]; clients call
+//! `MediaService.GetLinkPreview`. Both go through [`Previews::look`]:
 //!
 //! 1. the URL is normalised and validated;
 //! 2. links to this instance are answered without any request (the client

@@ -1166,3 +1166,44 @@ async fn links_whose_lookup_was_given_up_on_are_queued_again() {
     assert!(link_of(core, TABLE, ids[1]).await.2, "older than a day: given up on");
     assert_eq!(link_of(core, TABLE, ids[1]).await.1, plain(&site.url("/article"), "127.0.0.1"));
 }
+
+/// A text whose link was changed while the old one was looked up: the old answer is not stored with it, and does not
+/// put the lookup of the new link off.
+#[tokio::test]
+async fn a_link_changed_during_its_lookup_has_its_own_lookup() {
+    const TABLE: &str = "texts_changed";
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let previews = loopback_previews(core);
+    let site = Site::start().await;
+    let ids = texts_of_earlier(core, TABLE, &["".into()]).await;
+    let write = async |url: String| {
+        let mut tx = core.db.begin().await.unwrap();
+        text_links::edited(&mut tx, TABLE, ids[0], &url).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    // Nobody answers in time, which is worth a later look.
+    write(site.url("/oembed/slow-first")).await;
+    let look =
+        text_links::look(core, &previews, LookUpJob { table: TABLE.into(), id: ids[0], before: Looks::default() });
+    let edit = async {
+        while site.hits() == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        write(site.url("/article")).await;
+    };
+    let (looked, ()) = tokio::join!(look, edit);
+    looked.unwrap();
+    let (url, card, looked) = link_of(core, TABLE, ids[0]).await;
+    assert_eq!((url, looked), (Some(site.url("/article")), false));
+    assert_eq!(card.expect("a card").state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
+    let (first, soon): (bool, bool) = sqlx::query_as(
+        "SELECT (payload->>'looks')::int = 0, run_at < now() + interval '5 seconds'
+         FROM graphile_worker._private_jobs WHERE key = $1",
+    )
+    .bind(format!("{}:{TABLE}:{}", LookUp::KIND.name(), ids[0]))
+    .fetch_one(&core.db)
+    .await
+    .unwrap();
+    assert!(first && soon, "the new link waits for its own first look");
+}
