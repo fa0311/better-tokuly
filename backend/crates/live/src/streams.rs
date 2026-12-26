@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use tokuly_core::{
     adults_only, events as core_events,
     ids::{Ref, Refs},
+    jobs::Turns,
     outbound,
     prelude::*,
 };
@@ -147,6 +148,11 @@ impl StreamRow {
     /// See [`StreamFacts::lock_facts`].
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         self.facts().lock_facts()
+    }
+
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
     }
 
     /// The audience the stream reaches, given whether the owner is `locked`.
@@ -942,14 +948,17 @@ pub async fn purge_deleted(core: &Core, retention_days: i32) -> AppResult<u64> {
     .fetch_all(&core.db)
     .await?;
     let mut erased = 0;
+    let mut turns = Turns::new("erasing a deleted stream");
     for stream_id in expired {
-        let mut tx = core.db.begin().await?;
-        if erase_in(&mut tx, stream_id).await? {
-            erased += 1;
-        }
-        tx.commit().await?;
+        let went = async {
+            let mut tx = core.db.begin().await?;
+            let gone = erase_in(&mut tx, stream_id).await?;
+            tx.commit().await?;
+            Ok(gone)
+        };
+        erased += u64::from(turns.took(stream_id, went.await).unwrap_or(false));
     }
-    Ok(erased)
+    turns.end().map(|()| erased)
 }
 
 /// Subject of notifications and activity entries about a stream.

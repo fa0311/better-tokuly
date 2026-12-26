@@ -73,7 +73,10 @@ that `live` and `shorts` build on.
     place above the controls.
 - Playlists are public, unlisted, for followers or private. Their audience
   follows the rule of videos ([Audiences](#audiences)). A channel's page
-  lists its public playlists, and those for followers to followers. Watch later, liked videos and
+  lists its public playlists, and those for followers to followers. The number of
+  its videos is counted for the reader when asked, by the condition of its list
+  (`playlists::counts`); a channel's page leaves out a playlist without one for
+  them. A list is full by all it holds. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. A party ends when its video's audience
@@ -280,9 +283,8 @@ published at a set time carries nothing
 Search: `channel` (owner not suspended), `video` (published, public, owner
 neither suspended nor locked), `playlist` (custom, public, owner neither
 suspended nor locked). A playlist's document says nothing of the videos in it,
-which are anyone's: its picture and their number are asked when a hit is shown
-(`PlaylistSubjects::shown_now`, the picture as the searcher gets it from
-`playlists::pictures`).
+which are anyone's: its picture and their number are asked for the searcher when a
+hit is shown (`PlaylistSubjects::shown_now`).
 
 ## Subtitles in the playlist
 
@@ -307,7 +309,10 @@ players that show only what a playlist names. It is empty for a video without su
 
 - Job `video.announce` — one page of `video.published` notifications, which moves
   the cursor on the video (`announce_cursor`) and queues the next page in the same
-  transaction; run again, or after an event that comes again, it tells nobody twice.
+  transaction; run again, or after an event that comes again, it tells nobody twice. That transaction holds the owner
+  and reads the video again, locked: a page goes to whom the video reaches then, and none is told once it is off the lists
+  or its owner suspended. Whoever cannot open the video yet, because its owner was unlocked or came back a moment ago
+  and the pass has not reached it, is not told, nor later.
 - Job `video.moved_subtitles` — deletes the subtitle files at the addresses a narrowed video had.
 - Timer `video.publish` — publishes due scheduled videos. Timer `video.catch_up`,
   every 5 minutes — catches up videos and replacements whose `media.asset.*`

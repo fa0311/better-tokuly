@@ -23,16 +23,16 @@
 //! [`is_blocked_either`], [`allows`], [`may_see`]) always read PostgreSQL, so
 //! an unfriend, an unfollow or a block takes effect immediately. The list
 //! functions are cached (see [`crate::idcache`]) and dropped on every change.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, PgExecutor, Postgres, Transaction};
 use tokuly_core::{db, prelude::*};
 use tokuly_proto::identity::{Audience, Relationship};
 
 pub use crate::audience::{
     AudienceViewer, ContentAudience, audience_member_ids, ensure_circle_of, is_close_friend, is_locked_in,
-    locked_among, may_see, may_see_many,
+    locked_among, may_see, may_see_many, reached_among_in,
 };
 use crate::{
     idcache::{self, Record},
@@ -167,6 +167,20 @@ pub async fn friend_ids(core: &Core, user_id: Uuid) -> AppResult<Vec<Uuid>> {
                 .await?)
         })
         .await
+}
+
+/// [`friend_ids`] of many users, read on the caller's transaction: what whoever tells people about
+/// something goes by. A block ends the friendship, so nobody in one is among them.
+pub async fn friends_in(conn: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, HashSet<Uuid>>> {
+    let pairs: Vec<(Uuid, Uuid)> = sqlx::query_as("SELECT user_id, friend_id FROM friendships WHERE user_id = ANY($1)")
+        .bind(user_ids)
+        .fetch_all(conn)
+        .await?;
+    let mut friends: HashMap<Uuid, HashSet<Uuid>> = HashMap::with_capacity(user_ids.len());
+    for (user_id, friend_id) in pairs {
+        friends.entry(user_id).or_default().insert(friend_id);
+    }
+    Ok(friends)
 }
 
 /// The friends of a user that a name finds, as the search in their own friend list does: by display
@@ -457,6 +471,23 @@ pub async fn blocked_ids_either(core: &Core, user_id: Uuid) -> AppResult<Vec<Uui
         .await
 }
 
+/// [`blocked_ids_either`] of many users, read on the caller's transaction.
+pub async fn blocked_either_in(conn: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, HashSet<Uuid>>> {
+    let pairs: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT blocker_id, blocked_id FROM user_blocks_with_bots WHERE blocker_id = ANY($1)
+         UNION ALL
+         SELECT blocked_id, blocker_id FROM user_blocks_with_bots WHERE blocked_id = ANY($1)",
+    )
+    .bind(user_ids)
+    .fetch_all(conn)
+    .await?;
+    let mut hidden: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+    for (user_id, other) in pairs {
+        hidden.entry(user_id).or_default().insert(other);
+    }
+    Ok(hidden)
+}
+
 /// A bot was made for, or handed to, one of `owners` (the old owner too, on
 /// a hand-over): the hidden lists that hold the bot because of its owner's
 /// blocks are dropped, the bot's own and those of everyone in a block with
@@ -601,7 +632,12 @@ pub(crate) async fn mutual_friend_counts(core: &Core, viewer: Uuid, others: &[Uu
 }
 
 /// Up to `limit` friends `a` and `b` share (a's oldest friendships first).
-pub(crate) async fn mutual_friend_ids(core: &Core, a: Uuid, b: Uuid, limit: i64) -> AppResult<Vec<Uuid>> {
+pub(crate) async fn mutual_friend_ids<'e>(
+    executor: impl PgExecutor<'e>,
+    a: Uuid,
+    b: Uuid,
+    limit: i64,
+) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT mine.friend_id
          FROM friendships mine JOIN friendships theirs ON theirs.friend_id = mine.friend_id AND theirs.user_id = $2
@@ -612,7 +648,7 @@ pub(crate) async fn mutual_friend_ids(core: &Core, a: Uuid, b: Uuid, limit: i64)
     .bind(a)
     .bind(b)
     .bind(limit)
-    .fetch_all(&core.db)
+    .fetch_all(executor)
     .await?)
 }
 

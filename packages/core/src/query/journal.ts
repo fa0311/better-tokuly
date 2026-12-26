@@ -12,7 +12,7 @@ import { pushesDuringReadByKey } from "./pushes";
  * read. A query reads with `{ ...options, persister: journal }`, plain or
  * infinite, and every push goes through `pushTo` (or `pushToAll`); a read
  * that is not the query's own and writes the cache goes through
- * `pushAfter`. Nothing else is wired by hand.
+ * `pushAfter`, or `readBeside` when it writes wherever the thing is held. Nothing else is wired by hand.
  *
  * `pushTo` changes the cached data now, and keeps the update for every read
  * of that query in flight: its answer may have been made before the push,
@@ -153,6 +153,26 @@ export async function pushAfter<T>(
   const change = replay<T>((current) => since.finish(update(current)) as ReturnType<Update<T>>);
   journalOf(queryClient).record(hashKey(key), change);
   write(queryClient, key, change, "read");
+}
+
+/**
+ * A read whose answer goes into many queries at once, whichever hold the thing (a note in every list that
+ * shows it). Resolves to the answer with what was pushed to `key` while it ran: whoever changes the thing
+ * tells `key` too (`pushTo`; no query needs to hold it), so the answer is as new as the last push.
+ */
+export async function readBeside<T>(
+  queryClient: QueryClient,
+  key: QueryKey,
+  read: () => Promise<T>,
+): Promise<T> {
+  const since = journalOf(queryClient).begin(hashKey(key));
+  let answer: T;
+  try {
+    answer = await read();
+  } finally {
+    since.cancel();
+  }
+  return since.finish(answer) as T;
 }
 
 /**

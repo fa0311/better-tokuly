@@ -162,7 +162,7 @@ pub const POOL: &[MissionDef] = &[
         t("ともだちを追加しよう", "Add a friend"),
         t("新しいともだちを1人追加しよう！", "Make one new friend!"),
     )
-    .at("/friends/add"),
+    .at("/friends?tab=find"),
     mission(
         "reach_3",
         DAILY,

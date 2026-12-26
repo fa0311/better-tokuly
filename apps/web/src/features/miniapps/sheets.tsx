@@ -15,6 +15,26 @@ import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
 import { AppIcon, Sensitive } from "./parts";
 
+/** Who is asking: the mini app's icon and name, its developer and origin. */
+export function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
+  const newest = useNewest();
+  const { t } = useTranslation(NS);
+  return (
+    <div className="flex items-center gap-3">
+      <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-12" />
+      <div className="min-w-0">
+        <p className="truncate font-black">
+          <EmojiText text={miniApp.name} />
+        </p>
+        <p className="truncate text-sm text-ink-soft">
+          {t("byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })} ·{" "}
+          {shownAddress(miniApp.origin)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Who is asking (name, icon, developer) and what for: the scopes this call
  * needs and the person has not allowed yet, in the catalogue's words, those
@@ -40,7 +60,6 @@ export function ConsentSheet({
   onAllow(): void;
   onDeny(): void;
 }) {
-  const newest = useNewest();
   const { t } = useTranslation(NS);
   return (
     <Dialog
@@ -51,18 +70,7 @@ export function ConsentSheet({
       footer={open && <ConsentButtons busy={busy} onAllow={onAllow} onDeny={onDeny} />}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-12" />
-          <div className="min-w-0">
-            <p className="truncate font-black">
-              <EmojiText text={miniApp.name} />
-            </p>
-            <p className="truncate text-sm text-ink-soft">
-              {t("byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })} ·{" "}
-              {shownAddress(miniApp.origin)}
-            </p>
-          </div>
-        </div>
+        <Asker miniApp={miniApp} />
         <ul className="flex flex-col gap-2" data-testid="mini-app-scopes">
           {scopes.map((scope) => (
             <li

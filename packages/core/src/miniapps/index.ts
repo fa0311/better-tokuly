@@ -2,7 +2,7 @@
  * Mini-app logic every host app shares (`docs/develop/miniapps.md`): query keys and
  * options, the address of a mini app inside Tokuly and of a card that opens
  * it, what a bridge call needs before it may run, and a person as a mini app
- * sees them. The frame, the bridge's transport and the sheets stay in each app.
+ * sees them, and a payment from the call to its answer. The frame, the bridge's transport and the sheets stay in each app.
  */
 
 export {
@@ -26,4 +26,6 @@ export {
   readMiniAppLink,
   type Step,
 } from "./model";
+export { type Asked, pageCalls } from "./page";
+export { type Payment, type PaymentHost, type PaymentSheet, startPayment } from "./payment";
 export { miniAppKeys, miniAppQueries } from "./queries";

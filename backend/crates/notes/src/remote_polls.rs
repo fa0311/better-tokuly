@@ -14,6 +14,7 @@ use chrono::Utc;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     host::Site,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     text::excerpt,
@@ -33,8 +34,6 @@ use crate::{
 const TOLD_AFTER: chrono::Duration = chrono::Duration::minutes(5);
 /// The part of a reported poll's choices its moderators read here; the rest is a tap away.
 const REPORTED_CHARS: usize = 500;
-/// Polls whose voters are told per pass.
-const TELL_BATCH: i64 = 100;
 
 /// What a post from another server asks.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -416,47 +415,52 @@ impl Notes {
         .execute(&core.db)
         .await?;
         let over: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT note_id FROM note_remote_polls WHERE told_at IS NULL AND tell_at <= now() ORDER BY tell_at LIMIT $1",
+            "SELECT note_id FROM note_remote_polls WHERE told_at IS NULL AND tell_at <= now() ORDER BY tell_at",
         )
-        .bind(TELL_BATCH)
         .fetch_all(&core.db)
         .await?;
         let mut told = 0;
+        let mut turns = Turns::new("telling who voted in a poll of another server");
         for note_id in over {
-            let voters: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT v.user_id FROM note_remote_poll_votes v JOIN note_remote_notes n ON n.id = v.note_id
-                 JOIN note_remote_authors a ON a.id = n.author_id
-                 JOIN note_remote_readers r ON r.author_id = n.author_id AND r.user_id = v.user_id
-                 WHERE v.note_id = $1 AND n.removed_at IS NULL AND NOT a.suspended",
-            )
-            .bind(note_id)
-            .fetch_all(&core.db)
-            .await?;
-            let voters = tokuly_identity::users::filter_active(core, &voters).await?;
-            let post = match voters.first() {
-                Some(voter) => self.find_remote(Some(*voter), note_id, false).await?,
-                None => None,
-            };
-            let mut tx = core.db.begin().await?;
-            let marked = sqlx::query(
-                "UPDATE note_remote_polls SET told_at = now() WHERE note_id = $1 AND told_at IS NULL AND tell_at <= now()",
-            )
-            .bind(note_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            if marked == 0 {
-                continue; // told by another worker, or it runs longer now
-            }
-            if let Some(post) = &post {
-                for user_id in &voters {
-                    outbound::notify(&mut *tx, &remote_poll_ended(*user_id, post)).await?;
-                }
-            }
-            tx.commit().await?;
-            told += 1;
+            told += usize::from(turns.took(note_id, self.tell_voters_elsewhere(note_id).await).unwrap_or(false));
         }
-        Ok(told)
+        turns.end().map(|()| told)
+    }
+
+    async fn tell_voters_elsewhere(&self, note_id: Uuid) -> AppResult<bool> {
+        let core = &self.core;
+        let voters: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT v.user_id FROM note_remote_poll_votes v JOIN note_remote_notes n ON n.id = v.note_id
+             JOIN note_remote_authors a ON a.id = n.author_id
+             JOIN note_remote_readers r ON r.author_id = n.author_id AND r.user_id = v.user_id
+             WHERE v.note_id = $1 AND n.removed_at IS NULL AND NOT a.suspended",
+        )
+        .bind(note_id)
+        .fetch_all(&core.db)
+        .await?;
+        let voters = tokuly_identity::users::filter_active(core, &voters).await?;
+        let post = match voters.first() {
+            Some(voter) => self.find_remote(Some(*voter), note_id, false).await?,
+            None => None,
+        };
+        let mut tx = core.db.begin().await?;
+        let marked = sqlx::query(
+            "UPDATE note_remote_polls SET told_at = now() WHERE note_id = $1 AND told_at IS NULL AND tell_at <= now()",
+        )
+        .bind(note_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if marked == 0 {
+            return Ok(false); // told by another worker, or it runs longer now
+        }
+        if let Some(post) = &post {
+            for user_id in &voters {
+                outbound::notify(&mut *tx, &remote_poll_ended(*user_id, post)).await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(true)
     }
 }
 

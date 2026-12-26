@@ -80,7 +80,8 @@ async fn the_authorization_code_flow_ends_in_a_scoped_token() {
     let params = query(&approved.redirect_url);
     assert_eq!((params["state"].as_str(), params["iss"].as_str()), ("state-123", "http://localhost:8080/api"));
     assert!(secrets::is(&params["code"], secrets::SecretKind::Code));
-    assert_eq!(ctx.notifications(user.id, "dev.app_authorized").await.len(), 1);
+    let told = ctx.notifications(user.id, "dev.app_authorized").await;
+    assert_eq!((told.len(), told[0]["path"].as_str()), (1, Some("/developers/authorized")));
     assert_eq!(ctx.security_events(user.id, "APP_AUTHORIZED").await, 1);
 
     // The code buys a token pair, once.
@@ -696,7 +697,8 @@ async fn a_deleted_or_disabled_application_stops_working_everywhere() {
         .unwrap();
     assert_eq!(
         (subject.owner_id, subject.title.as_str(), subject.path),
-        (dana.id, "Test App", format!("/apps/{}", app.id))
+        (dana.id, "Test App", "/developers/authorized".to_owned()),
+        "no mini app: the list of applications one gave access"
     );
     let removed = serde_json::json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP as i32, "subject_id": app.id, "reason": "phishing", "moderator_id": dana.id });
     ctx.dev.on_account_event(&event("admin.content.removed", &removed)).await.unwrap();
@@ -749,7 +751,8 @@ async fn a_deleted_or_disabled_application_stops_working_everywhere() {
         (got.app.as_option().unwrap().status.as_known(), got.app.as_option().unwrap().disabled_reason.as_str()),
         (Some(AppStatus::APP_STATUS_DISABLED), "phishing")
     );
-    assert_eq!(ctx.notifications(dana.id, "dev.app_disabled").await.len(), 1);
+    let told = ctx.notifications(dana.id, "dev.app_disabled").await;
+    assert_eq!((told.len(), told[0]["path"].as_str()), (1, Some(format!("/developers/apps/{}", app.id).as_str())));
 
     // Deleting an application ends its tokens just the same.
     let second = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;

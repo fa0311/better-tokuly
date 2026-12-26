@@ -151,6 +151,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   for the server's state, not for time.
 - A flow starts the app afresh through `subflows/launch.yaml`, and taps through
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
+- CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
+  itself. A flow about something that moves is run both ways before it is merged; without animations, inside
+  `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).
 - The CI build logs every tap the app takes (`EXPO_PUBLIC_TOUCH_LOG=1`, `src/lib/touch-log.ts`)
   and keeps the device's logcat, so a tap that seems lost shows how far it got.
 - Against the development client (`DEV_CLIENT_URL`, [`linux.md`](../agents/environments/linux.md#emulator-vm-gpu))
@@ -225,15 +228,17 @@ tools/dev/fediverse.sh down --images
 - `up` starts Tokuly (`ゆき.test`, so every name in it is a Punycode one), Mastodon and Misskey in fixed versions, each
   with its own database, over HTTPS. The names, the addresses and the CA exist inside the containers only: nothing is
   added to this machine's trust store, and Tokuly's egress guard stays on (`tools/dev/fediverse/compose.yaml` says how).
-- `walk` makes accounts on both sides and goes through what they do to each other: find, follow, posts, files, audiences,
-  answers, edits, profiles, blocks, moves, suspensions, locks, keys, reports, a server that was away, Mastodon's
-  authorized fetch, farewells. Each line says who did what and what the other side has of it. The lines are also in
-  `.dev/fediverse/walk.jsonl`, and the exit code is the number that failed.
+- `walk` makes accounts on both sides and goes through what they do to each other: find, follow, posts, polls, files,
+  audiences, answers, edits, profiles, blocks, moves, suspensions, locks, keys, what a server that has nothing of an
+  account but its key is told (`known`), reports, a server that was away, Mastodon's authorized fetch, farewells. Each
+  line says who did what and what the other side has of it. The lines are also in `.dev/fediverse/walk.jsonl`, and the
+  exit code is the number that failed.
 - It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
 - What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
-  45 seconds for the next, about 20 minutes for a walk with Mastodon and 16 with Misskey. Twelve of them are `keys`: a
-  note after a replaced key waits ten minutes ([Federation](../domains/federation.md)). The binary has to run on
-  Ubuntu 26.04. Where there is no Docker, `tools/agent/machine/vm/create-vm.sh` makes a machine that has it.
+  45 seconds for the next, about 45 minutes for a walk with one server. Most of it is waiting: `keys` and `known` twelve
+  minutes each (a note after a replaced key waits ten, [Federation](../domains/federation.md)), `polls` about fifteen (a
+  poll runs for five at least, its counts go out every three). The binary has to run on Ubuntu 26.04. Where there is no
+  Docker, it runs in a VM ([linux.md](../agents/environments/linux.md#emulator-vm-gpu)).
 - What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
 
 ## Screenshot gallery

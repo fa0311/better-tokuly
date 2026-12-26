@@ -16,11 +16,13 @@
 //! shown it. Nothing about a member a viewer does not see precisely — not
 //! their name, not their existence, not their pull on the centre — reaches
 //! that viewer.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use h3o::Resolution;
+use sqlx::{PgConnection, PgExecutor};
 use tokuly_core::{
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -31,7 +33,8 @@ use crate::{
     Geo,
     ctx::OwnerCtx,
     math::{self, Point},
-    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
+    places::{LABEL_CUSTOM, MAX_RADIUS_M, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
+    sight::{self, Onlookers},
     visibility,
 };
 
@@ -140,6 +143,8 @@ pub(crate) struct ScenePlace {
     /// The place is public (anyone not blocked may see it); otherwise it is
     /// shared with its owner's friends.
     pub public: bool,
+    /// The people in a block with its owner: a public place is not named to them.
+    pub closed_to: HashSet<Uuid>,
 }
 
 /// What one viewer sees of a gathering.
@@ -156,9 +161,8 @@ pub(crate) struct SceneView {
 
 impl Scene {
     /// The gathering as `viewer` sees it at `now`, or `None` if they see
-    /// fewer than two of its members. `blocked` are the people in a block
-    /// with the viewer (their public places are not named).
-    pub fn view(&self, viewer: Uuid, blocked: &[Uuid], now: DateTime<Utc>) -> Option<SceneView> {
+    /// fewer than two of its members.
+    pub fn view(&self, viewer: Uuid, now: DateTime<Utc>) -> Option<SceneView> {
         // The members the viewer sees, with where they are.
         let visible: Vec<(&SceneMember, Point)> = self
             .members
@@ -222,7 +226,7 @@ impl Scene {
             .filter(|place| {
                 place.owner_id == viewer
                     || if place.public {
-                        !blocked.contains(&place.owner_id)
+                        !place.closed_to.contains(&viewer)
                     } else {
                         shown.iter().any(|member| member.id == place.owner_id && member.friends.contains(&viewer))
                     }
@@ -266,6 +270,82 @@ impl Scene {
 }
 
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
+
+/// The members of a gathering with their arrival times, in order of arrival.
+type Members = Vec<(Uuid, DateTime<Utc>)>;
+
+/// An active gathering and its members. `locked`: it stays active for the
+/// rest of the transaction.
+async fn active_gathering(
+    conn: &mut PgConnection,
+    gathering_id: Uuid,
+    locked: bool,
+) -> AppResult<Option<(GatheringRow, Members)>> {
+    let row: Option<GatheringRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {GATHERING_COLUMNS} FROM geo_gatherings WHERE id = $1 AND ended_at IS NULL{}",
+        if locked { " FOR SHARE" } else { "" }
+    )))
+    .bind(gathering_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let members: Members =
+        sqlx::query_as("SELECT user_id, arrived_at FROM geo_gathering_members WHERE gathering_id = $1 AND left_at IS NULL ORDER BY arrived_at, user_id")
+            .bind(gathering_id)
+            .fetch_all(conn)
+            .await?;
+    Ok(Some((row, members)))
+}
+
+/// Every named place a view of a gathering may pick, public or a member's own
+/// shared with friends. A view's centre lies between the members it shows, so
+/// no further from the gathering's than the furthest member.
+async fn places_around(
+    executor: impl PgExecutor<'_>,
+    row: &GatheringRow,
+    members: &[SceneMember],
+) -> AppResult<Vec<PlaceRow>> {
+    let ids: Vec<Uuid> = members.iter().map(|member| member.id).collect();
+    let centre = (row.lat, row.lng);
+    let spread = members
+        .iter()
+        .filter_map(|member| member.position)
+        .map(|position| math::distance(centre, position))
+        .fold(0.0, f64::max);
+    let reach = spread + PLACE_ALLOWANCE_M;
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {PLACE_COLUMNS} FROM geo_places p
+         WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, $5)
+           AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + $4
+           AND p.label = {LABEL_CUSTOM} AND {}
+         ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 50",
+        known_to_sql("$3")
+    )))
+    .bind(row.lat)
+    .bind(row.lng)
+    .bind(ids)
+    .bind(reach)
+    .bind(MAX_RADIUS_M + reach)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// The owners of the public places among `places`, once each.
+fn public_owners(places: &[PlaceRow]) -> Vec<Uuid> {
+    let mut owners: Vec<Uuid> =
+        places.iter().filter(|place| place.visibility == PUBLIC).map(|place| place.owner_id).collect();
+    owners.sort_unstable();
+    owners.dedup();
+    owners
+}
+
+/// Whether `center` is at the home, work or school of one of `people`: no
+/// party, no announcement.
+fn at_private_place<'a>(people: impl Iterator<Item = &'a OwnerCtx>, center: Point, radius_m: f64) -> bool {
+    people.flat_map(|ctx| &ctx.places).any(|place| {
+        place.label != LABEL_CUSTOM && math::distance(center, (place.lat, place.lng)) <= place.radius_m + radius_m
+    })
+}
 
 /// Serializes membership changes around `center`: the cell it is in and the
 /// cells around that one, always in the same order. Two changes within a few
@@ -491,28 +571,17 @@ impl Geo {
             let row = self.describe_gathering(row, &members).await?;
             let scene = self.scene(&row, &members).await?;
             if changes.formed == Some(row.id) && !row.at_private_place {
-                self.announce_gathering(&scene, now).await?;
+                self.announce_gathering(row.id, &members).await?;
             }
             self.push_scene(&scene, now).await?;
         }
         Ok(())
     }
 
-    /// An active gathering and its members with their arrival times.
-    async fn gathering(&self, gathering_id: Uuid) -> AppResult<Option<(GatheringRow, Vec<(Uuid, DateTime<Utc>)>)>> {
-        let row: Option<GatheringRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {GATHERING_COLUMNS} FROM geo_gatherings WHERE id = $1 AND ended_at IS NULL"
-        )))
-        .bind(gathering_id)
-        .fetch_optional(&self.core.db)
-        .await?;
-        let Some(row) = row else { return Ok(None) };
-        let members: Vec<(Uuid, DateTime<Utc>)> =
-            sqlx::query_as("SELECT user_id, arrived_at FROM geo_gathering_members WHERE gathering_id = $1 AND left_at IS NULL ORDER BY arrived_at, user_id")
-                .bind(gathering_id)
-                .fetch_all(&self.core.db)
-                .await?;
-        Ok(Some((row, members)))
+    /// [`active_gathering`], for showing it.
+    async fn gathering(&self, gathering_id: Uuid) -> AppResult<Option<(GatheringRow, Members)>> {
+        let mut conn = self.core.db.acquire().await?;
+        active_gathering(&mut conn, gathering_id, false).await
     }
 
     /// Recomputes where a gathering is and what kind of spot that is, for
@@ -532,15 +601,8 @@ impl Geo {
             row.lng = positions.iter().map(|p| p.1).sum::<f64>() / positions.len() as f64;
         }
         let center = (row.lat, row.lng);
-        // At someone's home, work or school: no party, no announcement.
         let contexts = self.ctx_many(&ids).await?;
-        row.at_private_place = contexts.values().any(|ctx| {
-            ctx.places.iter().any(|place| {
-                place.label != LABEL_CUSTOM
-                    && math::distance(center, (place.lat, place.lng))
-                        <= place.radius_m + self.cfg.gathering_radius_meters
-            })
-        });
+        row.at_private_place = at_private_place(contexts.values(), center, self.cfg.gathering_radius_meters);
         // A named place there: public, or a member's own shared with friends.
         let place: Option<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT p.id, p.name FROM geo_places p
@@ -571,35 +633,63 @@ impl Geo {
         Ok(row)
     }
 
-    /// Loads what the per-viewer rule needs to know about a gathering.
+    /// What the per-viewer rule needs to know about a gathering, for showing it.
     async fn scene(&self, row: &GatheringRow, members: &[(Uuid, DateTime<Utc>)]) -> AppResult<Scene> {
         let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
-        let states = self.load_states(&ids).await?;
-        let mut contexts = self.ctx_many(&ids).await?;
-        let mut scene_members = Vec::with_capacity(members.len());
-        for ((id, arrived_at), state) in members.iter().zip(states) {
-            scene_members.push(SceneMember {
-                id: *id,
-                arrived_at: *arrived_at,
-                position: state.filter(|state| state.located() && state.pin.sharing).map(|state| state.pin.position()),
-                ctx: contexts.remove(id).unwrap_or_default(),
-                friends: graph::friend_ids(&self.core, *id).await?.into_iter().collect(),
-            });
+        let members = self.scene_members(members, self.onlookers(&ids).await?).await?;
+        let places = places_around(&self.core.db, row, &members).await?;
+        let mut blocked = HashMap::new();
+        for owner in public_owners(&places) {
+            blocked.insert(owner, graph::blocked_ids_either(&self.core, owner).await?.into_iter().collect());
         }
-        // Every named place around: a view picks its own by where its members are.
-        let around: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {PLACE_COLUMNS} FROM geo_places p
-             WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1500)
-               AND p.label = {LABEL_CUSTOM} AND {}
-             ORDER BY p.id LIMIT 50",
-            known_to_sql("$3")
-        )))
-        .bind(row.lat)
-        .bind(row.lng)
-        .bind(&ids)
-        .fetch_all(&self.core.db)
-        .await?;
-        let places = around
+        Ok(self.compose_scene(row, members, places, &blocked))
+    }
+
+    /// The same for telling people of it, read on the transaction that does
+    /// and that holds the members ([`crate::sight`]).
+    async fn scene_in(
+        &self,
+        tx: &mut Tx<'_>,
+        row: &GatheringRow,
+        members: &[(Uuid, DateTime<Utc>)],
+        onlookers: Onlookers,
+    ) -> AppResult<Scene> {
+        let members = self.scene_members(members, onlookers).await?;
+        let places = places_around(&mut **tx, row, &members).await?;
+        let blocked = graph::blocked_either_in(tx, &public_owners(&places)).await?;
+        Ok(self.compose_scene(row, members, places, &blocked))
+    }
+
+    /// The members with where they are and who sees them. Asks the live
+    /// states, which are not in the database, and nothing else.
+    async fn scene_members(
+        &self,
+        members: &[(Uuid, DateTime<Utc>)],
+        mut onlookers: Onlookers,
+    ) -> AppResult<Vec<SceneMember>> {
+        let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
+        let states = self.load_states(&ids).await?;
+        Ok(members
+            .iter()
+            .zip(states)
+            .map(|((id, arrived_at), state)| {
+                let (ctx, friends) = onlookers.take(*id);
+                let position =
+                    state.filter(|state| state.located() && state.pin.sharing).map(|state| state.pin.position());
+                SceneMember { id: *id, arrived_at: *arrived_at, position, ctx, friends }
+            })
+            .collect())
+    }
+
+    /// Puts a scene together from what was read.
+    fn compose_scene(
+        &self,
+        row: &GatheringRow,
+        members: Vec<SceneMember>,
+        places: Vec<PlaceRow>,
+        blocked: &HashMap<Uuid, HashSet<Uuid>>,
+    ) -> Scene {
+        let places = places
             .into_iter()
             .map(|place| ScenePlace {
                 name: place.name.clone(),
@@ -607,9 +697,10 @@ impl Geo {
                 radius_m: place.radius_m,
                 owner_id: place.owner_id,
                 public: place.visibility == PUBLIC,
+                closed_to: blocked.get(&place.owner_id).cloned().unwrap_or_default(),
             })
             .collect();
-        Ok(Scene { id: row.id, members: scene_members, places, radius_m: self.cfg.gathering_radius_meters })
+        Scene { id: row.id, members, places, radius_m: self.cfg.gathering_radius_meters }
     }
 
     /// A viewer's view as the API message.
@@ -680,13 +771,7 @@ impl Geo {
             redis::cmd("HKEYS").arg(shown_key(scene.id)).query_async(&mut self.core.cache.conn()).await?;
         viewers.extend(shown.iter().filter_map(|member| Uuid::parse_str(member).ok()));
         for viewer in viewers {
-            // (A viewer who sees nobody here cannot be named a blocked place either: skip the lookup.)
-            let blocked = if scene.places.iter().any(|place| place.public) {
-                graph::blocked_ids_either(&self.core, viewer).await?
-            } else {
-                Vec::new()
-            };
-            match scene.view(viewer, &blocked, now) {
+            match scene.view(viewer, now) {
                 Some(view) => {
                     // Only if what they see changed: a member they do not see
                     // coming or going must not even cause a repeat.
@@ -722,11 +807,10 @@ impl Geo {
     /// Notifies friends that two (or more) of their friends are together —
     /// unless the two were announced together a short while ago. Each
     /// recipient is told about the members they see, and nobody else.
-    async fn announce_gathering(&self, scene: &Scene, now: DateTime<Utc>) -> AppResult<()> {
-        if scene.members.len() < 2 {
-            return Ok(());
-        }
-        let (a, b) = (scene.members[0].id, scene.members[1].id);
+    /// `founders` are the members it was found with; whoever joined since is
+    /// not in the words.
+    async fn announce_gathering(&self, gathering_id: Uuid, founders: &[(Uuid, DateTime<Utc>)]) -> AppResult<()> {
+        let [(a, _), (b, _), ..] = founders else { return Ok(()) };
         let (first, second) = (a.min(b), a.max(b));
         if !self
             .core
@@ -736,26 +820,31 @@ impl Geo {
         {
             return Ok(());
         }
-        let member_ids: HashSet<Uuid> = scene.members.iter().map(|member| member.id).collect();
-        let mut recipients: Vec<Uuid> = scene.candidates().into_iter().filter(|id| !member_ids.contains(id)).collect();
-        recipients.sort();
-        let mut notifications = Vec::new();
-        for recipient in recipients {
-            if notifications.len() >= MAX_ANNOUNCED {
-                break;
-            }
-            let blocked = if scene.places.iter().any(|place| place.public) {
-                graph::blocked_ids_either(&self.core, recipient).await?
-            } else {
-                Vec::new()
-            };
-            let Some(view) = scene.view(recipient, &blocked, now) else { continue };
-            if view.at_private_place {
-                continue;
-            }
+        let founders: Vec<Uuid> = founders.iter().map(|(id, _)| *id).collect();
+        // (What somebody is called says nothing about where anyone is.)
+        let users = tokuly_identity::summaries(&self.core, &founders).await?;
+        let name = |id: &Uuid| users.get(id).map(|user| user.display_name.clone()).unwrap_or_default();
+
+        let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &founders).await?;
+        let Some((row, mut members)) = active_gathering(&mut tx, gathering_id, true).await? else { return Ok(()) };
+        members.retain(|(id, _)| held.contains(*id));
+        let onlookers = self.onlookers_in(&mut tx, &held).await?;
+        let now = onlookers.now();
+        let contexts = members.iter().filter_map(|(id, _)| onlookers.ctx(*id));
+        if at_private_place(contexts, (row.lat, row.lng), self.cfg.gathering_radius_meters) {
+            return Ok(());
+        }
+        let scene = self.scene_in(&mut tx, &row, &members, onlookers).await?;
+        let mut candidates: Vec<Uuid> = scene.candidates().into_iter().filter(|id| !held.contains(*id)).collect();
+        candidates.sort();
+        let seen = candidates
+            .into_iter()
+            .filter_map(|recipient| Some((recipient, scene.view(recipient, now)?)))
+            .filter(|(_, view)| !view.at_private_place)
+            .take(MAX_ANNOUNCED);
+        for (recipient, view) in seen {
             let ids: Vec<Uuid> = view.members.iter().map(|(id, _)| *id).collect();
-            let users = tokuly_identity::summaries(&self.core, &ids).await?;
-            let name = |id: &Uuid| users.get(id).map(|user| user.display_name.clone()).unwrap_or_default();
             let title = if ids.len() == 2 {
                 Localized::new(
                     format!("{}さんと{}さんが集合中！", name(&ids[0]), name(&ids[1])),
@@ -772,25 +861,17 @@ impl Geo {
             } else {
                 Localized::new(format!("📍{}", view.place_name), format!("📍{}", view.place_name))
             };
-            notifications.push(
-                NotificationRequest::new(
-                    recipient,
-                    "geo.gathering",
-                    title,
-                    body,
-                    format!("/map?gathering={}", scene.id),
-                )
-                .actor(ids[0])
-                .collapse(format!("geo.gathering:{}", scene.id))
-                .data(serde_json::json!({ "gathering_id": scene.id, "user_ids": ids })),
-            );
-        }
-        if notifications.is_empty() {
-            return Ok(());
-        }
-        let mut tx = self.core.db.begin().await?;
-        for notification in &notifications {
-            outbound::notify(&mut *tx, notification).await?;
+            let notification = NotificationRequest::new(
+                recipient,
+                "geo.gathering",
+                title,
+                body,
+                format!("/map?gathering={}", scene.id),
+            )
+            .actor(ids[0])
+            .collapse(format!("geo.gathering:{}", scene.id))
+            .data(serde_json::json!({ "gathering_id": scene.id, "user_ids": ids }));
+            outbound::notify(&mut *tx, &notification).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -881,33 +962,41 @@ impl Geo {
     pub async fn expire_gatherings(&self) -> AppResult<u64> {
         let stale: Vec<(Uuid, Uuid, f64, f64)> = sqlx::query_as(
             "SELECT m.gathering_id, m.user_id, g.lat, g.lng FROM geo_gathering_members m JOIN geo_gatherings g ON g.id = m.gathering_id
-             WHERE m.left_at IS NULL AND m.last_seen_at < now() - make_interval(mins => $1) ORDER BY m.gathering_id LIMIT 500",
+             WHERE m.left_at IS NULL AND m.last_seen_at < now() - make_interval(mins => $1) ORDER BY m.gathering_id",
         )
         .bind(STALE_MINUTES)
         .fetch_all(&self.core.db)
         .await?;
         let mut ended = 0;
+        let mut turns = Turns::new("taking who fell silent out of a gathering");
         for (gathering_id, user_id, lat, lng) in stale {
-            let mut changes = Changes::default();
-            let mut tx = self.core.db.begin().await?;
-            lock_area(&mut tx, (lat, lng)).await?;
-            // (Under the lock: still silent?)
-            let still: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM geo_gathering_members WHERE gathering_id = $1 AND user_id = $2 AND left_at IS NULL
-                               AND last_seen_at < now() - make_interval(mins => $3))",
-            )
-            .bind(gathering_id)
-            .bind(user_id)
-            .bind(STALE_MINUTES)
-            .fetch_one(&mut *tx)
-            .await?;
-            if still {
-                leave(&mut tx, gathering_id, user_id, Utc::now(), &mut changes).await?;
-            }
-            tx.commit().await?;
-            ended += changes.ended.len() as u64;
-            self.publish_gathering_changes(changes).await?;
+            let went = self.expire_gathering_member(gathering_id, user_id, (lat, lng)).await;
+            ended += turns.took(format_args!("{user_id} in {gathering_id}"), went).unwrap_or(0);
         }
+        turns.end().map(|()| ended)
+    }
+
+    /// Takes one member out who is still silent, and says how many gatherings that ended.
+    async fn expire_gathering_member(&self, gathering_id: Uuid, user_id: Uuid, at: (f64, f64)) -> AppResult<u64> {
+        let mut changes = Changes::default();
+        let mut tx = self.core.db.begin().await?;
+        lock_area(&mut tx, at).await?;
+        // (Under the lock: still silent?)
+        let still: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM geo_gathering_members WHERE gathering_id = $1 AND user_id = $2 AND left_at IS NULL
+                           AND last_seen_at < now() - make_interval(mins => $3))",
+        )
+        .bind(gathering_id)
+        .bind(user_id)
+        .bind(STALE_MINUTES)
+        .fetch_one(&mut *tx)
+        .await?;
+        if still {
+            leave(&mut tx, gathering_id, user_id, Utc::now(), &mut changes).await?;
+        }
+        tx.commit().await?;
+        let ended = changes.ended.len() as u64;
+        self.publish_gathering_changes(changes).await?;
         Ok(ended)
     }
 
@@ -933,7 +1022,6 @@ impl Geo {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let blocked = graph::blocked_ids_either(&self.core, viewer).await?;
         let now = Utc::now();
         let mut out = Vec::new();
         for row in rows {
@@ -943,7 +1031,7 @@ impl Geo {
                     .fetch_all(&self.core.db)
                     .await?;
             let scene = self.scene(&row, &members).await?;
-            if let Some(view) = scene.view(viewer, &blocked, now) {
+            if let Some(view) = scene.view(viewer, now) {
                 self.mark_shown(row.id, viewer, &view).await?;
                 out.push(self.gathering_message(row.id, &view).await?);
             }
@@ -1057,13 +1145,14 @@ mod tests {
                 radius_m: 60.0,
                 owner_id: kai,
                 public: false,
+                closed_to: HashSet::new(),
             }],
             radius_m: 30.0,
         };
         let now = Utc::now();
 
         // A member sees everyone (all three are friends and precise for each other).
-        let full = scene.view(aoi, &[], now).unwrap();
+        let full = scene.view(aoi, now).unwrap();
         assert_eq!(full.members.len(), 3);
         assert_eq!(full.started_at, scene.members[1].arrived_at, "when the second of them arrived");
         assert_eq!(full.members[0].1, full.started_at, "nobody is shown as there before it began");
@@ -1071,7 +1160,7 @@ mod tests {
         assert_eq!(full.place_name, "カイの店");
 
         // Mio sees Aoi and Ren. Nothing in her view depends on Kai:
-        let seen = scene.view(mio, &[], now).unwrap();
+        let seen = scene.view(mio, now).unwrap();
         assert_eq!(seen.members.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![aoi, ren]);
         // the centre is the middle of the two she sees,
         assert_eq!(seen.center, ((aois.0 + rens.0) / 2.0, (aois.1 + rens.1) / 2.0));
@@ -1084,18 +1173,18 @@ mod tests {
         assert_eq!(seen.place_name, "");
         // Take Kai out of the scene altogether: Mio's view is the same, field for field.
         let without = Scene { members: scene.members[1..].to_vec(), ..scene.clone() };
-        assert_eq!(without.view(mio, &[], now), Some(seen));
+        assert_eq!(without.view(mio, now), Some(seen));
 
         // One visible member is no gathering; a stranger sees none at all.
         let mut alone = scene.clone();
         alone.members.truncate(2);
-        assert_eq!(alone.view(mio, &[], now), None);
-        assert_eq!(scene.view(stranger, &[], now), None);
+        assert_eq!(alone.view(mio, now), None);
+        assert_eq!(scene.view(stranger, now), None);
         // A member's home shows as "private" only if they share place labels.
         let mut shy = scene.clone();
         shy.members[0].ctx.privacy.share_place_labels = false;
-        assert!(!shy.view(aoi, &[], now).unwrap().at_private_place);
-        assert!(shy.view(kai, &[], now).unwrap().at_private_place, "one's own home is no secret to oneself");
+        assert!(!shy.view(aoi, now).unwrap().at_private_place);
+        assert!(shy.view(kai, now).unwrap().at_private_place, "one's own home is no secret to oneself");
         // Two people the viewer sees who are only connected through someone
         // the viewer does not see are not a gathering for that viewer.
         let (west, east) =
@@ -1108,14 +1197,21 @@ mod tests {
             places: Vec::new(),
             radius_m: 30.0,
         };
-        assert_eq!(bridged.view(aoi, &[], now).unwrap().members.len(), 3, "the members see all of it");
-        assert_eq!(bridged.view(mio, &[], now), None, "80 m apart, with nobody she sees in between");
+        assert_eq!(bridged.view(aoi, now).unwrap().members.len(), 3, "the members see all of it");
+        assert_eq!(bridged.view(mio, now), None, "80 m apart, with nobody she sees in between");
 
         // A public place is named unless its owner and the viewer are in a block.
         let mut public = scene.clone();
-        public.places =
-            vec![ScenePlace { name: "駅前".into(), center: spot, radius_m: 60.0, owner_id: stranger, public: true }];
-        assert_eq!(public.view(mio, &[], now).unwrap().place_name, "駅前");
-        assert_eq!(public.view(mio, &[stranger], now).unwrap().place_name, "");
+        public.places = vec![ScenePlace {
+            name: "駅前".into(),
+            center: spot,
+            radius_m: 60.0,
+            owner_id: stranger,
+            public: true,
+            closed_to: HashSet::new(),
+        }];
+        assert_eq!(public.view(mio, now).unwrap().place_name, "駅前");
+        public.places[0].closed_to.insert(mio);
+        assert_eq!(public.view(mio, now).unwrap().place_name, "");
     }
 }

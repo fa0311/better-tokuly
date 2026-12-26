@@ -20,6 +20,7 @@ import { Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { noteMade } from "#/features/engagement/next-step";
+import { endMeet } from "#/features/map/meet-store";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
@@ -78,6 +79,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
         if (start.group && toGroup) await tellGroup(start.group, plan.id);
         // Its page says that it was made, with what can be done next.
         noteMade(plan.id);
+        // Whoever was picked on the map for it is asked now.
+        endMeet();
         void navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true });
       } catch (error) {
         const text = refuseFields(formApi, error, PLAN_FIELD_OF_REASON, "plans");

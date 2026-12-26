@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     adults_only, events as core_events,
     ids::{Ref, Refs},
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     outbound,
     prelude::*,
     subject::Seen,
@@ -44,7 +44,10 @@ use tokuly_proto::{
     media::{AssetKind, AssetPurpose, AssetStatus, VideoInfo},
     shorts::{CoverKind, RemixKind},
 };
-use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 use tokuly_video::channels::{ChannelRow, NotifyLevel};
 
 use crate::{
@@ -168,6 +171,17 @@ macro_rules! short_columns {
 pub(crate) use short_columns;
 
 impl ShortRow {
+    /// Published to an audience that subscribers and friends are told about
+    /// (once, [`listing::after_change_in`]): PUBLIC or one of the social audiences.
+    pub fn is_announceable(&self) -> bool {
+        self.is_published()
+            && !self.suspended
+            && matches!(
+                self.visibility,
+                access::PUBLIC | access::FRIENDS | access::FOLLOWERS | access::CLOSE_FRIENDS | access::CIRCLE
+            )
+    }
+
     /// The clip whose media the short plays. An upload that only names a clip
     /// as its source is its owner's own footage and plays none.
     pub fn clip_played(&self) -> Option<Uuid> {
@@ -194,6 +208,11 @@ impl ShortRow {
     /// See [`ShortFacts::lock_facts`].
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         self.facts().lock_facts()
+    }
+
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
     }
 
     /// The audience the short is shared with, as the social graph names
@@ -230,7 +249,7 @@ impl ShortRow {
 
     /// Path of the short in the owner's studio.
     pub fn studio_path(&self) -> String {
-        format!("/studio/shorts/{}", self.short_id)
+        format!("/shorts/studio/{}", self.short_id)
     }
 
     pub fn cover(&self) -> Option<Image> {
@@ -945,6 +964,7 @@ impl Shorts {
         let core = &self.core;
         let context = listing::Context::load(self, short).await?;
         let mut tx = core.db.begin().await?;
+        let held = self.hold(&mut tx, short, Hold::Row).await?;
         // Until a cover of the creator's choosing exists, the poster stands in.
         let updated: Option<Uuid> = sqlx::query_scalar(
             "UPDATE shorts SET status = 2, processing_error = '', poster = $2, duration_seconds = $3, width = $4,
@@ -968,7 +988,7 @@ impl Shorts {
             // A silent video has no sound of its own to offer.
             sounds::drop_own_original_in(&mut tx, short.id).await?;
         }
-        let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, true, &context, &held).await?;
         if let (COVER_FRAME, Some(offset_ms)) = (row.cover_kind, row.cover_offset_ms) {
             queue_cover(&mut tx, row.id, offset_ms).await?;
         }
@@ -1024,45 +1044,47 @@ impl Shorts {
     pub async fn reconcile(&self) -> AppResult<u64> {
         let core = &self.core;
         let mut touched = 0;
+        let mut turns = Turns::new("catching a short up with its media");
         let drafts: Vec<ShortRow> = sqlx::query_as(concat!(
             "SELECT ",
             short_columns!(),
-            " FROM shorts s WHERE s.status = 1 AND s.created_at < now() - interval '1 minute' ORDER BY s.id LIMIT 500"
+            " FROM shorts s WHERE s.status = 1 AND s.created_at < now() - interval '1 minute' ORDER BY s.id"
         ))
         .fetch_all(&core.db)
         .await?;
         for draft in drafts {
-            self.sync_processing(&draft).await?;
-            if find_by_id(core, draft.id).await?.is_some_and(|row| row.status != PROCESSING) {
-                touched += 1;
-            }
+            let went = async {
+                self.sync_processing(&draft).await?;
+                Ok(find_by_id(core, draft.id).await?.is_some_and(|row| row.status != PROCESSING))
+            };
+            touched += u64::from(turns.took(draft.id, went.await).unwrap_or(false));
         }
         let pending: Vec<Uuid> = sqlx::query_scalar(
             "SELECT cover_pending_asset_id FROM shorts
-             WHERE cover_pending_asset_id IS NOT NULL AND updated_at < now() - interval '1 minute' LIMIT 500",
+             WHERE cover_pending_asset_id IS NOT NULL AND updated_at < now() - interval '1 minute'",
         )
         .fetch_all(&core.db)
         .await?;
         for asset_id in pending {
-            if self.sync_cover(asset_id).await? {
-                touched += 1;
-            }
+            let went = self.sync_cover(asset_id).await;
+            touched += u64::from(turns.took(format_args!("cover {asset_id}"), went).unwrap_or(false));
         }
         let uncut: Vec<(Uuid, i32)> = sqlx::query_as(
             "SELECT id, cover_offset_ms FROM shorts
              WHERE status = 2 AND cover_kind = 2 AND cover_asset_id IS NULL AND cover_pending_asset_id IS NULL
-               AND cover_offset_ms IS NOT NULL AND updated_at < now() - interval '10 minutes'
-             LIMIT 200",
+               AND cover_offset_ms IS NOT NULL AND updated_at < now() - interval '10 minutes'",
         )
         .fetch_all(&core.db)
         .await?;
         for (short_id, offset_ms) in uncut {
-            let mut tx = core.db.begin().await?;
-            queue_cover(&mut tx, short_id, offset_ms).await?;
-            tx.commit().await?;
-            touched += 1;
+            let went = async {
+                let mut tx = core.db.begin().await?;
+                queue_cover(&mut tx, short_id, offset_ms).await?;
+                Ok(tx.commit().await?)
+            };
+            touched += u64::from(turns.took(short_id, went.await).is_some());
         }
-        Ok(touched)
+        turns.end().map(|()| touched)
     }
 }
 
@@ -1121,6 +1143,7 @@ impl Shorts {
         }
         let mut aftermath = Aftermath::default();
         let mut tx = core.db.begin().await?;
+        let held = self.hold(&mut tx, short, Hold::Row).await?;
         let current =
             find_in(&mut tx, short.id).await?.filter(|current| !current.is_withdrawn()).ok_or_else(not_found)?;
         // The visibility under the lock, which another edit may have changed since.
@@ -1181,7 +1204,7 @@ impl Shorts {
         if edit.visibility.is_some() {
             assets::set_shown(&mut tx, &holder(short.id), shown).await?;
         }
-        let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context).await?;
+        let row = listing::after_change_in(&self.core, &mut tx, short.id, false, &context, &held).await?;
         listing::announce_audience_in(&mut tx, &current, &row, &context).await?;
         if let (Some(CoverPlan::Frame(offset_ms)), true) = (&cover, row.is_published()) {
             queue_cover(&mut tx, row.id, *offset_ms).await?;
@@ -1433,7 +1456,7 @@ pub async fn purge_withdrawn(core: &Core, retention_days: i32) -> AppResult<u64>
     let rows: Vec<ShortRow> = sqlx::query_as(concat!(
         "SELECT ",
         short_columns!(),
-        " FROM shorts s WHERE s.status = 4 AND s.withdrawn_at < now() - make_interval(days => $1) ORDER BY s.id LIMIT 200"
+        " FROM shorts s WHERE s.status = 4 AND s.withdrawn_at < now() - make_interval(days => $1) ORDER BY s.id"
     ))
     .bind(retention_days)
     .fetch_all(&core.db)
@@ -1525,10 +1548,11 @@ pub(crate) async fn delete_of_owner(core: &Core, owner_id: Uuid, removal: Remova
 
 async fn delete_each(core: &Core, rows: Vec<ShortRow>, removal: Removal) -> AppResult<u64> {
     let mut count = 0;
+    let mut turns = Turns::new("deleting a short");
     for row in rows {
-        count += u64::from(delete(core, &row, None, removal).await?);
+        count += u64::from(turns.took(row.id, delete(core, &row, None, removal).await).unwrap_or(false));
     }
-    Ok(count)
+    turns.end().map(|()| count)
 }
 
 #[cfg(test)]

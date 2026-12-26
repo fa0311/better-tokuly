@@ -365,6 +365,41 @@ async fn hidden_results_are_told_at_the_end_and_never_before() {
     }
 }
 
+/// The server was down when the poll went out and is back when its results do, before the next attempt at the poll.
+#[tokio::test]
+async fn results_do_not_arrive_before_the_poll() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let other = Remote::start().await;
+    follower(&ctx, &yui, &other, "carol").await;
+    remote.away(true);
+    let note = asked(&ctx, &yui, false, ALWAYS).await;
+    voted(&ctx, &other, "carol", &yui, note, "海").await;
+    remote.away(false);
+    close(&ctx, note).await;
+    tell_counts(&ctx, &yui, note).await.expect("the end is told");
+
+    // The attempts that are due: at the results. Only the server that has the poll gets them.
+    ctx.deliver_all(&yui).await;
+    assert_eq!(counts(&other.kept_poll(note).unwrap()), [Some(1), Some(0)]);
+    assert!(remote.activities().iter().all(|activity| activity["type"] != "Update"));
+    let waits: Vec<(String, bool, i32)> = sqlx::query_as(
+        "SELECT d.kind, d.retry_at > c.retry_at, d.attempt_count FROM federation_deliveries d
+         JOIN federation_deliveries c ON c.note_id = d.note_id AND c.inbox = d.inbox AND c.kind = 'create'
+         WHERE d.note_id = $1 AND d.kind = 'update' AND d.status = 'pending'",
+    )
+    .bind(note)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(waits, [("update".to_owned(), true, 0)], "after the poll's next attempt, and no attempt of its own");
+
+    ctx.time_passes(&yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["create", "update"]);
+    let kept = remote.kept_poll(note).unwrap();
+    assert_eq!((counts(&kept), &kept["closed"]), (vec![Some(1), Some(0)], &kept["endTime"]));
+}
+
 /// The counts reach the server of someone who votes and does not follow; it hears of the deletion too. The author does
 /// not learn of it from their data.
 #[tokio::test]

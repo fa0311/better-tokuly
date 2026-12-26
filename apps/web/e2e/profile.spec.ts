@@ -37,6 +37,7 @@ test("the own profile: edit as the one action, the owner's numbers in their own 
   expect(await moreMenu(page)).toEqual([
     "チャットで送る",
     "ノートに書く",
+    "記憶にのせる",
     "コミュニティに投稿",
     "リンクをコピー",
   ]);
@@ -65,6 +66,7 @@ test("a stranger: ともだちになる first, フォロー beside it, the rest 
   expect(await moreMenu(page)).toEqual([
     "チャットで送る",
     "ノートに書く",
+    "記憶にのせる",
     "コミュニティに投稿",
     "リンクをコピー",
     "リストに追加",
@@ -121,6 +123,7 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
   expect(await moreMenu(page)).toEqual([
     "チャットで送る",
     "ノートに書く",
+    "記憶にのせる",
     "コミュニティに投稿",
     "リンクをコピー",
     "通報する",
@@ -159,6 +162,7 @@ test("a channel and a community use the same frame: 登録 and 参加 are the ma
   expect(await entriesOf(page, tiles.getByRole("button", { name: "シェアする" }))).toEqual([
     "チャットで送る",
     "ノートに書く",
+    "記憶にのせる",
     "コミュニティに投稿",
     "リンクをコピー",
   ]);

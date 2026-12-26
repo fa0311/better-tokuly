@@ -112,6 +112,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     const carried = LEADS.filter(({ to }) => to.includes("?"));
     expect([...new Set(carried.map(({ name }) => name))]).toEqual([
       "friend: plan",
+      "friend: meet",
       "friend: showOnMap",
       "place: happened",
       "place: plan",
@@ -156,7 +157,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       }
       const query = to.slice(to.indexOf("?"));
       expect(hrefOf(to)).toContain(query);
-      if (/: (showOnMap|happened)$/.test(name)) continue;
+      if (/: (showOnMap|happened|meet)$/.test(name)) continue;
       // The form of a new plan and that of a new place hand all they are given to `planStart` and
       // `placeDraft`, whose tests read the values.
       expect(read(name)).toContain(

@@ -147,6 +147,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
         library("dnd kit Accessibility", "@dnd-kit/accessibility", "https://dndkit.com/", "MIT"),
         library("dnd kit Sortable", "@dnd-kit/sortable", "https://dndkit.com/", "MIT"),
         library("dnd kit Utilities", "@dnd-kit/utilities", "https://dndkit.com/", "MIT"),
+        library("d3-hierarchy", "d3-hierarchy", "https://d3js.org/d3-hierarchy", "ISC"),
         library("d3-scale", "d3-scale", "https://d3js.org/d3-scale", "ISC"),
         library("d3-shape", "d3-shape", "https://d3js.org/d3-shape", "ISC"),
         library("DataLoader", "dataloader", "https://github.com/graphql/dataloader", "MIT"),
@@ -313,7 +314,9 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://github.com/dcastil/tailwind-merge",
           "MIT",
         ),
+        library("Turf bearing", "@turf/bearing", "https://turfjs.org/", "MIT"),
         library("Turf circle", "@turf/circle", "https://turfjs.org/", "MIT"),
+        library("Turf destination", "@turf/destination", "https://turfjs.org/", "MIT"),
         library("Turf distance", "@turf/distance", "https://turfjs.org/", "MIT"),
         library("Turf length", "@turf/length", "https://turfjs.org/", "MIT"),
         library(

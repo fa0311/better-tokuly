@@ -25,4 +25,5 @@ tracing.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
 tokuly-testkit.workspace = true

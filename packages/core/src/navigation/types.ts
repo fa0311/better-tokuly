@@ -2,6 +2,7 @@
 export type IconName =
   | "Activity"
   | "Bell"
+  | "BellRing"
   | "Bookmark"
   | "CalendarDays"
   | "CalendarHeart"
@@ -39,6 +40,7 @@ export type IconName =
   | "SmilePlus"
   | "Sparkles"
   | "Star"
+  | "Target"
   | "StickyNote"
   | "AtSign"
   | "Bot"

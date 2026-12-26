@@ -7,6 +7,7 @@ import {
   CircleDollarSign,
   Gift,
   Landmark,
+  LayoutGrid,
   type LucideIcon,
   Radio,
   ShoppingBag,
@@ -34,6 +35,7 @@ function entryVisual(entry: wallet.LedgerEntry): { icon: LucideIcon; tint: strin
   if (topic === "live") return { icon: Radio, tint: "bg-pink" };
   if (topic === "stamp") return { icon: Smile, tint: "bg-sky" };
   if (topic === "payout") return { icon: Landmark, tint: "bg-mint" };
+  if (topic === "dev") return { icon: LayoutGrid, tint: "bg-sky" };
   if (entry.kind === wallet.EntryKind.ADJUSTMENT)
     return { icon: Wrench, tint: "bg-surface-3 text-ink" };
   if (entry.kind === wallet.EntryKind.TRANSFER) return { icon: ArrowLeftRight, tint: "bg-pink" };
@@ -256,6 +258,15 @@ function EntryDialog({
             className="font-bold text-brand underline decoration-2 underline-offset-2"
           >
             {t("entry.openPack")}
+          </Link>
+        )}
+        {memo.app_id && (
+          <Link
+            to="/miniapps/$appId/about"
+            params={{ appId: memo.app_id }}
+            className="font-bold text-brand underline decoration-2 underline-offset-2"
+          >
+            {t("entry.openApp")}
           </Link>
         )}
       </div>

@@ -72,6 +72,14 @@ export function rememberEntry(queryClient: QueryClient, entry: wallet.LedgerEntr
   }
 }
 
+/**
+ * Coins of the account were spent just now: what shows them is read again, whether or not the push
+ * about it arrives (a page of its own, as a mini app's, may have no connection).
+ */
+export function rereadCoins(queryClient: QueryClient): void {
+  void reread(queryClient, [walletKeys.balance, walletKeys.ledgers, walletKeys.spendingLimit]);
+}
+
 const { PurchaseStatus: P, PayoutStatus: R } = wallet;
 
 /**

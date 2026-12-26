@@ -14,7 +14,8 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: map-replay-01-live
 
-# From the map's menu: the bar is there at once, and the day plays by itself.
+# From the map's menu: the bar is there at once. The day plays by itself only on a device with
+# animations (CI's emulator has none), so the flow goes through it by hand.
 - tapOn: { id: "map-more" }
 - waitForAnimationToEnd
 - takeScreenshot: map-replay-02-menu
@@ -42,14 +43,13 @@ env:
 - tapOn: { id: "map-sheet-close" }
 - assertVisible: { id: "replay-bar" }
 
-# The day before: the viewer's own walk, with their pin on it only while it lasted.
-- tapOn: { id: "replay-speed" }
-- tapOn: { id: "replay-speed" }
+# The day before: the viewer's own walk, with their pin on it only while it lasted. The middle of the
+# slider is noon, or without animations the beginning or the end of the walk; it stands still there.
 - tapOn: { id: "replay-previous" }
 - extendedWaitUntil:
-    visible: { id: "replay-traveller" }
-    timeout: 40000
-- tapOn: { id: "replay-play" }
+    visible: { id: "replay-ready" }
+    timeout: 20000
+- tapOn: { id: "replay-slider" }
 - waitForAnimationToEnd
 - assertVisible: { id: "replay-traveller" }
 - takeScreenshot: map-replay-06-traveller

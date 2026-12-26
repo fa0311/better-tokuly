@@ -583,4 +583,191 @@ describe("MiniAppScreen", () => {
     await ask("1", { method: "shareCard", card: { title: "t", text: "", path: "/" } });
     expect(answerTo("1")?.error?.code).toBe("NOT_IN_CONVERSATION");
   });
+
+  describe("pay", () => {
+    const PAY = {
+      method: "pay",
+      amount: 50,
+      title: "ページのことば",
+      reference: "order-7",
+      idempotencyKey: "order-7-first",
+    } as const;
+    /** What the server made of it: the sheet shows this, never what the page sent. */
+    const payment = (state = dev.AppPaymentState.REQUESTED) =>
+      create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state });
+    const PAYABLE = {
+      ...MINI_APP,
+      scopes: [{ scope: "wallet:write", description: { ja: "コインを使う", en: "Coins" } }],
+    };
+
+    /** The API with a wallet of `coins`; `confirm` answers the person's yes. */
+    const paying = ({
+      coins = 100n,
+      confirm = async (): Promise<unknown> => ({ payment: payment(dev.AppPaymentState.PAID) }),
+      granted = ["wallet:write"],
+    } = {}) =>
+      signIn({
+        overrides: (sent) => {
+          const record =
+            (method: string, result: () => Promise<unknown>) => async (request: never) => {
+              sent.push({ method, request });
+              return result();
+            };
+          return {
+            getMiniApp: async () => ({ miniApp: PAYABLE, grantedScopes: granted }),
+            grantMiniApp: record("grant", async () => ({ grantedScopes: ["wallet:write"] })),
+            getBalance: async () => ({ balance: { coins, earnings: 0n } }),
+            requestAppPayment: record("request", async () => ({ payment: payment() })),
+            confirmAppPayment: record("confirm", confirm),
+            declineAppPayment: record("decline", async () => ({
+              payment: payment(dev.AppPaymentState.DECLINED),
+            })),
+          };
+        },
+      });
+    const made = (sent: Sent, method: string) => sent.filter((call) => call.method === method);
+
+    it("shows the server's amount and title, and pays once however often the button is pressed", async () => {
+      let arrives = () => {};
+      const sent = paying({
+        confirm: () =>
+          new Promise((resolve) => {
+            arrives = () => resolve({ payment: payment(dev.AppPaymentState.PAID) });
+          }),
+      });
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment");
+      expect(made(sent, "request")[0]?.request).toMatchObject({
+        appId: MINI_APP.appId,
+        amount: 50n,
+        title: "ページのことば",
+        reference: "order-7",
+        idempotencyKey: "order-7-first",
+      });
+      expect(screen.getByTestId("mini-app-payment-title")).toHaveTextContent("ジュース");
+      expect(screen.getByTestId("mini-app-payment-amount")).toHaveTextContent("🪙 60");
+      await waitFor(() =>
+        expect(screen.getByTestId("mini-app-payment-after")).toHaveTextContent("🪙 40"),
+      );
+      await pressArmed("mini-app-pay");
+      await act(() => fireEvent.press(screen.getByTestId("mini-app-pay")));
+      // Nothing closes the sheet under a yes on its way.
+      await act(() => fireEvent.press(screen.getByTestId("sheet-outside")));
+      expect(answerTo("1")).toBeUndefined();
+      await act(async () => arrives());
+      await waitFor(() =>
+        expect(answerTo("1")).toMatchObject({ ok: true, result: { id: "p1", state: "paid" } }),
+      );
+      expect(made(sent, "confirm")).toHaveLength(1);
+      expect(made(sent, "decline")).toHaveLength(0);
+    });
+
+    it("asks for the scope first, in the one consent sheet", async () => {
+      const sent = paying({ granted: [] });
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-consent");
+      expect(made(sent, "request")).toHaveLength(0);
+      await pressArmed("mini-app-allow");
+      await screen.findByTestId("mini-app-payment");
+      expect(made(sent, "request")).toHaveLength(1);
+    });
+
+    it.each(["mini-app-payment-cancel", "sheet-outside"])(
+      "declines when closed by %s",
+      async (by) => {
+        const sent = paying();
+        await open();
+        await ask("1", PAY);
+        await screen.findByTestId("mini-app-payment");
+        await waitFor(() =>
+          expect(screen.getByTestId("mini-app-payment-after")).toHaveTextContent("🪙 40"),
+        );
+        await act(() => fireEvent.press(screen.getByTestId(by)));
+        await waitFor(() => expect(answerTo("1")?.error?.code).toBe("PAYMENT_DECLINED"));
+        expect(made(sent, "decline").map((call) => call.request)).toEqual([{ id: "p1" }]);
+        expect(made(sent, "confirm")).toHaveLength(0);
+      },
+    );
+
+    it("says how many coins are missing, with the button there but off", async () => {
+      paying({ coins: 10n });
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment-buy");
+      expect(screen.getByTestId("mini-app-payment-problem")).toHaveTextContent(/50/);
+      expect(screen.getByTestId("mini-app-pay")).toBeDisabled();
+      await act(() => fireEvent.press(screen.getByTestId("mini-app-payment-cancel")));
+      await waitFor(() => expect(answerTo("1")?.error?.code).toBe("INSUFFICIENT_COINS"));
+    });
+
+    it("keeps the sheet for another try after a refusal, and tells the page no number of the person's", async () => {
+      paying({
+        confirm: async () => {
+          throw new ConnectError("limit 3000 yen", Code.FailedPrecondition, {
+            "x-tokuly-error": "SPENDING_LIMIT_REACHED",
+          });
+        },
+      });
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment");
+      await pressArmed("mini-app-pay");
+      await screen.findByTestId("mini-app-payment-limit");
+      expect(answerTo("1")).toBeUndefined();
+      await act(() => fireEvent.press(screen.getByTestId("mini-app-payment-cancel")));
+      await waitFor(() => expect(answerTo("1")?.error?.code).toBe("SPENDING_LIMIT"));
+      expect(JSON.stringify(answerTo("1"))).not.toContain("3000");
+    });
+
+    it("answers a second payment at once with BUSY", async () => {
+      const sent = paying();
+      await open();
+      const onMessage = mockWeb.props.onMessage as (event: unknown) => void;
+      await act(async () => {
+        for (const [id, call] of [
+          ["1", PAY],
+          ["2", { ...PAY, idempotencyKey: "order-8-first" }],
+        ] as const)
+          onMessage({
+            nativeEvent: {
+              url: `${ORIGIN}/`,
+              isTopFrame: true,
+              data: JSON.stringify(requestOf(id, call)),
+            },
+          });
+      });
+      await waitFor(() => expect(answerTo("2")?.error?.code).toBe("BUSY"));
+      await screen.findByTestId("mini-app-payment");
+      expect(made(sent, "request")).toHaveLength(1);
+    });
+
+    it("declines what the page before asked, and answers nothing to the one that came", async () => {
+      const sent = paying();
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment");
+      await act(async () => (mockWeb.props.onLoadStart as () => void)());
+      await waitFor(() => expect(made(sent, "decline")).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByTestId("mini-app-payment")).toBeNull());
+      expect(answerTo("1")).toBeUndefined();
+    });
+
+    it("declines when the mini app is closed", async () => {
+      const sent = paying();
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment");
+      await screen.unmount();
+      await waitFor(() => expect(made(sent, "decline")).toHaveLength(1));
+    });
+
+    it("is not asked of a mini app whose manifest leaves the scope out", async () => {
+      signIn();
+      await open();
+      await ask("1", PAY);
+      await waitFor(() => expect(answerTo("1")?.error?.code).toBe("SCOPE_NOT_REQUESTED"));
+    });
+  });
 });

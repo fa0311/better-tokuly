@@ -22,6 +22,7 @@ use chrono::Utc;
 use futures::StreamExt as _;
 use tokio::sync::Semaphore;
 use tokuly_core::{
+    jobs::Turns,
     prelude::*,
     presence::{CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, TYPING_SUBJECT, TypingSignal},
 };
@@ -276,19 +277,23 @@ impl Chat {
         gone.sort_unstable();
         let mut conversations: Vec<Uuid> = gone.iter().map(|(conversation_id, _)| *conversation_id).collect();
         conversations.dedup();
+        let mut turns = Turns::new("telling who left a conversation");
         for conversation_id in &conversations {
             let changed: Vec<Uuid> =
                 gone.iter().filter(|(of, _)| of == conversation_id).map(|(_, user_id)| *user_id).collect();
-            // Only what really ran out: a signal repeated since has a later score.
-            redis::cmd("ZREMRANGEBYSCORE")
-                .arg(presence_key(*conversation_id))
-                .arg("-inf")
-                .arg(now)
-                .query_async::<()>(&mut conn)
-                .await?;
-            self.push_presence(*conversation_id, &changed).await?;
+            let went = async {
+                // Only what really ran out: a signal repeated since has a later score.
+                redis::cmd("ZREMRANGEBYSCORE")
+                    .arg(presence_key(*conversation_id))
+                    .arg("-inf")
+                    .arg(now)
+                    .query_async::<()>(&mut conn)
+                    .await?;
+                self.push_presence(*conversation_id, &changed).await
+            };
+            turns.took(conversation_id, went.await);
         }
-        Ok(conversations.len())
+        turns.end().map(|()| conversations.len())
     }
 
     /// Handles "started / stopped typing" from a client: accepted members

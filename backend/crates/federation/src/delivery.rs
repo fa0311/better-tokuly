@@ -17,8 +17,8 @@
 //! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]). To a server that was not told of the account's key yet, what is not that goes out
-//! after it ([`crate::handover`]).
+//! ends ([`crate::standing`]). A note's Update goes out after its Create, and a Move after the account's Update.
+//! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
@@ -277,8 +277,9 @@ pub(crate) struct DeliveryRow {
     pub attempt_count: i32,
 }
 
-/// How long after the next attempt at an `Update` a `Move` that waits for it looks again.
-const MOVE_AFTER_UPDATE: chrono::Duration = chrono::Duration::minutes(1);
+/// How long after the next attempt at what comes first the activity that waits for it looks again: other servers
+/// answer before they are done with what they took.
+const AFTER_THE_FIRST: chrono::Duration = chrono::Duration::minutes(1);
 
 /// How an inbox that does not believe a signature answers.
 const UNAUTHORIZED: &str = "HTTP 401";
@@ -318,7 +319,7 @@ pub enum Outcome {
     Cancelled(&'static str),
     /// Not while the account is suspended.
     Held,
-    /// Not before: that server is being told of a new key. No attempt was made.
+    /// Not before: that server is being told of a new key, or of what comes first. No attempt was made.
     Waits(DateTime<Utc>),
 }
 
@@ -470,9 +471,7 @@ impl Federation {
             let key = self.instance_key().await?;
             return self.post(&url, Signed::with(&key, &self.urls.instance_key_id(), &delivery.activity, &url)?).await;
         };
-        if delivery.kind == "move"
-            && let Some(until) = self.after_the_updates(user_id, &delivery.inbox).await?
-        {
+        if let Some(until) = self.after_what_comes_first(user_id, delivery).await? {
             return Ok(Outcome::Waits(until));
         }
         let host = crate::remote::authority(&url).unwrap_or_default();
@@ -501,18 +500,31 @@ impl Federation {
         self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
     }
 
-    /// Until when a `Move` waits because an `Update` of the account is still to reach the same inbox: the account says
-    /// first that it moved. The two are apart when the `Update` waited for a new key ([`crate::handover`]) or was tried again.
-    async fn after_the_updates(&self, user_id: Uuid, inbox: &str) -> AppResult<Option<DateTime<Utc>>> {
+    /// Until when an activity waits because one that has to be there before it is still to reach the same inbox:
+    ///
+    /// - A `Move` waits for every `Update` of the account, which says first that it moved.
+    /// - An `Update` of a note waits for its `Create`. Misskey drops the `Update` of a poll it does not have (and answers
+    ///   202), and would keep the counts of the `Create` that comes later.
+    ///
+    /// The two are apart when the first was tried again, or waited for a new key ([`crate::handover`]).
+    async fn after_what_comes_first(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
+        let (first, note_id) = match delivery.kind.as_str() {
+            "move" => ("update_actor", None),
+            "update" => ("create", delivery.note_id),
+            _ => return Ok(None),
+        };
         let next: Option<DateTime<Utc>> = sqlx::query_scalar(
             "SELECT max(COALESCE(retry_at, now())) FROM federation_deliveries
-             WHERE user_id = $1 AND inbox = $2 AND kind = 'update_actor' AND status IN ('pending', 'retrying')",
+             WHERE user_id = $1 AND inbox = $2 AND kind = $3 AND ($4::uuid IS NULL OR note_id = $4)
+               AND status IN ('pending', 'retrying')",
         )
         .bind(user_id)
-        .bind(inbox)
+        .bind(&delivery.inbox)
+        .bind(first)
+        .bind(note_id)
         .fetch_one(&self.core.db)
         .await?;
-        Ok(next.map(|next| next.max(Utc::now()) + MOVE_AFTER_UPDATE))
+        Ok(next.map(|next| next.max(Utc::now()) + AFTER_THE_FIRST))
     }
 
     /// One request to an inbox.

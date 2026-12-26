@@ -18,7 +18,7 @@ use tokuly_core::{
     analytics::AnalyticsEvent,
     bus::{STREAM_ANALYTICS, StartAt},
     events::{self, ConsumeOptions},
-    jobs::{JobKind, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, Tick, Turns},
     prelude::*,
 };
 
@@ -91,11 +91,7 @@ impl Quest {
         // Again after success: the counters are absolute, only the difference is applied.
         self.core.jobs.every(Flush, Schedule::EverySeconds(1), move || {
             let quest = quest.clone();
-            async move {
-                // Keep going while there is a backlog.
-                while quest.flush_due().await? > 0 && !quest.core.shutdown.is_cancelled() {}
-                Ok(())
-            }
+            async move { quest.flush_due().await.map(drop) }
         });
 
         let quest = self.clone();
@@ -119,9 +115,11 @@ impl Quest {
         self.core.jobs.every(Payouts, Schedule::EveryMinutes(1, 0), move || {
             let quest = quest.clone();
             async move {
-                quest.pay_stragglers().await?;
-                quest.settle_pending_restores().await?;
-                quest.reward_stragglers().await.map(drop)
+                let mut turns = Turns::new("quest payouts");
+                turns.took("claims", quest.pay_stragglers().await);
+                turns.took("streak restores", quest.settle_pending_restores().await);
+                turns.took("level-ups", quest.reward_stragglers().await);
+                turns.end()
             }
         });
 
@@ -267,15 +265,25 @@ impl Quest {
     }
 
     /// Grants level-up coins a stopped process left ungranted. Returns how
-    /// many players were caught up.
+    /// many players were behind. One whose coins cannot be granted keeps no
+    /// other from theirs; the first failure is returned at the end.
     pub async fn reward_stragglers(&self) -> AppResult<usize> {
-        let behind: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM quest_profiles WHERE rewarded_level < level AND updated_at < now() - interval '1 minute' LIMIT 200").fetch_all(&self.core.db).await?;
+        let behind: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM quest_profiles
+             WHERE rewarded_level < level AND updated_at < now() - interval '1 minute' ORDER BY user_id",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut turns = Turns::new("granting level-up coins");
         for user_id in &behind {
-            let profile = self.profile(*user_id).await?;
-            let effects = crate::earnings::Effects::starting_from(&profile);
-            self.announce(*user_id, effects).await;
+            turns.took(user_id, self.reward_straggler(*user_id).await);
         }
-        Ok(behind.len())
+        turns.end().map(|()| behind.len())
+    }
+
+    async fn reward_straggler(&self, user_id: Uuid) -> AppResult<()> {
+        let profile = self.profile(user_id).await?;
+        self.reward_levels(user_id, profile.rewarded_level, profile.level).await.map(drop)
     }
 
     /// Deletes what nothing reads any more.

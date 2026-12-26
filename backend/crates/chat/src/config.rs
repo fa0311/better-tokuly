@@ -260,6 +260,36 @@ pub struct ChatConfig {
     )]
     pub bot_conversation_hourly_limit: u32,
 
+    /// Summaries one user may have made per hour of what they missed in groups. Each counts for one of
+    /// their answers of Tokuly Bot too.
+    #[arg(
+        id = "chat_bot_summary_hourly_limit",
+        long = "chat-bot-summary-hourly-limit",
+        env = "TOKULY_CHAT_BOT_SUMMARY_HOURLY_LIMIT",
+        default_value_t = 5
+    )]
+    pub bot_summary_hourly_limit: u32,
+
+    /// The most messages of a group that one summary is made from: the newest.
+    #[arg(
+        id = "chat_bot_summary_max_messages",
+        long = "chat-bot-summary-max-messages",
+        env = "TOKULY_CHAT_BOT_SUMMARY_MAX_MESSAGES",
+        default_value_t = 500
+    )]
+    pub bot_summary_max_messages: u32,
+
+    /// Tokens of messages the AI model is given at once for a summary; more are summed up in parts that
+    /// are put together. About 1500 more have to fit the model's context, and its answer. 0: by the
+    /// model, 3000 for one that is not known (most local servers read 4096 unless told otherwise).
+    #[arg(
+        id = "chat_bot_summary_part_tokens",
+        long = "chat-bot-summary-part-tokens",
+        env = "TOKULY_CHAT_BOT_SUMMARY_PART_TOKENS",
+        default_value_t = 0
+    )]
+    pub bot_summary_part_tokens: u32,
+
     // ── limits ──
     /// Members a group may have.
     #[arg(
@@ -378,6 +408,9 @@ impl Default for ChatConfig {
             bot_enabled: true,
             bot_hourly_limit: 30,
             bot_conversation_hourly_limit: 60,
+            bot_summary_hourly_limit: 5,
+            bot_summary_max_messages: 500,
+            bot_summary_part_tokens: 0,
             max_group_members: 100,
             disappear_test_seconds: 0,
             edit_window_seconds: 900,
@@ -447,6 +480,14 @@ impl ChatConfig {
             "the POV answer and reply lifetimes must be positive"
         );
         anyhow::ensure!(self.ai_timeout_seconds >= 1, "TOKULY_AI_TIMEOUT_SECONDS must be at least 1");
+        anyhow::ensure!(
+            (1..=2000).contains(&self.bot_summary_max_messages),
+            "TOKULY_CHAT_BOT_SUMMARY_MAX_MESSAGES must be between 1 and 2000"
+        );
+        anyhow::ensure!(
+            self.bot_summary_part_tokens == 0 || (1000..=200_000).contains(&self.bot_summary_part_tokens),
+            "TOKULY_CHAT_BOT_SUMMARY_PART_TOKENS must be 0 or between 1000 and 200000"
+        );
         let livekit = [&self.livekit_url, &self.livekit_public_url, &self.livekit_api_key, &self.livekit_api_secret];
         let set = livekit.iter().filter(|value| !value.is_empty()).count();
         anyhow::ensure!(
@@ -496,6 +537,9 @@ impl ChatConfig {
         "bot_enabled",
         "bot_hourly_limit",
         "bot_conversation_hourly_limit",
+        "bot_summary_hourly_limit",
+        "bot_summary_max_messages",
+        "bot_summary_part_tokens",
         "max_group_members",
         "edit_window_seconds",
         "request_message_limit",

@@ -103,6 +103,13 @@ pub async fn playback_lock() -> tokio::sync::MutexGuard<'static, ()> {
     LOCK.lock().await
 }
 
+/// The ranking is one for all: a test that makes one and reads it holds this. Another test's run in between moves
+/// ranks, and one beside it holds rows that this one then leaves to it.
+pub async fn ranking_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    LOCK.lock().await
+}
+
 /// A lowercase string no other test uses, e.g. for handles and hashtags.
 pub fn unique(prefix: &str) -> String {
     format!("{prefix}{}", tokuly_core::ids::random_base62(10).to_ascii_lowercase())
@@ -438,6 +445,16 @@ impl Ctx {
             ..Default::default()
         };
         self.update(owner, &request).await.expect("change visibility")
+    }
+
+    /// Changes the row alone, for a moment at which the owner is held: the API would wait.
+    pub async fn set_visibility_row(&self, short_id: Uuid, visibility: Visibility) {
+        sqlx::query("UPDATE shorts SET visibility = $2 WHERE id = $1")
+            .bind(short_id)
+            .bind(visibility as i32)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
     }
 
     pub async fn delete(&self, owner: &TestUser, short_id: &str) {

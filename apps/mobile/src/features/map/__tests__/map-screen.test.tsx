@@ -122,7 +122,7 @@ beforeEach(() => {
       approximate: false,
     },
     stopOwed: false,
-    delivery: { acceptedAt: null, missed: 0 },
+    delivery: { acceptedAt: null, at: null, missed: 0 },
   });
 });
 
@@ -157,7 +157,7 @@ describe("MapScreen", () => {
     if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderMap();
-    await act(() => useSharing.setState({ delivery: { acceptedAt: null, missed: 2 } }));
+    await act(() => useSharing.setState({ delivery: { acceptedAt: null, at: null, missed: 2 } }));
     const shown = JSON.stringify(screen.toJSON());
     expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
     expect(shown.indexOf('"happenings-list"')).toBeGreaterThan(-1);
@@ -205,10 +205,10 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("map-sheet-back")).toBeNull();
   });
 
-  it("opens the panel its address names, once", async () => {
-    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel: "ghost" });
+  it.each(["ghost", "safety"])("opens the panel its address names, once: %s", async (panel) => {
+    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel });
     await renderMap();
-    expect(screen.getByTestId("ghost-panel")).toBeOnTheScreen();
+    expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
     expect(router.setParams).toHaveBeenCalledWith({ panel: undefined });
   });
 

@@ -108,8 +108,8 @@ export const APP_SCREENS: Record<string, Entry> = {
 
   ...area("map", {
     "(app)/(pages)/(tabs)/map.tsx": member((variant) => `_app/map.tsx#${variant}`, {
-      variants: ["first-visit", "replay"],
-      search: (_, variant) => (variant === "replay" ? "panel=replay" : undefined),
+      variants: ["first-visit", "replay", "meet"],
+      search: (_, variant) => (variant === "first-visit" ? undefined : `panel=${variant}`),
     }),
     "(app)/(pages)/footprints.tsx": member("_app/footprints.tsx"),
     "(app)/(pages)/history/index.tsx": member("_app/history.index.tsx"),
@@ -159,6 +159,11 @@ export const APP_SCREENS: Record<string, Entry> = {
     }),
     "(app)/(pages)/chat/[id]/pins.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
+    }),
+    "(app)/chat/[id]/safety.tsx": member(undefined, {
+      params: (w) => ({ id: w.chat.direct }),
+      moving: true,
+      note: "The scanner of a secret talk's safety number; the world has no secret talk.",
     }),
     "(app)/(pages)/chat/[id]/search.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),

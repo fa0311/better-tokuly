@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     AppError,
@@ -29,6 +30,37 @@ async fn remove_streams(bus: &Bus) {
     for name in [STREAM_EVENTS, STREAM_ANALYTICS, STREAM_LOCATIONS, STREAM_DEAD] {
         bus.js.delete_stream(bus.stream_name(name)).await.expect("stream is deleted");
     }
+}
+
+/// Long enough for every letter of a test.
+const SOON: Duration = Duration::from_secs(60);
+
+/// How many letters were sent, could not be, and are left.
+async fn redrive(bus: &Bus, consumer_prefix: Option<&str>, within: Duration) -> (usize, usize, usize) {
+    let (done, went) = dead_letters::redrive(bus, consumer_prefix, Instant::now() + within).await;
+    went.expect("the letters can be read");
+    (done.sent, done.failed, done.left)
+}
+
+fn an_event() -> Vec<u8> {
+    let event = Event {
+        id: Uuid::now_v7(),
+        topic: "notes.note.created".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::json!({}),
+    };
+    serde_json::to_vec(&event).unwrap()
+}
+
+/// Buries `letters` of a consumer.
+async fn bury_many(bus: &Bus, consumer: &str, subject: &str, letters: usize) {
+    let payload = an_event();
+    futures::future::try_join_all(
+        (0..letters).map(|_| dead_letters::bury(bus, consumer, subject, &payload, "no luck", 12)),
+    )
+    .await
+    .unwrap();
 }
 
 async fn until(what: &str, mut done: impl AsyncFnMut() -> bool) {
@@ -110,8 +142,7 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
 
     // The cause is fixed; the operator sends it round again.
     broken.store(false, Ordering::SeqCst);
-    let redriven = dead_letters::redrive(&bus, Some("purger"), 10).await.unwrap();
-    assert_eq!((redriven.sent, redriven.failed), (1, 0));
+    assert_eq!(redrive(&bus, Some("purger"), SOON).await, (1, 0, 0));
     until("the event is handled", async || handled.load(Ordering::SeqCst) == 1).await;
     assert!(dead_letters::list(&bus, None, 10).await.unwrap().is_empty(), "sent letters leave the stream");
     // Only the consumer it failed in hears of it again: the other one handled
@@ -122,6 +153,61 @@ async fn an_event_its_consumer_gives_up_on_is_buried_and_can_be_sent_round_again
     stop.cancel();
     let _ = consumer.await;
     let _ = bystander.await;
+    remove_streams(&bus).await;
+}
+
+/// More letters than are read at a time that nothing can send, before the ones that can be sent.
+#[tokio::test]
+async fn letters_that_cannot_be_sent_keep_no_other_from_its_turn() {
+    let bus = isolated_bus().await;
+    bury_many(&bus, "job-old-kind", "job.old.kind", 230).await;
+    bury_many(&bus, "notify-events", "evt.3.notes.note.created", 130).await;
+
+    assert_eq!(redrive(&bus, None, SOON).await, (130, 230, 0));
+    let left = dead_letters::list(&bus, None, 1_000).await.unwrap();
+    assert_eq!(left.len(), 230);
+    assert!(left.iter().all(|buried| buried.letter.consumer == "job-old-kind"));
+    assert_eq!(redrive(&bus, None, SOON).await, (0, 230, 0), "nothing is sent twice");
+    remove_streams(&bus).await;
+}
+
+#[tokio::test]
+async fn a_redrive_whose_time_is_over_says_how_many_of_the_consumer_are_left() {
+    let bus = isolated_bus().await;
+    bury_many(&bus, "feed-events", "evt.3.notes.note.created", 120).await;
+    bury_many(&bus, "notify-events", "evt.3.notes.note.created", 110).await;
+
+    assert_eq!(redrive(&bus, Some("notify"), Duration::ZERO).await, (0, 0, 110));
+    assert_eq!(redrive(&bus, Some("nobody"), SOON).await, (0, 0, 0));
+    assert_eq!(redrive(&bus, Some("notify"), SOON).await, (110, 0, 0));
+    assert!(dead_letters::list(&bus, Some("notify"), 10).await.unwrap().is_empty());
+    assert_eq!(dead_letters::list(&bus, Some("feed"), 1_000).await.unwrap().len(), 120, "another consumer's stay");
+    remove_streams(&bus).await;
+}
+
+#[tokio::test]
+async fn a_letter_that_fails_again_meanwhile_has_no_second_turn_in_the_same_redrive() {
+    let bus = isolated_bus().await;
+    let stop = CancellationToken::new();
+    let tried = Arc::new(AtomicUsize::new(0));
+    let consumer = {
+        let (bus, stop, tried) = (bus.clone(), stop.clone(), tried.clone());
+        tokio::spawn(async move {
+            let options = ConsumeOptions { tries: 1, ..Default::default() };
+            events::consume(bus, "purger", &["notes.note.created"], options, stop, move |_event: Event| {
+                tried.fetch_add(1, Ordering::SeqCst);
+                async { Err(AppError::unavailable("DB_DOWN", "still not fixed")) }
+            })
+            .await;
+        })
+    };
+    bury_many(&bus, "purger", "evt.3.notes.note.created", 250).await;
+
+    assert_eq!(redrive(&bus, None, SOON).await, (250, 0, 0));
+    until("all are buried again", async || dead_letters::list(&bus, None, 1_000).await.unwrap().len() == 250).await;
+    assert_eq!(tried.load(Ordering::SeqCst), 250);
+    stop.cancel();
+    let _ = consumer.await;
     remove_streams(&bus).await;
 }
 

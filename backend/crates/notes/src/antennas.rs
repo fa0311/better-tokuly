@@ -59,6 +59,7 @@ use unicode_normalization::UnicodeNormalization as _;
 
 use crate::{
     Notes,
+    authors::Telling,
     model::{NOTE_COLUMNS, NoteRow, antenna_path, to_json},
     text,
     visibility::{Viewer, sees_note},
@@ -621,8 +622,11 @@ impl Notes {
                 owners.push(owner);
             }
         }
-        let (mut tx, reaching) = self.begin_telling(&note, &owners).await?;
-        let seeing: HashSet<Uuid> = reaching.into_iter().collect();
+        let Some(Telling { mut tx, note, reached }) = self.begin_telling(note.id, note.author_id, &owners).await?
+        else {
+            return Ok(0);
+        };
+        let seeing: HashSet<Uuid> = reached.into_iter().collect();
         let watches: Vec<&Watch> = matched
             .iter()
             .map(|index| matcher.watch(*index))

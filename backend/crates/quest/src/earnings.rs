@@ -299,7 +299,7 @@ impl Quest {
     /// remembers how far it got. Each grant is idempotent per level, so
     /// repeating this after a failure never pays twice. Returns the coins
     /// granted by this call.
-    async fn reward_levels(&self, user_id: Uuid, rewarded: i32, level: i32) -> AppResult<i64> {
+    pub(crate) async fn reward_levels(&self, user_id: Uuid, rewarded: i32, level: i32) -> AppResult<i64> {
         let mut coins = 0;
         for reached in (rewarded + 1)..=level {
             let amount = levels::level_up_coins(reached, self.cfg.level_up_coins, self.cfg.milestone_level_coins);

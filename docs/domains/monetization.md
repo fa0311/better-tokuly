@@ -48,6 +48,11 @@ at which rates, is the operator's decision.
   unlinked impressions of its creator and content type, so a round never
   scans the whole pending set and does not stop while another worker holds
   one pair. While the program is off it claims nothing.
+- A settlement that fails is passed over for the round and tried again in the next, and the others are paid. The
+  failure is logged with the settlement's ID, and the round fails: it counts in `tokuly.jobs.runs`, and one that fails
+  to its last try is a [dead letter](../develop/backend/cross-domain.md#dead-letters) of `monetization.settle` in the
+  console. Nothing else shows a settlement to staff or to the creator, who sees the coins when they arrive. Who is
+  paid first changes no amount: the carry moves at the claim.
 - Impression rows are not a viewing history: each round (on or off) deletes
   settled rows older than the caps' 24-hour window. The settlement rows keep
   the totals of every batch.
@@ -77,9 +82,10 @@ at which rates, is the operator's decision.
 Settlement is two-phase. The claim transaction selects the batch, writes a
 `monetization_settlements` intent, links its impressions and updates the carry
 atomically. The wallet grant is then attempted, after which the same batch is
-marked settled. If the process stops between those phases, the incomplete
-intent is recovered first: the same wallet idempotency key is retried (the
-ledger answers a replay without moving coins again) and finalization completes.
+marked settled. If the process stops between those phases, or the grant fails, the
+next round takes the incomplete intents before it claims anything: the same
+wallet idempotency key is retried (the ledger answers a replay without moving
+coins again) and finalization completes.
 Thus a crash can neither lose a granted payout nor grant it twice.
 
 ### Takedowns

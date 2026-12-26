@@ -33,6 +33,37 @@ fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
 }
 
 #[tokio::test]
+async fn a_bump_is_announced_to_those_who_are_friends_of_both_still() {
+    let ctx = start().await;
+    let (alice, bob, lost, still) = (
+        ctx.app.user("ありす").await,
+        ctx.app.user("ぼぶ").await,
+        ctx.app.user("lost").await,
+        ctx.app.user("still").await,
+    );
+    for (a, b) in [(&alice, &bob), (&alice, &lost), (&bob, &lost), (&alice, &still), (&bob, &still)] {
+        ctx.befriend(a, b).await;
+    }
+    let spot = somewhere();
+    shake(&ctx, &alice, spot).await.unwrap();
+    // The bump, which is stored first, waits for an account it is of.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE").bind(alice.id).execute(&mut *held).await.unwrap();
+    let ends = async {
+        sqlx::query("DELETE FROM friendships WHERE (user_id, friend_id) IN (($1, $2), ($2, $1))")
+            .bind(bob.id)
+            .bind(lost.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let bumps = ctx.app.once_it_waits(held, shake(&ctx, &bob, spot), ends).await.unwrap();
+    assert_eq!(bumps.len(), 1);
+    let told = async |user: &TestUser| ctx.notifications_for(user.id, "social.friends_bumped").await.len();
+    assert_eq!((told(&lost).await, told(&still).await), (0, 1));
+}
+
+#[tokio::test]
 async fn two_friends_shaking_together_bump_once() {
     let ctx = start().await;
     let (alice, bob, mutual, bystander) = (
@@ -166,6 +197,45 @@ async fn shakes_too_far_apart_in_space_or_time_do_not_bump() {
         .await
         .unwrap_err();
     assert_eq!(anonymous.reason, "SIGN_IN_REQUIRED");
+}
+
+/// Puts `count` shakes at a spot straight into the live set, `age` old: of
+/// people who do not exist, so none of them can be bumped.
+async fn crowd_shakes(ctx: &Ctx, (lat, lng): (f64, f64), count: usize, age: Option<Duration>) {
+    let mut pipe = redis::pipe();
+    for _ in 0..count {
+        let member = Uuid::now_v7().simple().to_string();
+        pipe.cmd("GEOADD").arg("social:bump:geo").arg(lng).arg(lat).arg(&member).ignore();
+        if let Some(age) = age {
+            let at = Utc::now().timestamp_millis() - age.as_millis() as i64;
+            pipe.cmd("ZADD").arg("social:bump:seen").arg(at).arg(&member).ignore();
+        }
+        let shake = serde_json::json!({
+            "lat": lat, "lng": lng, "accuracy": 5.0, "at_ms": Utc::now().timestamp_millis(), "intensity": 2.5
+        });
+        pipe.cmd("SET").arg(format!("social:bump:attempt:{member}")).arg(shake.to_string()).arg("EX").arg(6).ignore();
+    }
+    pipe.query_async::<()>(&mut ctx.app.core.cache.conn()).await.unwrap();
+}
+
+#[tokio::test]
+async fn shakes_that_cannot_match_never_crowd_out_a_real_pair() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    let minute = Duration::from_secs(60);
+    // Between the two, so nearer to each than the other is.
+    for (crowd, age) in
+        [("expired", Some(minute)), ("of an earlier release, without a time", None), ("open", Some(Duration::ZERO))]
+    {
+        let spot = somewhere();
+        assert!(shake(&ctx, &alice, spot).await.unwrap().is_empty());
+        // More than one look reads, for those that are left out before the limit.
+        let count = if age == Some(Duration::ZERO) { 40 } else { 1200 };
+        crowd_shakes(&ctx, north_of(spot, 4.0), count, age).await;
+        let bumps = shake(&ctx, &bob, north_of(spot, 8.0)).await.unwrap();
+        assert_eq!(bumps.len(), 1, "among shakes {crowd}");
+    }
 }
 
 #[tokio::test]

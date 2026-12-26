@@ -33,7 +33,7 @@ use connectrpc::ErrorCode;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     prelude::*,
     storage::Bucket,
 };
@@ -925,13 +925,13 @@ impl Emoji {
         let db = &self.core.db;
         let behind: Vec<Uuid> = sqlx::query_scalar(
             "SELECT DISTINCT import_id FROM emoji_import_entries
-             WHERE status = 1 AND asset_id IS NOT NULL AND extracted_at < now() - interval '30 seconds'
-             LIMIT 50",
+             WHERE status = 1 AND asset_id IS NOT NULL AND extracted_at < now() - interval '30 seconds'",
         )
         .fetch_all(db)
         .await?;
+        let mut turns = Turns::new("sweeping an emoji import");
         for import_id in behind {
-            self.settle_import(import_id).await?;
+            turns.took(import_id, self.settle_import(import_id).await);
         }
 
         // Entries that have waited too long: for a picture the media domain
@@ -947,28 +947,7 @@ impl Emoji {
         .fetch_all(db)
         .await?;
         for import_id in stuck {
-            let mut tx = db.begin().await?;
-            let mut fx = Effects::default();
-            let Some(import) = lock_import(&mut tx, import_id).await? else { continue };
-            let abandoned: Vec<Option<Uuid>> = sqlx::query_scalar(
-                "UPDATE emoji_import_entries SET status = 5, reason = 'PROCESSING_TIMEOUT'
-                 WHERE import_id = $1 AND status = 1
-                   AND CASE WHEN asset_id IS NULL THEN $2::timestamptz ELSE extracted_at END < now() - interval '6 hours'
-                 RETURNING asset_id",
-            )
-            .bind(import_id)
-            .bind(import.started_at)
-            .fetch_all(&mut *tx)
-            .await?;
-            sqlx::query("UPDATE emoji_imports SET failed_count = failed_count + $2 WHERE id = $1")
-                .bind(import_id)
-                .bind(abandoned.len() as i32)
-                .execute(&mut *tx)
-                .await?;
-            fx.discarded_assets.extend(abandoned.into_iter().flatten());
-            let finished = complete_if_done(&mut tx, import_id).await?;
-            self.commit(tx, fx).await?;
-            self.push_import(import_id, finished).await;
+            turns.took(import_id, self.give_up_on_import(import_id).await);
         }
 
         // Imports whose job started and never got as far as reading the pack.
@@ -979,8 +958,35 @@ impl Emoji {
         .fetch_all(db)
         .await?;
         for import_id in lost {
-            self.fail_import(import_id, "INTERNAL").await?;
+            turns.took(import_id, self.fail_import(import_id, "INTERNAL").await);
         }
+        turns.end()
+    }
+
+    /// Fails the entries of an import that have waited for more than six hours.
+    async fn give_up_on_import(&self, import_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let mut fx = Effects::default();
+        let Some(import) = lock_import(&mut tx, import_id).await? else { return Ok(()) };
+        let abandoned: Vec<Option<Uuid>> = sqlx::query_scalar(
+            "UPDATE emoji_import_entries SET status = 5, reason = 'PROCESSING_TIMEOUT'
+             WHERE import_id = $1 AND status = 1
+               AND CASE WHEN asset_id IS NULL THEN $2::timestamptz ELSE extracted_at END < now() - interval '6 hours'
+             RETURNING asset_id",
+        )
+        .bind(import_id)
+        .bind(import.started_at)
+        .fetch_all(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE emoji_imports SET failed_count = failed_count + $2 WHERE id = $1")
+            .bind(import_id)
+            .bind(abandoned.len() as i32)
+            .execute(&mut *tx)
+            .await?;
+        fx.discarded_assets.extend(abandoned.into_iter().flatten());
+        let finished = complete_if_done(&mut tx, import_id).await?;
+        self.commit(tx, fx).await?;
+        self.push_import(import_id, finished).await;
         Ok(())
     }
 }

@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
 };
 
 use crate::{
@@ -83,9 +83,11 @@ impl Moments {
         self.core.jobs.every(Purge, Schedule::HourlyAt(47), move || {
             let moments = moments.clone();
             async move {
-                moments.purge().await?;
-                moments.purge_day_videos().await?;
-                moments.purge_vlogs().await.map(drop)
+                let mut turns = Turns::new("purging moments");
+                turns.took("moments", moments.purge().await);
+                turns.took("videos of a day", moments.purge_day_videos().await);
+                turns.took("vlogs", moments.purge_vlogs().await);
+                turns.end()
             }
         });
     }

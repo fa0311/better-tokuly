@@ -32,7 +32,7 @@ use std::{
 use tokuly_core::{
     adults_only, events as core_events,
     ids::Ref,
-    jobs::{self, EnqueueOptions},
+    jobs::{self, EnqueueOptions, Turns},
     prelude::*,
 };
 use tokuly_media::{
@@ -553,7 +553,7 @@ impl Live {
         let core = &self.core;
         let cfg = &self.cfg;
         let mut sweep = Sweep::default();
-        let max_age = chrono::Duration::hours(cfg.recordings_max_age_hours);
+        let mut turns = Turns::new("sweeping the recordings");
 
         if let Ok(mut entries) = tokio::fs::read_dir(Path::new(&cfg.recordings_dir).join("live")).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
@@ -561,52 +561,7 @@ impl Live {
                 if streams::short_id_of_path(&streams::media_path(&short_id)).is_none() {
                     continue;
                 }
-                let stream = streams::find(core, &tokuly_core::ids::Ref::Short(short_id.clone())).await?;
-                // The media role cuts the clips and may be away while this runs. Bounded:
-                // a clip that waits too long fails below.
-                if let Some(stream) = &stream
-                    && clips::waiting_for_recording(core, stream.id).await?
-                {
-                    continue;
-                }
-                let drop_all = match &stream {
-                    None => true,
-                    Some(stream) if stream.is_ended() => {
-                        let ended = stream.ended_at.unwrap_or(stream.updated_at);
-                        match stream.archive_status {
-                            ARCHIVE_PENDING | ARCHIVE_PROCESSING => false,
-                            // Kept for a while so the archive can be retried.
-                            ARCHIVE_FAILED => ended + max_age < now(),
-                            _ => ended + chrono::Duration::seconds(60) < now(),
-                        }
-                    }
-                    Some(_) => false,
-                };
-                if drop_all {
-                    remove(cfg, &short_id).await;
-                    sweep.removed_recordings += 1;
-                    continue;
-                }
-                // Not over: a stream that will not be archived keeps only
-                // what rewinding needs; nothing is kept past the maximum age.
-                let Some(stream) = stream.filter(|stream| !stream.is_ended()) else { continue };
-                let keep = if stream.auto_archive {
-                    Duration::from_secs(cfg.recordings_max_age_hours as u64 * 3600)
-                } else if stream.dvr_enabled {
-                    Duration::from_secs(cfg.dvr_window_seconds as u64) + TRIM_SLACK
-                } else {
-                    TRIM_SLACK
-                };
-                for segment in segments(cfg, &short_id).await {
-                    let age = tokio::fs::metadata(&segment.path)
-                        .await
-                        .ok()
-                        .and_then(|meta| meta.modified().ok())
-                        .and_then(|modified| SystemTime::now().duration_since(modified).ok());
-                    if age.is_some_and(|age| age > keep) && tokio::fs::remove_file(&segment.path).await.is_ok() {
-                        sweep.trimmed_segments += 1;
-                    }
-                }
+                turns.took(&short_id, self.sweep_recording(&short_id, &mut sweep).await);
             }
         }
 
@@ -635,23 +590,84 @@ impl Live {
         .fetch_all(&core.db)
         .await?;
         for (stream_id, ended_at) in stuck {
-            // As PENDING: it is nobody's any more. Due since the stream ended: one that is only
-            // behind long archives keeps its place.
-            let mut tx = core.db.begin().await?;
-            sqlx::query("UPDATE live_streams SET archive_status = $2, archive_changed_at = now() WHERE id = $1 AND archive_status IN (2, 3)")
-                .bind(stream_id)
-                .bind(ARCHIVE_PENDING)
-                .execute(&mut *tx)
-                .await?;
-            jobs::enqueue(&mut tx, Archive, &ArchiveJob { stream_id }, EnqueueOptions { run_at: ended_at }).await?;
-            tx.commit().await?;
-            sweep.requeued_archives += 1;
+            let went = self.requeue_archive(stream_id, ended_at).await;
+            sweep.requeued_archives += u32::from(turns.took(stream_id, went).is_some());
         }
 
-        sweep.failed_clips = self.fail_stuck_clips(CLIP_STUCK_MINUTES).await? as u32;
-        sweep.erased_streams = streams::purge_deleted(core, cfg.deleted_retention_days).await? as u32;
+        let failed = self.fail_stuck_clips(CLIP_STUCK_MINUTES).await;
+        sweep.failed_clips = turns.took("clips that are stuck", failed).unwrap_or(0) as u32;
+        let erased = streams::purge_deleted(core, cfg.deleted_retention_days).await;
+        sweep.erased_streams = turns.took("deleted streams", erased).unwrap_or(0) as u32;
         sweep.settled_gifts = self.settle_unfinished_gifts().await as u32;
-        Ok(sweep)
+        turns.end().map(|()| sweep)
+    }
+
+    /// Removes what is not needed any more of one stream's recording.
+    async fn sweep_recording(&self, short_id: &str, sweep: &mut Sweep) -> AppResult<()> {
+        let cfg = &self.cfg;
+        let max_age = chrono::Duration::hours(cfg.recordings_max_age_hours);
+        let stream = streams::find(&self.core, &tokuly_core::ids::Ref::Short(short_id.to_owned())).await?;
+        // The media role cuts the clips and may be away while this runs. Bounded:
+        // a clip that waits too long fails below.
+        if let Some(stream) = &stream
+            && clips::waiting_for_recording(&self.core, stream.id).await?
+        {
+            return Ok(());
+        }
+        let drop_all = match &stream {
+            None => true,
+            Some(stream) if stream.is_ended() => {
+                let ended = stream.ended_at.unwrap_or(stream.updated_at);
+                match stream.archive_status {
+                    ARCHIVE_PENDING | ARCHIVE_PROCESSING => false,
+                    // Kept for a while so the archive can be retried.
+                    ARCHIVE_FAILED => ended + max_age < now(),
+                    _ => ended + chrono::Duration::seconds(60) < now(),
+                }
+            }
+            Some(_) => false,
+        };
+        if drop_all {
+            remove(cfg, short_id).await;
+            sweep.removed_recordings += 1;
+            return Ok(());
+        }
+        // Not over: a stream that will not be archived keeps only
+        // what rewinding needs; nothing is kept past the maximum age.
+        let Some(stream) = stream.filter(|stream| !stream.is_ended()) else { return Ok(()) };
+        let keep = if stream.auto_archive {
+            Duration::from_secs(cfg.recordings_max_age_hours as u64 * 3600)
+        } else if stream.dvr_enabled {
+            Duration::from_secs(cfg.dvr_window_seconds as u64) + TRIM_SLACK
+        } else {
+            TRIM_SLACK
+        };
+        for segment in segments(cfg, short_id).await {
+            let age = tokio::fs::metadata(&segment.path)
+                .await
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|modified| SystemTime::now().duration_since(modified).ok());
+            if age.is_some_and(|age| age > keep) && tokio::fs::remove_file(&segment.path).await.is_ok() {
+                sweep.trimmed_segments += 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Queues the archive of a stream again.
+    async fn requeue_archive(&self, stream_id: Uuid, ended_at: Option<Time>) -> AppResult<()> {
+        // As PENDING: it is nobody's any more. Due since the stream ended: one that is only
+        // behind long archives keeps its place.
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query("UPDATE live_streams SET archive_status = $2, archive_changed_at = now() WHERE id = $1 AND archive_status IN (2, 3)")
+            .bind(stream_id)
+            .bind(ARCHIVE_PENDING)
+            .execute(&mut *tx)
+            .await?;
+        jobs::enqueue(&mut tx, Archive, &ArchiveJob { stream_id }, EnqueueOptions { run_at: ended_at }).await?;
+        tx.commit().await?;
+        Ok(())
     }
 }
 

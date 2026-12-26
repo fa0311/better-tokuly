@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -148,19 +148,23 @@ impl Emoji {
     /// One round of maintenance: the catalogue cache and its announcements
     /// are brought in line with the database, imports and exports are swept.
     pub async fn maintain(&self) -> AppResult<()> {
-        catalog::reconcile(&self.core).await?;
-        self.sweep_imports().await?;
-        self.sweep_exports().await
+        let mut turns = Turns::new("emoji maintenance");
+        turns.took("catalog", catalog::reconcile(&self.core).await);
+        turns.took("imports", self.sweep_imports().await);
+        turns.took("exports", self.sweep_exports().await);
+        turns.end()
     }
 
     /// Hourly: forgets removals and usage rows past their retention.
     pub async fn prune(&self) -> AppResult<()> {
-        let removals = catalog::prune_removals(&self.core, self.cfg.removal_retention_days).await?;
-        let usage_rows = usage::prune(&self.core).await?;
+        let mut turns = Turns::new("pruning emoji bookkeeping");
+        let removals = catalog::prune_removals(&self.core, self.cfg.removal_retention_days).await;
+        let removals = turns.took("removals", removals).unwrap_or(0);
+        let usage_rows = turns.took("usage", usage::prune(&self.core).await).unwrap_or(0);
         if removals + usage_rows > 0 {
             tracing::info!(removals, usage_rows, "pruned emoji bookkeeping");
         }
-        Ok(())
+        turns.end()
     }
 
     /// `identity.user.deleted`: what was theirs alone goes — submissions

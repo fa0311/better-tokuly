@@ -246,7 +246,9 @@ test("a finished mission is claimed and the coins arrive", async ({ page, reques
     .poll(() => pillCoins(page), { timeout: SETTLE })
     .toBeGreaterThanOrEqual(before + reward);
   expect(await coinsOf(request, me)).toBeGreaterThanOrEqual(before + reward);
-  await expect(page.getByText("受け取り 1 / 3")).toBeVisible();
+  // Three a day, or fewer on a server where little has happened yet.
+  const { daily } = await missionsOf(request, me);
+  await expect(page.getByText(`受け取り 1 / ${daily.length}`)).toBeVisible();
 
   // Asking for the reward again gives nothing more.
   const again = await rpc<{ granted?: boolean }>(

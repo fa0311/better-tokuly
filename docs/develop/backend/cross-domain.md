@@ -103,6 +103,22 @@ Whoever has shown such a copy and must take it back when the source closes follo
 `core.subjects.made_from(source_type, source_id)` what was made from it (`SubjectResolver::made_from`; the source is a
 video, a stream, or an account for all its footage).
 
+## Content only some may see
+
+A list leaves out what its reader may not see and says nothing about it: what is for other people, a mark for adults, an
+account in a block with them, a locked account they do not follow, a suspended one, also one locked or suspended a
+moment ago. **A number beside a list is what that list has for the reader**, for every one of these reasons: a number that
+says more than the list tells them that something is hidden from them.
+
+- One condition decides for both. It is written once, and the list and the number use it.
+- A number that is asked for often is stored as what is open to everybody, and moved in one place, in the transaction of
+  whatever changes that. A request takes off the rows of the accounts that are apart for its reader
+  (`tokuly_social::sight`) and adds what only some may see and they do. It never goes over all the rows behind the
+  number, and asks nothing where nobody is apart. A number shown with one item at a time is counted when asked.
+- A pushed number is everybody's, since one frame goes to all. The answer that showed it says how far the reader's own is
+  from it, and what moves that distance has them read again ([notes](../../domains/notes.md#counters)).
+- What a reader muted is their own choice: whether it counts is the same in the list and its number.
+
 ## Content for adults only
 
 Whoever posts something may mark it as for adults only, and so may a moderator
@@ -116,9 +132,9 @@ birthdate (a bot by its owner's); not to a younger account, one without a birthd
   pack, a recording by its stream, a clip and a short from it by their own mark and their source's. A mini app's mark is
   part of its reviewed manifest, with staff's beside it ([mini apps](../miniapps.md#adults-only)).
 - **Lists** leave it out and say nothing about it: `adults_only_shown!(alias, owner)` in SQL that has the viewer in `$1`,
-  `adults_only::may_see(core, viewer)` for rows already read. A number beside a list (a channel's videos, a hashtag's
-  notes or shorts) counts what the list has for that viewer. A domain that keeps a count of what is marked names the
-  function that moves it in `Marks::follow`: it runs in the transaction of every change of a mark, whoever made it.
+  `adults_only::may_see(core, viewer)` for rows already read, and so do the numbers beside them
+  ([above](#content-only-some-may-see)). A domain that keeps a count of what is marked moves it with a trigger, or names
+  the function that does in `Marks::follow`: it runs in the transaction of every change of a mark, whoever made it.
 - **Copies** another domain keeps (search, notifications, the feed, the map, link cards) are left out by
   `core.subjects.withheld(subjects, viewer)` and by `resolve`, which finds nothing.
 - **Its address** answers `ADULTS_ONLY` (`adults_only::refused()`) to whom only the mark keeps out; whoever could not
@@ -247,6 +263,7 @@ fit their order; "new" is an entity the transaction creates.
 | `dev.app.created`, `dev.app.deleted`, `dev.app.disabled`, `dev.app.updated` | `app` | the application |
 | `dev.authorization.granted`, `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
 | `dev.bot.created`, `dev.bot.deleted`, `dev.bot.transferred`, `dev.bot.updated` | `bot` | the bot's account |
+| `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
 | `dev.token.created`, `dev.token.revoked` | `token` | the token |
 | `dev.webhook.disabled` | `webhook` | the webhook |
 | `emoji.emoji.added`, `emoji.emoji.rejected`, `emoji.emoji.removed`, `emoji.emoji.submitted`, `emoji.emoji.updated` | `emoji` | the emoji |
@@ -264,7 +281,7 @@ fit their order; "new" is an entity the transaction creates.
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
-| `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
+| `live.stream.archived`, `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
@@ -368,7 +385,12 @@ tokuly dead-letters redrive          # try everything again
 tokuly dead-letters redrive notify   # only what failed in consumers whose name starts with notify
 ```
 
-The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it failed
+The staff console shows the same to admins, without payloads. A redrive goes through all that were there when it began,
+also through the filter, each at most once: one that fails again is a new letter, and one that cannot be sent keeps no
+other from its turn. It works for an hour at most, from the console for 20 seconds, and says how many it did not get to;
+the next one goes on. The letters are read a page at a time through a consumer of the stream that acknowledges nothing.
+
+A redriven event reaches only the consumer it failed
 in (header `Tokuly-Redrive-For`), out of order with what came after it but with the ID and times it had, so that the
 consumer can tell it is old ([guards](#guards)); a redriven job starts over with all its tries. When an account is
 erased, identity removes every letter that mentions it except `identity.user.deleted` itself, which holds only the

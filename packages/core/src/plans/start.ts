@@ -12,8 +12,6 @@ import type { PlanDraft } from "./plan";
 export interface PlanStart {
   /** `invite`: the people asked along, comma-separated. */
   inviteeIds: string[];
-  /** `handle`: of the one person asked, which finds them among more friends than one page holds. */
-  handle?: string;
   /** `group`: a group chat by its ID, and `community` by its handle: their members who are friends. */
   group?: string;
   community?: string;
@@ -38,7 +36,6 @@ export function planStart(query: Readonly<Record<string, unknown>>): PlanStart {
   const point = pointOf(word("at") ?? "");
   return {
     inviteeIds: [...new Set((word("invite") ?? "").split(",").filter(Boolean))],
-    handle: word("handle"),
     group: word("group"),
     community: word("community"),
     placeId: word("place"),

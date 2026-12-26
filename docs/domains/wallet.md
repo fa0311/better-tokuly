@@ -5,7 +5,7 @@ Crate `tokuly-wallet`, migrations `1400_wallet.sql`,
 `tokuly.wallet.v1` (`WalletService`, `EarningsService`, `WalletAdminService`,
 realtime `WalletEvent`). Depends on `identity`.
 
-Virtual currency for gifts and paid stamp packs. No real payment processor is
+Virtual currency for gifts, paid stamp packs and payments to an application's owner ([dev](dev.md#payments)). No real payment processor is
 bundled: purchases go through a pluggable provider interface with a built-in
 `development` provider that grants coins.
 
@@ -117,13 +117,15 @@ Rules for callers:
   the wallet's own keys, and when a price can change between attempts retry
   with the first attempt's amount.
 - **`reason`** is `<domain>.<thing>[.<detail>]`. History wording comes from the
-  first segment (`live` is a live gift, `stamp` a stamp pack; see
+  first segment (`live` is a live gift, `stamp` a stamp pack, `dev` a payment in an application; see
   `crates/wallet/src/describe.rs`); anything else gets a generic line, so new
   reasons need no wallet change.
 - **A transfer is yours to push.** Notify the recipient in the transaction that records what was paid for; the
   wallet only adds [a line to their inbox](#notifications).
 - **`memo`** is returned to clients as `LedgerEntry.memo_json` to **both**
-  parties of a transfer: put IDs for deep links there, nothing private.
+  parties of a transfer: put IDs for deep links there, nothing private. A
+  refund, and the return of a payout, carries the memo of the entry it reverses,
+  so it says what was given back.
 - **Every transfer says whom it hides** (`ledger::Hides`), and the wallet keeps
   to it everywhere. `Recipient`: the payer must not learn who is paid (a gift to
   a channel pays its owner, and a channel does not say who runs it), while the

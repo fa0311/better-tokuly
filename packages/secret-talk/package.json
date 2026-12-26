@@ -11,6 +11,7 @@
     "./devices": "./src/devices.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
+    "./safety": "./src/safety.ts",
     "./state": "./src/state.ts",
     "./view": "./src/view.ts",
     "./idb": "./src/idb.ts",

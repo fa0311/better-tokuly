@@ -61,10 +61,12 @@ async fn a_job_among_the_letters_is_not_sent_and_stays() {
     let bus = isolated_bus().await;
     stream_of_jobs(&bus).await;
     dead_letters::bury(&bus, "job-test-count", "job.test.count", b"[1]", "no luck", 12).await.unwrap();
-    let (redriven, heard) = tokuly_testkit::warnings(dead_letters::redrive(&bus, Some("job-"), 10)).await;
-    let redriven = redriven.unwrap();
+    let soon = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    let (redriven, heard) = tokuly_testkit::warnings(dead_letters::redrive(&bus, Some("job-"), soon)).await;
+    let (redriven, went) = redriven;
+    went.unwrap();
     assert_eq!((redriven.sent, redriven.failed), (0, 1));
-    assert!(heard.len() == 1 && heard[0].contains("job.test.count"), "{heard:?}");
+    assert!(heard.len() == 1 && heard[0].contains("job-test-count"), "{heard:?}");
     assert_eq!(dead_letters::list(&bus, Some("job-test-count"), 10).await.unwrap().len(), 1);
     assert_eq!(state(&bus).await, (0, 0));
     remove_streams(&bus).await;

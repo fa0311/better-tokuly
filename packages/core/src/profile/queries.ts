@@ -10,6 +10,15 @@ export function profileQuery(client: ClientSource<typeof identity.ProfileService
   };
 }
 
+/** Who the person with an ID is, for a page whose address names them by it. */
+export function personQuery(client: ClientSource<typeof identity.ProfileService>, userId: string) {
+  return {
+    queryKey: profileKeys.byId(userId),
+    queryFn: () => client().getProfile({ by: { case: "userId", value: userId } }),
+    retry: false,
+  };
+}
+
 /** How the viewer stands to the profile's person. */
 export function relationshipOf(profile: Pick<identity.Profile, "relationship"> | undefined) {
   return {

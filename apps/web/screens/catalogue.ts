@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { World } from "../../../tools/screens/world.ts";
-import { replayIs } from "./open.ts";
+import { meetIs, replayIs } from "./open.ts";
 import type { Renewal } from "./world.ts";
 
 /**
@@ -154,6 +154,13 @@ export const WEB_SCREENS: Record<string, Entry> = {
         "replay-loading",
         "replay-empty",
         "replay-failed",
+        "meet",
+        "meet-one",
+        "meet-ready",
+        "meet-loading",
+        "meet-places",
+        "meet-empty",
+        "meet-failed",
       ],
       search: (w, variant) =>
         variant === "friend"
@@ -164,9 +171,12 @@ export const WEB_SCREENS: Record<string, Entry> = {
               ? "at=35.66123,139.70093"
               : variant.startsWith("replay")
                 ? "panel=replay"
-                : undefined,
+                : variant.startsWith("meet")
+                  ? "panel=meet"
+                  : undefined,
       act: async (page, variant) => {
         if (variant.startsWith("replay")) return replayIs(page, variant);
+        if (variant.startsWith("meet")) return meetIs(page, variant);
         if (variant !== "sharing") return;
         await page
           .getByTestId("sharing-notice")

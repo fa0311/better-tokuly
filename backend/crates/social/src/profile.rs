@@ -74,7 +74,7 @@ impl ProfileExtension for Social {
         // those who may see it.
         if !self.friend_lists_visible_to(viewer, &[owner]).await?.is_empty() {
             profile.mutual_friend_count = graph::mutual_friend_count(core, viewer, owner).await?;
-            let preview = graph::mutual_friend_ids(core, viewer, owner, MUTUAL_PREVIEW).await?;
+            let preview = graph::mutual_friend_ids(&core.db, viewer, owner, MUTUAL_PREVIEW).await?;
             profile.mutual_friends = tokuly_identity::summaries_ordered(core, &preview).await?;
         }
 

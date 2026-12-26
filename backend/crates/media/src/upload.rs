@@ -514,14 +514,15 @@ impl Media {
     }
 
     /// Unfinished uploads older than the configured lifetime, oldest first.
-    pub(crate) async fn stale_uploads(&self, limit: i64) -> AppResult<Vec<AssetRow>> {
+    pub(crate) async fn stale_uploads(&self, after: Uuid, limit: i64) -> AppResult<Vec<AssetRow>> {
         let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ASSET_COLUMNS} FROM media_assets
              WHERE status = $1 AND deleted_at IS NULL AND created_at < now() - make_interval(secs => $2)
-             ORDER BY created_at LIMIT $3"
+               AND id > $3 ORDER BY id LIMIT $4"
         )))
         .bind(AssetStatus::ASSET_STATUS_UPLOADING as i32)
         .bind(self.cfg.upload_ttl().as_secs_f64())
+        .bind(after)
         .bind(limit)
         .fetch_all(&self.core.db)
         .await?;

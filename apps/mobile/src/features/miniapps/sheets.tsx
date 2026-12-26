@@ -22,7 +22,7 @@ import { AppIcon, Sensitive } from "./parts";
  * back button is the sheet's "no" (`onClose`), except while what the person
  * said yes to is on its way (`busy`).
  */
-function MiniAppSheet({
+export function MiniAppSheet({
   visible,
   testID,
   title,
@@ -58,7 +58,7 @@ function MiniAppSheet({
 }
 
 /** Who is asking: the mini app's icon and name, its developer and origin. */
-function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
+export function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
   const newest = useNewest();
   const { t } = useTranslation("mobile");
   return (
@@ -305,7 +305,7 @@ export function ShareSheet({
 }
 
 /** A button that hands something over: armed, and busy while what it handed over is on its way. */
-function ArmedButton({
+export function ArmedButton({
   testID,
   disabled = false,
   busy = false,

@@ -16,9 +16,10 @@ export interface PinHost {
 /**
  * How much room a thing gets: a bubble with its picture, a stack of them where
  * several people did something, a badge with its glyph. A stack is as large as
- * a bubble. A ring goes around the face itself and takes no room.
+ * a bubble. A ring goes around the face itself and takes no room. An echo is a
+ * card of its own, which `layOut` knows nothing of (`./echo/place`).
  */
-export type Form = "bubble" | "stack" | "badge";
+export type Form = "bubble" | "stack" | "badge" | "echo";
 
 export interface Drawn {
   /** The pin's or the stack's: the same one keeps its key while things on it change. */
@@ -47,6 +48,8 @@ export interface Drawn {
   /** Where on the ground it stands, for a place, and how far above that its middle is; below it is negative. */
   ground?: Point;
   above?: number;
+  /** How far beside its spot an echo's card has its middle, to be on the map as a whole. */
+  aside?: number;
 }
 
 export const BUBBLE_POINTS = 52;

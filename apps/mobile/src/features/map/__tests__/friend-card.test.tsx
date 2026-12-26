@@ -90,9 +90,9 @@ describe("FriendCard", () => {
       "音声通話",
       "向かう",
       "予定をつくる",
+      "まんなかで集まる",
       "たまり場をつくる",
       "ストーリー",
-      "着いたら通知",
       "もっと見る",
     ]);
   });
@@ -171,7 +171,7 @@ describe("FriendCard", () => {
   it("opens a plan with them invited, and their profile", async () => {
     await renderCard();
     await press("plan");
-    expect(router.push).toHaveBeenLastCalledWith("/plans/new?invite=u1&handle=aoi");
+    expect(router.push).toHaveBeenLastCalledWith("/plans/new?invite=u1");
     await press("more");
     await fireEvent.press(screen.getByText("プロフィール"));
     expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/u\/aoi/));
@@ -273,7 +273,8 @@ describe("FriendCard", () => {
   it("sets an arrival alert about them", async () => {
     const sent = serve();
     await renderCard();
-    await press("alert");
+    await press("more");
+    await fireEvent.press(screen.getByText("着いたら通知"));
     await fireEvent.press(screen.getByTestId("alert-spot-school"));
     await fireEvent.press(screen.getByTestId("alert-when-leave"));
     await fireEvent.press(screen.getByTestId("alert-create"));

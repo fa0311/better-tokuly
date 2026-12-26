@@ -51,7 +51,6 @@ describe("what a new plan starts from", () => {
       expect(planStart({ at }).spot, at).toBeUndefined();
     expect(planStart({ day: "tomorrow", invite: ["u1"] })).toEqual({
       inviteeIds: [],
-      handle: undefined,
       placeId: undefined,
       spot: undefined,
       group: undefined,

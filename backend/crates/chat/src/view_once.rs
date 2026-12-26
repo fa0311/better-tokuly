@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{jobs::Turns, prelude::*};
 use tokuly_media::assets::{self, AssetRow};
 use tokuly_proto::{
     chat as pb,
@@ -321,30 +321,33 @@ impl Chat {
     /// the files of those taken away a while ago. Returns how many of each.
     /// What disappeared meanwhile goes with its message ([`crate::disappearing`]).
     pub async fn sweep_view_once(&self) -> AppResult<(u64, u64)> {
-        Ok((self.sweep_views(Step::TakeAway).await?, self.sweep_views(Step::Erase).await?))
+        let (taken, erased) = (self.sweep_views(Step::TakeAway).await, self.sweep_views(Step::Erase).await);
+        Ok((taken?, erased?))
     }
 
     async fn sweep_views(&self, step: Step) -> AppResult<u64> {
         let mut done = 0;
+        let mut turns = Turns::new("ending a view once message");
+        let mut after = Uuid::nil();
         loop {
             let due: Vec<(Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT v.message_id, x.conversation_id FROM chat_view_once v JOIN chat_live_messages x ON x.id = v.message_id
-                 WHERE {} LIMIT $1",
+                 WHERE {} AND v.message_id > $1 ORDER BY v.message_id LIMIT $2",
                 step.due()
             )))
+            .bind(after)
             .bind(BATCH)
             .fetch_all(&self.core.db)
             .await?;
-            for (message_id, conversation_id) in &due {
-                done += u64::from(self.end_view_once(*conversation_id, *message_id, step).await?);
-            }
-            if (due.len() as i64) < BATCH {
-                return Ok(done);
+            let Some((last, _)) = due.last() else { return turns.end().map(|()| done) };
+            after = *last;
+            for (message_id, conversation_id) in due {
+                let went = self.end_view_once(conversation_id, message_id, step).await;
+                done += u64::from(turns.took(message_id, went).unwrap_or(false));
             }
         }
     }
 
-    /// Whether there was still something to do.
     async fn end_view_once(&self, conversation_id: Uuid, message_id: Uuid, step: Step) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
         if access::lock_conversation_if_present(&mut tx, conversation_id).await?.is_none() {

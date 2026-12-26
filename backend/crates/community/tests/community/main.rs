@@ -7,6 +7,7 @@ mod communities;
 mod concurrency;
 mod discovery;
 mod events;
+mod failing_account;
 mod membership;
 mod moderation;
 mod platform;

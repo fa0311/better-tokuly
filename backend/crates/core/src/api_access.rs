@@ -341,6 +341,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
         ("StopBotAnswer", Write, SignedIn),
+        // Many people's words at once, for the person alone: no application, mini app or bot asks for them.
+        ("SummarizeUnread", Session, SignedIn),
         ("GetBotInstructions", Read, SignedIn),
         ("SetBotInstructions", Write, SignedIn),
         // What the bot remembers about somebody is shown to nobody but them, in their own app.
@@ -467,6 +469,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReviewMiniApp", Session, Staff),
         ("MarkMiniApp", Session, Staff),
         ("TakeDownMiniApp", Session, Staff),
+    ]),
+    // Asking is the application's; paying is the person's own, with their session.
+    ("tokuly.dev.v1.AppPaymentService", &[
+        ("RequestAppPayment", With(&["wallet:write"]), SignedIn),
+        // The handler tells the payer's token of this application from every other.
+        ("GetAppPayment", Any, SignedIn),
+        ("ConfirmAppPayment", Session, SignedIn),
+        ("DeclineAppPayment", Session, SignedIn),
+        ("RefundAppPayment", With(&["wallet:write"]), SignedIn),
+        ("ListAppPayments", With(&["wallet:read"]), SignedIn),
     ]),
     ("tokuly.dev.v1.ReferenceService", &[
         ("ListServices", Any, Anyone),

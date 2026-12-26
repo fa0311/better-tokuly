@@ -13,7 +13,7 @@ env:
       PASSWORD: ${PASSWORD}
 
 # From a friend: they are asked along already.
-- openLink: "tokuly://plans/new?invite=${output.friendId}&handle=${output.friend}"
+- openLink: "tokuly://plans/new?invite=${output.friendId}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
     visible: { id: "plan-form-title" }

@@ -20,6 +20,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     calendar, events as bus,
     ids::{Ref, new_short_id},
+    jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -1211,52 +1212,81 @@ impl Plans {
     /// Closes the polls whose deadline has passed and tells their creators.
     /// Returns how many were closed.
     pub(crate) async fn close_due_polls(&self) -> AppResult<u64> {
+        let due: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM date_polls WHERE status = 1 AND deadline <= now() ORDER BY deadline")
+                .fetch_all(&self.core.db)
+                .await?;
+        let mut closed = 0;
+        let mut turns = Turns::new("closing a date poll");
+        for poll_id in due {
+            closed += u64::from(turns.took(poll_id, self.close_due_poll(poll_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| closed)
+    }
+
+    /// Closes one poll; false if another worker has it.
+    async fn close_due_poll(&self, poll_id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let closed: Vec<PollRow> = sqlx::query_as(concat!(
+        let claimed: Option<PollRow> = sqlx::query_as(concat!(
             "UPDATE date_polls q SET status = 2, remind_due_at = NULL
-             WHERE q.id IN (SELECT id FROM date_polls WHERE status = 1 AND deadline <= now() ORDER BY deadline LIMIT 100 FOR UPDATE SKIP LOCKED)
+             WHERE q.id = (SELECT id FROM date_polls WHERE id = $1 AND status = 1 AND deadline <= now() FOR UPDATE SKIP LOCKED)
              RETURNING ",
             poll_columns!()
         ))
-        .fetch_all(&mut *tx)
+        .bind(poll_id)
+        .fetch_optional(&mut *tx)
         .await?;
-        for poll in &closed {
-            let text = copy::poll_closed(&poll.title);
-            let request = NotificationRequest::new(
-                poll.creator_id,
-                "plans.poll_closed",
-                text.title,
-                text.body,
-                poll_path(&poll.short_id),
-            )
-            .collapse(format!("plans.poll_closed:{}", poll.id))
-            .data(serde_json::json!({ "poll_id": poll.id }));
-            outbound::notify(&mut *tx, &request).await?;
-        }
+        let Some(poll) = claimed else { return Ok(false) };
+        let text = copy::poll_closed(&poll.title);
+        let request = NotificationRequest::new(
+            poll.creator_id,
+            "plans.poll_closed",
+            text.title,
+            text.body,
+            poll_path(&poll.short_id),
+        )
+        .collapse(format!("plans.poll_closed:{}", poll.id))
+        .data(serde_json::json!({ "poll_id": poll.id }));
+        outbound::notify(&mut *tx, &request).await?;
         tx.commit().await?;
-        for poll in &closed {
-            self.push_poll(poll.id, false).await?;
-        }
-        Ok(closed.len() as u64)
+        self.push_poll(poll.id, false).await?;
+        Ok(true)
     }
 
     /// Sends the automatic reminder of the polls for which it is due.
     /// Returns how many polls were handled.
     pub(crate) async fn remind_due_polls(&self) -> AppResult<u64> {
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM date_polls WHERE remind_due_at <= now() AND reminded_at IS NULL ORDER BY remind_due_at",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut done = 0;
+        let mut turns = Turns::new("reminding of a date poll");
+        for poll_id in due {
+            done += u64::from(turns.took(poll_id, self.remind_due_poll(poll_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| done)
+    }
+
+    /// The reminder of one poll; false if another worker has it.
+    async fn remind_due_poll(&self, poll_id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let due: Vec<PollRow> = sqlx::query_as(concat!(
+        let claimed: Option<PollRow> = sqlx::query_as(concat!(
             "UPDATE date_polls q SET remind_due_at = NULL, reminded_at = now()
-             WHERE q.id IN (SELECT id FROM date_polls WHERE remind_due_at <= now() AND reminded_at IS NULL ORDER BY remind_due_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+             WHERE q.id = (SELECT id FROM date_polls WHERE id = $1 AND remind_due_at <= now() AND reminded_at IS NULL FOR UPDATE SKIP LOCKED)
              RETURNING ",
             poll_columns!()
         ))
-        .fetch_all(&mut *tx)
+        .bind(poll_id)
+        .fetch_optional(&mut *tx)
         .await?;
-        for poll in due.iter().filter(|poll| poll.is_open()) {
-            self.remind_unanswered(&mut tx, poll).await?;
+        let Some(poll) = claimed else { return Ok(false) };
+        if poll.is_open() {
+            self.remind_unanswered(&mut tx, &poll).await?;
         }
         tx.commit().await?;
-        Ok(due.len() as u64)
+        Ok(true)
     }
 }
 

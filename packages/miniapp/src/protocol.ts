@@ -33,8 +33,11 @@ export const PROTOCOL_VERSION = 2;
 /** A request's id, as JSON-RPC has it: the mini app chooses it and gets it back unchanged. */
 export type Id = string | number;
 
-/** The scopes this bridge answers itself. Every other one is carried by the token `authorize` leads to. */
-export type BridgeScope = "profile" | "friends";
+/**
+ * The scopes a call of this bridge itself needs. `wallet:write` is also one of the API's; every other
+ * scope is carried by the token `authorize` leads to.
+ */
+export type BridgeScope = "profile" | "friends" | "wallet:write";
 
 /** A person as a mini app sees them: never Tokuly's user ID or handle. */
 export interface Person {
@@ -78,6 +81,8 @@ export interface Results {
    * secret, for an application that has one).
    */
   authorize: { code: string };
+  /** The person paid: `id` is the payment's, for `GetAppPayment` and the webhooks. */
+  pay: { id: string; state: "paid" };
 }
 
 export type ErrorCode =
@@ -92,9 +97,17 @@ export type ErrorCode =
   | "CANCELLED"
   /** `shareCard` outside a conversation. */
   | "NOT_IN_CONVERSATION"
+  /** The person did not pay: they said no, or closed the sheet. */
+  | "PAYMENT_DECLINED"
+  /** The person has fewer coins than the payment takes, and closed the sheet. */
+  | "INSUFFICIENT_COINS"
+  /** The payment is more than the person lets themselves spend in a month. */
+  | "SPENDING_LIMIT"
+  /** This Tokuly takes no payments to applications. */
+  | "PAYMENTS_OFF"
   /** Another call is waiting for the person, or they said no a moment ago. */
   | "BUSY"
-  /** Too many authorizations in a minute. */
+  /** Too many authorizations or payments in a minute. */
   | "RATE_LIMITED"
   | "UNAVAILABLE"
   /** `tokuly/hello` named a version of the protocol this Tokuly does not speak. */
@@ -116,6 +129,10 @@ export const ERROR_NUMBERS: Record<ErrorCode, number> = {
   UNAVAILABLE: 1006,
   PROTOCOL_MISMATCH: 1007,
   RATE_LIMITED: 1008,
+  PAYMENT_DECLINED: 1009,
+  INSUFFICIENT_COINS: 1010,
+  SPENDING_LIMIT: 1011,
+  PAYMENTS_OFF: 1012,
 };
 
 const REASONS = new Map(
@@ -136,6 +153,9 @@ export const LIMITS = {
   friends: 20,
   /** Scopes one `authorize` may name. */
   scopes: 100,
+  /** A payment's title and its reference. How many coins one may be is for each Tokuly to say. */
+  paymentTitleChars: 80,
+  referenceChars: 200,
 } as const;
 
 // Control characters (other than a line break in a card's text).
@@ -150,6 +170,10 @@ const TEXT_RULE = `card.text must be at most ${LIMITS.textChars} characters`;
 const PATH_RULE = "card.path must be a path on the mini app's origin";
 const MAX_RULE = `max must be 1-${LIMITS.friends}`;
 const SCOPES_RULE = `scopes must be 1-${LIMITS.scopes} scope names`;
+const AMOUNT_RULE = "amount must be a whole number of coins, 1 or more";
+const PAYMENT_TITLE_RULE = `title must be 1-${LIMITS.paymentTitleChars} characters on one line`;
+const REFERENCE_RULE = `reference must be at most ${LIMITS.referenceChars} characters`;
+const KEY_RULE = "idempotencyKey must be 8-64 letters, digits, '.', '_', ':' or '-'";
 const CHALLENGE_RULE =
   "codeChallenge must be BASE64URL(SHA256(code_verifier)) without padding (RFC 7636 S256)";
 
@@ -164,6 +188,29 @@ const CardPathSchema = v.pipe(
   ),
 );
 
+/** Words on one line, 1 to `max` characters. */
+const oneLine = (max: number, rule: string) =>
+  v.pipe(
+    v.string(rule),
+    v.trim(),
+    v.check(
+      (text) =>
+        chars(text) >= 1 && chars(text) <= max && !CONTROL.test(text) && !text.includes("\n"),
+      rule,
+    ),
+  );
+
+/** Words that may be left out, of any number of lines, up to `max` characters. */
+const optionalText = (max: number, rule: string) =>
+  v.optional(
+    v.pipe(
+      v.string(rule),
+      v.trim(),
+      v.check((text) => chars(text) <= max && !CONTROL.test(text), rule),
+    ),
+    "",
+  );
+
 /**
  * A card shared to the conversation the mini app was opened from: a title of
  * 1-60 characters on one line, up to 200 characters of text, and the path on
@@ -171,26 +218,8 @@ const CardPathSchema = v.pipe(
  */
 const CardSchema = v.object(
   {
-    title: v.pipe(
-      v.string(TITLE_RULE),
-      v.trim(),
-      v.check(
-        (title) =>
-          chars(title) >= 1 &&
-          chars(title) <= LIMITS.titleChars &&
-          !CONTROL.test(title) &&
-          !title.includes("\n"),
-        TITLE_RULE,
-      ),
-    ),
-    text: v.optional(
-      v.pipe(
-        v.string(TEXT_RULE),
-        v.trim(),
-        v.check((text) => chars(text) <= LIMITS.textChars && !CONTROL.test(text), TEXT_RULE),
-      ),
-      "",
-    ),
+    title: oneLine(LIMITS.titleChars, TITLE_RULE),
+    text: optionalText(LIMITS.textChars, TEXT_RULE),
     path: v.optional(CardPathSchema, "/"),
   },
   "card is missing",
@@ -223,6 +252,17 @@ const CallSchema = v.variant("method", [
       v.maxLength(LIMITS.scopes, SCOPES_RULE),
     ),
     codeChallenge: v.pipe(v.string(CHALLENGE_RULE), v.regex(/^[A-Za-z0-9_-]{43}$/, CHALLENGE_RULE)),
+  }),
+  /**
+   * Asks the person for a payment to the mini app's developer. The same `idempotencyKey` is the same
+   * payment, however often it is asked for.
+   */
+  v.object({
+    method: v.literal("pay"),
+    amount: v.pipe(v.number(AMOUNT_RULE), v.safeInteger(AMOUNT_RULE), v.minValue(1, AMOUNT_RULE)),
+    title: oneLine(LIMITS.paymentTitleChars, PAYMENT_TITLE_RULE),
+    reference: optionalText(LIMITS.referenceChars, REFERENCE_RULE),
+    idempotencyKey: v.pipe(v.string(KEY_RULE), v.regex(/^[A-Za-z0-9._:-]{8,64}$/, KEY_RULE)),
   }),
 ]);
 
@@ -290,10 +330,11 @@ export function requestOf(id: Id, call: Call): Request {
   };
 }
 
-/** The scope of the bridge a call needs, if any. What `authorize` needs is for the API to say. */
+/** The scope a call of the bridge needs, if any. What `authorize` needs is for the API to say. */
 export function scopeOf(call: Call): BridgeScope | undefined {
   if (call.method === "getProfile") return "profile";
   if (call.method === "pickFriends") return "friends";
+  if (call.method === "pay") return "wallet:write";
   return undefined;
 }
 

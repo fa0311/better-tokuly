@@ -5,9 +5,9 @@ import { MapScreen } from "#/features/map/map-screen";
 
 /**
  * `/map`: the live friend map. A link from a notification or a profile names what it opens
- * on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?reel=<user id>`,
- * `?at=<lat>,<lng>` (read by `mapSubject`, as in the app). `?panel=ghost` and `?panel=replay` open
- * that panel or a day's replay (the search, which finds both by name).
+ * on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?meet=<user id>`,
+ * `?reel=<user id>`, `?at=<lat>,<lng>` (read by `mapSubject`, as in the app). `?panel=ghost`, `?panel=replay` and
+ * `?panel=meet` open that panel, a day's replay or the picking of who meets halfway (the search, which finds both by name).
  */
 export const Route = createFileRoute("/_app/map")({
   validateSearch: (

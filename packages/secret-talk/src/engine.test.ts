@@ -1161,4 +1161,179 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       ]);
     });
   });
+
+  describe("safety numbers", () => {
+    const number = async (c: Client) => (await c.engine.safety(c.conversationId))?.digits;
+    const codeOf = async (c: Client) => (await c.engine.safety(c.conversationId))?.code as string;
+    const compare = async (c: Client, other: Client) =>
+      c.engine.compare(c.conversationId, await codeOf(other));
+    const mark = async (c: Client) => (await c.engine.devices(c.conversationId))?.compared;
+
+    it("are the same on both sides while the devices stay, through new keys and a group started over", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const first = await number(alice);
+      expect(first).toMatch(/^\d{60}$/);
+      expect(await number(bob)).toBe(first);
+      expect(await compare(alice, bob)).toBe("same");
+      const at = Date.now();
+
+      pass(8);
+      const epoch = server.epoch(talk);
+      await sync(alice);
+      await sync(bob);
+      expect(server.epoch(talk)).toBeGreaterThan(epoch);
+      await say(bob, "hi");
+      await sync(alice);
+      await bob.store.write([], [`group/${talk}`]);
+      await sync(bob);
+      await sync(alice);
+      expect(await number(alice)).toBe(first);
+      expect(await number(bob)).toBe(first);
+      expect(await mark(alice)).toEqual({ at, current: true });
+      // Only who compared has the mark: nobody else hears of it.
+      expect(await mark(bob)).toBeUndefined();
+    });
+
+    it("change with every device that joins, leaves or is replaced, and the mark goes for good", async () => {
+      const { server, clients, talk } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const first = await number(alice);
+      expect(await compare(alice, bob)).toBe("same");
+      const at = Date.now();
+
+      const phone = await client(server, BOB, "b2", talk);
+      await phone.engine.prepare();
+      await sync(alice);
+      await sync(bob);
+      await sync(phone);
+      const three = await number(alice);
+      expect(three).not.toBe(first);
+      expect([await number(bob), await number(phone)]).toEqual([three, three]);
+      expect(await mark(alice)).toEqual({ at, current: false });
+
+      // The device is gone and the number is the old one again, but the talk was read by another meanwhile.
+      server.signOut("b2");
+      await sync(alice);
+      expect(await number(alice)).toBe(first);
+      expect(await mark(alice)).toEqual({ at, current: false });
+      await sync(bob);
+      expect(await compare(alice, bob)).toBe("same");
+      expect((await mark(alice))?.current).toBe(true);
+
+      // Replaced: Bob signs out and in again.
+      server.signOut("b1");
+      const again = await client(server, BOB, "b1", talk);
+      await again.engine.prepare();
+      await sync(alice);
+      await sync(again);
+      expect(await number(alice)).not.toBe(first);
+      expect(await number(again)).toBe(await number(alice));
+      expect((await mark(alice))?.current).toBe(false);
+    });
+
+    it("lose the mark also when it is one's own device that is a new one", async () => {
+      const { server, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      expect(await compare(alice, bob)).toBe("same");
+      const before = await number(alice);
+      server.signOut("a1");
+      // Bob takes the old one out; Alice's phone registers anew, and Bob lets that one in.
+      await sync(bob);
+      expect(await sync(alice)).toBe("waiting");
+      expect(await number(alice)).toBeUndefined();
+      await sync(bob);
+      expect(await sync(alice)).toBe("ready");
+      expect((await mark(alice))?.current).toBe(false);
+      expect(await number(alice)).not.toBe(before);
+      expect(await number(alice)).toBe(await number(bob));
+    });
+
+    it("differ when the server shows two people different devices", async () => {
+      // The server as the one in the middle: each side is given a device of the server's own making
+      // as the other person's, and neither list names the other's real one.
+      const real = new FakeServer();
+      const talk = real.talk(ALICE, BOB);
+      const forged = new FakeServer();
+      expect(forged.talk(ALICE, BOB)).toBe(talk);
+      const alice = await client(real, ALICE, "a1", talk);
+      const falseBob = await client(real, BOB, "middle", talk);
+      const falseAlice = await client(forged, ALICE, "middle", talk);
+      const bob = await client(forged, BOB, "b1", talk);
+      for (const c of [falseBob, bob]) await c.engine.prepare();
+      for (const c of [alice, falseBob, falseAlice, bob]) expect(await sync(c)).toBe("ready");
+
+      expect(await number(alice)).toBe(await number(falseBob));
+      expect(await compare(alice, bob)).toBe("different");
+      expect(await compare(bob, alice)).toBe("different");
+      expect([await mark(alice), await mark(bob)]).toEqual([undefined, undefined]);
+    });
+
+    it("differ when one side's group holds a leaf the other's does not", async () => {
+      const { server, clients, talk } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      expect(await compare(alice, bob)).toBe("same");
+      const before = await mark(alice);
+      const phone = await client(server, BOB, "b2", talk);
+      await phone.engine.prepare();
+      await sync(bob);
+      expect(await compare(alice, bob)).toBe("different");
+      // It marks nothing, takes nothing back and stops nothing.
+      expect(await mark(alice)).toEqual(before);
+      await say(alice, "still here");
+      expect(await compare(alice, bob)).toBe("same");
+      expect((await texts(alice)).at(-1)).toBe("still here");
+    });
+
+    it("count a leaf that names nobody", async () => {
+      const { server, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const state = await groupOf(bob);
+      const cs = await mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+      const made = await mls.generateKeyPackage({
+        credential: {
+          credentialType: mls.defaultCredentialTypes.basic,
+          identity: new TextEncoder().encode("nobody"),
+        },
+        cipherSuite: cs,
+      });
+      const { newState } = await mls.createCommit({
+        context: { cipherSuite: cs, authService: mls.unsafeTestingAuthenticationService },
+        state,
+        extraProposals: [
+          { proposalType: mls.defaultProposalTypes.add, add: { keyPackage: made.publicPackage } },
+        ],
+      });
+      const key = `group/${bob.conversationId}`;
+      const record = await bob.store.get<object>(key);
+      await bob.store.write([
+        [key, { ...record, state: mls.encode(mls.clientStateEncoder, newState) }],
+      ]);
+      expect(await compare(alice, bob)).toBe("different");
+      expect(server.epoch(alice.conversationId)).toBe(1);
+    });
+
+    it("are there once both people have a device, and a code that is none of this talk's marks nothing", async () => {
+      const server = new FakeServer();
+      const talk = server.talk(ALICE, BOB);
+      const alice = await client(server, ALICE, "a1", talk);
+      const { clients } = await talking([ALICE, "x1"], [BOB, "x2"]);
+      const elsewhere = clients[0] as Client;
+      expect(await alice.engine.safety(talk)).toBeUndefined();
+      await sync(alice);
+      expect(await alice.engine.safety(talk)).toBeUndefined();
+      expect(await alice.engine.compare(talk, await codeOf(elsewhere))).toBe("notReady");
+
+      const bob = await client(server, BOB, "b1", talk);
+      await bob.engine.prepare();
+      await sync(alice);
+      const code = await codeOf(alice);
+      const parts = code.split(":");
+      const other = [parts[0], parts[1], "0".repeat(16), parts[3]].join(":");
+      expect(await alice.engine.compare(talk, other)).toBe("otherTalk");
+      expect(await alice.engine.compare(talk, code.replace(":1:", ":2:"))).toBe("version");
+      expect(await alice.engine.compare(talk, "https://tokuly.example")).toBe("unknown");
+      expect(await mark(alice)).toBeUndefined();
+    });
+  });
 });

@@ -1,5 +1,9 @@
 //! A mini app's token spends coins as any OAuth token does: through the same
 //! RPCs, with `wallet:write`, within the person's own spending limit.
+//! Paying the application's developer is another matter: the application asks,
+//! and the person confirms with their own session (`AppPaymentService`).
+use std::sync::{Arc, Mutex};
+
 use axum::{body::Body, extract::ConnectInfo};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -8,31 +12,37 @@ use tokuly_media::{Media, MediaConfig, testing::ready_image};
 use tokuly_proto::media::AssetPurpose;
 use tokuly_stamp::{Stamp, StampConfig};
 use tokuly_testkit::{TestApp, TestUser};
-use tokuly_wallet::{Wallet, WalletConfig, ledger};
+use tokuly_wallet::{Wallet, WalletConfig, ledger, ledger_tx};
 use tower::ServiceExt as _;
+use uuid::Uuid;
 
 const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "1400", "2400"];
 
 struct World {
     app: TestApp,
+    dev: Dev,
+    wallet: Wallet,
     http: axum::Router,
 }
 
 impl World {
     async fn start() -> Self {
-        let mut http = None;
+        let mut domains = None;
         let app = TestApp::start(MIGRATIONS, |core, identity, router| {
             let (c, i) = (|| core.clone(), || identity.clone());
             Media::new(c(), MediaConfig::default()).expect("media");
             let stamp =
                 Stamp::new(c(), i(), StampConfig { seed_official: false, ..Default::default() }).expect("stamp");
             let wallet = Wallet::new(c(), i(), WalletConfig::default()).expect("wallet");
-            let dev = Dev::new(c(), i(), DevConfig::default()).expect("dev");
-            http = Some(dev.http_routes());
-            dev.register(wallet.register(stamp.register(identity.register(router))))
+            let dev = Dev::new(c(), i(), DevConfig { webhook_allow_private: true, ..Default::default() }).expect("dev");
+            let router = dev.register(wallet.register(stamp.register(identity.register(router))));
+            domains = Some((dev, wallet));
+            router
         })
         .await;
-        Self { app, http: http.expect("register ran") }
+        let (dev, wallet) = domains.expect("register ran");
+        let http = dev.http_routes();
+        Self { app, dev, wallet, http }
     }
 
     async fn call(&self, by: &TestUser, method: &str, request: Value) -> Value {
@@ -127,4 +137,528 @@ async fn a_mini_app_spends_within_the_persons_limit_and_only_with_the_wallet() {
     let raise = json!({ "limitYen": "100000" });
     assert_eq!(w.refusal(&shop, "wallet.v1.WalletService/SetSpendingLimit", raise).await, "SESSION_REQUIRED");
     assert_eq!(w.refusal(&shop, "wallet.v1.WalletService/StartPurchase", json!({})).await, "SESSION_REQUIRED");
+}
+
+const REQUEST: &str = "dev.v1.AppPaymentService/RequestAppPayment";
+const GET: &str = "dev.v1.AppPaymentService/GetAppPayment";
+const CONFIRM: &str = "dev.v1.AppPaymentService/ConfirmAppPayment";
+const DECLINE: &str = "dev.v1.AppPaymentService/DeclineAppPayment";
+const REFUND: &str = "dev.v1.AppPaymentService/RefundAppPayment";
+
+impl World {
+    async fn earnings(&self, person: &TestUser) -> i64 {
+        ledger::balance(&self.app.core, person.id).await.unwrap().earnings
+    }
+
+    /// `by` asks for a payment of `amount` under `key`; the payment's ID.
+    async fn asked(&self, by: &TestUser, app: &str, amount: i64, key: &str) -> String {
+        let ask =
+            json!({ "appId": app, "amount": amount, "title": "Extra lives", "reference": key, "idempotencyKey": key });
+        let answer = self.call(by, REQUEST, ask).await;
+        assert_eq!(answer["payment"]["state"], "APP_PAYMENT_STATE_REQUESTED");
+        answer["payment"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn state(&self, by: &TestUser, id: &str) -> String {
+        self.call(by, GET, json!({ "id": id })).await["payment"]["state"].as_str().unwrap().to_owned()
+    }
+}
+
+/// An application asks and the person pays with their own session: no token moves coins to its developer.
+#[tokio::test]
+async fn a_person_pays_an_applications_owner_by_confirming_it_themselves() {
+    let w = World::start().await;
+    let (dana, eve, fay) = (w.app.user("dana").await, w.app.user("eve").await, w.app.user("fay").await);
+    let moderator = w.app.user_with_roles("mod", &["moderator"]).await;
+    ledger::grant(&w.app.core, eve.id, 1000, "test.fund", "fund:eve:payments", json!({})).await.unwrap();
+    let app = w.mini_app(&dana, &moderator, &["wallet:write"]).await;
+    let shop = w.token(&eve, &app, &["wallet:write"]).await;
+
+    // Asking moves nothing, and asking again under the key is the same payment.
+    let id = w.asked(&shop, "", 100, "order-0001").await;
+    assert_eq!(w.asked(&shop, &app, 100, "order-0001").await, id);
+    let other =
+        json!({ "amount": 200, "title": "Extra lives", "reference": "order-0001", "idempotencyKey": "order-0001" });
+    assert_eq!(w.refusal(&shop, REQUEST, other).await, "IDEMPOTENCY_KEY_REUSED");
+    assert_eq!(w.coins(&eve).await, 1000);
+
+    // The application cannot pay itself, nor decide for the person; nobody else can either.
+    let it = json!({ "id": id });
+    assert_eq!(w.refusal(&shop, CONFIRM, it.clone()).await, "SESSION_REQUIRED");
+    assert_eq!(w.refusal(&shop, DECLINE, it.clone()).await, "SESSION_REQUIRED");
+    assert_eq!(w.refusal(&fay, CONFIRM, it.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!(w.refusal(&dana, CONFIRM, it.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (1000, 0));
+
+    let paid = w.call(&eve, CONFIRM, it.clone()).await;
+    assert_eq!(paid["payment"]["state"], "APP_PAYMENT_STATE_PAID");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70), "the fee is 30 percent");
+    // Again it answers and moves nothing.
+    assert_eq!(w.call(&eve, CONFIRM, it.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_PAID");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+
+    // Two confirmations at once pay once.
+    let twice = json!({ "id": w.asked(&shop, "", 100, "order-0002").await });
+    let (one, two) = tokio::join!(w.call(&eve, CONFIRM, twice.clone()), w.call(&eve, CONFIRM, twice.clone()));
+    assert_eq!(
+        (&one["payment"]["state"], &two["payment"]["state"]),
+        (&json!("APP_PAYMENT_STATE_PAID"), &json!("APP_PAYMENT_STATE_PAID"))
+    );
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (800, 140));
+
+    // The application reads it with the person's token of it, the owner as the owner; the owner is not told who paid.
+    assert_eq!(w.state(&shop, &id).await, "APP_PAYMENT_STATE_PAID");
+    let for_owner = w.call(&dana, GET, it.clone()).await;
+    assert_eq!(for_owner["payment"]["net"], "70");
+    assert!(!for_owner["payment"]["appUserId"].as_str().unwrap().is_empty());
+    assert!(!for_owner.to_string().contains(&eve.id.to_string()));
+    let history = w.call(&dana, "wallet.v1.WalletService/ListLedgerEntries", json!({})).await;
+    assert!(!history.to_string().contains(&eve.id.to_string()), "{history}");
+    assert_eq!(w.refusal(&fay, GET, it.clone()).await, "PAYMENT_NOT_FOUND");
+
+    // Giving it back is the owner's: not the application's acting for the payer.
+    assert_eq!(w.refusal(&shop, REFUND, it.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!(w.call(&dana, REFUND, it.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_REFUNDED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+    assert_eq!(w.call(&dana, REFUND, it.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_REFUNDED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70), "once");
+    assert_eq!(w.refusal(&eve, CONFIRM, it.clone()).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.refusal(&eve, DECLINE, it).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.coins(&eve).await, 900);
+    // Both histories say of the refund what they say of the payment: which application, and what for.
+    for account in [&eve, &dana] {
+        let history = w.call(account, "wallet.v1.WalletService/ListLedgerEntries", json!({})).await;
+        let memo = |reason: &str| -> Value {
+            let entries = history["entries"].as_array().unwrap();
+            // The oldest of its kind is the one of `id`.
+            let entry = entries.iter().rfind(|entry| entry["reason"] == reason).unwrap();
+            serde_json::from_str(entry["memoJson"].as_str().unwrap()).unwrap()
+        };
+        let refunded = memo("dev.payment.refunded");
+        assert_eq!(refunded, memo("dev.payment"));
+        assert_eq!((&refunded["payment_id"], &refunded["app_id"]), (&json!(id), &json!(app)));
+        assert!(refunded["app_name"].as_str().is_some_and(|name| !name.is_empty()));
+        assert!(refunded["title"].as_str().is_some_and(|title| !title.is_empty()));
+        if account.id == dana.id {
+            assert!(!history.to_string().contains(&eve.id.to_string()), "{history}");
+        }
+    }
+}
+
+/// What refuses a payment, and that nothing moved.
+#[tokio::test]
+async fn a_payment_that_is_refused_moves_nothing() {
+    let w = World::start().await;
+    let (dana, eve, fay) = (w.app.user("dana").await, w.app.user("eve").await, w.app.user("fay").await);
+    let moderator = w.app.user_with_roles("mod", &["moderator"]).await;
+    ledger::grant(&w.app.core, eve.id, 1000, "test.fund", "fund:eve:refused", json!({})).await.unwrap();
+    let app = w.mini_app(&dana, &moderator, &["stamp:write", "wallet:write"]).await;
+    let shop = w.token(&eve, &app, &["stamp:write", "wallet:write"]).await;
+    let ask = |amount: i64, title: &str, key: &str| json!({ "appId": app, "amount": amount, "title": title, "idempotencyKey": key });
+
+    // What cannot be asked for.
+    let stamps_only = w.token(&fay, &app, &["stamp:write"]).await;
+    assert_eq!(w.refusal(&stamps_only, REQUEST, ask(100, "Lives", "refused-01")).await, "INSUFFICIENT_SCOPE");
+    assert_eq!(w.refusal(&fay, REQUEST, ask(100, "Lives", "refused-02")).await, "MINI_APP_SCOPE_NOT_GRANTED");
+    assert_eq!(w.refusal(&shop, REQUEST, ask(0, "Lives", "refused-03")).await, "AMOUNT_INVALID");
+    assert_eq!(w.refusal(&shop, REQUEST, ask(10_001, "Lives", "refused-04")).await, "AMOUNT_INVALID");
+    assert_eq!(w.refusal(&shop, REQUEST, ask(100, " ", "refused-05")).await, "TITLE_INVALID");
+    assert_eq!(w.refusal(&shop, REQUEST, ask(100, "Lives", "short")).await, "IDEMPOTENCY_KEY_INVALID");
+    // The owner in their own mini app, with Tokuly's own client asking for it.
+    w.call(&dana, "dev.v1.MiniAppService/GrantMiniApp", json!({ "appId": app, "scopes": ["wallet:write"] })).await;
+    assert_eq!(w.refusal(&dana, REQUEST, ask(100, "Lives", "refused-06")).await, "OWN_APPLICATION");
+
+    // Declined, and run out.
+    let declined = json!({ "id": w.asked(&shop, "", 100, "refused-07").await });
+    assert_eq!(w.call(&eve, DECLINE, declined.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_DECLINED");
+    assert_eq!(w.refusal(&eve, CONFIRM, declined).await, "PAYMENT_DECLINED");
+    let late = w.asked(&shop, "", 100, "refused-08").await;
+    sqlx::query("UPDATE dev_app_payments SET expires_at = now() - interval '1 minute' WHERE id = $1::uuid")
+        .bind(&late)
+        .execute(&w.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(w.state(&shop, &late).await, "APP_PAYMENT_STATE_EXPIRED");
+    assert_eq!(w.refusal(&eve, CONFIRM, json!({ "id": late })).await, "PAYMENT_EXPIRED");
+
+    // The person's own limit, and what they have.
+    w.call(&eve, "wallet.v1.WalletService/SetSpendingLimit", json!({ "limitYen": "150" })).await;
+    let within = json!({ "id": w.asked(&shop, "", 100, "refused-09").await });
+    w.call(&eve, CONFIRM, within.clone()).await;
+    assert_eq!(w.refusal(&eve, DECLINE, within).await, "PAYMENT_PAID");
+    let beyond = json!({ "id": w.asked(&shop, "", 100, "refused-10").await });
+    assert_eq!(w.refusal(&eve, CONFIRM, beyond).await, "SPENDING_LIMIT_REACHED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+    // Tokuly's own client asks for a mini app the person granted the wallet.
+    w.call(&fay, "dev.v1.MiniAppService/GrantMiniApp", json!({ "appId": app, "scopes": ["wallet:write"] })).await;
+    let broke = w.call(&fay, REQUEST, ask(100, "Lives", "refused-11")).await;
+    assert_eq!(w.refusal(&fay, CONFIRM, json!({ "id": broke["payment"]["id"] })).await, "INSUFFICIENT_COINS");
+
+    // The owner is suspended after it was asked for.
+    w.call(&eve, "wallet.v1.WalletService/SetSpendingLimit", json!({ "limitYen": "100000" })).await;
+    let asked = json!({ "id": w.asked(&shop, "", 100, "refused-12").await });
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(dana.id)
+        .execute(&w.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(w.refusal(&eve, CONFIRM, asked).await, "APP_SUSPENDED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+}
+
+const LIST: &str = "dev.v1.AppPaymentService/ListAppPayments";
+
+impl World {
+    /// A mini app of `owner` that `payer` (who gets `coins`) granted the wallet; its ID and the payer's token of it.
+    async fn shop(&self, owner: &TestUser, payer: &TestUser, coins: i64) -> (String, TestUser) {
+        let moderator = self.app.user_with_roles("mod", &["moderator"]).await;
+        let key = format!("fund:{}", payer.id);
+        ledger::grant(&self.app.core, payer.id, coins, "test.fund", &key, json!({})).await.unwrap();
+        let app = self.mini_app(owner, &moderator, &["wallet:write"]).await;
+        let token = self.token(payer, &app, &["wallet:write"]).await;
+        (app, token)
+    }
+
+    /// `by` with a personal token of theirs that has `scopes`.
+    async fn personal(&self, by: &TestUser, scopes: &[&str]) -> TestUser {
+        let asked = json!({ "name": "script", "scopes": scopes });
+        let made = self.call(by, "dev.v1.TokenService/CreateToken", asked).await;
+        TestUser { token: made["secret"].as_str().unwrap().to_owned(), ..by.clone() }
+    }
+
+    /// What the ledger holds of everybody in this database: 0 as long as no coin was made or lost, and what the
+    /// accounts hold next to what was posted to them.
+    async fn ledger_adds_up(&self) {
+        let (sum, unlike): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COALESCE(sum(delta), 0)::bigint FROM wallet_postings),
+                    (SELECT count(*) FROM wallet_accounts a WHERE a.coins <> (SELECT COALESCE(sum(delta), 0) FROM wallet_postings WHERE account = 'user:' || a.user_id || ':coins')
+                         OR a.earnings <> (SELECT COALESCE(sum(delta), 0) FROM wallet_postings WHERE account = 'user:' || a.user_id || ':earnings'))",
+        )
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!((sum, unlike), (0, 0));
+    }
+
+    /// The payment events of `app`, in the order they were written.
+    async fn payment_events(&self, app: &str) -> Vec<tokuly_core::events::Event> {
+        let all = self.app.events("dev.payment.").await;
+        all.into_iter().filter(|event| event.data["app_id"] == app).collect()
+    }
+}
+
+/// Whatever the amount, what the person loses is what the owner gets and the fee, and giving it back undoes all of it.
+#[tokio::test]
+async fn a_payment_and_its_refund_make_and_lose_no_coin() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, shop) = w.shop(&dana, &eve, 20_000).await;
+    for (amount, net) in [(1, 1), (2, 2), (3, 3), (4, 3), (10_000, 7_000)] {
+        let it = json!({ "id": w.asked(&shop, "", amount, &format!("amount-{amount}")).await });
+        w.call(&eve, CONFIRM, it.clone()).await;
+        assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000 - amount, net), "{amount}");
+        w.ledger_adds_up().await;
+        w.call(&dana, REFUND, it).await;
+        assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000, 0), "{amount}");
+        w.ledger_adds_up().await;
+    }
+
+    // The owner took their earnings out: nothing is given back, not even a part, and nobody goes below zero.
+    let it = json!({ "id": w.asked(&shop, "", 100, "taken-out").await });
+    w.call(&eve, CONFIRM, it.clone()).await;
+    let mut tx = w.app.core.db.begin().await.unwrap();
+    let held = ledger_tx::hold_payout(&mut tx, dana.id, 1, &format!("payout:{app}"), &json!({})).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(w.refusal(&dana, REFUND, it.clone()).await, "REFUND_IMPOSSIBLE");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (19_900, 69));
+    assert_eq!(w.state(&eve, it["id"].as_str().unwrap()).await, "APP_PAYMENT_STATE_PAID");
+    // Once they have them again, it can be.
+    let mut tx = w.app.core.db.begin().await.unwrap();
+    ledger_tx::release_payout(&mut tx, held.entry_id, "payout.cancelled").await.unwrap();
+    tx.commit().await.unwrap();
+    w.call(&dana, REFUND, it).await;
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000, 0));
+    w.ledger_adds_up().await;
+}
+
+/// Calls that arrive together: held back until all of them wait, so that they do run at once.
+#[tokio::test]
+async fn decisions_that_arrive_together_settle_a_payment_once() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
+    let id = w.asked(&shop, "", 100, "together-1").await;
+    let it = json!({ "id": id });
+    let hold = async || {
+        let mut held = w.app.core.db.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM wallet_accounts WHERE user_id = $1 FOR UPDATE")
+            .bind(eve.id)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        held
+    };
+    let all_wait = async { tokio::time::sleep(std::time::Duration::from_millis(500)).await };
+
+    let work = async { tokio::join!(w.call(&eve, CONFIRM, it.clone()), w.call(&eve, CONFIRM, it.clone())) };
+    let (one, two) = w.app.once_it_waits(hold().await, work, all_wait).await;
+    assert_eq!(
+        (&one["payment"]["state"], &two["payment"]["state"]),
+        (&json!("APP_PAYMENT_STATE_PAID"), &json!("APP_PAYMENT_STATE_PAID"))
+    );
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+    assert_eq!(w.payment_events(&app).await.len(), 1, "told once");
+
+    let all_wait = async { tokio::time::sleep(std::time::Duration::from_millis(500)).await };
+    let confirm = format!("tokuly.{CONFIRM}");
+    let work = async {
+        tokio::join!(
+            w.call(&dana, REFUND, it.clone()),
+            w.call(&dana, REFUND, it.clone()),
+            w.app.call::<_, Value>(&confirm, Some(&eve), &it)
+        )
+    };
+    let (one, two, _paid_or_refunded) = w.app.once_it_waits(hold().await, work, all_wait).await;
+    assert_eq!(
+        (&one["payment"]["state"], &two["payment"]["state"]),
+        (&json!("APP_PAYMENT_STATE_REFUNDED"), &json!("APP_PAYMENT_STATE_REFUNDED"))
+    );
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (1000, 0));
+    assert_eq!(w.payment_events(&app).await.len(), 2, "told once");
+
+    // Yes and no at once: whichever came first stands.
+    let both = json!({ "id": w.asked(&shop, "", 100, "together-2").await });
+    let (yes, no) = (format!("tokuly.{CONFIRM}"), format!("tokuly.{DECLINE}"));
+    let (yes, no) =
+        tokio::join!(w.app.call::<_, Value>(&yes, Some(&eve), &both), w.app.call::<_, Value>(&no, Some(&eve), &both));
+    assert!(yes.is_ok() != no.is_ok());
+    assert_eq!(w.coins(&eve).await, if yes.is_ok() { 900 } else { 1000 });
+    w.ledger_adds_up().await;
+}
+
+/// The application is deleted while its payment is being confirmed: neither waits for the other in a circle.
+#[tokio::test]
+async fn an_application_deleted_during_a_confirmation_takes_no_coins() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
+    let id = w.asked(&shop, "", 100, "deleted-app").await;
+    let mut deletion = w.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM dev_apps WHERE id = $1::uuid FOR UPDATE")
+        .bind(&app)
+        .execute(&mut *deletion)
+        .await
+        .unwrap();
+    let confirms = w.refusal(&eve, CONFIRM, json!({ "id": id }));
+    let deletes = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sqlx::query("DELETE FROM dev_apps WHERE id = $1::uuid").bind(&app).execute(&mut *deletion).await.unwrap();
+        deletion.commit().await.unwrap();
+    };
+    let (reason, ()) = tokio::join!(confirms, deletes);
+    assert_eq!(reason, "APP_SUSPENDED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (1000, 0));
+}
+
+/// Every call with every kind of credential that is not the one it is for.
+#[tokio::test]
+async fn a_payment_answers_nobody_but_its_payer_and_the_owner() {
+    let w = World::start().await;
+    let (dana, eve, fay) = (w.app.user("dana").await, w.app.user("eve").await, w.app.user("fay").await);
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
+    let moderator = w.app.user_with_roles("mod", &["moderator"]).await;
+    let second = w.mini_app(&dana, &moderator, &["wallet:write"]).await;
+    let elsewhere = w.token(&eve, &second, &["wallet:write"]).await;
+    let of_fay = w.token(&fay, &app, &["wallet:write"]).await;
+    let danas_own = w.token(&dana, &app, &["wallet:write"]).await;
+    let wallet = &["wallet:read", "wallet:write"];
+    let (eves, danas) = (w.personal(&eve, wallet).await, w.personal(&dana, wallet).await);
+    let unscoped = w.personal(&dana, &["notes:read"]).await;
+    let handle = format!("bot_{}", tokuly_core::ids::random_base62(6).to_lowercase());
+    let bot = w.call(&dana, "dev.v1.BotService/CreateBot", json!({ "handle": handle, "displayName": "Bot" })).await;
+    let asked = json!({ "botId": bot["bot"]["user"]["id"], "name": "bot", "scopes": ["notes:read"] });
+    let made = w.call(&dana, "dev.v1.BotService/CreateBotToken", asked).await;
+    let bot = TestUser { token: made["secret"].as_str().unwrap().to_owned(), ..dana.clone() };
+
+    let paid = json!({ "id": w.asked(&shop, "", 100, "callers-1").await });
+    w.call(&eve, CONFIRM, paid.clone()).await;
+    let open = json!({ "id": w.asked(&shop, "", 100, "callers-2").await });
+    for token in [&shop, &elsewhere, &of_fay, &danas_own, &eves, &danas, &unscoped, &bot] {
+        assert_eq!(w.refusal(token, CONFIRM, open.clone()).await, "SESSION_REQUIRED");
+        assert_eq!(w.refusal(token, DECLINE, open.clone()).await, "SESSION_REQUIRED");
+    }
+    for nobody in [&elsewhere, &of_fay, &danas_own, &eves, &bot, &fay] {
+        assert_eq!(w.refusal(nobody, GET, paid.clone()).await, "PAYMENT_NOT_FOUND");
+    }
+    for nobody in [&shop, &elsewhere, &of_fay, &danas_own, &eves, &eve, &fay] {
+        assert_eq!(w.refusal(nobody, REFUND, paid.clone()).await, "PAYMENT_NOT_FOUND");
+    }
+    assert_eq!(w.refusal(&unscoped, REFUND, paid.clone()).await, "INSUFFICIENT_SCOPE");
+    assert_eq!(w.refusal(&bot, REFUND, paid.clone()).await, "INSUFFICIENT_SCOPE");
+    let ask = |app: &str| json!({ "appId": app, "amount": 1, "title": "Lives", "idempotencyKey": "callers-3" });
+    assert_eq!(w.refusal(&elsewhere, REQUEST, ask(&app)).await, "APP_NOT_FOUND");
+    assert_eq!(w.refusal(&eves, REQUEST, ask(&app)).await, "APP_NOT_FOUND");
+    assert_eq!(w.refusal(&eve, LIST, json!({ "appId": app })).await, "APP_NOT_FOUND");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+
+    // One person is one payer to an application, and another one to the owner's next.
+    let again = json!({ "id": w.asked(&elsewhere, "", 100, "callers-4").await });
+    w.call(&eve, CONFIRM, again).await;
+    w.call(&eve, CONFIRM, open).await;
+    let listed = w.call(&dana, LIST, json!({ "appId": app })).await;
+    let payers: Vec<&Value> = listed["payments"].as_array().unwrap().iter().map(|p| &p["appUserId"]).collect();
+    assert!(payers.len() == 2 && payers[0] == payers[1], "{listed}");
+    // The list of who uses the application knows them by the same one, and by nothing else.
+    let people = w.call(&dana, "dev.v1.AppService/ListAppUsers", json!({ "appId": app })).await;
+    assert!(people["users"].as_array().unwrap().iter().any(|person| &person["appUserId"] == payers[0]), "{people}");
+    let next = w.call(&dana, LIST, json!({ "appId": second })).await;
+    assert_ne!(&next["payments"][0]["appUserId"], payers[0]);
+    for answer in [listed, people, next, w.call(&danas, GET, paid.clone()).await, w.call(&danas, REFUND, paid).await] {
+        let told = answer.to_string();
+        assert!(!told.contains(&eve.id.to_string()) && !told.contains(&eve.handle), "{told}");
+    }
+}
+
+/// The owner's webhook gets the payment as it is posted, the payer only as the application knows them.
+#[tokio::test]
+async fn a_webhook_that_may_read_the_wallet_is_told_of_a_payment_but_not_who_paid() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
+    let posted: Arc<Mutex<Vec<String>>> = Arc::default();
+    let inbox = posted.clone();
+    let receiver = axum::Router::new().fallback(move |body: String| {
+        inbox.lock().unwrap().push(body);
+        async { "" }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/hook", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, receiver).await });
+
+    const CREATE: &str = "dev.v1.WebhookService/CreateWebhook";
+    let hook = |types: &[&str]| json!({ "url": url, "eventTypes": types });
+    let payments = &["app_payment.paid", "app_payment.refunded"];
+    // The payer's own webhook and the owner's for other events hear nothing of it.
+    let created = w.call(&dana, CREATE, hook(payments)).await;
+    w.call(&dana, CREATE, hook(&["friend.added"])).await;
+    w.call(&eve, CREATE, hook(payments)).await;
+
+    let it = json!({ "id": w.asked(&shop, "", 100, "webhook-1").await });
+    w.call(&eve, CONFIRM, it.clone()).await;
+    w.call(&dana, REFUND, it.clone()).await;
+    let events = w.payment_events(&app).await;
+    assert_eq!(events.len(), 2);
+    for event in &events {
+        assert_eq!((w.dev.fan_out(event).await.unwrap(), event.actor_id), (1, None));
+    }
+    let deliveries: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT d.id, d.webhook_id FROM dev_webhook_deliveries d JOIN dev_webhooks w ON w.id = d.webhook_id WHERE w.account_id = ANY($1) ORDER BY d.id",
+    )
+    .bind([dana.id, eve.id])
+    .fetch_all(&w.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(deliveries.len(), 2);
+    // A token reads what was posted only with the wallet's scope.
+    let (blind, reads) =
+        (w.personal(&dana, &["dev:read"]).await, w.personal(&dana, &["dev:read", "wallet:read"]).await);
+    for (delivery, webhook) in deliveries {
+        assert_eq!(json!(webhook), created["webhook"]["id"]);
+        w.dev.deliver(delivery).await.unwrap();
+        let asked = json!({ "deliveryId": delivery });
+        assert_eq!(w.refusal(&blind, "dev.v1.WebhookService/GetDelivery", asked.clone()).await, "INSUFFICIENT_SCOPE");
+        w.call(&reads, "dev.v1.WebhookService/GetDelivery", asked).await;
+    }
+    let posted = posted.lock().unwrap().clone();
+    let told: Vec<Value> = posted.iter().map(|body| serde_json::from_str(body).unwrap()).collect();
+    assert_eq!((&told[0]["type"], &told[1]["type"]), (&json!("app_payment.paid"), &json!("app_payment.refunded")));
+    assert_eq!((&told[0]["data"]["payment_id"], &told[0]["data"]["net"]), (&it["id"], &json!(70)));
+    for body in posted {
+        assert!(!body.contains(&eve.id.to_string()) && !body.contains(&eve.handle), "{body}");
+    }
+}
+
+/// The hourly pass takes what nobody paid, a day after it ran out, and never a payment that was made.
+#[tokio::test]
+async fn housekeeping_removes_only_what_nobody_paid() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (_, shop) = w.shop(&dana, &eve, 1000).await;
+    let mut ids = Vec::new();
+    for key in
+        ["paid-long-ago", "refunded-long-ago", "declined-long-ago", "asked-long-ago", "ran-out-now", "still-open"]
+    {
+        ids.push(w.asked(&shop, "", 100, key).await);
+    }
+    for paid in &ids[..2] {
+        w.call(&eve, CONFIRM, json!({ "id": paid })).await;
+    }
+    w.call(&dana, REFUND, json!({ "id": ids[1] })).await;
+    w.call(&eve, DECLINE, json!({ "id": ids[2] })).await;
+    let ran_out = "UPDATE dev_app_payments SET expires_at = now() - $2::interval WHERE id = ANY($1::uuid[])";
+    for (which, since) in [(&ids[..4], "25 hours"), (&ids[4..5], "1 hour")] {
+        sqlx::query(ran_out).bind(which).bind(since).execute(&w.app.core.db).await.unwrap();
+    }
+    w.app.tick("dev.housekeeping").await;
+    let left: Vec<String> = sqlx::query_scalar("SELECT id::text FROM dev_app_payments WHERE payer_id = $1 ORDER BY id")
+        .bind(eve.id)
+        .fetch_all(&w.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, [&ids[0], &ids[1], &ids[4], &ids[5]].map(Clone::clone));
+}
+
+/// Either side goes: its open requests end, what was paid stays without it, and the export says each side's own.
+#[tokio::test]
+async fn an_erased_account_leaves_its_payments_without_a_name() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (_, shop) = w.shop(&dana, &eve, 1000).await;
+    let paid = json!({ "id": w.asked(&shop, "", 100, "erased-1").await });
+    let late = json!({ "id": w.asked(&shop, "", 100, "erased-2").await });
+    w.call(&eve, CONFIRM, paid.clone()).await;
+    w.asked(&shop, "", 100, "erased-3").await;
+
+    let exporter = w.app.core.exporters.all().into_iter().find(|e| e.name() == "dev").unwrap();
+    let (danas, eves) = (exporter.export(dana.id).await.unwrap(), exporter.export(eve.id).await.unwrap());
+    assert_eq!((danas["app_payments_received"].as_array().unwrap().len(), &danas["app_payments"]), (1, &json!([])));
+    assert_eq!((eves["app_payments"].as_array().unwrap().len(), &eves["app_payments_received"]), (3, &json!([])));
+    assert!(!danas.to_string().contains(&eve.id.to_string()), "{danas}");
+
+    let erase = async |user: Uuid| {
+        sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+            .bind(user)
+            .execute(&w.app.core.db)
+            .await
+            .unwrap();
+        let event = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": user }),
+        };
+        w.dev.on_account_event(&event).await.unwrap();
+        w.wallet.handle_event(event).await.unwrap();
+    };
+    erase(dana.id).await;
+    // The payer keeps what they paid; what was still open pays nobody.
+    let kept = w.call(&eve, GET, paid.clone()).await;
+    assert_eq!(
+        (&kept["payment"]["state"], &kept["payment"]["appName"]),
+        (&json!("APP_PAYMENT_STATE_PAID"), &json!("Shop"))
+    );
+    assert!(kept["payment"].get("developer").is_none() && kept["payment"].get("appId").is_none(), "{kept}");
+    assert_eq!(w.refusal(&eve, CONFIRM, late).await, "APP_SUSPENDED");
+    assert_eq!(w.coins(&eve).await, 900);
+    erase(eve.id).await;
+    let left: Vec<(String, Option<Uuid>, Option<Uuid>)> =
+        sqlx::query_as("SELECT state, payer_id, owner_id FROM dev_app_payments WHERE id = $1::uuid OR payer_id = $2")
+            .bind(paid["id"].as_str())
+            .bind(eve.id)
+            .fetch_all(&w.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(left, [("paid".to_owned(), None, None)]);
+    w.ledger_adds_up().await;
 }

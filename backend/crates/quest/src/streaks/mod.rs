@@ -22,6 +22,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     calendar,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -764,61 +765,68 @@ impl Quest {
     }
 
     /// Finishes every order that has been waiting for more than a minute.
-    /// Returns how many there were.
+    /// Returns how many there were; the first failure is returned once every
+    /// order had its turn.
     pub async fn settle_pending_restores(&self) -> AppResult<usize> {
         let pending: Vec<RestoreOrder> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {ORDER_COLUMNS} FROM quest_streak_restores WHERE applied_at IS NULL AND created_at < now() - interval '1 minute' ORDER BY created_at LIMIT 200"
+            "SELECT {ORDER_COLUMNS} FROM quest_streak_restores WHERE applied_at IS NULL AND created_at < now() - interval '1 minute' ORDER BY created_at"
         )))
         .fetch_all(&self.core.db)
         .await?;
+        let mut turns = Turns::new("settling a streak restore");
         for order in &pending {
             match self.settle_restore(order).await {
-                Ok(_) => {}
                 Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
-                Err(e) => tracing::warn!(order = %order.id, error = %e, "quest: streak restore still unsettled"),
+                went => drop(turns.took(order.id, went)),
             }
         }
-        Ok(pending.len())
+        turns.end().map(|()| pending.len())
     }
 
     /// Ends the streaks whose deadline passed and reminds players whose own
-    /// deadline is near. Returns `(ended, reminded)`.
+    /// deadline is near. Returns `(ended, reminded)`. A streak that fails
+    /// keeps no other from its turn; the first failure is returned at the end.
     pub async fn sweep_streaks(&self) -> AppResult<(usize, usize)> {
-        Ok((self.end_overdue_streaks().await?, self.remind_expiring_streaks().await?))
+        let (ended, reminded) = (self.end_overdue_streaks().await, self.remind_expiring_streaks().await);
+        Ok((ended?, reminded?))
     }
 
     async fn end_overdue_streaks(&self) -> AppResult<usize> {
-        let limits = self.streak_limits();
-        let overdue: Vec<(Uuid, Uuid)> = sqlx::query_as("SELECT user_lo, user_hi FROM quest_streaks WHERE count > 0 AND expires_at <= now() - make_interval(mins => $1) ORDER BY expires_at LIMIT 500")
+        let overdue: Vec<(Uuid, Uuid)> = sqlx::query_as("SELECT user_lo, user_hi FROM quest_streaks WHERE count > 0 AND expires_at <= now() - make_interval(mins => $1) ORDER BY expires_at")
             .bind(self.cfg.streak_grace_minutes as i32)
             .fetch_all(&self.core.db)
             .await?;
         let mut ended = 0;
+        let mut turns = Turns::new("ending an overdue streak");
         for (lo, hi) in overdue {
-            // Zones are read fresh here: a player who travelled gets the deadline of where they are.
-            self.forget_account(lo).await;
-            self.forget_account(hi).await;
-            let Some(zones) = self.zones_of(lo, hi).await? else {
-                // One of the two is gone; the streak ends without ceremony.
-                sqlx::query("UPDATE quest_streaks SET count = 0, expires_at = NULL, lost_count = 0, lost_at = NULL WHERE user_lo = $1 AND user_hi = $2").bind(lo).bind(hi).execute(&self.core.db).await?;
-                continue;
-            };
-            let now = now();
-            let mut tx = self.core.db.begin().await?;
-            let Some(row) = lock_streak(&mut tx, lo, hi).await? else { continue };
-            let mut days = row.days();
-            let steps = days.settle(now, zones, limits);
-            // Also when nothing was settled: the stored deadline is brought in
-            // line with the zones as they are now.
-            save(&mut tx, &row, &days, zones).await?;
-            let outcomes = self.reward_completed_days(&mut tx, &row, &steps, zones, now).await?;
-            tx.commit().await?;
-            if steps.iter().any(|step| matches!(step, Step::Lost { .. })) {
-                ended += 1;
-            }
-            self.announce_streak(&row, &days, &steps, outcomes, zones).await;
+            let went = self.end_overdue_streak(lo, hi).await;
+            ended += usize::from(turns.took(format_args!("{lo} and {hi}"), went).unwrap_or(false));
         }
-        Ok(ended)
+        turns.end().map(|()| ended)
+    }
+
+    /// Settles the streak of two; true if that ended it.
+    async fn end_overdue_streak(&self, lo: Uuid, hi: Uuid) -> AppResult<bool> {
+        // Zones are read fresh here: a player who travelled gets the deadline of where they are.
+        self.forget_account(lo).await;
+        self.forget_account(hi).await;
+        let Some(zones) = self.zones_of(lo, hi).await? else {
+            // One of the two is gone; the streak ends without ceremony.
+            sqlx::query("UPDATE quest_streaks SET count = 0, expires_at = NULL, lost_count = 0, lost_at = NULL WHERE user_lo = $1 AND user_hi = $2").bind(lo).bind(hi).execute(&self.core.db).await?;
+            return Ok(false);
+        };
+        let (now, limits) = (now(), self.streak_limits());
+        let mut tx = self.core.db.begin().await?;
+        let Some(row) = lock_streak(&mut tx, lo, hi).await? else { return Ok(false) };
+        let mut days = row.days();
+        let steps = days.settle(now, zones, limits);
+        // Also when nothing was settled: the stored deadline is brought in
+        // line with the zones as they are now.
+        save(&mut tx, &row, &days, zones).await?;
+        let outcomes = self.reward_completed_days(&mut tx, &row, &steps, zones, now).await?;
+        tx.commit().await?;
+        self.announce_streak(&row, &days, &steps, outcomes, zones).await;
+        Ok(steps.iter().any(|step| matches!(step, Step::Lost { .. })))
     }
 
     async fn remind_expiring_streaks(&self) -> AppResult<usize> {
@@ -826,78 +834,89 @@ impl Quest {
             "SELECT {STREAK_COLUMNS} FROM quest_streaks
              WHERE count > 0 AND expires_at > now() AND expires_at <= now() + make_interval(hours => $1)
                AND (lo_warned IS DISTINCT FROM settled_day + 1 OR hi_warned IS DISTINCT FROM settled_day + 1)
-             ORDER BY expires_at LIMIT 500"
+             ORDER BY expires_at"
         )))
         .bind(HOURGLASS.num_hours() as i32)
         .fetch_all(&self.core.db)
         .await?;
         let mut reminded = 0;
+        let mut turns = Turns::new("reminding of a streak that expires");
         for row in rows {
-            let Some(zones) = self.zones_of(row.user_lo, row.user_hi).await? else { continue };
-            let days = row.days();
-            let Some(date) = days.open_streak_date() else { continue };
-            let now = now();
-            let mut told_someone = false;
-            for (side, user, warned) in [(Side::Lo, row.user_lo, row.lo_warned), (Side::Hi, row.user_hi, row.hi_warned)]
-            {
-                if warned == Some(date) {
-                    continue;
-                }
-                let column = if side == Side::Lo { "lo_warned" } else { "hi_warned" };
-                let due = match days.deadline_of(side, zones) {
-                    // Their part is done: nothing to remind them of, today.
-                    None => true,
-                    Some(deadline) => deadline > now && deadline - now <= HOURGLASS,
-                };
-                if !due {
-                    continue;
-                }
-                // Read before the transaction opens: it should hold one connection, not two.
-                let deadline = days.deadline_of(side, zones);
-                let wanted = deadline.is_some()
-                    && days.count >= self.cfg.streak_reminder_min_days
-                    && self.profile(user).await?.streak_reminders;
-                let friend = row.other(user);
-                let name = if wanted {
-                    tokuly_identity::summary(&self.core, friend).await?.display_name
-                } else {
-                    String::new()
-                };
-                let mut tx = self.core.db.begin().await?;
-                // The update decides who sends: only one sweep gets the row.
-                let first = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "UPDATE quest_streaks SET {column} = $3 WHERE user_lo = $1 AND user_hi = $2 AND count > 0 AND settled_day = $4 AND {column} IS DISTINCT FROM $3"
-                )))
-                .bind(row.user_lo)
-                .bind(row.user_hi)
-                .bind(date)
-                .bind(days.settled)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected()
-                    > 0;
-                if let (true, true, Some(deadline)) = (first, wanted, deadline) {
-                    let notice = NotificationRequest::new(
-                        user,
-                        "quest.streak_expiring",
-                        Localized::new(format!("⌛ {name}さんとのストリークがもうすぐ途切れちゃう！"), format!("⌛ Your streak with {name} is about to end!")),
-                        Localized::new(format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう！", days.count), format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count)),
-                        "/quest/streaks",
-                    )
-                    .actor(friend)
-                    .collapse(format!("quest.streak:{}:{}", row.user_lo, row.user_hi))
-                    .data(serde_json::json!({ "friend_id": friend, "days": days.count, "expires_at": deadline.to_rfc3339() }));
-                    outbound::notify(&mut *tx, &notice).await?;
-                    reminded += 1;
-                    told_someone = true;
-                }
-                tx.commit().await?;
-            }
-            if told_someone {
-                self.push_streak(&row, &days, zones, StreakChange::STREAK_CHANGE_EXPIRING).await;
-            }
+            let went = self.remind_of_streak(&row).await;
+            reminded += turns.took(format_args!("{} and {}", row.user_lo, row.user_hi), went).unwrap_or(0);
         }
-        Ok(reminded)
+        turns.end().map(|()| reminded)
+    }
+
+    /// Reminds whoever of the two still has to do their part. Returns how many were told.
+    async fn remind_of_streak(&self, row: &StreakRow) -> AppResult<usize> {
+        let Some(zones) = self.zones_of(row.user_lo, row.user_hi).await? else { return Ok(0) };
+        let days = row.days();
+        let Some(date) = days.open_streak_date() else { return Ok(0) };
+        let now = now();
+        let mut told = 0;
+        for (side, user, warned) in [(Side::Lo, row.user_lo, row.lo_warned), (Side::Hi, row.user_hi, row.hi_warned)] {
+            if warned == Some(date) {
+                continue;
+            }
+            let column = if side == Side::Lo { "lo_warned" } else { "hi_warned" };
+            let due = match days.deadline_of(side, zones) {
+                // Their part is done: nothing to remind them of, today.
+                None => true,
+                Some(deadline) => deadline > now && deadline - now <= HOURGLASS,
+            };
+            if !due {
+                continue;
+            }
+            // Read before the transaction opens: it should hold one connection, not two.
+            let deadline = days.deadline_of(side, zones);
+            let wanted = deadline.is_some()
+                && days.count >= self.cfg.streak_reminder_min_days
+                && self.profile(user).await?.streak_reminders;
+            let friend = row.other(user);
+            let name =
+                if wanted { tokuly_identity::summary(&self.core, friend).await?.display_name } else { String::new() };
+            let mut tx = self.core.db.begin().await?;
+            // The update decides who sends: only one sweep gets the row.
+            let first = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE quest_streaks SET {column} = $3 WHERE user_lo = $1 AND user_hi = $2 AND count > 0 AND settled_day = $4 AND {column} IS DISTINCT FROM $3"
+            )))
+            .bind(row.user_lo)
+            .bind(row.user_hi)
+            .bind(date)
+            .bind(days.settled)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+                > 0;
+            if let (true, true, Some(deadline)) = (first, wanted, deadline) {
+                let notice = NotificationRequest::new(
+                    user,
+                    "quest.streak_expiring",
+                    Localized::new(
+                        format!("⌛ {name}さんとのストリークがもうすぐ途切れちゃう！"),
+                        format!("⌛ Your streak with {name} is about to end!"),
+                    ),
+                    Localized::new(
+                        format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう！", days.count),
+                        format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count),
+                    ),
+                    "/quest/streaks",
+                )
+                .actor(friend)
+                .collapse(format!("quest.streak:{}:{}", row.user_lo, row.user_hi))
+                .data(
+                    serde_json::json!({ "friend_id": friend, "days": days.count, "expires_at": deadline.to_rfc3339() }),
+                );
+                outbound::notify(&mut *tx, &notice).await?;
+                told += 1;
+            }
+            tx.commit().await?;
+        }
+        if told > 0 {
+            self.push_streak(row, &days, zones, StreakChange::STREAK_CHANGE_EXPIRING).await;
+        }
+        Ok(told)
     }
 
     /// The friendship of two players ended at `ended_at` (unfriend or

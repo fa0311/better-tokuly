@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use tokuly_core::{
     events as core_events,
     ids::{Ref, Refs},
+    jobs::Turns,
     outbound,
     prelude::*,
     takedown,
@@ -40,7 +41,10 @@ use tokuly_proto::{
         VideoStudioInfo, VideoSummary, VideoViewerState, video_event,
     },
 };
-use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 
 use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
@@ -159,11 +163,21 @@ impl VideoRow {
         self.facts().lock_facts()
     }
 
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
+    }
+
     /// The audience the video is shared with, as the social graph names it:
     /// open videos of a locked owner reach followers (and friends) only.
     pub fn effective_audience(&self) -> ContentAudience {
+        self.audience(self.owner_locked)
+    }
+
+    /// The same, given whether the owner is `locked`.
+    pub fn audience(&self, locked: bool) -> ContentAudience {
         if self.is_open() {
-            if self.owner_locked { ContentAudience::Followers } else { ContentAudience::Public }
+            if locked { ContentAudience::Followers } else { ContentAudience::Public }
         } else {
             access::audience_of(self.visibility, self.circle_id)
         }
@@ -1069,25 +1083,29 @@ pub(crate) async fn unpublish_in(
 /// Publishes scheduled videos that are due. Returns how many went live.
 pub async fn publish_due(core: &Core) -> AppResult<u64> {
     let due: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM videos WHERE status = 2 AND processing = 2 AND scheduled_at <= now() ORDER BY scheduled_at LIMIT 200",
+        "SELECT id FROM videos WHERE status = 2 AND processing = 2 AND scheduled_at <= now() ORDER BY scheduled_at",
     )
     .fetch_all(&core.db)
     .await?;
     let mut published = 0;
+    let mut turns = Turns::new("publishing a scheduled video");
     for video_id in due {
-        let mut tx = core.db.begin().await?;
-        // Since it was listed its owner may have taken it back, or put it off.
-        if !find_in(&mut tx, video_id).await?.is_some_and(|video| video.is_due()) {
-            continue;
-        }
-        let row = publish_now_in(core, &mut tx, video_id).await?;
-        tx.commit().await?;
-        if let Some(row) = row {
-            published += 1;
-            push_updated(core, &row).await;
-        }
+        published += u64::from(turns.took(video_id, publish_if_due(core, video_id).await).unwrap_or(false));
     }
-    Ok(published)
+    turns.end().map(|()| published)
+}
+
+async fn publish_if_due(core: &Core, video_id: Uuid) -> AppResult<bool> {
+    let mut tx = core.db.begin().await?;
+    // Since it was listed its owner may have taken it back, or put it off.
+    if !find_in(&mut tx, video_id).await?.is_some_and(|video| video.is_due()) {
+        return Ok(false);
+    }
+    let row = publish_now_in(core, &mut tx, video_id).await?;
+    tx.commit().await?;
+    let Some(row) = row else { return Ok(false) };
+    push_updated(core, &row).await;
+    Ok(true)
 }
 
 // ───────────────────────────── processing results ─────────────────────────────
@@ -1238,19 +1256,20 @@ pub async fn reconcile_processing(core: &Core) -> AppResult<u64> {
     let stuck: Vec<VideoRow> = sqlx::query_as(concat!(
         "SELECT ",
         video_columns!(),
-        " FROM videos v WHERE v.processing = 1 AND v.created_at < now() - interval '1 minute' ORDER BY v.id LIMIT 500"
+        " FROM videos v WHERE v.processing = 1 AND v.created_at < now() - interval '1 minute' ORDER BY v.id"
     ))
     .fetch_all(&core.db)
     .await?;
     let mut moved = 0;
+    let mut turns = Turns::new("catching a video up with its upload");
     for video in stuck {
-        let before = video.processing;
-        sync_processing(core, &video).await?;
-        if find_by_id(core, video.id).await?.is_some_and(|row| row.processing != before) {
-            moved += 1;
-        }
+        let went = async {
+            sync_processing(core, &video).await?;
+            Ok(find_by_id(core, video.id).await?.is_some_and(|row| row.processing != video.processing))
+        };
+        moved += u64::from(turns.took(video.id, went.await).unwrap_or(false));
     }
-    Ok(moved)
+    turns.end().map(|()| moved)
 }
 
 // ───────────────────────────── deletion ─────────────────────────────

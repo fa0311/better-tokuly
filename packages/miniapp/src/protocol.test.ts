@@ -298,3 +298,40 @@ describe("readResponse", () => {
     expect(error({ code: -32603, message: "?" })).toMatchObject({ error: { code: "UNAVAILABLE" } });
   });
 });
+
+describe("pay", () => {
+  const juice = {
+    method: "pay",
+    amount: 50,
+    title: " ジュース\n",
+    idempotencyKey: "order-7-first",
+  };
+
+  it("needs the scope that spends, and reads the title as one line", () => {
+    const read = readRequest(request(juice));
+    expect(read).toEqual({
+      id: "1",
+      call: { ...juice, title: "ジュース", reference: "" },
+    });
+    expect(read && "call" in read && scopeOf(read.call)).toBe("wallet:write");
+  });
+
+  it.each([
+    ["no coins", { amount: 0 }],
+    ["coins taken from the developer", { amount: -5 }],
+    ["part of a coin", { amount: 1.5 }],
+    ["more than a number holds", { amount: 2 ** 53 }],
+    ["an amount in words", { amount: "50" }],
+    ["no title", { title: "  " }],
+    ["a long title", { title: "x".repeat(81) }],
+    ["a long reference", { reference: "x".repeat(201) }],
+    ["no key", { idempotencyKey: undefined }],
+    ["a short key", { idempotencyKey: "short" }],
+    ["a key with a space", { idempotencyKey: "order 7 first" }],
+  ])("refuses %s", (_, wrong) => {
+    expect(readRequest(request({ ...juice, ...wrong }))).toMatchObject({
+      id: "1",
+      error: { code: "INVALID_REQUEST" },
+    });
+  });
+});

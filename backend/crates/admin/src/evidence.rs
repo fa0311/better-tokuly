@@ -24,6 +24,7 @@ use async_trait::async_trait;
 use connectrpc::RequestContext;
 use sqlx::PgConnection;
 use tokuly_core::{
+    jobs::Turns,
     prelude::*,
     staff_looks::{LookKind, SiteRole},
 };
@@ -33,9 +34,6 @@ use tokuly_proto::{
 };
 
 use crate::{Admin, cases::CaseRow, staff::Staff};
-
-/// Cases whose evidence is let go per pass of the maintenance timer.
-const RELEASE_BATCH: i64 = 200;
 
 /// Holds and releases the uploads of reported content.
 #[async_trait]
@@ -240,33 +238,38 @@ impl Admin {
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM moderation_cases
              WHERE evidence_held AND status = 'resolved' AND resolved_at < now() - make_interval(days => $1)
-             ORDER BY resolved_at LIMIT $2",
+             ORDER BY resolved_at",
         )
         .bind(self.cfg.moderation_evidence_days)
-        .bind(RELEASE_BATCH)
         .fetch_all(&self.core.db)
         .await?;
         let mut released = 0;
+        let mut turns = Turns::new("releasing the evidence of a case");
         for case_id in due {
-            let mut tx = self.core.db.begin().await?;
-            // Re-checked on the row: a reopened case, or another worker, wins.
-            let still_due: bool = sqlx::query_scalar(
-                "UPDATE moderation_cases SET evidence_held = false
-                 WHERE id = $1 AND evidence_held AND status = 'resolved' AND resolved_at < now() - make_interval(days => $2)
-                 RETURNING true",
-            )
-            .bind(case_id)
-            .bind(self.cfg.moderation_evidence_days)
-            .fetch_optional(&mut *tx)
-            .await?
-            .unwrap_or(false);
-            if !still_due {
-                continue;
-            }
-            evidence.release(&mut tx, &case_holder(case_id)).await?;
-            tx.commit().await?;
-            released += 1;
+            let went = self.release_evidence_of(evidence, case_id).await;
+            released += u64::from(turns.took(case_id, went).unwrap_or(false));
         }
-        Ok(released)
+        turns.end().map(|()| released)
+    }
+
+    async fn release_evidence_of(&self, evidence: &Arc<dyn ReportEvidence>, case_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        // Re-checked on the row: a reopened case, or another worker, wins.
+        let still_due: bool = sqlx::query_scalar(
+            "UPDATE moderation_cases SET evidence_held = false
+             WHERE id = $1 AND evidence_held AND status = 'resolved' AND resolved_at < now() - make_interval(days => $2)
+             RETURNING true",
+        )
+        .bind(case_id)
+        .bind(self.cfg.moderation_evidence_days)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or(false);
+        if !still_due {
+            return Ok(false);
+        }
+        evidence.release(&mut tx, &case_holder(case_id)).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }

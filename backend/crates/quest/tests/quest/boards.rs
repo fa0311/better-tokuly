@@ -325,6 +325,7 @@ async fn a_finished_season_gives_the_top_third_of_each_group_its_badge() {
         (Some(true), Some(2), Some(true))
     );
     assert_eq!(won[0]["title"]["ja"], "2001年3月シーズンが終わったよ！");
+    assert_eq!(won[0]["path"], "/quest/ranking", "the page that has the seasons");
     let lost = ctx.notifications(&carol, "quest.season").await;
     assert_eq!((lost.len(), lost[0]["push"].as_bool()), (1, Some(false)));
     assert!(ctx.notifications(&loner, "quest.season").await.is_empty());

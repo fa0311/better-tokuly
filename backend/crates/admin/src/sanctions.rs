@@ -16,6 +16,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
+    jobs::Turns,
     mail::{self, Letter},
     outbound,
     prelude::*,
@@ -40,9 +41,6 @@ const END_EXPIRED: &str = "expired";
 const END_SUPERSEDED: &str = "superseded";
 /// An appeal found it wrong.
 const END_REVERSED: &str = "reversed";
-
-/// Suspensions lifted per pass of the expiry worker.
-const EXPIRY_BATCH: i64 = 200;
 
 /// The account a sanction is aimed at.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -429,21 +427,16 @@ impl Admin {
     /// lifted. Safe to run from several workers at once.
     pub async fn expire_due_suspensions(&self) -> AppResult<u64> {
         let due: Vec<(Uuid, Uuid)> =
-            sqlx::query_as("SELECT id, user_id FROM user_suspensions WHERE ended_at IS NULL AND expires_at <= now() ORDER BY expires_at LIMIT $1")
-                .bind(EXPIRY_BATCH)
+            sqlx::query_as("SELECT id, user_id FROM user_suspensions WHERE ended_at IS NULL AND expires_at <= now() ORDER BY expires_at")
                 .fetch_all(&self.core.db)
                 .await?;
         let mut lifted = 0;
+        let mut turns = Turns::new("lifting an expired suspension");
         for (suspension_id, user_id) in due {
-            match self.expire_suspension(suspension_id, user_id).await {
-                Ok(true) => lifted += 1,
-                Ok(false) => {}
-                Err(e) => {
-                    tracing::error!(%suspension_id, %user_id, error = %e, "lifting an expired suspension failed")
-                }
-            }
+            let went = self.expire_suspension(suspension_id, user_id).await;
+            lifted += u64::from(turns.took(format_args!("{suspension_id} of {user_id}"), went).unwrap_or(false));
         }
-        Ok(lifted)
+        turns.end().map(|()| lifted)
     }
 
     /// Lifts one expired suspension unless it ended or was replaced meanwhile.

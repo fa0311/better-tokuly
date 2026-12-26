@@ -1,0 +1,279 @@
+// @vitest-environment jsdom
+import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { create } from "@tokuly/api";
+import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createI18n } from "#/lib/i18n";
+import { dev } from "./api";
+import { MiniAppScreen } from "./screen";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** The API, and every request it was sent. */
+const service = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+vi.mock("#/lib/api", () => ({
+  API_PATH: "/api",
+  api: () => ({ service: () => service.current, session: { peekAccessToken: () => "token" } }),
+}));
+vi.mock("#/stores/session", async (original) => ({
+  ...(await original<object>()),
+  useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
+  useSessionStatus: () => "signedIn",
+  useGuest: () => false,
+}));
+vi.mock("#/features/chat", () => ({ FriendPicker: () => null }));
+vi.mock("#/features/engagement", () => ({ ReportDialog: () => null }));
+
+const ORIGIN = "https://warikan.example";
+const PAY = {
+  method: "pay",
+  amount: 50,
+  title: "ページのことば",
+  reference: "order-7",
+  idempotencyKey: "order-7-first",
+} as const;
+/** What the server made of it: the sheet shows this, never what the page sent. */
+const payment = (state = dev.AppPaymentState.REQUESTED) =>
+  create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state });
+
+const ja = createI18n("ja");
+let root: Root;
+let host: HTMLDivElement;
+let sent: { method: string; request: unknown }[];
+let left: { url: string; body: string }[];
+let heard: { response: ReturnType<typeof readResponse>; target: string }[];
+
+function serve({
+  coins = 100n,
+  confirm = async (): Promise<unknown> => ({ payment: payment(dev.AppPaymentState.PAID) }),
+} = {}) {
+  const record = (method: string, result: () => Promise<unknown>) => (request: unknown) => {
+    sent.push({ method, request });
+    return result();
+  };
+  service.current = {
+    getMiniApp: async () => ({
+      miniApp: create(dev.MiniAppSchema, {
+        appId: "0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b",
+        name: "割り勘",
+        launchUrl: `${ORIGIN}/`,
+        origin: ORIGIN,
+        scopes: [{ scope: "wallet:write", description: { ja: "コイン", en: "Coins" } }],
+        developer: { handle: "dev" },
+      }),
+      grantedScopes: ["wallet:write"],
+    }),
+    openMiniApp: async () => ({}),
+    getBalance: async () => ({ balance: { coins, earnings: 0n } }),
+    requestAppPayment: record("request", async () => ({ payment: payment() })),
+    confirmAppPayment: record("confirm", confirm),
+    declineAppPayment: record("decline", async () => ({
+      payment: payment(dev.AppPaymentState.DECLINED),
+    })),
+  };
+}
+const made = (method: string) => sent.filter((call) => call.method === method);
+
+beforeEach(() => {
+  sent = [];
+  left = [];
+  heard = [];
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+    left.push({ url, body: init.body });
+    return new Response("{}");
+  });
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const frame = () => find("mini-app-frame") as HTMLIFrameElement;
+const text = (id: string) => find(id)?.textContent ?? "";
+const button = (name: RegExp) =>
+  [...document.querySelectorAll("button")].find((one) => name.test(one.textContent ?? ""));
+const press = (element: HTMLElement | undefined | null) => act(async () => element?.click());
+/** React draws what a timer changed once `act` ends, so each look is after one of its own. */
+const until = (check: () => void) =>
+  vi.waitFor(
+    async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      check();
+    },
+    { timeout: 3_000 },
+  );
+
+async function open() {
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <MiniAppScreen
+          appId="0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b"
+          search={{ o: ORIGIN } as never}
+        />
+      ),
+    }),
+    history: createMemoryHistory(),
+  });
+  await act(async () =>
+    root.render(
+      <I18nextProvider i18n={ja}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterProvider router={router as never} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    ),
+  );
+  await until(() => expect(frame()).not.toBeNull());
+  const { contentWindow } = frame();
+  if (contentWindow)
+    contentWindow.postMessage = ((data: unknown, target: string) =>
+      heard.push({ response: readResponse(data), target })) as never;
+}
+
+/** The page in the frame asks; `source` and `origin`: another window does. */
+const say = (
+  id: Id,
+  call: Call,
+  { source = frame().contentWindow as Window, origin = "null" } = {},
+) =>
+  window.dispatchEvent(new MessageEvent("message", { data: requestOf(id, call), source, origin }));
+const answerTo = (id: Id) => heard.find(({ response }) => response?.id === id)?.response;
+const refusalOf = (id: Id) => {
+  const answer = answerTo(id);
+  return answer && !answer.ok ? answer.error.code : undefined;
+};
+
+it("shows the server's amount and title, and pays once however often the button is pressed", async () => {
+  let arrives = () => {};
+  serve({
+    confirm: () =>
+      new Promise((resolve) => {
+        arrives = () => resolve({ payment: payment(dev.AppPaymentState.PAID) });
+      }),
+  });
+  await open();
+  await act(async () => say("1", PAY));
+  await until(() => expect(text("mini-app-payment-after")).toBe("T40"));
+  expect(text("mini-app-payment-title")).toBe("ジュース");
+  expect(text("mini-app-payment-amount")).toBe("T60");
+  expect(document.body.textContent).not.toContain("ページのことば");
+  // Not at once: the page chooses when the sheet appears.
+  expect(find("mini-app-pay")).toHaveProperty("disabled", true);
+  await until(() => expect(find("mini-app-pay")).toHaveProperty("disabled", false));
+  await act(async () => {
+    find("mini-app-pay")?.click();
+    find("mini-app-pay")?.click();
+  });
+  await press(button(/やめる/));
+  expect(answerTo("1")).toBeUndefined();
+  await act(async () => arrives());
+  await until(() =>
+    expect(answerTo("1")).toMatchObject({ ok: true, result: { id: "p1", state: "paid" } }),
+  );
+  expect(made("confirm")).toHaveLength(1);
+  expect(made("decline")).toHaveLength(0);
+});
+
+it("declines when the sheet is closed, with too few coins too", async () => {
+  serve({ coins: 10n });
+  await open();
+  await act(async () => say("1", PAY));
+  await until(() => expect(text("mini-app-payment-problem")).toContain("50"));
+  expect(find("mini-app-pay")).toHaveProperty("disabled", true);
+  await press(button(/やめる/));
+  await until(() => expect(refusalOf("1")).toBe("INSUFFICIENT_COINS"));
+  expect(made("decline")).toMatchObject([{ request: { id: "p1" } }]);
+});
+
+it("keeps the sheet for another try after a refusal", async () => {
+  serve({
+    confirm: async () => {
+      throw new ConnectError("limit 3000 yen", Code.FailedPrecondition, {
+        "x-tokuly-error": "SPENDING_LIMIT_REACHED",
+      });
+    },
+  });
+  await open();
+  await act(async () => say("1", PAY));
+  await until(() => expect(find("mini-app-pay")).toHaveProperty("disabled", false));
+  await press(find("mini-app-pay"));
+  await until(() => expect(text("mini-app-payment-problem")).toContain("今月使えるのはここまで"));
+  expect(answerTo("1")).toBeUndefined();
+  await press(button(/やめる/));
+  await until(() => expect(refusalOf("1")).toBe("SPENDING_LIMIT"));
+  expect(JSON.stringify(heard)).not.toContain("3000");
+});
+
+it("answers a second payment at once with BUSY", async () => {
+  serve();
+  await open();
+  await act(async () => {
+    say("1", PAY);
+    say("2", { ...PAY, idempotencyKey: "order-8-first" });
+  });
+  await until(() => expect(refusalOf("2")).toBe("BUSY"));
+  expect(made("request")).toHaveLength(1);
+});
+
+it("takes no payment from any window but the frame's own opaque page", async () => {
+  serve();
+  await open();
+  await act(async () => {
+    say("1", PAY, { source: window });
+    say("2", PAY, { origin: ORIGIN });
+    say("3", PAY, { origin: window.location.origin });
+  });
+  expect([sent, heard]).toEqual([[], []]);
+});
+
+it("declines what the page before asked, and answers nothing to the one that came", async () => {
+  serve();
+  await open();
+  await act(async () => frame().dispatchEvent(new Event("load")));
+  await act(async () => say("1", PAY));
+  await until(() => expect(find("mini-app-payment")).not.toBeNull());
+  await act(async () => frame().dispatchEvent(new Event("load")));
+  await until(() =>
+    expect(left).toEqual([
+      {
+        url: expect.stringContaining("/api/tokuly.dev.v1.AppPaymentService/DeclineAppPayment"),
+        body: '{"id":"p1"}',
+      },
+    ]),
+  );
+  expect(answerTo("1")).toBeUndefined();
+});
+
+it("declines in a call that outlives the page when the person leaves", async () => {
+  serve();
+  await open();
+  await act(async () => say("1", PAY));
+  await until(() => expect(find("mini-app-payment")).not.toBeNull());
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  expect(left).toHaveLength(1);
+  expect(made("confirm")).toHaveLength(0);
+});

@@ -124,7 +124,7 @@ channel and a community.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
   a phone: a conversation (its composer; beside its list too), a call, a room and a hangout, a live stream and its control room, a
-  watch party, a camera (ログ's, the day's vlog, scanning a friend's code), a short opened from elsewhere, a
+  watch party, a camera (ログ's, the day's vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a
   mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
   `ScreenEntry` (`covers`, or a modal presentation), and a test holds the list.
@@ -322,7 +322,9 @@ nobody can see is not worth work.
   of the page brings the page back to the top of the new view.
 - A conversation opens at the first unread message, or at the newest one, and stays there while older
   messages load above it. In the app its list is `inverted`, the newest message first: the end it opens at is
-  where a list starts, so no scroll has to find it among rows whose heights are not known yet.
+  where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
+  message further up than the first screen is walked to behind a cover, over rows that hold still: older and
+  newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route

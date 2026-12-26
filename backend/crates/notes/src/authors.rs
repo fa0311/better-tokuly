@@ -21,9 +21,13 @@
 //! - posting, visibility changes and restored notes take it shared
 //!   ([`hold_author`]). When they find this domain's copy out of date they mark
 //!   the author as not `settled`;
+//! - what an account liked and renoted says whether they are suspended
+//!   (`note_likes.suspended`, `note_renotes.suspended`), written the same way:
+//!   shared by who likes, brought in line by the same pass. The numbers of those
+//!   notes follow it ([`crate::note_counts`]);
 //! - deleting notes takes it shared too: a pass holds many notes of the
 //!   author at once, and a deletion a note and the one it answers;
-//! - `settled` says that every public note is as the copy says. A pass takes it
+//! - `settled` says that every public note, like and renote is as the copy says. A pass takes it
 //!   away with its first batch and gives it back with its last, so the hourly
 //!   job ([`Notes::sync_standings`]) finds every account that needs a pass: one
 //!   whose event was missed, and one whose pass broke off;
@@ -37,11 +41,11 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{adults_only, events, outbound, prelude::*};
 use tokuly_proto::common::UserSummary;
 use tokuly_social::{
     graph::{self, ContentAudience},
-    lock_copies::{self, Hold},
+    lock_copies::{self, Hold, Standing},
 };
 
 use crate::{
@@ -49,12 +53,15 @@ use crate::{
     events::{NOTE_VISIBILITY_CHANGED, NoteVisibilityChanged},
     hashtags,
     model::{NOTE_COLUMNS, NoteRow},
+    note_counts::{self, Moved},
     posting::search_doc,
     visibility,
 };
 
 /// Public notes re-listed per transaction.
 const RELIST_BATCH: i64 = 200;
+/// Notes per transaction whose likes and renotes follow a suspension.
+const REACTIONS_BATCH: i64 = 1000;
 /// Accounts the hourly job compares at a time.
 const AUTHORS_PER_LOOK: i64 = 1000;
 
@@ -144,31 +151,71 @@ pub(crate) async fn relist(
     Ok(updated)
 }
 
+/// A transaction in which people are told about a note ([`Notes::begin_telling`]).
+pub(crate) struct Telling {
+    pub tx: Transaction<'static, Postgres>,
+    /// The note as it is now.
+    pub note: NoteRow,
+    /// Whom of those asked about it reaches, sorted.
+    pub reached: Vec<Uuid>,
+}
+
+/// Of `people`, those besides the author who may see `note`, by its audience
+/// and by how their account is, both as `state` read it under the hold and as the
+/// note says: whom it is addressed to, whom it answers, and adults only when it is
+/// marked so.
+pub(crate) async fn reached_among_in(
+    tx: &mut Transaction<'_, Postgres>,
+    note: &NoteRow,
+    state: Option<State>,
+    people: &[Uuid],
+) -> AppResult<Vec<Uuid>> {
+    let Some(State { locked, suspended }) = state else { return Ok(Vec::new()) }; // erased: it reaches nobody
+    let among = |ids: &[Uuid]| -> Vec<Uuid> { ids.iter().copied().filter(|id| people.contains(id)).collect() };
+    // Named by the note: it reaches them whatever ties they have.
+    let named = match note.visibility {
+        visibility::PUBLIC => Vec::new(),
+        visibility::PRIVATE => among(&note.direct_user_ids),
+        _ => among(note.reply_to_author_id.as_slice()),
+    };
+    let (author, audience, account) = (note.author_id, note.audience(), Standing { locked, suspended });
+    // A public note off the lists is for its author's followers and friends (`visibility::sees_note`), whether a lock
+    // or a suspension took it off; a suspension itself is asked of the account at every read, so no copy of it counts.
+    let copy = Standing { locked: !note.is_listed(), suspended: false };
+    let mut reached = graph::reached_among_in(tx, author, audience, account, copy, people).await?;
+    // A lock keeps nobody out whom the note names.
+    let account = Standing { suspended, ..Standing::default() };
+    reached.extend(graph::reached_among_in(tx, author, ContentAudience::Public, account, account, &named).await?);
+    let mut reached: Vec<Uuid> = reached.into_iter().collect();
+    if note.adults_only {
+        reached = adults_only::who_may_see(&mut **tx, &reached).await?;
+    }
+    reached.sort_unstable();
+    Ok(reached)
+}
+
 impl Notes {
-    /// Opens the transaction that tells `people` about `note`, and says which of
-    /// them it reaches: read before it opens, for the author's account as it
-    /// seems to be, and again under the author's lock, which the transaction
-    /// holds. A lock or suspension at this moment is either seen here, or its
-    /// pass comes after what is told and takes it back.
+    /// Opens the transaction that tells `people` about the note, and says which
+    /// of them it reaches, all of it read there ([`lock_copies`]): the author's
+    /// account under their lock, which the transaction holds, then the note,
+    /// which nobody shows to fewer or deletes until the transaction is over. A
+    /// lock, a suspension or a narrower audience at this moment is either seen
+    /// here, or comes after what is told and takes it back. `None` once the note
+    /// is gone.
     pub(crate) async fn begin_telling(
         &self,
-        note: &NoteRow,
+        note_id: Uuid,
+        author: Uuid,
         people: &[Uuid],
-    ) -> AppResult<(Transaction<'static, Postgres>, Vec<Uuid>)> {
-        let mut listed = note.is_listed() && !self.is_locked_now(note.author_id).await?;
-        loop {
-            let reached = self.still_reaching(&NoteRow { listed, ..note.clone() }, people).await?;
-            let mut tx = self.core.db.begin().await?;
-            match state_now(&mut tx, note.author_id, Hold::Row).await? {
-                Some(state) if !state.suspended => {
-                    if !(listed && state.locked) {
-                        return Ok((tx, reached));
-                    }
-                }
-                _ => return Ok((tx, Vec::new())), // suspended or erased: it reaches nobody
-            }
-            listed = false; // only its followers and friends now
-        }
+    ) -> AppResult<Option<Telling>> {
+        let mut tx = self.core.db.begin().await?;
+        let state = state_now(&mut tx, author, Hold::Row).await?;
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR KEY SHARE");
+        let note: Option<NoteRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_optional(&mut *tx).await?;
+        let Some(note) = note else { return Ok(None) };
+        let reached = reached_among_in(&mut tx, &note, state, people).await?;
+        Ok(Some(Telling { tx, note, reached }))
     }
 
     /// Whether the social domain says `author` is locked, right now.
@@ -178,11 +225,12 @@ impl Notes {
 
     /// Brings `author`'s public notes in line with how their account is now:
     /// a lock or a suspension takes them out of search, hashtag counts and the
-    /// global timeline, its end puts them back. For each note that a lock or
+    /// global timeline, its end puts them back; a suspension also takes their
+    /// likes and renotes out of the numbers of those notes. For each note that a lock or
     /// unlock gave another reach, `notes.note.visibility_changed` tells the
     /// feed and notification domains (see `docs/domains/notes.md` for what
     /// `visible_to` holds in this case); while the account is suspended that
-    /// waits for the end. Idempotent; returns how many notes changed.
+    /// waits for the end. Idempotent; returns how many of their notes changed.
     pub async fn sync_author(&self, author: Uuid) -> AppResult<u64> {
         let core = &self.core;
         let mut changed = 0;
@@ -202,14 +250,16 @@ impl Notes {
 
             let mut tx = core.db.begin().await?;
             let Some(state) = state_now(&mut tx, author, Hold::Pass).await? else { return Ok(changed) };
+            // Nobody else changes any of this while the pass holds the author, so what it finds is still so once the
+            // rows are locked.
             let sql = format!(
-                "SELECT {NOTE_COLUMNS} FROM notes n
+                "SELECT n.id FROM notes n
                  WHERE n.author_id = $1 AND n.visibility = {public}
                    AND (n.listed <> $2 OR (n.author_locked <> $3 AND NOT $4))
-                 ORDER BY n.id LIMIT $5 FOR UPDATE",
+                 ORDER BY n.id LIMIT $5",
                 public = visibility::PUBLIC,
             );
-            let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            let ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
                 .bind(author)
                 .bind(state.lists())
                 .bind(state.locked)
@@ -217,7 +267,12 @@ impl Notes {
                 .bind(RELIST_BATCH)
                 .fetch_all(&mut *tx)
                 .await?;
-            let settled = rows.is_empty();
+            // Their notes first, then what they liked and renoted.
+            let reacted = match ids.is_empty() {
+                true => mark_reactions(&mut tx, author, state.suspended).await?,
+                false => Vec::new(),
+            };
+            let settled = ids.is_empty() && reacted.is_empty();
             sqlx::query(
                 "INSERT INTO note_authors (user_id, locked, suspended, settled) VALUES ($1, $2, $3, $4)
                  ON CONFLICT (user_id) DO UPDATE SET locked = EXCLUDED.locked, suspended = EXCLUDED.suspended,
@@ -235,7 +290,21 @@ impl Notes {
                 tx.commit().await?;
                 return Ok(changed);
             }
+            if ids.is_empty() {
+                tx.commit().await?;
+                self.push_moved(Moved { outdated: reacted.into_iter().collect(), ..Default::default() }).await;
+                continue;
+            }
+            note_counts::lock_around(&mut tx, &ids).await?;
+            let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = ANY($1) ORDER BY n.id");
+            let rows: Vec<NoteRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&ids).fetch_all(&mut *tx).await?;
             changed += rows.len() as u64;
+            let outdated = rows
+                .iter()
+                .filter(|row| row.listed != state.lists() && !row.adults_only)
+                .flat_map(|row| [row.reply_to_id, row.quote_of_id])
+                .flatten()
+                .collect();
             counts::hold(&mut tx, author).await?;
             lock_hashtags(&mut tx, &rows).await?;
             let mut reached_anew = Vec::new();
@@ -248,6 +317,16 @@ impl Notes {
             }
             apply_lock(&mut tx, author, &reached_anew, state.locked, &tied).await?;
             tx.commit().await?;
+            self.push_moved(Moved { outdated, ..Default::default() }).await;
+        }
+    }
+
+    /// [`Self::sync_author`] for whoever has found this domain's copy out of
+    /// date on the way to something else, which does not fail for it: the hourly
+    /// job finds the account again.
+    pub(crate) async fn sync_now(&self, author: Uuid) {
+        if let Err(e) = self.sync_author(author).await {
+            tracing::warn!(error = %e, %author, "bringing an account in line with its lock or suspension failed");
         }
     }
 
@@ -281,6 +360,28 @@ impl Notes {
         }
         lock_copies::bring_in_line(behind, |author| self.sync_author(author)).await
     }
+}
+
+/// Brings a batch of what `account` liked and renoted in line with whether they
+/// are suspended, which moves the numbers of those notes: they are returned.
+async fn mark_reactions(tx: &mut Transaction<'_, Postgres>, account: Uuid, suspended: bool) -> AppResult<Vec<Uuid>> {
+    let notes: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT note_id FROM note_likes WHERE user_id = $1 AND suspended <> $2
+         UNION SELECT note_id FROM note_renotes WHERE user_id = $1 AND suspended <> $2 LIMIT $3",
+    )
+    .bind(account)
+    .bind(suspended)
+    .bind(REACTIONS_BATCH)
+    .fetch_all(&mut **tx)
+    .await?;
+    note_counts::lock_notes(tx, &notes).await?;
+    for sql in [
+        "UPDATE note_likes SET suspended = $2 WHERE user_id = $1 AND note_id = ANY($3) AND suspended <> $2",
+        "UPDATE note_renotes SET suspended = $2 WHERE user_id = $1 AND note_id = ANY($3) AND suspended <> $2",
+    ] {
+        sqlx::query(sql).bind(account).bind(suspended).bind(&notes).execute(&mut **tx).await?;
+    }
+    Ok(notes)
 }
 
 /// Marks these public notes of `author` as reaching only their ties, or

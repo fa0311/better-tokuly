@@ -4,11 +4,13 @@ use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SUBJECT_UNRESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
     takedown::RESTORED_TOPIC,
 };
 use tokuly_identity::maintenance::UserRef;
+use tokuly_proto::common::SubjectType;
 use tokuly_social::events::BlockChanged;
 
 use crate::{
@@ -19,9 +21,6 @@ use crate::{
     },
     posting::{AntennaMatch, AntennaMatchJob, LinkPreview, LinkPreviewJob, PostNotify, PostNotifyJob},
 };
-
-/// Stories archived per pass of the expiry worker.
-const EXPIRY_BATCH: i64 = 500;
 
 /// Drops posts from other servers past `remote_retention_days`, every hour.
 struct RemoteRetention;
@@ -106,12 +105,14 @@ impl Notes {
         self.core.jobs.every(Due, Schedule::about(self.cfg.schedule_interval_seconds, 0), move || {
             let notes = notes.clone();
             async move {
-                let closed = notes.close_polls().await? + notes.close_remote_polls().await?;
-                let posted = notes.publish_due_drafts().await?;
+                let mut turns = Turns::new("notes that are due");
+                let closed = turns.took("polls", notes.close_polls().await).unwrap_or(0)
+                    + turns.took("polls of other servers", notes.close_remote_polls().await).unwrap_or(0);
+                let posted = turns.took("scheduled notes", notes.publish_due_drafts().await).unwrap_or(0);
                 if closed + posted > 0 {
                     tracing::info!(closed, posted, "polls closed and scheduled notes posted");
                 }
-                Ok(())
+                turns.end()
             }
         });
 
@@ -153,7 +154,7 @@ impl Notes {
 
     /// Starts the notes workers (worker processes only): the consumer of
     /// `identity.user.deleted`, `.banned`, `.unbanned`, `social.user.blocked`, `media.asset.deleted`,
-    /// `admin.content.removed` and `admin.content.restored`.
+    /// `admin.content.removed`, `admin.content.restored`, `subject.restricted` and `.unrestricted`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -170,6 +171,8 @@ impl Notes {
                     ASSET_DELETED,
                     CONTENT_REMOVED,
                     RESTORED_TOPIC,
+                    SUBJECT_RESTRICTED_TOPIC,
+                    SUBJECT_UNRESTRICTED_TOPIC,
                 ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
@@ -200,6 +203,13 @@ impl Notes {
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
+            SUBJECT_RESTRICTED_TOPIC | SUBJECT_UNRESTRICTED_TOPIC => {
+                let subject: SubjectDeleted = event.data()?;
+                match subject.subject_type == SubjectType::SUBJECT_TYPE_NOTE as i32 {
+                    true => self.on_mark_changed(subject.subject_id).await,
+                    false => Ok(()),
+                }
+            }
             _ => Ok(()),
         }
     }
@@ -212,35 +222,35 @@ impl Notes {
     /// that the moment it is reached. The pass exists so other domains hear
     /// about the expiry, exactly once per story.
     pub async fn expire_stories(&self) -> AppResult<u64> {
-        let mut total = 0;
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let expired: Vec<(Uuid, Uuid)> = sqlx::query_as(
-                "UPDATE stories SET archived_at = now()
-                 WHERE id IN (
-                     SELECT id FROM stories WHERE archived_at IS NULL AND expires_at <= now()
-                     ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED
-                 )
-                 RETURNING id, owner_id",
-            )
-            .bind(EXPIRY_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            for (story_id, owner_id) in &expired {
-                events::emit(
-                    &mut *tx,
-                    STORY_EXPIRED,
-                    Key::of("story", *story_id),
-                    None,
-                    &StoryExpired { story_id: *story_id, owner_id: *owner_id },
-                )
-                .await?;
-            }
-            tx.commit().await?;
-            total += expired.len() as u64;
-            if (expired.len() as i64) < EXPIRY_BATCH {
-                return Ok(total);
-            }
+        let over: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM stories WHERE archived_at IS NULL AND expires_at <= now() ORDER BY expires_at",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut expired = 0;
+        let mut turns = Turns::new("archiving a story whose day is over");
+        for story_id in over {
+            expired += u64::from(turns.took(story_id, self.expire_story(story_id).await).unwrap_or(false));
         }
+        turns.end().map(|()| expired)
+    }
+
+    /// Archives one story and announces it; false if another worker has it.
+    async fn expire_story(&self, story_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let owner_id: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE stories SET archived_at = now()
+             WHERE id = (SELECT id FROM stories
+                         WHERE id = $1 AND archived_at IS NULL AND expires_at <= now() FOR UPDATE SKIP LOCKED)
+             RETURNING owner_id",
+        )
+        .bind(story_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(owner_id) = owner_id else { return Ok(false) };
+        let gone = StoryExpired { story_id, owner_id };
+        events::emit(&mut *tx, STORY_EXPIRED, Key::of("story", story_id), None, &gone).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }

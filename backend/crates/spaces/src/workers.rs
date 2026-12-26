@@ -10,7 +10,7 @@
 //! under the lock of the room or hangout it concerns.
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::{JobKind, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, Tick, Turns},
 };
 
 use crate::{
@@ -42,8 +42,10 @@ impl Spaces {
         self.core.jobs.every(Reconcile, Schedule::about(self.cfg.reconcile_interval_seconds, 0), move || {
             let spaces = spaces.clone();
             async move {
-                spaces.reconcile().await?;
-                spaces.settle_rooms().await.map(drop)
+                let mut turns = Turns::new("bringing rooms in line");
+                turns.took("who is inside", spaces.reconcile().await);
+                turns.took("rooms without a host", spaces.settle_rooms().await);
+                turns.end()
             }
         });
 

@@ -1,6 +1,13 @@
 import { errorReason, toMillis } from "@tokuly/api";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
-import { formatDay, formatShare, fraction, isHiddenSecret, tierKey } from "@tokuly/core/quest";
+import {
+  formatDay,
+  formatShare,
+  fraction,
+  isHiddenSecret,
+  SHOWCASE_SIZE,
+  tierKey,
+} from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -11,7 +18,7 @@ import { EmptyState, Page, Spinner } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
+import { useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
 

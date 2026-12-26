@@ -12,6 +12,7 @@ export { dev };
 export const NS = "miniapps";
 
 export const miniAppClient = () => api().service(dev.MiniAppService);
+export const paymentClient = () => api().service(dev.AppPaymentService);
 export const reviewClient = () => api().service(dev.MiniAppReviewService);
 export const messageClient = () => api().service(chat.MessageService);
 export const conversationClient = () => api().service(chat.ConversationService);
