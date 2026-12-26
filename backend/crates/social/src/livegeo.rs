@@ -1,10 +1,13 @@
 //! A Valkey GEO set whose members vanish unless they keep checking in.
 //!
-//! GEO members cannot expire individually, so each set has a companion sorted
-//! set holding every member's last check-in time. Searches ignore members
-//! whose check-in is older than the set's time-to-live, and [`LiveGeoSet::prune`]
-//! removes them for good. Used for nearby discovery (people with the
-//! add-friend screen open) and for bump attempts (people who just shook).
+//! Valkey cannot expire single members of a GEO set (a sorted set), so each
+//! set has a companion sorted set with every member's last check-in. Every
+//! look first removes the members whose check-in is older than the set's
+//! time-to-live, in the same script as the search: what is searched holds
+//! only live members, so a limit counts nobody else. [`LiveGeoSet::prune`]
+//! does the same for a set nobody looks at. Used for nearby discovery (people
+//! with the add-friend screen open) and for bump attempts (people who just
+//! shook).
 //!
 //! Unlike `tokuly_core::geoindex` these positions are volunteered for one
 //! purpose and are gone seconds later.
@@ -33,8 +36,31 @@ redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
 return 1";
 
-/// Stale members removed per prune call.
-const PRUNE_BATCH: usize = 1000;
+/// Removes from the GEO set `KEYS[1]` and its check-in times `KEYS[2]` the
+/// members that last checked in before `ARGV[1]`, then returns the members
+/// within `ARGV[4]` meters of the point `ARGV[2]`, `ARGV[3]`, the nearest
+/// `ARGV[5]` of them with their distances; without a point it only removes.
+/// A member is removed once, so a look costs what lapsed since the last one.
+///
+/// A position without a check-in time would never lapse. Both are written
+/// together, but servers of earlier releases did not: when the sizes differ,
+/// the positions without a time go too.
+const LAPSE_AND_SEARCH: &str = r"
+repeat
+    local lapsed = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', '(' .. ARGV[1], 'LIMIT', 0, 1000)
+    if #lapsed > 0 then
+        redis.call('ZREM', KEYS[1], unpack(lapsed))
+        redis.call('ZREM', KEYS[2], unpack(lapsed))
+    end
+until #lapsed < 1000
+if redis.call('ZCARD', KEYS[1]) > redis.call('ZCARD', KEYS[2]) then
+    redis.call('ZINTERSTORE', KEYS[1], 2, KEYS[1], KEYS[2], 'WEIGHTS', 1, 0)
+end
+if not ARGV[2] then
+    return {}
+end
+return redis.call('GEOSEARCH', KEYS[1], 'FROMLONLAT', ARGV[2], ARGV[3], 'BYRADIUS', ARGV[4], 'm',
+    'ASC', 'COUNT', ARGV[5], 'WITHDIST')";
 
 fn member(user_id: Uuid) -> String {
     user_id.simple().to_string()
@@ -53,6 +79,7 @@ impl LiveGeoSet {
     pub(crate) async fn check_in(&self, cache: &Cache, user_id: Uuid, lat: f64, lng: f64) -> AppResult<()> {
         let member = member(user_id);
         redis::pipe()
+            .atomic()
             .cmd("GEOADD")
             .arg(self.geo_key)
             .arg(lng)
@@ -71,7 +98,20 @@ impl LiveGeoSet {
 
     /// Takes the user off the map right away.
     pub(crate) async fn leave(&self, cache: &Cache, user_id: Uuid) -> AppResult<()> {
-        self.remove(cache, &[member(user_id)]).await
+        let member = member(user_id);
+        redis::pipe()
+            .atomic()
+            .cmd("ZREM")
+            .arg(self.geo_key)
+            .arg(&member)
+            .ignore()
+            .cmd("ZREM")
+            .arg(self.seen_key)
+            .arg(&member)
+            .ignore()
+            .query_async::<()>(&mut cache.conn())
+            .await?;
+        Ok(())
     }
 
     /// Takes the user off the map unless `owner_key` names someone other
@@ -94,26 +134,8 @@ impl LiveGeoSet {
         Ok(())
     }
 
-    async fn remove(&self, cache: &Cache, members: &[String]) -> AppResult<()> {
-        if members.is_empty() {
-            return Ok(());
-        }
-        redis::pipe()
-            .cmd("ZREM")
-            .arg(self.geo_key)
-            .arg(members)
-            .ignore()
-            .cmd("ZREM")
-            .arg(self.seen_key)
-            .arg(members)
-            .ignore()
-            .query_async::<()>(&mut cache.conn())
-            .await?;
-        Ok(())
-    }
-
-    /// Live members within `radius_meters` of a point, nearest first, as
-    /// `(user, distance in meters)`.
+    /// The `limit` nearest live members within `radius_meters` of a point,
+    /// nearest first, as `(user, distance in meters)`.
     pub(crate) async fn within(
         &self,
         cache: &Cache,
@@ -122,47 +144,30 @@ impl LiveGeoSet {
         radius_meters: f64,
         limit: usize,
     ) -> AppResult<Vec<(Uuid, f64)>> {
-        let mut conn = cache.conn();
-        let hits: Vec<(String, f64)> = redis::cmd("GEOSEARCH")
-            .arg(self.geo_key)
-            .arg("FROMLONLAT")
+        let hits: Vec<(String, f64)> = redis::Script::new(LAPSE_AND_SEARCH)
+            .key(self.geo_key)
+            .key(self.seen_key)
+            .arg(self.oldest_live_millis())
             .arg(lng)
             .arg(lat)
-            .arg("BYRADIUS")
             .arg(radius_meters)
-            .arg("m")
-            .arg("ASC")
-            .arg("COUNT")
             .arg(limit.max(1))
-            .arg("WITHDIST")
-            .query_async(&mut conn)
+            .invoke_async(&mut cache.conn())
             .await?;
-        if hits.is_empty() {
-            return Ok(Vec::new());
-        }
-        let members: Vec<&String> = hits.iter().map(|(member, _)| member).collect();
-        let seen: Vec<Option<f64>> =
-            redis::cmd("ZMSCORE").arg(self.seen_key).arg(&members).query_async(&mut conn).await?;
-        let oldest_live = self.oldest_live_millis() as f64;
         Ok(hits
-            .iter()
-            .zip(seen)
-            .filter(|(_, seen)| seen.is_some_and(|at| at >= oldest_live))
-            .filter_map(|((member, distance), _)| Uuid::parse_str(member).ok().map(|id| (id, *distance)))
+            .into_iter()
+            .filter_map(|(member, distance)| Uuid::parse_str(&member).ok().map(|id| (id, distance)))
             .collect())
     }
 
     /// Removes members that stopped checking in. Call periodically.
     pub(crate) async fn prune(&self, cache: &Cache) -> AppResult<()> {
-        let stale: Vec<String> = redis::cmd("ZRANGEBYSCORE")
-            .arg(self.seen_key)
-            .arg("-inf")
+        redis::Script::new(LAPSE_AND_SEARCH)
+            .key(self.geo_key)
+            .key(self.seen_key)
             .arg(self.oldest_live_millis())
-            .arg("LIMIT")
-            .arg(0)
-            .arg(PRUNE_BATCH)
-            .query_async(&mut cache.conn())
+            .invoke_async::<()>(&mut cache.conn())
             .await?;
-        self.remove(cache, &stale).await
+        Ok(())
     }
 }

@@ -6,6 +6,7 @@
 mod common;
 mod day_video;
 mod days;
+mod failing_row;
 mod lifecycle;
 mod posting;
 mod reactions;

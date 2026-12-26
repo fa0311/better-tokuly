@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::{self, ConsumeOptions},
     export::DataExporter,
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
 };
 
@@ -162,7 +162,19 @@ impl Search {
     /// Removes what is past its keep-by date: tombstones no older event can
     /// reach any more, and popular queries nobody has searched in a month.
     pub async fn run_retention(&self) -> AppResult<SweepReport> {
-        let mut report = SweepReport::default();
+        let mut turns = Turns::new("search retention");
+        let report = SweepReport {
+            tombstones: turns.took("tombstones", self.sweep_tombstones().await).unwrap_or(0),
+            popular_queries: turns
+                .took("popular queries", self.sweep_popular_queries(POPULAR_QUERY_DAYS).await)
+                .unwrap_or(0),
+        };
+        turns.end().map(|()| report)
+    }
+
+    /// Removes the documents that left every index long ago; how many.
+    async fn sweep_tombstones(&self) -> AppResult<u64> {
+        let mut gone = 0;
         loop {
             let done = sqlx::query(
                 "DELETE FROM search_documents WHERE (kind, doc_id) IN (
@@ -176,13 +188,11 @@ impl Search {
             .bind(SWEEP_BATCH)
             .execute(&self.core.db)
             .await?;
-            report.tombstones += done.rows_affected();
+            gone += done.rows_affected();
             if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
+                return Ok(gone);
             }
         }
-        report.popular_queries = self.sweep_popular_queries(POPULAR_QUERY_DAYS).await?;
-        Ok(report)
     }
 
     /// Handles `identity.user.deleted`: everything the user owns leaves the

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::{self, EnqueueOptions, JobKind, Kind, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Tick, Turns},
     prelude::*,
 };
 use tokuly_identity::maintenance::{UserCreated, UserRef};
@@ -297,31 +297,42 @@ impl Social {
     /// replay anymore, requests declined long ago, and stale members of the
     /// live GEO sets. Run by the maintenance worker; public so tests and
     /// operators can trigger it.
+    ///
+    /// The steps have nothing to do with each other: each has its turn.
     pub async fn prune(&self) -> AppResult<()> {
         let core = &self.core;
-        for table in ["friend_requests", "follow_requests"] {
-            sqlx::query(sqlx::AssertSqlSafe(format!(
-                "DELETE FROM {table} WHERE declined_at < now() - make_interval(days => $1)"
-            )))
-            .bind(DECLINED_REQUEST_RETENTION_DAYS)
-            .execute(&core.db)
-            .await?;
+        let mut turns = Turns::new("pruning what friends no longer need");
+        for (rows, statement, days) in [
+            (
+                "declined friend requests",
+                "DELETE FROM friend_requests WHERE declined_at < now() - make_interval(days => $1)",
+                DECLINED_REQUEST_RETENTION_DAYS,
+            ),
+            (
+                "declined follow requests",
+                "DELETE FROM follow_requests WHERE declined_at < now() - make_interval(days => $1)",
+                DECLINED_REQUEST_RETENTION_DAYS,
+            ),
+            (
+                "interactions",
+                "DELETE FROM friend_interaction_days WHERE day < current_date - $1::int",
+                INTERACTION_RETENTION_DAYS as i32,
+            ),
+            // Shown for 24 hours; a second day covers clock edges.
+            ("map views", "DELETE FROM map_views WHERE viewed_at < now() - make_interval(days => $1)", 2),
+            (
+                "map reactions",
+                "DELETE FROM map_reactions WHERE created_at < now() - make_interval(days => $1)",
+                map_reactions::PENDING_DAYS,
+            ),
+        ] {
+            turns.took(rows, sqlx::query(statement).bind(days).execute(&core.db).await.map_err(AppError::from));
         }
-        sqlx::query("DELETE FROM friend_interaction_days WHERE day < current_date - $1::int")
-            .bind(INTERACTION_RETENTION_DAYS as i32)
-            .execute(&core.db)
-            .await?;
-        // Views are shown for 24 hours; a second day covers clock edges.
-        sqlx::query("DELETE FROM map_views WHERE viewed_at < now() - interval '48 hours'").execute(&core.db).await?;
-        sqlx::query("DELETE FROM map_reactions WHERE created_at < now() - make_interval(days => $1)")
-            .bind(map_reactions::PENDING_DAYS)
-            .execute(&core.db)
-            .await?;
         for set in [nearby::NEARBY].iter().chain(&nearby::FORMER_SETS) {
-            set.prune(&core.cache).await?;
+            turns.took("a set of who is nearby", set.prune(&core.cache).await);
         }
-        self.bump_attempts().prune(&core.cache).await?;
-        Ok(())
+        turns.took("bump attempts", self.bump_attempts().prune(&core.cache).await);
+        turns.end()
     }
 }
 

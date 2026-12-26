@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest, toMillis } from "@tokuly/api";
-import { difficultyKey, fraction, missionPath, showClaim, showReroll } from "@tokuly/core/quest";
+import { difficultyKey, fraction, showClaim, showReroll } from "@tokuly/core/quest";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -305,7 +305,7 @@ function MissionCard({
         ) : mission.path ? (
           <button
             type="button"
-            onClick={() => openPath(missionPath(mission))}
+            onClick={() => openPath(mission.path)}
             className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm font-black text-brand hover:bg-surface-2"
           >
             {t("missions.go")}

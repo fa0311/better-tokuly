@@ -997,7 +997,10 @@ test("a place alert: I ask, the friend approves, it fires, I delete it", async (
 }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.02, 0.02);
   await openMap(page, `/map?friend=${aoi.userId}`);
-  await page.getByTestId("friend-sheet").getByRole("button", { name: "着いたら通知" }).click();
+  // Behind the tiles that stand in front (`SURFACES.mapCard`).
+  const tiles = page.getByTestId("friend-sheet").getByTestId("action-tiles");
+  await tiles.getByRole("button", { name: "もっと見る" }).click();
+  await page.getByRole("menuitem", { name: "着いたら通知" }).click();
 
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox").click();
@@ -1069,8 +1072,9 @@ test("a friend's request for a recurring alert about me can be approved", async 
     aoi,
   );
 
-  await openMap(page);
-  await openFromMore(page, "みまもり");
+  // The notice leads to where it is approved.
+  await page.goto("/notifications");
+  await page.getByText("Aoiさんから通知のリクエストが届いたよ").click();
   const row = page.getByTestId("safety-panel").getByTestId("alert-row");
   await expect(row).toContainText("あなたが駅を出たら、Aoiに通知がいく");
   await row.getByRole("button", { name: "OK" }).click();

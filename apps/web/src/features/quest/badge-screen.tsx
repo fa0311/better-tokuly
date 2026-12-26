@@ -9,6 +9,7 @@ import {
   fraction,
   isHiddenSecret,
   questQueries,
+  SHOWCASE_SIZE,
   tierKey,
 } from "@tokuly/core/quest";
 import { Send } from "lucide-react";
@@ -25,9 +26,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
-
-/** How many badges a showcase holds. */
-export const SHOWCASE_SIZE = 5;
 
 /**
  * `/quest/badges/<key>`: one badge — how it is earned, how rare it is, how

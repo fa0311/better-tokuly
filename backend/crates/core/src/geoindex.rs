@@ -188,41 +188,12 @@ pub async fn distance_between(cache: &Cache, a: Uuid, b: Uuid, max_age: std::tim
     Ok(Some(distance_meters(pa.lat, pa.lng, pb.lat, pb.lng)))
 }
 
-/// Users whose latest position is within `radius_meters` of a point, nearest
-/// first, as `(user_id, distance in meters)`. Positions may be stale; check
-/// [`get`] when freshness matters. These are true positions of whoever is
-/// there: before telling one user anything about another found here, check
-/// [`mutually_precise`].
-pub async fn nearby(
-    cache: &Cache,
-    lat: f64,
-    lng: f64,
-    radius_meters: f64,
-    limit: usize,
-) -> AppResult<Vec<(Uuid, f64)>> {
-    let mut conn = cache.conn();
-    let hits: Vec<(String, f64)> = redis::cmd("GEOSEARCH")
-        .arg(POSITIONS)
-        .arg("FROMLONLAT")
-        .arg(lng)
-        .arg(lat)
-        .arg("BYRADIUS")
-        .arg(radius_meters)
-        .arg("m")
-        .arg("ASC")
-        .arg("COUNT")
-        .arg(limit.max(1))
-        .arg("WITHDIST")
-        .query_async(&mut conn)
-        .await?;
-    Ok(hits.into_iter().filter_map(|(member, dist)| Uuid::parse_str(&member).ok().map(|id| (id, dist))).collect())
-}
-
 /// The users among `ids` whose latest position is within `radius_meters` of a
-/// point, nearest first, as `(user_id, distance in meters)`. Unlike [`nearby`]
-/// it looks only at them, however many others are there: in a crowded spot the
-/// nearest few may all be strangers. Positions may be stale, as with
-/// [`nearby`].
+/// point, nearest first, as `(user_id, distance in meters)`. It looks only
+/// at them, however many others are there: in a crowded spot the nearest few
+/// may all be strangers. Positions may be stale; check [`get`] when freshness
+/// matters. These are true positions: before telling one user anything about
+/// another found here, check [`mutually_precise`].
 pub async fn nearby_among(
     cache: &Cache,
     lat: f64,

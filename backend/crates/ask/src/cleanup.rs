@@ -28,7 +28,7 @@
 //! changed when something happened to an account, whoever noticed both
 //! would know who sent it.
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{jobs::Turns, outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::common::SubjectType;
 use tokuly_social::events::BlockChanged;
@@ -43,8 +43,6 @@ use crate::{
     unnamed_uploads,
 };
 
-/// Rows removed per statement by the purge.
-const PURGE_BATCH: i64 = 500;
 /// Days a finished round is kept (its questions steer the next rounds).
 const ROUND_RETENTION_DAYS: i32 = 30;
 
@@ -342,81 +340,115 @@ impl Ask {
     /// The retention counts from the day something was removed, not the
     /// day it was written: a question taken down after a year is kept for
     /// moderators as long as one taken down the day it arrived.
+    ///
+    /// Each goes in a transaction of its own, so that one that cannot be
+    /// erased keeps no other here longer than its retention.
     pub async fn purge(&self) -> AppResult<u64> {
-        let retention = self.retention_days();
+        let (db, retention) = (&self.core.db, self.retention_days());
         let mut purged = 0;
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let gone: Vec<(Uuid, bool, bool)> = sqlx::query_as(
-                "DELETE FROM ask_questions WHERE id IN (
-                     SELECT id FROM ask_questions
-                     WHERE removed_at < now() - make_interval(days => $1)
-                     ORDER BY removed_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-                 RETURNING id, image_asset_id IS NOT NULL, answer_image_asset_id IS NOT NULL",
-            )
-            .bind(retention)
-            .bind(PURGE_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            for (question_id, had_image, had_answer_image) in &gone {
-                if *had_image {
-                    assets::detach_holder(&mut tx, &question_holder(*question_id)).await?;
-                }
-                if *had_answer_image {
-                    assets::detach_holder(&mut tx, &answer_holder(*question_id)).await?;
-                }
-            }
-            let question_ids: Vec<Uuid> = gone.iter().map(|(question_id, ..)| *question_id).collect();
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, &question_ids).await?;
-            tx.commit().await?;
-            purged += gone.len() as u64;
-            if (gone.len() as i64) < PURGE_BATCH {
-                break;
-            }
+        let mut turns = Turns::new("purging what was removed from a question box");
+        let questions: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM ask_questions WHERE removed_at < now() - make_interval(days => $1) ORDER BY removed_at",
+        )
+        .bind(retention)
+        .fetch_all(db)
+        .await?;
+        for id in questions {
+            purged += u64::from(turns.took(id, self.purge_question(id).await).unwrap_or(false));
         }
         // Responses: the ones removed themselves, and the ones
         // of prompts that were deleted long enough ago.
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let gone: Vec<(Uuid, bool)> = sqlx::query_as(
-                "DELETE FROM ask_prompt_responses WHERE id IN (
-                     SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
-                     WHERE r.removed_at < now() - make_interval(days => $1)
-                        OR p.removed_at < now() - make_interval(days => $1)
-                     LIMIT $2 FOR UPDATE OF r SKIP LOCKED)
-                 RETURNING id, image_asset_id IS NOT NULL",
-            )
-            .bind(retention)
-            .bind(PURGE_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            for (response_id, had_image) in &gone {
-                if *had_image {
-                    assets::detach_holder(&mut tx, &response_holder(*response_id)).await?;
-                }
-            }
-            let response_ids: Vec<Uuid> = gone.iter().map(|(response_id, _)| *response_id).collect();
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, &response_ids).await?;
-            tx.commit().await?;
-            purged += gone.len() as u64;
-            if (gone.len() as i64) < PURGE_BATCH {
-                break;
-            }
-        }
-        // By now such a prompt has no responses left.
-        let mut tx = self.core.db.begin().await?;
-        let prompts: Vec<Uuid> = sqlx::query_scalar(
-            "DELETE FROM ask_prompts WHERE removed_at < now() - make_interval(days => $1) RETURNING id",
+        let responses: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
+             WHERE r.removed_at < now() - make_interval(days => $1) OR p.removed_at < now() - make_interval(days => $1)",
         )
         .bind(retention)
-        .fetch_all(&mut *tx)
+        .fetch_all(db)
         .await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, &prompts).await?;
-        tx.commit().await?;
+        for id in responses {
+            purged += u64::from(turns.took(id, self.purge_response(id).await).unwrap_or(false));
+        }
+        // A prompt goes after its responses: one that is still there would go
+        // with it without a word.
+        let prompts: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM ask_prompts p WHERE removed_at < now() - make_interval(days => $1)
+             AND NOT EXISTS (SELECT 1 FROM ask_prompt_responses r WHERE r.prompt_id = p.id)",
+        )
+        .bind(retention)
+        .fetch_all(db)
+        .await?;
+        for id in prompts {
+            purged += u64::from(turns.took(id, self.purge_prompt(id).await).unwrap_or(false));
+        }
         let rounds = sqlx::query("DELETE FROM ask_rounds WHERE completed_at < now() - make_interval(days => $1)")
             .bind(ROUND_RETENTION_DAYS)
-            .execute(&self.core.db)
-            .await?;
-        Ok(purged + prompts.len() as u64 + rounds.rows_affected())
+            .execute(db)
+            .await
+            .map_err(AppError::from);
+        purged += turns.took("rounds", rounds).map_or(0, |rounds| rounds.rows_affected());
+        turns.end().map(|()| purged)
+    }
+
+    /// Erases one removed question; false if somebody else has it.
+    async fn purge_question(&self, id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone: Option<(bool, bool)> = sqlx::query_as(
+            "DELETE FROM ask_questions
+             WHERE id = (SELECT id FROM ask_questions WHERE id = $1 AND removed_at IS NOT NULL FOR UPDATE SKIP LOCKED)
+             RETURNING image_asset_id IS NOT NULL, answer_image_asset_id IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((had_image, had_answer_image)) = gone else { return Ok(false) };
+        if had_image {
+            assets::detach_holder(&mut tx, &question_holder(id)).await?;
+        }
+        if had_answer_image {
+            assets::detach_holder(&mut tx, &answer_holder(id)).await?;
+        }
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, id).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Erases one response to a prompt; false if somebody else has it.
+    async fn purge_response(&self, id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone: Option<bool> = sqlx::query_scalar(
+            "DELETE FROM ask_prompt_responses
+             WHERE id = (SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
+                         WHERE r.id = $1 AND (r.removed_at IS NOT NULL OR p.removed_at IS NOT NULL)
+                         FOR UPDATE OF r SKIP LOCKED)
+             RETURNING image_asset_id IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(had_image) = gone else { return Ok(false) };
+        if had_image {
+            assets::detach_holder(&mut tx, &response_holder(id)).await?;
+        }
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, id).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Erases one deleted prompt that has no responses left.
+    async fn purge_prompt(&self, id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone = sqlx::query(
+            "DELETE FROM ask_prompts p WHERE id = $1 AND removed_at IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM ask_prompt_responses r WHERE r.prompt_id = p.id)",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(false);
+        }
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, id).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }

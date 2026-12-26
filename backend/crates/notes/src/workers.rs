@@ -20,9 +20,6 @@ use crate::{
     posting::{AntennaMatch, AntennaMatchJob, PostNotify, PostNotifyJob},
 };
 
-/// Stories archived per pass of the expiry worker.
-const EXPIRY_BATCH: i64 = 500;
-
 /// Drops posts from other servers past `remote_retention_days`, every hour.
 struct RemoteRetention;
 
@@ -207,35 +204,35 @@ impl Notes {
     /// that the moment it is reached. The pass exists so other domains hear
     /// about the expiry, exactly once per story.
     pub async fn expire_stories(&self) -> AppResult<u64> {
-        let mut total = 0;
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let expired: Vec<(Uuid, Uuid)> = sqlx::query_as(
-                "UPDATE stories SET archived_at = now()
-                 WHERE id IN (
-                     SELECT id FROM stories WHERE archived_at IS NULL AND expires_at <= now()
-                     ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED
-                 )
-                 RETURNING id, owner_id",
-            )
-            .bind(EXPIRY_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            for (story_id, owner_id) in &expired {
-                events::emit(
-                    &mut *tx,
-                    STORY_EXPIRED,
-                    Key::of("story", *story_id),
-                    None,
-                    &StoryExpired { story_id: *story_id, owner_id: *owner_id },
-                )
-                .await?;
-            }
-            tx.commit().await?;
-            total += expired.len() as u64;
-            if (expired.len() as i64) < EXPIRY_BATCH {
-                return Ok(total);
-            }
+        let over: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM stories WHERE archived_at IS NULL AND expires_at <= now() ORDER BY expires_at",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut expired = 0;
+        let mut turns = Turns::new("archiving a story whose day is over");
+        for story_id in over {
+            expired += u64::from(turns.took(story_id, self.expire_story(story_id).await).unwrap_or(false));
         }
+        turns.end().map(|()| expired)
+    }
+
+    /// Archives one story and announces it; false if another worker has it.
+    async fn expire_story(&self, story_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let owner_id: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE stories SET archived_at = now()
+             WHERE id = (SELECT id FROM stories
+                         WHERE id = $1 AND archived_at IS NULL AND expires_at <= now() FOR UPDATE SKIP LOCKED)
+             RETURNING owner_id",
+        )
+        .bind(story_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(owner_id) = owner_id else { return Ok(false) };
+        let gone = StoryExpired { story_id, owner_id };
+        events::emit(&mut *tx, STORY_EXPIRED, Key::of("story", story_id), None, &gone).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }
