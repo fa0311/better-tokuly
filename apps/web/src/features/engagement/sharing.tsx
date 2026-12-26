@@ -48,7 +48,7 @@ const CreateStoryDialog = onDemand(
   "toast",
 );
 
-/** The full address of a page of this app (see `SubjectMenuOptions.path`). */
+/** The full address of a page of this app. */
 export function appLink(path: string): string {
   return new URL(path, window.location.origin).href;
 }
@@ -56,7 +56,7 @@ export function appLink(path: string): string {
 /**
  * "Send to a friend" for any subject, for menus that have their own share
  * entry: render `sheet` once and call `open()` from the menu item. `path`:
- * this app's page of the subject, when the server's link points elsewhere.
+ * this app's page of the subject, when the server's link only leads on to it.
  *
  *   const toChat = useShareToChat(subject, video.title);
  *   …{ label: t("engagement:share.chat"), onSelect: toChat.open }…
@@ -181,7 +181,7 @@ const LABELS = {
 export interface ShareOptions {
   /** What is shared, for the chat sheet and the device's share sheet. */
   title?: string;
-  /** This app's page of the subject, when the server's link points elsewhere (`SubjectMenuOptions.path`). */
+  /** This app's page of the subject, when the server's link only leads on to it (an article's). */
   path?: string;
   /** Content that counts its shares itself records them here; it answers with the link to pass on. */
   record?(way: ShareWay): Promise<string>;

@@ -6,13 +6,16 @@ import {
   CATEGORIES,
   canRead,
   checkInOpen,
+  eventHref,
   eventPhase,
+  handleOfPath,
   inviteCodeOf,
   isFollowable,
   parseTags,
   placesLeft,
   safeColor,
   splitMentions,
+  threadHref,
   uniqueById,
 } from "./model";
 
@@ -30,6 +33,19 @@ describe("inviteCodeOf", () => {
     expect(inviteCodeOf(" UwVvf0F6yd ")).toBe("UwVvf0F6yd");
     expect(inviteCodeOf("https://tokuly.example/join/UwVvf0F6yd")).toBe("UwVvf0F6yd");
     expect(inviteCodeOf("https://tokuly.example/c/join/UwVvf0F6yd?x=1")).toBe("UwVvf0F6yd");
+  });
+});
+
+describe("handleOfPath", () => {
+  it("reads the community of a thread or an event off the path the server gives it", () => {
+    expect(handleOfPath("/g/neko/t/bXou6FpLkfK")).toBe("neko");
+    expect(handleOfPath("/g/neko/events/0199-ab?comment=1")).toBe("neko");
+    expect(handleOfPath(threadHref("neko", "a"))).toBe("neko");
+    expect(handleOfPath(eventHref("neko", "a"))).toBe("neko");
+  });
+  it("takes a video channel for no community", () => {
+    expect(handleOfPath("/c/neko")).toBe("");
+    expect(handleOfPath("")).toBe("");
   });
 });
 

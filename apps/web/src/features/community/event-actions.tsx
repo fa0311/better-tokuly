@@ -123,8 +123,7 @@ export function useEventRuns(
   const wayThere = useWayThere(at && { lat: at.lat, lng: at.lng, name: event.place?.name ?? "" });
   const share = useShareEntries(
     { type: common.SubjectType.COMMUNITY_EVENT, id: event.id },
-    // The path the server publishes names a video channel here.
-    { title: event.title, path },
+    { title: event.title },
   );
   return {
     runs: {

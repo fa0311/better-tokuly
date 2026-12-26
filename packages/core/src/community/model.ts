@@ -75,9 +75,8 @@ export function timeoutUntilMs(
 
 // ───────────── Addresses ─────────────
 //
-// The server publishes community pages under `/c/<handle>/…`; in Tokuly
-// `/c/<handle>` is a video channel, so communities live under `/g/<handle>`
-// and invites under `/join/<code>`.
+// Communities live under `/g/<handle>` and invites under `/join/<code>`: the addresses the server
+// publishes too (`tokuly_core::pages`). `/c/<handle>` is a video channel.
 
 const segment = encodeURIComponent;
 
@@ -88,7 +87,6 @@ export const eventHref = (handle: string, eventId: string): string =>
   `${communityHref(handle)}/events/${segment(eventId)}`;
 export const inviteHref = (code: string): string => `/join/${segment(code)}`;
 
-/** The staff pages the community domain links to (`/c/<handle>/<page>`), by their section here. */
 /** The code inside whatever someone pasted: a bare code, or an invite link of either shape. */
 export function inviteCodeOf(input: string): string {
   const text = input.trim();
@@ -249,8 +247,8 @@ export function placesLeft(
   return event.capacity > 0 ? Math.max(0, event.capacity - event.goingCount) : undefined;
 }
 
-/** The community handle inside a path the domain published (`/c/<handle>/…`); empty when there is none. */
+/** The community handle inside a path the server published (`/g/<handle>/…`); empty when there is none. */
 export function handleOfPath(published: string): string {
-  const match = /^\/c\/([^/?#]+)/.exec(published.trim());
-  return match?.[1] && match[1] !== "join" ? decodeURIComponent(match[1]) : "";
+  const match = /^\/g\/([^/?#]+)/.exec(published.trim());
+  return match?.[1] ? decodeURIComponent(match[1]) : "";
 }
