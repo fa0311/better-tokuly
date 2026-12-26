@@ -15,20 +15,31 @@ import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, NS } from "./api";
 import { AppIcon, Sensitive } from "./parts";
 
-/** Who is asking: the mini app's icon and name, its developer and origin. */
-export function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
+/** An application that asks for something: a mini app, or one that sent the person to a page of Tokuly's. */
+export interface Asking {
+  icon?: common.Image;
+  name: string;
+  developer?: common.UserSummary;
+  /** A mini app's origin. */
+  origin?: string;
+}
+
+/** Who is asking: the application's icon and name, its developer and, of a mini app, its origin. */
+export function Asker({ app }: { app: Asking }) {
   const newest = useNewest();
   const { t } = useTranslation(NS);
+  const handle = newest({ user: app.developer }).user?.handle ?? "";
   return (
     <div className="flex items-center gap-3">
-      <AppIcon icon={miniApp.icon} name={miniApp.name} className="size-12" />
+      <AppIcon icon={app.icon} name={app.name} className="size-12" />
       <div className="min-w-0">
         <p className="truncate font-black">
-          <EmojiText text={miniApp.name} />
+          <EmojiText text={app.name} />
         </p>
         <p className="truncate text-sm text-ink-soft">
-          {t("byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })} ·{" "}
-          {shownAddress(miniApp.origin)}
+          {app.origin
+            ? `${t("byline", { handle })} · ${shownAddress(app.origin)}`
+            : t("appPayment.page.maker", { ns: "wallet", handle })}
         </p>
       </div>
     </div>
@@ -70,7 +81,7 @@ export function ConsentSheet({
       footer={open && <ConsentButtons busy={busy} onAllow={onAllow} onDeny={onDeny} />}
     >
       <div className="flex flex-col gap-4">
-        <Asker miniApp={miniApp} />
+        <Asker app={miniApp} />
         <ul className="flex flex-col gap-2" data-testid="mini-app-scopes">
           {scopes.map((scope) => (
             <li

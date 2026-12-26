@@ -20,7 +20,7 @@ const buttonLink =
   "pressable sticker inline-flex h-12 w-full items-center justify-center rounded-full px-6 font-black";
 
 /**
- * The frame of the consent and device pages. They work for visitors who are
+ * The frame of the consent and device pages and of the page for a payment. They work for visitors who are
  * not signed in yet (sign in, then come back to `returnTo`), and they never
  * render inside another page's frame: a button that hands out access must
  * not be something a hostile page can lay its own picture over.
@@ -28,11 +28,14 @@ const buttonLink =
 export function OAuthPage({
   title,
   returnTo,
+  words,
   children,
 }: {
   title: string;
   /** This page's own address, for the way back from signing in. */
   returnTo: string;
+  /** What this page says to a visitor and inside a frame, where it is not about connecting an application. */
+  words?: { signIn: string; framed: string };
   children: ReactNode;
 }) {
   const newest = useNewest();
@@ -43,7 +46,7 @@ export function OAuthPage({
   if (isFramed())
     return (
       <AuthLayout title={t("oauth.framedTitle")}>
-        <Notice tone="danger">{t("oauth.framedBody")}</Notice>
+        <Notice tone="danger">{words?.framed ?? t("oauth.framedBody")}</Notice>
       </AuthLayout>
     );
   if (status === "unknown")
@@ -54,7 +57,7 @@ export function OAuthPage({
     );
   if (status === "signedOut")
     return (
-      <AuthLayout title={t("oauth.signIn.title")} lead={t("oauth.signIn.lead")}>
+      <AuthLayout title={t("oauth.signIn.title")} lead={words?.signIn ?? t("oauth.signIn.lead")}>
         <div className="flex flex-col gap-3">
           <Link
             to="/login"

@@ -194,6 +194,7 @@ describe("the features on the seams", () => {
       "notes/user/[id]",
       "notifications",
       "party/[code]",
+      "pay/[id]",
       "places/[id]/check-in",
       "places/[id]/edit",
       "places/[id]/index",

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
+import { askPayment, consentToPay, shopApplication } from "../e2e/app-payments";
 import {
   createCommunity,
   createThread,
@@ -1291,7 +1292,16 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   // ── Developers ─────────────────────────────────────────────────────────
   const dev = await step(
     "developers",
-    { app: "", clientId: "", redirectUri: "", bot: "", webhook: "", miniApp: "" },
+    {
+      app: "",
+      clientId: "",
+      redirectUri: "",
+      bot: "",
+      webhook: "",
+      miniApp: "",
+      shop: "",
+      payment: "",
+    },
     async () => {
       const DEV = "tokuly.dev.v1";
       const redirectUri = "http://127.0.0.1:9/callback";
@@ -1372,6 +1382,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { appId: mini.id, revision: review.revision, approve: true },
         admin,
       );
+      const shop = await shopApplication(request, stranger);
       return {
         app: app.id,
         clientId: app.clientId ?? app.id,
@@ -1379,6 +1390,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         bot: bot.user.id,
         webhook: webhook.id,
         miniApp: mini.id,
+        shop,
+        payment: await payment(request, shop, me),
       };
     },
   );
@@ -1694,8 +1707,19 @@ async function renewParty(request: APIRequestContext, world: World): Promise<voi
   world.video.partyCode = session.party.code;
 }
 
+/** A payment the application asks `person` for; it waits 15 minutes for their answer. */
+async function payment(request: APIRequestContext, shop: string, person: Account): Promise<string> {
+  const token = await consentToPay(request, shop, person);
+  return (await askPayment(request, token, `screens-${Date.now()}`)).payment.id;
+}
+
+async function renewPayment(request: APIRequestContext, world: World): Promise<void> {
+  const person = await refreshAccount(request, asAccount(world.me));
+  world.dev.payment = await payment(request, world.dev.shop, person);
+}
+
 /** What a screen can have made again just before its shot (`renew` in the catalogue). */
-export const renewals = { party: renewParty } satisfies Record<
+export const renewals = { party: renewParty, payment: renewPayment } satisfies Record<
   string,
   (request: APIRequestContext, world: World) => Promise<void>
 >;

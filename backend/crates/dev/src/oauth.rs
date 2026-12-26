@@ -293,7 +293,7 @@ fn client_of(app: &AppRow, asked: &[String]) -> Client {
 
 /// Where a redirect address leads, as the consent screen names it: another
 /// site's host, or the scheme of an app's own address.
-fn leads_to(redirect_uri: &str) -> String {
+pub(crate) fn leads_to(redirect_uri: &str) -> String {
     let Ok(url) = url::Url::parse(redirect_uri) else { return String::new() };
     Host::of(&url).map_or_else(|| url.scheme().to_owned(), |host| host.shown())
 }
@@ -444,6 +444,18 @@ impl Dev {
             ),
         };
         Ok(CheckedRequest { app, outcome })
+    }
+
+    /// Refuses a redirect address the application did not register, for whatever else sends a person back to
+    /// it: the consent screen's own check of the client and the address, which looks at both before anything
+    /// else of a request (RFC 6749 section 4.1.2.1), so nothing else needs to be in it.
+    pub(crate) async fn check_redirect(&self, app_id: Uuid, redirect_uri: &str) -> AppResult<()> {
+        let request = AuthorizationRequest {
+            client_id: app_id.to_string(),
+            redirect_uri: redirect_uri.to_owned(),
+            ..Default::default()
+        };
+        self.check_authorization_request(&request).await.map(|_| ())
     }
 
     /// What the consent screen shows for a request of `scopes` by `app`.
