@@ -131,4 +131,24 @@ export function followLink(url: string): boolean {
   return true;
 }
 
+/**
+ * A page that lay beside the signed-in app instead of in it (`Enter`) goes on to `href` in the app
+ * that is under it. `false`: there is none, and the router is to open it.
+ */
+export function backIntoApp(href: string): boolean {
+  const root = levelOf((container?.current?.getRootState() as Level | undefined)?.routes[0]);
+  const app = root?.routes.findIndex((route) => route.name === "(app)") ?? -1;
+  if (!root?.key || app < 0) return false;
+  container?.current?.dispatch({
+    ...CommonActions.reset({
+      ...root,
+      index: app,
+      routes: root.routes.slice(0, app + 1),
+    } as Parameters<typeof CommonActions.reset>[0]),
+    target: root.key,
+  });
+  openHref(href);
+  return true;
+}
+
 const pathOf = (href: string) => href.replace(/[?#].*$/, "");
