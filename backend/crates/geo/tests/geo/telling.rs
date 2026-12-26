@@ -3,6 +3,8 @@
 //! cache still says that they do (`tokuly_geo::sight`).
 use crate::common::*;
 
+use std::time::Instant;
+
 use chrono::Utc;
 use tokuly_geo::sight;
 use tokuly_proto::{
@@ -294,4 +296,60 @@ async fn whoever_changes_who_sees_them_waits_for_what_is_being_told() {
     let request = ResolveSosRequest { sos_id: sos.sos.into_option().unwrap().id, ..Default::default() };
     let ends = ctx.safety::<_, ResolveSosResponse>("ResolveSos", &aoi, &request);
     ctx.app.once_it_waits(telling().await, ends, async {}).await.unwrap();
+}
+
+/// Whoever holds somebody asks for no second connection: those who wait for
+/// the hold have one each, and could have all the others.
+#[tokio::test]
+async fn whoever_holds_somebody_gets_along_with_one_connection() {
+    let ctx = start().await;
+    let [aoi, kai, ren] = people(&ctx, ["aoi", "kai", "ren"]).await;
+    for (a, b) in [(&aoi, &kai), (&ren, &aoi), (&ren, &kai)] {
+        ctx.befriend(a, b).await;
+    }
+    let home = somewhere();
+    let there = offset(home, 90.0, 2000.0);
+    let alert = CreatePlaceAlertRequest {
+        subject_user_id: aoi.id.to_string(),
+        r#where: Some(Where::Center(Box::new(lat_lng(there)))),
+        place_name: "駅".into(),
+        trigger: AlertTrigger::ALERT_TRIGGER_ARRIVE.into(),
+        ..Default::default()
+    };
+    let _: CreatePlaceAlertResponse = ctx.safety("CreatePlaceAlert", &ren, &alert).await.unwrap();
+    ctx.at(&aoi, home).await;
+
+    let pool = &ctx.app.core.db;
+    let mut taken = Vec::new();
+    for _ in 1..pool.options().get_max_connections() {
+        taken.push(pool.acquire().await.unwrap());
+    }
+    // A second connection is waited for until the pool gives up, and some who
+    // do go on without it: only the time tells.
+    let waited = pool.options().get_acquire_timeout();
+    let started = Instant::now();
+    start_trip(&ctx, &aoi, trip_to(Target::Position(Box::new(lat_lng(there))), &[&ren])).await;
+    assert!(started.elapsed() < waited, "a trip that starts");
+
+    let started = Instant::now();
+    let sos: TriggerSosResponse = ctx.safety("TriggerSos", &aoi, &TriggerSosRequest::default()).await.unwrap();
+    assert!(started.elapsed() < waited, "an SOS");
+    let started = Instant::now();
+    let request = ResolveSosRequest { sos_id: sos.sos.into_option().unwrap().id, ..Default::default() };
+    let _: ResolveSosResponse = ctx.safety("ResolveSos", &aoi, &request).await.unwrap();
+    assert!(started.elapsed() < waited, "an SOS that ends");
+
+    let started = Instant::now();
+    ctx.at(&aoi, there).await;
+    assert!(started.elapsed() < waited, "an arrival");
+    let started = Instant::now();
+    meet(&ctx, &kai, &ren, offset(home, 180.0, 5000.0), Utc::now()).await;
+    assert!(started.elapsed() < waited, "a gathering");
+    drop(taken);
+
+    for (user, kind) in
+        [(&ren, "geo.trip_started"), (&ren, "geo.trip_arrived"), (&ren, "geo.place_alert"), (&aoi, "geo.gathering")]
+    {
+        assert_eq!(ctx.notifications_for(user.id, kind).await.len(), 1, "{kind}");
+    }
 }

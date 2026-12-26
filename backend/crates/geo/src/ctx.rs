@@ -479,6 +479,18 @@ impl Geo {
 
     /// Drops cached contexts after a change to the rows they are built from.
     pub(crate) async fn invalidate_ctx(&self, user_ids: &[Uuid]) {
+        self.forget_ctx(user_ids).await;
+        // Read them again at once: that is what hands the new rules to the
+        // position index, which other domains ask without coming through here.
+        if let Err(e) = self.ctx_many(user_ids).await {
+            tracing::warn!(error = %e, "could not refresh location contexts after a change");
+        }
+    }
+
+    /// The part of [`Self::invalidate_ctx`] that asks only the cache, for a
+    /// transaction that is still open: reading them again would take a second
+    /// connection, and find the rows as they were.
+    pub(crate) async fn forget_ctx(&self, user_ids: &[Uuid]) {
         for user_id in user_ids {
             let result: AppResult<()> = async {
                 self.core.cache.set_string(&dirty_key(*user_id), "1", Some(DIRTY_TTL)).await?;
@@ -489,11 +501,6 @@ impl Geo {
                 // The entry expires by itself; until then readers may see the old rules.
                 tracing::warn!(%user_id, error = %e, "could not drop a cached location context");
             }
-        }
-        // Read them again at once: that is what hands the new rules to the
-        // position index, which other domains ask without coming through here.
-        if let Err(e) = self.ctx_many(user_ids).await {
-            tracing::warn!(error = %e, "could not refresh location contexts after a change");
         }
     }
 

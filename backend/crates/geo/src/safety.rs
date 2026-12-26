@@ -419,7 +419,7 @@ impl Geo {
         }
         // Before the commit as well as after it: a process that dies in between
         // must not leave a cached context that goes on showing the precise pin.
-        self.invalidate_ctx(&[user_id]).await;
+        self.forget_ctx(&[user_id]).await;
         tx.commit().await?;
         // The people alerted go back under the sender's ghost rules, from what they last saw.
         self.settle_after_sos(row.user_id, &row.notify_user_ids).await?;
