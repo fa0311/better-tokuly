@@ -57,8 +57,17 @@ import { useCommunityTopic } from "./topic";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
-/** `/g/<handle>/t/<id>`: a thread, its replies in the order chosen (oldest first at the start), and writing one. */
-export function ThreadScreen({ handle, threadId }: { handle: string; threadId: string }) {
+/** `/g/<handle>/t/<id>` (`?reply=<id>` opens at that reply): a thread, its replies in the order chosen (oldest first at the start), and writing one. */
+export function ThreadScreen({
+  handle,
+  threadId,
+  linkedReplyId,
+}: {
+  handle: string;
+  threadId: string;
+  /** A reply to open at, lit: the `?reply=<id>` of a notification. */
+  linkedReplyId?: string;
+}) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -69,6 +78,25 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
   const thread = query.data;
   const [newestFirst, setNewestFirst] = useState(false);
   const replies = useReplies(thread?.id ?? "", newestFirst, Boolean(thread));
+  const listed = itemsOf(replies.data);
+  // Further down than the first page: the pages before it are read until it is there, and the list is
+  // shown then, starting at it.
+  const linkedAt = linkedReplyId ? listed.findIndex((reply) => reply.id === linkedReplyId) : -1;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = replies;
+  const [arrived, setArrived] = useState(!linkedReplyId);
+  const searching =
+    !arrived &&
+    linkedAt < 0 &&
+    !isFetchNextPageError &&
+    (replies.isLoading || (hasNextPage ?? false));
+  useEffect(() => {
+    if (!searching || !hasNextPage || isFetchingNextPage) return;
+    void fetchNextPage();
+    // `listed.length`: a page that came between two renders leaves everything else as it was.
+  }, [searching, hasNextPage, isFetchingNextPage, fetchNextPage, listed.length]);
+  useEffect(() => {
+    if (thread && !searching) setArrived(true);
+  }, [thread, searching]);
   const refresh = usePullRefresh(async () => {
     await Promise.all([query.refetch(), replies.refetch()]);
   });
@@ -96,7 +124,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
       .catch(() => {});
   }, [threadUuid, member, unread, queryClient]);
 
-  if (query.isPending) return <Spinner />;
+  if (query.isPending || (thread && searching)) return <Spinner />;
   // Taken down while it was open: what was read of it does not stay.
   const gone = isNotFound(query.error) || (c && thread && thread.communityId !== c.id);
   if (!thread || gone)
@@ -115,11 +143,13 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
       <Stack.Screen options={{ title: c?.name ?? "" }} />
       <KeyboardAvoidingView className="flex-1">
         <FlashList
-          data={itemsOf(replies.data)}
+          data={listed}
+          initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}
           keyExtractor={(reply) => reply.id}
           renderItem={({ item }) => (
             <ReplyRow
               reply={item}
+              lit={item.id === linkedReplyId}
               onReply={thread.viewer?.canReply ? () => setReplyTo(item) : undefined}
               onMore={
                 c
@@ -283,10 +313,13 @@ function HiddenNote({ reason }: { reason: community.HiddenReason }) {
 
 function ReplyRow({
   reply,
+  lit,
   onReply,
   onMore,
 }: {
   reply: community.Reply;
+  /** The reply a link led to. */
+  lit: boolean;
   /** Unset where the viewer may not reply. */
   onReply?(): void;
   onMore?(): void;
@@ -296,7 +329,11 @@ function ReplyRow({
   const quoted = reply.replyTo;
   const quote = useTextInLine(quoted?.excerpt ?? "");
   return (
-    <View testID={`reply-${reply.number}`} className="gap-2 border-b border-line px-4 py-3">
+    <View
+      testID={`reply-${reply.number}`}
+      accessibilityState={lit ? { selected: true } : undefined}
+      className={`gap-2 border-b border-line px-4 py-3 ${lit ? "bg-brand-soft" : ""}`}
+    >
       <View className="flex-row items-start gap-1">
         <View className="flex-1">
           <Byline

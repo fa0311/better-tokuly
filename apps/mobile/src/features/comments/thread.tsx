@@ -1,17 +1,18 @@
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { COMMENT_INPUT_MAX, commentRefusal } from "@tokuly/core/engagement/rules";
 import { compactAge } from "@tokuly/core/format";
 import { Heart, MessageCircle, MoreHorizontal, Send, X } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, type ScrollViewInstance, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { UserByline, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { type Part, Reveal, useReveal } from "#/components/reveal";
 import { Tabs } from "#/components/tabs";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -24,10 +25,8 @@ import { useAttention } from "#/lib/use-attention";
 import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
 import { CommentPicture } from "./picture";
 
-export interface CommentThreadProps {
+export interface ThreadProps {
   subject: Subject;
-  /** Read the thread (a sheet reads it only while open). */
-  enabled?: boolean;
   /** How a comment's text is drawn: a video makes its times jump the player. */
   renderText?(text: string): ReactNode;
   /** Runs before a profile opens from the thread: the sheet it is in closes first. */
@@ -46,23 +45,30 @@ export interface CommentThreadProps {
    * comments written before readable (a note's earlier comments).
    */
   closedNotice?: string;
+  /** The comment the address led to: first in the list and lit, with the reply it is about under it. */
+  linked?: Linked;
+}
+
+export interface Linked {
+  root: engagement.Comment;
+  reply?: engagement.Comment;
 }
 
 /**
- * The comments of any subject, the same everywhere in the app (`CommentsSheet`
- * holds it in a sheet): top or newest first, a field to write while the
+ * The comments of any subject, the same everywhere in the app (`CommentThread`
+ * in a page, `CommentsSheet` in a sheet): top or newest first, a field to write while the
  * subject takes comments, one level of replies opened on demand, a like on
  * each comment, and its menu (delete what the viewer may, report others').
  */
-export function CommentThread({
+export function Thread({
   subject,
-  enabled = true,
   renderText,
   onLeave,
   onChanged,
   layout = "page",
   closedNotice,
-}: CommentThreadProps) {
+  linked,
+}: ThreadProps) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const { t: te } = useTranslation("engagement");
@@ -71,11 +77,26 @@ export function CommentThread({
   const [replyTo, setReplyTo] = useState<engagement.Comment>();
   const [menuFor, setMenuFor] = useState<engagement.Comment>();
   const [reporting, setReporting] = useState<Subject | null>(null);
-  const thread = useThread(subject, order, enabled);
+  const thread = useThread(subject, order);
   const actions = useCommentActions(subject, onChanged);
   const first = thread.data?.pages[0];
   const open = first?.commentsEnabled ?? true;
-  const comments = thread.data?.pages.flatMap((page) => page.comments) ?? [];
+  const read = thread.data?.pages.flatMap((page) => page.comments) ?? [];
+  const comments =
+    linked && thread.data
+      ? [
+          read.find((comment) => comment.id === linked.root.id) ?? linked.root,
+          ...read.filter((comment) => comment.id !== linked.root.id),
+        ]
+      : read;
+  const list = useRef<FlashListRef<engagement.Comment>>(null);
+  const scroller = {
+    get current() {
+      // The scroll view itself; FlashList's types name the component instead.
+      return (list.current?.getNativeScrollRef() ?? null) as ScrollViewInstance | null;
+    },
+  };
+  const reveal = useReveal(scroller);
   const total = Number(first?.totalCount ?? 0n);
 
   const confirmRemove = (comment: engagement.Comment) =>
@@ -146,6 +167,8 @@ export function CommentThread({
       onReply={open && signedIn ? setReplyTo : undefined}
       onMore={setMenuFor}
       onLike={(target, like) => void actions.like(target, like)}
+      lit={comment.id === linked?.root.id && !linked.reply}
+      linkedReply={comment.id === linked?.root.id ? linked.reply : undefined}
     />
   );
   // Before the rows, or instead of them: still reading, the read failed, nobody wrote yet.
@@ -202,18 +225,21 @@ export function CommentThread({
     return (
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
-        <FlashList
-          contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
-          ItemSeparatorComponent={() => <View className="h-1" />}
-          keyboardShouldPersistTaps="handled"
-          data={comments}
-          keyExtractor={(comment) => comment.id}
-          renderItem={({ item }) => row(item)}
-          ListEmptyComponent={state ?? undefined}
-          onEndReached={() => loadMore(thread)}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={<LoadMore query={thread} />}
-        />
+        <Reveal value={reveal}>
+          <FlashList
+            ref={list}
+            contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
+            ItemSeparatorComponent={() => <View className="h-1" />}
+            keyboardShouldPersistTaps="handled"
+            data={comments}
+            keyExtractor={(comment) => comment.id}
+            renderItem={({ item }) => row(item)}
+            ListEmptyComponent={state ?? undefined}
+            onEndReached={() => loadMore(thread)}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={<LoadMore query={thread} />}
+          />
+        </Reveal>
         <View className="border-line border-t px-4 pt-2">{composer}</View>
         {sheets}
       </View>
@@ -319,6 +345,8 @@ function CommentRow({
   onMore,
   onLike,
   reply = false,
+  lit = false,
+  linkedReply,
 }: {
   subject: Subject;
   comment: engagement.Comment;
@@ -328,17 +356,52 @@ function CommentRow({
   onMore(comment: engagement.Comment): void;
   onLike(comment: engagement.Comment, like: boolean): void;
   reply?: boolean;
+  /** The comment the address led to. */
+  lit?: boolean;
+  /** The reply the address led to: open from the start, right under what it answers. */
+  linkedReply?: engagement.Comment;
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
   const { colors } = useTheme();
-  const [showReplies, setShowReplies] = useState(false);
+  const [showReplies, setShowReplies] = useState(Boolean(linkedReply));
   const replies = useReplies(subject, comment.id, showReplies);
   const liked = comment.viewer?.reaction?.kind === engagement.ReactionKind.LIKE;
   const likes = Number(comment.likeCount);
   const name = nameOf(comment);
+  const child = (each: engagement.Comment, linked = false) => (
+    <CommentRow
+      key={each.id}
+      subject={subject}
+      comment={each}
+      renderText={renderText}
+      onLeave={onLeave}
+      onMore={onMore}
+      onLike={onLike}
+      reply
+      lit={linked}
+    />
+  );
+  const answers = replies.data?.pages.flatMap((page) => page.replies) ?? [];
+  // Under a long comment the one the address led to can be below the edge: brought into view once.
+  const row = useRef<Part>(null);
+  const reveal = useContext(Reveal);
+  const revealed = useRef(false);
   return (
-    <View testID={`comment-${comment.id}`} className={reply ? "py-1.5 pl-11" : "px-2 py-2"}>
+    <View
+      ref={row}
+      testID={`comment-${comment.id}`}
+      accessibilityState={lit ? { selected: true } : undefined}
+      onLayout={
+        lit
+          ? () => {
+              if (row.current && !revealed.current) reveal(row.current);
+              revealed.current = true;
+            }
+          : undefined
+      }
+      className={`${reply ? "py-1.5 pl-11" : "px-2 py-2"} ${lit ? "rounded-2xl bg-brand-soft" : ""}`}
+    >
       <UserByline
         author={comment.author}
         size="sm"
@@ -420,24 +483,14 @@ function CommentRow({
         </Pressable>
       )}
       {showReplies &&
+        linkedReply &&
+        child(answers.find(({ id }) => id === linkedReply.id) ?? linkedReply, true)}
+      {showReplies &&
         (replies.isPending ? (
           <Spinner />
         ) : (
           <>
-            {replies.data?.pages
-              .flatMap((page) => page.replies)
-              .map((child) => (
-                <CommentRow
-                  key={child.id}
-                  subject={subject}
-                  comment={child}
-                  renderText={renderText}
-                  onLeave={onLeave}
-                  onMore={onMore}
-                  onLike={onLike}
-                  reply
-                />
-              ))}
+            {answers.filter(({ id }) => id !== linkedReply?.id).map((each) => child(each))}
             {replies.isLoadingError && (
               <Text className="pl-11 text-sm font-bold text-ink-faint">{t("replies.error")}</Text>
             )}

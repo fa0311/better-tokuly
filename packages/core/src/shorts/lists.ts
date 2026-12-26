@@ -14,6 +14,15 @@ export interface FeedEntry {
   repeat?: boolean;
 }
 
+/**
+ * A feed led by the short a link opened: the feed's own first showing of it is left out. When it comes round
+ * again it stays, as any short does: without it a feed of few shorts would never grow past the screen.
+ */
+export function ledBy(short: shorts.Short, feed: readonly FeedEntry[]): FeedEntry[] {
+  const own = feed.findIndex((entry) => entry.short.id === short.id);
+  return [{ short }, ...feed.filter((_, index) => index !== own)];
+}
+
 /** One page of a feed or a grid. */
 export interface ListPage {
   entries: FeedEntry[];

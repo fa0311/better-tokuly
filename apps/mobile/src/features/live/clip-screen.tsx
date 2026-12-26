@@ -18,7 +18,7 @@ import { UserRow } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
-import { CommentThread } from "#/features/comments";
+import { CommentThread, useCommentsPart } from "#/features/comments";
 import {
   CommentAction,
   ContentActions,
@@ -107,6 +107,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const subject: Subject = { type: common.SubjectType.CLIP, id: clip.id };
   const ready = clip.status === ClipStatus.READY;
   const [renaming, setRenaming] = useState(false);
+  const comments = useCommentsPart();
 
   const remove = async () => {
     const owner = currentAccount();
@@ -171,7 +172,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
         {ready && (
           <>
             <LikeAction subject={subject} testID="clip-like" />
-            <CommentAction subject={subject} testID="clip-comments" />
+            <CommentAction subject={subject} onOpen={comments.show} testID="clip-comments" />
             <ShareAction subject={subject} title={clip.title} testID="clip-share" />
             <SaveAction subject={subject} testID="clip-save" />
           </>
@@ -223,7 +224,11 @@ function ClipView({ clip }: { clip: live.Clip }) {
         ) : null}
       </View>
       {clip.channel && <ClipStrip of="channel" id={clip.channel.id} />}
-      {ready && <CommentThread subject={subject} />}
+      {ready && (
+        <View ref={comments.part}>
+          <CommentThread subject={subject} />
+        </View>
+      )}
 
       {renaming && <RenameDialog clip={clip} onClose={() => setRenaming(false)} />}
     </View>
