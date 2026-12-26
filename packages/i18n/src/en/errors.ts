@@ -1152,6 +1152,18 @@ export default {
   SPENDING_LIMIT_INVALID: "Pick a limit between ¥0 and ¥100,000,000",
   SPENDING_LIMIT_REACHED: "That's all you can spend this month! It starts over next month",
   SPENDING_LIMIT_RESTRICTED: "Until you turn 18, the limit can't go higher than this or be removed",
+  // payments to applications
+  APP_SUSPENDED: "This app is stopped right now",
+  NOT_FOR_BOTS: "Bot accounts can't do this",
+  OWN_APPLICATION: "You can't pay your own app",
+  PAYMENTS_OFF: "Apps can't be paid in coins on this server",
+  PAYMENT_DECLINED: "This payment was already called off",
+  PAYMENT_EXPIRED: "This payment waited too long. Start it again",
+  PAYMENT_NOT_FOUND: "This payment wasn't found",
+  PAYMENT_NOT_PAID: "Only a paid one can be refunded",
+  PAYMENT_PAID: "This was already paid",
+  PAYMENT_REFUNDED: "This was already refunded",
+  REFERENCE_INVALID: "Keep the reference within 200 characters",
   // federation
   FEDERATION_UNAVAILABLE: "This server does not federate with other servers",
   FEDERATION_OFF: "Turn federation on first",

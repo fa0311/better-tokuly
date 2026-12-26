@@ -14,6 +14,7 @@ export const webhookClient = () => api().service(dev.WebhookService);
 export const referenceClient = () => api().service(dev.ReferenceService);
 export const usageClient = () => api().service(dev.UsageService);
 export const miniAppClient = () => api().service(dev.MiniAppService);
+export const paymentClient = () => api().service(dev.AppPaymentService);
 
 /**
  * Query keys of this area; all start with `dev`.
@@ -29,6 +30,7 @@ export const keys = {
   apps: ["dev", "apps"] as const,
   app: (appId: string) => ["dev", "app", appId] as const,
   appUsers: (appId: string) => ["dev", "app", appId, "users"] as const,
+  appPayments: (appId: string) => ["dev", "app", appId, "payments"] as const,
   authorized: ["dev", "authorized"] as const,
   bots: ["dev", "bots"] as const,
   bot: (botId: string) => ["dev", "bot", botId] as const,

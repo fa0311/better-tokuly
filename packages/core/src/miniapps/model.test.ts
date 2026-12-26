@@ -162,6 +162,23 @@ describe("admit", () => {
     expect(admit(share, { ...state, quietUntil: state.now })).toEqual({ kind: "run" });
   });
 
+  it("takes a payment for what the person answers each time, with a scope of its own", () => {
+    const pay = {
+      method: "pay" as const,
+      amount: 100,
+      title: "ヒント5回",
+      reference: "",
+      idempotencyKey: "order-0001",
+    };
+    expect(admit(pay, state)).toMatchObject({ code: "SCOPE_NOT_REQUESTED" });
+    const asking = { ...state, requested: ["wallet:write"], granted: [] };
+    expect(admit(pay, asking)).toEqual({ kind: "ask", scope: "wallet:write" });
+    const allowed = { ...asking, granted: ["wallet:write"] };
+    expect(admit(pay, allowed)).toEqual({ kind: "run" });
+    expect(admit(pay, { ...allowed, waiting: true })).toMatchObject({ code: "BUSY" });
+    expect(admit(pay, { ...allowed, quietUntil: state.now + 1 })).toMatchObject({ code: "BUSY" });
+  });
+
   it("keeps the refusals of nextStep", () => {
     expect(admit(share, { ...state, inConversation: false })).toMatchObject({
       code: "NOT_IN_CONVERSATION",

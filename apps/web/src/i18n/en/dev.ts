@@ -135,6 +135,21 @@ export default {
     deleteBody: "Everyone who connected it loses access too. This cannot be undone.",
     deleted: "App deleted",
   },
+  payments: {
+    title: "Coin payments",
+    none: "Nobody has paid yet",
+    state: { paid: "Paid", refunded: "Refunded" },
+    when: "Paid on",
+    refundedAt: "Refunded on",
+    net: "Your earnings",
+    reference: "Reference",
+    payer: "Payer's ID",
+    refund: "Refund",
+    refundTitle: "Refund this payment?",
+    refundBody:
+      "The person gets all their coins back. What you earned from this payment goes away.",
+    refunded: "Refunded!",
+  },
   miniApp: {
     title: "Mini app",
     lead: "Let this app's web page open inside Tokuly as a mini app. Send its card to a chat and everyone can open it right there. Staff review it before it goes live.",
@@ -435,6 +450,8 @@ export default {
     },
   },
   errors: {
+    REFUND_IMPOSSIBLE:
+      "This can't be refunded: its earnings are gone from your balance, or the person's account is",
     EXPIRY_INVALID: "Choose the expiry again",
     DESCRIPTION_TOO_LONG: "The description is too long",
     BIO_TOO_LONG: "The bio is too long",

@@ -8,6 +8,7 @@ import i18n from "#/lib/i18n";
 export { dev };
 
 export const miniAppClient = () => api().service(dev.MiniAppService);
+export const paymentClient = () => api().service(dev.AppPaymentService);
 export const messageClient = () => api().service(chat.MessageService);
 const conversationClient = () => api().service(chat.ConversationService);
 

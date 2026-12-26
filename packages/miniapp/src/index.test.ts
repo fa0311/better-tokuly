@@ -74,6 +74,26 @@ describe("connect", () => {
     });
   });
 
+  it("asks for a payment under a key of its own, or under the caller's", async () => {
+    const environment = host((request) =>
+      request.method === "tokuly/hello"
+        ? answer(request.id, launch)
+        : answer(request.id, { id: "payment", state: "paid" }),
+    );
+    const tokuly = await connect({ hostOrigins: [] }, environment);
+    const juice = { amount: 50, title: "ジュース" };
+    expect(await tokuly.pay(juice)).toEqual({ id: "payment", state: "paid" });
+    await tokuly.pay(juice);
+    await tokuly.pay({ ...juice, reference: "order-7", idempotencyKey: "order-7-first" });
+    const [first, second, third] = environment.sent
+      .slice(1)
+      .map((request) => request.params as { idempotencyKey: string });
+    expect(first).toMatchObject({ amount: 50, title: "ジュース" });
+    expect(first?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+    expect(third).toMatchObject({ reference: "order-7", idempotencyKey: "order-7-first" });
+  });
+
   it("ignores answers it did not ask for", async () => {
     const environment = host((request) =>
       request.method === "tokuly/hello"

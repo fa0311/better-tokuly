@@ -1152,6 +1152,18 @@ export default {
   SPENDING_LIMIT_INVALID: "上限は0円〜1億円のあいだで決めてね",
   SPENDING_LIMIT_REACHED: "今月使えるのはここまで！来月になったらまた使えるよ",
   SPENDING_LIMIT_RESTRICTED: "18歳になるまでは、上限をこれより上げたり外したりはできないよ",
+  // payments to applications
+  APP_SUSPENDED: "このアプリはいま停止中だよ",
+  NOT_FOR_BOTS: "ボットのアカウントではできないよ",
+  OWN_APPLICATION: "自分のアプリには支払えないよ",
+  PAYMENTS_OFF: "このサーバーでは、アプリにコインを支払えないよ",
+  PAYMENT_DECLINED: "この支払いは、もうやめにしてあるよ",
+  PAYMENT_EXPIRED: "時間がたちすぎて支払えなくなったよ。もう一度やり直してね",
+  PAYMENT_NOT_FOUND: "この支払いは見つからなかったよ",
+  PAYMENT_NOT_PAID: "支払いずみのものだけ返金できるよ",
+  PAYMENT_PAID: "この支払いはもう終わっているよ",
+  PAYMENT_REFUNDED: "この支払いは返金ずみだよ",
+  REFERENCE_INVALID: "管理用のメモは200文字以内にしてね",
   // federation
   FEDERATION_UNAVAILABLE: "このサーバーは他のサーバーとの連合をしていないよ",
   FEDERATION_OFF: "先に連合をオンにしてね",

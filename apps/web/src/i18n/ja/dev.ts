@@ -134,6 +134,21 @@ export default {
     deleteBody: "連携しているみんなのアクセスも止まるよ。元には戻せないよ。",
     deleted: "アプリを削除したよ",
   },
+  payments: {
+    title: "コインの支払い",
+    none: "まだだれも支払っていないよ",
+    state: { paid: "支払いずみ", refunded: "返金ずみ" },
+    when: "支払った日時",
+    refundedAt: "返金した日時",
+    net: "あなたの収益",
+    reference: "管理用のメモ",
+    payer: "支払った人のID",
+    refund: "返金する",
+    refundTitle: "この支払いを返金する？",
+    refundBody:
+      "支払った人にコインが全額もどるよ。あなたの収益からは、この支払いの分がなくなるよ。",
+    refunded: "返金したよ！",
+  },
   miniApp: {
     title: "ミニアプリ",
     lead: "このアプリのWebページを、Tokulyの中でミニアプリとして開けるようにしよう。チャットにカードを送ると、みんながその場で開けるよ。公開の前にスタッフが審査するよ。",
@@ -426,6 +441,8 @@ export default {
     },
   },
   errors: {
+    REFUND_IMPOSSIBLE:
+      "この支払いの収益はもう残っていないか、相手のアカウントがなくなっているので、返金できないよ",
     EXPIRY_INVALID: "有効期限をえらび直してね",
     DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
     BIO_TOO_LONG: "自己紹介が長すぎるよ",
