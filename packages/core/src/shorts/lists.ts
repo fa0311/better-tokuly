@@ -14,14 +14,53 @@ export interface FeedEntry {
   repeat?: boolean;
 }
 
-/**
- * A feed led by the short a link opened: the feed's own first showing of it is left out. When it comes round
- * again it stays, as any short does: without it a feed of few shorts would never grow past the screen.
- */
-export function ledBy(short: shorts.Short, feed: readonly FeedEntry[]): FeedEntry[] {
-  const own = feed.findIndex((entry) => entry.short.id === short.id);
-  return [{ short }, ...feed.filter((_, index) => index !== own)];
+/** One slide of a swipe feed. `key` is its own for as long as it is in the feed, whatever else is loaded. */
+export interface FeedSlide {
+  key: string;
+  entry: FeedEntry;
 }
+
+/** A loaded page, by the cursor it was asked with (`""` = the first). */
+export interface LoadedPage {
+  param: string;
+  entries: readonly FeedEntry[];
+}
+
+/** The short a link opened, which leads the feed. */
+export interface FeedLead {
+  short: shorts.Short;
+  /** The page that holds the feed's own first showing of it (`pageOf`), once that is loaded. */
+  own?: string;
+}
+
+/**
+ * The slides of every loaded page. A lead is the first slide of the first page, and the feed's own first
+ * showing of it is left out. When it comes round again it stays, as any short does: without it a feed of
+ * few shorts would never grow past the screen.
+ */
+export function slidesOf(
+  pages: readonly LoadedPage[],
+  lead?: FeedLead,
+): { param: string; slides: FeedSlide[] }[] {
+  // Opened by its link, the short plays before the feed behind it is there.
+  const loaded = lead && pages.length === 0 ? [{ param: "", entries: [] }] : pages;
+  return loaded.map(({ param, entries }) => {
+    const times = new Map<string, number>();
+    const slides = param === "" && lead ? [{ key: "lead", entry: { short: lead.short } }] : [];
+    for (const entry of entries) {
+      const { id } = entry.short;
+      const time = times.get(id) ?? 0;
+      times.set(id, time + 1);
+      const own = id === lead?.short.id && param === lead.own && time === 0;
+      if (!own) slides.push({ key: `${param}:${id}:${time}`, entry });
+    }
+    return { param, slides };
+  });
+}
+
+/** The first loaded page that shows a short. */
+export const pageOf = (pages: readonly LoadedPage[], shortId: string): string | undefined =>
+  pages.find(({ entries }) => entries.some((entry) => entry.short.id === shortId))?.param;
 
 /** One page of a feed or a grid. */
 export interface ListPage {

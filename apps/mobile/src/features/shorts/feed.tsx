@@ -1,10 +1,11 @@
 import type { shorts } from "@tokuly/api";
 import {
   type FeedContext,
-  type FeedEntry,
-  ledBy,
+  type FeedSlide,
+  pageOf,
   playbackSource,
   slideLoad,
+  slidesOf,
 } from "@tokuly/core/shorts";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -31,26 +32,32 @@ export function ShortsFeed({
   pinned?: shorts.Short;
 }) {
   const list = useShortList(context);
-  const feedEntries = list.data?.pages.flatMap((page) => page.entries) ?? [];
-  const entries: FeedEntry[] = pinned ? ledBy(pinned, feedEntries) : feedEntries;
+  const pages = (list.data?.pages ?? []).map((page, index) => ({
+    param: list.data?.pageParams[index] as string,
+    entries: page.entries,
+  }));
+  const slides = slidesOf(
+    pages,
+    pinned && { short: pinned, own: pageOf(pages, pinned.id) },
+  ).flatMap((page) => page.slides);
   if (!pinned && (list.isPending || list.isLoadingError))
     return (
       <View className="flex-1 justify-center">
         <NotRead query={list} namespace="shorts" testID="shorts-feed" />
       </View>
     );
-  if (entries.length === 0)
+  if (slides.length === 0)
     return (
       <View className="flex-1 justify-center" testID="shorts-empty">
         <Nothing of="shorts" />
       </View>
     );
   const start = startId
-    ? entries.findIndex((entry) => entry.short.id === startId || entry.short.shortId === startId)
+    ? slides.findIndex(({ entry: { short } }) => short.id === startId || short.shortId === startId)
     : 0;
   return (
     <Pager
-      entries={entries}
+      slides={slides}
       context={context}
       start={Math.max(0, start)}
       canLoadMore={list.hasNextPage}
@@ -62,13 +69,13 @@ export function ShortsFeed({
 }
 
 function Pager({
-  entries,
+  slides,
   context,
   start,
   canLoadMore,
   onEnd,
 }: {
-  entries: FeedEntry[];
+  slides: FeedSlide[];
   context: FeedContext;
   start: number;
   canLoadMore: boolean;
@@ -76,7 +83,7 @@ function Pager({
 }) {
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(start);
-  const pages = useRef<FlatList<FeedEntry>>(null);
+  const pages = useRef<FlatList<FeedSlide>>(null);
   const shown = useRef(start);
   shown.current = current;
   // The slides are as tall as the feed: in a window of another height the same short stays on screen.
@@ -109,7 +116,7 @@ function Pager({
   // Two shorts before the end, the next page is asked for (whatever the list's own scrolling says).
   const ahead = useRef(onEnd);
   ahead.current = onEnd;
-  const nearEnd = current >= entries.length - 2;
+  const nearEnd = current >= slides.length - 2;
   useEffect(() => {
     if (nearEnd && canLoadMore) ahead.current();
   }, [nearEnd, canLoadMore]);
@@ -123,8 +130,8 @@ function Pager({
       {height > 0 && (
         <FlatList
           ref={pages}
-          data={entries}
-          keyExtractor={(entry, index) => `${entry.short.id}:${index}`}
+          data={slides}
+          keyExtractor={({ key }) => key}
           pagingEnabled
           showsVerticalScrollIndicator={false}
           initialScrollIndex={start}
@@ -140,7 +147,7 @@ function Pager({
             const load = slideLoad(index, current);
             return (
               <ShortSlide
-                entry={item}
+                entry={item.entry}
                 index={index}
                 height={height}
                 source={source}

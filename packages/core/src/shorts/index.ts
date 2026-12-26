@@ -27,13 +27,17 @@ export {
 export { shortKeys } from "./keys";
 export {
   type FeedEntry,
+  type FeedLead,
+  type FeedSlide,
   isSwipeOnly,
   type ListOptions,
   type ListPage,
-  ledBy,
+  type LoadedPage,
   listKey,
   loadListPage,
+  pageOf,
   type ShortClients,
+  slidesOf,
 } from "./lists";
 export {
   type CaptionPart,
