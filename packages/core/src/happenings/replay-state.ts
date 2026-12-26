@@ -65,6 +65,22 @@ export function showsDay(
   return zoom >= NEAR_ENOUGH && points.filter(isSeen).length >= points.length / 2;
 }
 
+/**
+ * How the read of the viewer's own way stands. The day is made (`replayOf`) once this is not pending: it
+ * may be all there is of the day, or its beginning, and a day begins to play only once. A read that waits
+ * for the network does not hold back what is there.
+ */
+export type OwnWay = "pending" | "failed" | "read";
+
+export function ownWay(read: {
+  data: unknown;
+  isLoadingError: boolean;
+  isPaused: boolean;
+}): OwnWay {
+  if (read.data !== undefined) return "read";
+  return read.isLoadingError || read.isPaused ? "failed" : "pending";
+}
+
 /** The one line the bar says about the day, the most important first; none when all of it plays. */
 export type ReplayNote = "loading" | "failed" | "empty" | "cut" | "ownRoute";
 
@@ -78,13 +94,11 @@ export function replayNote({
   day: HappeningDay | undefined;
   /** The day could not be read, and nothing of it is there. */
   failed: boolean;
-  /** How the read of the viewer's own way stands. */
-  own: "pending" | "failed" | "read";
+  own: OwnWay;
 }): ReplayNote | null {
   if (failed) return "failed";
   if (!day || !replay) return "loading";
   if (day.since !== undefined) return "cut";
   if (own === "failed") return "ownRoute";
-  if (!isEmptyDay(replay)) return null;
-  return own === "pending" ? "loading" : "empty";
+  return isEmptyDay(replay) ? "empty" : null;
 }

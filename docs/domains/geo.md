@@ -369,6 +369,10 @@ live layer: no pin, trip or line of now is on the map with it.
 again on every `Welcome`. It goes back as far as one listing may reach, 31 days, and reads up to 500 things of a day,
 the newest first; the bar says from when on it has them if there are more.
 
+**A day is made once both are read**, and begins to play then, once: the viewer's own way may be all there is of it, or
+its beginning. A history that cannot be read, or waits for the network, does not hold the things back (`ownWay`). Which
+day is today, and how far it has come, is the server's clock on the account's calendar, not the device's.
+
 **A pin travels only along a way the server gave**, from its first moment to its last: a friend's by the route of an
 entry (a trip's recap), the viewer's own by their history. Somebody without one has no pin: their things pop at their
 places, at their times. A route carries no times but its two ends, so its person is taken to have gone evenly between

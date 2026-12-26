@@ -91,6 +91,8 @@ export {
 export { NO_REPLAY, type ReplayState, replayOpened } from "./replay-open";
 export {
   isEmptyDay,
+  type OwnWay,
+  ownWay,
   type ReplayNote,
   replayLoaded,
   replayMoved,

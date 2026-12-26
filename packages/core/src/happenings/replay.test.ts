@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/query-core";
 import { common, create, feed, fromDate, geo } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { distanceMeters } from "../format";
-import type { TrackPoint } from "../history";
+import { distanceMeters, zonedDate } from "../format";
+import { shiftDay, type TrackPoint } from "../history";
 import { mapKeys } from "../map/keys";
 import { applyFeedEvent, DAY_PAGES, dayQuery, drop, type HappeningDay } from "./listing";
 import {
@@ -80,6 +80,28 @@ describe("the day", () => {
     expect(replaySpan("2026-05-09", ZONE, NOW)).toBeNull();
     expect(replaySpan("nonsense", ZONE, NOW)).toBeNull();
     expect(firstReplayDay("2026-05-31")).toBe("2026-05-01");
+  });
+
+  it.each([
+    // Zone, its midnight, how long the day before it was: Japan, behind UTC, half an hour off, and
+    // the days the clocks change.
+    ["Asia/Tokyo", "2026-12-25T15:00:00Z", 24],
+    ["America/Los_Angeles", "2026-12-26T08:00:00Z", 24],
+    ["Asia/Kolkata", "2026-12-25T18:30:00Z", 24],
+    ["Pacific/Kiritimati", "2026-12-25T10:00:00Z", 24],
+    ["America/New_York", "2026-03-09T04:00:00Z", 23],
+    ["America/New_York", "2026-11-02T05:00:00Z", 25],
+  ])("changes at midnight in %s (%s)", (zone, midnight, hours) => {
+    const turn = Date.parse(midnight);
+    const spanAt = (now: number) => replaySpan(zonedDate(now, zone), zone, now);
+    // A second before, all of the day that ends; a second after, a day that has just begun.
+    expect(spanAt(turn - 1_000)).toEqual({ from: turn - hours * 3_600_000, to: turn - 1_000 });
+    expect(spanAt(turn + 1_000)).toEqual({ from: turn, to: turn + 1_000 });
+    const before = shiftDay(zonedDate(turn + 1_000, zone), -1);
+    expect(replaySpan(before, zone, turn + 1_000)).toEqual({
+      from: turn - hours * 3_600_000,
+      to: turn,
+    });
   });
 });
 

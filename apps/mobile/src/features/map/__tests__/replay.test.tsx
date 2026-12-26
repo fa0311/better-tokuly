@@ -3,7 +3,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, feed, geo, social } from "@tokuly/api";
 import { zonedDate } from "@tokuly/core/format";
-import { applyFeedEvent } from "@tokuly/core/happenings";
+import { applyFeedEvent, type ReplaySpan, replaySpan } from "@tokuly/core/happenings";
+import { noteServerTime } from "@tokuly/core/server/clock";
 import { useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -54,12 +55,13 @@ jest.mock("../happenings/sources", () => ({
   useHappeningSources: () => ({ happenings: [], rooms: new Set() }),
 }));
 const mockList = jest.fn();
+const mockRoute = jest.fn();
 const mockLook = jest.fn(async () => ({}));
 jest.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
       listHappenings: (request: unknown) => mockList(request),
-      getRoute: async () => ({ points: [] }),
+      getRoute: () => mockRoute(),
       lookAtMap: mockLook,
       listGatherings: async () => ({ gatherings: [] }),
     }),
@@ -102,6 +104,7 @@ beforeEach(() => {
   jest.mocked(useFriendsById).mockReturnValue({ aoi: create(social.FriendSchema, { user: aoi }) });
   jest.mocked(useActiveSos).mockReturnValue({ data: undefined } as never);
   mockList.mockResolvedValue({ happenings: [posted], nextPageToken: "" });
+  mockRoute.mockResolvedValue({ points: [] });
   useSessionStore.setState({
     state: {
       status: "signedIn",
@@ -144,6 +147,9 @@ async function replayed() {
   return view;
 }
 
+const DAY_MS = 24 * 3_600_000;
+const zonedDayStart = () =>
+  replaySpan(zonedDate(Date.now(), "Asia/Tokyo"), "Asia/Tokyo", Date.now()) as ReplaySpan;
 const shown = () => useReplay.getState().replay?.things.map(({ id }) => id);
 
 describe("a day played on the map", () => {
@@ -170,6 +176,41 @@ describe("a day played on the map", () => {
     await act(() => applyFeedEvent(queryClient, { case: "goneWhereId", value: "w1" } as never));
     await waitFor(() => expect(shown()).toEqual([]));
     expect(screen.getByTestId("replay-empty")).toBeOnTheScreen();
+  });
+
+  it("plays a day that is only the viewer's own way, however late that is read", async () => {
+    mockList.mockResolvedValue({ happenings: [], nextPageToken: "" });
+    let answer = (_: object) => {};
+    mockRoute.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await replayed();
+    await waitFor(() => expect(mockList).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByTestId("replay-loading")).toBeOnTheScreen();
+    const { from } = zonedDayStart();
+    await act(async () =>
+      answer({
+        points: [0, 1].map((step) => ({
+          position: { lat: 35.66 + step * 0.001, lng: 139.7 },
+          recordedAt: timestampFromMs(from + (step * (Date.now() - from)) / 2),
+        })),
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId("replay-ready")).toBeOnTheScreen());
+    expect(useReplay.getState().playing).toBe(true);
+    expect(screen.getByTestId("replay-traveller")).toBeOnTheScreen();
+  });
+
+  it("opens the server's today on a phone whose clock is a day ahead", async () => {
+    noteServerTime(Date.now() - DAY_MS);
+    try {
+      await replayed();
+      expect(useReplay.getState().date).toBe(zonedDate(Date.now() - DAY_MS, "Asia/Tokyo"));
+      expect(screen.getByTestId("replay-bar")).toBeOnTheScreen();
+      // The phone's own today has not begun.
+      expect(screen.getByTestId("replay-next")).toBeDisabled();
+    } finally {
+      noteServerTime(Date.now());
+    }
   });
 
   it("ends for a friend's SOS", async () => {
