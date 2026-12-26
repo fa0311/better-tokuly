@@ -206,7 +206,7 @@ the reader muted count.
   account's standing (`authors`).
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
-- Other servers are told everybody's numbers.
+- Other servers are told none of these numbers: a note goes out without totals.
 - **Locks.** A transaction that takes several of these rows takes notes first, the newest first, then channels, then the
   counts per audience, then hashtags.
 
