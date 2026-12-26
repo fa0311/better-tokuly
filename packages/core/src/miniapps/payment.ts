@@ -113,7 +113,11 @@ export function startPayment(asked: Asked, host: PaymentHost, consented: boolean
     try {
       await host.decline(id, left);
     } catch (error) {
-      if (errorReason(error) === "PAYMENT_PAID") return paid(id);
+      const reason = errorReason(error);
+      if (reason === "PAYMENT_PAID") return paid(id);
+      // Paid, and given back since: neither a payment to deliver on nor a "no".
+      if (reason === "PAYMENT_REFUNDED")
+        return over(() => asked.refuse("INVALID_REQUEST", "this payment was given back"));
       known = !unsure;
     }
     over(() =>

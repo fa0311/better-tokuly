@@ -113,7 +113,12 @@ test.describe("paying in a mini app", () => {
 
     await signInAs(page, me);
     await page.goto("/wallet/history");
-    await expect(page.getByRole("button", { name: /返金されたよ/ })).toContainText("+50");
+    const refund = page.getByRole("button", { name: /返金されたよ/ });
+    await expect(refund).toContainText("+50");
+    // It reads as the payment did.
+    await refund.click();
+    await expect(page.getByRole("dialog")).toContainText("ジュースをおごる");
+    await expect(page.getByRole("dialog")).toContainText("割り勘");
     await page.screenshot({ path: testInfo.outputPath("history-refunded.png") });
   });
 

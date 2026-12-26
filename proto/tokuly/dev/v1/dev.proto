@@ -1613,7 +1613,7 @@ service AppPaymentService {
   // suspended or gone).
   rpc ConfirmAppPayment(ConfirmAppPaymentRequest) returns (ConfirmAppPaymentResponse);
   // The person says no. Session only.
-  // Errors: PAYMENT_PAID.
+  // Errors: PAYMENT_PAID, PAYMENT_REFUNDED.
   rpc DeclineAppPayment(DeclineAppPaymentRequest) returns (DeclineAppPaymentResponse);
   // The owner gives a payment back, whole: signed in, or with a personal
   // token (scope `wallet:write`). Refunding a refunded payment answers it.
