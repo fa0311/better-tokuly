@@ -46,8 +46,8 @@ pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_u
 }
 
 /// A row that is there already is neither written nor locked (`DO NOTHING` takes no lock on the row it meets):
-/// every delivery comes here, and whoever turns federation off holds the rows while waiting for the notes a
-/// publication holds. New ones are written in one order, so that two transactions that meet the same servers for
+/// every delivery comes here, and an edit that has its note would wait here for whoever turns federation off, who
+/// has been here and waits for the notes. New ones are written in one order, so that two transactions that meet the same servers for
 /// the first time wait for each other in one direction.
 async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: &[&str]) -> AppResult<()> {
     if hosts.is_empty() {
@@ -68,10 +68,9 @@ async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: 
 }
 
 /// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more, at whichever of
-/// its inboxes it took it. Unless the
-/// account is federated again by now: a farewell that was on its way when it was turned on again cannot be
-/// called back, and what the server did since (a follow) may be older or newer than its taking the farewell.
-/// Then it stays known, which costs one delivery and loses nobody.
+/// its inboxes it took it. Unless the account is federated again by now: a farewell that was on its way when it was
+/// turned on again cannot be called back, and what the server did since (a follow) may be older or newer than its
+/// taking the farewell. Then it stays known, which costs one delivery and loses nobody.
 pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str) -> AppResult<()> {
     let Some(host) = host_of(inbox) else { return Ok(()) };
     sqlx::query(

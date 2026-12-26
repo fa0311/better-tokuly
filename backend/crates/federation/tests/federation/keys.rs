@@ -691,22 +691,27 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
 
 /// The servers the account is known to.
 async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
-    known_in(&mut ctx.app.core.db.acquire().await.unwrap(), user).await
-}
-
-async fn known_in(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<String> {
-    let mut hosts: Vec<String> = sqlx::query_scalar("SELECT DISTINCT host FROM federation_known_to WHERE user_id = $1")
-        .bind(user.id)
-        .fetch_all(conn)
-        .await
-        .unwrap();
-    hosts.sort();
+    let known = known_by(&mut ctx.app.core.db.acquire().await.unwrap(), user).await;
+    let mut hosts: Vec<String> = known.into_iter().map(|(host, _)| host).collect();
+    hosts.dedup();
     hosts
 }
 
-/// The servers `user` is known to once the table was filled from what is there, `times` times over. Rolled back: it
+/// The servers the account is known to, each with every inbox it is known by, in order.
+async fn known_by(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<(String, String)> {
+    let mut known: Vec<(String, String)> =
+        sqlx::query_as("SELECT host, inbox FROM federation_known_to WHERE user_id = $1")
+            .bind(user.id)
+            .fetch_all(conn)
+            .await
+            .unwrap();
+    known.sort();
+    known
+}
+
+/// The servers and inboxes `user` is known by once the table was filled from what is there, `times` times over. Rolled back: it
 /// goes over every account of the database the tests share.
-async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<String> {
+async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<(String, String)> {
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(user.id).execute(&mut *tx).await.unwrap();
     for _ in 0..times {
@@ -715,7 +720,7 @@ async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<String> {
             .await
             .unwrap();
     }
-    let known = known_in(&mut tx, user).await;
+    let known = known_by(&mut tx, user).await;
     tx.rollback().await.unwrap();
     known
 }
@@ -784,7 +789,8 @@ async fn a_server_that_liked_a_note_is_known() {
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
 
-/// Migration 2632 on what was there before it: followers, follows, requests, notes held and deliveries.
+/// Migration 2632 on what was there before it: every inbox a server was reached at, the follower's own (where the
+/// answer to the follow went) beside the one its accounts share.
 #[tokio::test]
 async fn the_servers_known_before_are_carried_over() {
     let ctx = start().await;
@@ -796,9 +802,13 @@ async fn the_servers_known_before_are_carried_over() {
     unfollow_of(&ctx, &yui, &got_a_note).await;
     let like = only_asked.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{}", last_note(&ctx, &yui).await)));
     assert_eq!(ctx.send(only_asked.signed("bob", "/ap/inbox", &like)).await.status, 202);
-    let mut all = [follows.host(), got_a_note.host(), only_asked.host()];
+    let mut all = vec![(only_asked.host(), format!("http://{}/inbox", only_asked.host()))];
+    for remote in [&follows, &got_a_note] {
+        all.push((remote.host(), format!("http://{}/inbox", remote.host())));
+        all.push((remote.host(), format!("{}/inbox", remote.actor("alice"))));
+    }
     all.sort();
-    assert_eq!(known_to(&ctx, &yui).await, all);
+    assert_eq!(known_by(&mut ctx.app.core.db.acquire().await.unwrap(), &yui).await, all);
     assert_eq!(carried_over(&ctx, &yui, 1).await, all);
 }
 
@@ -890,7 +900,7 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
             .await
             .unwrap();
         if place != "cancelled" {
-            all.push(host);
+            all.push((host, inbox));
         }
     }
     all.sort();
@@ -1087,4 +1097,88 @@ async fn an_edit_that_goes_out_while_federation_is_turned_off_stops_neither() {
     );
     edit.unwrap();
     off.unwrap();
+}
+
+/// `alice` of a server without a shared inbox follows an account, and `bob` of it blocked the account: his inbox
+/// refuses what comes from it.
+async fn followed_and_blocked(ctx: &Ctx) -> (Remote, TestUser, String) {
+    let remote = Remote::start().await;
+    remote.apart();
+    remote.refuse("bob", true);
+    let (yui, key) = followed_from(ctx, &[&remote]).await;
+    let block = remote.activity("bob", "Block", &json!(ctx.actor_url(&yui).await));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &block)).await.status, 202);
+    (remote, yui, key)
+}
+
+/// The delivery of `kind` that waits for the inbox of `name`.
+async fn pending_at(ctx: &Ctx, user: &TestUser, name: &str, kind: &str) -> Uuid {
+    let pending = ctx.pending(user).await.into_iter();
+    let mut found = pending.filter(|(_, is, inbox)| is == kind && inbox.ends_with(&format!("/users/{name}/inbox")));
+    found.next().expect("waits there").0
+}
+
+/// A server told at two inboxes has the key once one of them took it, whichever answers first: a refusal at the other
+/// neither lets go of the key it knows too early nor ends the pause.
+#[tokio::test]
+async fn a_server_told_at_two_inboxes_has_the_key_when_one_takes_it() {
+    let ctx = start().await;
+    for refusal_first in [true, false] {
+        let (remote, yui, old) = followed_and_blocked(&ctx).await;
+        let new = replace_key(&ctx, &yui).await;
+        let (taken, refused) = (
+            pending_at(&ctx, &yui, "alice", "update_actor").await,
+            pending_at(&ctx, &yui, "bob", "update_actor").await,
+        );
+        let note = post(&ctx, &yui).await[0];
+        if refusal_first {
+            assert!(matches!(deliver(&ctx, refused).await, Outcome::Failed(_)));
+            assert_eq!(kept(&ctx, &yui).await, 1, "the other inbox is still to be told with it");
+            assert!(waits(&deliver(&ctx, note).await));
+        }
+        assert_eq!(deliver(&ctx, taken).await, Outcome::Delivered);
+        assert!(remote.received().pop().unwrap().signed_by(&old));
+        assert_eq!(kept(&ctx, &yui).await, 0);
+        if !refusal_first {
+            assert!(waits(&deliver(&ctx, refused).await), "it is storing the key");
+            sqlx::query("UPDATE federation_deliveries SET retry_at = NULL WHERE id = $1")
+                .bind(refused)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE federation_key_handovers SET ready_at = NULL WHERE user_id = $1")
+                .bind(yui.id)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+            assert!(matches!(deliver(&ctx, refused).await, Outcome::Failed(_)));
+        }
+        ctx.time_passes(&yui).await;
+        assert_eq!(deliver(&ctx, note).await, Outcome::Delivered);
+        assert!(remote.received().pop().unwrap().signed_by(&new));
+    }
+}
+
+/// Its suspension and the end of it go to both inboxes, and so does the farewell: taken at one of them the server is
+/// not known any more, whichever answers first; refused at both it stays known.
+#[tokio::test]
+async fn a_server_with_two_inboxes_is_gone_when_one_takes_the_farewell() {
+    let ctx = start().await;
+    for (first, last, is_known) in [("alice", "bob", false), ("bob", "alice", false), ("bob", "alice", true)] {
+        let (remote, yui, _) = followed_and_blocked(&ctx).await;
+        for banned in [true, false] {
+            ctx.set_banned(&yui, banned).await;
+            ctx.account_event(&yui, if banned { "banned" } else { "unbanned" }).await;
+            let told = told_of_the_key(&ctx, &yui).await;
+            assert_eq!(told, ["alice", "bob"].map(|name| format!("{}/inbox", remote.actor(name))));
+            ctx.deliver_all(&yui).await;
+            assert_eq!(remote.last_of("Update")["object"]["suspended"].as_bool().unwrap_or(false), banned);
+        }
+        remote.refuse("alice", is_known);
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+        for name in [first, last] {
+            deliver(&ctx, pending_at(&ctx, &yui, name, "delete_actor").await).await;
+        }
+        assert_eq!(!known_to(&ctx, &yui).await.is_empty(), is_known, "{first} first");
+    }
 }

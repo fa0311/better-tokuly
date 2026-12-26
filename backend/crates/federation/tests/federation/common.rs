@@ -667,6 +667,10 @@ struct RemoteState {
     asked: Mutex<Vec<String>>,
     /// Its inboxes answer 503.
     away: AtomicBool,
+    /// Its accounts share no inbox.
+    apart: AtomicBool,
+    /// The accounts whose own inboxes answer 403.
+    refusing: Mutex<Vec<String>>,
     /// How long its inboxes take to answer.
     takes: Mutex<Duration>,
     /// Its inboxes answer 401 to what this key did not sign.
@@ -713,6 +717,8 @@ impl Remote {
             busy: Mutex::default(),
             asked: Mutex::default(),
             away: AtomicBool::default(),
+            apart: AtomicBool::default(),
+            refusing: Mutex::default(),
             takes: Mutex::default(),
             believes: Mutex::default(),
             received: Mutex::default(),
@@ -816,6 +822,19 @@ impl Remote {
     /// The server does not answer, or (`away` false) is there again.
     pub fn away(&self, away: bool) {
         self.state.away.store(away, Ordering::Relaxed);
+    }
+
+    /// Each of its accounts has an inbox of its own and names no shared one, as on GoToSocial.
+    pub fn apart(&self) {
+        self.state.apart.store(true, Ordering::Relaxed);
+    }
+
+    /// The inbox of `name` refuses everything, as GoToSocial does with what comes from an account `name` blocked, or
+    /// (`refuses` false) no longer.
+    pub fn refuse(&self, name: &str, refuses: bool) {
+        let mut state = self.state.refusing.lock().unwrap();
+        state.retain(|other| other != name);
+        state.extend(refuses.then(|| name.to_owned()));
     }
 
     /// From now on it takes this long to answer what it is sent.
@@ -1005,6 +1024,9 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
         ],
         "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
     });
+    if remote.state.apart.load(Ordering::Relaxed) {
+        document.as_object_mut().unwrap().remove("endpoints");
+    }
     if let Some((property, actor)) = remote.state.successors.lock().unwrap().get(name) {
         document[*property] = json!(actor);
     }
@@ -1054,6 +1076,9 @@ async fn remote_inbox(
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
+    if state.refusing.lock().unwrap().contains(&name) {
+        return StatusCode::FORBIDDEN;
+    }
     Remote { state }.take(Received { path: format!("/users/{name}/inbox"), headers, body }).await
 }
 
