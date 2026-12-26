@@ -173,6 +173,9 @@ export function mayAsk({ waiting, quietUntil, now }: Attention): Refusal | undef
   return undefined;
 }
 
+/** The calls the person answers each time. */
+const OPENS_A_SHEET: ReadonlySet<Call["method"]> = new Set(["pickFriends", "shareCard", "pay"]);
+
 /**
  * What a host does with a call that just arrived: `nextStep`, behind the rules
  * of the sheets (`mayAsk`). While one is before the person, only `hello` is answered.
@@ -185,7 +188,7 @@ export function admit(
     return { kind: "refuse", code: "BUSY", message: "another call is waiting for the person" };
   const step = nextStep(call, state);
   if (step.kind === "refuse") return step;
-  const asks = step.kind === "ask" || call.method === "pickFriends" || call.method === "shareCard";
+  const asks = step.kind === "ask" || OPENS_A_SHEET.has(call.method);
   return (asks && mayAsk({ waiting: false, quietUntil, now })) || step;
 }
 

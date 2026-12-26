@@ -12,6 +12,7 @@ export {
   rememberEntry,
   rememberPayout,
   rememberPurchase,
+  rereadCoins,
 } from "./cache";
 export {
   type CheckoutStep,

@@ -2,7 +2,8 @@
  * 割り勘: split a bill among friends picked from Tokuly, and send the result
  * back to the chat as a card that opens the same split again. Or among
  * everybody going to one of their plans, and then written down there: that part
- * uses Tokuly's API with a token the person allowed.
+ * uses Tokuly's API with a token the person allowed. Who likes it treats its
+ * maker to a juice, in coins.
  */
 import { BridgeError, connect, type MiniApp, type Person, reasonOf } from "@tokuly/miniapp";
 import {
@@ -63,7 +64,13 @@ function say(text: string): void {
 function explain(error: unknown): void {
   const reason = reasonOf(error);
   if (reason === "CANCELLED") return;
-  if (reason === "CONSENT_DENIED") say("許可されなかったよ");
+  const words = {
+    CONSENT_DENIED: "許可されなかったよ",
+    PAYMENT_DECLINED: "またこんどね！",
+    INSUFFICIENT_COINS: "コインがたりなかったよ",
+    SPENDING_LIMIT: "いまは支払えないみたい",
+  }[String(reason)];
+  if (words) say(words);
   else say(error instanceof Error ? error.message : String(error));
 }
 
@@ -114,6 +121,15 @@ async function record(tokuly: MiniApp, { id, currency }: Plan): Promise<void> {
   say("予定の支払いに書いたよ！");
 }
 
+/**
+ * Pays the maker. Nothing is handed over for it: what is sold is handed over by the developer's own
+ * server, once it has asked Tokuly whether the payment is paid, never on the word of this page.
+ */
+async function treat(tokuly: MiniApp): Promise<void> {
+  await tokuly.pay({ amount: 50, title: "ジュースをおごる", reference: "juice" });
+  say("ごちそうさま！ありがとう！");
+}
+
 async function start(tokuly: MiniApp): Promise<void> {
   const query = new URLSearchParams(tokuly.launch.path.split("?")[1] ?? "");
   if (query.has("total")) total.value = query.get("total") ?? "";
@@ -137,6 +153,8 @@ async function start(tokuly: MiniApp): Promise<void> {
       explain(error);
     }
   });
+  $<HTMLButtonElement>("treat").disabled = false;
+  $("treat").addEventListener("click", () => void treat(tokuly).catch(explain));
   $("plans").addEventListener("click", () => void showPlans(tokuly).catch(explain));
   $("record").addEventListener("click", () => {
     if (plan) void record(tokuly, plan).catch(explain);
