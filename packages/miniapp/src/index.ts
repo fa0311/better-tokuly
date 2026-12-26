@@ -78,7 +78,8 @@ export interface MiniApp {
    * `title` is what they read (up to 80 characters), `reference` your own (an order number, say).
    *
    * Hand over what was bought only once your server has seen the payment as paid (`GetAppPayment` or
-   * the webhook `app_payment.paid`): a page can be made to say anything.
+   * the webhook `app_payment.paid`): a page can be made to say anything. In your own draft it is a trial, marked
+   * `trial` there, and no coins move.
    *
    * The same `idempotencyKey` is the same payment: name one when you may ask again for an order, after
    * a lost connection say. Left out, every call is a payment of its own.

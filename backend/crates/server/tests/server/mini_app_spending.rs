@@ -730,7 +730,7 @@ async fn housekeeping_removes_only_what_nobody_paid() {
 async fn an_erased_account_leaves_its_payments_without_a_name() {
     let w = World::start().await;
     let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
-    let (_, shop) = w.shop(&dana, &eve, 1000).await;
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
     let paid = json!({ "id": w.asked(&shop, "", 100, "erased-1").await });
     let late = json!({ "id": w.asked(&shop, "", 100, "erased-2").await });
     w.call(&eve, CONFIRM, paid.clone()).await;
@@ -741,6 +741,11 @@ async fn an_erased_account_leaves_its_payments_without_a_name() {
     assert_eq!((danas["app_payments_received"].as_array().unwrap().len(), &danas["app_payments"]), (1, &json!([])));
     assert_eq!((eves["app_payments"].as_array().unwrap().len(), &eves["app_payments_received"]), (3, &json!([])));
     assert!(!danas.to_string().contains(&eve.id.to_string()), "{danas}");
+
+    // The owner's own trial has the same account on both sides, and goes with it as the others do.
+    w.draft_open(&dana, &app).await;
+    let trial = json!({ "id": w.call(&dana, REQUEST, draft_ask(&app, "erased-4")).await["payment"]["id"] });
+    w.call(&dana, CONFIRM, trial.clone()).await;
 
     let erase = async |user: Uuid| {
         sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
@@ -768,6 +773,13 @@ async fn an_erased_account_leaves_its_payments_without_a_name() {
     assert!(kept["payment"].get("developer").is_none() && kept["payment"].get("appId").is_none(), "{kept}");
     assert_eq!(w.refusal(&eve, CONFIRM, late).await, "APP_SUSPENDED");
     assert_eq!(w.coins(&eve).await, 900);
+    let named: (Option<Uuid>, Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT app_id, payer_id, owner_id FROM dev_app_payments WHERE id = $1::uuid")
+            .bind(trial["id"].as_str())
+            .fetch_one(&w.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(named, (None, None, None));
     erase(eve.id).await;
     let left: Vec<(String, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("SELECT state, payer_id, owner_id FROM dev_app_payments WHERE id = $1::uuid OR payer_id = $2")
