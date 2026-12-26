@@ -1,9 +1,9 @@
 import type { QueryClient } from "@tanstack/query-core";
-import type { notes } from "@tokuly/api";
-import { type ClientSource, reread } from "../query";
+import { type notes, toMillis } from "@tokuly/api";
+import { type ClientSource, readBeside, reread } from "../query";
 import { together } from "../query/together";
+import { patchNote } from "./cache";
 import { notesKeys } from "./keys";
-import { putRefreshedNote } from "./live";
 
 /** `BatchGetNotes` takes at most this many IDs. */
 const BATCH_LIMIT = 100;
@@ -28,13 +28,14 @@ export function noteLoader(client: ClientSource<typeof notes.NoteService>): Note
 }
 
 /**
- * Rule 1 for a note's topic (`docs/domains/realtime.md#client-contract`): once the topic
- * is in effect — or was refused, which is what a note the viewer may no
- * longer see gets — the note is read again, since it may have been deleted,
- * edited or voted on between the read that showed it and the subscription.
- * The answer takes the place of every cached copy (`putRefreshedNote`); the
- * note's own query, if any, is read again (`reread`: a read in flight may be
- * older). Resolves to whether the note is gone, which the app then hides.
+ * Reads a note again: after a push that says so (`NotesEventEffect.refresh`), and by rule 1 for its topic
+ * (`docs/domains/realtime.md#client-contract`): once the topic is in effect — or was refused, which is
+ * what a note the viewer may no longer see gets — the note may have been deleted, edited or voted on
+ * between the read that showed it and the subscription.
+ *
+ * The answer, with what was pushed while it was on its way, takes the place of every cached copy. A copy
+ * edited later than the answer keeps its words. The note's own query, if any, is read again (`reread`: a
+ * read in flight may be older). Resolves to whether the note is gone, which the app then hides.
  */
 export async function readNoteAgain(
   queryClient: QueryClient,
@@ -42,7 +43,12 @@ export async function readNoteAgain(
   noteId: string,
 ): Promise<boolean> {
   void reread(queryClient, [notesKeys.note(noteId)]);
-  const fresh = await load(noteId);
-  if (fresh) putRefreshedNote(queryClient, fresh);
+  const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
+  if (fresh)
+    patchNote(queryClient, noteId, (note) =>
+      toMillis(note.editedAt) > toMillis(fresh.editedAt)
+        ? { ...note, counters: fresh.counters, countersApart: fresh.countersApart }
+        : fresh,
+    );
   return fresh === null;
 }

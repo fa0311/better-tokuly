@@ -248,6 +248,7 @@ message Note {
   // Preview of the first link in the text. It may arrive a moment after the
   // note was posted (NotesEvent.link_preview_resolved).
   tokuly.media.v1.LinkPreview link_preview = 13;
+  // As the caller gets them: each is how many the list behind it has for them.
   NoteCounters counters = 14;
   // What the caller did with the note. Unset for anonymous callers.
   NoteViewerState viewer = 15;
@@ -286,6 +287,19 @@ message Note {
   // For adults only: shown to nobody else but the author, here or on another
   // server. The address answers ADULTS_ONLY to whom only their age keeps out.
   bool adults_only = 29;
+  // How far `counters` are from the numbers everybody gets, which are the ones
+  // pushed (NotesEvent.counters_changed). Unset when they are the same.
+  NoteCountersApart counters_apart = 30;
+}
+
+// What a caller's numbers of a note have more (or, below zero, less) than
+// everybody's: the replies and quotes only some may see and the caller does,
+// without what is by people hidden from them (a block).
+message NoteCountersApart {
+  sint64 reply_count = 1;
+  sint64 renote_count = 2;
+  sint64 quote_count = 3;
+  sint64 like_count = 4;
 }
 
 // Where a note from another server comes from.
@@ -569,7 +583,10 @@ message PlaceTag {
   string place_id = 3;
 }
 
-// Engagement numbers of a note. Also pushed live (NotesEvent.counters_changed).
+// Engagement numbers of a note. In answers they are the caller's: replies and
+// quotes they may see, likes and renotes of people who are not hidden from
+// them. What they muted is counted. Pushed live (NotesEvent.counters_changed)
+// they are everybody's: what no one is kept from.
 message NoteCounters {
   string note_id = 1;
   int64 reply_count = 2;
@@ -1642,6 +1659,7 @@ message NoteChannel {
   // `#rrggbb`; empty for the default.
   string color = 6;
   int64 follower_count = 7;
+  // Notes in it the caller may see (those of people they muted as well).
   int64 note_count = 8;
   bool archived = 9;
   // When the latest note was posted into it.
@@ -2384,9 +2402,10 @@ message GetHighlightResponse {
 // The story events are user-scoped and need no subscription.
 message NotesEvent {
   oneof event {
-    // Topic: likes, renotes, replies or quotes of the note changed. Views
-    // alone do not trigger a push; the view count rides along with the next
-    // one.
+    // Topic: likes, renotes, replies or quotes of the note changed. The
+    // numbers are everybody's: a reader's own are these plus the
+    // `Note.counters_apart` they last read. Views alone do not trigger a push;
+    // the view count rides along with the next one.
     NoteCounters counters_changed = 1;
     // Topic: the note was deleted. The value is its ID.
     string note_deleted_id = 2;
@@ -2407,6 +2426,10 @@ message NotesEvent {
     PollTally poll_updated = 8;
     // Topic: the note was edited. Read it again.
     NoteEdited note_edited = 9;
+    // Topic (or to those it is sent to alone): how far the reader's numbers of
+    // the note are from everybody's may have changed. The value is the note's
+    // ID: read its counters again, with `counters_apart`.
+    string counters_outdated_id = 10;
   }
 }
 

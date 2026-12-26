@@ -23,5 +23,6 @@ mod revocation;
 mod safety;
 mod shares;
 mod sharing_written_down_migration;
+mod telling;
 mod trips;
 mod workers;

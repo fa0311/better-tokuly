@@ -841,10 +841,10 @@ async fn locking_channel_calls_from_one_account_do_not_starve_the_pool() {
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 0);
 }
 
-/// A deletion takes the hashtags of a note and then its channel. A post that had the channel and waited for the
-/// hashtags would wait for the deletion, and the deletion for it: PostgreSQL ends one of the two.
+/// A deletion takes the channel of a note and then its hashtags. A post that had the hashtags and waited for the
+/// channel would wait for the deletion, and the deletion for it: PostgreSQL ends one of the two.
 #[tokio::test]
-async fn a_post_waiting_for_a_hashtag_does_not_hold_its_channel() {
+async fn a_post_waiting_for_its_channel_does_not_hold_a_hashtag() {
     let ctx = start().await;
     let (owner, author) = (ctx.member("owner").await, ctx.member("author").await);
     let channel = ctx.create_channel(&owner, &unique("channel")).await;
@@ -852,8 +852,8 @@ async fn a_post_waiting_for_a_hashtag_does_not_hold_its_channel() {
     ctx.post_in(&owner, &channel, &text).await;
 
     let mut deletion = ctx.app.core.db.begin().await.unwrap();
-    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM hashtags WHERE tag = $1 FOR UPDATE")
-        .bind(&text[1..])
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM note_channels WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(channel.id.parse::<Uuid>().unwrap())
         .fetch_one(&mut *deletion)
         .await
         .unwrap();
@@ -864,12 +864,12 @@ async fn a_post_waiting_for_a_hashtag_does_not_hold_its_channel() {
         while !sqlx::query_scalar::<_, bool>(waits).bind(pid).fetch_one(&ctx.app.core.db).await.unwrap() {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        let taken = sqlx::query("SELECT 1 FROM note_channels WHERE id = $1 FOR NO KEY UPDATE NOWAIT")
-            .bind(channel.id.parse::<Uuid>().unwrap())
+        let taken = sqlx::query("SELECT 1 FROM hashtags WHERE tag = $1 FOR UPDATE NOWAIT")
+            .bind(&text[1..])
             .execute(&mut *deletion)
             .await;
         deletion.rollback().await.unwrap();
-        taken.expect("the waiting post does not have the channel");
+        taken.expect("the waiting post does not have the hashtag");
     };
     tokio::join!(post, rest_of_the_deletion);
     assert_eq!(ctx.get_channel(None, &channel).await.unwrap().note_count, 2);

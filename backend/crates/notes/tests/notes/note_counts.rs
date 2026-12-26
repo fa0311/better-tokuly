@@ -212,13 +212,13 @@ async fn everyone_is_told_how_many_notes_they_may_see() {
     assert_eq!(left, 0);
 }
 
-async fn change_audience(ctx: &Ctx, who: &TestUser, note: &Note, visibility: Visibility) {
+pub(crate) async fn change_audience(ctx: &Ctx, who: &TestUser, note: &Note, visibility: Visibility) {
     let request =
         SetNoteVisibilityRequest { note_id: note.id.clone(), visibility: visibility.into(), ..Default::default() };
     let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(who), &request).await.unwrap();
 }
 
-async fn mark(ctx: &Ctx, note: &Note, adults_only: bool) {
+pub(crate) async fn mark(ctx: &Ctx, note: &Note, adults_only: bool) {
     let kind = SubjectType::SUBJECT_TYPE_NOTE;
     let marks = ctx.app.core.subjects.marks(kind).expect("notes can be marked");
     let mut tx = ctx.app.core.db.begin().await.unwrap();
@@ -226,7 +226,7 @@ async fn mark(ctx: &Ctx, note: &Note, adults_only: bool) {
     tx.commit().await.unwrap();
 }
 
-async fn deliver(ctx: &Ctx, topic: &str, data: &serde_json::Value) {
+pub(crate) async fn deliver(ctx: &Ctx, topic: &str, data: &serde_json::Value) {
     let event = Event {
         id: Uuid::now_v7(),
         topic: topic.to_owned(),

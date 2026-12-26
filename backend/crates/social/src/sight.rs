@@ -66,35 +66,61 @@ pub async fn seen(
 const APPLIED_WITHIN: &str = "1 day";
 
 /// Whose things a stored number of "what is open to everyone" may still count
-/// although they are not there for `viewer`: everybody in a block with them,
-/// and who was locked (unless the viewer follows them or is a friend),
-/// suspended or deleted so lately that a domain may not have applied it yet. A
+/// although they are not there for a reader ([`apart`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Apart {
+    /// They do not exist for the reader: in a block with them, or suspended or
+    /// deleted so lately that a domain may not have applied it yet. Nothing of
+    /// them is shown, their name in a list of people included.
+    pub gone: Vec<Uuid>,
+    /// Locked so lately, and the reader is no friend and does not follow them:
+    /// what they posted is not shown, they themselves are.
+    pub locked: Vec<Uuid>,
+}
+
+impl Apart {
+    /// Whose posts are not there for the reader, whatever the reason.
+    pub fn authors(&self) -> Vec<Uuid> {
+        let all: HashSet<Uuid> = self.gone.iter().chain(&self.locked).copied().collect();
+        all.into_iter().collect()
+    }
+}
+
+/// Who is apart from `reader` (`None`: a visitor), given everybody in a block
+/// with them (`blocked`) and whom they follow or are friends with (`tied`). A
 /// domain takes their rows that still say "open" off the number it shows.
+pub async fn apart(
+    core: &Core,
+    reader: Option<Uuid>,
+    blocked: &[Uuid],
+    tied: impl Fn(Uuid) -> bool,
+) -> AppResult<Apart> {
+    let sql = format!(
+        "SELECT user_id, true FROM follow_settings WHERE locked AND updated_at > now() - interval '{APPLIED_WITHIN}'
+         UNION ALL
+         SELECT id, false FROM users WHERE (banned_at IS NOT NULL OR deleted_at IS NOT NULL)
+            AND GREATEST(banned_at, deleted_at) > now() - interval '{APPLIED_WITHIN}'"
+    );
+    let lately: Vec<(Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&core.db).await?;
+    let mut gone: HashSet<Uuid> = blocked.iter().copied().collect();
+    gone.extend(lately.iter().filter(|(_, locked)| !locked).map(|(owner, _)| *owner));
+    let mut locked: HashSet<Uuid> =
+        lately.into_iter().filter(|(owner, locked)| *locked && !tied(*owner)).map(|(owner, _)| owner).collect();
+    if let Some(reader) = reader {
+        gone.remove(&reader);
+        locked.remove(&reader);
+    }
+    Ok(Apart { gone: gone.into_iter().collect(), locked: locked.into_iter().collect() })
+}
+
+/// [`Apart::authors`] for whoever has not read `viewer`'s blocks and ties.
 pub async fn maybe_miscounted(core: &Core, viewer: Option<Uuid>) -> AppResult<Vec<Uuid>> {
-    let lately = async {
-        let sql = format!(
-            "SELECT user_id, true FROM follow_settings WHERE locked AND updated_at > now() - interval '{APPLIED_WITHIN}'
-             UNION ALL
-             SELECT id, false FROM users WHERE (banned_at IS NOT NULL OR deleted_at IS NOT NULL)
-                AND GREATEST(banned_at, deleted_at) > now() - interval '{APPLIED_WITHIN}'"
-        );
-        let rows: Vec<(Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&core.db).await?;
-        AppResult::Ok(rows)
-    };
-    let Some(viewer) = viewer else {
-        return Ok(lately.await?.into_iter().map(|(owner, _)| owner).collect());
-    };
-    let (lately, blocked, friends, following) = tokio::try_join!(
-        lately,
+    let Some(viewer) = viewer else { return Ok(apart(core, None, &[], |_| false).await?.authors()) };
+    let (blocked, friends, following) = tokio::try_join!(
         graph::blocked_ids_either(core, viewer),
         graph::friend_ids(core, viewer),
         graph::following_ids(core, viewer)
     )?;
     let tied: HashSet<Uuid> = friends.into_iter().chain(following).collect();
-    let mut owners: HashSet<Uuid> = blocked.into_iter().collect();
-    owners.extend(
-        lately.into_iter().filter(|(owner, locked)| !(*locked && tied.contains(owner))).map(|(owner, _)| owner),
-    );
-    owners.remove(&viewer);
-    Ok(owners.into_iter().collect())
+    Ok(apart(core, Some(viewer), &blocked, |owner| tied.contains(&owner)).await?.authors())
 }
