@@ -126,7 +126,7 @@ function QuestionView({ question }: { question: ask.Question }) {
       )}
       {isOwner && actions.sheets}
       <ReportSheet
-        questionId={reporting ? question.id : null}
+        subject={reporting ? questionSubject(question.id) : null}
         onClose={() => setReporting(false)}
       />
     </>

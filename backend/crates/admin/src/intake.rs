@@ -48,8 +48,7 @@ impl Admin {
         // Whose the subject is and whether the case hides them are one: the report
         // gives an open case both or neither (`theirs`). It does when the case
         // knew nobody. It never puts one person in the place of another where
-        // either is hidden: whose a question is changes when it is answered on
-        // its recipient's page, and what was reported before was not theirs.
+        // either is hidden: what was reported before was not theirs.
         // By name, what was handed on is its new owner's.
         let case_id: Uuid = sqlx::query_scalar(
             "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content)
