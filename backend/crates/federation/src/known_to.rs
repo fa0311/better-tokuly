@@ -53,10 +53,11 @@ pub(crate) async fn heard_from_uri(tx: &mut PgConnection, user_id: Uuid, actor_u
     }
 }
 
-/// Each inbox is written as the shared inbox its account names now, or as it is. A row that is there already is neither written nor locked (`DO NOTHING` takes no lock on the row it meets):
-/// every delivery comes here, and an edit that has its note would wait here for whoever turns federation off, who
-/// has been here and waits for the notes. New ones are written in one order, so that two transactions that meet the same addresses for
-/// the first time wait for each other in one direction.
+/// Each inbox is written as the shared inbox its account names now, or as it is. A row that is there already is
+/// neither written nor locked (`DO NOTHING` takes no lock on the row it meets): every delivery comes here, and an
+/// edit that has its note would wait here for whoever turns federation off, who has been here and waits for the
+/// notes. New ones are written in one order, so that two transactions that meet the same addresses for the first
+/// time wait for each other in one direction.
 async fn write(tx: &mut PgConnection, user_id: Uuid, inboxes: &[&str]) -> AppResult<()> {
     if inboxes.is_empty() {
         return Ok(());
