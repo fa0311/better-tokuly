@@ -149,8 +149,12 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
 platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
-server keeps all this: [payments](../domains/dev.md#payments). An application's owner cannot pay themselves
-(`INVALID_REQUEST`), so try a purchase with a second account in the approved mini app.
+server keeps all this: [payments](../domains/dev.md#payments).
+
+**Try it in your draft**, with developer mode on: there a payment is a trial. The sheet says so, and everything goes as it
+would (the answer of `pay`, `GetAppPayment`, the webhooks, giving it back), but no coins move, whatever your balance. A
+trial has `trial: true` in `GetAppPayment` and in the data of the webhook, and a `net` of 0: have your server look at it
+before it hands over or counts anything. In the approved mini app its owner cannot pay (`INVALID_REQUEST`).
 
 ## Review
 

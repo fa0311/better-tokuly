@@ -149,6 +149,8 @@ export default {
     refundBody:
       "The person gets all their coins back. What you earned from this payment goes away.",
     refunded: "Refunded!",
+    trial: "Trial",
+    trialRefundBody: "This payment was a trial, so no coins will move.",
   },
   miniApp: {
     title: "Mini app",

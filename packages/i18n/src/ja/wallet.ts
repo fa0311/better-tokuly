@@ -84,6 +84,14 @@ export default {
     buy: "コインを買う",
     limit: "上限を見る",
     paid: "支払ったよ！",
+    trial: {
+      title: "おためしで支払う？",
+      lead: "コインは動かないよ！",
+      note: "自分の下書きだから、おためしだよ。コインは減らないし、履歴にものこらないよ。",
+      confirm_one: "おためしで{{coins}}コイン支払う",
+      confirm_other: "おためしで{{coins}}コイン支払う",
+      paid: "おためしで支払ったよ！",
+    },
   },
   history: {
     title: "コインの履歴",

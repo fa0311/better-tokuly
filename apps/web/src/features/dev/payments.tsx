@@ -21,7 +21,8 @@ import { Fact, Notice, When } from "./parts";
 
 /**
  * What people paid this application, newest first, and the way to give one back. A payer is only the
- * ID the application itself knows them by: the server tells its owner no more of who paid.
+ * ID the application itself knows them by: the server tells its owner no more of who paid. A trial of
+ * the owner's own is among them, marked.
  */
 export function AppPayments({ appId }: { appId: string }) {
   const { t } = useTranslation("dev");
@@ -70,6 +71,7 @@ export function AppPayments({ appId }: { appId: string }) {
             <div className="flex min-h-9 items-center gap-3">
               <p className="min-w-0 flex-1 font-bold break-words">{payment.title}</p>
               <Coins amount={payment.amount} />
+              {payment.trial && <Chip>{t("payments.trial")}</Chip>}
               {payment.state === dev.AppPaymentState.REFUNDED ? (
                 <Chip>{t("payments.state.refunded")}</Chip>
               ) : (
@@ -119,7 +121,7 @@ export function AppPayments({ appId }: { appId: string }) {
         open={asking}
         onOpenChange={setAsking}
         title={t("payments.refundTitle")}
-        description={t("payments.refundBody")}
+        description={t(chosen?.trial ? "payments.trialRefundBody" : "payments.refundBody")}
         confirmLabel={t("payments.refund")}
         danger
         loading={refund.isPending}

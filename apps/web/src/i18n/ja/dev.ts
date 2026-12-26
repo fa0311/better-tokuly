@@ -148,6 +148,8 @@ export default {
     refundBody:
       "支払った人にコインが全額もどるよ。あなたの収益からは、この支払いの分がなくなるよ。",
     refunded: "返金したよ！",
+    trial: "おためし",
+    trialRefundBody: "おためしの支払いだから、コインは動かないよ。",
   },
   miniApp: {
     title: "ミニアプリ",
