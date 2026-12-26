@@ -32,6 +32,7 @@ const fix = (overrides: Partial<OwnPosition> = {}): OwnPosition => ({
   recordedAt: NOW,
   ...overrides,
 });
+const HERE = fix();
 const sent = (secondsAgo: number, position = fix({ recordedAt: NOW - secondsAgo * 1000 })) =>
   ({ at: NOW - secondsAgo * 1000, position, lostBefore: 0 }) satisfies LastReport;
 
@@ -171,29 +172,31 @@ describe("a report on its way", () => {
 describe("skippedSuffices", () => {
   it("asks for another report soon until the server took one", () => {
     expect(skippedSuffices(NOTHING_DELIVERED)).toBe(false);
-    expect(skippedSuffices(withReport(NOTHING_DELIVERED, false, NOW))).toBe(false);
-    expect(skippedSuffices(withReport(NOTHING_DELIVERED, true, NOW))).toBe(true);
+    expect(skippedSuffices(withReport(NOTHING_DELIVERED, false, HERE, NOW))).toBe(false);
+    expect(skippedSuffices(withReport(NOTHING_DELIVERED, true, HERE, NOW))).toBe(true);
   });
 });
 
 describe("deliveryState", () => {
   it("says 'arriving' only once the server took a position", () => {
     expect(deliveryState(NOTHING_DELIVERED)).toBe("waiting");
-    expect(deliveryState(withReport(NOTHING_DELIVERED, true, NOW))).toBe("arriving");
+    expect(deliveryState(withReport(NOTHING_DELIVERED, true, HERE, NOW))).toBe("arriving");
   });
 
   it("says so when reports keep failing, and keeps when the last one arrived", () => {
-    const taken = withReport(NOTHING_DELIVERED, true, NOW);
-    const once = withReport(taken, false, NOW + 5_000);
+    const taken = withReport(NOTHING_DELIVERED, true, HERE, NOW);
+    const once = withReport(taken, false, fix({ lat: 35.7 }), NOW + 5_000);
+    // What the server did not take tells it no place.
+    expect(once.at).toEqual({ lat: HERE.lat, lng: HERE.lng });
     expect(deliveryState(once)).toBe("arriving");
-    const twice = withReport(once, false, NOW + 10_000);
+    const twice = withReport(once, false, HERE, NOW + 10_000);
     expect(deliveryState(twice)).toBe("undelivered");
     expect(twice.acceptedAt).toBe(NOW);
-    expect(deliveryState(withReport(twice, true, NOW + 15_000))).toBe("arriving");
+    expect(deliveryState(withReport(twice, true, HERE, NOW + 15_000))).toBe("arriving");
   });
 
   it("does not stay at 'waiting' when nothing ever arrived", () => {
-    const never = withReport(withReport(NOTHING_DELIVERED, false, NOW), false, NOW);
+    const never = withReport(withReport(NOTHING_DELIVERED, false, HERE, NOW), false, HERE, NOW);
     expect(deliveryState(never)).toBe("undelivered");
     expect(never.acceptedAt).toBeNull();
   });

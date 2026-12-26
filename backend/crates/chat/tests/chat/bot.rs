@@ -28,7 +28,7 @@ use tokuly_testkit::{
 };
 use uuid::Uuid;
 
-const ANSWER: &str = "やっほー！なんでも聞いてね✨";
+pub(crate) const ANSWER: &str = "やっほー！なんでも聞いてね✨";
 
 #[derive(Clone, Default)]
 pub(crate) struct Stub {
@@ -76,6 +76,12 @@ impl Stub {
     /// The system prompt of the last request.
     pub(crate) fn last_system(&self) -> String {
         text_of(&self.last_body()["system"])
+    }
+
+    /// The system prompt and the first user turn of every request, in order.
+    pub(crate) fn asked(&self) -> Vec<(String, String)> {
+        let asked = self.prompts.lock().unwrap();
+        asked.iter().map(|body| (text_of(&body["system"]), text_of(&body["messages"][0]["content"]))).collect()
     }
 
     pub(crate) fn last_body(&self) -> serde_json::Value {
@@ -208,7 +214,7 @@ pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 5,
+        agreed_wording: 6,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -229,7 +235,7 @@ async fn open_bot_unasked(ctx: &Ctx, user: &TestUser) -> Conversation {
     response.conversation.into_option().expect("conversation")
 }
 
-async fn set_bot_enabled(ctx: &Ctx, user: &TestUser, enabled: bool) -> AssistSettings {
+pub(crate) async fn set_bot_enabled(ctx: &Ctx, user: &TestUser, enabled: bool) -> AssistSettings {
     let response: SetBotEnabledResponse = ctx
         .call("Assist", "SetBotEnabled", user, &SetBotEnabledRequest { enabled, ..Default::default() })
         .await
@@ -660,7 +666,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 5,
+        agreed_wording: 6,
         ..Default::default()
     };
     for other in [

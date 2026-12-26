@@ -62,7 +62,7 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
   });
   const answer = await reportSample(account.service(geo.LocationService), sample);
   report.arrived = answer !== "failed";
-  if (answer !== "skipped" && api() === account) noteReport(owner, report.arrived);
+  if (answer !== "skipped" && api() === account) noteReport(owner, report.arrived, newest);
 }
 
 defineBackgroundLocationTask(reportInBackground);

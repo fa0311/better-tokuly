@@ -42,7 +42,7 @@ beforeEach(() => {
     choice: null,
     access: NOT_ASKED,
     stopOwed: false,
-    delivery: { acceptedAt: null, missed: 0 },
+    delivery: { acceptedAt: null, at: null, missed: 0 },
   });
 });
 
@@ -93,7 +93,7 @@ describe("SharingCard", () => {
     useSharing.setState({
       choice: "on",
       access: { ...NOT_ASKED, foreground: "granted" },
-      delivery: { acceptedAt: Date.now() - 5 * 60_000, missed: 2 },
+      delivery: { acceptedAt: Date.now() - 5 * 60_000, at: null, missed: 2 },
     });
     await renderCard();
     expect(screen.getByText("いまの場所がとどいてないよ")).toBeOnTheScreen();

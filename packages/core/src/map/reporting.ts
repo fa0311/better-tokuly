@@ -134,17 +134,26 @@ export function freshFixDue(last: LastReport, cadence: ReportCadence, now: numbe
 export interface Delivery {
   /** When the server last took a position (epoch milliseconds). */
   acceptedAt: number | null;
+  /** Where that was: what the server knows of this device's place, and no more. */
+  at: { lat: number; lng: number } | null;
   /** Reports in a row it did not take since. */
   missed: number;
 }
 
-export const NOTHING_DELIVERED: Delivery = { acceptedAt: null, missed: 0 };
+export const NOTHING_DELIVERED: Delivery = { acceptedAt: null, at: null, missed: 0 };
 
 /** One lost report is a passing gap: the next one is seconds away. */
 const MISSED_IN_A_ROW = 2;
 
-export function withReport(delivery: Delivery, arrived: boolean, now: number): Delivery {
-  return arrived ? { acceptedAt: now, missed: 0 } : { ...delivery, missed: delivery.missed + 1 };
+export function withReport(
+  delivery: Delivery,
+  arrived: boolean,
+  { lat, lng }: Pick<OwnPosition, "lat" | "lng">,
+  now: number,
+): Delivery {
+  return arrived
+    ? { acceptedAt: now, at: { lat, lng }, missed: 0 }
+    : { ...delivery, missed: delivery.missed + 1 };
 }
 
 /**

@@ -56,6 +56,24 @@ export default {
       other: "おしらせ",
     },
   },
+  echo: {
+    ago: {
+      days_one: "{{count}}日前",
+      days_other: "{{count}}日前",
+      weeks_one: "{{count}}週間前",
+      weeks_other: "{{count}}週間前",
+      months_one: "{{count}}か月前",
+      months_other: "{{count}}か月前",
+      years_one: "{{count}}年前",
+      years_other: "{{count}}年前",
+    },
+    sameDay: {
+      months_one: "{{count}}か月前のきょう",
+      months_other: "{{count}}か月前のきょう",
+      years_one: "{{count}}年前のきょう",
+      years_other: "{{count}}年前のきょう",
+    },
+  },
   recap: {
     title: "{{name}}のおでかけ",
     along: "とちゅうで投稿したもの",
