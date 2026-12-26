@@ -1424,3 +1424,93 @@ async fn a_follower_carried_over_is_told_where_it_is_when_its_server_shares_no_i
     let told = told_of_the_key(&ctx, &yui).await;
     assert!(told.iter().any(|inbox| inbox.contains("/users/alice/")), "{told:?}");
 }
+
+/// As above, with a follower whose server moved its inboxes since anything was sent there: the edit and the farewell
+/// both write the new address for the first time, and one waits for the other's row.
+#[tokio::test]
+async fn an_edit_to_a_new_address_while_federation_is_turned_off_stops_neither() {
+    let ctx = start().await;
+    let _counted = no_pass().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    let (note, _) = published(&ctx, &yui).await;
+    remote.shares("alice", "/sites/new/inbox");
+    tell(&ctx, &remote, "alice").await;
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM federation_notes WHERE note_id = $1 FOR UPDATE")
+        .bind(note)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let (edit, off, ()) = tokio::join!(
+        ctx.fed.note_edited(note, yui.id, Some(1)),
+        async {
+            behind(&ctx, holder, 1).await;
+            ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await
+        },
+        async {
+            behind(&ctx, holder, 2).await;
+            held.commit().await.unwrap();
+        }
+    );
+    edit.unwrap();
+    off.unwrap();
+    pending_there(&ctx, &yui, &remote, "/sites/new/inbox", "delete_actor").await;
+}
+
+/// A server moved its inboxes, and federation is turned off and on before it took the `Update` with the new key: it is
+/// told where it is now, as it was to be before.
+#[tokio::test]
+#[ignore = "fails: #2764, fifth read, finding 1"]
+async fn a_server_that_moved_is_told_of_the_key_after_turning_off_and_on() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    remote.shares("alice", "/sites/new/inbox");
+    tell(&ctx, &remote, "alice").await;
+    replace_key(&ctx, &yui).await;
+    let owed = told_of_the_key(&ctx, &yui).await;
+    assert!(owed.iter().any(|inbox| inbox.ends_with("/sites/new/inbox")), "{owed:?}");
+    for enabled in [false, true] {
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+    }
+    assert_eq!(told_of_the_key(&ctx, &yui).await, owed);
+}
+
+/// A server that took the farewell has nothing of the account. What one of its accounts did before (a like, a block)
+/// does not make it known again, neither to the same actor turned on again nor to the next one.
+#[tokio::test]
+#[ignore = "fails: #2764, fifth read, finding 2"]
+async fn a_server_that_took_the_farewell_is_not_told_of_a_later_key() {
+    let ctx = start().await;
+    let mut told = Vec::new();
+    for (how, purged) in [("like", false), ("block", false), ("like", true), ("block", true)] {
+        let remote = Remote::start().await;
+        let yui = ctx.federating("yui").await;
+        let activity = if how == "like" {
+            let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+            ctx.fed.note_posted(note, yui.id).await.unwrap();
+            remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")))
+        } else {
+            remote.activity("bob", "Block", &json!(ctx.actor_url(&yui).await))
+        };
+        assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &activity)).await.status, 202);
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+        assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor"]);
+        assert!(known_to(&ctx, &yui).await.is_empty(), "it took the farewell");
+        if purged {
+            sqlx::query("UPDATE federation_accounts SET disabled_at = now() - interval '2 days' WHERE user_id = $1")
+                .bind(yui.id)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+            ctx.purge().await;
+        }
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": true })).await.unwrap();
+        replace_key(&ctx, &yui).await;
+        if !told_of_the_key(&ctx, &yui).await.is_empty() {
+            told.push((how, purged));
+        }
+    }
+    assert!(told.is_empty(), "told after the farewell: {told:?}");
+}

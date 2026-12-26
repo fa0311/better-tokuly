@@ -350,6 +350,12 @@ impl Federation {
                 .fetch_optional(&mut **tx)
                 .await?;
         let Some((true, actor_id)) = account else { return Ok(()) };
+        // The notes before the known servers, as an edit, a deletion and a vote lock them: each writes where the account
+        // is known with its note in hand, and what one of them wrote before this is read below.
+        sqlx::query("SELECT 1 FROM federation_notes WHERE author_id = $1 AND state = 'published' FOR UPDATE")
+            .bind(user_id)
+            .execute(&mut **tx)
+            .await?;
         let inboxes = delivery::inboxes(tx, user_id, Audience::KnownTo).await?;
         handover::farewell_owed(tx, user_id).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
