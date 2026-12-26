@@ -267,7 +267,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
           </Fact>
         )}
         {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
-        <TextLinkCard text={plan.description} />
+        <TextLinkCard text={plan.description} preview={plan.linkPreview} />
         <Text className="text-sm font-bold text-ink-faint">
           {t("plans:plan.hostedBy", { name: nameOf({ user: host?.user }) })}
         </Text>

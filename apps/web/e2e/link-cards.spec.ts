@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { linkedSite } from "./links";
+import { createCommunity, createThread, firstChannelId } from "./communities";
+import { type LinkedTable, linkedSite } from "./links";
 import { discPicture } from "./pictures";
 import {
   type Account,
@@ -373,4 +374,82 @@ test("a link to a page that cannot be read shows where it leads", async ({ page,
   await expect(plain).toHaveAttribute("href", "https://www.nothing-here.invalid/some/page");
   await expect(plain.getByText("nothing-here.invalid", { exact: true })).toBeVisible();
   await expect(plain.getByText("/some/page", { exact: true })).toBeVisible();
+});
+
+// Texts whose changes nobody pushes: whoever opens one before its site was asked has the card filled in place.
+test("a link in a bio, a plan, a comment and a community's texts has one card, which moves nothing", async ({
+  page,
+  request,
+}) => {
+  const alice = await createAccount(request, "everyalice");
+  const site = linkedSite();
+  const text = `見て ${site.url} と https://second.invalid/b`;
+  const start = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  const call = <T>(procedure: string, body: object) =>
+    rpc<T>(request, `tokuly.${procedure}`, body, alice);
+  type Made = Record<"plan" | "event" | "reply" | "comment", { id: string }>;
+
+  await call("identity.v1.AccountService/UpdateProfile", { bio: text });
+  const community = await createCommunity(request, alice);
+  const channel = await firstChannelId(request, community, alice);
+  const thread = await createThread(request, channel, alice, "リンクの話", text);
+  const quiet = await createThread(request, channel, alice, "返信の話", "本文");
+  const { reply } = await call<Made>("community.v1.CommunityBoardService/CreateReply", {
+    threadId: quiet.id,
+    body: text,
+  });
+  const { event } = await call<Made>("community.v1.CommunityEventService/CreateEvent", {
+    communityId: community.id,
+    title: "オフ会",
+    description: text,
+    startsAt: start,
+    place: { name: "カフェ" },
+  });
+  const plan = async (description: string) =>
+    (
+      await call<Made>("plans.v1.PlanService/CreatePlan", {
+        title: "花火",
+        description,
+        time: { startAt: start, timeZone: "Asia/Tokyo" },
+      })
+    ).plan.id;
+  const [described, discussed] = [await plan(text), await plan("")];
+  const { comment } = await call<Made>("engagement.v1.CommentService/CreateComment", {
+    subject: { type: "SUBJECT_TYPE_PLAN", id: discussed },
+    text,
+  });
+  const board = `/g/${community.handle}`;
+  const places: [LinkedTable, string, string][] = [
+    ["users", alice.userId, `/u/${alice.handle}`],
+    ["community_threads", thread.id, `${board}/t/${thread.shortId || thread.id}`],
+    ["community_replies", reply.id, `${board}/t/${quiet.shortId || quiet.id}`],
+    ["community_events", event.id, `${board}/events/${event.id}`],
+    ["plans", described, `/plans/${described}`],
+    ["comments", comment.id, `/plans/${discussed}`],
+  ];
+  for (const [table, id] of places) await site.notAsked(table, id);
+  site.answers();
+
+  await pictures(page, true);
+  let answer = () => {};
+  await page.route("**/*MediaService/GetLinkPreview*", async (route) => {
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await route.continue();
+  });
+  await signInAs(page, alice);
+  const card = page.getByTestId("site-card");
+  for (const [table, , path] of places) {
+    await page.goto(path);
+    await expect(card, table).toHaveCount(1);
+    await expect(card, table).toHaveAttribute("data-state", "pending");
+    await card.scrollIntoViewIfNeeded();
+    const pending = await card.boundingBox();
+    expect(pending?.height, table).toBe(80);
+    answer();
+    await expect(card, table).toHaveAttribute("data-state", "card");
+    await expect(card.locator("img"), table).toBeVisible();
+    expect(await card.boundingBox(), table).toEqual(pending);
+  }
 });

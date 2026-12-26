@@ -26,6 +26,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
+import "tokuly/media/v1/media.proto";
 
 // ───────────────────────────── ひま ─────────────────────────────
 
@@ -403,6 +404,10 @@ message Plan {
   // One emoji standing for the plan; may be empty.
   string emoji = 3;
   string description = 4;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 29;
   PlanTime time = 5;
   // Unset when no place was given.
   PlanPlace place = 6;

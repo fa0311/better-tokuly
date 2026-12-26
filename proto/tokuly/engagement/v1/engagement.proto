@@ -39,6 +39,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
+import "tokuly/media/v1/media.proto";
 
 // ───────────────────────────── Shared messages ─────────────────────────────
 
@@ -139,6 +140,10 @@ message Comment {
   tokuly.common.v1.Author author = 4;
   // Up to 1000 characters. May be empty when a stamp or an image is attached.
   string text = 5;
+  // Preview of the first link in `text`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 22;
   // The users `@handle`s in the text refer to, for rendering links.
   repeated tokuly.common.v1.UserSummary mentions = 6;
   // The attached stamp. When the stamp has since been deleted only `id` is

@@ -283,8 +283,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
   ...area("people", {
     "_app/me.tsx": owner(),
     "_app/u.$handle.tsx": member({
-      variants: ["self", "friend"],
-      params: (w, variant) => ({ handle: variant === "self" ? w.me.handle : w.friend.handle }),
+      variants: ["self", "friend", "links"],
+      params: (w, variant) => ({
+        handle: (variant === "self" ? w.me : variant === "links" ? w.linker : w.friend).handle,
+      }),
     }),
     "_app/u_.$handle.followers.tsx": member({ params: (w) => ({ handle: w.me.handle }) }),
     "_app/u_.$handle.following.tsx": member({ params: (w) => ({ handle: w.me.handle }) }),
@@ -305,10 +307,18 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/communities.new.tsx": member(),
     "_app/g.$handle.index.tsx": member({ params: (w) => ({ handle: w.community.handle }) }),
     "_app/g.$handle.t.$threadId.tsx": member({
-      params: (w) => ({ handle: w.community.handle, threadId: w.community.thread }),
+      variants: ["", "links"],
+      params: (w, variant) => ({
+        handle: w.community.handle,
+        threadId: variant ? w.community.linkThread : w.community.thread,
+      }),
     }),
     "_app/g.$handle.events.$eventId.tsx": member({
-      params: (w) => ({ handle: w.community.handle, eventId: w.community.event }),
+      variants: ["", "links"],
+      params: (w, variant) => ({
+        handle: w.community.handle,
+        eventId: variant ? w.community.linkEvent : w.community.event,
+      }),
     }),
     "_app/g.$handle.manage.index.tsx": owner({ params: (w) => ({ handle: w.community.handle }) }),
     "_app/g.$handle.manage.$section.tsx": owner({
@@ -322,7 +332,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/plans.calendar.tsx": member(),
     "_app/plans.free.tsx": member(),
     "_app/plans.new.tsx": member(),
-    "_app/plans.$planId.tsx": owner({ params: (w) => ({ planId: w.plans.plan }) }),
+    "_app/plans.$planId.tsx": owner({
+      variants: ["", "links"],
+      params: (w, variant) => ({ planId: variant ? w.plans.linkPlan : w.plans.plan }),
+    }),
     "_app/plans.polls.new.tsx": member(),
     "_app/plans.polls.$pollId.tsx": owner({ params: (w) => ({ pollId: w.plans.poll }) }),
     "_app/plans.countdowns.$countdownId.tsx": owner({

@@ -141,6 +141,9 @@
  * In the same budget a day's replay (#2212) loads with the happenings layer, after the map: what the map
  * has from the start is that one can be open, the way in and what ends it, 1.7 kB.
  * Meeting halfway (#2212) does the same, 0.8 kB: its bar, its sheet and the reckoning load when it is opened.
+ * The card of a link in a bio (#1560) adds 4.6 kB to the root (278.7 before): a profile names the message
+ * `LinkPreview`, so the session's account API needs the media API's description. What fills the card loads with
+ * the first one. The root is at 283.3 kB and its budget 287 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

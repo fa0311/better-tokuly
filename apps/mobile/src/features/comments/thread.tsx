@@ -358,7 +358,7 @@ function CommentRow({
           ) : (
             <Text className="text-base leading-6 text-ink">{comment.text}</Text>
           ))}
-        <TextLinkCard text={comment.text} />
+        <TextLinkCard text={comment.text} preview={comment.linkPreview} />
         {comment.stamp && (
           <View className="mt-1.5">
             <StampImage stamp={comment.stamp} size={reply ? 88 : 112} />

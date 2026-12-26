@@ -288,8 +288,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   ...area("people", {
     "(app)/(pages)/(tabs)/me.tsx": owner("_app/me.tsx"),
     "(app)/(pages)/u/[handle]/index.tsx": member((variant) => `_app/u.$handle.tsx#${variant}`, {
-      variants: ["self", "friend"],
-      params: (w, variant) => ({ handle: variant === "self" ? w.me.handle : w.friend.handle }),
+      variants: ["self", "friend", "links"],
+      params: (w, variant) => ({
+        handle: (variant === "self" ? w.me : variant === "links" ? w.linker : w.friend).handle,
+      }),
     }),
     "(app)/(pages)/u/[handle]/follows.tsx": member((tab) => `_app/u_.$handle.${tab}.tsx`, {
       variants: ["followers", "following", "mutuals", "known-followers"],
@@ -315,12 +317,26 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/g/[handle]/index.tsx": member("_app/g.$handle.index.tsx", {
       params: (w) => ({ handle: w.community.handle }),
     }),
-    "(app)/(pages)/g/[handle]/t/[id].tsx": member("_app/g.$handle.t.$threadId.tsx", {
-      params: (w) => ({ handle: w.community.handle, id: w.community.thread }),
-    }),
-    "(app)/(pages)/g/[handle]/e/[id].tsx": member("_app/g.$handle.events.$eventId.tsx", {
-      params: (w) => ({ handle: w.community.handle, id: w.community.event }),
-    }),
+    "(app)/(pages)/g/[handle]/t/[id].tsx": member(
+      (variant) => `_app/g.$handle.t.$threadId.tsx${variant && `#${variant}`}`,
+      {
+        variants: ["", "links"],
+        params: (w, variant) => ({
+          handle: w.community.handle,
+          id: variant ? w.community.linkThread : w.community.thread,
+        }),
+      },
+    ),
+    "(app)/(pages)/g/[handle]/e/[id].tsx": member(
+      (variant) => `_app/g.$handle.events.$eventId.tsx${variant && `#${variant}`}`,
+      {
+        variants: ["", "links"],
+        params: (w, variant) => ({
+          handle: w.community.handle,
+          id: variant ? w.community.linkEvent : w.community.event,
+        }),
+      },
+    ),
     "(app)/(pages)/g/[handle]/events.tsx": member(undefined, {
       params: (w) => ({ handle: w.community.handle }),
     }),
@@ -353,15 +369,20 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/plans/free.tsx": member("_app/plans.free.tsx"),
     "(app)/(pages)/plans/calendar.tsx": member("_app/plans.calendar.tsx"),
     "(app)/plans/new.tsx": member("_app/plans.new.tsx"),
-    "(app)/(pages)/plans/[id]/index.tsx": owner("_app/plans.$planId.tsx", {
-      params: (w) => ({ id: w.plans.plan }),
-    }),
+    "(app)/(pages)/plans/[id]/index.tsx": owner(
+      (variant) => `_app/plans.$planId.tsx${variant && `#${variant}`}`,
+      {
+        variants: ["", "links"],
+        params: (w, variant) => ({ id: variant ? w.plans.linkPlan : w.plans.plan }),
+      },
+    ),
     "(app)/plans/[id]/edit.tsx": owner(undefined, { params: (w) => ({ id: w.plans.plan }) }),
     "(app)/(pages)/plans/[id]/checklist.tsx": owner(undefined, {
       params: (w) => ({ id: w.plans.plan }),
     }),
     "(app)/(pages)/plans/[id]/comments.tsx": owner(undefined, {
-      params: (w) => ({ id: w.plans.plan }),
+      variants: ["", "links"],
+      params: (w, variant) => ({ id: variant ? w.plans.linkPlan : w.plans.plan }),
     }),
     "(app)/(pages)/plans/[id]/split.tsx": owner(undefined, {
       params: (w) => ({ id: w.plans.plan }),

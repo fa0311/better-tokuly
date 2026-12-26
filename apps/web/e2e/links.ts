@@ -1,6 +1,17 @@
 import { expect } from "@playwright/test";
 import { sql } from "./database";
 
+/** The tables whose texts have the card of their first link. */
+export type LinkedTable =
+  | "chat_messages"
+  | "notes"
+  | "users"
+  | "comments"
+  | "plans"
+  | "community_threads"
+  | "community_replies"
+  | "community_events";
+
 /**
  * The site a link leads to, played by the database: nobody answers under `.invalid`, so its first
  * look finds nothing and leaves the job of a later one, which `look` has run now. What `answers`
@@ -12,16 +23,14 @@ export function linkedSite(host: string = crypto.randomUUID()) {
   return {
     url,
     /** Back to the moment before the site was asked. */
-    async notAsked(table: "chat_messages" | "notes", id: string) {
+    async notAsked(table: LinkedTable, id: string) {
       const preview = `SELECT link_preview IS NOT NULL FROM ${table} WHERE id = '${id}'`;
       await expect.poll(() => sql(preview)).toBe("t");
-      const looked = table === "chat_messages" ? ", link_checked_at = NULL" : "";
-      sql(`UPDATE ${table} SET link_preview = NULL${looked} WHERE id = '${id}'`);
+      sql(`UPDATE ${table} SET link_preview = NULL, link_checked_at = NULL WHERE id = '${id}'`);
     },
-    look(table: "chat_messages" | "notes", id: string) {
-      const job = table === "chat_messages" ? "chat.link_preview" : "notes.link_preview";
+    look(table: LinkedTable, id: string) {
       const run = sql(
-        `UPDATE graphile_worker._private_jobs SET run_at = now() WHERE key = '${job}:${id}' RETURNING 1`,
+        `UPDATE graphile_worker._private_jobs SET run_at = now() WHERE key = 'media.text_link:${table}:${id}' RETURNING 1`,
       );
       expect(run, "a later look is queued").toBe("1");
     },

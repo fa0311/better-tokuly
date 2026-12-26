@@ -148,7 +148,7 @@ function PersonProfile({
         profile.bio ? (
           <View className="gap-2">
             <ProfileBio>{profile.bio}</ProfileBio>
-            <TextLinkCard text={profile.bio} />
+            <TextLinkCard text={profile.bio} preview={profile.linkPreview} />
           </View>
         ) : undefined
       }

@@ -6,7 +6,7 @@ use crate::common;
 use common::*;
 use tokuly_core::{egress::pauses, events::Event};
 use tokuly_media::Looks;
-use tokuly_notes::{NotesConfig, posting::LinkPreviewJob};
+use tokuly_notes::NotesConfig;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     identity::{GetProfileRequest, GetProfileResponse, get_profile_request::By},
@@ -529,7 +529,7 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
     assert_eq!(note.link_preview.embed_provider, "tokuly", "known by its address");
     let mut author_feed = ctx.app.listen_user(alice.id).await;
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", note.id)).await;
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&note.id), before: Looks::default() }).await.unwrap();
+    ctx.look_up(id(&note.id), Looks::default()).await.unwrap();
     let preview =
         ctx.get_note(None, &note.id).await.unwrap().link_preview.as_option().cloned().expect("the preview is stored");
     assert_eq!(
@@ -546,30 +546,27 @@ async fn link_previews_are_resolved_in_the_background_and_pushed() {
         }
     }
     // The job running twice changes and announces nothing.
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&note.id), before: Looks::default() }).await.unwrap();
+    ctx.look_up(id(&note.id), Looks::default()).await.unwrap();
     assert!(pushes(&mut watching, QUIET).await.is_empty());
 
     // The preview of a note that is not public only goes to its author.
     let quiet = ctx.post_visible_to(&alice, &format!("ひみつ {link}"), Visibility::VISIBILITY_FRIENDS).await;
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", quiet.id)).await;
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&quiet.id), before: Looks::default() }).await.unwrap();
+    ctx.look_up(id(&quiet.id), Looks::default()).await.unwrap();
     assert!(matches!(next_push(&mut author_feed).await, Some(Push::LinkPreviewResolved(_))));
     assert!(pushes(&mut watching, QUIET).await.is_empty());
 
     // A link no preview can be made of shows its host and nothing else.
     let unreachable = ctx.post(&alice, "http://127.0.0.1:9/internal").await;
     assert_eq!(unreachable.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_PENDING);
-    ctx.notes
-        .resolve_link_preview(LinkPreviewJob { note_id: id(&unreachable.id), before: Looks::default() })
-        .await
-        .unwrap();
+    ctx.look_up(id(&unreachable.id), Looks::default()).await.unwrap();
     let plain =
         ctx.get_note(None, &unreachable.id).await.unwrap().link_preview.as_option().cloned().expect("a plain one");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), ("127.0.0.1", ""));
     assert_eq!(plain.state, LinkPreviewState::LINK_PREVIEW_STATE_NONE);
     // A note without a link, a note that is gone: nothing to do.
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: id(&other.id), before: Looks::default() }).await.unwrap();
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id: Uuid::now_v7(), before: Looks::default() }).await.unwrap();
+    ctx.look_up(id(&other.id), Looks::default()).await.unwrap();
+    ctx.look_up(Uuid::now_v7(), Looks::default()).await.unwrap();
 }
 
 /// A site nobody was allowed to ask this minute: the link is plain for now, is looked at again, and
@@ -592,13 +589,13 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
             "SELECT (payload ->> 'looks')::int, (payload ->> 'waits')::int, extract(epoch FROM run_at - now())::float8 / 60
              FROM graphile_worker._private_jobs WHERE key = $1",
         )
-        .bind(format!("notes.link_preview:{}", item.id))
+        .bind(format!("media.text_link:notes:{}", item.id))
         .fetch_optional(db)
         .await
         .unwrap()
         .map(|(looks, waits, minutes)| (looks, waits, minutes.ceil() as i64))
     };
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks::default() }).await.unwrap();
+    ctx.look_up(note_id, Looks::default()).await.unwrap();
     let plain = ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview");
     assert_eq!((plain.site_name.as_str(), plain.title.as_str()), (host.as_str(), ""));
     // The next minute has a place for it, and waiting costs no look.
@@ -606,12 +603,12 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
 
     // Still none, twice; then its site could not be asked: once more, much later.
     let mut feed = ctx.app.listen_user(alice.id).await;
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks { looks: 0, waits: 1 } }).await.unwrap();
+    ctx.look_up(note_id, Looks { looks: 0, waits: 1 }).await.unwrap();
     assert!(matches!(queued().await, Some((0, 2, 1 | 2))), "{:?}", queued().await);
     let site = url.parse().unwrap();
     let failure = pauses::Failure { asked: &site, site: Some(&site), retry_after: None };
     pauses::failed(&ctx.app.core.cache, failure).await;
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks { looks: 1, waits: 2 } }).await.unwrap();
+    ctx.look_up(note_id, Looks { looks: 1, waits: 2 }).await.unwrap();
     assert_eq!(queued().await, Some((2, 2, 30)));
 
     // The site has been read meanwhile.
@@ -621,7 +618,7 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
         .execute(db)
         .await
         .unwrap();
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks { looks: 2, waits: 0 } }).await.unwrap();
+    ctx.look_up(note_id, Looks { looks: 2, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
         "Read at last"
@@ -630,9 +627,6 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let [Push::LinkPreviewResolved(resolved)] = told.as_slice() else { panic!("expected one preview, got {told:?}") };
     assert_eq!(resolved.link_preview.title, "Read at last");
     assert_eq!(resolved.link_preview.state, LinkPreviewState::LINK_PREVIEW_STATE_CARD);
-    // Queued by the release before, which did not count its looks.
-    let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "note_id": item.id })).unwrap();
-    assert_eq!(job.before, Looks::default());
 }
 
 #[tokio::test]
@@ -692,7 +686,7 @@ async fn a_later_look_that_fails_keeps_what_was_found() {
     let alice = ctx.member("alice").await;
     let item = ctx.post(&alice, &url).await;
     let note_id = id(&item.id);
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks::default() }).await.unwrap();
+    ctx.look_up(note_id, Looks::default()).await.unwrap();
     assert_eq!(
         ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
         "Half"
@@ -700,14 +694,14 @@ async fn a_later_look_that_fails_keeps_what_was_found() {
 
     // Now the page cannot be asked either.
     sqlx::query("DELETE FROM link_previews WHERE url = $1").bind(&url).execute(db).await.unwrap();
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks { looks: 1, waits: 0 } }).await.unwrap();
+    ctx.look_up(note_id, Looks { looks: 1, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
         "Half"
     );
 
     found(serde_json::json!({ "url": url, "title": "Whole" }), false).await;
-    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, before: Looks { looks: 2, waits: 0 } }).await.unwrap();
+    ctx.look_up(note_id, Looks { looks: 2, waits: 0 }).await.unwrap();
     assert_eq!(
         ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
         "Whole"

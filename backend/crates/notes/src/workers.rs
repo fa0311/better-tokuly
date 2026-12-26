@@ -1,5 +1,5 @@
 //! Background work of the notes domain: reacting to other domains' events,
-//! fetching link previews, expiring stories and ranking hashtags.
+//! expiring stories and ranking hashtags.
 use std::time::Duration;
 
 use tokuly_core::{
@@ -19,7 +19,7 @@ use crate::{
         ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED, StoryExpired,
         USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
     },
-    posting::{AntennaMatch, AntennaMatchJob, LinkPreview, LinkPreviewJob, PostNotify, PostNotifyJob},
+    posting::{AntennaMatch, AntennaMatchJob, PostNotify, PostNotifyJob},
 };
 
 /// Drops posts from other servers past `remote_retention_days`, every hour.
@@ -66,13 +66,6 @@ impl Notes {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let time_limit = Duration::from_secs(5 * 60);
-        let notes = self.clone();
-        // Run again: a note that has its preview is left alone.
-        self.core.jobs.serve(LinkPreview, ServeOptions { concurrency: 4, time_limit }, move |job: LinkPreviewJob| {
-            let notes = notes.clone();
-            async move { notes.resolve_link_preview(job).await }
-        });
-
         let notes = self.clone();
         // Run again: `note_recipients` says who was told, in the transaction that tells them.
         self.core.jobs.serve(PostNotify, ServeOptions::default(), move |job: PostNotifyJob| {

@@ -232,7 +232,7 @@ impl Identity {
         let done = sqlx::query(
             "UPDATE users SET
                 deleted_at = now(), handle = ('deleted-' || replace(id::text, '-', ''))::citext, display_name = '',
-                email = NULL, email_verified_at = NULL, password_hash = NULL, bio = '', avatar = NULL,
+                email = NULL, email_verified_at = NULL, password_hash = NULL, bio = '', link_url = NULL, link_preview = NULL, avatar = NULL,
                 avatar_video_url = NULL, banner = NULL, birthdate = NULL, birthdate_on_record = NULL,
                 birthdate_asked = NULL, roles = '{}', verified = false, school_name = '',
                 status_emoji = '', status_text = '', status_set_at = NULL, status_expires_at = NULL,
