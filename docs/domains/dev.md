@@ -276,7 +276,9 @@ a webhook is disabled and its owner told exactly once and an attempt in flight m
 
 ## Registrations
 
-- Token verifier for `tkl_` secrets (`tokuly_core::api_tokens`); subject resolver for `SUBJECT_TYPE_APP`; data exporter.
+- Token verifier for `tkl_` secrets (`tokuly_core::api_tokens`); subject resolver for `SUBJECT_TYPE_APP`
+  (its page for a viewer: `/miniapps/<id>` where they can open the approved mini app, else `/developers/authorized`);
+  data exporter.
 - `MiniAppReviewService` needs the `moderator` role; the mini app rules are in [mini apps](../develop/miniapps.md).
 
 ## Settings
