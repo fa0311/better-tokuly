@@ -669,6 +669,8 @@ struct RemoteState {
     away: AtomicBool,
     /// Its accounts share no inbox.
     apart: AtomicBool,
+    /// The accounts that share another inbox than its own: the path of it.
+    sharing: Mutex<HashMap<String, String>>,
     /// The accounts whose own inboxes answer 403.
     refusing: Mutex<Vec<String>>,
     /// How long its inboxes take to answer.
@@ -718,6 +720,7 @@ impl Remote {
             asked: Mutex::default(),
             away: AtomicBool::default(),
             apart: AtomicBool::default(),
+            sharing: Mutex::default(),
             refusing: Mutex::default(),
             takes: Mutex::default(),
             believes: Mutex::default(),
@@ -728,6 +731,7 @@ impl Remote {
             .route("/.well-known/webfinger", get(remote_webfinger))
             .route("/users/{name}/inbox", post(remote_inbox))
             .route("/inbox", post(remote_inbox_shared))
+            .route("/sites/{site}/inbox", post(remote_inbox_of_site))
             .with_state(state.clone());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self { state }
@@ -827,6 +831,12 @@ impl Remote {
     /// Each of its accounts has an inbox of its own and names no shared one, as on GoToSocial.
     pub fn apart(&self) {
         self.state.apart.store(true, Ordering::Relaxed);
+    }
+
+    /// `name` names the inbox at `path` as the one it shares: that of its site (`/sites/{site}/inbox`) on a host that
+    /// has several, or its own on a server that has one for everything.
+    pub fn shares(&self, name: &str, path: &str) {
+        self.state.sharing.lock().unwrap().insert(name.to_owned(), path.to_owned());
     }
 
     /// The inbox of `name` refuses everything, as GoToSocial does with what comes from an account `name` blocked, or
@@ -1024,6 +1034,9 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
         ],
         "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
     });
+    if let Some(path) = remote.state.sharing.lock().unwrap().get(name) {
+        document["endpoints"]["sharedInbox"] = json!(format!("{}{path}", remote.state.base));
+    }
     if remote.state.apart.load(Ordering::Relaxed) {
         document.as_object_mut().unwrap().remove("endpoints");
     }
@@ -1084,6 +1097,15 @@ async fn remote_inbox(
 
 async fn remote_inbox_shared(State(state): State<Arc<RemoteState>>, headers: HeaderMap, body: Bytes) -> StatusCode {
     Remote { state }.take(Received { path: "/inbox".into(), headers, body }).await
+}
+
+async fn remote_inbox_of_site(
+    State(state): State<Arc<RemoteState>>,
+    Path(site): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    Remote { state }.take(Received { path: format!("/sites/{site}/inbox"), headers, body }).await
 }
 
 /// `name` follows `user`, accepted and told so.

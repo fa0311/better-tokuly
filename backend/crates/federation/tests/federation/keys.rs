@@ -1217,3 +1217,105 @@ async fn an_inbox_is_gone_when_it_takes_the_farewell() {
         );
     }
 }
+
+/// The inboxes `user` is known by, in order.
+async fn known_inboxes(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+    known_by(&mut ctx.app.core.db.acquire().await.unwrap(), user).await.into_iter().map(|(_, inbox)| inbox).collect()
+}
+
+/// A delivery that waits for `path` of `remote`.
+async fn pending_there(ctx: &Ctx, user: &TestUser, remote: &Remote, path: &str, kind: &str) -> Uuid {
+    let to = format!("http://{}{path}", remote.host());
+    let mut found = ctx.pending(user).await.into_iter().filter(|(_, is, inbox)| is == kind && *inbox == to);
+    found.next().unwrap_or_else(|| panic!("no {kind} waits for {to}")).0
+}
+
+/// Writers of two sites of one host follow an account: both sites hear of its key and of its farewell, and each is
+/// forgotten when it took that, not when the other did.
+#[tokio::test]
+async fn two_sites_of_one_host_each_hear_of_the_key_and_the_farewell() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    for site in ["a", "b"] {
+        remote.shares(site, &format!("/sites/{site}/inbox"));
+        follower(&ctx, &yui, &remote, site).await;
+    }
+    let sites = ["a", "b"].map(|site| format!("http://{}/sites/{site}/inbox", remote.host()));
+    let new = replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, sites);
+    for site in ["a", "b"] {
+        ctx.time_passes(&yui).await;
+        let update = pending_there(&ctx, &yui, &remote, &format!("/sites/{site}/inbox"), "update_actor").await;
+        assert_eq!(deliver(&ctx, update).await, Outcome::Delivered);
+        let told = remote.received().pop().unwrap();
+        assert_eq!(told.path, format!("/sites/{site}/inbox"));
+        assert_eq!(told.activity()["object"]["publicKey"]["publicKeyPem"], new);
+    }
+
+    ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
+    ctx.time_passes(&yui).await;
+    let farewell = pending_there(&ctx, &yui, &remote, "/sites/a/inbox", "delete_actor").await;
+    assert_eq!(deliver(&ctx, farewell).await, Outcome::Delivered);
+    assert_eq!(remote.received().pop().unwrap().path, "/sites/a/inbox");
+    assert!(known_inboxes(&ctx, &yui).await.iter().all(|inbox| !inbox.contains("/a/")), "it took the farewell");
+    assert!(!known_inboxes(&ctx, &yui).await.is_empty(), "the other site has not");
+    let farewell = pending_there(&ctx, &yui, &remote, "/sites/b/inbox", "delete_actor").await;
+    last_attempt(&ctx, farewell).await;
+    remote.away(true);
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    let left = known_inboxes(&ctx, &yui).await;
+    assert!(!left.is_empty() && left.iter().all(|inbox| inbox.contains("/b")), "it never took it: {left:?}");
+}
+
+/// Nothing was heard of `name` of `remote` for so long that the hourly pass drops it.
+async fn idle(ctx: &Ctx, remote: &Remote, name: &str) {
+    let done = sqlx::query("UPDATE federation_remote_actors SET fetched_at = now() - interval '8 days' WHERE uri = $1")
+        .bind(remote.actor(name))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+    ctx.purge().await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_remote_actors WHERE uri = $1")
+        .bind(remote.actor(name))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "dropped");
+}
+
+/// The last follower left and is not stored any more: the server is told all the same, once, at the inbox the
+/// account shared, for each account here that it knew.
+#[tokio::test]
+async fn an_idle_account_leaves_its_server_known_by_the_inbox_it_shared() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, rin) = (ctx.federating("yui").await, ctx.federating("rin").await);
+    for user in [&yui, &rin] {
+        follower(&ctx, user, &remote, "alice").await;
+        unfollow(&ctx, user, &remote).await;
+    }
+    idle(&ctx, &remote, "alice").await;
+    for user in [&yui, &rin] {
+        let shared = [format!("http://{}/inbox", remote.host())];
+        assert_eq!(known_inboxes(&ctx, user).await, shared);
+        replace_key(&ctx, user).await;
+        assert_eq!(told_of_the_key(&ctx, user).await, shared);
+    }
+}
+
+/// An idle account that named no shared inbox: its own is the only way to its server.
+#[tokio::test]
+async fn an_idle_account_without_a_shared_inbox_leaves_its_own_known() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    remote.apart();
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    unfollow(&ctx, &yui, &remote).await;
+    idle(&ctx, &remote, "alice").await;
+    let own = [format!("{}/inbox", remote.actor("alice"))];
+    assert_eq!(known_inboxes(&ctx, &yui).await, own);
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, own);
+}
