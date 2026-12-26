@@ -17,10 +17,12 @@ const clients: ShortClients = { shorts: shortClient, feed: feedClient, discovery
 /**
  * The paged list behind a feed context. Grids and the swipe feed opened from
  * them ask with the same key, so a short tapped in a grid opens in the list
- * that is already loaded.
+ * that is already loaded. A swipe feed led by a short (`lead`) is a feed of its own, from its first page:
+ * the one the viewer was in may have let that go.
  */
-export function listQuery(context: FeedContext, options: ListOptions = {}) {
-  const queryKey = listKey(context, options);
+export function listQuery(context: FeedContext, options: ListOptions = {}, lead?: string) {
+  const led = lead !== undefined && isSwipeOnly(context);
+  const queryKey = [...listKey(context, options), ...(led ? [lead] : [])];
   const load = (cursor: string) => loadListPage(clients, context, cursor, options);
   const swipeOnly = isSwipeOnly(context);
   // The cursor each page was asked with, by the cursor of the page after it: what pages
@@ -44,6 +46,8 @@ export function listQuery(context: FeedContext, options: ListOptions = {}) {
           refetchOnWindowFocus: false as const,
           // And it must not grow for ever: what lies far behind is let go, and read again on the way back.
           maxPages: FEED_MAX_PAGES,
+          // Opened again, it starts again.
+          ...(led ? { gcTime: 0 } : {}),
           getPreviousPageParam: (_first: ListPage, _all: ListPage[], firstParam: string) =>
             firstParam ? before.get(firstParam) : undefined,
         }

@@ -30,7 +30,18 @@ export const commentKeys = {
     [...commentKeys.subject(subject), "thread", order] as const,
   replies: (subject: Subject, commentId: string) =>
     [...commentKeys.subject(subject), "replies", commentId] as const,
+  /** Every comment an address led to. */
+  linkedAll: ["engagement", "comments", "linked"] as const,
+  linked: (commentId: string) => [...commentKeys.linkedAll, commentId] as const,
 };
+
+/** The comment an address leads to, with the one it answers and what they are on. */
+export const linkedCommentQuery = (commentId: string | undefined) => ({
+  queryKey: commentKeys.linked(commentId ?? ""),
+  queryFn: () => commentClient().getComment({ commentId: commentId ?? "" }),
+  enabled: Boolean(commentId),
+  retry: false,
+});
 
 /** The top-level comments of a subject. */
 export function useThread(subject: Subject, order: CommentOrder, enabled = true) {
@@ -83,6 +94,7 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
   const queryClient = useQueryClient();
   const reread = () => {
     void queryClient.invalidateQueries({ queryKey: commentKeys.subject(subject) });
+    void queryClient.invalidateQueries({ queryKey: commentKeys.linkedAll });
     void queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) });
     onChanged?.();
   };

@@ -159,6 +159,7 @@ impl Chat {
         subjects::register_invites(&chat);
         social.set_reach_answers(Arc::new(chat.clone()));
         chat.register_texts();
+        chat.register_lookups_before();
         chat.register_jobs();
         Ok(chat)
     }

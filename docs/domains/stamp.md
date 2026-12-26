@@ -150,8 +150,9 @@ down or deleted.
 - `stamp.settle_purchases` — `Stamp::settle_unfinished_purchases()` takes old
   orders under a lease and asks the ledger whether each order's key paid: paid
   orders are recorded at their price (refunded if the pack was taken down),
-  unpaid ones end. An order that cannot be settled waits out its lease, so
-  stuck orders never hold up the rest.
+  unpaid ones end. A pass takes one order at a time until each had its turn;
+  one that cannot be settled waits out its lease and has the job end in an
+  error.
 - Official seeding — once at startup, `Stamp::seed_official_packs()` when
   `TOKULY_STAMP_SEED_OFFICIAL` is true; idempotent and safe from several
   processes. A stamp's art is either a vector scene drawn in code or an

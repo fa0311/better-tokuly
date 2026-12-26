@@ -317,7 +317,7 @@ impl Social {
                 &FollowRequested { request_id: request.id, follower_id: follower, followee_id: followee },
             )
             .await?;
-            let notice = admission::request_notice(followee, &name, follower)
+            let notice = admission::request_notice(followee, &name, follower, request.id)
                 .actor(follower)
                 .subject(SubjectType::SUBJECT_TYPE_USER, follower);
             outbound::notify(&mut *tx, &notice).await?;

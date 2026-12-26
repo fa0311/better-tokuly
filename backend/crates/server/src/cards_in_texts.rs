@@ -1,11 +1,15 @@
 //! The card of the first link in every text people write: the same one, from
 //! the same lookup, wherever the text stands.
 use serde_json::{Value, json};
-use tokuly_core::{egress::Policy, prelude::*};
+use tokuly_core::{
+    egress::Policy,
+    jobs::{self, EnqueueOptions, JobKind, Kind as _},
+    prelude::*,
+};
 use tokuly_media::{
     Looks,
     link_preview::Previews,
-    text_links::{self, LookUpJob},
+    text_links::{self, LookUp, LookUpJob},
 };
 use tokuly_testkit::{TestApp, TestUser};
 
@@ -280,7 +284,7 @@ async fn looks_that_waited_before_the_upgrade_go_on() {
         let jobs = migration.find("INSERT INTO graphile_worker").expect("what it does with the jobs");
         sqlx::raw_sql(&migration[jobs..]).execute(&core.db).await.unwrap();
     }
-    for (table, id) in waiting {
+    for &(table, id) in &waiting {
         let (kind, payload, in_time): (String, Value, bool) = sqlx::query_as(
             "SELECT t.identifier, j.payload::jsonb, j.run_at > now() + interval '20 minutes'
              FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id WHERE j.key = $1",
@@ -295,5 +299,58 @@ async fn looks_that_waited_before_the_upgrade_go_on() {
         let title: Option<String> =
             sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(&core.db).await.unwrap();
         assert_eq!(title.as_deref(), Some("あとで"), "{table}");
+    }
+
+    // The release before runs until it is swapped: a later look that it was at during the migrations, or queued after
+    // them, is done all the same.
+    let (of_chat, of_notes) = (JobKind::worker("chat.link_preview"), JobKind::worker("notes.link_preview"));
+    for kind in [of_chat, of_notes, LookUp::KIND] {
+        core.jobs.start_kind(kind, &core.shutdown);
+    }
+    let left = async |kind: JobKind, field: &str, id: Uuid, looks: u8| {
+        sqlx::query("SELECT enqueue_jobs($1, ARRAY[$2::jsonb], ARRAY[$3], NULL, 3)")
+            .bind(kind.name())
+            .bind(json!({ field: id, "looks": looks, "waits": 0 }))
+            .bind(format!("{}:{id}", kind.name()))
+            .execute(&core.db)
+            .await
+            .unwrap();
+    };
+    let eventually = async |sql: String, id: String| {
+        for _ in 0..200 {
+            let row = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql.clone())).bind(&id);
+            if row.fetch_one(&core.db).await.unwrap() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("never true: {sql}");
+    };
+    for (table, id) in waiting {
+        let (kind, field) = match table {
+            "notes" => (of_notes, "note_id"),
+            _ => (of_chat, "message_id"),
+        };
+        let plain = format!("UPDATE {table} SET link_preview = '{{}}' WHERE id = $1");
+        sqlx::query(sqlx::AssertSqlSafe(plain)).bind(id).execute(&core.db).await.unwrap();
+        left(kind, field, id, 1).await;
+        let looked =
+            format!("SELECT link_preview->>'title' IS NOT DISTINCT FROM 'あとで' FROM {table} WHERE id = $1::uuid");
+        eventually(looked, id.to_string()).await;
+
+        // A first look of that release takes no later look's place.
+        let later = LookUpJob { table: table.to_owned(), id, before: Looks { looks: 1, waits: 0 } };
+        let mut tx = core.db.begin().await.unwrap();
+        let in_time = EnqueueOptions { run_at: Some(now() + chrono::Duration::minutes(30)) };
+        jobs::enqueue(&mut tx, LookUp, &later, in_time).await.unwrap();
+        tx.commit().await.unwrap();
+        left(kind, field, id, 0).await;
+        let done = "SELECT NOT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE key = $1)";
+        eventually(done.to_owned(), format!("{}:{id}", kind.name())).await;
+        let waits = "SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs
+                     WHERE key = $1 AND payload->>'looks' = '1' AND run_at > now() + interval '20 minutes')";
+        let key = format!("{}:{table}:{id}", LookUp::KIND.name());
+        let waits: bool = sqlx::query_scalar(waits).bind(key).fetch_one(&core.db).await.unwrap();
+        assert!(waits, "{table}");
     }
 }

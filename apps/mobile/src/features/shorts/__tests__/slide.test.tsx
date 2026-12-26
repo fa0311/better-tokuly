@@ -8,7 +8,7 @@ import { testQueryClient } from "#/testing/query";
 import { ShortSlide } from "../slide";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({}), router: { push: jest.fn() } }));
 // The player is the edge: the test says when it plays.
 const mockListeners = new Map<string, (payload: unknown) => void>();
 const mockPlayer = {

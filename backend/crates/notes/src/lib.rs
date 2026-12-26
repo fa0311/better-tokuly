@@ -140,6 +140,7 @@ impl Notes {
             Copied::json("note_channels", "notes:channel:", &["banner"]),
         ]);
         notes.register_texts();
+        notes.register_lookups_before();
         notes.register_jobs();
         Ok(notes)
     }

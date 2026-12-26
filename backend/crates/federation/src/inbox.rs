@@ -45,7 +45,8 @@ use crate::{
     as2::{self, id_of, ids_of, is_public, time_of},
     delivery::{self, Outgoing},
     documents,
-    follow_requests::{end, hold_followers},
+    events::FollowRequestWithdrawn,
+    follow_requests::{self, end, hold_followers, withdrawn},
     html,
     instances::Policy,
     interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ, Quoted},
@@ -377,6 +378,8 @@ impl Federation {
                 self.timeline().forget_author(&mut tx, &signer.uri).await?;
                 self.timeline().forget_voter(&mut tx, &signer.uri).await?;
                 self.forget_interactions(&mut tx, std::slice::from_ref(&signer.uri)).await?;
+                // Before the row they hang on, which would take them along without a word.
+                follow_requests::end_all_of(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 sqlx::query("DELETE FROM federation_remote_actors WHERE uri = $1")
                     .bind(&signer.uri)
@@ -701,15 +704,19 @@ impl Federation {
             Some(Outcome::Asks) => None,
             outcome => outcome,
         };
-        // A request from before is answered with this follow.
-        let asked = sqlx::query("DELETE FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2")
-            .bind(user_id)
-            .bind(&signer.uri)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            > 0;
+        // A request from before is answered with this follow, or goes unanswered.
+        let asked: Option<FollowRequestWithdrawn> = sqlx::query_as(
+            "DELETE FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2
+             RETURNING id AS request_id, user_id",
+        )
+        .bind(user_id)
+        .bind(&signer.uri)
+        .fetch_optional(&mut *tx)
+        .await?;
         let accepted = outcome.is_some();
+        if !accepted {
+            withdrawn(&mut tx, asked.as_slice()).await?;
+        }
         if accepted {
             sqlx::query(
                 "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)
@@ -733,7 +740,7 @@ impl Federation {
         )
         .await?;
         tx.commit().await?;
-        if asked {
+        if asked.is_some() {
             admission::elsewhere_changed(&self.core, user_id).await;
         }
         Ok((StatusCode::ACCEPTED, if accepted { "accepted" } else { "rejected" }))

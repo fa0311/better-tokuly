@@ -15,7 +15,10 @@ import lifecycle from "../lifecycle";
 import { WatchScreen } from "../watch-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
 jest.mock("#/features/web/handoff", () => ({
   webScreenHref: (path: string) => `/web?path=${path}`,
 }));

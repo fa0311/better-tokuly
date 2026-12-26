@@ -145,7 +145,10 @@ function serve(handlers: Record<string, (request: never) => unknown>) {
   return calls;
 }
 
-const show = (screenElement: React.ReactNode) =>
+const show = (
+  screenElement: React.ReactNode,
+  client = testQueryClient({ defaultOptions: { queries: { retry: false } } }),
+) =>
   render(
     <GestureHandlerRootView>
       <SafeAreaProvider
@@ -154,11 +157,7 @@ const show = (screenElement: React.ReactNode) =>
           insets: { top: 0, left: 0, right: 0, bottom: 0 },
         }}
       >
-        <QueryClientProvider
-          client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-        >
-          {screenElement}
-        </QueryClientProvider>
+        <QueryClientProvider client={client}>{screenElement}</QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>,
   );
@@ -203,6 +202,35 @@ describe("the 2-second vlog", () => {
     fail = false;
     await fireEvent.press(screen.getByText("もう一度"));
     expect(await screen.findByText("ともだちのVlogはまだないよ")).toBeOnTheScreen();
+  });
+
+  it("plays the day on as it was started when a vlog comes or goes meanwhile", async () => {
+    let day = [vlog("m1", { mine: true, hour: 8 }), vlog("m2", { mine: true, hour: 12 })];
+    serve({
+      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
+      listMyVlogs: () => ({ vlogs: day }),
+      getVlogDayVideo: () => ({}),
+      getVlogCalendar: () => ({ days: [] }),
+    });
+    const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+    await show(<VlogScreen />, queryClient);
+    await fireEvent.press(await screen.findByTestId("vlog-tab-mine"));
+    expect(await screen.findByText("8時")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("vlog-play-day"));
+    await waitFor(() => expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1));
+
+    day = [vlog("m0", { mine: true, hour: 6 }), ...day];
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText("6時")).toBeOnTheScreen();
+    day = [];
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
+
+    expect(screen.getByTestId("vlog-day-player")).toBeOnTheScreen();
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
+    expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
+      uri: expect.stringContaining("/media/m1.mp4"),
+    });
   });
 
   it("shows the caller's day, steps to another one and plays a day through", async () => {

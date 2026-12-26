@@ -2,16 +2,21 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { common, create, engagement } from "@tokuly/api";
 import { attentionHeld } from "@tokuly/core/attention";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { CommentThread } from "../thread";
+import { CommentThread } from "../comment-thread";
+import { CommentsSheet } from "../sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: jest.fn(() => ({})),
+  router: { push: jest.fn(), setParams: jest.fn() },
+}));
 
 const ME = { id: "me", handle: "me", displayName: "わたし" };
 const YUI = { id: "yui", handle: "yui", displayName: "ゆい" };
@@ -222,5 +227,63 @@ describe("CommentThread", () => {
     expect(screen.getByTestId("comments-off")).toHaveTextContent("前のコメントはここで読めるよ");
     expect(screen.queryByTestId("comment-input")).toBeNull();
     expect(screen.queryByTestId("comment-reply-c1")).toBeNull();
+  });
+});
+
+describe("an address that leads to a comment", () => {
+  const answer = comment("r9", YUI, "ここだよ", { parentId: "c9" });
+  const asked = comment("c9", ME, "どこ？", { replyCount: 1 });
+  const lead = (found: object, on = SUBJECT) => {
+    server({ replies: [comment("r1", ME, "さきの返信", { parentId: "c9" })] });
+    const service = (api() as unknown as { service(): Record<string, unknown> }).service();
+    service.getComment = async () => ({ ...found, subject: { subject: on } });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ comment: "x" });
+    // Taken off the address, as the router does.
+    jest.mocked(router.setParams).mockImplementation(() => {
+      jest.mocked(useLocalSearchParams).mockReturnValue({});
+    });
+  };
+  afterEach(() => jest.mocked(useLocalSearchParams).mockReturnValue({}));
+
+  it("opens the sheet with it first and lit, from a page and from a sheet nobody opened", async () => {
+    lead({ comment: asked });
+    await show(<CommentsSheet subject={SUBJECT} visible={false} onClose={() => {}} />);
+    const sheet = await screen.findByTestId("comments-sheet");
+    expect(await within(sheet).findByTestId("comment-c9")).toBeSelected();
+    const rows = within(sheet).getAllByTestId(/^comment-(c1|c9)$/);
+    expect(rows.map((row) => row.props.testID)).toEqual(["comment-c9", "comment-c1"]);
+    expect(router.setParams).toHaveBeenCalledWith({ comment: undefined });
+  });
+
+  it("shows a reply right under what it answers, before the replies written earlier", async () => {
+    lead({ comment: answer, parent: asked });
+    await show(<CommentThread subject={SUBJECT} />);
+    const sheet = await screen.findByTestId("comments-sheet");
+    expect(await within(sheet).findByTestId("comment-r9")).toBeSelected();
+    await within(sheet).findByTestId("comment-r1");
+    expect(within(sheet).getByTestId("comment-c9")).not.toBeSelected();
+    const rows = within(sheet).getAllByTestId(/^comment-(r1|r9)$/);
+    expect(rows.map((row) => row.props.testID)).toEqual(["comment-r9", "comment-r1"]);
+  });
+
+  it("opens one sheet where the same thing is there twice, as in a feed with few shorts", async () => {
+    lead({ comment: asked });
+    const sheet = <CommentsSheet subject={SUBJECT} visible={false} onClose={() => {}} />;
+    await show(
+      <>
+        {sheet}
+        {sheet}
+      </>,
+    );
+    await screen.findByTestId("comment-c9");
+    expect(screen.getAllByTestId("comments-sheet")).toHaveLength(1);
+  });
+
+  it("opens nothing where the comment is on something else", async () => {
+    lead({ comment: asked }, { ...SUBJECT, id: "s2" });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByTestId("comment-c1");
+    expect(screen.queryByTestId("comments-sheet")).toBeNull();
+    expect(router.setParams).not.toHaveBeenCalled();
   });
 });

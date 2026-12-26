@@ -47,7 +47,7 @@ import {
   Trash2,
   Unlock,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
@@ -157,12 +157,17 @@ function ThreadBody({
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === thread.channelId);
   const replies = useReplies(thread.id, newestFirst);
-  // A linked reply further down than the first page: the pages before it are read until it is there.
+  // A linked reply further down than the first page: the pages before it are read until it is there,
+  // and the replies are shown then, with it in view.
   const focusLoaded = !focusReplyId || Boolean(replies.items?.some((r) => r.id === focusReplyId));
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = replies;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = replies;
+  // A page that fails ends the search: what was read is shown, and the list offers the rest.
+  const searching = !focusLoaded && hasNextPage && !isFetchNextPageError;
+  const readCount = replies.items?.length;
   useEffect(() => {
-    if (!focusLoaded && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [focusLoaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (searching && !isFetchingNextPage) void fetchNextPage();
+    // `readCount`: a page that came between two renders leaves everything else as it was.
+  }, [searching, isFetchingNextPage, fetchNextPage, readCount]);
   const viewer = thread.viewer;
   const timedOut = timeoutUntilMs(c.viewer, Date.now()) > 0;
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
@@ -250,7 +255,7 @@ function ThreadBody({
         </Button>
       </div>
 
-      {replies.isPending ? (
+      {replies.isPending || searching ? (
         <Held>
           <Skeleton className="h-24" />
         </Held>
@@ -586,8 +591,9 @@ function ReplyItem({
   const viewer = reply.viewer;
   const subject = { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id };
   const root = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (focused) root.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  // Before it is painted: the replies are first seen with the linked one in view.
+  useLayoutEffect(() => {
+    if (focused) root.current?.scrollIntoView({ block: "center" });
   }, [focused]);
   const share = useShareMenu({
     title: reply.body.slice(0, 60) || thread.title,

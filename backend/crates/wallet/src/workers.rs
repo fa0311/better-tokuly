@@ -8,7 +8,7 @@
 //! all of them.
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
-    jobs::{JobKind, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, Tick, Turns},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -92,15 +92,18 @@ impl Wallet {
     }
 
     /// Closes the purchases nobody paid in time and voids their checkouts at
-    /// the payment provider, each whether or not the other works.
+    /// the payment provider. Every one has its turn, whichever fails; the first
+    /// failure is returned at the end.
     pub async fn close_checkouts(&self) -> AppResult<()> {
-        let closed = self.expire_due_purchases().await;
-        let voided = self.void_closed_checkouts().await;
-        let (closed, voided) = (closed?, voided?);
+        let mut turns = Turns::new("closing a purchase nobody paid");
+        let closed = self.expire_due_purchases(&mut turns).await;
+        let closed = turns.took("looking for overdue purchases", closed).unwrap_or(0);
+        let voided = self.void_closed_checkouts(&mut turns).await;
+        let voided = turns.took("looking for checkouts to void", voided).unwrap_or(0);
         if closed > 0 || voided > 0 {
             tracing::info!(closed, voided, "closed overdue purchases and voided unpaid checkouts");
         }
-        Ok(())
+        turns.end()
     }
 
     /// Forgets what is past its time: where long-closed payouts went, and the

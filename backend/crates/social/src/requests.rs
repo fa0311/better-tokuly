@@ -28,7 +28,10 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Social, copy,
-    events::{FRIEND_ACCEPTED, FRIEND_REQUESTED, FriendAccepted, FriendRequested},
+    events::{
+        FRIEND_ACCEPTED, FRIEND_REQUEST_WITHDRAWN, FRIEND_REQUESTED, FriendAccepted, FriendRequestWithdrawn,
+        FriendRequested,
+    },
     graph, idcache, people,
     reach::{self, Action},
     suggestions::MUTUAL_PREVIEW,
@@ -264,6 +267,8 @@ impl Social {
                 )
                 .actor(from)
                 .subject(SubjectType::SUBJECT_TYPE_USER, from)
+                // What the notification is withdrawn by.
+                .data(serde_json::json!({ "request_id": row.id }))
                 .collapse(format!("social.friend_request:{from}")),
             )
             .await?;
@@ -451,20 +456,66 @@ impl Social {
         request_id: Option<Uuid>,
         to_user_id: Option<Uuid>,
     ) -> AppResult<()> {
-        let cancelled: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
-            "DELETE FROM friend_requests WHERE from_user_id = $1 AND (id = $2 OR ($2::uuid IS NULL AND to_user_id = $3)) \
-             RETURNING id, to_user_id, declined_at IS NOT NULL",
+        let found: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, to_user_id FROM friend_requests
+             WHERE from_user_id = $1 AND (id = $2 OR ($2::uuid IS NULL AND to_user_id = $3))",
         )
         .bind(user_id)
         .bind(request_id)
         .bind(to_user_id)
         .fetch_optional(&self.core.db)
         .await?;
-        let (request_id, recipient, was_declined) =
-            cancelled.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
+        let (request_id, recipient) = found.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
+        let mut tx = self.core.db.begin().await?;
+        graph::lock_pair(&mut tx, user_id, recipient).await?;
+        // Under the lock: it may have been answered or withdrawn meanwhile.
+        let was_declined: Option<bool> =
+            sqlx::query_scalar("DELETE FROM friend_requests WHERE id = $1 RETURNING declined_at IS NOT NULL")
+                .bind(request_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let was_declined = was_declined.or_not_found("REQUEST_NOT_FOUND", "friend request not found")?;
+        if !was_declined {
+            let withdrawn = FriendRequestWithdrawn { request_id, from_user_id: user_id, to_user_id: recipient };
+            events::emit(&mut *tx, FRIEND_REQUEST_WITHDRAWN, Key::pair(user_id, recipient), Some(user_id), &withdrawn)
+                .await?;
+        }
+        tx.commit().await?;
         if !was_declined {
             // A declined request is already gone from the recipient's screen.
             self.push(recipient, Push::FriendRequestCancelledId(request_id.to_string())).await;
+        }
+        Ok(())
+    }
+
+    /// Inside `tx` (under the pair lock): `blocker` blocked `blocked`, and the
+    /// requests between them go, in both directions.
+    pub(crate) async fn drop_requests_between(
+        tx: &mut Transaction<'_, Postgres>,
+        blocker: Uuid,
+        blocked: Uuid,
+    ) -> AppResult<()> {
+        let dropped: Vec<(Uuid, Uuid, Uuid, bool)> = sqlx::query_as(
+            "DELETE FROM friend_requests
+             WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)
+             RETURNING id, from_user_id, to_user_id, declined_at IS NOT NULL",
+        )
+        .bind(blocker)
+        .bind(blocked)
+        .fetch_all(&mut **tx)
+        .await?;
+        for (request_id, from_user_id, to_user_id, declined) in dropped {
+            if !declined {
+                let withdrawn = FriendRequestWithdrawn { request_id, from_user_id, to_user_id };
+                events::emit(
+                    &mut **tx,
+                    FRIEND_REQUEST_WITHDRAWN,
+                    Key::pair(from_user_id, to_user_id),
+                    Some(blocker),
+                    &withdrawn,
+                )
+                .await?;
+            }
         }
         Ok(())
     }

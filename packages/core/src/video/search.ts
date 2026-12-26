@@ -26,14 +26,12 @@ export function validateFeedSearch(search: Record<string, unknown>): FeedSearch 
   return { ...(feed && feed !== "home" ? { feed } : {}), ...(category ? { category } : {}) };
 }
 
-/** What a watch link carries: `/watch/<id>?t=90&list=<playlist>&comment=<id>`. */
+/** What a watch link carries: `/watch/<id>?t=90&list=<playlist>`. */
 export interface WatchSearch {
   /** Where to start: seconds, `1:30` or `1m30s`. */
   t?: string;
   /** The playlist being played through. */
   list?: string;
-  /** A comment to open the thread at. */
-  comment?: string;
 }
 
 /** Reads a watch link's search; anything that is not a non-empty value is left out. */
@@ -47,10 +45,8 @@ export function validateWatchSearch(search: Record<string, unknown>): WatchSearc
   const result: WatchSearch = {};
   const t = text(search.t);
   const list = text(search.list);
-  const comment = text(search.comment);
   if (t) result.t = t;
   if (list) result.list = list;
-  if (comment) result.comment = comment;
   return result;
 }
 

@@ -498,6 +498,13 @@ layout differs by surface (a rail over a short, a row under a note); the parts d
 component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over a stage that keeps playing
 (`features/comments` in both apps). Every kind of content whose subject takes comments shows them.
 
+An address the server publishes for a comment (`<subject path>?comment=<id>`) opens the thing with that comment in
+view, lit, and nothing moves once it is shown. The two components read the address themselves, so a page has to do
+no more than mount one: on the web the inline thread shows it (it holds its list until the comment is there) and a
+sheet opens by itself; in the app it is always the sheet, since what stands above an inline thread there goes on
+loading. An address that leads to a reply (`?comment=` of an answer) shows it first under its comment. A community
+thread does the same with `?reply=<id>`.
+
 The set is `ContentActions` of `features/engagement`, in this order: `LikeAction` (a heart, pink once given;
 `ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (the share sheet, below),
 `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
