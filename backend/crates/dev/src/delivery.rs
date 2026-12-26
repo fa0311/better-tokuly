@@ -547,7 +547,7 @@ impl Dev {
                     "Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."
                 ),
             ),
-            format!("/settings/developer/webhooks/{}", webhook.id),
+            format!("/developers/webhooks/{}", webhook.id),
         )
         .data(serde_json::json!({ "webhook_id": webhook.id }));
         outbound::notify(&mut *tx, &notice).await?;

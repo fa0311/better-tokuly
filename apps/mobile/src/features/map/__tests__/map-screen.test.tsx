@@ -205,10 +205,10 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("map-sheet-back")).toBeNull();
   });
 
-  it("opens the panel its address names, once", async () => {
-    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel: "ghost" });
+  it.each(["ghost", "safety"])("opens the panel its address names, once: %s", async (panel) => {
+    jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel });
     await renderMap();
-    expect(screen.getByTestId("ghost-panel")).toBeOnTheScreen();
+    expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
     expect(router.setParams).toHaveBeenCalledWith({ panel: undefined });
   });
 

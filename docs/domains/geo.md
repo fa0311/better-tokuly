@@ -472,7 +472,7 @@ stop, ban and deletion), never through this crate and never to show a location t
 ghost mode.
 
 - `geoindex::Sight` records who sees whom precisely, written with every position and on every rule change.
-  `distance_between` (which social's Buzz asks) answers only if each sees the other precisely. `geoindex::nearby`
+  `distance_between` (which social's Buzz asks) answers only if each sees the other precisely. `geoindex::nearby_among`
   returns true positions: its callers must check `geoindex::mutually_precise` before telling one user anything about
   another.
 - `Geo::ingest(report: LocationReport<LocationSample>)` processes one report as the stream consumer would (simulators,
@@ -559,7 +559,8 @@ open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on serv
 ## Notifications
 
 Through `tokuly_core::outbound::notify`; the actor is the other person. The path names the subject on the map: the
-friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A check-in opens its place for
+friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A place alert that was set, asked
+for or answered opens the panel that lists them (`/map?panel=safety`), where one is approved. A check-in opens its place for
 those the text names it to, and the friend for everyone else: an address must not say more than the words do.
 
 `geo.gathering`, `geo.trip_started`, `geo.trip_arrived` and `geo.place_alert` go to whoever sees the person

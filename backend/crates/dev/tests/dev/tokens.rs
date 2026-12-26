@@ -73,6 +73,7 @@ async fn a_token_is_shown_once_stored_hashed_and_announced() {
     let notices = ctx.notifications(alice.id, "dev.token_created").await;
     assert_eq!(notices.len(), 1);
     assert!(notices[0]["body"]["ja"].as_str().unwrap().contains("backup script"));
+    assert_eq!(notices[0]["path"], "/developers/tokens");
     assert_eq!(ctx.security_events(alice.id, "API_TOKEN_CREATED").await, 1);
     let events = ctx.app.events_by("dev.token.created", alice.id).await;
     assert_eq!(events.len(), 1);

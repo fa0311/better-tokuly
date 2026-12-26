@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
-import { badgesChanged, questKeys, showClaim, showReroll } from "@tokuly/core/quest";
+import { badgesChanged, questKeys, showClaim, showcaseAfter, showReroll } from "@tokuly/core/quest";
 import { walletKeys } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useRef } from "react";
@@ -111,8 +111,6 @@ export async function chatWith(userId: string) {
   }
 }
 
-/** How many badges a showcase holds. */
-export const SHOWCASE_SIZE = 5;
 const SHOWCASE = ["quest", "showcase"];
 
 /** Putting a badge on the profile (or taking it off) and wearing its title. */
@@ -132,7 +130,9 @@ export function useBadgeChoices() {
     mutationKey: SHOWCASE,
     scope: { id: SHOWCASE.join() },
     // What is shown now is known already: it is on screen before the server answers.
-    onMutate: (keys) =>
+    onMutate: (keys) => {
+      // The list being read again after the choice before would come without this one.
+      void queryClient.cancelQueries({ queryKey: questKeys.userBadges(""), exact: true });
       queryClient.setQueryData<quest.ListUserBadgesResponse>(questKeys.userBadges(""), (data) => {
         if (!data) return data;
         const byKey = new Map(
@@ -140,7 +140,8 @@ export function useBadgeChoices() {
         );
         const showcase = keys.flatMap((key) => byKey.get(key) ?? []);
         return showcase.length === keys.length ? { ...data, showcase } : data;
-      }),
+      });
+    },
     onError,
     // Read again after the last of them: an answer in between would undo the choices that follow it.
     onSettled: () => {
@@ -153,7 +154,10 @@ export function useBadgeChoices() {
     onSuccess: changed,
     onError,
   });
-  return { showcase, title };
+  /** A tap on a badge that is `shown` on the profile, or is not. */
+  const toggle = (badge: quest.Badge, shown: boolean) =>
+    showcase.mutate(showcaseAfter(queryClient, badge, shown).map((item) => item.key));
+  return { showcase, toggle, title };
 }
 
 /** The missions with a request on its way: `start` is false for one already sent. */

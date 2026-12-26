@@ -1,5 +1,5 @@
 import { quest, toMillis } from "@tokuly/api";
-import { difficultyKey, fraction, missionPath } from "@tokuly/core/quest";
+import { difficultyKey, fraction } from "@tokuly/core/quest";
 import { router } from "expo-router";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -52,7 +52,7 @@ export function MissionCard({
   const expired = mission.state === quest.MissionState.EXPIRED;
   // A mission of an earlier period stays listed until it is claimed; it cannot be swapped.
   const current = mission.endsAt ? toMillis(mission.endsAt) > now : false;
-  const path = missionPath(mission);
+  const path = mission.path;
   const progress = t("missions.progress", {
     progress: Number(mission.progress).toLocaleString(),
     target: Number(mission.target).toLocaleString(),

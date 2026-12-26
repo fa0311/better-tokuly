@@ -44,6 +44,8 @@ const REFIRE_AFTER_MS: i64 = 5 * 60 * 1000;
 const EXIT_FACTOR: f64 = 1.25;
 const EXIT_MARGIN_M: f64 = 20.0;
 const MAX_SOS_MESSAGE_CHARS: usize = 200;
+/// The panel of the map that lists the alerts, and where one about me is approved.
+const ALERTS_PATH: &str = "/map?panel=safety";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct AlertRow {
@@ -571,7 +573,7 @@ impl SafetyService for Geo {
                         format!("あなたが{place_ja}{verb_ja}毎回{name}さんに通知するよ。承認する？"),
                         format!("{name} would be told every time you {verb_en} {place_en}. Approve?"),
                     ),
-                    "/safety/alerts",
+                    ALERTS_PATH,
                 )
             } else {
                 NotificationRequest::new(
@@ -582,7 +584,7 @@ impl SafetyService for Geo {
                         format!("あなたが{place_ja}{verb_ja}{name}さんに一度だけ通知するよ"),
                         format!("{name} will be told once when you {verb_en} {place_en}"),
                     ),
-                    "/safety/alerts",
+                    ALERTS_PATH,
                 )
             };
             outbound::notify(&mut *tx, &notification.actor(owner).data(serde_json::json!({ "alert_id": row.id }))).await?;
@@ -634,7 +636,7 @@ impl SafetyService for Geo {
                 "geo.place_alert_response",
                 title,
                 Localized::default(),
-                "/safety/alerts",
+                ALERTS_PATH,
             )
             .actor(subject)
             .data(serde_json::json!({ "alert_id": row.id, "approved": approve }));

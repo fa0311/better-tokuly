@@ -33,7 +33,7 @@ use crate::{
     Geo,
     ctx::OwnerCtx,
     math::{self, Point},
-    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
+    places::{LABEL_CUSTOM, MAX_RADIUS_M, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
     sight::{self, Onlookers},
     visibility,
 };
@@ -297,23 +297,35 @@ async fn active_gathering(
     Ok(Some((row, members)))
 }
 
-/// Every named place around a gathering that is public or a member's own
-/// shared with friends: a view picks its own by where its members are.
+/// Every named place a view of a gathering may pick, public or a member's own
+/// shared with friends. A view's centre lies between the members it shows, so
+/// no further from the gathering's than the furthest member.
 async fn places_around(
     executor: impl PgExecutor<'_>,
     row: &GatheringRow,
-    members: &[Uuid],
+    members: &[SceneMember],
 ) -> AppResult<Vec<PlaceRow>> {
+    let ids: Vec<Uuid> = members.iter().map(|member| member.id).collect();
+    let centre = (row.lat, row.lng);
+    let spread = members
+        .iter()
+        .filter_map(|member| member.position)
+        .map(|position| math::distance(centre, position))
+        .fold(0.0, f64::max);
+    let reach = spread + PLACE_ALLOWANCE_M;
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PLACE_COLUMNS} FROM geo_places p
-         WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1500)
+         WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, $5)
+           AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + $4
            AND p.label = {LABEL_CUSTOM} AND {}
-         ORDER BY p.id LIMIT 50",
+         ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 50",
         known_to_sql("$3")
     )))
     .bind(row.lat)
     .bind(row.lng)
-    .bind(members)
+    .bind(ids)
+    .bind(reach)
+    .bind(MAX_RADIUS_M + reach)
     .fetch_all(executor)
     .await?)
 }
@@ -624,13 +636,13 @@ impl Geo {
     /// What the per-viewer rule needs to know about a gathering, for showing it.
     async fn scene(&self, row: &GatheringRow, members: &[(Uuid, DateTime<Utc>)]) -> AppResult<Scene> {
         let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
-        let onlookers = self.onlookers(&ids).await?;
-        let places = places_around(&self.core.db, row, &ids).await?;
+        let members = self.scene_members(members, self.onlookers(&ids).await?).await?;
+        let places = places_around(&self.core.db, row, &members).await?;
         let mut blocked = HashMap::new();
         for owner in public_owners(&places) {
             blocked.insert(owner, graph::blocked_ids_either(&self.core, owner).await?.into_iter().collect());
         }
-        self.compose_scene(row, members, onlookers, places, &blocked).await
+        Ok(self.compose_scene(row, members, places, &blocked))
     }
 
     /// The same for telling people of it, read on the transaction that does
@@ -642,25 +654,22 @@ impl Geo {
         members: &[(Uuid, DateTime<Utc>)],
         onlookers: Onlookers,
     ) -> AppResult<Scene> {
-        let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
-        let places = places_around(&mut **tx, row, &ids).await?;
+        let members = self.scene_members(members, onlookers).await?;
+        let places = places_around(&mut **tx, row, &members).await?;
         let blocked = graph::blocked_either_in(tx, &public_owners(&places)).await?;
-        self.compose_scene(row, members, onlookers, places, &blocked).await
+        Ok(self.compose_scene(row, members, places, &blocked))
     }
 
-    /// Puts a scene together. Asks the live states, which are not in the
-    /// database, and nothing else.
-    async fn compose_scene(
+    /// The members with where they are and who sees them. Asks the live
+    /// states, which are not in the database, and nothing else.
+    async fn scene_members(
         &self,
-        row: &GatheringRow,
         members: &[(Uuid, DateTime<Utc>)],
         mut onlookers: Onlookers,
-        places: Vec<PlaceRow>,
-        blocked: &HashMap<Uuid, HashSet<Uuid>>,
-    ) -> AppResult<Scene> {
+    ) -> AppResult<Vec<SceneMember>> {
         let ids: Vec<Uuid> = members.iter().map(|(id, _)| *id).collect();
         let states = self.load_states(&ids).await?;
-        let members = members
+        Ok(members
             .iter()
             .zip(states)
             .map(|((id, arrived_at), state)| {
@@ -669,7 +678,17 @@ impl Geo {
                     state.filter(|state| state.located() && state.pin.sharing).map(|state| state.pin.position());
                 SceneMember { id: *id, arrived_at: *arrived_at, position, ctx, friends }
             })
-            .collect();
+            .collect())
+    }
+
+    /// Puts a scene together from what was read.
+    fn compose_scene(
+        &self,
+        row: &GatheringRow,
+        members: Vec<SceneMember>,
+        places: Vec<PlaceRow>,
+        blocked: &HashMap<Uuid, HashSet<Uuid>>,
+    ) -> Scene {
         let places = places
             .into_iter()
             .map(|place| ScenePlace {
@@ -681,7 +700,7 @@ impl Geo {
                 closed_to: blocked.get(&place.owner_id).cloned().unwrap_or_default(),
             })
             .collect();
-        Ok(Scene { id: row.id, members, places, radius_m: self.cfg.gathering_radius_meters })
+        Scene { id: row.id, members, places, radius_m: self.cfg.gathering_radius_meters }
     }
 
     /// A viewer's view as the API message.

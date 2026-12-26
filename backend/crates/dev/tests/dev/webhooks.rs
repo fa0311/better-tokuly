@@ -487,6 +487,7 @@ async fn the_notice_of_a_disabled_webhook_writes_a_japanese_host_as_people_read_
     let notices = ctx.notifications(alice.id, "dev.webhook_disabled").await;
     assert_eq!(notices.len(), 1);
     assert!(notices[0]["body"]["en"].as_str().unwrap().contains("とくりー.localhost"));
+    assert_eq!(notices[0]["path"], format!("/developers/webhooks/{}", webhook.id));
 }
 
 #[tokio::test]

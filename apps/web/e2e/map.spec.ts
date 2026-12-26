@@ -1072,8 +1072,9 @@ test("a friend's request for a recurring alert about me can be approved", async 
     aoi,
   );
 
-  await openMap(page);
-  await openFromMore(page, "みまもり");
+  // The notice leads to where it is approved.
+  await page.goto("/notifications");
+  await page.getByText("Aoiさんから通知のリクエストが届いたよ").click();
   const row = page.getByTestId("safety-panel").getByTestId("alert-row");
   await expect(row).toContainText("あなたが駅を出たら、Aoiに通知がいく");
   await row.getByRole("button", { name: "OK" }).click();
