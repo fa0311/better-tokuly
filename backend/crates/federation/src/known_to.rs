@@ -8,10 +8,12 @@
 //! boosted a note, or voted in a poll). A row goes when that server took the account's farewell ([`gone_from`]), and with
 //! the account's federation ([`forget`]).
 //!
-//! A server is known by the inboxes it was reached at or heard from, one row each: where its accounts share an
-//! inbox that is one row, and where each account has its own, a server may take at one what it refuses at
-//! another (the inbox of somebody who blocked the account), so none stands for the others. Where a server is
-//! told is chosen when it is told ([`inboxes`]): the inbox its accounts share now, or every inbox it is known by.
+//! What knows the account is an inbox, one row each, as it was reached or heard from: where accounts share an
+//! inbox that is one row, and where each has its own, one may take what another refuses (the inbox of somebody
+//! who blocked the account), so none stands for the others. Nor does a host stand for a server: the sites of one
+//! network share a host and keep their own accounts. Where each is told is chosen when it is told ([`inboxes`]),
+//! and when an account elsewhere is no longer stored here, what it was reached at is carried to the inbox it
+//! shared ([`accounts_gone`]).
 //!
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
 //! signature leaves no name, and one with a signature that nothing else follows is no reason to write to it.
@@ -67,18 +69,22 @@ async fn write(tx: &mut PgConnection, user_id: Uuid, hosts: &[String], inboxes: 
     Ok(())
 }
 
-/// The server of `inbox` took the farewell of `user_id`: it has nothing of the account any more, at whichever of
-/// its inboxes it took it. Unless the account is federated again by now: a farewell that was on its way when it was
-/// turned on again cannot be called back, and what the server did since (a follow) may be older or newer than its
-/// taking the farewell. Then it stays known, which costs one delivery and loses nobody.
+/// The farewell of `user_id` was taken at `inbox`: whoever is reached there has nothing of the account any more.
+/// That is the row of the inbox itself, and the rows of accounts that name it as the inbox they share. Other
+/// inboxes of the same host stay: a host is not always one server (sites of one network each keep their own
+/// accounts), and each of them is sent the farewell itself. Unless the account is federated again by now: a
+/// farewell that was on its way when it was turned on again cannot be called back, and what was done there since
+/// (a follow) may be older or newer than its taking the farewell. Then it stays known, which costs one delivery
+/// and loses nobody.
 pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str) -> AppResult<()> {
-    let Some(host) = host_of(inbox) else { return Ok(()) };
     sqlx::query(
-        "DELETE FROM federation_known_to WHERE user_id = $1 AND host = $2
+        "DELETE FROM federation_known_to k WHERE k.user_id = $1
+         AND (k.inbox = $2 OR EXISTS (SELECT 1 FROM federation_remote_actors a
+                                      WHERE a.inbox = k.inbox AND a.shared_inbox = $2))
          AND NOT EXISTS (SELECT 1 FROM federation_accounts f WHERE f.user_id = $1 AND f.enabled)",
     )
     .bind(user_id)
-    .bind(host)
+    .bind(inbox)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -91,18 +97,40 @@ pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResul
     Ok(())
 }
 
-/// Where each server that knows `user_id` is told. A server whose account read last here names an inbox its
-/// accounts share is told there, once: that is what the server says of itself now. Any other is told at every
-/// inbox it is known by: its accounts have their own (or none of them is stored here any more), one of them may
-/// refuse what another takes, and one that is gone ends only its own delivery.
+/// Accounts elsewhere are not stored here any more (deleted there, or idle): `gone` has the inbox of each and the
+/// inbox it said it shared. What knew an account here through such an inbox is known by the shared one from now
+/// on, which outlives the account; an inbox of its own with no shared one stays, as the only way there.
+pub(crate) async fn accounts_gone(tx: &mut PgConnection, gone: &[(String, Option<String>)]) -> AppResult<()> {
+    let (own, shared): (Vec<&str>, Vec<&str>) =
+        gone.iter().filter_map(|(own, shared)| Some((own.as_str(), shared.as_deref()?))).unzip();
+    if own.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO federation_known_to (user_id, host, inbox)
+         SELECT DISTINCT k.user_id, k.host, g.shared FROM unnest($1::text[], $2::text[]) AS g (own, shared)
+         JOIN federation_known_to k ON k.inbox = g.own
+         ORDER BY k.host, g.shared
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&own)
+    .bind(&shared)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM federation_known_to WHERE inbox = ANY($1)").bind(&own).execute(&mut *tx).await?;
+    Ok(())
+}
+
+/// Where those that know `user_id` are told: at every inbox the account is known by, and in place of the inbox
+/// of an account stored here, at the inbox that account says it shares. One delivery stands only for the accounts
+/// that name the same shared inbox (ActivityPub, 7.1.3), never for a host: accounts of one host may belong to
+/// servers that keep their own (the sites of one network), and where each account has its own inbox, one may
+/// refuse what another takes. An inbox that is gone ends only its own delivery.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
-        "WITH now AS (
-             SELECT h.host, (SELECT a.shared_inbox FROM federation_remote_actors a
-                             WHERE a.host = h.host ORDER BY a.fetched_at DESC, a.uri LIMIT 1) AS shared
-             FROM (SELECT DISTINCT host FROM federation_known_to WHERE user_id = $1) h)
-         SELECT DISTINCT COALESCE(n.shared, k.inbox)
-         FROM federation_known_to k JOIN now n USING (host) WHERE k.user_id = $1",
+        "SELECT DISTINCT COALESCE(a.shared_inbox, k.inbox)
+         FROM federation_known_to k LEFT JOIN federation_remote_actors a ON a.inbox = k.inbox
+         WHERE k.user_id = $1",
     )
     .bind(user_id)
     .fetch_all(&mut *tx)

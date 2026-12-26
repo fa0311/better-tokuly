@@ -969,10 +969,10 @@ async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
     }
 }
 
-/// Where a known server is told is chosen when it is told. A server whose accounts share an inbox now is told
-/// there, once, whichever inboxes it was reached at before. One whose accounts have their own is told at every
-/// inbox it is known by: the one of somebody who blocked the account may refuse what another takes. So is one of
-/// which no account is stored any more.
+/// Where a known inbox is told is chosen when it is told: in place of the inbox of an account stored here, at the
+/// inbox that account says it shares now; every other as it is. Accounts with inboxes of their own are each told:
+/// the one of somebody who blocked the account may refuse what another takes. So is an inbox whose account is not
+/// stored any more.
 #[tokio::test]
 async fn a_known_server_is_told_where_its_accounts_are_now() {
     let ctx = start().await;
@@ -981,7 +981,7 @@ async fn a_known_server_is_told_where_its_accounts_are_now() {
     let (shared, own, unstored) =
         (format!("shared-{run}.example"), format!("own-{run}.example"), format!("unstored-{run}.example"));
 
-    // Reached at alice's and bob's own inboxes before the server had a shared one.
+    // Reached at alice's and bob's own inboxes before the server had a shared one; alice is not stored any more.
     known_at(&ctx, &yui, &shared, &["/users/alice/inbox", "/users/bob/inbox"]).await;
     stored(&ctx, &shared, "bob", true, 0).await;
     // Alice follows, and bob, who was read later, blocked: both inboxes, as nothing says one stands for the other.
@@ -993,6 +993,7 @@ async fn a_known_server_is_told_where_its_accounts_are_now() {
     replace_key(&ctx, &yui).await;
     let mut expected = vec![
         format!("https://{shared}/inbox"),
+        format!("https://{shared}/users/alice/inbox"),
         format!("https://{own}/users/alice/inbox"),
         format!("https://{own}/users/bob/inbox"),
         format!("https://{unstored}/users/alice/inbox"),
@@ -1001,8 +1002,7 @@ async fn a_known_server_is_told_where_its_accounts_are_now() {
     assert_eq!(told_of_the_key(&ctx, &yui).await, expected);
 }
 
-/// A shared inbox read long ago does not stand for the server when the account read last has none: the server
-/// is told at every inbox it is known by, the old shared one among them.
+/// A shared inbox does not stand for an account that names none: both are told.
 #[tokio::test]
 async fn an_old_shared_inbox_does_not_stand_for_a_server_that_names_none_now() {
     let ctx = start().await;
@@ -1016,6 +1016,30 @@ async fn an_old_shared_inbox_does_not_stand_for_a_server_that_names_none_now() {
         told_of_the_key(&ctx, &yui).await,
         [format!("https://{host}/inbox"), format!("https://{host}/users/carol/inbox")]
     );
+}
+
+/// A host is not always one server: the sites of one network share a host, each names a shared inbox of its own
+/// and keeps its own accounts. Each is told.
+#[tokio::test]
+async fn two_sites_of_one_host_are_each_told() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("network-{}.example", Uuid::now_v7().simple());
+    for site in ["a", "b"] {
+        known_at(&ctx, &yui, &host, &[&format!("/{site}/users/writer/inbox")]).await;
+        sqlx::query(
+            "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem)
+             VALUES ($1, $2, $1 || '/inbox', $3, $1, '')",
+        )
+        .bind(format!("https://{host}/{site}/users/writer"))
+        .bind(&host)
+        .bind(format!("https://{host}/{site}/inbox"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    }
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, ["a", "b"].map(|site| format!("https://{host}/{site}/inbox")));
 }
 
 /// The answer to a follow goes to the follower's own inbox, and the follower may leave: the server is known by
@@ -1159,10 +1183,10 @@ async fn a_server_told_at_two_inboxes_has_the_key_when_one_takes_it() {
     }
 }
 
-/// Its suspension and the end of it go to both inboxes, and so does the farewell: taken at one of them the server is
-/// not known any more, whichever answers first; refused at both it stays known.
+/// Its suspension and the end of it go to both inboxes, and so does the farewell: an inbox that took it is not
+/// known any more, whichever answers first, and one that refused it stays known.
 #[tokio::test]
-async fn a_server_with_two_inboxes_is_gone_when_one_takes_the_farewell() {
+async fn an_inbox_is_gone_when_it_takes_the_farewell() {
     let ctx = start().await;
     for (first, last, is_known) in [("alice", "bob", false), ("bob", "alice", false), ("bob", "alice", true)] {
         let (remote, yui, _) = followed_and_blocked(&ctx).await;
@@ -1179,6 +1203,17 @@ async fn a_server_with_two_inboxes_is_gone_when_one_takes_the_farewell() {
         for name in [first, last] {
             deliver(&ctx, pending_at(&ctx, &yui, name, "delete_actor").await).await;
         }
-        assert_eq!(!known_to(&ctx, &yui).await.is_empty(), is_known, "{first} first");
+        let mut left: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
+            .bind(yui.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+        left.sort();
+        let refused: &[&str] = if is_known { &["alice", "bob"] } else { &["bob"] };
+        assert_eq!(
+            left,
+            refused.iter().map(|name| format!("{}/inbox", remote.actor(name))).collect::<Vec<_>>(),
+            "{first} first"
+        );
     }
 }

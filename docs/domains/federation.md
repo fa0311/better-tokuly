@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2633_federation_actor_read_last_index.sql`, API `tokuly.federation.v1`
+`2633_federation_actor_inbox_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -365,13 +365,15 @@ that `Update`. Everything else is signed with the account's own key.
   something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
   liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
   since. It is written down where it happens (`known_to.rs`), in the transaction that queues the delivery or takes
-  what came in, and forgotten when that server took the account's farewell, which goes to the same servers, and
+  what came in, and an inbox is forgotten when it took the account's farewell, which goes to the same inboxes, and
   when the account's federation is purged (its next actor is another one). A farewell taken after the account
   federates again leaves the server known.
-  A server is known by every inbox it was reached at or heard from, one row each. It is told at the inbox its
-  accounts share, once, when the account of it that was read last names one. Otherwise it is told at every inbox
-  it is known by: where each account has its own inbox, one may refuse what another takes (the inbox of somebody
-  who blocked the account), and one that is gone ends only its own delivery.
+  What knows the account is an inbox, one row for each it was reached at or heard from. Each is told: in place
+  of the inbox of an account stored here, at the inbox that account says it shares (one delivery stands for the
+  accounts that name the same shared inbox, as ActivityPub has it), every other as it is. Neither one inbox nor
+  a host stands for a server: where each account has its own inbox, one may refuse what another takes (the inbox
+  of somebody who blocked the account), and the sites of one network share a host and keep their own accounts.
+  An inbox that is gone ends only its own delivery, and an inbox is forgotten when it took the farewell.
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
