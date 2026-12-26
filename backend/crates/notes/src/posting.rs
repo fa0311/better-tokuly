@@ -808,7 +808,7 @@ impl Notes {
             false => {
                 let people: HashSet<Uuid> = readers.iter().copied().chain([author]).collect();
                 let outdated_for = about.iter().map(|id| (*id, people.clone())).collect();
-                Moved { outdated_for, ..Default::default() }
+                Moved { outdated_for, by: Some(author), ..Default::default() }
             }
         };
         let mut tell = |user_id: Uuid| {
@@ -990,12 +990,15 @@ impl Notes {
             .collect();
         // Of one author each reader counted all or none of them, unless the account itself is going.
         match authors[..] {
-            [author] if !matches!(reason, RemovalReason::AccountDeleted) => {
+            [_] if !matches!(reason, RemovalReason::AccountDeleted) => {
                 moved.counters = note_counts::stored(tx, &Vec::from_iter(about)).await?;
-                moved.by = Some(author);
             }
             _ => moved.outdated = about,
         }
+        moved.by = match authors[..] {
+            [author] => Some(author),
+            _ => None,
+        };
         hashtags::adjust(tx, &uncounted).await?;
         let note_ids: Vec<Uuid> = gone.into_iter().map(|note| note.id).collect();
         // What the generic domains attached (emoji reactions, bookmarks, shares) goes with them.
@@ -1143,7 +1146,7 @@ impl Notes {
         } else if !told.is_empty() {
             let about = [updated.reply_to_id, updated.quote_of_id].into_iter().flatten();
             let outdated_for = about.map(|id| (id, told.clone())).collect();
-            self.push_moved(Moved { outdated_for, ..Default::default() }).await;
+            self.push_moved(Moved { outdated_for, by: Some(user_id), ..Default::default() }).await;
         }
         Ok(updated)
     }

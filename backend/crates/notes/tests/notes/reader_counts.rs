@@ -368,6 +368,37 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
     assert_eq!(stage.of(&now, "a visitor"), [0, 0, 1, 1]);
 }
 
+/// Who was told of a reply for a few hears that it goes, unless the two are in a block by then: that would tell them
+/// what somebody hidden from them does.
+#[tokio::test]
+async fn nobody_hears_of_a_closed_reply_across_a_block() {
+    let ctx = start().await;
+    let (author, friend) = (ctx.member("author").await, ctx.member("friend").await);
+    ctx.befriend(&author, &friend).await;
+    let note = ctx.post(&author, "asks").await;
+    let mut own = ctx.app.listen_user(author.id).await;
+    let mut told = async || -> bool {
+        own.events::<NotesEvent>(QUIET)
+            .await
+            .iter()
+            .any(|event| matches!(&event.event, Some(Push::CountersOutdatedId(id)) if *id == note.id))
+    };
+    let mut replies = Vec::new();
+    for _ in 0..3 {
+        let closed = (note.id.clone(), Visibility::VISIBILITY_FRIENDS.into());
+        replies.push(ctx.post_with(&friend, "for friends", |r| (r.reply_to_id, r.visibility) = closed.clone()).await);
+    }
+    assert!(told().await, "posted");
+    ctx.delete_note(&friend, &replies[0]).await;
+    assert!(told().await, "deleted");
+
+    ctx.block(&author, &friend).await;
+    ctx.delete_note(&friend, &replies[1]).await;
+    assert!(!told().await, "deleted across a block");
+    change_audience(&ctx, &friend, &replies[2], Visibility::VISIBILITY_FOLLOWERS).await;
+    assert!(!told().await, "shared with others across a block");
+}
+
 /// A suspension nothing here heard of is found by the hourly job, also of somebody who never posted.
 #[tokio::test]
 async fn the_hourly_job_finds_the_likes_of_who_was_suspended() {

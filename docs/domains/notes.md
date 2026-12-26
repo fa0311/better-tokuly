@@ -221,8 +221,8 @@ the reader muted count.
 - `counters_outdated_id` — how far a reader's numbers are from everybody's may have changed: read the note again. It goes
   to those in a block with whoever acted, on the topic, and to everyone there after a lock, a suspension, a mark
   for adults, a changed audience or an erased account. Of a reply or a quote that is not open only its author and those it
-  told hear, each on their own connection: the topic says nothing, and others who may see it have the new number with
-  their next read.
+  told hear, each on their own connection, and no longer whoever is in a block with the author by then: the topic says
+  nothing, and others who may see it have the new number with their next read.
 - `note_deleted_id`, `note_edited` (read again), `link_preview_resolved` (to the topic only when the note is listed;
   always to the author).
 - `poll_updated` — someone voted (coalesced) or the poll closed. Carries whether it closed and, only when everyone may

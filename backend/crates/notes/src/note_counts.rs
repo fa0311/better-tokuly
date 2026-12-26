@@ -107,12 +107,13 @@ pub(crate) async fn stored(tx: &mut Transaction<'_, Postgres>, notes: &[Uuid]) -
 pub(crate) struct Moved {
     /// Everybody's numbers after something open of one person came or went.
     pub counters: Vec<NoteCounters>,
-    /// Whose it was: those in a block with them never counted it.
+    /// Whose doing it was: those in a block with them never counted it.
     pub by: Option<Uuid>,
     /// Notes whose numbers changed in a way that is different for each reader.
     pub outdated: HashSet<Uuid>,
     /// Notes whose numbers changed only for these people. Told to them alone:
-    /// nobody else is to learn that there was something.
+    /// nobody else is to learn that there was something, nor who is in a block
+    /// with [`Self::by`] by now, though they were told of it once.
     pub outdated_for: HashMap<Uuid, HashSet<Uuid>>,
 }
 
@@ -192,23 +193,25 @@ impl Notes {
     /// hears nothing of what a person hidden from them does.
     pub(crate) async fn push_moved(&self, moved: Moved) {
         let Moved { counters, by, mut outdated, outdated_for } = moved;
+        let hidden = match by {
+            Some(person) if !counters.is_empty() || !outdated_for.is_empty() => {
+                graph::blocked_ids_either(&self.core, person).await.map(Some)
+            }
+            _ => Ok(Some(Vec::new())),
+        };
+        let hidden = hidden.unwrap_or_else(|error| {
+            tracing::warn!(%error, "whom a note's numbers do not concern could not be read");
+            None
+        });
         if !counters.is_empty() {
-            let hidden = match by {
-                Some(person) => graph::blocked_ids_either(&self.core, person).await.map(Some),
-                None => Ok(Some(Vec::new())),
-            };
-            let hidden = hidden.unwrap_or_else(|error| {
-                tracing::warn!(%error, "whom a note's numbers do not concern could not be read");
-                None
-            });
-            match hidden.filter(|hidden| hidden.len() <= MAX_EXCEPT) {
+            match hidden.as_ref().filter(|hidden| hidden.len() <= MAX_EXCEPT) {
                 Some(hidden) => {
                     for counters in counters {
                         let Ok(note) = Uuid::parse_str(&counters.note_id) else { continue };
                         let read_again = Push::CountersOutdatedId(counters.note_id.clone());
                         let topic = note_topic(note);
-                        self.push_topic_except(&topic, Push::CountersChanged(Box::new(counters)), &hidden).await;
-                        self.push_topic_only(&topic, read_again, &hidden).await;
+                        self.push_topic_except(&topic, Push::CountersChanged(Box::new(counters)), hidden).await;
+                        self.push_topic_only(&topic, read_again, hidden).await;
                     }
                 }
                 None => outdated.extend(counters.iter().filter_map(|c| Uuid::parse_str(&c.note_id).ok())),
@@ -217,7 +220,11 @@ impl Notes {
         for note in &outdated {
             self.push_topic(&note_topic(*note), Push::CountersOutdatedId(note.to_string())).await;
         }
-        for (note, people) in outdated_for.into_iter().filter(|(note, _)| !outdated.contains(note)) {
+        for (note, mut people) in outdated_for.into_iter().filter(|(note, _)| !outdated.contains(note)) {
+            people.retain(|person| match &hidden {
+                Some(hidden) => !hidden.contains(person),
+                None => by == Some(*person), // not known: only who did it
+            });
             self.push_users(people, Push::CountersOutdatedId(note.to_string())).await;
         }
     }
