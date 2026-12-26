@@ -514,7 +514,7 @@ impl Dev {
                         app.name
                     ),
                 ),
-                "/settings/apps",
+                "/developers/authorized",
             )
             .data(serde_json::json!({ "app_id": app.id, "scopes": scopes }));
             outbound::notify(&mut *tx, &notice).await?;

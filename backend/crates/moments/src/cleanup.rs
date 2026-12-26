@@ -5,7 +5,7 @@
 //! handler gives the same result when its event arrives twice, and one about
 //! a row that is gone does nothing. Blocks, unfriendings and suspensions need
 //! no handler: every read asks the social graph and the account's state.
-use tokuly_core::{events::Event, outbound, prelude::*};
+use tokuly_core::{events::Event, jobs::Turns, outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::common::SubjectType;
 
@@ -18,9 +18,6 @@ use crate::{
     model::{moment_holder, reaction_holder, realmoji_holder, reason},
     vlogs::vlog_holder,
 };
-
-/// Rows purged per transaction.
-const PURGE_BATCH: i64 = 200;
 
 impl Moments {
     /// Handles one of the events the domain consumes (see `workers`).
@@ -163,84 +160,118 @@ impl Moments {
     /// Removes for good what was kept for reports and whose evidence period
     /// is over: deleted moments (with every reaction on them) and replaced or
     /// taken back reactions. Returns how many moments and reactions went.
+    /// Each moment goes with its reactions, and each reaction by itself, in a
+    /// transaction of its own: one that fails keeps no other here longer.
     pub async fn purge(&self) -> AppResult<(usize, usize)> {
-        let days = self.cfg.evidence_days;
+        let days = self.cfg.evidence_days as i32;
         let (mut moments_gone, mut reactions_gone) = (0, 0);
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let moments: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM moments WHERE deleted_at < now() - make_interval(days => $1::int)
-                 ORDER BY deleted_at LIMIT $2 FOR UPDATE SKIP LOCKED",
-            )
-            .bind(days as i32)
-            .bind(PURGE_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            let reactions: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM moment_reactions
-                 WHERE moment_id = ANY($1) OR removed_at < now() - make_interval(days => $2::int)
-                 ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED",
-            )
-            .bind(&moments)
-            .bind(days as i32)
-            .bind(PURGE_BATCH * 10)
-            .fetch_all(&mut *tx)
-            .await?;
-            if moments.is_empty() && reactions.is_empty() {
-                return Ok((moments_gone, reactions_gone));
+        let mut turns = Turns::new("purging a deleted moment or reaction");
+        let moments: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM moments WHERE deleted_at < now() - make_interval(days => $1::int) ORDER BY deleted_at",
+        )
+        .bind(days)
+        .fetch_all(&self.core.db)
+        .await?;
+        for moment_id in moments {
+            if let Some(Some(reactions)) = turns.took(moment_id, self.purge_moment(moment_id).await) {
+                moments_gone += 1;
+                reactions_gone += reactions;
             }
-            for reaction_id in &reactions {
-                assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
-            }
-            for moment_id in &moments {
-                assets::detach_holder(&mut tx, &moment_holder(*moment_id)).await?;
-            }
-            sqlx::query("DELETE FROM moment_reactions WHERE id = ANY($1)").bind(&reactions).execute(&mut *tx).await?;
-            // The purged moments' reactions the batch did not reach go too,
-            // announced like the others.
-            let leftover: Vec<Uuid> =
-                sqlx::query_scalar("DELETE FROM moment_reactions WHERE moment_id = ANY($1) RETURNING id")
-                    .bind(&moments)
-                    .fetch_all(&mut *tx)
-                    .await?;
-            for reaction_id in &leftover {
-                assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
-            }
-            sqlx::query("DELETE FROM moments WHERE id = ANY($1)").bind(&moments).execute(&mut *tx).await?;
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT, &moments).await?;
-            let all_reactions: Vec<Uuid> = reactions.iter().chain(&leftover).copied().collect();
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &all_reactions).await?;
-            tx.commit().await?;
-            moments_gone += moments.len();
-            reactions_gone += all_reactions.len();
         }
+        let reactions: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM moment_reactions WHERE removed_at < now() - make_interval(days => $1::int) ORDER BY id",
+        )
+        .bind(days)
+        .fetch_all(&self.core.db)
+        .await?;
+        for reaction_id in reactions {
+            let went = self.purge_reaction(reaction_id).await;
+            reactions_gone += usize::from(turns.took(reaction_id, went).unwrap_or(false));
+        }
+        turns.end().map(|()| (moments_gone, reactions_gone))
+    }
+
+    /// Removes one moment and every reaction on it, and returns how many
+    /// those were; `None` if somebody else has the moment.
+    async fn purge_moment(&self, moment_id: Uuid) -> AppResult<Option<usize>> {
+        let mut tx = self.core.db.begin().await?;
+        let claimed: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM moments WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE SKIP LOCKED",
+        )
+        .bind(moment_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if claimed.is_none() {
+            return Ok(None);
+        }
+        let reactions: Vec<Uuid> = sqlx::query_scalar("DELETE FROM moment_reactions WHERE moment_id = $1 RETURNING id")
+            .bind(moment_id)
+            .fetch_all(&mut *tx)
+            .await?;
+        for reaction_id in &reactions {
+            assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
+        }
+        assets::detach_holder(&mut tx, &moment_holder(moment_id)).await?;
+        sqlx::query("DELETE FROM moments WHERE id = $1").bind(moment_id).execute(&mut *tx).await?;
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT, moment_id).await?;
+        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, &reactions).await?;
+        tx.commit().await?;
+        Ok(Some(reactions.len()))
+    }
+
+    /// Removes one reaction that was replaced or taken back; false if
+    /// somebody else has it.
+    async fn purge_reaction(&self, reaction_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone = sqlx::query(
+            "DELETE FROM moment_reactions
+             WHERE id = (SELECT id FROM moment_reactions WHERE id = $1 AND removed_at IS NOT NULL FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(reaction_id)
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(false);
+        }
+        assets::detach_holder(&mut tx, &reaction_holder(reaction_id)).await?;
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT_REACTION, reaction_id).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// Removes for good the deleted vlogs whose evidence period is over.
     /// Returns how many went.
     pub async fn purge_vlogs(&self) -> AppResult<usize> {
+        let vlogs: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM moment_vlogs WHERE deleted_at < now() - make_interval(days => $1::int) ORDER BY deleted_at",
+        )
+        .bind(self.cfg.evidence_days as i32)
+        .fetch_all(&self.core.db)
+        .await?;
         let mut gone = 0;
-        loop {
-            let mut tx = self.core.db.begin().await?;
-            let vlogs: Vec<Uuid> = sqlx::query_scalar(
-                "DELETE FROM moment_vlogs WHERE id IN (
-                     SELECT id FROM moment_vlogs WHERE deleted_at < now() - make_interval(days => $1::int)
-                     ORDER BY deleted_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-                 RETURNING id",
-            )
-            .bind(self.cfg.evidence_days as i32)
-            .bind(PURGE_BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            if vlogs.is_empty() {
-                return Ok(gone);
-            }
-            for vlog_id in &vlogs {
-                assets::detach_holder(&mut tx, &vlog_holder(*vlog_id)).await?;
-            }
-            outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, &vlogs).await?;
-            tx.commit().await?;
-            gone += vlogs.len();
+        let mut turns = Turns::new("purging a deleted vlog");
+        for vlog_id in vlogs {
+            gone += usize::from(turns.took(vlog_id, self.purge_vlog(vlog_id).await).unwrap_or(false));
         }
+        turns.end().map(|()| gone)
+    }
+
+    /// Removes one vlog; false if somebody else has it.
+    async fn purge_vlog(&self, vlog_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone = sqlx::query(
+            "DELETE FROM moment_vlogs
+             WHERE id = (SELECT id FROM moment_vlogs WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(vlog_id)
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(false);
+        }
+        assets::detach_holder(&mut tx, &vlog_holder(vlog_id)).await?;
+        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, vlog_id).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }

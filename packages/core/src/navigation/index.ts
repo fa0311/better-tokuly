@@ -801,8 +801,19 @@ export const MAP_PANELS: readonly (Destination & { id: MapPanelId })[] = [
       en: ["halfway", "middle", "meeting point", "where to meet", "in between", "midpoint"],
     },
   },
+  {
+    // Where the notice about a place alert leads: it is approved here.
+    id: "safety",
+    path: "/map?panel=safety",
+    label: "map:safety.title",
+    icon: "BellRing",
+    keywords: {
+      ja: ["見守り", "到着通知", "着いたら通知", "とうちゃく", "SOS", "緊急", "きんきゅう"],
+      en: ["arrival alert", "place alert", "tell me when they arrive", "emergency", "sos"],
+    },
+  },
 ];
-export type MapPanelId = "ghost" | "replay" | "meet";
+export type MapPanelId = "ghost" | "replay" | "meet" | "safety";
 
 /** The panel an address of the map asks for, if it is one of them. */
 export function mapPanel(value: unknown): MapPanelId | undefined {

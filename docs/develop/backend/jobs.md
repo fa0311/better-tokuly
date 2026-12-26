@@ -109,7 +109,9 @@ divided by it (45 seconds is every 30, 50 minutes every 30, 5 hours every 4), an
 **A run over many things** (accounts, rooms, files that are due) gives each its turn, whether or not another's fails:
 `jobs::Turns` logs each failure with what it was about and returns the first at the end, so that the run fails and is
 counted. What fails is still due next time, so the list of what is due has no limit, or is read on by pages from behind
-the last ID; a run that takes the oldest hundred each time does nothing for the others once a hundred fail. The steps of
+the last ID; a run that takes the oldest hundred each time does nothing for the others once a hundred fail. Each thing is claimed,
+changed and told of in a transaction of its own, not a batch in one, which would fail as a whole with one of them; a
+batch is for a single statement over a set, with nothing done for each row. The steps of
 a run that have nothing to do with each other are turns too. A run stops at a failure only where what follows builds on
 it, and says so.
 

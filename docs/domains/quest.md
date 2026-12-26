@@ -200,7 +200,8 @@ it runs: days, state, next milestone).
 `Quest::spawn_workers` (worker processes only): the consumers and the timers.
 
 - Event and analytics consumers `quest`.
-- `quest.flush` (every second) — days whose delay is over go to PostgreSQL; one process per player at a time.
+- `quest.flush` (every second) — days whose delay is over go to PostgreSQL, all of them on every look, so that players who
+  fail keep no other waiting; one process per player at a time.
 - `quest.streaks` (every minute; not before the process ran for the grace) — ends overdue streaks, sends "expires soon" reminders.
 - `quest.payouts` (every minute) — coins of mission claims and level-ups a stopped process left ungranted; streak restores it
   left unfinished.

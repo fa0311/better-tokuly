@@ -52,8 +52,11 @@ const ATTEMPT_SLACK: Duration = Duration::from_secs(2);
 /// Bumps one shake can produce (a group of friends shaking together). At
 /// most one of them can be with a stranger.
 const MAX_BUMPS_PER_SHAKE: usize = 4;
-/// Candidates examined around one shake.
-const MAX_CANDIDATES: usize = 12;
+/// Open shakes read around one shake, nearest first. Whether one matches (its
+/// moment, a block, a stranger who keeps out of nearby discovery) is known only
+/// after reading it, so this is far more than a shake can bump: in a crowd
+/// that shakes at once nobody takes the place of the right partner.
+const MAX_SCAN: usize = 500;
 /// Mutual friends told about one bump.
 const MAX_BUMP_AUDIENCE: usize = 200;
 /// Mutual friends hear about the same two people at most this often.
@@ -307,7 +310,7 @@ impl Social {
         let rules = self.bump_rules();
         let nearby: Vec<Uuid> = self
             .bump_attempts()
-            .within(&core.cache, mine.lat, mine.lng, rules.search_radius(), MAX_CANDIDATES)
+            .within(&core.cache, mine.lat, mine.lng, rules.search_radius(), MAX_SCAN)
             .await?
             .into_iter()
             .map(|(id, _)| id)

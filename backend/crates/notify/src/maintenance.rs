@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions},
     export::DataExporter,
-    jobs::{JobKind, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, Tick, Turns},
     prelude::*,
 };
 
@@ -102,108 +102,79 @@ impl Notify {
     /// Removes what is past its keep-by date: inbox entries older than the
     /// retention period, markers of long-handled events, and push
     /// registrations whose session ended.
+    ///
+    /// The steps have nothing to do with each other: each has its turn.
     pub async fn run_retention(&self) -> AppResult<RetentionReport> {
-        let db = &self.core.db;
         let mut report = RetentionReport::default();
-        loop {
-            let done = sqlx::query(
-                "DELETE FROM notifications WHERE id IN (
-                     SELECT id FROM notifications WHERE occurred_at < now() - make_interval(days => $1) LIMIT $2
-                 )",
-            )
-            .bind(self.cfg.notify_retention_days as i32)
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.notifications += done.rows_affected();
-            if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
-            }
-        }
-        loop {
-            let done = sqlx::query(
-                "DELETE FROM notify_processed_events WHERE event_id IN (
-                     SELECT event_id FROM notify_processed_events WHERE processed_at < now() - make_interval(days => $1) LIMIT $2
-                 )",
-            )
-            .bind(PROCESSED_EVENT_DAYS)
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.processed_events += done.rows_affected();
-            if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
-            }
-        }
+        let mut turns = Turns::new("notify retention");
+        let kept = self.cfg.notify_retention_days as i32;
+        let inbox = self.sweep(
+            "DELETE FROM notifications WHERE id IN (
+                 SELECT id FROM notifications WHERE occurred_at < now() - make_interval(days => $1) LIMIT $2
+             )",
+            kept,
+        );
+        report.notifications = turns.took("notifications", inbox.await).unwrap_or(0);
+        let handled = self.sweep(
+            "DELETE FROM notify_processed_events WHERE event_id IN (
+                 SELECT event_id FROM notify_processed_events WHERE processed_at < now() - make_interval(days => $1) LIMIT $2
+             )",
+            PROCESSED_EVENT_DAYS,
+        );
+        report.processed_events = turns.took("processed events", handled.await).unwrap_or(0);
         // A request or push about withdrawn content cannot arrive later
         // than any other event, so the markers are kept as long.
-        loop {
-            let done = sqlx::query(
-                "DELETE FROM notify_withdrawn WHERE ref_id IN (
-                     SELECT ref_id FROM notify_withdrawn WHERE withdrawn_at < now() - make_interval(days => $1) LIMIT $2
-                 )",
-            )
-            .bind(PROCESSED_EVENT_DAYS)
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.withdrawn += done.rows_affected();
-            if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
-            }
-        }
+        let withdrawn = self.sweep(
+            "DELETE FROM notify_withdrawn WHERE ref_id IN (
+                 SELECT ref_id FROM notify_withdrawn WHERE withdrawn_at < now() - make_interval(days => $1) LIMIT $2
+             )",
+            PROCESSED_EVENT_DAYS,
+        );
+        report.withdrawn = turns.took("withdrawn content", withdrawn.await).unwrap_or(0);
         // Likewise the latest edit of a comment: a request or push from
         // before it cannot arrive later than any other event.
-        loop {
-            let done = sqlx::query(
-                "DELETE FROM notify_edits WHERE ref_id IN (
-                     SELECT ref_id FROM notify_edits WHERE recorded_at < now() - make_interval(days => $1) LIMIT $2
-                 )",
-            )
-            .bind(PROCESSED_EVENT_DAYS)
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.edits += done.rows_affected();
-            if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
-            }
-        }
+        let edits = self.sweep(
+            "DELETE FROM notify_edits WHERE ref_id IN (
+                 SELECT ref_id FROM notify_edits WHERE recorded_at < now() - make_interval(days => $1) LIMIT $2
+             )",
+            PROCESSED_EVENT_DAYS,
+        );
+        report.edits = turns.took("edits", edits.await).unwrap_or(0);
         // And the latest change of who may see something.
-        loop {
-            let done = sqlx::query(
-                "DELETE FROM notify_audiences WHERE ref_id IN (
-                     SELECT ref_id FROM notify_audiences WHERE recorded_at < now() - make_interval(days => $1) LIMIT $2
-                 )",
-            )
-            .bind(PROCESSED_EVENT_DAYS)
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.audiences += done.rows_affected();
-            if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
-            }
-        }
+        let audiences = self.sweep(
+            "DELETE FROM notify_audiences WHERE ref_id IN (
+                 SELECT ref_id FROM notify_audiences WHERE recorded_at < now() - make_interval(days => $1) LIMIT $2
+             )",
+            PROCESSED_EVENT_DAYS,
+        );
+        report.audiences = turns.took("audiences", audiences.await).unwrap_or(0);
         // A push older than this is not sent any more, nor again.
+        let pushes = self.sweep(
+            "DELETE FROM notify_push_done WHERE ctid = ANY (ARRAY(
+                 SELECT ctid FROM notify_push_done
+                 WHERE done_at < now() - make_interval(days => 1, secs => $1) LIMIT $2
+             ))",
+            f64::from(self.cfg.push_ttl_seconds),
+        );
+        report.pushes_done = turns.took("pushes done", pushes.await).unwrap_or(0);
+        report.devices = turns.took("devices", devices::sweep_ended_sessions(&self.core).await).unwrap_or(0);
+        turns.end().map(|()| report)
+    }
+
+    /// Runs `statement`, which deletes up to `$2` rows older than `age`
+    /// (`$1`), until none are left; how many went.
+    async fn sweep<'q, A>(&self, statement: &'static str, age: A) -> AppResult<u64>
+    where
+        A: sqlx::Encode<'q, sqlx::Postgres> + sqlx::Type<sqlx::Postgres> + Copy + Send + 'q,
+    {
+        let mut gone = 0;
         loop {
-            let done = sqlx::query(
-                "DELETE FROM notify_push_done WHERE ctid = ANY (ARRAY(
-                     SELECT ctid FROM notify_push_done
-                     WHERE done_at < now() - make_interval(days => 1, secs => $1) LIMIT $2
-                 ))",
-            )
-            .bind(f64::from(self.cfg.push_ttl_seconds))
-            .bind(SWEEP_BATCH)
-            .execute(db)
-            .await?;
-            report.pushes_done += done.rows_affected();
+            let done = sqlx::query(statement).bind(age).bind(SWEEP_BATCH).execute(&self.core.db).await?;
+            gone += done.rows_affected();
             if done.rows_affected() < SWEEP_BATCH as u64 {
-                break;
+                return Ok(gone);
             }
         }
-        report.devices = devices::sweep_ended_sessions(&self.core).await?;
-        Ok(report)
     }
 
     /// Handles `identity.user.deleted`: removes everything about the user,

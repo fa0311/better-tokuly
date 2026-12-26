@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{
+    jobs::Turns,
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -463,6 +464,7 @@ impl Geo {
     /// trigger it.
     pub async fn count_visits(&self) -> AppResult<u64> {
         let mut changed = 0;
+        let mut turns = Turns::new("counting the visits of a page of places");
         let mut after = Uuid::nil();
         loop {
             let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_places WHERE id > $1 ORDER BY id LIMIT $2")
@@ -472,29 +474,34 @@ impl Geo {
                 .await?;
             let Some(last) = ids.last() else { break };
             after = *last;
-            let mut tx = self.core.db.begin().await?;
-            let places: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE geo_places SET visit_count = counted.visits
-                 FROM (SELECT p.id AS place, count(v.id) AS visits
-                       FROM geo_places p
-                       LEFT JOIN geo_visits v ON v.place_id = p.id
-                        AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r
-                                        WHERE r.owner_id = v.user_id AND r.mode <> 1
-                                          AND (r.until IS NULL OR r.until > now() OR r.by_default))
-                       WHERE p.id = ANY($1) GROUP BY p.id) counted
-                 WHERE id = counted.place AND visit_count <> counted.visits
-                 RETURNING {PLACE_COLUMNS}"
-            )))
-            .bind(&ids)
-            .fetch_all(&mut *tx)
-            .await?;
-            changed += places.len() as u64;
-            for place in places.iter().filter(|place| place.visibility == PUBLIC) {
-                outbound::index(&mut *tx, search_doc(place)).await?;
-            }
-            tx.commit().await?;
+            changed += turns.took(ids[0], self.count_visits_of(&ids).await).unwrap_or(0);
         }
-        Ok(changed)
+        turns.end().map(|()| changed)
+    }
+
+    /// Counts the visits of `ids`; how many of the counts were wrong.
+    async fn count_visits_of(&self, ids: &[Uuid]) -> AppResult<u64> {
+        let mut tx = self.core.db.begin().await?;
+        let places: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE geo_places SET visit_count = counted.visits
+             FROM (SELECT p.id AS place, count(v.id) AS visits
+                   FROM geo_places p
+                   LEFT JOIN geo_visits v ON v.place_id = p.id
+                    AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r
+                                    WHERE r.owner_id = v.user_id AND r.mode <> 1
+                                      AND (r.until IS NULL OR r.until > now() OR r.by_default))
+                   WHERE p.id = ANY($1) GROUP BY p.id) counted
+             WHERE id = counted.place AND visit_count <> counted.visits
+             RETURNING {PLACE_COLUMNS}"
+        )))
+        .bind(ids)
+        .fetch_all(&mut *tx)
+        .await?;
+        for place in places.iter().filter(|place| place.visibility == PUBLIC) {
+            outbound::index(&mut *tx, search_doc(place)).await?;
+        }
+        tx.commit().await?;
+        Ok(places.len() as u64)
     }
 
     /// Past stays of the owner inside a new or moved place become visits to

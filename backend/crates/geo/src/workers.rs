@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use tokuly_core::{
     bus::{STREAM_LOCATIONS, StartAt},
     events::{self, ConsumeOptions},
-    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick, Turns},
     prelude::*,
     presence::{LOCATION_SUBJECT_PREFIX, LocationReport},
 };
@@ -106,13 +106,13 @@ impl Geo {
         self.core.jobs.every(Housekeeping, Schedule::DailyAt(18, 26), move || {
             let geo = geo.clone();
             async move {
-                // One that fails keeps no other from running.
-                let retention = geo.enforce_retention().await;
-                let pruned = geo.prune().await;
-                let counted = geo.count_visits().await;
-                tracing::info!(users = retention?, "location history retention applied");
-                pruned?;
-                counted.map(drop)
+                let mut turns = Turns::new("geo housekeeping");
+                if let Some(users) = turns.took("retention", geo.enforce_retention().await) {
+                    tracing::info!(users, "location history retention applied");
+                }
+                turns.took("pruning", geo.prune().await);
+                turns.took("visit counts", geo.count_visits().await);
+                turns.end()
             }
         });
 
@@ -210,6 +210,7 @@ impl Geo {
     pub async fn enforce_retention(&self) -> AppResult<u64> {
         let now = Utc::now();
         let mut limited = 0;
+        let mut turns = Turns::new("applying the location history limit");
         let mut after = Uuid::nil();
         loop {
             // Only accounts that ever changed their privacy settings can have a limit.
@@ -228,28 +229,40 @@ impl Geo {
                 }
             }
             for (days, users) in by_days {
-                limited += users.len() as u64;
                 for batch in users.chunks(RETENTION_BATCH) {
-                    self.delete_points_before(batch, now - chrono::Duration::days(days as i64)).await?;
+                    let went = self.delete_points_before(batch, now - chrono::Duration::days(days as i64)).await;
+                    let who = format_args!("{} accounts from {} on, {days} days", batch.len(), batch[0]);
+                    if turns.took(who, went).is_some() {
+                        limited += batch.len() as u64;
+                    }
                 }
             }
         }
-        Ok(limited)
+        turns.end().map(|()| limited)
     }
 
     /// Deletes rows nobody will look at again: place alerts that ended a
     /// month ago, live shares that ended a week ago, gatherings and SOS
     /// alerts over after a year.
     pub async fn prune(&self) -> AppResult<()> {
-        for statement in [
-            "DELETE FROM geo_place_alerts WHERE status IN (3, 4, 5) AND created_at < now() - interval '30 days'",
-            "DELETE FROM geo_live_shares WHERE ended_at < now() - interval '7 days'",
-            "DELETE FROM geo_gatherings WHERE ended_at < now() - interval '365 days'",
-            "DELETE FROM geo_sos WHERE resolved_at < now() - interval '365 days'",
+        let mut turns = Turns::new("pruning what nobody looks at on the map any more");
+        for (rows, statement) in [
+            (
+                "place alerts",
+                "DELETE FROM geo_place_alerts WHERE status IN (3, 4, 5) AND created_at < now() - interval '30 days'",
+            ),
+            ("live shares", "DELETE FROM geo_live_shares WHERE ended_at < now() - interval '7 days'"),
+            ("gatherings", "DELETE FROM geo_gatherings WHERE ended_at < now() - interval '365 days'"),
+            ("SOS alerts", "DELETE FROM geo_sos WHERE resolved_at < now() - interval '365 days'"),
         ] {
-            sqlx::query(statement).execute(&self.core.db).await?;
+            turns.took(rows, sqlx::query(statement).execute(&self.core.db).await.map_err(AppError::from));
         }
-        // A trip's recap is not kept longer than the trip.
+        turns.took("trips", self.prune_trips().await);
+        turns.end()
+    }
+
+    /// A trip's recap is not kept longer than the trip.
+    async fn prune_trips(&self) -> AppResult<()> {
         loop {
             let mut tx = self.core.db.begin().await?;
             let trips: Vec<Uuid> = sqlx::query_scalar(

@@ -32,7 +32,7 @@ use crate::{
     Geo,
     ctx::OwnerCtx,
     math::{self, Point},
-    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
+    places::{LABEL_CUSTOM, MAX_RADIUS_M, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
     visibility,
 };
 
@@ -587,17 +587,29 @@ impl Geo {
                 friends: graph::friend_ids(&self.core, *id).await?.into_iter().collect(),
             });
         }
-        // Every named place around: a view picks its own by where its members are.
+        // Every named place a view may pick. A view's centre lies between the
+        // members it shows, so no further from the gathering's than the
+        // furthest member.
+        let centre = (row.lat, row.lng);
+        let spread = scene_members
+            .iter()
+            .filter_map(|member| member.position)
+            .map(|position| math::distance(centre, position))
+            .fold(0.0, f64::max);
+        let reach = spread + PLACE_ALLOWANCE_M;
         let around: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {PLACE_COLUMNS} FROM geo_places p
-             WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1500)
+             WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, $5)
+               AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + $4
                AND p.label = {LABEL_CUSTOM} AND {}
-             ORDER BY p.id LIMIT 50",
+             ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 50",
             known_to_sql("$3")
         )))
         .bind(row.lat)
         .bind(row.lng)
         .bind(&ids)
+        .bind(reach)
+        .bind(MAX_RADIUS_M + reach)
         .fetch_all(&self.core.db)
         .await?;
         let places = around
