@@ -148,6 +148,19 @@ pub async fn queue(tx: &mut Transaction<'_, Postgres>, table: &'static str, id: 
     jobs::enqueue(tx, LookUp, &job, EnqueueOptions { run_at: Some(now() + LOOK_AFTER) }).await
 }
 
+/// Has a later look done now that a release from before [`LookUp`] queued under a kind of the domain's own, after the
+/// looks `before`. A first look is left to the [`sweep`]: queued here it would take the place of a later one that waits.
+pub async fn take_over(core: &Core, table: &'static str, id: Uuid, before: Looks) -> AppResult<()> {
+    if before.is_first() {
+        return Ok(());
+    }
+    let mut tx = core.db.begin().await?;
+    let job = LookUpJob { table: table.to_owned(), id, before };
+    jobs::enqueue(&mut tx, LookUp, &job, EnqueueOptions::default()).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 fn encoded(preview: Option<LinkPreview>) -> AppResult<Option<serde_json::Value>> {
     preview
         .map(|preview| serde_json::to_value(&preview))

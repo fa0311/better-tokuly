@@ -60,6 +60,10 @@ what counts.
 - The first release with migration 2412 reads every OAuth token and code sealed before it once, right after the migrations
   (`OAuthStore::read_earlier_records`, seconds), to learn which consent each is from. The step goes, and `scopes` becomes
   `NOT NULL`, once a stable release has it.
+- `media.text_link` took the place of the jobs `chat.link_preview` and `notes.link_preview`. What waits becomes such a job
+  by migrations 0642 and 0731; what the release before was doing meanwhile, or queues until it is swapped, is handed on
+  by chat and notes (`LookUpBefore` in the `links.rs` of each, `text_links::take_over`). They go once a stable release
+  has them.
 - v0.3.0-rc.11 is the one release that takes over what the ones before it left on NATS: events without a partition
   (since it, one entity's events are in order) and queued jobs. The notes of every later pre-release say: a server older
   than it is updated to it first, and to a later release once its `worker` has worked off both. The staff console shows
