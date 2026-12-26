@@ -41,7 +41,10 @@ use tokuly_proto::{
         VideoStudioInfo, VideoSummary, VideoViewerState, video_event,
     },
 };
-use tokuly_social::{graph::ContentAudience, lock_copies::Hold};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{Hold, Standing},
+};
 
 use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
@@ -160,11 +163,21 @@ impl VideoRow {
         self.facts().lock_facts()
     }
 
+    /// What the row says of the owner's account.
+    pub fn owner_copy(&self) -> Standing {
+        Standing { locked: self.owner_locked, suspended: self.suspended }
+    }
+
     /// The audience the video is shared with, as the social graph names it:
     /// open videos of a locked owner reach followers (and friends) only.
     pub fn effective_audience(&self) -> ContentAudience {
+        self.audience(self.owner_locked)
+    }
+
+    /// The same, given whether the owner is `locked`.
+    pub fn audience(&self, locked: bool) -> ContentAudience {
         if self.is_open() {
-            if self.owner_locked { ContentAudience::Followers } else { ContentAudience::Public }
+            if locked { ContentAudience::Followers } else { ContentAudience::Public }
         } else {
             access::audience_of(self.visibility, self.circle_id)
         }

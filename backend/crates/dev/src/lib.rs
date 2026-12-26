@@ -21,6 +21,8 @@
 //!   signing, retries and the guard against requests into private networks).
 //! - **Mini apps** (`mini_apps.rs`): an application's web page opened inside
 //!   Tokuly, its manifest, staff review and what each person granted it.
+//! - **Payments** (`payments.rs`): a person pays an application's owner in
+//!   coins, through the wallet's ledger, after confirming it with their session.
 //! - **API reference** (`reference.rs`, from the descriptor set the server
 //!   embeds) and usage statistics (`usage.rs`, from ClickHouse).
 //! - `cleanup.rs`: account bans and deletions, moderation takedowns, the
@@ -60,6 +62,7 @@ mod oauth;
 mod oauth_edge;
 mod oauth_http;
 pub mod oauth_store;
+mod payments;
 pub mod reference;
 pub mod scopes;
 pub mod secrets;
@@ -202,8 +205,8 @@ impl Dev {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::dev::{
-            AppServiceExt, AuthorizationServiceExt, BotServiceExt, MiniAppReviewServiceExt, MiniAppServiceExt,
-            ReferenceServiceExt, TokenServiceExt, UsageServiceExt, WebhookServiceExt,
+            AppPaymentServiceExt, AppServiceExt, AuthorizationServiceExt, BotServiceExt, MiniAppReviewServiceExt,
+            MiniAppServiceExt, ReferenceServiceExt, TokenServiceExt, UsageServiceExt, WebhookServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = TokenServiceExt::register(me.clone(), router);
@@ -213,6 +216,7 @@ impl Dev {
         let router = WebhookServiceExt::register(me.clone(), router);
         let router = MiniAppServiceExt::register(me.clone(), router);
         let router = MiniAppReviewServiceExt::register(me.clone(), router);
+        let router = AppPaymentServiceExt::register(me.clone(), router);
         let router = ReferenceServiceExt::register(me.clone(), router);
         UsageServiceExt::register(me, router)
     }

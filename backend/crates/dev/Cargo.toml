@@ -14,6 +14,7 @@ workspace = true
 tokuly-core.workspace = true
 tokuly-proto = { workspace = true, features = ["common", "dev", "media"] }
 tokuly-identity.workspace = true
+tokuly-wallet.workspace = true
 tokio.workspace = true
 futures.workspace = true
 async-trait.workspace = true

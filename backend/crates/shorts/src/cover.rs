@@ -20,6 +20,7 @@ use std::time::Duration;
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_media::{assets, ffmpeg::FramePosition};
 use tokuly_proto::media::{AssetPurpose, AssetStatus};
+use tokuly_social::lock_copies::Hold;
 
 use crate::{
     Shorts,
@@ -144,6 +145,7 @@ impl Shorts {
         let Some(waiting) = waiting else { return Ok(false) };
         let context = listing::Context::load(self, &waiting).await?;
         let mut tx = core.db.begin().await?;
+        let held = self.hold(&mut tx, &waiting, Hold::Row).await?;
         let short_id: Option<Uuid> = match &frame {
             Some(image) => {
                 sqlx::query_scalar(
@@ -171,7 +173,7 @@ impl Shorts {
             assets::detach(&mut tx, asset_id, &holder(short_id)).await?;
         }
         // The search document carries the cover.
-        listing::after_change_in(&self.core, &mut tx, short_id, false, &context).await?;
+        listing::after_change_in(&self.core, &mut tx, short_id, false, &context, &held).await?;
         tx.commit().await?;
         if frame.is_none() && asset.is_some() {
             // A frame that failed to process is of no use to anyone.

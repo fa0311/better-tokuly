@@ -15,7 +15,6 @@ use std::{collections::HashMap, time::Duration};
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    adults_only,
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -24,14 +23,14 @@ use tokuly_proto::{
     common::SubjectType,
     notes::{Poll, PollChoice, PollTally, notes_event::Event as Push},
 };
-use tokuly_social::graph;
 
 use crate::{
     Notes,
+    authors::Telling,
     content::NewPoll,
     model::{NoteRow, TITLE_CHARS, note_path, note_topic},
     remote_polls::TallyChange,
-    visibility::{self, Viewer},
+    visibility::Viewer,
 };
 
 /// Votes one user may cast per minute.
@@ -364,7 +363,10 @@ impl Notes {
             .fetch_all(&core.db)
             .await?;
         let author = tokuly_identity::summary(core, note.author_id).await.ok();
-        let (mut tx, readers) = self.begin_telling(&note, &voters).await?;
+        let Some(Telling { mut tx, note, reached }) = self.begin_telling(note.id, note.author_id, &voters).await?
+        else {
+            return Ok(false);
+        };
         let marked = sqlx::query("UPDATE note_polls SET closed_at = now() WHERE note_id = $1 AND closed_at IS NULL")
             .bind(poll.note_id)
             .execute(&mut *tx)
@@ -379,43 +381,12 @@ impl Notes {
             .execute(&mut *tx)
             .await?;
         self.remote_votes().tally_changed(&mut tx, &TallyChange::ended(poll.note_id)).await?;
-        for user_id in readers.iter().copied().chain(std::iter::once(note.author_id)) {
+        for user_id in reached.iter().copied().chain(std::iter::once(note.author_id)) {
             outbound::notify(&mut *tx, &poll_ended(user_id, &note, author.as_ref().map(|a| a.handle.as_str()))).await?;
         }
         tx.commit().await?;
         self.push_tally(&poll, true).await;
         Ok(true)
-    }
-
-    /// Of `people`, those who may see `note` now (by its audience, without
-    /// anyone in a block with the author).
-    pub(crate) async fn still_reaching(&self, note: &NoteRow, people: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        if people.is_empty() {
-            return Ok(Vec::new());
-        }
-        let core = &self.core;
-        let author = note.author_id;
-        let hidden = graph::blocked_ids_either(core, author).await?;
-        let mut allowed: Vec<Uuid> = if note.is_listed() {
-            people.to_vec()
-        } else if note.visibility == visibility::PRIVATE {
-            note.direct_user_ids.clone()
-        } else {
-            let mut members = graph::audience_member_ids(core, author, note.audience()).await?;
-            if note.visibility != visibility::PUBLIC
-                && let Some(answered) = note.reply_to_author_id
-            {
-                members.push(answered);
-            }
-            members
-        };
-        allowed.retain(|id| people.contains(id) && *id != author && !hidden.contains(id));
-        allowed.sort_unstable();
-        allowed.dedup();
-        if note.adults_only {
-            allowed = adults_only::who_may_see(&core.db, &allowed).await?;
-        }
-        tokuly_identity::users::filter_active(core, &allowed).await
     }
 }
 
