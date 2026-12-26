@@ -245,18 +245,11 @@ impl Quest {
         Ok(DayCounters::from_fields(fields))
     }
 
-    /// Days waiting to be written whose time has come (all of them with `everything`).
-    pub(crate) async fn due_days(&self, everything: bool, limit: isize) -> AppResult<Vec<DirtyDay>> {
-        let max = if everything { "+inf".to_owned() } else { Self::now_ms().to_string() };
-        let members: Vec<String> = redis::cmd("ZRANGEBYSCORE")
-            .arg(self.dirty_key())
-            .arg("-inf")
-            .arg(max)
-            .arg("LIMIT")
-            .arg(0)
-            .arg(limit)
-            .query_async(&mut self.core.cache.conn())
-            .await?;
+    /// Every day waiting to be written whose time has come. All of them: those
+    /// that fail stay first in the queue, and would take the places of a limit.
+    pub(crate) async fn due_days(&self) -> AppResult<Vec<DirtyDay>> {
+        let members: Vec<String> =
+            self.core.cache.conn().zrangebyscore(self.dirty_key(), "-inf", Self::now_ms()).await?;
         Ok(members.iter().filter_map(|member| DirtyDay::parse(member)).collect())
     }
 

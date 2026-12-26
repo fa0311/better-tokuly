@@ -5,6 +5,7 @@ mod assistant;
 mod background;
 mod common;
 mod concurrency;
+mod failing_row;
 mod free;
 mod milestones;
 mod plans;
