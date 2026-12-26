@@ -16,7 +16,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    events as outbox,
     jobs::{JobKind, Kind},
     outbound,
     prelude::*,
@@ -80,8 +79,14 @@ pub(crate) struct Ended {
 /// These requests are gone, and their owners did not answer them: what told the owners of them goes too.
 pub(crate) async fn withdrawn(tx: &mut PgConnection, requests: &[FollowRequestWithdrawn]) -> AppResult<()> {
     for request in requests {
-        let key = request.request_id;
-        outbox::emit(&mut *tx, FOLLOW_REQUEST_WITHDRAWN, Key::of("follow_request", key), None, request).await?;
+        tokuly_core::events::emit(
+            &mut *tx,
+            FOLLOW_REQUEST_WITHDRAWN,
+            Key::of("follow_request", request.request_id),
+            None,
+            request,
+        )
+        .await?;
     }
     Ok(())
 }
