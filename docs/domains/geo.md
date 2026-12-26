@@ -466,7 +466,7 @@ stop, ban and deletion), never through this crate and never to show a location t
 ghost mode.
 
 - `geoindex::Sight` records who sees whom precisely, written with every position and on every rule change.
-  `distance_between` (which social's Buzz asks) answers only if each sees the other precisely. `geoindex::nearby`
+  `distance_between` (which social's Buzz asks) answers only if each sees the other precisely. `geoindex::nearby_among`
   returns true positions: its callers must check `geoindex::mutually_precise` before telling one user anything about
   another.
 - `Geo::ingest(report: LocationReport<LocationSample>)` processes one report as the stream consumer would (simulators,
