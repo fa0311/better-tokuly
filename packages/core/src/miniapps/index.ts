@@ -27,6 +27,6 @@ export {
   type Step,
 } from "./model";
 export { type Asked, pageCalls } from "./page";
-export { isOver, outcomeOf, type PaymentOutcome } from "./pay-page";
+export { asksAnother, isOver, outcomeOf, type PaymentOutcome } from "./pay-page";
 export { type Payment, type PaymentHost, type PaymentSheet, startPayment } from "./payment";
 export { miniAppKeys, miniAppQueries, paymentQuery } from "./queries";

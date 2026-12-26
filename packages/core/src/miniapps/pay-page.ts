@@ -19,6 +19,15 @@ const OUTCOMES: Partial<Record<dev.AppPaymentState, PaymentOutcome>> = {
 export const outcomeOf = (payment: Pick<dev.AppPayment, "state">): PaymentOutcome | undefined =>
   OUTCOMES[payment.state];
 
+/**
+ * Whether the payment asks somebody else than `me`: the application's owner can read it too, and answers
+ * one only as a trial of their own.
+ */
+export const asksAnother = (
+  payment: Pick<dev.AppPayment, "developer" | "trial">,
+  me: string | undefined,
+): boolean => !payment.trial && me !== undefined && payment.developer?.id === me;
+
 const OVER = new Set([
   "PAYMENT_PAID",
   "PAYMENT_DECLINED",

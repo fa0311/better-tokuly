@@ -14,7 +14,8 @@ test("a website sends a person to pay, and gets them back with the outcome", asy
   request,
   me,
 }, testInfo) => {
-  const ask = await application(request, await createAccount(request, "maker"), me);
+  const maker = await createAccount(request, "maker");
+  const ask = await application(request, maker, me);
   await page.route("https://shop.example/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<h1>shop</h1>" }),
   );
@@ -58,6 +59,13 @@ test("a website sends a person to pay, and gets them back with the outcome", asy
   await page.getByRole("button", { name: "50コインを支払う" }).click();
   await expect(page.getByTestId("pay-paid")).toContainText("アプリにもどってね");
   await page.screenshot({ path: testInfo.outputPath("nowhere.png"), fullPage: true });
+
+  // Its maker can read it through the API, but it is not theirs to answer.
+  const waiting = await ask("order-0005");
+  await signInAs(page, maker);
+  await page.goto(pageOf(waiting));
+  await expect(page.getByText("この支払いは見つからないよ")).toBeVisible();
+  await expect(page.getByTestId("mini-app-pay")).toHaveCount(0);
 
   // It is nobody else's.
   await signInAs(page, await createAccount(request, "other"));

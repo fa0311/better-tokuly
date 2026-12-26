@@ -1,6 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason } from "@tokuly/api";
-import { isOver, outcomeOf, type PaymentOutcome, paymentQuery } from "@tokuly/core/miniapps";
+import {
+  asksAnother,
+  isOver,
+  outcomeOf,
+  type PaymentOutcome,
+  paymentQuery,
+} from "@tokuly/core/miniapps";
 import { rereadCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +15,7 @@ import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
+import { useMe } from "#/features/session/store";
 import { dev, paymentClient } from "./api";
 import { PaymentQuestion } from "./payment-sheet";
 
@@ -23,6 +29,7 @@ const NS = "wallet";
 export function PayScreen({ id }: { id: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const me = useMe()?.user?.id;
   const options = paymentQuery(paymentClient, id);
   const read = useQuery(options);
   const [answering, setAnswering] = useState<"pay" | "decline">();
@@ -66,16 +73,19 @@ export function PayScreen({ id }: { id: string }) {
 
   const content = () => {
     if (read.isPending) return <Skeleton className="h-96 w-full" />;
-    if (read.isError || !read.data.payment)
-      return errorReason(read.error) === "PAYMENT_NOT_FOUND" ? (
+    if (
+      errorReason(read.error) === "PAYMENT_NOT_FOUND" ||
+      (read.data?.payment && asksAnother(read.data.payment, me))
+    )
+      return (
         <EmptyState
           emoji="🤔"
-          title={errorMessage(read.error, { namespace: NS })}
+          title={t("PAYMENT_NOT_FOUND", { ns: "errors" })}
           body={t("appPayment.page.notFound")}
         />
-      ) : (
-        <LoadFailed error={read.error} namespace={NS} retry={() => void read.refetch()} />
       );
+    if (read.isError || !read.data.payment)
+      return <LoadFailed error={read.error} namespace={NS} retry={() => void read.refetch()} />;
     const { payment, app, redirectHost, redirectUrl } = read.data;
     const outcome = outcomeOf(payment);
     if (outcome)
