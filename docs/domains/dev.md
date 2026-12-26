@@ -53,10 +53,13 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 
 **What an owner sees of the people.** How many use the application, and each as the ID that person has for it
 (`Dev::app_user_id`: the one mini apps, token introspection and payments give), with what they allowed and when. No
-name, no handle, no way to the account: a name reaches a developer only through what the person allowed the application
-to read (`profile`). This holds for the list (`ListAppUsers`), the payments, the webhooks (`app_payment.*`), the owner's
-side of the wallet and the export; usage (`GetUsage`) is of all people together, and authorizations given or withdrawn
-are told to no owner.
+name, no handle, no way to the account. This holds for the list (`ListAppUsers`), the payments, the webhooks
+(`app_payment.*`), the owner's side of the wallet and the export; usage (`GetUsage`) is of all people together, and
+authorizations given or withdrawn are told to no owner. Who somebody is reaches a developer only through the application
+the person allowed it: a mini app's `profile` gives the name and picture, and a token with any API scope says whose
+account it is (`GetCurrentToken`: Tokuly's ID, name and handle;
+[mini apps](../develop/miniapps.md#security-model)). An application without a mini app meets the ID of its own only in
+its payments.
 
 **Webhooks.** A webhook belongs to an account (person or bot) and receives that account's events. The catalogue is
 `tokuly_dev::webhooks::EVENT_TYPES` (notifications, friends, chat, map alerts, channels, notes, comments, reactions,
