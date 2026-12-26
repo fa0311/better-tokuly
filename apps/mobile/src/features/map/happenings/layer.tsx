@@ -3,8 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import {
   type Area,
+  agoText,
   arrivals,
   type Drawn,
+  echoPlace,
   type Happening,
   layOut,
   mapLookQuery,
@@ -26,7 +28,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Pressable, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -46,6 +49,7 @@ import type { Crowd } from "../crowds";
 import { useActiveSos, useFriendsById } from "../data";
 import { useLocations } from "../locations-store";
 import { isReplaying, useReplay, useReplaying } from "../replay-store";
+import { EchoCard, echoSize } from "./echo";
 import {
   along,
   gatheredLines,
@@ -63,7 +67,7 @@ import {
 } from "./geometry";
 import { Glow } from "./glow";
 import { type OpensOnMap, useOpenHappening } from "./open";
-import { Pop, popLasts } from "./pop";
+import { BUTTONS_POINTS, Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
 import { EDGE, Ring, Sticker } from "./stickers";
 import { popped, shownNow, useHappenings, useShown } from "./store";
@@ -151,18 +155,27 @@ interface Ground {
   pinHeight: number;
 }
 
+/** An echo's card where the map has room for it. */
+interface PlacedEcho {
+  placed: Placed;
+  size: { width: number; height: number };
+}
+
 /** What the layer draws in this view of the map, and where. */
 function useDrawn({ view, size, covered, pinHeight, ...live }: Ground): {
   things: Placed[];
+  echo: PlacedEcho | null;
   lines: Line[];
 } {
+  const { t } = useTranslation("map");
+  const { fontScale } = useWindowDimensions();
   const viewerId = useMe()?.user?.id ?? "";
-  const { calm, popping, unseen } = useHappenings();
+  const { calm, popping, unseen, echo } = useHappenings();
   const shown = useShown();
   const replaying = useReplaying();
   const travellers = useReplay((state) => state.moment?.travellers);
   const { data: sos } = useActiveSos();
-  if (size.width === 0) return { things: [], lines: [] };
+  if (size.width === 0) return { things: [], echo: null, lines: [] };
   const sosIds = sosUserIds(sos);
   const project = projector(view, size.width, size.height);
   const { pins, crowds, own } = replaying
@@ -189,14 +202,35 @@ function useDrawn({ view, size, covered, pinHeight, ...live }: Ground): {
     popping: new Set(popping),
     unseen: replaying ? NOTHING_NEW : unseen,
   });
+  const card = echo && echoSize(echo.thing, agoText(t, echo.ago), fontScale);
+  const place =
+    echo &&
+    card &&
+    echoPlace({
+      thing: echo.thing,
+      viewerId,
+      drawn,
+      hosts,
+      project,
+      width: size.width,
+      height: size.height,
+      covered,
+      buttons: BUTTONS_POINTS,
+      card,
+    });
+  const [placedEcho] = place ? placed([place], hosts, project) : [];
   return {
     things: placed(drawn, hosts, project),
+    echo: placedEcho && card ? { placed: placedEcho, size: card } : null,
     lines: gatheredLines(shown, hosts, viewerId, sosIds),
   };
 }
 
-/** What the layer draws now: what bursts out is one of it. */
-const useDrawnNow = create<{ things: readonly Placed[] }>(() => ({ things: [] }));
+/** What the layer draws now: what bursts out is one of it, and an echo stands beside it. */
+const useDrawnNow = create<{ things: readonly Placed[]; echo: PlacedEcho | null }>(() => ({
+  things: [],
+  echo: null,
+}));
 
 /**
  * What friends do, at their pin or at the place (`@tokuly/core/happenings`, the
@@ -218,16 +252,26 @@ export function HappeningsLayer({
 }: Ground & {
   onOpen(entry: Drawn): void;
 }) {
-  const { things, lines } = useDrawn(ground);
+  const { things, echo, lines } = useDrawn(ground);
   const latest = useRef(onOpen);
   useLayoutEffect(() => {
     latest.current = onOpen;
   });
   const open = useCallback((entry: Drawn) => latest.current(entry), []);
   useLayoutEffect(() => {
-    useDrawnNow.setState({ things });
-  }, [things]);
-  useEffect(() => () => useDrawnNow.setState({ things: [] }), []);
+    useDrawnNow.setState({ things, echo });
+  }, [things, echo]);
+  const echoDrawn = echo?.placed.entry.top.id ?? null;
+  useEffect(() => {
+    useHappenings.setState({ echoDrawn });
+  }, [echoDrawn]);
+  useEffect(
+    () => () => {
+      useDrawnNow.setState({ things: [], echo: null });
+      useHappenings.setState({ echoDrawn: null });
+    },
+    [],
+  );
   const calm = useHappenings((state) => state.calm);
   const still = useReducedMotion();
   const lively = useWatched() && !calm && !still;
@@ -418,6 +462,12 @@ export function HappeningPops({
         onOpen={() => open(thing.entry.top)}
       />
     ));
+}
+
+/** What was posted here before, for a moment (`Echoes`): over the pins as well. */
+export function HappeningEcho(opens: OpensOnMap) {
+  const echo = useDrawnNow((state) => state.echo);
+  return echo && <EchoCard key={echo.placed.entry.top.id} {...echo} {...opens} />;
 }
 
 const collection = (features: FeatureCollection["features"]): FeatureCollection => ({

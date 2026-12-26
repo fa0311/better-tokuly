@@ -15,6 +15,7 @@ use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
     calendar,
+    jobs::Turns,
     outbound::{self, NotificationRequest},
     page::encode_cursor,
     prelude::*,
@@ -466,42 +467,50 @@ impl Plans {
     /// and schedules the next occurrence of the ones that repeat. Returns how
     /// many countdowns were handled.
     pub(crate) async fn notify_due_countdowns(&self) -> AppResult<u64> {
+        let due: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM plan_countdowns WHERE notify_due_at <= now() ORDER BY notify_due_at")
+                .fetch_all(&self.core.db)
+                .await?;
+        let mut done = 0;
+        let mut turns = Turns::new("telling of a countdown that reached its day");
+        for countdown_id in due {
+            done += u64::from(turns.took(countdown_id, self.notify_due_countdown(countdown_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| done)
+    }
+
+    /// Tells of one countdown; false if another worker has it.
+    async fn notify_due_countdown(&self, countdown_id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let due: Vec<CountdownRow> = sqlx::query_as(concat!(
+        let claimed: Option<CountdownRow> = sqlx::query_as(concat!(
             "SELECT ",
             countdown_columns!(),
-            " FROM plan_countdowns c WHERE c.notify_due_at <= now() ORDER BY c.notify_due_at LIMIT 200 FOR UPDATE SKIP LOCKED"
+            " FROM plan_countdowns c WHERE c.id = $1 AND c.notify_due_at <= now() FOR UPDATE SKIP LOCKED"
         ))
-        .fetch_all(&mut *tx)
+        .bind(countdown_id)
+        .fetch_optional(&mut *tx)
         .await?;
-        let owners: Vec<Uuid> = due.iter().map(|row| row.user_id).collect();
-        let locals = people::locals(&mut tx, &owners).await?;
+        let Some(row) = claimed else { return Ok(false) };
+        let locals = people::locals(&mut tx, &[row.user_id]).await?;
         let now = now();
-        for row in &due {
-            let zone = locals.get(&row.user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
-            let today = calendar::day_of(now, zone);
-            // After a long pause of the worker the day may be over: say nothing then.
-            if row.next_date(today) == today {
-                let text = copy::countdown_today(&copy::plan_name(&row.emoji, &row.title));
-                let request = NotificationRequest::new(
-                    row.user_id,
-                    "plans.countdown",
-                    text.title,
-                    text.body,
-                    countdown_path(row.id),
-                )
-                .collapse(format!("plans.countdown:{}", row.id))
-                .data(serde_json::json!({ "countdown_id": row.id }));
-                outbound::notify(&mut *tx, &request).await?;
-            }
-            sqlx::query("UPDATE plan_countdowns SET notify_due_at = $2 WHERE id = $1")
-                .bind(row.id)
-                .bind(row.notify_due(zone, now, self.cfg.morning_hour))
-                .execute(&mut *tx)
-                .await?;
+        let zone = locals.get(&row.user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
+        let today = calendar::day_of(now, zone);
+        // After a long pause of the worker the day may be over: say nothing then.
+        if row.next_date(today) == today {
+            let text = copy::countdown_today(&copy::plan_name(&row.emoji, &row.title));
+            let request =
+                NotificationRequest::new(row.user_id, "plans.countdown", text.title, text.body, countdown_path(row.id))
+                    .collapse(format!("plans.countdown:{}", row.id))
+                    .data(serde_json::json!({ "countdown_id": row.id }));
+            outbound::notify(&mut *tx, &request).await?;
         }
+        sqlx::query("UPDATE plan_countdowns SET notify_due_at = $2 WHERE id = $1")
+            .bind(row.id)
+            .bind(row.notify_due(zone, now, self.cfg.morning_hour))
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
-        Ok(due.len() as u64)
+        Ok(true)
     }
 }
 

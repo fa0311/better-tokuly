@@ -159,8 +159,9 @@ without an end); poll deadlines (close, `plans.poll_closed`); poll reminders (24
 creation without one; once per poll); countdown notices (`TOKULY_PLANS_MORNING_HOUR` on the day; yearly ones are
 rescheduled); milestone notices (the earlier of the two people's mornings).
 
-Rows are claimed with `FOR UPDATE SKIP LOCKED` in batches, so several workers can run, and a `*_due_at` column is
-cleared or moved in the same transaction that sends. Nothing is sent late: a reminder that would come after the start,
+Each row that is due is claimed (`FOR UPDATE SKIP LOCKED`) in a transaction of its own, so several workers can run and
+one that fails keeps no other from its turn; a `*_due_at` column is cleared or moved in the same transaction that
+sends. Nothing is sent late: a reminder that would come after the start,
 or a "today" notice after the day, is dropped.
 
 ## Registrations

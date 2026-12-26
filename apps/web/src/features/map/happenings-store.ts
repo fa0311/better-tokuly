@@ -5,6 +5,7 @@ import {
   NO_HAPPENINGS,
   tellOpened,
 } from "@tokuly/core/happenings";
+import type { Echo } from "@tokuly/core/happenings/echo";
 import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import { create } from "zustand";
@@ -13,6 +14,8 @@ import { endMeet } from "./meet-store";
 import { endReplay, isReplaying, useReplay } from "./replay-store";
 
 const CALM_KEY = "tokuly.map.calm";
+/** What echoed in this browser lately (`echo.tsx`): it goes with the account. */
+export const ECHOED_KEY = "tokuly.map.echoed";
 
 /** The item of a reel that plays: the layer stands its person where it happened. */
 export interface Playing {
@@ -33,6 +36,10 @@ interface HappeningsStore {
   unseen: ReadonlySet<string>;
   /** What they opened since the page loaded, here or on another device: it is new no more. */
   opened: ReadonlySet<string>;
+  /** What was posted here before and may show for a moment (`@tokuly/core/happenings/echo`). */
+  echo: Echo | null;
+  /** The echo that stands on the map. */
+  echoDrawn: string | null;
   setCalm(calm: boolean): void;
 }
 
@@ -46,6 +53,8 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   focusedKey: null,
   unseen: new Set(),
   opened: new Set(),
+  echo: null,
+  echoDrawn: null,
   setCalm: (calm) => {
     window.localStorage.setItem(CALM_KEY, JSON.stringify(calm));
     set({ calm });
@@ -91,5 +100,12 @@ export function clearHappenings(): void {
     focusedKey: null,
     unseen: new Set(),
     opened: new Set(),
+    echo: null,
+    echoDrawn: null,
   });
+  try {
+    window.localStorage.removeItem(ECHOED_KEY);
+  } catch {
+    // Nothing was kept there either.
+  }
 }
