@@ -30,7 +30,7 @@ export interface Screen {
   ready?: string;
   /**
    * For a thing of the world that ends by itself (a watch party ends a minute after its last member
-   * leaves): makes it again just before the shot, into this shot's copy of the world.
+   * leaves, a payment waits 15 minutes): makes it again just before the shot, into this shot's copy of the world.
    */
   renew?: Renewal;
   /**
@@ -607,6 +607,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/miniapps.index.tsx": member(),
     "_app/miniapps.$appId.about.tsx": member({ params: (w) => ({ appId: w.dev.miniApp }) }),
     "miniapps.$appId.tsx": member({ params: (w) => ({ appId: w.dev.miniApp }) }),
+    "pay.$id.tsx": member({ params: (w) => ({ id: w.dev.payment }), renew: "payment" }),
     "docs.api.index.tsx": guest(),
     "docs.api.$service.index.tsx": guest({
       params: () => ({ service: "tokuly.notes.v1.NoteService" }),

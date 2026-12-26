@@ -1,58 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
+import { askPayment, SHOP_BACK as BACK, consentToPay, shopApplication } from "./app-payments";
 import { grantCoins } from "./stamp-packs";
-import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
+import { type Account, createAccount, expect, signInAs, test } from "./support";
 
-const PAYMENTS = "tokuly.dev.v1.AppPaymentService";
-/** Where the application gets its people back; answered inside the browser. */
-const BACK = "https://shop.example/paid?lang=ja";
-
-/** An OAuth application that is no mini app, and `person`'s token of it, given on the consent screen. */
+/** An application of `owner`, allowed by `person`: asks them for 50 coins. */
 async function application(request: APIRequestContext, owner: Account, person: Account) {
-  const { app } = await rpc<{ app: { id: string } }>(
-    request,
-    "tokuly.dev.v1.AppService/CreateApp",
-    {
-      name: "ねこのおみせ",
-      redirectUris: [BACK],
-      scopes: ["wallet:write"],
-      clientType: "APP_CLIENT_TYPE_PUBLIC",
-    },
-    owner,
-  );
-  const verifier = randomBytes(32).toString("base64url");
-  const { redirectUrl } = await rpc<{ redirectUrl: string }>(
-    request,
-    "tokuly.dev.v1.AuthorizationService/ApproveAuthorization",
-    {
-      request: {
-        clientId: app.id,
-        redirectUri: BACK,
-        responseType: "code",
-        scope: "wallet:write",
-        codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
-        codeChallengeMethod: "S256",
-      },
-    },
-    person,
-  );
-  const answer = await request.post("/api/oauth/token", {
-    form: {
-      grant_type: "authorization_code",
-      client_id: app.id,
-      code: new URL(redirectUrl).searchParams.get("code") ?? "",
-      code_verifier: verifier,
-      redirect_uri: BACK,
-    },
-  });
-  const token = (await answer.json()).access_token as string;
-  return async (key: string, more: object = {}) => {
-    const asked = await request.post(`/api/${PAYMENTS}/RequestAppPayment`, {
-      data: { amount: 50, title: "ねこのおやつ", idempotencyKey: key, redirectUri: BACK, ...more },
-      headers: { authorization: `Bearer ${token}` },
-    });
-    return asked.json() as Promise<{ payment: { id: string }; confirmUrl: string }>;
-  };
+  const token = await consentToPay(request, await shopApplication(request, owner), person);
+  return (key: string, more: object = {}) => askPayment(request, token, key, more);
 }
 
 test("a website sends a person to pay, and gets them back with the outcome", async ({

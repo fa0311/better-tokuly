@@ -699,5 +699,9 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/miniapps/[id].tsx": member("miniapps.$appId.tsx", {
       params: (w) => ({ id: w.dev.miniApp }),
     }),
+    "(app)/(pages)/pay/[id].tsx": member("pay.$id.tsx", {
+      params: (w) => ({ id: w.dev.payment }),
+      note: "a payment waits 15 minutes for its answer: in an older world the screen says that its time ran out",
+    }),
   }),
 };
