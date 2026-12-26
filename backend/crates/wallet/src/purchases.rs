@@ -21,6 +21,7 @@ use std::sync::Arc;
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -427,8 +428,10 @@ impl Wallet {
         {
             self.push(user_id, Event::PurchaseUpdated(Box::new(purchase.to_proto()))).await;
         }
-        if let Some(purchase) = &closed {
-            self.void_checkout(purchase).await;
+        if let Some(purchase) = &closed
+            && let Err(e) = self.void_checkout(purchase).await
+        {
+            tracing::warn!(purchase_id = %purchase.id, error = %e, "the checkout of an unpaid purchase is not voided yet; will retry");
         }
         Ok(closed)
     }
@@ -437,51 +440,57 @@ impl Wallet {
     /// impossible to pay, and records that it did. Until then the purchase
     /// may still be paid (a declined card tried again, a payment at the last
     /// moment), so it counts against the spending limit (`spending.rs`).
-    /// `false` when the provider could not void it; the maintenance run
-    /// tries again ([`Self::void_closed_checkouts`]).
-    async fn void_checkout(&self, purchase: &PurchaseRow) -> bool {
+    /// When that fails the maintenance run tries again
+    /// ([`Self::void_closed_checkouts`]).
+    async fn void_checkout(&self, purchase: &PurchaseRow) -> AppResult<()> {
         if purchase.provider_ref.is_empty() {
-            return true;
+            return Ok(());
         }
-        let voided = match (self.provider(&purchase.provider), purchase.order(&self.core)) {
-            (Some(provider), Some(order)) => provider.cancel_checkout(&order, &purchase.provider_ref).await,
-            // Nobody can pay into it through this wallet (provider removed, buyer deleted).
-            _ => Ok(()),
-        };
-        if let Err(e) = voided {
-            tracing::warn!(purchase_id = %purchase.id, error = %e, "provider could not void the checkout of an unpaid purchase; will retry");
-            return false;
+        // Without either, nobody can pay into it through this wallet (provider removed, buyer deleted).
+        if let (Some(provider), Some(order)) = (self.provider(&purchase.provider), purchase.order(&self.core)) {
+            provider.cancel_checkout(&order, &purchase.provider_ref).await?;
         }
-        let recorded = sqlx::query(
+        sqlx::query(
             "UPDATE wallet_purchases SET checkout_voided_at = now() WHERE id = $1 AND checkout_voided_at IS NULL",
         )
         .bind(purchase.id)
         .execute(&self.core.db)
-        .await;
-        if let Err(e) = recorded {
-            tracing::warn!(purchase_id = %purchase.id, error = %e, "could not record a voided checkout; will retry");
-            return false;
-        }
-        true
+        .await?;
+        Ok(())
     }
 
-    /// Voids the checkouts that could not be voided when their purchases
-    /// closed. Returns how many it voided.
-    pub(crate) async fn void_closed_checkouts(&self) -> AppResult<u64> {
-        let due: Vec<PurchaseRow> = sqlx::query_as(concat!(
-            "SELECT ",
-            purchase_columns!(),
-            " FROM wallet_purchases
-              WHERE status IN ('failed', 'cancelled', 'expired') AND provider_ref <> '' AND checkout_voided_at IS NULL
-              ORDER BY id LIMIT 200"
-        ))
+    /// Gives every checkout that could not be voided when its purchase closed
+    /// another turn. Returns how many it voided.
+    pub(crate) async fn void_closed_checkouts(&self, turns: &mut Turns) -> AppResult<u64> {
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM wallet_purchases
+             WHERE status IN ('failed', 'cancelled', 'expired') AND provider_ref <> '' AND checkout_voided_at IS NULL
+             ORDER BY id",
+        )
         .fetch_all(&self.core.db)
         .await?;
         let mut voided = 0;
-        for purchase in due {
-            voided += u64::from(self.void_checkout(&purchase).await);
+        for id in due {
+            voided += u64::from(turns.took(id, self.void_closed_checkout(id).await).unwrap_or(false));
         }
         Ok(voided)
+    }
+
+    /// `false` when it is not to be voided any more. Read when its turn comes:
+    /// it may have been paid since the round began.
+    async fn void_closed_checkout(&self, purchase_id: Uuid) -> AppResult<bool> {
+        let purchase: Option<PurchaseRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            purchase_columns!(),
+            " FROM wallet_purchases
+              WHERE id = $1 AND status IN ('failed', 'cancelled', 'expired') AND checkout_voided_at IS NULL"
+        ))
+        .bind(purchase_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some(purchase) = purchase else { return Ok(false) };
+        self.void_checkout(&purchase).await?;
+        Ok(true)
     }
 
     /// The buyer abandons an unpaid purchase. See `WalletService.CancelPurchase`.
@@ -534,27 +543,30 @@ impl Wallet {
     /// Closes purchases that ran out of time. Each one gets a last look at
     /// its provider first, so a payment that arrived without the app hearing
     /// about it still turns into coins. Returns how many purchases changed.
-    pub(crate) async fn expire_due_purchases(&self) -> AppResult<u64> {
-        let due: Vec<PurchaseRow> = sqlx::query_as(concat!(
-            "SELECT ",
-            purchase_columns!(),
-            " FROM wallet_purchases WHERE status = 'pending' AND expires_at <= now() ORDER BY expires_at LIMIT 200"
-        ))
+    pub(crate) async fn expire_due_purchases(&self, turns: &mut Turns) -> AppResult<u64> {
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM wallet_purchases WHERE status = 'pending' AND expires_at <= now() ORDER BY expires_at",
+        )
         .fetch_all(&self.core.db)
         .await?;
         let mut changed = 0;
-        for purchase in due {
-            let purchase_id = purchase.id;
-            match self.expire_purchase(purchase).await {
-                Ok(true) => changed += 1,
-                Ok(false) => {}
-                Err(e) => tracing::warn!(%purchase_id, error = %e, "could not close an overdue purchase; will retry"),
-            }
+        for id in due {
+            changed += u64::from(turns.took(id, self.expire_purchase(id).await).unwrap_or(false));
         }
         Ok(changed)
     }
 
-    async fn expire_purchase(&self, purchase: PurchaseRow) -> AppResult<bool> {
+    /// `false` when it is closed already.
+    async fn expire_purchase(&self, purchase_id: Uuid) -> AppResult<bool> {
+        let purchase: Option<PurchaseRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            purchase_columns!(),
+            " FROM wallet_purchases WHERE id = $1 AND status = 'pending'"
+        ))
+        .bind(purchase_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some(purchase) = purchase else { return Ok(false) };
         let last_look = match (self.provider(&purchase.provider), purchase.order(&self.core)) {
             (Some(provider), Some(order)) if !purchase.provider_ref.is_empty() => {
                 provider.confirm(&order, &purchase.provider_ref, "").await

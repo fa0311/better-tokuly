@@ -245,6 +245,134 @@ async fn a_person_pays_an_applications_owner_by_confirming_it_themselves() {
     }
 }
 
+impl World {
+    /// `person` allows an application `wallet:write` on the consent screen; its token.
+    async fn consented(&self, person: &TestUser, app_id: &str, redirect_uri: &str) -> TestUser {
+        let verifier = tokuly_core::ids::random_base62(64);
+        let challenge = tokuly_core::keys::b64url(&Sha256::digest(verifier.as_bytes()));
+        let request = json!({ "request": { "clientId": app_id, "redirectUri": redirect_uri, "responseType": "code",
+            "scope": "wallet:write", "codeChallenge": challenge, "codeChallengeMethod": "S256" } });
+        let answer = self.call(person, "dev.v1.AuthorizationService/ApproveAuthorization", request).await;
+        let back = reqwest::Url::parse(answer["redirectUrl"].as_str().unwrap()).unwrap();
+        let code = back.query_pairs().find(|(name, _)| name == "code").expect("a code").1.into_owned();
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("client_id", app_id),
+            ("code", &code),
+            ("code_verifier", &verifier),
+            ("redirect_uri", redirect_uri),
+        ];
+        let form = reqwest::Url::parse_with_params("https://form.example", form).unwrap().query().unwrap().to_owned();
+        let request = axum::http::Request::post("/oauth/token")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .extension(ConnectInfo(std::net::SocketAddr::from(([10, 9, 8, 7], 0))))
+            .body(Body::from(form))
+            .unwrap();
+        let reply = self.http.clone().oneshot(request).await.unwrap();
+        let body = axum::body::to_bytes(reply.into_body(), 1 << 20).await.unwrap();
+        let tokens: Value = serde_json::from_slice(&body).unwrap();
+        let access = tokens["access_token"].as_str().unwrap_or_else(|| panic!("{tokens}"));
+        TestUser { token: access.to_owned(), ..person.clone() }
+    }
+}
+
+/// An application that is no mini app sends the person to Tokuly's page for the payment, which sends them back
+/// to an address the application registered and to no other.
+#[tokio::test]
+async fn an_application_sends_the_person_to_pay_and_gets_them_back_where_it_registered() {
+    // A name in another alphabet, with a query of its own; and an app on the person's computer.
+    const SHOP: &str = "https://xn--y8j6b9ett.xn--w8j2f.example/paid?lang=ja";
+    const LOCAL: &str = "http://127.0.0.1/paid";
+    let w = World::start().await;
+    let (dana, eve, fay) = (w.app.user("dana").await, w.app.user("eve").await, w.app.user("fay").await);
+    ledger::grant(&w.app.core, eve.id, 1000, "test.fund", "fund:eve:pay-page", json!({})).await.unwrap();
+    let app = json!({ "name": "Shop", "homepageUrl": "https://shop.example", "redirectUris": [SHOP, LOCAL],
+        "scopes": ["wallet:write"], "clientType": "APP_CLIENT_TYPE_PUBLIC" });
+    let created = w.call(&dana, "dev.v1.AppService/CreateApp", app).await;
+    let app = created["app"]["id"].as_str().unwrap().to_owned();
+    let shop = w.consented(&eve, &app, SHOP).await;
+    let ask = |key: &str, redirect_uri: &str| json!({ "amount": 100, "title": "Extra lives", "idempotencyKey": key, "redirectUri": redirect_uri });
+
+    // As the consent screen refuses it: what is not registered, to the letter.
+    for (n, other) in [
+        "https://evil.example/paid",
+        "https://xn--y8j6b9ett.xn--w8j2f.example/paid",
+        "https://xn--y8j6b9ett.xn--w8j2f.example/paid?lang=ja&next=https://evil.example",
+        "https://xn--y8j6b9ett.xn--w8j2f.example/paid?lang=ja#x",
+        "https://xn--y8j6b9ett.xn--w8j2f.example/",
+        "http://127.0.0.1/elsewhere",
+        "javascript:alert(1)",
+        "/paid",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(
+            w.refusal(&shop, REQUEST, ask(&format!("mismatch-{n}"), other)).await,
+            "REDIRECT_URI_MISMATCH",
+            "{other}"
+        );
+    }
+
+    let asked = w.call(&shop, REQUEST, ask("order-0001", SHOP)).await;
+    let it = json!({ "id": asked["payment"]["id"] });
+    let id = asked["payment"]["id"].as_str().unwrap();
+    assert!(asked["confirmUrl"].as_str().unwrap().ends_with(&format!("/pay/{id}")), "{asked}");
+    // The key is of this payment, the address included.
+    assert_eq!(w.refusal(&shop, REQUEST, ask("order-0001", LOCAL)).await, "IDEMPOTENCY_KEY_REUSED");
+
+    // The page has who asks and where it leads; there is no way back before the answer, and none of it for others.
+    let shown = w.call(&eve, GET, it.clone()).await;
+    assert_eq!((&shown["app"]["name"], &shown["redirectHost"]), (&json!("Shop"), &json!("とくりー.ゆき.example")));
+    assert_eq!(shown["redirectUrl"], Value::Null);
+    for other in [&shop, &dana] {
+        let read = w.call(other, GET, it.clone()).await;
+        assert_eq!((&read["app"], &read["redirectHost"]), (&Value::Null, &Value::Null));
+    }
+    assert_eq!(w.refusal(&fay, GET, it.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!(w.refusal(&shop, CONFIRM, it.clone()).await, "SESSION_REQUIRED");
+
+    let paid = w.call(&eve, CONFIRM, it.clone()).await;
+    let back = format!("{SHOP}&payment_id={id}&payment_state=paid");
+    assert_eq!(paid["redirectUrl"], json!(back));
+    assert_eq!(w.call(&eve, GET, it.clone()).await["redirectUrl"], json!(back), "opened again");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+
+    // A no goes back too, to any port of the person's own computer.
+    let local = w.call(&shop, REQUEST, ask("order-0002", "http://127.0.0.1:49152/paid")).await;
+    let id = local["payment"]["id"].as_str().unwrap();
+    let declined = w.call(&eve, DECLINE, json!({ "id": id })).await;
+    assert_eq!(
+        declined["redirectUrl"],
+        json!(format!("http://127.0.0.1:49152/paid?payment_id={id}&payment_state=declined"))
+    );
+
+    // One that ran out leads back, without an answer.
+    let late = w.call(&shop, REQUEST, ask("order-0003", SHOP)).await;
+    let id = late["payment"]["id"].as_str().unwrap();
+    sqlx::query("UPDATE dev_app_payments SET expires_at = now() - interval '1 minute' WHERE id = $1::uuid")
+        .bind(id)
+        .execute(&w.app.core.db)
+        .await
+        .unwrap();
+    let ran_out = w.call(&eve, GET, json!({ "id": id })).await;
+    assert_eq!(ran_out["redirectUrl"], json!(format!("{SHOP}&payment_id={id}&payment_state=expired")));
+
+    // Asked for without an address, it leads nowhere.
+    let nowhere = w.call(&shop, REQUEST, ask("order-0004", "")).await;
+    let answer = w.call(&eve, CONFIRM, json!({ "id": nowhere["payment"]["id"] })).await;
+    assert_eq!(answer["redirectUrl"], Value::Null);
+
+    // An address its owner took out since leads nobody there; the payment itself still counts.
+    let taken_out = w.call(&shop, REQUEST, ask("order-0005", SHOP)).await;
+    let it = json!({ "id": taken_out["payment"]["id"] });
+    let update = json!({ "appId": app, "name": "Shop", "redirectUris": [LOCAL], "scopes": ["wallet:write"] });
+    w.call(&dana, "dev.v1.AppService/UpdateApp", update).await;
+    assert_eq!(w.call(&eve, GET, it.clone()).await["redirectHost"], Value::Null);
+    let answer = w.call(&eve, CONFIRM, it).await;
+    assert_eq!((&answer["payment"]["state"], &answer["redirectUrl"]), (&json!("APP_PAYMENT_STATE_PAID"), &Value::Null));
+}
+
 /// What refuses a payment, and that nothing moved.
 #[tokio::test]
 async fn a_payment_that_is_refused_moves_nothing() {

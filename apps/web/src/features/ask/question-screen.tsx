@@ -16,13 +16,7 @@ import { QaCard } from "./qa-card";
 import { useQuestionActions } from "./question-actions";
 
 /** One question with its answer and the comments on it: where notifications, search and shared links lead. */
-export function QuestionScreen({
-  questionId,
-  focusCommentId,
-}: {
-  questionId: string;
-  focusCommentId?: string;
-}) {
+export function QuestionScreen({ questionId }: { questionId: string }) {
   const { t } = useTranslation("ask");
   const { data: question, isPending, error, refetch } = useQuestion(questionId);
 
@@ -44,16 +38,10 @@ export function QuestionScreen({
       </Page>
     );
   }
-  return <QuestionView question={question} focusCommentId={focusCommentId} />;
+  return <QuestionView question={question} />;
 }
 
-function QuestionView({
-  question,
-  focusCommentId,
-}: {
-  question: ask.Question;
-  focusCommentId?: string;
-}) {
+function QuestionView({ question }: { question: ask.Question }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const me = useMe();
@@ -139,7 +127,6 @@ function QuestionView({
           <CommentThread
             subject={questionSubject(question.id)}
             subjectAuthor={owner ? create(common.AuthorSchema, { user: owner }) : undefined}
-            focusCommentId={focusCommentId}
           />
         </section>
       )}

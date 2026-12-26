@@ -870,3 +870,16 @@ async fn a_block_during_an_unlock_leaves_no_follow_behind() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_follow_request_taken_back_leaves_the_inbox() {
+    let ctx = start().await;
+    let (lock, fan, other) = (ctx.app.user("lock").await, ctx.app.user("fan").await, ctx.app.user("other").await);
+    ctx.set_locked(&lock, true).await;
+    let request_id = ctx.follow(&fan, &lock).await.request.into_option().unwrap().id;
+    ctx.follow(&other, &lock).await;
+    assert_eq!(ctx.inbox(&lock).await, ["social.follow_request"; 2]);
+    let cancel = CancelFollowRequestRequest { request_id, ..Default::default() };
+    let _: CancelFollowRequestResponse = ctx.follows("CancelFollowRequest", &fan, &cancel).await.unwrap();
+    assert_eq!(ctx.inbox(&lock).await, ["social.follow_request"], "the other's stays");
+}

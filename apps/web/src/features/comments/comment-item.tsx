@@ -24,7 +24,7 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { UserByline, UserLink, useNameOf } from "#/components/identity";
@@ -162,8 +162,9 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const [openStamp, setOpenStamp] = useState<string | undefined>();
   const [imageOpen, setImageOpen] = useState(false);
 
-  useEffect(() => {
-    if (focused) root.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  // Before it is painted: the page is first seen with the comment in view.
+  useLayoutEffect(() => {
+    if (focused) root.current?.scrollIntoView({ block: "center" });
   }, [focused]);
 
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "comments" }));
@@ -810,22 +811,16 @@ function Replies({
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const loaded = query.data?.pages.flatMap((page) => page.replies) ?? [];
-  // The reply a link pointed at is shown even when its page has not been reached yet.
-  const replies =
-    focusReply && !loaded.some((reply) => reply.id === focusReply.id)
-      ? [...loaded, focusReply]
-      : loaded;
+  // The reply a link pointed at comes first: there before its page is read, and moved by none.
+  const replies = focusReply
+    ? [
+        loaded.find((reply) => reply.id === focusReply.id) ?? focusReply,
+        ...loaded.filter((reply) => reply.id !== focusReply.id),
+      ]
+    : loaded;
 
   return (
     <div className="mt-2 flex flex-col gap-3">
-      {query.isPending && (
-        <div className="grid h-10 place-items-center text-ink-faint">
-          <Spinner />
-        </div>
-      )}
-      {query.isLoadingError && (
-        <p className="text-sm font-bold text-ink-faint">{t("replies.error")}</p>
-      )}
       {replies.map((reply) => (
         <CommentItem
           key={reply.id}
@@ -834,6 +829,14 @@ function Replies({
           onReply={onReply}
         />
       ))}
+      {query.isPending && (
+        <div className="grid h-10 place-items-center text-ink-faint">
+          <Spinner />
+        </div>
+      )}
+      {query.isLoadingError && (
+        <p className="text-sm font-bold text-ink-faint">{t("replies.error")}</p>
+      )}
       {query.hasNextPage && (
         <button
           type="button"

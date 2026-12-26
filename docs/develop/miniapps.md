@@ -159,6 +159,25 @@ trial has `trial: true` in `GetAppPayment` and in the data of the webhook, and a
 before it hands over or counts anything, since no coins were paid. The page is not told: `pay` answers as for a payment.
 In the approved mini app its owner cannot pay (`INVALID_REQUEST`).
 
+### Without a mini app
+
+Payments are for every application, also one that lives on a website or a phone. Ask for `wallet:write` with the
+[OAuth flow](../domains/dev.md) as for any scope, then, for each payment:
+
+1. Your server calls `RequestAppPayment` with the person's token: `amount`, `title`, `reference`, `idempotency_key` as
+   above, and `redirect_uri`, one of the redirect addresses your application registered, exactly as registered (any port
+   of a loopback address). Another one is refused (`REDIRECT_URI_MISMATCH`).
+2. Send the person's browser to `confirm_url` from the answer, Tokuly's page for this payment. They see what a mini app's
+   sheet shows, and pay or not. They have 15 minutes.
+3. They come back to your address with `payment_id` and `payment_state` (`paid`, `declined`, `expired` or `refunded`) added
+   to its query. Anybody can type such an address: use it to know which payment to look at, check that it is one this
+   person was asked for, and [hand over](#selling-something) on `GetAppPayment` or the webhook only. Not everybody comes
+   back, so do not wait for it.
+
+Without `redirect_uri` the page leads nowhere and tells the person to go back to your application themselves: for a
+program without a browser, which shows `confirm_url` as a link or a code. A trial is a mini app's only; an application's
+owner cannot pay themselves (`OWN_APPLICATION`), so try it with a second account.
+
 ## Review
 
 ```
