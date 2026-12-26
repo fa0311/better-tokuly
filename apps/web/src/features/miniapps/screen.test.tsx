@@ -43,8 +43,8 @@ const PAY = {
   idempotencyKey: "order-7-first",
 } as const;
 /** What the server made of it: the sheet shows this, never what the page sent. */
-const payment = (state = dev.AppPaymentState.REQUESTED) =>
-  create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state });
+const payment = (state = dev.AppPaymentState.REQUESTED, trial = false) =>
+  create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state, trial });
 
 const ja = createI18n("ja");
 let root: Root;
@@ -55,6 +55,7 @@ let heard: { response: ReturnType<typeof readResponse>; target: string }[];
 
 function serve({
   coins = 100n,
+  trial = false,
   confirm = async (): Promise<unknown> => ({ payment: payment(dev.AppPaymentState.PAID) }),
 } = {}) {
   const record = (method: string, result: () => Promise<unknown>) => (request: unknown) => {
@@ -75,7 +76,9 @@ function serve({
     }),
     openMiniApp: async () => ({}),
     getBalance: async () => ({ balance: { coins, earnings: 0n } }),
-    requestAppPayment: record("request", async () => ({ payment: payment() })),
+    requestAppPayment: record("request", async () => ({
+      payment: payment(dev.AppPaymentState.REQUESTED, trial),
+    })),
     confirmAppPayment: record("confirm", confirm),
     declineAppPayment: record("decline", async () => ({
       payment: payment(dev.AppPaymentState.DECLINED),
@@ -196,6 +199,17 @@ it("shows the server's amount and title, and pays once however often the button 
   );
   expect(made("confirm")).toHaveLength(1);
   expect(made("decline")).toHaveLength(0);
+});
+
+it("says of a trial that no coins move, and asks for none", async () => {
+  serve({ coins: 10n, trial: true });
+  await open();
+  await act(async () => say("1", PAY));
+  await until(() => expect(text("mini-app-payment-after")).toBe("T10"));
+  expect(document.body.textContent).toContain("コインは動かないよ");
+  expect(text("mini-app-payment-problem")).toBe("");
+  await until(() => expect(find("mini-app-pay")).toHaveProperty("disabled", false));
+  expect(text("mini-app-pay")).toBe("おためしで60コイン支払う");
 });
 
 it("declines when the sheet is closed, with too few coins too", async () => {

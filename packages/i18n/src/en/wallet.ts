@@ -84,6 +84,14 @@ export default {
     buy: "Buy coins",
     limit: "See your limit",
     paid: "Paid!",
+    trial: {
+      title: "Try paying?",
+      lead: "No coins will move!",
+      note: "This is your own draft, so it's only a trial. You keep your coins, and your history won't show it.",
+      confirm_one: "Try paying {{coins}} coin",
+      confirm_other: "Try paying {{coins}} coins",
+      paid: "Trial done!",
+    },
   },
   history: {
     title: "Coin history",

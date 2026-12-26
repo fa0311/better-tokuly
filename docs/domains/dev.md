@@ -2,7 +2,7 @@
 
 Crate `tokuly-dev`, migrations `2400`–`2414` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -163,7 +163,15 @@ A person pays an application's owner in coins (`AppPaymentService`, `payments.rs
   acting for its owner is not its owner). The ledger's `refund` does it and refuses when the earnings were paid out
   since or an account of the payment is gone (`REFUND_IMPOSSIBLE`). A person does not refund themselves, and staff
   have no call of their own for it: they take an application down and adjust balances as for every other transfer.
-- **Refused, with nothing moved:** the owner in their own application (`OWN_APPLICATION`); an application that is
+- **A trial** is a payment the owner makes in their own draft, in developer mode. It goes the same way (the sheet, the
+  states, the events, giving back) and moves nothing: no ledger entry, no fee, `net` 0, whatever the owner has. It is
+  marked everywhere it is listed (`AppPayment.trial`, `trial` in the events and so in the webhooks, the export). Whether a
+  payment is one is decided once, on the server, when it is asked for (`Dev::is_trial`): Tokuly's own client asks for the
+  draft, and `openable_mini_app` gives a draft to the application's owner alone and in developer mode, read again when it
+  is confirmed. An OAuth token never asks for one. The table refuses a trial of two accounts, a payment to oneself that
+  is none, a trial with a ledger entry and a real one paid without
+  (`dev_app_payments_trial`, `dev_app_payments_moved`).
+- **Refused, with nothing moved:** the owner in their own application outside a draft (`OWN_APPLICATION`); an application that is
   disabled, or whose owner is suspended, gone, under the minimum age or held for its address, also when that
   happened after the request (`APP_SUSPENDED`, read again under a lock on the application in the paying
   transaction); a payment that ran out, was declined or given back; a server with `app_payments` off
@@ -220,7 +228,7 @@ Emitted:
   `operator` (`tokuly sessions revoke-all`). Actor: the owner, or none.
 - `dev.payment.paid` / `.refunded` — a person paid an application's owner, or the owner gave it back
   (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
-  reached the owner, title, reference). No actor: the payload goes to the owner's webhooks as it is
+  reached the owner, whether it was a trial, title, reference). No actor: the payload goes to the owner's webhooks as it is
   (`app_payment.paid`, `app_payment.refunded`).
 - `dev.app.created` / `.updated` / `.deleted` — an OAuth application was registered, edited or deleted (deletion also
   when its owner's account is deleted; then without actor). `dev.app.disabled` — moderation took it down.

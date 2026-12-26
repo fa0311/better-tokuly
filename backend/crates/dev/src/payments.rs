@@ -12,6 +12,11 @@
 //! Tokuly does not know what was bought: a payment is a title, an amount and
 //! a reference of the developer's own.
 //!
+//! In their own draft, in developer mode, an owner tries a payment: a trial
+//! goes the same way and never reaches the ledger. Whether a payment is one is
+//! decided once, when it is asked for ([`Dev::is_trial`]), and the table holds
+//! that a trial is somebody's payment to themselves and has no ledger entry.
+//!
 //! The owner is not told who paid. Their side of the ledger hides the payer
 //! (`Hides::Payer`), and a payment names the payer as the application knows
 //! them (`Dev::app_user_id`).
@@ -54,10 +59,11 @@ struct PaymentRow {
     expires_at: Time,
     paid_at: Option<Time>,
     refunded_at: Option<Time>,
+    trial: bool,
 }
 
 const COLUMNS: &str = "p.id, p.app_id, p.app_name, p.owner_id, p.payer_id, p.app_user_id, p.amount, p.title, p.reference, \
-     p.state, p.entry_id, p.net, p.created_at, p.expires_at, p.paid_at, p.refunded_at";
+     p.state, p.entry_id, p.net, p.created_at, p.expires_at, p.paid_at, p.refunded_at, p.trial";
 
 /// Which side of a payment reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +95,7 @@ impl PaymentRow {
             app_user_id: self.app_user_id.clone(),
             amount: self.amount,
             net: self.net.unwrap_or_default(),
+            trial: self.trial,
             title: self.title.clone(),
             reference: self.reference.clone(),
         })
@@ -133,6 +140,7 @@ impl Dev {
                 paid_at: opt_ts(row.paid_at),
                 refunded_at: opt_ts(row.refunded_at),
                 net: if reader == Reader::Owner { row.net.unwrap_or_default() } else { 0 },
+                trial: row.trial,
                 ..Default::default()
             })
             .collect())
@@ -154,22 +162,35 @@ impl Dev {
         self.find_payment(id).await?.filter(|row| row.payer_id == Some(payer)).ok_or_else(not_found)
     }
 
+    /// Whether a payment of `payer` to `app` is a trial. `draft`: the draft of the mini app is what they have open,
+    /// which [`Dev::openable_mini_app`] lets its owner do alone, in developer mode.
+    fn is_trial(app: &AppRow, payer: Uuid, draft: bool) -> AppResult<bool> {
+        match (app.owner_id == payer, draft) {
+            (true, true) => Ok(true),
+            (false, false) => Ok(false),
+            (true, false) => {
+                Err(AppError::invalid("OWN_APPLICATION", "an application's owner does not pay themselves"))
+            }
+            (false, true) => Err(AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found")),
+        }
+    }
+
     /// Writes down that `app` asks `payer` for a payment. Nothing moves.
-    async fn request_payment(&self, app: &AppRow, payer: Uuid, asked: Asked<'_>) -> AppResult<PaymentRow> {
+    async fn request_payment(&self, app: &AppRow, payer: Uuid, draft: bool, asked: Asked<'_>) -> AppResult<PaymentRow> {
         self.payments_on()?;
         let max = self.cfg.max_app_payment;
         ensure!(asked.amount <= max, invalid, "AMOUNT_INVALID", "a payment is 1 to {max} coins");
         let (title, reference) = (asked.title.trim(), asked.reference.trim());
         ensure!(!title.is_empty(), invalid, "TITLE_INVALID", "a payment has a title");
-        ensure!(app.owner_id != payer, invalid, "OWN_APPLICATION", "an application's owner does not pay themselves");
+        let trial = Self::is_trial(app, payer, draft)?;
         // Each one opens a sheet in front of the person.
         self.core
             .cache
             .rate_limit(&format!("dev-app-payment:{payer}"), REQUESTS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let written: Option<PaymentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO dev_app_payments AS p (app_id, app_name, owner_id, payer_id, app_user_id, amount, title, reference, client_key, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10))
+            "INSERT INTO dev_app_payments AS p (app_id, app_name, owner_id, payer_id, app_user_id, amount, title, reference, client_key, expires_at, trial)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), $11)
              ON CONFLICT (app_id, payer_id, client_key) DO NOTHING RETURNING {COLUMNS}"
         )))
         .bind(app.id)
@@ -182,6 +203,7 @@ impl Dev {
         .bind(reference)
         .bind(asked.key)
         .bind(CONFIRM_MINUTES)
+        .bind(trial)
         .fetch_optional(&self.core.db)
         .await?;
         if let Some(row) = written {
@@ -206,7 +228,7 @@ impl Dev {
         Ok(before)
     }
 
-    /// The person pays: the coins reach the owner's earnings, minus the fee.
+    /// The person pays: the coins reach the owner's earnings, minus the fee. Of a trial nothing moves.
     async fn confirm_payment(&self, id: Uuid, payer: Uuid) -> AppResult<PaymentRow> {
         let asked = self.payment_of_payer(id, payer).await?;
         if asked.state == "paid" {
@@ -258,26 +280,36 @@ impl Dev {
         if takes != Some(true) {
             return Err(suspended());
         }
-        let key = held.ledger_key();
-        let memo =
-            serde_json::json!({ "payment_id": id, "app_id": app_id, "app_name": held.app_name, "title": held.title });
-        let transfer = Transfer {
-            from: payer,
-            to: owner,
-            amount: held.amount,
-            fee_percent: self.cfg.app_payment_fee_percent,
-            reason: REASON,
-            key: &key,
-            memo: &memo,
-            hides: Hides::Payer,
+        let (entry_id, net) = if held.trial {
+            // Turned off since it was asked for: the draft is closed to its owner too.
+            let on: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dev_developer_modes WHERE user_id = $1)")
+                .bind(payer)
+                .fetch_one(&mut *tx)
+                .await?;
+            ensure!(on, precondition, "DEVELOPER_MODE_OFF", "a payment is tried in developer mode only");
+            (None, 0)
+        } else {
+            let key = held.ledger_key();
+            let memo = serde_json::json!({ "payment_id": id, "app_id": app_id, "app_name": held.app_name, "title": held.title });
+            let transfer = Transfer {
+                from: payer,
+                to: owner,
+                amount: held.amount,
+                fee_percent: self.cfg.app_payment_fee_percent,
+                reason: REASON,
+                key: &key,
+                memo: &memo,
+                hides: Hides::Payer,
+            };
+            let receipt = ledger_tx::transfer(&mut tx, transfer, ceiling).await?;
+            (Some(receipt.entry_id), receipt.net)
         };
-        let receipt = ledger_tx::transfer(&mut tx, transfer, ceiling).await?;
         let paid: PaymentRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE dev_app_payments AS p SET state = 'paid', entry_id = $2, net = $3, paid_at = now() WHERE p.id = $1 RETURNING {COLUMNS}"
         )))
         .bind(id)
-        .bind(receipt.entry_id)
-        .bind(receipt.net)
+        .bind(entry_id)
+        .bind(net)
         .fetch_one(&mut *tx)
         .await?;
         if let Some(event) = paid.event() {
@@ -309,7 +341,7 @@ impl Dev {
         }
     }
 
-    /// The owner gives a payment back, whole.
+    /// The owner gives a payment back, whole. Of a trial nothing moved, and nothing does.
     async fn refund_payment(&self, id: Uuid, owner: Uuid) -> AppResult<PaymentRow> {
         let mut tx = self.core.db.begin().await?;
         ledger_tx::bound(&mut tx).await?;
@@ -324,11 +356,11 @@ impl Dev {
         if held.state == "refunded" {
             return Ok(held);
         }
-        let entry_id = held
-            .entry_id
-            .filter(|_| held.state == "paid")
-            .ok_or_else(|| AppError::precondition("PAYMENT_NOT_PAID", "only a paid payment can be given back"))?;
-        ledger_tx::refund(&mut tx, entry_id, "dev.payment.refunded").await?;
+        ensure!(held.state == "paid", precondition, "PAYMENT_NOT_PAID", "only a paid payment can be given back");
+        // A paid payment without an entry is a trial: the table holds it (`dev_app_payments_moved`).
+        if let Some(entry_id) = held.entry_id {
+            ledger_tx::refund(&mut tx, entry_id, "dev.payment.refunded").await?;
+        }
         let refunded: PaymentRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE dev_app_payments AS p SET state = 'refunded', refunded_at = now() WHERE p.id = $1 RETURNING {COLUMNS}"
         )))
@@ -393,8 +425,8 @@ impl AppPaymentService for Dev {
             let auth = ctx.auth()?;
             let payer = auth.user_id;
             let gone = || AppError::not_found("APP_NOT_FOUND", "application not found");
-            let app = match &auth.api_token {
-                // An application asks for itself, with the person's token of it.
+            let (app, draft) = match &auth.api_token {
+                // An application asks for itself, with the person's token of it. No draft is open that Tokuly knows of.
                 Some(token) => {
                     let app_id = token.app_id.ok_or_else(gone)?;
                     ensure!(
@@ -403,7 +435,9 @@ impl AppPaymentService for Dev {
                         "APP_NOT_FOUND",
                         "application not found"
                     );
-                    self.find_app(app_id).await?.filter(|app| app.is_usable(&self.identity)).ok_or_else(gone)?
+                    let app =
+                        self.find_app(app_id).await?.filter(|app| app.is_usable(&self.identity)).ok_or_else(gone)?;
+                    (app, false)
                 }
                 // Tokuly's own client asks for the mini app the person has open.
                 None => {
@@ -415,7 +449,7 @@ impl AppPaymentService for Dev {
                         "MINI_APP_SCOPE_NOT_GRANTED",
                         "the person has not granted what this needs"
                     );
-                    opened.app
+                    (opened.app, opened.draft)
                 }
             };
             let asked = Asked {
@@ -424,7 +458,7 @@ impl AppPaymentService for Dev {
                 reference: request.reference,
                 key: request.idempotency_key,
             };
-            let row = self.request_payment(&app, payer, asked).await?;
+            let row = self.request_payment(&app, payer, draft, asked).await?;
             ok(RequestAppPaymentResponse {
                 payment: self.payment_proto(&row, Reader::Payer).await?.into(),
                 ..Default::default()

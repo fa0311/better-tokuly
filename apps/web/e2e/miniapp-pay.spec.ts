@@ -122,6 +122,49 @@ test.describe("paying in a mini app", () => {
     await page.screenshot({ path: testInfo.outputPath("history-refunded.png") });
   });
 
+  test("a developer tries a payment in their own draft, and no coins move", async ({
+    page,
+    request,
+  }, testInfo) => {
+    const developer = await createAccount(request, "maker");
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/",
+      scopes: ["wallet:write"],
+      developer,
+    });
+    await rpc(request, "tokuly.dev.v1.MiniAppService/SetDeveloperMode", { on: true }, developer);
+    await signInAs(page, developer);
+    await page.goto(`/miniapps/${appId}?draft=1&o=${encodeURIComponent(sample.origin)}`);
+    await frameTakesInput(page);
+    await frameOf(page)
+      .getByRole("button", { name: /ジュースをおごる/ })
+      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+    // With no coins at all: nothing is short, and what is left is what there was.
+    const sheet = page.getByRole("dialog").filter({ hasText: "おためしで支払う？" });
+    await expect(sheet).toContainText("コインは動かないよ！");
+    await expect(sheet.getByTestId("mini-app-payment-after")).toHaveText(/^\D*0$/);
+    await expect(sheet.getByRole("button", { name: "おためしで50コイン支払う" })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath("trial.png") });
+    await sheet.getByRole("button", { name: "おためしで50コイン支払う" }).click();
+    await expect(frameOf(page).locator("#status")).toHaveText("ごちそうさま！ありがとう！");
+    expect(await coinsOf(request, developer)).toBe(0);
+
+    await page.goto(`/developers/apps/${appId}`);
+    const payments = page.getByTestId("app-payments");
+    await expect(payments).toContainText("おためし");
+    await payments.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("trial-console.png") });
+    await payments.getByRole("button", { name: "返金する" }).click();
+    const question = page.getByRole("dialog");
+    await expect(question).toContainText("おためしの支払いだから、コインは動かないよ。");
+    await question.getByRole("button", { name: "返金する" }).click();
+    await expect(payments).toContainText("返金ずみ");
+    expect(await coinsOf(request, developer)).toBe(0);
+    await page.goto("/wallet/history");
+    await expect(page.getByText("まだ履歴がないよ")).toBeVisible();
+  });
+
   test("nothing is paid by a no, with too few coins, over the person's limit, or once the page is gone", async ({
     page,
     request,
