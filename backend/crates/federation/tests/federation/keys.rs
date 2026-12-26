@@ -697,21 +697,28 @@ async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
     hosts
 }
 
+/// The host and port an inbox is on.
+fn server_of(inbox: &str) -> String {
+    let url = url::Url::parse(inbox).unwrap();
+    let host = url.host_str().unwrap();
+    url.port().map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
+}
+
 /// The servers the account is known to, each with every inbox it is known by, in order.
 async fn known_by(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<(String, String)> {
-    let mut known: Vec<(String, String)> =
-        sqlx::query_as("SELECT host, inbox FROM federation_known_to WHERE user_id = $1")
-            .bind(user.id)
-            .fetch_all(conn)
-            .await
-            .unwrap();
+    let inboxes: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
+        .bind(user.id)
+        .fetch_all(conn)
+        .await
+        .unwrap();
+    let mut known: Vec<(String, String)> = inboxes.into_iter().map(|inbox| (server_of(&inbox), inbox)).collect();
     known.sort();
     known
 }
 
-/// The servers and inboxes `user` is known by once the table was filled from what is there, `times` times over. Rolled back: it
-/// goes over every account of the database the tests share.
-async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<(String, String)> {
+/// The inboxes `user` is known by once the table was filled from what is there, `times` times over, sorted.
+/// Rolled back: it goes over every account of the database the tests share.
+async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<String> {
     let mut tx = ctx.app.core.db.begin().await.unwrap();
     sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(user.id).execute(&mut *tx).await.unwrap();
     for _ in 0..times {
@@ -720,8 +727,10 @@ async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<(String, 
             .await
             .unwrap();
     }
-    let known = known_by(&mut tx, user).await;
+    let mut known: Vec<String> = known_by(&mut tx, user).await.into_iter().map(|(_, inbox)| inbox).collect();
     tx.rollback().await.unwrap();
+    // As the tests sort what they expect, not as the database's collation does.
+    known.sort();
     known
 }
 
@@ -789,8 +798,8 @@ async fn a_server_that_liked_a_note_is_known() {
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
 
-/// Migration 2632 on what was there before it: every inbox a server was reached at, the follower's own (where the
-/// answer to the follow went) beside the one its accounts share.
+/// Migration 2632 on what was there before it: every server that was reached, at the inbox its accounts share
+/// (the answer to a follow went to the follower's own inbox, which is written down as the shared one).
 #[tokio::test]
 async fn the_servers_known_before_are_carried_over() {
     let ctx = start().await;
@@ -802,13 +811,9 @@ async fn the_servers_known_before_are_carried_over() {
     unfollow_of(&ctx, &yui, &got_a_note).await;
     let like = only_asked.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{}", last_note(&ctx, &yui).await)));
     assert_eq!(ctx.send(only_asked.signed("bob", "/ap/inbox", &like)).await.status, 202);
-    let mut all = vec![(only_asked.host(), format!("http://{}/inbox", only_asked.host()))];
-    for remote in [&follows, &got_a_note] {
-        all.push((remote.host(), format!("http://{}/inbox", remote.host())));
-        all.push((remote.host(), format!("{}/inbox", remote.actor("alice"))));
-    }
+    let mut all = [&only_asked, &follows, &got_a_note].map(|remote| format!("http://{}/inbox", remote.host()));
     all.sort();
-    assert_eq!(known_by(&mut ctx.app.core.db.acquire().await.unwrap(), &yui).await, all);
+    assert_eq!(known_inboxes(&ctx, &yui).await, all);
     assert_eq!(carried_over(&ctx, &yui, 1).await, all);
 }
 
@@ -900,7 +905,7 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
             .await
             .unwrap();
         if place != "cancelled" {
-            all.push((host, inbox));
+            all.push(inbox);
         }
     }
     all.sort();
@@ -959,9 +964,8 @@ async fn stored(ctx: &Ctx, host: &str, name: &str, shared: bool, days: i32) {
 
 async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
     for inbox in inboxes {
-        sqlx::query("INSERT INTO federation_known_to (user_id, host, inbox) VALUES ($1, $2, $3)")
+        sqlx::query("INSERT INTO federation_known_to (user_id, inbox) VALUES ($1, $2)")
             .bind(user.id)
-            .bind(host)
             .bind(format!("https://{host}{inbox}"))
             .execute(&ctx.app.core.db)
             .await
@@ -969,22 +973,26 @@ async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
     }
 }
 
-/// Where a known inbox is told is chosen when it is told: in place of the inbox of an account stored here, at the
-/// inbox that account says it shares now; every other as it is. Accounts with inboxes of their own are each told:
-/// the one of somebody who blocked the account may refuse what another takes. So is an inbox whose account is not
-/// stored any more.
+/// An address is told as it was written down, whatever the account it belonged to names now and whether that
+/// account is stored at all. An account elsewhere that still has to do with the account is told where it is now
+/// as well: bob was written to at his own inbox before his server shared one, and still follows.
 #[tokio::test]
-async fn a_known_server_is_told_where_its_accounts_are_now() {
+async fn a_known_address_is_told_as_it_is_and_an_account_that_still_follows_where_it_is_now() {
     let ctx = start().await;
     let yui = ctx.federating("yui").await;
     let run = Uuid::now_v7().simple();
     let (shared, own, unstored) =
         (format!("shared-{run}.example"), format!("own-{run}.example"), format!("unstored-{run}.example"));
 
-    // Reached at alice's and bob's own inboxes before the server had a shared one; alice is not stored any more.
     known_at(&ctx, &yui, &shared, &["/users/alice/inbox", "/users/bob/inbox"]).await;
     stored(&ctx, &shared, "bob", true, 0).await;
-    // Alice follows, and bob, who was read later, blocked: both inboxes, as nothing says one stands for the other.
+    sqlx::query("INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)")
+        .bind(yui.id)
+        .bind(format!("https://{shared}/users/bob"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // Accounts with inboxes of their own, which have nothing to do with the account any more: each as written.
     known_at(&ctx, &yui, &own, &["/users/alice/inbox", "/users/bob/inbox"]).await;
     stored(&ctx, &own, "alice", false, 3).await;
     stored(&ctx, &own, "bob", false, 0).await;
@@ -994,6 +1002,7 @@ async fn a_known_server_is_told_where_its_accounts_are_now() {
     let mut expected = vec![
         format!("https://{shared}/inbox"),
         format!("https://{shared}/users/alice/inbox"),
+        format!("https://{shared}/users/bob/inbox"),
         format!("https://{own}/users/alice/inbox"),
         format!("https://{own}/users/bob/inbox"),
         format!("https://{unstored}/users/alice/inbox"),
@@ -1018,32 +1027,22 @@ async fn an_old_shared_inbox_does_not_stand_for_a_server_that_names_none_now() {
     );
 }
 
-/// A host is not always one server: the sites of one network share a host, each names a shared inbox of its own
-/// and keeps its own accounts. Each is told.
+/// A host is not always one server: the sites of one network share a host and keep their own accounts. Each
+/// address that was written to is told, and none stands for another of its host.
 #[tokio::test]
 async fn two_sites_of_one_host_are_each_told() {
     let ctx = start().await;
     let yui = ctx.federating("yui").await;
     let host = format!("network-{}.example", Uuid::now_v7().simple());
     for site in ["a", "b"] {
-        known_at(&ctx, &yui, &host, &[&format!("/{site}/users/writer/inbox")]).await;
-        sqlx::query(
-            "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem)
-             VALUES ($1, $2, $1 || '/inbox', $3, $1, '')",
-        )
-        .bind(format!("https://{host}/{site}/users/writer"))
-        .bind(&host)
-        .bind(format!("https://{host}/{site}/inbox"))
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
+        known_at(&ctx, &yui, &host, &[&format!("/{site}/inbox")]).await;
     }
     replace_key(&ctx, &yui).await;
     assert_eq!(told_of_the_key(&ctx, &yui).await, ["a", "b"].map(|site| format!("https://{host}/{site}/inbox")));
 }
 
-/// The answer to a follow goes to the follower's own inbox, and the follower may leave: the server is known by
-/// the inbox its accounts share too, and told there once.
+/// The answer to a follow goes to the follower's own inbox, and is written down as the inbox its server shares:
+/// the server is told once, however many of its accounts were answered.
 #[tokio::test]
 async fn a_server_that_shares_an_inbox_is_told_once() {
     let ctx = start().await;
@@ -1318,4 +1317,110 @@ async fn an_idle_account_without_a_shared_inbox_leaves_its_own_known() {
     assert_eq!(known_inboxes(&ctx, &yui).await, own);
     replace_key(&ctx, &yui).await;
     assert_eq!(told_of_the_key(&ctx, &yui).await, own);
+}
+
+/// A server whose accounts name one inbox, as their own and as the one they share, stays known when the account
+/// that was written to is idle and dropped.
+#[tokio::test]
+async fn a_server_with_one_inbox_for_all_stays_known_when_its_account_is_dropped() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    remote.shares("alice", "/users/alice/inbox");
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    unfollow(&ctx, &yui, &remote).await;
+    idle(&ctx, &remote, "alice").await;
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, [format!("{}/inbox", remote.actor("alice"))]);
+}
+
+/// Two accounts of such a server follow, and one is deleted there: the other still follows, and its server is
+/// told.
+#[tokio::test]
+async fn a_server_with_one_inbox_for_all_stays_known_when_one_of_its_accounts_is_deleted() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    for name in ["alice", "bob"] {
+        follower(&ctx, &yui, &remote, name).await;
+        sqlx::query("UPDATE federation_remote_actors SET inbox = shared_inbox WHERE uri = $1")
+            .bind(remote.actor(name))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    published(&ctx, &yui).await;
+    remote.leave("alice");
+    let bye = remote.activity("alice", "Delete", &json!(remote.actor("alice")));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &bye)).await.status, 202);
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, [format!("http://{}/inbox", remote.host())]);
+}
+
+/// Somebody liked a note and was written down at the inbox the server shared then. The server names another
+/// since: it is told there, where its account is now.
+#[tokio::test]
+async fn an_account_that_liked_a_note_is_told_at_the_inbox_its_server_shares_now() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    let like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    remote.shares("bob", "/sites/new/inbox");
+    tell(&ctx, &remote, "bob").await;
+    replace_key(&ctx, &yui).await;
+    let told = told_of_the_key(&ctx, &yui).await;
+    assert!(told.iter().any(|inbox| inbox.ends_with("/sites/new/inbox")), "{told:?}");
+}
+
+/// A follower without a shared inbox whose own inbox moved is told at the new one.
+#[tokio::test]
+async fn a_follower_whose_own_inbox_moved_is_told_at_the_new_one() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    remote.apart();
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    // What reading the account again writes when its server moved its inboxes.
+    sqlx::query("UPDATE federation_remote_actors SET inbox = replace(inbox, '/users/', '/new/') WHERE uri = $1")
+        .bind(remote.actor("alice"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    replace_key(&ctx, &yui).await;
+    let told = told_of_the_key(&ctx, &yui).await;
+    assert!(told.iter().any(|inbox| inbox.contains("/new/")), "{told:?}");
+}
+
+/// A follower from before the upgrade, known only by what the migration carried over, whose server stops naming a
+/// shared inbox: it is told at its own.
+#[tokio::test]
+async fn a_follower_carried_over_is_told_where_it_is_when_its_server_shares_no_inbox_any_more() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    sqlx::query("DELETE FROM federation_deliveries WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let carried = carried_over(&ctx, &yui, 1).await;
+    sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for inbox in &carried {
+        sqlx::query("INSERT INTO federation_known_to (user_id, inbox) VALUES ($1, $2)")
+            .bind(yui.id)
+            .bind(inbox)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    remote.apart();
+    tell(&ctx, &remote, "alice").await;
+    replace_key(&ctx, &yui).await;
+    let told = told_of_the_key(&ctx, &yui).await;
+    assert!(told.iter().any(|inbox| inbox.contains("/users/alice/")), "{told:?}");
 }

@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2633_federation_actor_inbox_index.sql`, API `tokuly.federation.v1`
+`2634_federation_interactions_of_account.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -368,12 +368,18 @@ that `Update`. Everything else is signed with the account's own key.
   what came in, and an inbox is forgotten when it took the account's farewell, which goes to the same inboxes, and
   when the account's federation is purged (its next actor is another one). A farewell taken after the account
   federates again leaves the server known.
-  What knows the account is an inbox, one row for each it was reached at or heard from. Each is told: in place
-  of the inbox of an account stored here, at the inbox that account says it shares (one delivery stands for the
-  accounts that name the same shared inbox, as ActivityPub has it), every other as it is. Neither one inbox nor
-  a host stands for a server: where each account has its own inbox, one may refuse what another takes (the inbox
-  of somebody who blocked the account), and the sites of one network share a host and keep their own accounts.
-  An inbox that is gone ends only its own delivery, and an inbox is forgotten when it took the farewell.
+  What is written down is an address, one row for each inbox the account was reached at or heard from; an inbox
+  of an account stored here is written as the inbox that account says it shares (one delivery stands for the
+  accounts that name the same shared inbox, as ActivityPub has it). A row is told as it is, whatever the account
+  it came from names now and whether that account is still stored. Beside the rows, every account elsewhere that
+  still has to do with the account (it follows, is followed, asked to follow, blocked, liked, boosted, answered,
+  voted, or is named in a note of the account) is told where it is now, at the inbox it shares or else its own:
+  a server that moved its inboxes since is reached, and one whose only stored account was dropped stays known by
+  its row. Neither one inbox nor a host stands for a server: where each account has its own inbox, one may refuse
+  what another takes (the inbox of somebody who blocked the account), and the sites of one network share a host
+  and keep their own accounts. An inbox that is gone ends only its own delivery, and an inbox is forgotten when
+  it took the farewell. Migrations 2633 and 2634 are the indexes the two readings use (an account by its inbox,
+  what an account elsewhere did by the account here).
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them

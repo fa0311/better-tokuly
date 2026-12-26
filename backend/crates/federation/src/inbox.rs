@@ -378,12 +378,10 @@ impl Federation {
                 self.timeline().forget_voter(&mut tx, &signer.uri).await?;
                 self.forget_interactions(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&signer.uri)).await?;
-                let gone: Vec<(String, Option<String>)> =
-                    sqlx::query_as("DELETE FROM federation_remote_actors WHERE uri = $1 RETURNING inbox, shared_inbox")
-                        .bind(&signer.uri)
-                        .fetch_all(&mut *tx)
-                        .await?;
-                crate::known_to::accounts_gone(&mut tx, &gone).await?;
+                sqlx::query("DELETE FROM federation_remote_actors WHERE uri = $1")
+                    .bind(&signer.uri)
+                    .execute(&mut *tx)
+                    .await?;
                 tx.commit().await?;
                 Ok((StatusCode::ACCEPTED, "deleted"))
             }

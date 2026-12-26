@@ -382,9 +382,9 @@ async fn the_server_of_a_voter_hears_what_becomes_of_the_note() {
     assert!(!held().await.contains(&voting.host()));
     // It read her actor to vote, so it is among the servers that hear of her next key.
     let known: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM federation_known_to WHERE user_id = $1 AND host = $2)")
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM federation_known_to WHERE user_id = $1 AND inbox LIKE $2)")
             .bind(yui.id)
-            .bind(voting.host())
+            .bind(format!("http://{}/%", voting.host()))
             .fetch_one(&ctx.app.core.db)
             .await
             .unwrap();
@@ -601,12 +601,12 @@ async fn a_vote_from_a_server_with_a_japanese_name() {
     // What is sent there names the server as what came from there does: it is one server the account is known to.
     ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
     let known: Vec<String> =
-        sqlx::query_scalar("SELECT host FROM federation_known_to WHERE user_id = $1 AND host LIKE '%xn--w8j2f.com%'")
+        sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1 AND inbox LIKE '%xn--w8j2f.com%'")
             .bind(yui.id)
             .fetch_all(&ctx.app.core.db)
             .await
             .unwrap();
-    assert_eq!(known, ["xn--y8j6b9ett.xn--w8j2f.com"]);
+    assert_eq!(known, ["https://xn--y8j6b9ett.xn--w8j2f.com/inbox"]);
 }
 
 /// Both servers have Japanese names: the vote is signed by its voter there, and names the poll as this server does.
