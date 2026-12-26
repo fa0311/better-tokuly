@@ -65,6 +65,9 @@ pub const TOPICS: &[&str] = &[
     "ask.answer.deleted",
     "video.video.unpublished",
     "federation.interaction.withdrawn",
+    "social.friend.request_withdrawn",
+    "social.follow.request_withdrawn",
+    "federation.follow_request.withdrawn",
     // `withdraw::AUDIENCE_RULES`
     "engagement.comment.hidden",
     "notes.note.visibility_changed",

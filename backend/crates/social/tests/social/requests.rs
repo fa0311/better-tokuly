@@ -661,3 +661,48 @@ async fn a_meeting_is_stored_only_with_its_proof() {
         assert_eq!(sent.request.as_option().unwrap().source, stored, "{claimed:?}, code {code:?}");
     }
 }
+
+#[tokio::test]
+async fn a_request_taken_back_leaves_the_inbox() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let cancel = |to: Uuid| {
+        let request = CancelFriendRequestRequest { to_user_id: to.to_string(), ..Default::default() };
+        let (ctx, alice) = (&ctx, alice.clone());
+        async move { ctx.friends::<_, CancelFriendRequestResponse>("CancelFriendRequest", &alice, &request).await }
+    };
+    ctx.request(&alice, &bob).await;
+    ctx.request(&carol, &bob).await;
+    assert_eq!(ctx.inbox(&bob).await, ["social.friend_request"; 2]);
+
+    // Of two devices taking it back at once, one does, and it is told once.
+    let (one, two) = tokio::join!(cancel(bob.id), cancel(bob.id));
+    assert!(one.is_ok() != two.is_ok(), "{one:?} {two:?}");
+    assert_eq!(ctx.app.events_by("social.friend.request_withdrawn", alice.id).await.len(), 1);
+    assert_eq!(ctx.inbox(&bob).await, ["social.friend_request"], "Carol's stays");
+
+    // Asked again: a request of its own, which the withdrawal of the first (handled again here) leaves alone.
+    ctx.request(&alice, &bob).await;
+    assert_eq!(ctx.inbox(&bob).await.len(), 2);
+    assert_eq!(ctx.inbox(&bob).await.len(), 2);
+
+    // A block ends requests both ways as if they were taken back.
+    let dave = ctx.app.user("dave").await;
+    ctx.request(&alice, &dave).await;
+    assert_eq!(ctx.inbox(&dave).await, ["social.friend_request"]);
+    ctx.block(&alice, &dave).await;
+    assert!(ctx.inbox(&dave).await.is_empty());
+}
+
+/// A declined request is over for whoever was asked: that its sender takes it back is not told.
+#[tokio::test]
+async fn taking_back_a_declined_request_is_not_an_event() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let request_id = ctx.request(&alice, &bob).await.request.into_option().unwrap().id;
+    let decline = RespondFriendRequestRequest { request_id: request_id.clone(), accept: false, ..Default::default() };
+    let _: RespondFriendRequestResponse = ctx.friends("RespondFriendRequest", &bob, &decline).await.unwrap();
+    let cancel = CancelFriendRequestRequest { request_id, ..Default::default() };
+    let _: CancelFriendRequestResponse = ctx.friends("CancelFriendRequest", &alice, &cancel).await.unwrap();
+    assert!(ctx.app.events_by("social.friend.request_withdrawn", alice.id).await.is_empty());
+}

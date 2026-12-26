@@ -4,7 +4,8 @@
 //! one setting nobody may get around, so this domain enforces it as well:
 //! nothing is delivered across a block in either direction, and blocking
 //! someone removes what they caused from the blocker's inbox. The blocked
-//! person's inbox is left as it is: blocks are silent.
+//! person's inbox is left as it is: blocks are silent. (A request of the
+//! blocker's that waits there goes as one taken back does: `withdraw`.)
 //!
 //! The mirror keeps one row per pair with the time the event that set it was
 //! committed. The events of a pair arrive in that order; one that was redriven
