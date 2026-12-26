@@ -4,6 +4,7 @@ mod ask_looks_migration;
 mod ask_moderated_migration;
 mod backlog;
 mod config_file;
+mod corrected_paths_migrations;
 mod event_keys;
 mod events_throughput;
 mod frozen_migrations;
