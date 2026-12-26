@@ -21,7 +21,7 @@ use crate::{
     ctx::{AlertCtx, OwnerCtx},
     fanout::PinNews,
     geocode::Gazetteer,
-    math, places,
+    math, places, sight,
     state::Pin,
     visibility,
 };
@@ -137,6 +137,15 @@ fn judge(
     }
 }
 
+/// Whether the alert's owner, a friend of the subject, may know where the
+/// subject is: they see them precisely — and an alert on the subject's home,
+/// work or school also needs the subject to share those right now: approval
+/// once does not outlive that switch.
+fn may_watch(ctx: &OwnerCtx, alert: &AlertCtx, now: DateTime<Utc>) -> bool {
+    let labels_shared = alert.target.is_some() || ctx.privacy.share_place_labels || ctx.sos_for(alert.owner_id);
+    labels_shared && visibility::sees_precisely(ctx, alert.owner_id, now)
+}
+
 impl Geo {
     async fn alert_row(&self, alert_id: Uuid) -> AppResult<Option<AlertRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {ALERT_COLUMNS} FROM geo_place_alerts WHERE id = $1")))
@@ -196,12 +205,7 @@ impl Geo {
             let target = alert
                 .target
                 .or_else(|| ctx.labelled_place(alert.label).map(|place| (place.lat, place.lng, place.radius_m)));
-            // The owner must see the subject precisely — and an alert on the
-            // subject's home, work or school also needs the subject to share
-            // those right now: approval once does not outlive that switch.
-            let labels_shared = alert.target.is_some() || ctx.privacy.share_place_labels || ctx.sos_for(alert.owner_id);
-            let precise = labels_shared && visibility::sees_precisely(ctx, alert.owner_id, now);
-            match judge(alert, target, pin, precise, now.timestamp_millis()) {
+            match judge(alert, target, pin, may_watch(ctx, alert, now), now.timestamp_millis()) {
                 Verdict::Unchanged => {}
                 Verdict::Forget => {
                     sqlx::query("UPDATE geo_place_alerts SET inside = NULL WHERE id = $1")
@@ -213,7 +217,7 @@ impl Geo {
                 Verdict::Moved { inside, fire } => {
                     changed = true;
                     if fire {
-                        self.fire_alert(subject, alert.id, inside, now).await?;
+                        self.fire_alert(subject, alert, inside, now).await?;
                     } else {
                         sqlx::query("UPDATE geo_place_alerts SET inside = $2 WHERE id = $1 AND status = $3")
                             .bind(alert.id)
@@ -231,24 +235,47 @@ impl Geo {
         Ok(())
     }
 
-    /// An alert goes off: the owner is notified, a one-time alert is done.
-    async fn fire_alert(&self, subject: Uuid, alert_id: Uuid, inside: bool, now: DateTime<Utc>) -> AppResult<()> {
+    /// An alert goes off: the owner is notified, a one-time alert is done. If
+    /// they may not know where the subject is any more, it forgets the side
+    /// instead, as [`judge`] does.
+    async fn fire_alert(&self, subject: Uuid, alert: &AlertCtx, inside: bool, now: DateTime<Utc>) -> AppResult<()> {
         let name = self.display_name(subject).await?;
         let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &[subject]).await?;
         // (Only a change of side fires: evaluating the same samples again does nothing.)
-        let fired: Option<AlertRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let fires: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM geo_place_alerts WHERE id = $1 AND status = $2 AND inside IS DISTINCT FROM $3 FOR UPDATE",
+        )
+        .bind(alert.id)
+        .bind(ACTIVE)
+        .bind(inside)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if fires.is_none() {
+            return Ok(());
+        }
+        let onlookers = self.onlookers_in(&mut tx, &held).await?;
+        let watches = onlookers.sees(subject, alert.owner_id)
+            && onlookers.ctx(subject).is_some_and(|ctx| may_watch(ctx, alert, onlookers.now()));
+        if !watches {
+            sqlx::query("UPDATE geo_place_alerts SET inside = NULL WHERE id = $1")
+                .bind(alert.id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+        let row: AlertRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE geo_place_alerts SET inside = $2, last_fired_at = $3,
                     status = CASE WHEN recurring THEN status ELSE {FIRED} END,
                     expires_at = CASE WHEN recurring THEN expires_at ELSE NULL END
-             WHERE id = $1 AND status = {ACTIVE} AND inside IS DISTINCT FROM $2
-             RETURNING {ALERT_COLUMNS}"
+             WHERE id = $1 RETURNING {ALERT_COLUMNS}"
         )))
-        .bind(alert_id)
+        .bind(alert.id)
         .bind(inside)
         .bind(now)
-        .fetch_optional(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
-        let Some(row) = fired else { return Ok(()) };
         let (place_ja, place_en) = place_words(row.subject_place_label as i32, &row.place_name);
         let title = if inside {
             Localized::new(format!("{name}さんが{place_ja}に到着したよ！"), format!("{name} arrived at {place_en}"))
@@ -369,6 +396,7 @@ impl Geo {
     async fn end_sos(&self, sos_id: Uuid, user_id: Uuid) -> AppResult<bool> {
         let name = self.display_name(user_id).await?;
         let mut tx = self.core.db.begin().await?;
+        sight::hold_alone(&mut tx, user_id).await?;
         let ended: Option<SosRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE geo_sos SET resolved_at = now() WHERE id = $1 AND user_id = $2 AND resolved_at IS NULL RETURNING {SOS_COLUMNS}"
         )))
@@ -705,16 +733,21 @@ impl SafetyService for Geo {
             if recipients.is_empty() {
                 recipients = friends;
             }
-            ensure!(
-                !recipients.is_empty(),
-                precondition,
-                "NO_RECIPIENTS",
-                "there is nobody to alert: add a friend first"
-            );
+            let nobody = || AppError::precondition("NO_RECIPIENTS", "there is nobody to alert: add a friend first");
+            if recipients.is_empty() {
+                return Err(nobody());
+            }
             self.core.cache.rate_limit(&format!("geo-sos:{user_id}"), 10, Duration::from_secs(3600)).await?;
 
             let name = self.display_name(user_id).await?;
             let mut tx = self.core.db.begin().await?;
+            sight::hold_alone(&mut tx, user_id).await?;
+            // Those who are friends still.
+            let friends = graph::friends_in(&mut tx, &[user_id]).await?.remove(&user_id).unwrap_or_default();
+            recipients.retain(|recipient| friends.contains(recipient));
+            if recipients.is_empty() {
+                return Err(nobody());
+            }
             let inserted: Option<SosRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_sos (user_id, message, notify_user_ids) VALUES ($1, $2, $3)
                  ON CONFLICT (user_id) WHERE resolved_at IS NULL DO NOTHING RETURNING {SOS_COLUMNS}"

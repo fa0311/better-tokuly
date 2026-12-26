@@ -79,6 +79,7 @@ mod regions;
 pub mod routing;
 mod safety;
 mod shares;
+pub mod sight;
 mod state;
 pub mod suggest;
 mod trail;
