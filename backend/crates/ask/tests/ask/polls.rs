@@ -340,7 +340,7 @@ async fn finishing_a_round_pays_for_the_votes_and_starts_the_cooldown() {
 
 /// Two rounds whose rewards are owed, the older of which cannot be marked as paid: the other is, by the next request,
 /// which is answered all the same; asking again, and twice at once, pays nothing twice. The purge leaves the round that
-/// is still owed, however old.
+/// is still owed, however old, and no round that earned nothing.
 #[tokio::test]
 async fn a_reward_that_cannot_be_settled_keeps_no_other_from_its_turn() {
     let ctx = start().await;
@@ -355,6 +355,15 @@ async fn a_reward_that_cannot_be_settled_keeps_no_other_from_its_turn() {
     .await
     .unwrap();
     ctx.app.refuse_changes("ask_rounds", "id", rounds[0]).await;
+    // All skipped, and the process stopped before it was settled. This player never comes back.
+    let gone = ctx.user("Gone").await;
+    sqlx::query(
+        "INSERT INTO ask_rounds (user_id, question_ids, completed_at) VALUES ($1, '{}', now() - interval '40 days')",
+    )
+    .bind(gone.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
 
     tokio::join!(ctx.round(&voter), ctx.round(&voter));
     ctx.round(&voter).await;
@@ -367,6 +376,12 @@ async fn a_reward_that_cannot_be_settled_keeps_no_other_from_its_turn() {
             .await
             .unwrap();
     assert_eq!(left, [rounds[0]], "the one that is settled is old enough to go");
+    let unowed: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_rounds WHERE user_id = $1")
+        .bind(gone.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(unowed, 0, "nobody is owed anything for it");
 }
 
 #[tokio::test]
