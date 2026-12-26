@@ -208,7 +208,7 @@ impl Dev {
                 format!("「{name}」は利用規約違反の報告により停止されたよ。トークンはすべて無効になっているよ。"),
                 format!("\"{name}\" was disabled after a moderation review. All of its tokens have stopped working."),
             ),
-            format!("/settings/developer/apps/{app_id}"),
+            format!("/developers/apps/{app_id}"),
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;

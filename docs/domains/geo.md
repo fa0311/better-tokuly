@@ -553,7 +553,8 @@ open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on serv
 ## Notifications
 
 Through `tokuly_core::outbound::notify`; the actor is the other person. The path names the subject on the map: the
-friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A check-in opens its place for
+friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A place alert that was set, asked
+for or answered opens the panel that lists them (`/map?panel=safety`), where one is approved. A check-in opens its place for
 those the text names it to, and the friend for everyone else: an address must not say more than the words do.
 
 | Kind | Recipient | Notes |

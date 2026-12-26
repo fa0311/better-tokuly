@@ -161,6 +161,7 @@ async fn a_recurring_alert_on_the_friends_home_needs_their_approval() {
     let asked = ctx.notifications_for(ren.id, "geo.place_alert_request").await;
     assert_eq!(asked.len(), 1);
     assert!(asked[0].data["body"]["ja"].as_str().unwrap().contains("自宅"));
+    assert_eq!(asked[0].data["path"], "/map?panel=safety", "where it is answered");
 
     // Until approved it does nothing.
     ctx.at(&ren, home).await;
@@ -176,6 +177,7 @@ async fn a_recurring_alert_on_the_friends_home_needs_their_approval() {
     assert_eq!(respond(&ctx, &ren, &alert.id, true).await.unwrap_err().reason, "ALERT_NOT_PENDING");
     let answer = ctx.notifications_for(aoi.id, "geo.place_alert_response").await;
     assert_eq!((answer.len(), answer[0].data["data"]["approved"].as_bool()), (1, Some(true)));
+    assert_eq!(answer[0].data["path"], "/map?panel=safety");
 
     // At home, then leaving: fires, and stays active.
     ctx.at(&ren, home).await;

@@ -333,7 +333,7 @@ fn token_created_notice(user_id: Uuid, token: &TokenRow) -> NotificationRequest 
             ),
             format!("\"{}\" can now access your account. If this was not you, revoke it right away.", token.name),
         ),
-        "/settings/developer/tokens",
+        "/developers/tokens",
     )
     .data(serde_json::json!({ "token_id": token.id, "scopes": token.scopes }))
 }

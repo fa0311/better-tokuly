@@ -249,7 +249,7 @@ impl ShortRow {
 
     /// Path of the short in the owner's studio.
     pub fn studio_path(&self) -> String {
-        format!("/studio/shorts/{}", self.short_id)
+        format!("/shorts/studio/{}", self.short_id)
     }
 
     pub fn cover(&self) -> Option<Image> {

@@ -17,7 +17,6 @@ export {
   isHiddenSecret,
   levelFraction,
   milestoneProgress,
-  missionPath,
   nextInLine,
   type RarityKey,
   type Remaining,
