@@ -215,7 +215,9 @@ Consumed (durable consumer `feed`):
 - `admin.content.restored` — the entries about the content are back, with where they happened.
 - Content that went away, deleting the entries about it:
   `notes.note.deleted`, `notes.story.deleted`, `video.video.deleted`,
-  `shorts.short.deleted`, `live.stream.deleted`, `stamp.pack.deleted`;
+  `shorts.short.deleted`, `live.stream.deleted`, `stamp.pack.deleted`,
+  `emoji.emoji.removed` (disabled or deleted: one enabled again is not announced
+  a second time; `because: taken_down` is left to `admin.content.removed`, which can be reversed);
   `ask.answer.deleted` for `ask.answered` entries (not remembered: the question
   can be answered again).
 - Content whose audience or state changed, adjusting the owner's entries:
@@ -224,8 +226,9 @@ Consumed (durable consumer `feed`):
   `live.stream.visibility_changed` map the audience to public, friends or
   private (anything the feed cannot tell the members of, such as close
   friends or a circle, is private; the owning domain announces it to friends
-  only). `video.video.unpublished` and `notes.story.expired` make the entries
-  private. Ordered by `changed_at`, not by delivery.
+  only). `video.video.unpublished`, `stamp.pack.unpublished` and
+  `notes.story.expired` make the entries private; `stamp.pack.published` makes the
+  creator's public again (an official pack has no entry). Ordered by `changed_at`, not by delivery.
 - `notes.note.edited` — entries about the note get the new excerpt; an entry
   keeps the newest `version` it was given.
 

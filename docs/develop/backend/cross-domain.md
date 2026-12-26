@@ -273,6 +273,7 @@ fit their order; "new" is an entity the transaction creates.
 | `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
+| `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
@@ -304,7 +305,7 @@ fit their order; "new" is an entity the transaction creates.
 | `search.reindex.requested` | `none` | — |
 | `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
 | `shorts.short.viewed` | `none` | — |
-| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
+| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.request_withdrawn`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
 | `social.circle.created`, `social.circle.deleted`, `social.circle.members_changed`, `social.circle.updated` | `circle` | the circle; only the memberships when a tie between two people ends |
 | `social.follow.settings_changed` | `user` | the user's follow settings |
 | `social.intro.created` | `user` | new, one per invited user |

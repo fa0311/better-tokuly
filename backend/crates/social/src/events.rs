@@ -6,6 +6,7 @@ use tokuly_core::jobs::{JobKind, Kind};
 use uuid::Uuid;
 
 pub const FRIEND_REQUESTED: &str = "social.friend.requested";
+pub const FRIEND_REQUEST_WITHDRAWN: &str = "social.friend.request_withdrawn";
 pub const FRIEND_ACCEPTED: &str = "social.friend.accepted";
 pub const FRIEND_REMOVED: &str = "social.friend.removed";
 pub const FRIEND_PREFS_CHANGED: &str = "social.friend.prefs_changed";
@@ -22,6 +23,16 @@ pub struct FriendRequested {
     pub to_user_id: Uuid,
     /// `tokuly.social.v1.FriendSource` as its number.
     pub source: i32,
+}
+
+/// `social.friend.request_withdrawn`: a request the recipient could still
+/// answer is gone without an answer (withdrawn by its sender, or dropped by
+/// a block). The notification about it goes too.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FriendRequestWithdrawn {
+    pub request_id: Uuid,
+    pub from_user_id: Uuid,
+    pub to_user_id: Uuid,
 }
 
 /// `social.friend.accepted`: two users became friends. `user_id` accepted
@@ -127,7 +138,7 @@ pub struct FollowRequested {
 
 /// `social.follow.request_withdrawn`: a request the followee could still
 /// answer is gone without an answer (withdrawn by its sender, or dropped by
-/// a block). The notification about it can go too.
+/// a block). The notification about it goes too.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowRequestWithdrawn {
     pub request_id: Uuid,

@@ -185,6 +185,38 @@ async fn a_request_goes_with_its_undo_a_block_and_the_end_of_the_account() {
     assert_eq!(ctx.stored_requests(&kai).await, 0);
 }
 
+/// The notification goes with the request, however that ends without the owner's answer; one they answered stays.
+#[tokio::test]
+async fn a_request_that_ends_unanswered_leaves_the_inbox() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let kai = ctx.locked("kai").await;
+    let told = async || ctx.inbox(&kai).await.iter().filter(|(kind, _)| kind == "social.follow_request").count();
+    let follow = ctx.asks(&remote, "alice", &kai).await;
+    ctx.asks(&remote, "bob", &kai).await;
+    assert_eq!(told().await, 2);
+    ctx.send(remote.signed("alice", "/ap/inbox", &undo(&remote, "alice", follow))).await;
+    assert_eq!(told().await, 1, "taken back");
+    ctx.rpc("BlockRemoteAccount", Some(&kai), json!({ "actorUrl": remote.actor("bob") })).await.unwrap();
+    assert_eq!(told().await, 0, "blocked");
+    ctx.asks(&remote, "gone", &kai).await;
+    assert_eq!(told().await, 1);
+    ctx.send(remote.signed("gone", "/ap/inbox", &remote.activity("gone", "Delete", &json!(remote.actor("gone")))))
+        .await;
+    assert_eq!(told().await, 0, "deleted there");
+
+    for (name, approve) in [("carol", true), ("dan", false)] {
+        ctx.asks(&remote, name, &kai).await;
+        let request = ctx.requests(&kai).await.remove(0);
+        ctx.respond(&kai, &request, approve).await.unwrap();
+    }
+    assert_eq!(told().await, 2, "answered");
+    ctx.asks(&remote, "eve", &kai).await;
+    assert_eq!(told().await, 3);
+    ctx.rpc("UpdateFederationSettings", Some(&kai), json!({ "enabled": false })).await.unwrap();
+    assert_eq!(told().await, 2, "no actor any more");
+}
+
 /// Who cannot follow now is neither shown nor counted, and a limited server's account is not let in.
 #[tokio::test]
 async fn a_request_that_cannot_stand_is_not_approved() {

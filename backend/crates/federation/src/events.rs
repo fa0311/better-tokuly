@@ -17,6 +17,19 @@ pub const INTERACTION_WITHDRAWN: &str = "federation.interaction.withdrawn";
 /// reads now (its content warning, when it gained one).
 pub const INTERACTION_EDITED: &str = "federation.interaction.edited";
 
+/// A request of an account elsewhere to follow a locked account here is gone
+/// without the owner's answer: taken back, or ended by a block, a suspension
+/// or the end of either account. Payload: [`FollowRequestWithdrawn`]. Lets its
+/// notification (named by `data.request_id`) be withdrawn.
+pub const FOLLOW_REQUEST_WITHDRAWN: &str = "federation.follow_request.withdrawn";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct FollowRequestWithdrawn {
+    pub request_id: Uuid,
+    /// The account here that was asked.
+    pub user_id: Uuid,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InteractionWithdrawn {
     pub interaction_id: Uuid,
@@ -48,6 +61,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(InteractionWithdrawn { interaction_id, user_id }).unwrap(),
             serde_json::json!({ "interaction_id": interaction_id, "user_id": user_id })
+        );
+        assert_eq!(
+            serde_json::to_value(FollowRequestWithdrawn { request_id: interaction_id, user_id }).unwrap(),
+            serde_json::json!({ "request_id": interaction_id, "user_id": user_id })
         );
         assert_eq!(
             serde_json::to_value(InteractionEdited {
