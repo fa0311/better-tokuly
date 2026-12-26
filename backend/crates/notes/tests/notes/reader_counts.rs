@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use crate::{
+    clips::Clips as _,
     common,
     note_counts::{change_audience, deliver, mark},
 };
@@ -17,16 +18,16 @@ use tokuly_proto::{
 };
 use tokuly_testkit::{FrameListener, TestUser};
 
-/// Replies, quotes, renotes, likes.
-type Numbers = [i64; 4];
+/// Replies, quotes, renotes, likes, clips.
+type Numbers = [i64; 5];
 
 fn numbers(counters: &NoteCounters) -> Numbers {
-    [counters.reply_count, counters.quote_count, counters.renote_count, counters.like_count]
+    [counters.reply_count, counters.quote_count, counters.renote_count, counters.like_count, counters.clip_count]
 }
 
 fn apart(note: &Note) -> Numbers {
     let apart = note.counters_apart.as_option().cloned().unwrap_or_default();
-    [apart.reply_count, apart.quote_count, apart.renote_count, apart.like_count]
+    [apart.reply_count, apart.quote_count, apart.renote_count, apart.like_count, apart.clip_count]
 }
 
 /// How long each list of the note is for `who`.
@@ -57,10 +58,17 @@ async fn lists(ctx: &Ctx, who: Option<&TestUser>, note: &Note) -> Numbers {
         .await
         .unwrap();
     let likers: ListNoteLikersResponse = ctx
-        .note("ListNoteLikers", who, &ListNoteLikersRequest { note_id, page: page(), ..Default::default() })
+        .note(
+            "ListNoteLikers",
+            who,
+            &ListNoteLikersRequest { note_id: note_id.clone(), page: page(), ..Default::default() },
+        )
         .await
         .unwrap();
-    [replies.replies.len(), quotes.notes.len(), renoters.users.len(), likers.users.len()].map(|n| n as i64)
+    let clips: ListNoteClipsResponse =
+        ctx.clip("ListNoteClips", who, &ListNoteClipsRequest { note_id, page: page(), ..Default::default() }).await.unwrap();
+    [replies.replies.len(), quotes.notes.len(), renoters.users.len(), likers.users.len(), clips.clips.len()]
+        .map(|n| n as i64)
 }
 
 /// A client that shows the note: what it last read, and what was pushed since.
@@ -186,8 +194,8 @@ impl Stage {
     }
 }
 
-/// `who` answers and quotes the note for `visibility`, posts into the channel (always for everybody), and likes and
-/// boosts the note.
+/// `who` answers and quotes the note for `visibility`, posts into the channel (always for everybody), likes and
+/// boosts the note, and puts it into a clip, a public one if the rest is.
 async fn takes_part(stage: &Stage, who: &TestUser, visibility: Visibility) -> [Note; 3] {
     let Stage { ctx, note, channel, .. } = stage;
     let reply =
@@ -201,6 +209,8 @@ async fn takes_part(stage: &Stage, who: &TestUser, visibility: Visibility) -> [N
         .await;
     ctx.like(who, note).await;
     ctx.renote(who, note).await;
+    let clip = ctx.create_clip(who, "holds it", visibility == Visibility::VISIBILITY_PUBLIC).await;
+    ctx.add(who, &clip, note).await.unwrap();
     [reply, quote, post]
 }
 
@@ -242,7 +252,7 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
             Some(who) => Some(ctx.app.listen_user(who.id).await),
             None => None,
         };
-        screens.push(Screen { name, who: who.cloned(), own, shows: [0; 4], apart: [0; 4], outdated: false });
+        screens.push(Screen { name, who: who.cloned(), own, shows: [0; 5], apart: [0; 5], outdated: false });
     }
     let channel = channel.channel.as_option().cloned().unwrap();
     let mut stage = Stage { ctx, note, channel, topic, screens, away: None };
@@ -251,10 +261,10 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
     // Open to everybody; whoever is in a block with them sees none of it.
     let [reply, quote, post] = takes_part(&stage, open, Visibility::VISIBILITY_PUBLIC).await;
     let now = stage.followed("one takes part").await;
-    assert_eq!((stage.of(&now, "a visitor"), stage.of(&now, "in a block")), ([1; 4], [0; 4]));
+    assert_eq!((stage.of(&now, "a visitor"), stage.of(&now, "in a block")), ([1; 5], [0; 5]));
     takes_part(&stage, shy, Visibility::VISIBILITY_PUBLIC).await;
     let now = stage.followed("and another").await;
-    assert_eq!((stage.of(&now, "a visitor"), stage.of(&now, "in a block")), ([2; 4], [1; 4]));
+    assert_eq!((stage.of(&now, "a visitor"), stage.of(&now, "in a block")), ([2; 5], [1; 5]));
 
     // For some alone. The author is told of it; the others who may see it read it with the next look.
     takes_part(&stage, shy, Visibility::VISIBILITY_FRIENDS).await;
@@ -276,6 +286,24 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
         "the author reads again"
     );
     stage.read().await;
+
+    // A clip of one of those in a block: a private one is its owner's alone.
+    let clip = stage.ctx.create_clip(open, "another", false).await;
+    stage.ctx.add(open, &clip, &stage.note).await.unwrap();
+    let now = stage.followed("into a private clip").await;
+    assert_eq!((stage.of(&now, "who answers")[4], stage.of(&now, "a visitor")[4]), (3, 2));
+    for public in [true, false, true] {
+        let change = UpdateClipRequest { clip_id: clip.id.clone(), name: "another".into(), public, ..Default::default() };
+        let _: UpdateClipResponse = stage.ctx.clip("UpdateClip", Some(open), &change).await.unwrap();
+        let now = stage.followed(&format!("the clip is public: {public}")).await;
+        assert_eq!((stage.of(&now, "who answers")[4], stage.of(&now, "in a block")[4]), (3, 1));
+    }
+    stage.ctx.remove(open, &clip, &stage.note).await;
+    stage.followed("out of the clip").await;
+    stage.ctx.add(open, &clip, &stage.note).await.unwrap();
+    let gone = DeleteClipRequest { clip_id: clip.id.clone(), ..Default::default() };
+    let _: DeleteClipResponse = stage.ctx.clip("DeleteClip", Some(open), &gone).await.unwrap();
+    stage.followed("the clip deleted").await;
 
     // One of those in a block takes it back, and does it again.
     let undo = UnlikeNoteRequest { note_id: stage.note.id.clone(), ..Default::default() };
@@ -308,8 +336,8 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
     // A lock: what they liked still counts, what they wrote does for their ties alone.
     let before = stage.exact("before the lock").await;
     let now = stage.lock(shy, true, "locked").await;
-    let [replies, quotes, renotes, likes] = stage.of(&before, "a stranger");
-    assert_eq!(stage.of(&now, "a stranger"), [replies - 1, quotes - 1, renotes, likes]);
+    let [replies, quotes, renotes, likes, clips] = stage.of(&before, "a stranger");
+    assert_eq!(stage.of(&now, "a stranger"), [replies - 1, quotes - 1, renotes, likes, clips]);
     assert_eq!(stage.of(&now, "a follower"), stage.of(&before, "a follower"));
     assert_eq!(stage.lock(shy, false, "unlocked").await, before);
 
@@ -365,7 +393,7 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
     stage.exact("an account deleted, not heard of yet").await;
     deliver(&stage.ctx, "identity.user.deleted", &serde_json::json!({ "user_id": shy.id })).await;
     let now = stage.followed("an account erased").await;
-    assert_eq!(stage.of(&now, "a visitor"), [0, 0, 1, 1]);
+    assert_eq!(stage.of(&now, "a visitor"), [0, 0, 1, 1, 1]);
 }
 
 /// Who was told of a reply for a few hears that it goes, unless the two are in a block by then: that would tell them

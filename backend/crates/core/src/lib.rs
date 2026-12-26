@@ -20,6 +20,7 @@ pub mod bus;
 pub mod cache;
 pub mod calendar;
 pub mod color;
+pub mod comment_counts;
 pub mod config;
 pub mod content_tables;
 pub mod copies;

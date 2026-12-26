@@ -1,10 +1,10 @@
-//! The numbers beside the lists of a note (replies, quotes, renotes, likes) and
-//! of a channel (its notes): for each reader, how many the list has for them.
+//! The numbers beside the lists of a note (replies, quotes, renotes, likes, clips)
+//! and of a channel (its notes): for each reader, how many the list has for them.
 //!
 //! What is stored counts what is open to everybody: replies, quotes and notes
-//! that are listed and not for adults only, likes and renotes of accounts that
-//! are not suspended. The triggers of migration 0729 are the one place that
-//! moves it, in the transaction of whatever changed. A reader's own number is
+//! that are listed and not for adults only, likes, renotes and public clips of
+//! accounts that are not suspended. The triggers of migrations 0729 and 0731
+//! (clips) are the one place that moves it, in the transaction of whatever changed. A reader's own number is
 //! that, less what is open and yet not there for them, and what only some may
 //! see and they do ([`Notes::apart`]): both are few, are found through an index,
 //! and are picked by the condition of the list itself ([`sees_note`]).
@@ -54,6 +54,7 @@ pub(crate) fn for_reader(mut counters: NoteCounters, apart: Option<&NoteCounters
         counters.renote_count = (counters.renote_count + apart.renote_count).max(0);
         counters.quote_count = (counters.quote_count + apart.quote_count).max(0);
         counters.like_count = (counters.like_count + apart.like_count).max(0);
+        counters.clip_count = (counters.clip_count + apart.clip_count).max(0);
     }
     counters
 }
@@ -139,7 +140,11 @@ impl Notes {
              WHERE note_id = ANY($7) AND user_id = ANY($10) AND NOT suspended GROUP BY note_id
              UNION ALL
              SELECT 3, note_id, -count(*) FROM note_likes
-             WHERE note_id = ANY($7) AND user_id = ANY($10) AND NOT suspended GROUP BY note_id",
+             WHERE note_id = ANY($7) AND user_id = ANY($10) AND NOT suspended GROUP BY note_id
+             UNION ALL
+             SELECT 4, note_id, count(*) * CASE WHEN open THEN -1 ELSE 1 END FROM note_clip_items
+             WHERE note_id = ANY($7) AND ((open AND owner_id = ANY($10)) OR (NOT open AND owner_id = $1))
+             GROUP BY note_id, open",
             replies = notes_apart("reply_to_id", "n.reply_to_id = ANY($7)"),
             quotes = notes_apart("quote_of_id", "n.quote_of_id = ANY($7)"),
         );
@@ -152,15 +157,17 @@ impl Notes {
             .fetch_all(&self.core.db)
             .await?;
         let mut apart: HashMap<Uuid, NoteCountersApart> = HashMap::new();
-        for (which, note, n) in rows.into_iter().filter(|(_, _, n)| *n != 0) {
+        for (which, note, n) in rows.into_iter() {
             let apart = apart.entry(note).or_default();
             match which {
                 0 => apart.reply_count = n,
                 1 => apart.quote_count = n,
                 2 => apart.renote_count = n,
-                _ => apart.like_count = n,
+                3 => apart.like_count = n,
+                _ => apart.clip_count += n, // those that come off, and those that come on top
             }
         }
+        apart.retain(|_, apart| *apart != NoteCountersApart::default());
         Ok(apart)
     }
 
@@ -247,12 +254,6 @@ impl Notes {
         }
         Ok(())
     }
-
-    /// Everybody's numbers of notes changed by something that concerns
-    /// everybody alike (a clip that holds them).
-    pub(crate) async fn push_counters(&self, counters: Vec<NoteCounters>) {
-        self.push_moved(Moved { counters, ..Default::default() }).await;
-    }
 }
 
 #[cfg(test)]
@@ -261,10 +262,12 @@ mod tests {
 
     #[test]
     fn a_readers_numbers_never_go_below_none() {
-        let counters = NoteCounters { reply_count: 1, like_count: 5, view_count: 9, ..Default::default() };
-        let apart = NoteCountersApart { reply_count: -2, like_count: -1, quote_count: 3, ..Default::default() };
+        let counters = NoteCounters { reply_count: 1, like_count: 5, view_count: 9, clip_count: 1, ..Default::default() };
+        let apart =
+            NoteCountersApart { reply_count: -2, like_count: -1, quote_count: 3, clip_count: 1, ..Default::default() };
         let mine = for_reader(counters.clone(), Some(&apart));
         assert_eq!((mine.reply_count, mine.like_count, mine.quote_count, mine.view_count), (0, 4, 3, 9));
+        assert_eq!(mine.clip_count, 2);
         assert_eq!(for_reader(counters.clone(), None), counters);
     }
 }

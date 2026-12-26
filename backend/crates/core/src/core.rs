@@ -13,6 +13,7 @@ use crate::{
     auth::{AuthLayer, Tokens},
     bus::Bus,
     cache::Cache,
+    comment_counts::CommentCounts,
     config::Config,
     content_tables::ContentTables,
     copies::Copies,
@@ -86,6 +87,8 @@ pub struct CoreInner {
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
     pub wheres: Wheres,
+    /// How many comments a subject has for one reader.
+    pub comment_counts: CommentCounts,
     pub flags: Flags,
     /// Whether a domain asked for per-view events (see [`crate::view_events`]).
     pub view_events: ViewEvents,
@@ -171,6 +174,7 @@ impl Core {
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
             wheres: Wheres::default(),
+            comment_counts: CommentCounts::default(),
             topic_guards: TopicGuards::default(),
             cfg,
             keys,

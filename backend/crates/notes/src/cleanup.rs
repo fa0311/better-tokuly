@@ -218,6 +218,12 @@ impl Notes {
             let (state, _) = authors::hold_author(&mut tx, Uuid::parse_str(&author.id)?).await?;
             (lists, author_locked) = (state.lists(), state.locked);
         }
+        // The clips it comes back into are locked before any note, as whoever changes one does.
+        let clips = takedown::values(&mut tx, restored.action_id, "note_clip_items", "clip_id").await?;
+        sqlx::query("SELECT 1 FROM note_clips WHERE id = ANY($1) ORDER BY id FOR SHARE")
+            .bind(&clips)
+            .execute(&mut *tx)
+            .await?;
         // What the note answers and quotes is locked before the counts of its author, which move as it comes back.
         let mut around = takedown::values(&mut tx, restored.action_id, "notes", "reply_to_id").await?;
         around.extend(takedown::values(&mut tx, restored.action_id, "notes", "quote_of_id").await?);
@@ -242,7 +248,7 @@ impl Notes {
             drop(tx);
             return self.sync_who_reacted(restored.subject_id).await;
         }
-        // Counted anew, by what 0729 counts: the row came with the numbers of then, and what came back with it
+        // Counted anew, by what 0729 and 0731 count: the row came with the numbers of then, and what came back with it
         // counted itself again. An account may have been erased meanwhile, a reply deleted or closed.
         let sql = format!(
             "UPDATE notes AS n SET
@@ -250,6 +256,7 @@ impl Notes {
                     quote_count = (SELECT count(*) FROM notes q WHERE q.quote_of_id = n.id AND q.listed AND NOT q.adults_only),
                     like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id AND NOT suspended),
                     renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id AND NOT suspended),
+                    clip_count = (SELECT count(*) FROM note_clip_items WHERE note_id = n.id AND open),
                     listed = $2 AND n.visibility = {public}, author_locked = $3 AND n.visibility = {public}
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
             public = visibility::PUBLIC,
