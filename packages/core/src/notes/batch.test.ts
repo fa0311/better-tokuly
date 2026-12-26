@@ -129,15 +129,32 @@ describe("reading a note again", () => {
     expect(replies(queryClient)).toBe(6n);
   });
 
-  it("does not go back to an earlier answer that lands last", async () => {
-    const queryClient = onScreen(counted("v1", 1n, 0n, 1n));
+  it("ends with the answer of a read that began after the last push", async () => {
+    // What Tokuly Bot answered, a vote: a change `editedAt` does not tell of.
+    const queryClient = onScreen(counted("v1", 1n, 0n));
     const { load, answers } = byHand();
-    const reads = [readNoteAgain(queryClient, load, "n"), readNoteAgain(queryClient, load, "n")];
-    answers[1]?.(counted("v3", 3n, 0n, 3n));
-    await reads[1];
-    answers[0]?.(counted("v2", 2n, 0n, 2n));
+    const reads = [1, 2, 3].map(() => readNoteAgain(queryClient, load, "n"));
+    // One is on its way, and the others are the one after it.
+    expect(answers).toHaveLength(1);
+    answers[0]?.(counted("v2", 2n, 0n));
     await reads[0];
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(counted("v3", 3n, 0n));
+    await Promise.all(reads);
     expect(texts(queryClient)).toEqual(["v3"]);
     expect(replies(queryClient)).toBe(3n);
+    expect(answers).toHaveLength(2);
+  });
+
+  it("reads again after one that failed", async () => {
+    const queryClient = onScreen(note("n", "前"));
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(note("n", "後"));
+    const reads = [readNoteAgain(queryClient, load, "n"), readNoteAgain(queryClient, load, "n")];
+    await expect(reads[0]).rejects.toThrow("offline");
+    await expect(reads[1]).resolves.toBe(false);
+    expect(texts(queryClient)).toEqual(["後"]);
   });
 });

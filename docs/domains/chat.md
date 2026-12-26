@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0642`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0646`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -180,8 +180,8 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 5 names the pictures one sent that somebody shows Tokuly Bot, besides messages and all else others can ask it
-    about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    Wording 6 names the notes one wrote that somebody asks Tokuly Bot below, besides messages, the pictures one sent that
+    somebody shows it, and all else others can ask it about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
     made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
@@ -246,6 +246,23 @@ writing assistant and Tokuly Bot.
     gets none. Until then it cannot be forwarded or translated, and it goes along with no question.
   - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
     written, and never one that is being written over one that ended.
+
+- Asked in a note (`assist/notes.rs`): the bot answers a note that mentions it. The answer is a part of that note, which
+  the [notes](notes.md#behaviour) domain keeps and shows; here is who is answered, what is sent and how often.
+  - **Whether a note asks** (`Chat::asked_in_note`, asked as it is posted): what holds for a mention in a group. The bot
+    works here, the author has it and their AI assistant on, agreed to who receives it, may use the app, is in no block
+    with it and is no bot. All of it is asked again before anything is sent, and before the answer is handed over.
+  - **What is sent**: the question with its pictures, and the notes above it that everybody who sees the question sees
+    (notes says which), each only with the yes of its author and across no block (`Chat::ai_message_use_allowed`, as for
+    messages), labelled `asker`, `member1`, never by name. An earlier answer of the bot goes with its note while all
+    whose words it may repeat still say yes. A picture above is only named. The asker alone is told that notes were left
+    out; their authors are not asked, for there is no conversation to ask them in.
+  - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
+    instructions of a conversation.
+  - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or a note with the
+    words it has at one version. A note's row goes when the note is deleted.
+  - It counts for the asker's hourly limit together with what they ask in chats. The whole answer is handed over at its
+    end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
   the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.
@@ -626,6 +643,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
   tombstone; a group using it as icon loses it.
+- `notes.note.asked` — queues the answer of Tokuly Bot to the note; `notes.note.deleted` — what is kept about having
+  answered it goes.
 - `admin.content.removed` — `SUBJECT_TYPE_CHAT_MESSAGE`: the message is deleted for everyone (`moderated`); other
   subject types are ignored.
 
@@ -686,6 +705,7 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
   that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
   three seconds to end by itself, then ends it as interrupted.
+- Job `chat.bot_note` — queued by `notes.note.asked`, and answers that note; claims it first in the same way.
 - Job `chat.bot_answers` (every 10 seconds) — ends as interrupted the answers nobody has written on for 15 seconds: their
   process was killed.
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.

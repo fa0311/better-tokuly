@@ -33,7 +33,7 @@
 //! assistant off, did not agree to who would receive it or forwarded words
 //! whose author did not allow it, and when the AI service fails or declines.
 //!
-//! Each message is answered at most once: a row in `chat_bot_replies` is
+//! Each question is answered at most once, a note ([`super::notes`]) like a message: a row in `chat_bot_replies` is
 //! claimed before the AI service is asked, and the answer is posted under a
 //! `client_id` derived from the question. A job that runs twice does nothing
 //! the second time; one lost before the first words leaves the message unanswered,
@@ -59,7 +59,7 @@ use super::{
     instructions::Instructions,
     memory::{Memory, Remembering, about_asker, memory_system, own_words},
     settings::{self, Instance, NoRoute},
-    sight::{Attached, PICTURE_COUNTS, Prompt, has_picture},
+    sight::{Attached, PICTURE_COUNTS, Prompt, Showing, has_picture},
     tools::{BotTools, LookedUp},
     writing::{Asked, answer_draft},
 };
@@ -92,7 +92,7 @@ pub struct BotReplyJob {
 /// every handle that reads "tokuly", so nobody can pass for it.
 pub const BOT_HANDLE: &str = "tokuly_bot";
 const BOT_NAME: &str = "Tokuly Bot";
-const BOT_BIO: &str = "Tokuly の AI だよ🤖 DM で話しかけるか、グループで @tokuly_bot ってメンションしてね！";
+const BOT_BIO: &str = "Tokuly の AI だよ🤖 DM で話しかけるか、グループやノートで @tokuly_bot ってメンションしてね！";
 
 /// Messages before the question that are shown to the model.
 const CONTEXT_MESSAGES: i64 = 20;
@@ -102,7 +102,7 @@ pub(crate) const CONTEXT_CHARS: usize = 1000;
 pub(crate) const MAX_ANSWER_CHARS: usize = 1500;
 const HOUR: Duration = Duration::from_secs(3600);
 
-const BOT_SYSTEM: &str = "You are Tokuly Bot, the AI account of Tokuly, a social app for sharing your location with \
+pub(super) const BOT_SYSTEM: &str = "You are Tokuly Bot, the AI account of Tokuly, a social app for sharing your location with \
 friends, chatting and posting. Most people on it are Japanese high school students and young adults. You are talking in a \
 chat. You are shown the latest messages of the conversation, oldest first, inside the <conversation> tags, and the message \
 you are answering inside the <question> tags. Lines starting with \"asker:\" were written by the person who asked you, lines \
@@ -179,6 +179,17 @@ impl From<Fixed> for Answer {
     fn from(fixed: Fixed) -> Self {
         Self::Fixed(fixed)
     }
+}
+
+/// What the bot is asked in.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Taken {
+    Message(Uuid),
+    /// A note, with the words it has at `version` ([`super::notes`]).
+    Note {
+        id: Uuid,
+        version: i32,
+    },
 }
 
 /// The prompt sent to the model, and everyone whose words formed it.
@@ -310,13 +321,7 @@ impl Chat {
                 None => return Ok(()),
             }
         }
-        let claimed = sqlx::query("INSERT INTO chat_bot_replies (message_id) VALUES ($1) ON CONFLICT DO NOTHING")
-            .bind(message_id)
-            .execute(&core.db)
-            .await?
-            .rows_affected()
-            == 1;
-        if !claimed {
+        if !self.take_up(Taken::Message(message_id)).await? {
             return Ok(());
         }
         let answered = match self.bot_answer(bot, asker, &question).await {
@@ -329,6 +334,24 @@ impl Chat {
             tracing::warn!(%message_id, error = %e, "Tokuly Bot could not answer a message");
         }
         Ok(())
+    }
+
+    /// Claims a question, before the AI service is asked. False when it was claimed before: each is answered at
+    /// most once.
+    pub(super) async fn take_up(&self, question: Taken) -> AppResult<bool> {
+        let (message, note) = match question {
+            Taken::Message(id) => (Some(id), None),
+            Taken::Note { id, version } => (None, Some((id, version))),
+        };
+        let taken = sqlx::query(
+            "INSERT INTO chat_bot_replies (message_id, note_id, note_version) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(message)
+        .bind(note.map(|(id, _)| id))
+        .bind(note.map(|(_, version)| version))
+        .execute(&self.core.db)
+        .await?;
+        Ok(taken.rows_affected() == 1)
     }
 
     /// Stores where an answer comes from and that messages were `left_out`.
@@ -385,8 +408,7 @@ impl Chat {
         asker: Uuid,
         conversation_id: Uuid,
     ) -> AppResult<Option<(Access, Access)>> {
-        let core = &self.core;
-        if !self.bot_available(instance) || !user.bot_enabled || !self.identity.answers_by(asker).await?.may_act() {
+        if !self.answers_to(instance, user, bot, asker).await? {
             return Ok(None);
         }
         let (Ok(bot_access), Ok(asker_access)) =
@@ -394,13 +416,40 @@ impl Chat {
         else {
             return Ok(None);
         };
-        if self.ensure_writable(&bot_access).await.is_err()
-            || tokuly_identity::users::filter_active(core, &[bot]).await?.is_empty()
-            || graph::is_blocked_either(core, asker, bot).await?
-        {
+        if self.ensure_writable(&bot_access).await.is_err() {
             return Ok(None);
         }
         Ok(Some((bot_access, asker_access)))
+    }
+
+    /// Whether the bot answers `asker` at all, wherever they ask: it works here, they have it on, may use the
+    /// app and are in no block with it.
+    async fn answers_to(
+        &self,
+        instance: &Instance,
+        user: &settings::UserSettings,
+        bot: Uuid,
+        asker: Uuid,
+    ) -> AppResult<bool> {
+        let core = &self.core;
+        Ok(self.bot_available(instance)
+            && user.bot_enabled
+            && self.identity.answers_by(asker).await?.may_act()
+            && !tokuly_identity::users::filter_active(core, &[bot]).await?.is_empty()
+            && !graph::is_blocked_either(core, asker, bot).await?)
+    }
+
+    /// A run for what `asker` asks where everybody reads the answer, or `None` when the bot does not answer them
+    /// now: [`Self::answers_to`], their AI assistant is on, and they agreed to who receives it.
+    pub(super) async fn run_for(&self, bot: Uuid, asker: Uuid) -> AppResult<Option<BotRun>> {
+        let instance = self.ai_instance().await?;
+        let user = self.ai_user_settings(asker).await?;
+        if !self.answers_to(&instance, &user, bot, asker).await? {
+            return Ok(None);
+        }
+        let own_keys = self.ai_own_keys(asker).await?;
+        let Ok(route) = settings::route(&instance, &user, &own_keys) else { return Ok(None) };
+        Ok(BotRun::new(self, route, &self.bot_agreements(asker).await?).ok())
     }
 
     /// Whether an answer that is on its way may still be given: the question
@@ -446,7 +495,7 @@ impl Chat {
             return Ok(bot_access.conv.is_direct().then(|| Fixed::NotAgreed.into()));
         };
 
-        if !self.within_limits(asker, conversation_id, 1).await? {
+        if !self.within_limits(asker, Some(conversation_id), 1).await? {
             return self.limited(asker, conversation_id).await;
         }
 
@@ -468,7 +517,9 @@ impl Chat {
         let BotPrompt { mut prompt, origin: read, left_out, instructed, own_words } =
             self.bot_prompt(bot, asker, &bot_access.conv, question, from_seq, looks).await?;
         let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
-        if pictures > 0 && !self.within_limits(asker, conversation_id, pictures.saturating_mul(PICTURE_COUNTS)).await? {
+        if pictures > 0
+            && !self.within_limits(asker, Some(conversation_id), pictures.saturating_mul(PICTURE_COUNTS)).await?
+        {
             return self.limited(asker, conversation_id).await;
         }
         // What the asker lets the bot look at, only in their own conversation with it: in a group
@@ -557,13 +608,11 @@ impl Chat {
         });
         text.push_str(&format!("<conversation>\n{lines}\n</conversation>\n\n"));
         let quoted = |row: &MessageRow| recent.iter().any(|one| one.id == row.id);
-        let Attached { pictures, lines, lines_without_pictures } =
-            self.attached(question, &shown, hidden, looks, &mut speakers, quoted).await;
-        let prompt = Prompt {
-            pictures,
-            without_pictures: format!("{text}{}", question_prompt(&lines_without_pictures, &question.text)),
-            text: format!("{text}{}", question_prompt(&lines, &question.text)),
-        };
+        let showing = std::iter::once(Showing::message(question, true, true))
+            .chain(shown.iter().map(|row| Showing::message(row, false, quoted(row))))
+            .collect();
+        let attached = self.attached(showing, hidden, looks, &mut speakers).await;
+        let prompt = asked_with(&text, attached, &question.text);
         Ok(BotPrompt { prompt, origin, left_out, instructed, own_words })
     }
 
@@ -583,12 +632,11 @@ impl Chat {
         Ok(Sources { bot, answers })
     }
 
-    /// Counts `hits` against the hourly limits of the asker and the conversation: false once one is reached.
-    async fn within_limits(&self, asker: Uuid, conversation_id: Uuid, hits: u32) -> AppResult<bool> {
-        for (key, max) in [
-            (format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit),
-            (format!("chat-bot-conversation:{conversation_id}"), self.cfg.bot_conversation_hourly_limit),
-        ] {
+    /// Counts `hits` against the hourly limits of the asker, wherever they ask, and of the conversation: false once one is reached.
+    pub(super) async fn within_limits(&self, asker: Uuid, conversation_id: Option<Uuid>, hits: u32) -> AppResult<bool> {
+        let there =
+            conversation_id.map(|id| (format!("chat-bot-conversation:{id}"), self.cfg.bot_conversation_hourly_limit));
+        for (key, max) in [(format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit)].into_iter().chain(there) {
             match self.core.cache.rate_limit_by(&key, hits, max, HOUR).await {
                 Ok(()) => {}
                 Err(e) if e.reason == "RATE_LIMITED" => return Ok(false),
@@ -690,8 +738,8 @@ impl Speakers {
         Self { asker, bot, direct, members: HashMap::new() }
     }
 
-    pub(crate) fn name(&mut self, row: &MessageRow) -> String {
-        match row.sender_id {
+    pub(crate) fn name(&mut self, sender: Option<Uuid>) -> String {
+        match sender {
             Some(sender) if sender == self.asker => "asker".to_owned(),
             Some(sender) if sender == self.bot => "tokuly_bot".to_owned(),
             sender => {
@@ -712,10 +760,20 @@ pub(super) fn conversation_lines(
         .iter()
         .map(|row| {
             let mark = if pictured(row) { "[picture] " } else { "" };
-            format!("{}: {mark}{}", speakers.name(row), excerpt(&row.text, CONTEXT_CHARS))
+            format!("{}: {mark}{}", speakers.name(row.sender_id), excerpt(&row.text, CONTEXT_CHARS))
         })
         .collect();
     lines.join("\n")
+}
+
+/// `before` and then the question, with what it comes with.
+pub(super) fn asked_with(before: &str, attached: Attached, question: &str) -> Prompt {
+    let Attached { pictures, lines, lines_without_pictures } = attached;
+    Prompt {
+        pictures,
+        without_pictures: format!("{before}{}", question_prompt(&lines_without_pictures, question)),
+        text: format!("{before}{}", question_prompt(&lines, question)),
+    }
 }
 
 /// The question, after the lines about what it comes with.
@@ -780,7 +838,7 @@ mod tests {
             "member1: 明日どこ集合？\nasker: 駅前でいい？\nmember2: おっけー 10時ね\nmember1: [picture] 了解！\n\
              tokuly_bot: 楽しんでね！"
         );
-        assert_eq!(speakers.name(&recent[2]), "member2");
+        assert_eq!(speakers.name(recent[2].sender_id), "member2");
         assert_eq!(
             question_prompt("", "  @tokuly_bot 何時集合だっけ？ "),
             "<question>\n@tokuly_bot 何時集合だっけ？\n</question>"

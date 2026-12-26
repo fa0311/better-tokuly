@@ -47,6 +47,7 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyb
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { BotMentionHint } from "#/features/chat/bot";
 import {
   saveDraft as keepUnsent,
   loadNoteChoices,
@@ -600,6 +601,7 @@ function Composer({
             caret={Math.min(caret, text.length)}
             onComplete={complete}
           />
+          {text.includes("@") && <BotMentionHint text={text} />}
           {warning && (
             <TextInput
               testID="note-warning-text"

@@ -27,17 +27,55 @@ export function noteLoader(client: ClientSource<typeof notes.NoteService>): Note
   );
 }
 
+/** A read on its way, and the one that follows it. */
+interface Turn {
+  now: Promise<boolean>;
+  next?: Promise<boolean>;
+}
+
+/** The reads of notes on their way, by note. */
+const reading = new WeakMap<QueryClient, Map<string, Turn>>();
+
 /**
  * Reads a note again: after a push that says so (`NotesEventEffect.refresh`), and by rule 1 for its topic
  * (`docs/domains/realtime.md#client-contract`): once the topic is in effect — or was refused, which is
- * what a note the viewer may no longer see gets — the note may have been deleted, edited or voted on
- * between the read that showed it and the subscription.
+ * what a note the viewer may no longer see gets — the note may have been deleted, edited, voted on or
+ * answered between the read that showed it and the subscription.
  *
+ * One read of a note at a time: asked for while one is on its way, it is read once more after that. Of two at
+ * once the older answer could land in between and take the place of the newer one, and nothing in a note says
+ * which is which.
+ *
+ * Resolves to whether the note is gone, which the app then hides.
+ */
+export function readNoteAgain(
+  queryClient: QueryClient,
+  load: NoteLoader,
+  noteId: string,
+): Promise<boolean> {
+  const notesRead = reading.get(queryClient) ?? new Map<string, Turn>();
+  reading.set(queryClient, notesRead);
+  const start = (): Promise<boolean> => {
+    const turn: Turn = {
+      now: readNow(queryClient, load, noteId).finally(() => {
+        if (!turn.next) notesRead.delete(noteId);
+      }),
+    };
+    notesRead.set(noteId, turn);
+    return turn.now;
+  };
+  const turn = notesRead.get(noteId);
+  if (!turn) return start();
+  turn.next ??= turn.now.then(start, start);
+  return turn.next;
+}
+
+/**
  * The answer, with what was pushed while it was on its way, takes the place of every cached copy. A copy
  * edited later than the answer keeps its words. The note's own query, if any, is read again (`reread`: a
- * read in flight may be older). Resolves to whether the note is gone, which the app then hides.
+ * read in flight may be older).
  */
-export async function readNoteAgain(
+async function readNow(
   queryClient: QueryClient,
   load: NoteLoader,
   noteId: string,

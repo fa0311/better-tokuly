@@ -63,6 +63,12 @@ describe("applyNotesEvent", () => {
     expect(applyNotesEvent(queryClient, counters(4n))).toEqual({ hint: true });
   });
 
+  it("has a note read again when Tokuly Bot has answered it", () => {
+    expect(applyNotesEvent(new QueryClient(), { case: "botAnswerChangedId", value: "n" })).toEqual({
+      refresh: "n",
+    });
+  });
+
   it("asks for the note when the viewer's counters may be further from everybody's", () => {
     expect(applyNotesEvent(new QueryClient(), { case: "countersOutdatedId", value: "n" })).toEqual({
       refresh: "n",

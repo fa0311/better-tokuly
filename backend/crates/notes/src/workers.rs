@@ -30,7 +30,7 @@ impl Kind for RemoteRetention {
     const KIND: JobKind = JobKind::worker("notes.remote_retention");
 }
 
-/// Closes the polls and posts the scheduled notes whose time has come, every `schedule_interval_seconds`.
+/// Closes the polls, the answers nobody gave and posts the scheduled notes whose time has come, every `schedule_interval_seconds`.
 struct Due;
 
 impl Kind for Due {
@@ -101,6 +101,7 @@ impl Notes {
                 let mut turns = Turns::new("notes that are due");
                 let closed = turns.took("polls", notes.close_polls().await).unwrap_or(0)
                     + turns.took("polls of other servers", notes.close_remote_polls().await).unwrap_or(0);
+                turns.took("answers of Tokuly Bot nobody gave", notes.close_answers().await);
                 let posted = turns.took("scheduled notes", notes.publish_due_drafts().await).unwrap_or(0);
                 if closed + posted > 0 {
                     tracing::info!(closed, posted, "polls closed and scheduled notes posted");

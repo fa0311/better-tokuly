@@ -43,6 +43,25 @@ export default {
     reveal: "見る",
     quoteUnavailable: "このノートは表示できないよ",
   },
+  // Tokuly Bot's answer, a part of the note that asked it. `why`, `leftOut` and `settings`: to the asker alone.
+  bot: {
+    label: "Tokuly Bot の答え",
+    asked: "答えを考えてるよ…",
+    failed: "答えられなかったよ",
+    // Two short lines at most, in the card's fixed height.
+    why: {
+      limited: "たくさん聞いたから、ひとやすみ。1時間くらいしたらまた聞いてね",
+      unavailable: "AIサービスから答えがこなかったよ。少ししたらまた聞いてね",
+      refused: "AIサービスが答えない質問みたい。聞きかたを変えてみてね",
+      notAllowed: "いまの設定だと、あなたには答えないよ",
+    },
+    settings: "AI設定をひらく",
+    leftOut: "見てないノートがあるよ",
+    leftOutLong:
+      "見せられないノートは、見ないで答えてるよ（AIに見せるのをOKしてない人のや、このノートを見られる人みんなには見えないもの。あなたにだけ見えてるよ）",
+    more: "もっと見る",
+    less: "とじる",
+  },
   actions: {
     reply: "返信する",
     renote: "リノート",

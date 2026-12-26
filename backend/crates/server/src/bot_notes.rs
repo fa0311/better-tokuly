@@ -1,0 +1,320 @@
+//! Tokuly Bot asked in a note, with the real domains on both sides of the bridge and a local stand-in for the AI
+//! service: whom it answers, what leaves the server for it, and how often.
+use std::sync::{Arc, Mutex};
+
+use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, response::Response, routing::post};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use tokuly_chat::{BotNoteJob, Chat, ChatConfig};
+use tokuly_core::events::Event;
+use tokuly_proto::{
+    chat::*,
+    common::Visibility,
+    notes::{NoteAnswerFailure::*, NoteAnswerState::*, *},
+    social::{BlockUserRequest, UnblockUserRequest},
+};
+use tokuly_testkit::{
+    TestApp, TestUser,
+    messages_api::{answer, text_of},
+};
+use uuid::Uuid;
+
+use crate::testing::every_domain_with;
+
+type Sent = Arc<Mutex<Vec<Value>>>;
+
+/// Declines what asks to be declined, fails at what asks for it, and answers everything else.
+async fn model(State(sent): State<Sent>, Json(body): Json<Value>) -> Response {
+    sent.lock().unwrap().push(body.clone());
+    let prompt = text_of(&body["messages"][0]["content"]);
+    let question = prompt.split("<question>").nth(1).unwrap();
+    if question.contains("こわれて") {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let stop = if question.contains("ことわって") { "refusal" } else { "end_turn" };
+    answer(&body, json!([{ "type": "text", "text": "カフェがいいよ" }]), stop)
+}
+
+struct Asked {
+    app: TestApp,
+    chat: Chat,
+    sent: Sent,
+}
+
+impl Asked {
+    async fn start(change: impl FnOnce(&mut ChatConfig)) -> Self {
+        let sent = Sent::default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = Router::new().route("/v1/messages", post(model)).with_state(sent.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let (app, domains) = every_domain_with(|cfg| {
+            cfg.chat.anthropic_api_key = "sk-ant-test-key".into();
+            cfg.chat.anthropic_base_url = format!("http://{address}/");
+            cfg.chat.ai_allow_loopback = true;
+            change(&mut cfg.chat);
+        })
+        .await;
+        Self { app, chat: domains.chat.clone(), sent }
+    }
+
+    async fn call<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        user: &TestUser,
+        procedure: &str,
+        request: &Req,
+    ) -> Resp {
+        self.app
+            .call(&format!("tokuly.{procedure}"), Some(user), request)
+            .await
+            .unwrap_or_else(|error| panic!("{procedure}: {error:?}"))
+    }
+
+    async fn member(&self, name: &str) -> TestUser {
+        let user = self.app.user(name).await;
+        let rules: GetNoteRulesResponse =
+            self.call(&user, "notes.v1.NoteService/GetNoteRules", &GetNoteRulesRequest::default()).await;
+        let agreed = AgreeToNoteRulesRequest { version: rules.version, ..Default::default() };
+        let _: Value = self.call(&user, "notes.v1.NoteService/AgreeToNoteRules", &agreed).await;
+        user
+    }
+
+    /// Somebody the bot answers.
+    async fn asker(&self, name: &str) -> TestUser {
+        let user = self.member(name).await;
+        self.switch(&user, true).await;
+        user
+    }
+
+    async fn switch(&self, user: &TestUser, enabled: bool) {
+        let settings: Value =
+            self.call(user, "chat.v1.AssistService/GetAssistSettings", &GetAssistSettingsRequest::default()).await;
+        let request = if enabled {
+            json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 7 })
+        } else {
+            json!({ "enabled": false })
+        };
+        let _: Value = self.call(user, "chat.v1.AssistService/SetBotEnabled", &request).await;
+    }
+
+    async fn allows(&self, user: &TestUser, allow: bool) {
+        let request = SetAiMessageConsentRequest { allow, wording: 6, ..Default::default() };
+        let _: Value = self.call(user, "chat.v1.AssistService/SetAiMessageConsent", &request).await;
+    }
+
+    async fn post(&self, user: &TestUser, text: &str, fill: impl FnOnce(&mut CreateNoteRequest)) -> Note {
+        let visibility = Visibility::VISIBILITY_PUBLIC.into();
+        let mut request = CreateNoteRequest { text: text.to_owned(), visibility, ..Default::default() };
+        fill(&mut request);
+        let response: CreateNoteResponse = self.call(user, "notes.v1.NoteService/CreateNote", &request).await;
+        response.note.as_option().cloned().unwrap()
+    }
+
+    async fn reply(&self, user: &TestUser, to: &Note, text: &str) -> Note {
+        self.post(user, text, |request| request.reply_to_id = to.id.clone()).await
+    }
+
+    async fn note(&self, viewer: &TestUser, note: &Note) -> Note {
+        let request = GetNoteRequest { note_id: note.id.clone(), ..Default::default() };
+        let response: GetNoteResponse = self.call(viewer, "notes.v1.NoteService/GetNote", &request).await;
+        response.note.as_option().cloned().unwrap()
+    }
+
+    /// What is asked of the bot by `note`, as the event says it: by the events, once for each time it asked.
+    async fn questions(&self, note: &Note) -> Vec<BotNoteJob> {
+        let events = self.app.events("notes.note.asked").await;
+        let of = |event: &Event| event.data["note_id"] == note.id;
+        events.iter().filter(|event| of(event)).map(|event| event.data().unwrap()).collect()
+    }
+
+    /// Answers `note` as the job does, and says all that left the server for it.
+    async fn answered(&self, asker: &TestUser, note: &Note) -> (NoteBotAnswer, String) {
+        self.sent.lock().unwrap().clear();
+        let question = *self.questions(note).await.last().expect("it asks");
+        self.chat.answer_note(question).await.unwrap();
+        let answer = self.note(asker, note).await.bot_answer.as_option().cloned().expect("its answer");
+        let sent = std::mem::take(&mut *self.sent.lock().unwrap());
+        assert!(sent.len() <= 1, "asked once: {}", sent.len());
+        let prompt = sent.first().map(|body| text_of(&body["messages"][0]["content"])).unwrap_or_default();
+        (answer, prompt)
+    }
+
+    async fn blocks(&self, blocker: &TestUser, blocked: &TestUser, blocks: bool) {
+        let user_id = blocked.id.to_string();
+        let _: Value = if blocks {
+            let request = BlockUserRequest { user_id, ..Default::default() };
+            self.call(blocker, "social.v1.FriendService/BlockUser", &request).await
+        } else {
+            let request = UnblockUserRequest { user_id, ..Default::default() };
+            self.call(blocker, "social.v1.FriendService/UnblockUser", &request).await
+        };
+    }
+}
+
+fn failed(answer: &NoteBotAnswer) -> Option<NoteAnswerFailure> {
+    (answer.state.as_known() == Some(NOTE_ANSWER_STATE_FAILED)).then(|| answer.failure.as_known().unwrap())
+}
+
+#[tokio::test]
+async fn a_note_is_answered_once_with_nothing_but_its_words_and_labels() {
+    let bot = Asked::start(|_| {}).await;
+    let (aoi, ren) = (bot.asker("aoiaoi").await, bot.member("renren").await);
+    bot.allows(&ren, true).await;
+    let above = bot.post(&ren, "駅前であそぼう", |_| {}).await;
+    let note = bot.reply(&aoi, &above, "@tokuly_bot どこがいい？").await;
+    assert_eq!(note.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_ASKED));
+
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert_eq!((answer.state.as_known(), answer.text.as_str()), (Some(NOTE_ANSWER_STATE_ANSWERED), "カフェがいいよ"));
+    assert!(!answer.notes_left_out);
+    assert_eq!(answer.bot.handle, "tokuly_bot");
+    assert!(prompt.contains("member1: 駅前であそぼう"), "{prompt}");
+    assert!(prompt.contains("<question>\n@tokuly_bot どこがいい？\n</question>"), "{prompt}");
+    let ids = [aoi.id.to_string(), ren.id.to_string(), note.id.clone(), above.id.clone()];
+    let names = [aoi.handle.clone(), ren.handle.clone(), "aoiaoi".into(), "renren".into()];
+    for secret in ids.iter().chain(&names) {
+        assert!(!prompt.contains(secret), "{secret} in {prompt}");
+    }
+
+    // The event and the job may come again.
+    let question = bot.questions(&note).await[0];
+    let asked = Event {
+        id: Uuid::now_v7(),
+        topic: "notes.note.asked".into(),
+        actor_id: Some(aoi.id),
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::to_value(question).unwrap(),
+    };
+    for _ in 0..2 {
+        bot.chat.handle_event(&asked).await.unwrap();
+        bot.chat.answer_note(question).await.unwrap();
+    }
+    assert!(bot.sent.lock().unwrap().is_empty(), "answered once");
+    // The bot itself wrote nothing.
+    let wrote = "SELECT count(*) FROM notes n JOIN users u ON u.id = n.author_id WHERE u.handle = 'tokuly_bot'";
+    assert_eq!(sqlx::query_scalar::<_, i64>(wrote).fetch_one(&bot.app.core.db).await.unwrap(), 0);
+
+    // An edit asks anew; deleted, the note takes along what the bot kept about it.
+    let edit =
+        EditNoteRequest {
+            note_id: note.id.clone(), text: "@tokuly_bot 雨だったら？".into(), ..Default::default()
+        };
+    let _: Value = bot.call(&aoi, "notes.v1.NoteService/EditNote", &edit).await;
+    let (_, prompt) = bot.answered(&aoi, &note).await;
+    assert!(prompt.contains("雨だったら？") && !prompt.contains("カフェ"), "{prompt}");
+    let kept = async || {
+        let rows = "SELECT count(*) FROM chat_bot_replies WHERE note_id = $1::uuid";
+        sqlx::query_scalar::<_, i64>(rows).bind(&note.id).fetch_one(&bot.app.core.db).await.unwrap()
+    };
+    assert_eq!(kept().await, 2);
+    let delete = DeleteNoteRequest { note_id: note.id.clone(), ..Default::default() };
+    let _: Value = bot.call(&aoi, "notes.v1.NoteService/DeleteNote", &delete).await;
+    let deleted = bot.app.events_by("notes.note.deleted", aoi.id).await.pop().unwrap();
+    bot.chat.handle_event(&deleted).await.unwrap();
+    assert_eq!(kept().await, 0);
+}
+
+#[tokio::test]
+async fn a_mention_asks_only_for_whom_the_bot_answers_and_says_nothing_otherwise() {
+    let bot = Asked::start(|_| {}).await;
+    let aoi = bot.asker("aoi").await;
+    let silent = async |user: &TestUser, why: &str| {
+        let note = bot.post(user, "@tokuly_bot ねえ", |_| {}).await;
+        assert!(note.bot_answer.is_unset(), "{why}");
+        assert!(bot.questions(&note).await.is_empty(), "{why}");
+    };
+    let asks = async || {
+        let note = bot.post(&aoi, "@tokuly_bot ねえ", |_| {}).await;
+        assert!(note.bot_answer.is_set());
+        note
+    };
+
+    silent(&bot.member("never").await, "agreed to nothing").await;
+    asks().await;
+    assert!(bot.post(&aoi, "tokuly_bot ってなに？", |_| {}).await.bot_answer.is_unset(), "no mention");
+
+    bot.switch(&aoi, false).await;
+    silent(&aoi, "switched off").await;
+    bot.switch(&aoi, true).await;
+    sqlx::query("UPDATE chat_bot_agreements SET wording = 6 WHERE user_id = $1")
+        .bind(aoi.id)
+        .execute(&bot.app.core.db)
+        .await
+        .unwrap();
+    silent(&aoi, "agreed before notes were asked about").await;
+    bot.switch(&aoi, true).await;
+
+    let robot = bot.post(&aoi, "@tokuly_bot ねえ", |_| {}).await.bot_answer.bot.id.parse().unwrap();
+    let robot = TestUser { id: robot, ..aoi.clone() };
+    bot.blocks(&aoi, &robot, true).await;
+    silent(&aoi, "in a block").await;
+    bot.blocks(&aoi, &robot, false).await;
+    // What is asked of it by another bot goes nowhere.
+    sqlx::query("UPDATE users SET bot = true WHERE id = $1").bind(aoi.id).execute(&bot.app.core.db).await.unwrap();
+    silent(&aoi, "a bot").await;
+    sqlx::query("UPDATE users SET bot = false WHERE id = $1").bind(aoi.id).execute(&bot.app.core.db).await.unwrap();
+
+    // What held as it was posted is asked again before anything leaves.
+    let note = asks().await;
+    bot.switch(&aoi, false).await;
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_NOT_ALLOWED), ""));
+}
+
+#[tokio::test]
+async fn only_notes_of_those_who_allow_it_go_along_and_the_asker_alone_is_told() {
+    let bot = Asked::start(|_| {}).await;
+    let (aoi, yes, no) = (bot.asker("aoi").await, bot.member("yes").await, bot.member("no").await);
+    bot.allows(&yes, true).await;
+    let first = bot.post(&yes, "いいよって言った人", |_| {}).await;
+    let second = bot.reply(&no, &first, "なにも言ってない人").await;
+    let third = bot.reply(&aoi, &second, "@tokuly_bot だれが来る？").await;
+    let (answer, prompt) = bot.answered(&aoi, &third).await;
+    assert!(prompt.contains("member1: いいよって言った人") && !prompt.contains("なにも言ってない人"), "{prompt}");
+    assert!(answer.notes_left_out);
+    assert!(!bot.note(&yes, &third).await.bot_answer.notes_left_out);
+
+    // What the bot answered goes along with its note, while all whose words it may repeat still allow that.
+    let next = bot.reply(&aoi, &third, "@tokuly_bot もっとくわしく").await;
+    let (_, prompt) = bot.answered(&aoi, &next).await;
+    assert!(prompt.contains("asker: @tokuly_bot だれが来る？\ntokuly_bot: カフェがいいよ"), "{prompt}");
+    bot.allows(&yes, false).await;
+    let next = bot.reply(&aoi, &third, "@tokuly_bot やっぱりどう？").await;
+    let (answer, prompt) = bot.answered(&aoi, &next).await;
+    assert!(!prompt.contains("いいよって言った人") && !prompt.contains("カフェがいいよ"), "{prompt}");
+    assert!(prompt.contains("asker: @tokuly_bot だれが来る？") && answer.notes_left_out, "{prompt}");
+
+    // Allowed again, neither goes across a block.
+    bot.allows(&yes, true).await;
+    bot.blocks(&yes, &aoi, true).await;
+    let next = bot.reply(&aoi, &third, "@tokuly_bot ほんとに？").await;
+    let (_, prompt) = bot.answered(&aoi, &next).await;
+    assert!(!prompt.contains("いいよって言った人") && !prompt.contains("カフェがいいよ"), "{prompt}");
+}
+
+#[tokio::test]
+async fn a_question_that_fails_says_so_and_all_of_ones_questions_count_together() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 3).await;
+    let aoi = bot.asker("aoi").await;
+    for (words, why) in [("ことわって", NOTE_ANSWER_FAILURE_REFUSED), ("こわれて", NOTE_ANSWER_FAILURE_UNAVAILABLE)]
+    {
+        let note = bot.post(&aoi, &format!("@tokuly_bot {words}"), |_| {}).await;
+        let (answer, _) = bot.answered(&aoi, &note).await;
+        assert_eq!((failed(&answer), answer.text.as_str()), (Some(why), ""), "{words}");
+    }
+
+    // The third of the hour is asked in their conversation with the bot.
+    let opened: OpenBotConversationResponse =
+        bot.call(&aoi, "chat.v1.AssistService/OpenBotConversation", &OpenBotConversationRequest::default()).await;
+    let message = SendMessageRequest {
+        conversation_id: opened.conversation.id.clone(),
+        client_id: Uuid::now_v7().to_string(),
+        text: "ねえ".into(),
+        ..Default::default()
+    };
+    let sent: SendMessageResponse = bot.call(&aoi, "chat.v1.MessageService/SendMessage", &message).await;
+    bot.chat.answer_as_bot(sent.message.id.parse().unwrap()).await.unwrap();
+    let note = bot.post(&aoi, "@tokuly_bot よっつめ", |_| {}).await;
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
+}

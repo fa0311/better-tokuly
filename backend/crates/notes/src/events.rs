@@ -13,6 +13,7 @@ pub const NOTE_CREATED: &str = "notes.note.created";
 pub const NOTE_DELETED: &str = "notes.note.deleted";
 pub const NOTE_VISIBILITY_CHANGED: &str = "notes.note.visibility_changed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
+pub const NOTE_ASKED: &str = "notes.note.asked";
 pub const NOTE_VIEWED: &str = "notes.note.viewed";
 pub const STORY_CREATED: &str = "notes.story.created";
 pub const STORY_DELETED: &str = "notes.story.deleted";
@@ -97,6 +98,16 @@ pub struct NoteEditedEvent {
     /// The excerpt activity entries show (as on `note.posted`, 140 characters).
     pub text: String,
     pub content_warning: bool,
+}
+
+/// `notes.note.asked`: the note asks Tokuly Bot something, with the words it
+/// has at `version` (its edit count). Emitted as it is posted, and again when
+/// its text was changed (see [`crate::answers`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteAsked {
+    pub note_id: Uuid,
+    pub author_id: Uuid,
+    pub version: i32,
 }
 
 /// `notes.story.created`: a story was posted.
