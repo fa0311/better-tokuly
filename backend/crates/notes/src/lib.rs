@@ -69,6 +69,7 @@ pub mod hashtags;
 pub mod highlights;
 mod hydrate;
 mod insights;
+mod links;
 mod list_svc;
 pub mod listed;
 pub mod lists;
@@ -138,6 +139,7 @@ impl Notes {
             Copied::json("stories", "notes:story:", &["items"]),
             Copied::json("note_channels", "notes:channel:", &["banner"]),
         ]);
+        notes.register_texts();
         notes.register_jobs();
         Ok(notes)
     }

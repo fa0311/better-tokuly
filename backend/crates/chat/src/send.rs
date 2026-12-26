@@ -19,64 +19,23 @@
 //! After the commit, [`Chat::announce`] pushes the message to the members'
 //! devices and reports it to the other domains (best-friend ranking, stamp
 //! statistics, the link preview job, Tokuly Bot's answer, analytics).
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{
-    analytics::AnalyticsEvent,
-    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
-    outbound,
-    prelude::*,
-};
+use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
 use tokuly_media::{
-    Looks,
     assets::{self, AssetRow},
+    text_links,
 };
 use tokuly_proto::chat as pb;
 use tokuly_social::{InteractionKind, graph};
 use tokuly_stamp::SendContext;
 
 use crate::{
-    Chat, access,
+    Chat, access, links,
     model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, answer, msg, muted_now, request},
     moderated, notices, posting, render, view_once,
 };
-
-/// Fetches the preview of a message's first link.
-pub struct LinkPreview;
-
-impl Kind for LinkPreview {
-    type Payload = LinkPreviewJob;
-    const KIND: JobKind = JobKind::worker("chat.link_preview");
-    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
-
-    fn key(job: &LinkPreviewJob) -> Option<String> {
-        Some(job.message_id.to_string())
-    }
-}
-
-/// The preview is pushed as a change of a message: clients have to be told of
-/// the message first, which happens right after it is stored.
-const PREVIEW_AFTER: chrono::Duration = chrono::Duration::seconds(1);
-
-/// Queues the lookup of a message's link, if it has one that was not looked up,
-/// in the transaction that stores it.
-pub(crate) async fn queue_link_preview(tx: &mut Transaction<'_, Postgres>, row: &MessageRow) -> AppResult<()> {
-    if row.link_url.is_none() || row.link_checked_at.is_some() {
-        return Ok(());
-    }
-    let options = EnqueueOptions { run_at: Some(now() + PREVIEW_AFTER) };
-    jobs::enqueue(tx, LinkPreview, &LinkPreviewJob { message_id: row.id, before: Looks::default() }, options).await
-}
-
-/// Payload of [`LinkPreview`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LinkPreviewJob {
-    pub message_id: Uuid,
-    #[serde(flatten)]
-    pub before: Looks,
-}
 
 /// Members a group message is reported for in the best-friend ranking: the
 /// people it addresses directly (the answered sender, the mentioned).
@@ -482,7 +441,7 @@ impl Chat {
         conv.last_seq = seq;
         conv.last_message_id = Some(message_id);
         let reply_sender = draft.reply_to.and_then(|(_, sender)| sender);
-        queue_link_preview(tx, &row).await?;
+        text_links::queue(tx, links::TABLE, row.id, &row.link).await?;
         self.queue_bot_reply(tx, conv, &row, reply_sender).await?;
         Ok(Posted { row, duplicate: false, conv: conv.clone(), read_skipped_from, accepted_now, reply_sender })
     }

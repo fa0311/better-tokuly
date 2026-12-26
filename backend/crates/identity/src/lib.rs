@@ -233,6 +233,7 @@ impl Identity {
             link_hosts: parking_lot::Mutex::new(HashMap::new()),
         }));
         identity.register_jobs();
+        identity.core.text_tables.register(users::TEXTS);
         identity.core.copies.register(&[
             Copied::json("users", "identity:avatar:", &["avatar"]),
             Copied::json("users", "identity:avatar-video:", &[]).and_text(&["avatar_video_url"]),

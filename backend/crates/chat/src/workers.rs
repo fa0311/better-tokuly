@@ -4,7 +4,6 @@
 //! |---|---|
 //! | event consumer `chat` (other domains' events, see [`crate::cleanup`]) | — |
 //! | typing and co-presence fan-out (gateway signals, queue groups) | — |
-//! | `chat.link_preview` job | — |
 //! | `chat.bot_reply` job (Tokuly Bot's answers) | — |
 //! | job `chat.bot_answers`: answers of Tokuly Bot whose writer is gone ([`crate::assist::writing`]) | 10 s |
 //! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
@@ -13,11 +12,8 @@
 //! | job `chat.disappear`: messages whose time is over ([`crate::disappearing`]) | 10 s |
 //! | job `chat.view_once`: photos and videos everyone has opened ([`crate::view_once`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
-//! | job `chat.links`: link previews whose job was given up on | 5 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions; where stamps that are gone were sent | 1 h |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
-use std::time::Duration;
-
 use tokuly_core::{
     events::{self, ConsumeOptions},
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
@@ -31,7 +27,6 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, CONTENT_REMOVED, FRIEND_ACCEPTED, USER_BLOCKED,
         USER_DELETED, USER_UNBLOCKED,
     },
-    send::{LinkPreview, LinkPreviewJob},
     server_notices::{NoticeBatch, Notices},
 };
 
@@ -58,14 +53,6 @@ struct Povs;
 impl Kind for Povs {
     type Payload = Tick;
     const KIND: JobKind = JobKind::worker("chat.povs");
-}
-
-/// Queues the link previews again whose job was given up on, every five minutes.
-struct Links;
-
-impl Kind for Links {
-    type Payload = Tick;
-    const KIND: JobKind = JobKind::worker("chat.links");
 }
 
 /// Deletes removed texts past their retention and the secret chats' devices of ended sessions, every hour.
@@ -103,14 +90,6 @@ impl Kind for BotAnswers {
 impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
-        let chat = self.clone();
-        // Again after success: the link was looked up.
-        let options = ServeOptions { concurrency: 8, time_limit: Duration::from_secs(120) };
-        self.core.jobs.serve(LinkPreview, options, move |job: LinkPreviewJob| {
-            let chat = chat.clone();
-            async move { chat.resolve_link_preview(job).await }
-        });
-
         let chat = self.clone();
         // Again after success, or twice at once: the message is claimed before
         // the AI service is asked. Only a failure before that is tried again.
@@ -198,13 +177,6 @@ impl Chat {
         self.core.jobs.every(Povs, Schedule::EveryMinutes(1, 0), move || {
             let chat = chat.clone();
             async move { chat.expire_povs().await.map(drop) }
-        });
-
-        let chat = self.clone();
-        // Again after success: a message has one waiting job.
-        self.core.jobs.every(Links, Schedule::EveryMinutes(5, 1), move || {
-            let chat = chat.clone();
-            async move { chat.sweep_link_previews().await.map(drop) }
         });
     }
 

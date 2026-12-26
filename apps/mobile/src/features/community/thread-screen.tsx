@@ -235,7 +235,7 @@ function ThreadHead({
       </Text>
       {thread.state === community.PostState.HIDDEN && <HiddenNote reason={thread.hiddenReason} />}
       <PostBody text={thread.body} mentions={thread.mentions} />
-      <TextLinkCard text={thread.body} />
+      <TextLinkCard text={thread.body} preview={thread.linkPreview} />
       <PostImages images={thread.images} />
       {thread.stamp && <SentStamp stamp={thread.stamp} size={120} />}
       <PollCard thread={thread} canVote={member} />
@@ -334,7 +334,7 @@ function ReplyRow({
         </View>
       )}
       <PostBody text={reply.body} mentions={reply.mentions} />
-      <TextLinkCard text={reply.body} />
+      <TextLinkCard text={reply.body} preview={reply.linkPreview} />
       <PostImages images={reply.images} />
       {reply.stamp && <SentStamp stamp={reply.stamp} size={96} />}
       <View className="flex-row items-center gap-2">
