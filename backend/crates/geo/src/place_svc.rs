@@ -869,6 +869,9 @@ impl PlaceService for Geo {
             // Who a tagged friend is shown to is decided when it is read
             // (the feed's `learn_companions`).
             let mut tx = self.core.db.begin().await?;
+            // Those who are friends still.
+            let friends = graph::friends_in(&mut tx, &[user_id]).await?.remove(&user_id).unwrap_or_default();
+            tagged.retain(|friend| friends.contains(friend));
             // One story for every friend names what all of them may know.
             let shareable = named_to(None);
             let checked_in = SaidPosition {
@@ -935,6 +938,7 @@ impl PlaceService for Geo {
             }
             outbound::activity(&mut *tx, &entry).await?;
             tx.commit().await?;
+            let friends: Vec<Uuid> = friends.into_iter().collect();
             self.tell_visit_news(user_id, &owner_ctx, &[VisitNews { arrived: true, at: checked_in_at, place }], &friends).await?;
             let visit = self.visits_for(user_id, std::slice::from_ref(&row), ja).await?.pop();
             ok(CheckInResponse { visit: visit.into(), ..Default::default() })

@@ -8,6 +8,8 @@ export interface DiscoverSearch {
   category?: string;
   tag?: string;
   sort?: DiscoverSort;
+  /** Only the communities this user shows on their profile (where the profile's card leads). */
+  member?: string;
 }
 
 export function parseDiscoverSearch(search: Record<string, unknown>): DiscoverSearch {
@@ -20,5 +22,6 @@ export function parseDiscoverSearch(search: Record<string, unknown>): DiscoverSe
     category: CATEGORY_KEYS.find((key) => key === category),
     tag: text(search.tag),
     sort: sort === "new" || sort === "active" ? sort : undefined,
+    member: text(search.member),
   };
 }

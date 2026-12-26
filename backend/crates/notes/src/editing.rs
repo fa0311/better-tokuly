@@ -21,6 +21,7 @@ use crate::{
     events::RemovalReason,
     hashtags, links,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
+    note_counts,
     posting::{Mentioned, save_mentions, search_doc},
     subjects::NOTE_MARKS,
     visibility::Viewer,
@@ -101,7 +102,9 @@ impl Notes {
 
         let mut tx = core.db.begin().await?;
         let state = authors::state_now(&mut tx, user_id, Hold::Row).await?;
-        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 FOR UPDATE");
+        // With what its mark moves the numbers of.
+        note_counts::lock_around(&mut tx, &[note.id]).await?;
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
         let current: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(note.id)
             .fetch_optional(&mut *tx)

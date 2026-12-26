@@ -33,6 +33,37 @@ fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
 }
 
 #[tokio::test]
+async fn a_bump_is_announced_to_those_who_are_friends_of_both_still() {
+    let ctx = start().await;
+    let (alice, bob, lost, still) = (
+        ctx.app.user("ありす").await,
+        ctx.app.user("ぼぶ").await,
+        ctx.app.user("lost").await,
+        ctx.app.user("still").await,
+    );
+    for (a, b) in [(&alice, &bob), (&alice, &lost), (&bob, &lost), (&alice, &still), (&bob, &still)] {
+        ctx.befriend(a, b).await;
+    }
+    let spot = somewhere();
+    shake(&ctx, &alice, spot).await.unwrap();
+    // The bump, which is stored first, waits for an account it is of.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE").bind(alice.id).execute(&mut *held).await.unwrap();
+    let ends = async {
+        sqlx::query("DELETE FROM friendships WHERE (user_id, friend_id) IN (($1, $2), ($2, $1))")
+            .bind(bob.id)
+            .bind(lost.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    let bumps = ctx.app.once_it_waits(held, shake(&ctx, &bob, spot), ends).await.unwrap();
+    assert_eq!(bumps.len(), 1);
+    let told = async |user: &TestUser| ctx.notifications_for(user.id, "social.friends_bumped").await.len();
+    assert_eq!((told(&lost).await, told(&still).await), (0, 1));
+}
+
+#[tokio::test]
 async fn two_friends_shaking_together_bump_once() {
     let ctx = start().await;
     let (alice, bob, mutual, bystander) = (

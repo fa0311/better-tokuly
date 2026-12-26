@@ -216,7 +216,7 @@ async fn every_table_of_texts_finds_what_waits_by_an_index() {
     text_links::sweep(&app.core).await.unwrap();
 }
 
-/// Migrations 0642 and 0725: what waited for a look when the server was upgraded has it afterwards. A later look at a
+/// Migrations 0642 and 0731: what waited for a look when the server was upgraded has it afterwards. A later look at a
 /// site that could not be asked is known by its job alone: its text has the plain card by then.
 #[tokio::test]
 async fn looks_that_waited_before_the_upgrade_go_on() {
@@ -274,7 +274,7 @@ async fn looks_that_waited_before_the_upgrade_go_on() {
     }
     for migration in [
         include_str!("../../../migrations/0642_chat_link_set_at.sql"),
-        include_str!("../../../migrations/0725_notes_link_checked.sql"),
+        include_str!("../../../migrations/0731_notes_link_checked.sql"),
     ] {
         // The columns above it are there already.
         let jobs = migration.find("INSERT INTO graphile_worker").expect("what it does with the jobs");

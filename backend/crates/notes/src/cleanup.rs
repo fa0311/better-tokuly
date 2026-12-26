@@ -8,11 +8,13 @@ use tokuly_core::{
     takedown::{self, Kept, Restored},
 };
 use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
+use tokuly_social::lock_copies::{Hold, bring_in_line};
 
 use crate::{
     Notes, authors,
     events::{ContentRemoved, RemovalReason},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, item_media, to_json},
+    note_counts::{self, Moved},
     posting::search_doc,
     visibility,
 };
@@ -87,23 +89,36 @@ impl Notes {
         self.erase_channels_of(user_id).await?;
         self.erase_clips_of(user_id).await?;
 
+        // What the user did to other people's content. The numbers of the notes
+        // move with their likes and renotes.
+        loop {
+            let mut tx = db.begin().await?;
+            // No pass is halfway through them.
+            authors::lock_author(&mut tx, user_id, Hold::Pass).await?;
+            let notes: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT note_id FROM note_likes WHERE user_id = $1
+                 UNION SELECT note_id FROM note_renotes WHERE user_id = $1 LIMIT $2",
+            )
+            .bind(user_id)
+            .bind(ERASE_BATCH)
+            .fetch_all(&mut *tx)
+            .await?;
+            if notes.is_empty() {
+                break;
+            }
+            note_counts::lock_notes(&mut tx, &notes).await?;
+            for sql in [
+                "DELETE FROM note_likes WHERE user_id = $1 AND note_id = ANY($2)",
+                "DELETE FROM note_renotes WHERE user_id = $1 AND note_id = ANY($2)",
+            ] {
+                sqlx::query(sql).bind(user_id).bind(&notes).execute(&mut *tx).await?;
+            }
+            tx.commit().await?;
+            self.push_moved(Moved { outdated: notes.into_iter().collect(), ..Default::default() }).await;
+        }
+
         let mut tx = db.begin().await?;
-        // What the user did to other people's content. A user has at most
-        // one like, renote and view per note or story, so each is worth one.
-        sqlx::query(
-            "WITH gone AS (DELETE FROM note_likes WHERE user_id = $1 RETURNING note_id)
-             UPDATE notes n SET like_count = GREATEST(n.like_count - 1, 0) WHERE n.id IN (SELECT note_id FROM gone)",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "WITH gone AS (DELETE FROM note_renotes WHERE user_id = $1 RETURNING note_id)
-             UPDATE notes n SET renote_count = GREATEST(n.renote_count - 1, 0) WHERE n.id IN (SELECT note_id FROM gone)",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+        // A user has at most one view per story, so each is worth one.
         sqlx::query(
             "WITH gone AS (DELETE FROM story_views WHERE viewer_id = $1 RETURNING story_id, reaction)
              UPDATE stories s
@@ -206,10 +221,7 @@ impl Notes {
         // What the note answers and quotes is locked before the counts of its author, which move as it comes back.
         let mut around = takedown::values(&mut tx, restored.action_id, "notes", "reply_to_id").await?;
         around.extend(takedown::values(&mut tx, restored.action_id, "notes", "quote_of_id").await?);
-        sqlx::query("SELECT 1 FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE")
-            .bind(&around)
-            .execute(&mut *tx)
-            .await?;
+        note_counts::lock_notes(&mut tx, &around).await?;
         let back = takedown::put_back(&mut tx, restored.action_id, "notes", &unlisted).await?;
         if back > 0 && restored.subject_type == SubjectType::SUBJECT_TYPE_STORY as i32 {
             // Without those whose account was erased meanwhile.
@@ -222,14 +234,22 @@ impl Notes {
             .execute(&mut *tx)
             .await?;
         }
-        if back == 0 || restored.subject_type != SubjectType::SUBJECT_TYPE_NOTE as i32 {
+        if restored.subject_type != SubjectType::SUBJECT_TYPE_NOTE as i32 {
             tx.commit().await?;
             return Ok(());
         }
-        // Without those whose account was erased meanwhile.
+        if back == 0 {
+            drop(tx);
+            return self.sync_who_reacted(restored.subject_id).await;
+        }
+        // Counted anew, by what 0729 counts: the row came with the numbers of then, and what came back with it
+        // counted itself again. An account may have been erased meanwhile, a reply deleted or closed.
         let sql = format!(
-            "UPDATE notes AS n SET like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id),
-                    renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id),
+            "UPDATE notes AS n SET
+                    reply_count = (SELECT count(*) FROM notes r WHERE r.reply_to_id = n.id AND r.listed AND NOT r.adults_only),
+                    quote_count = (SELECT count(*) FROM notes q WHERE q.quote_of_id = n.id AND q.listed AND NOT q.adults_only),
+                    like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id AND NOT suspended),
+                    renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id AND NOT suspended),
                     listed = $2 AND n.visibility = {public}, author_locked = $3 AND n.visibility = {public}
              WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
             public = visibility::PUBLIC,
@@ -241,10 +261,29 @@ impl Notes {
             .fetch_optional(&mut *tx)
             .await?;
         let (Some(note), Some(author)) = (note, author) else { return Ok(()) };
-        let touched = self.count_again(&mut tx, &note, &author).await?;
+        self.count_again(&mut tx, &note, &author).await?;
+        let counters = match note.is_open() {
+            true => note_counts::stored(&mut tx, &around).await?,
+            false => Vec::new(),
+        };
         tx.commit().await?;
-        self.push_counters(touched).await;
-        Ok(())
+        self.push_moved(Moved { counters, by: Some(note.author_id), ..Default::default() }).await;
+        self.sync_who_reacted(note.id).await
+    }
+
+    /// The likes and renotes of a note that is back say who of them was
+    /// suspended when it went. Whoever is not any more, or is by now, is brought
+    /// in line, also when the event comes again because that failed.
+    async fn sync_who_reacted(&self, note_id: Uuid) -> AppResult<()> {
+        let behind: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT u.id FROM (SELECT user_id, suspended FROM note_likes WHERE note_id = $1
+                               UNION SELECT user_id, suspended FROM note_renotes WHERE note_id = $1) r
+             JOIN users u ON u.id = r.user_id WHERE r.suspended <> (u.banned_at IS NOT NULL)",
+        )
+        .bind(note_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        bring_in_line(behind, |account| self.sync_author(account)).await.map(drop)
     }
 
     /// `media.asset.deleted`: an upload is gone. Notes and stories hold

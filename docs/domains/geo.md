@@ -84,6 +84,12 @@ else goes through it. `tests/geo/ghost_property.rs` checks it as a property: wit
 observe is the same whether Aoi stays put or goes anywhere. What a person puts on the map themselves is not part of it
 ([where things happened](#where-things-happened)).
 
+"At that moment" is when it is shown, and for a notification when it is written. `tokuly_geo::sight` answers who sees
+a person in both cases, by the same rule: from the caches for a map (`Geo::onlookers`), from the rows of the transaction
+that writes the notification for whoever is told (`Geo::onlookers_in`). That transaction holds the people it tells of
+(`sight::hold`), and whatever changes who sees them (a ghost rule, an SOS) holds them alone (`sight::hold_alone`), so
+one comes before the other. The friendship is read there too and not held.
+
 | Mode | The viewer gets |
 |---|---|
 | PRECISE | the true pin, minus what `share_battery`, `share_activity`, `share_online_status`, `share_place_labels` withhold |
@@ -556,6 +562,10 @@ Through `tokuly_core::outbound::notify`; the actor is the other person. The path
 friend for trips, a fired place alert and an SOS that is over, the gathering, the SOS. A place alert that was set, asked
 for or answered opens the panel that lists them (`/map?panel=safety`), where one is approved. A check-in opens its place for
 those the text names it to, and the friend for everyone else: an address must not say more than the words do.
+
+`geo.gathering`, `geo.trip_started`, `geo.trip_arrived` and `geo.place_alert` go to whoever sees the person
+[when they are written](#ghost-mode-what-a-viewer-may-learn); check-ins and an SOS, which say themselves where somebody
+is, to whoever is a friend then. An alert that would go off for somebody who stopped seeing the friend waits on instead.
 
 | Kind | Recipient | Notes |
 |---|---|---|

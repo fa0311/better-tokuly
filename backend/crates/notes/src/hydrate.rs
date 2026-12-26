@@ -13,14 +13,15 @@ use tokuly_proto::{
     common::{Image, StampRef, UserSummary},
     media::Attachment,
     notes::{
-        ChannelRef, Note, NoteViewerState, Poll, QuotedNote, RenoteInfo, ReplyTarget, RichText, TimelineEntry,
-        text_inline::Inline,
+        ChannelRef, Note, NoteCountersApart, NoteViewerState, Poll, QuotedNote, RenoteInfo, ReplyTarget, RichText,
+        TimelineEntry, text_inline::Inline,
     },
 };
 
 use crate::{
     Notes, channels, editing, markup,
     model::{NOTE_COLUMNS, NoteRow},
+    note_counts,
     visibility::{CIRCLE, FOLLOWERS, PRIVATE, Viewer, sees_note},
 };
 
@@ -62,6 +63,8 @@ struct Context<'a> {
     referenced: HashMap<Uuid, NoteRow>,
     liked: HashSet<Uuid>,
     renoted: HashSet<Uuid>,
+    /// How far the viewer's numbers are from everybody's.
+    apart: HashMap<Uuid, NoteCountersApart>,
     /// What the shown notes carry, as it is now.
     attachments: HashMap<Uuid, Vec<Attachment>>,
 }
@@ -146,7 +149,8 @@ impl Context<'_> {
             hashtags: row.hashtags.clone(),
             mentions: row.mentions(),
             link_preview: row.link.shown(self.core).into(),
-            counters: row.counters().into(),
+            counters: note_counts::for_reader(row.counters(), self.apart.get(&row.id)).into(),
+            counters_apart: self.apart.get(&row.id).cloned().into(),
             viewer: self
                 .viewer
                 .id
@@ -253,7 +257,7 @@ impl Notes {
         let mut emoji_names: Vec<String> = shown.iter().flat_map(|row| markup::facts(&row.body()).emoji).collect();
         emoji_names.sort();
         emoji_names.dedup();
-        let (users, stamps, channels, polls, emoji, muted_threads) = tokio::try_join!(
+        let (users, stamps, channels, polls, emoji, muted_threads, apart) = tokio::try_join!(
             tokuly_identity::summaries(core, &user_ids),
             tokuly_stamp::stamp_refs(core, viewer.id.as_slice(), &stamp_ids),
             channels::refs(core, &channel_ids),
@@ -265,6 +269,7 @@ impl Notes {
                 tokuly_emoji::catalog::resolve(core, viewer.id, &emoji_names).await
             },
             self.muted_thread_roots(viewer, &shown),
+            self.apart(viewer, &note_ids),
         )?;
         let (liked, renoted) = match viewer.id {
             Some(user_id) => {
@@ -298,6 +303,7 @@ impl Notes {
             referenced,
             liked,
             renoted,
+            apart,
             attachments,
         })
     }

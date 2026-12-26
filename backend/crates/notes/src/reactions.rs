@@ -10,10 +10,11 @@ use tokuly_proto::{
 use tokuly_social::InteractionKind;
 
 use crate::{
-    Notes, copy,
+    Notes, authors, copy,
     events::{NOTE_VIEWED, NoteViewed},
     hydrate::may_renote,
     model::{NOTE_COLUMNS, NoteRow},
+    note_counts::{self, Moved},
     visibility::{Viewer, not_hidden, sees_note},
 };
 
@@ -26,7 +27,7 @@ const VIEW_REPORTS_PER_MINUTE: u32 = 120;
 const RENOTIFY_AFTER: Duration = Duration::from_secs(24 * 3600);
 
 /// The two reactions a note keeps a row per user for. They work the same
-/// way; only the table, the counter and the words differ.
+/// way; only the table and the words differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reaction {
     Like,
@@ -38,13 +39,6 @@ impl Reaction {
         match self {
             Self::Like => "note_likes",
             Self::Renote => "note_renotes",
-        }
-    }
-
-    fn counter(self) -> &'static str {
-        match self {
-            Self::Like => "like_count",
-            Self::Renote => "renote_count",
         }
     }
 
@@ -76,7 +70,7 @@ impl Notes {
                 "only notes everyone may see can be renoted by others, and private notes not at all"
             );
         }
-        let (table, counter) = (reaction.table(), reaction.counter());
+        let table = reaction.table();
         // Who to name in the notification, looked up before the transaction
         // opens: while it holds its connection nothing waits for a second one.
         let actor = match note.author_id == user_id {
@@ -84,19 +78,26 @@ impl Notes {
             false => Some(tokuly_identity::summary(core, user_id).await?),
         };
         let mut tx = core.db.begin().await?;
+        // Whether they are suspended is copied under their lock, as on a note of theirs.
+        let (state, behind) = authors::hold_author(&mut tx, user_id).await?;
+        // The note before what is on it, as whoever deletes it does.
+        note_counts::lock_notes(&mut tx, &[note.id]).await?.first().or_not_found("NOTE_NOT_FOUND", "note not found")?;
         let added = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO {table} (note_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING"
+            "INSERT INTO {table} (note_id, user_id, suspended) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"
         )))
         .bind(note.id)
         .bind(user_id)
+        .bind(state.suspended)
         .execute(&mut *tx)
         .await?
         .rows_affected()
             > 0;
         if !added {
-            return Ok(note.counters());
+            drop(tx);
+            return self.counters_for(&viewer, &note).await;
         }
-        let sql = format!("UPDATE notes AS n SET {counter} = n.{counter} + 1 WHERE n.id = $1 RETURNING {NOTE_COLUMNS}");
+        // Its number moved with the row.
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note.id).fetch_one(&mut *tx).await?;
         if let Some(actor) = &actor {
             let marker = format!("notes:notified:{}:{}:{user_id}", reaction.name(), note.id);
@@ -109,9 +110,11 @@ impl Notes {
             }
         }
         tx.commit().await?;
+        if behind {
+            self.sync_now(user_id).await;
+        }
 
-        let counters = note.counters();
-        self.push_counters([counters.clone()]).await;
+        self.push_moved(Moved { counters: vec![note.counters()], by: Some(user_id), ..Default::default() }).await;
         self.record_interaction(user_id, note.author_id, InteractionKind::MapReaction).await;
         core.analytics
             .track(
@@ -121,7 +124,7 @@ impl Notes {
                     .owner(note.author_id),
             )
             .await;
-        Ok(counters)
+        self.counters_for(&viewer, &note).await
     }
 
     /// Takes `user_id`'s like or renote back. Succeeds when there was none.
@@ -133,8 +136,9 @@ impl Notes {
         let core = &self.core;
         let viewer = Viewer::load(core, Some(user_id)).await?;
         let visible = self.find_note(&viewer, note_id).await?;
-        let (table, counter) = (reaction.table(), reaction.counter());
+        let table = reaction.table();
         let mut tx = core.db.begin().await?;
+        note_counts::lock_notes(&mut tx, &[note_id]).await?;
         let removed =
             sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE note_id = $1 AND user_id = $2")))
                 .bind(note_id)
@@ -144,20 +148,23 @@ impl Notes {
                 .rows_affected()
                 > 0;
         if !removed {
-            return visible.map(|note| note.counters()).or_not_found("NOTE_NOT_FOUND", "note not found");
+            drop(tx);
+            let note = visible.or_not_found("NOTE_NOT_FOUND", "note not found")?;
+            return self.counters_for(&viewer, &note).await;
         }
-        let sql = format!(
-            "UPDATE notes AS n SET {counter} = GREATEST(n.{counter} - 1, 0) WHERE n.id = $1 RETURNING {NOTE_COLUMNS}"
-        );
+        let sql = format!("SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1");
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).fetch_one(&mut *tx).await?;
         tx.commit().await?;
-        let counters = note.counters();
-        self.push_counters([counters.clone()]).await;
-        Ok(if visible.is_some() { counters } else { NoteCounters::default() })
+        self.push_moved(Moved { counters: vec![note.counters()], by: Some(user_id), ..Default::default() }).await;
+        match visible {
+            Some(_) => self.counters_for(&viewer, &note).await,
+            None => Ok(NoteCounters::default()),
+        }
     }
 
     /// The people who liked or renoted a note, most recent first, without
-    /// anyone hidden from the viewer by a block.
+    /// anyone hidden from the viewer by a block. A suspension that ended is over
+    /// here with the number beside the list (`suspended`).
     pub(crate) async fn reactors(
         &self,
         viewer: &Viewer,
@@ -172,7 +179,7 @@ impl Notes {
              JOIN notes n ON n.id = r.note_id
              JOIN users u ON u.id = r.user_id
              WHERE r.note_id = $7 AND ($8::uuid IS NULL OR r.id < $8)
-               AND {visible} AND {not_hidden} AND u.banned_at IS NULL AND u.deleted_at IS NULL
+               AND {visible} AND {not_hidden} AND NOT r.suspended AND u.banned_at IS NULL AND u.deleted_at IS NULL
              ORDER BY r.id DESC LIMIT $9",
             table = reaction.table(),
             visible = sees_note("n"),
@@ -230,7 +237,7 @@ impl Notes {
         }
         let sql = format!(
             "UPDATE notes n SET view_count = n.view_count + 1
-             WHERE n.id = ANY($7) AND n.author_id IS DISTINCT FROM $1 AND {}
+             WHERE n.id IN (SELECT id FROM notes WHERE id = ANY($7) ORDER BY id DESC FOR UPDATE) AND n.author_id IS DISTINCT FROM $1 AND {}
              RETURNING n.id, n.author_id",
             sees_note("n")
         );
@@ -273,14 +280,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn likes_and_renotes_use_their_own_tables_and_counters() {
-        assert_eq!(
-            (Reaction::Like.table(), Reaction::Like.counter(), Reaction::Like.name()),
-            ("note_likes", "like_count", "like")
-        );
-        assert_eq!(
-            (Reaction::Renote.table(), Reaction::Renote.counter(), Reaction::Renote.name()),
-            ("note_renotes", "renote_count", "renote")
-        );
+    fn likes_and_renotes_use_their_own_tables() {
+        assert_eq!((Reaction::Like.table(), Reaction::Like.name()), ("note_likes", "like"));
+        assert_eq!((Reaction::Renote.table(), Reaction::Renote.name()), ("note_renotes", "renote"));
     }
 }

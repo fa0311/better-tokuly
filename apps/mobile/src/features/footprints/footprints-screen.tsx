@@ -7,7 +7,7 @@ import {
   regionLevel,
   regionName,
 } from "@tokuly/core/footprints";
-import { profileKeys } from "@tokuly/core/profile";
+import { personQuery } from "@tokuly/core/profile";
 import { router } from "expo-router";
 import { type ComponentProps, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,11 +120,7 @@ function MyFootprints() {
 function FriendFootprints({ userId }: { userId: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation(NS);
-  const profile = useQuery({
-    queryKey: profileKeys.byId(userId),
-    queryFn: () => profileClient().getProfile({ by: { case: "userId", value: userId } }),
-    retry: false,
-  });
+  const profile = useQuery(personQuery(profileClient, userId));
   const stats = useFootprintStats(userId);
   const refreshFootprints = useRefreshFootprints();
   const refresh = () => Promise.all([profile.refetch(), refreshFootprints()]);

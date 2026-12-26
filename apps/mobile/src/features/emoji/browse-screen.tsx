@@ -1,18 +1,22 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { emojiKeys, findEmoji } from "@tokuly/core/emoji";
-import { router } from "expo-router";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { emojiKeys, emojiQueries, findEmoji, toCatalogEmoji } from "@tokuly/core/emoji";
+import { router, useLocalSearchParams } from "expo-router";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { PersonFilter } from "#/components/profile";
 import { Sortable } from "#/components/sortable";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
+import { tilesAcross, useLayout } from "#/lib/layout";
+import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
-import { useCatalog } from "./catalog";
+import { emojiClient, useCatalog } from "./catalog";
 import { NS, saveDeck, useDeck } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { EmojiPanel } from "./picker";
@@ -22,9 +26,65 @@ const openEmoji = (name: string) => router.push({ pathname: "/emoji/[name]", par
 /**
  * 絵文字: every custom emoji of the server to look through and search, and
  * the person's deck (what pickers and reactions offer first), with the way to
- * sending in new ones.
+ * sending in new ones. With `?author=<id>` (where the card of a profile
+ * leads), the emoji that person made.
  */
 export function BrowseScreen() {
+  const { author } = useLocalSearchParams<{ author?: string }>();
+  return author ? <AuthorEmoji userId={author} /> : <CatalogAndDeck />;
+}
+
+const MADE_TILES = { phone: 5, tile: 80 };
+
+/** The emoji one person made, newest first, under who they are. */
+function AuthorEmoji({ userId }: { userId: string }) {
+  const { t } = useTranslation(NS);
+  const made = useInfiniteQuery(emojiQueries.author(emojiClient, userId));
+  const { width } = useLayout();
+  const inside = width - 24;
+  const columns = tilesAcross(inside, MADE_TILES);
+  const cell = Math.floor(inside / columns);
+  return (
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="emoji-browse">
+      <PersonFilter
+        userId={userId}
+        title={(name) => t("browse.byAuthor", { name })}
+        clearLabel={t("browse.clearAuthor")}
+        onClear={() => router.setParams({ author: undefined })}
+      />
+      {notRead(made) ? (
+        <NotRead query={made} />
+      ) : (
+        <FlatList
+          key={columns}
+          testID="emoji-made"
+          numColumns={columns}
+          contentContainerClassName="px-3 pb-12"
+          data={made.data?.pages.flatMap((page) => page.emojis).map(toCatalogEmoji) ?? []}
+          keyExtractor={(entry) => entry.id}
+          renderItem={({ item: entry }) => (
+            <Pressable
+              testID={`emoji-${entry.name}`}
+              accessibilityRole="button"
+              accessibilityLabel={`:${entry.name}:`}
+              onPress={() => openEmoji(entry.name)}
+              style={{ width: cell, height: cell }}
+              className="items-center justify-center rounded-xl active:bg-surface-2"
+            >
+              <EmojiImage entry={entry} size={cell - 20} />
+            </Pressable>
+          )}
+          refreshControl={<PullRefreshControl refresh={() => made.refetch()} />}
+          onEndReached={() => loadMore(made)}
+          ListEmptyComponent={<EmptyState emoji="🎨" title={t("browse.authorEmpty")} />}
+          ListFooterComponent={<LoadMore query={made} />}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+function CatalogAndDeck() {
   const { t } = useTranslation(NS);
   const [tab, setTab] = useState<"all" | "deck">("all");
   return (
