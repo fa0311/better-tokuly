@@ -91,6 +91,15 @@ test.describe("paying in a mini app", () => {
     await expect(payments).toContainText("支払いずみ");
     await expect(payments).not.toContainText(me.handle);
     await expect(payments).not.toContainText(me.displayName);
+    // Nor is the list of who uses it: the ID there is the payment's.
+    const people = page.getByTestId("app-users");
+    await expect(people.getByRole("listitem")).toHaveCount(1);
+    await expect(people).not.toContainText(me.handle);
+    await expect(people).not.toContainText(me.displayName);
+    const known = await people.getByRole("paragraph").first().innerText();
+    await expect(payments).toContainText(known);
+    await people.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("people.png") });
     await payments.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("console.png") });
     await payments.getByRole("button", { name: "返金する" }).click();
@@ -104,7 +113,12 @@ test.describe("paying in a mini app", () => {
 
     await signInAs(page, me);
     await page.goto("/wallet/history");
-    await expect(page.getByRole("button", { name: /返金されたよ/ })).toContainText("+50");
+    const refund = page.getByRole("button", { name: /返金されたよ/ });
+    await expect(refund).toContainText("+50");
+    // It reads as the payment did.
+    await refund.click();
+    await expect(page.getByRole("dialog")).toContainText("ジュースをおごる");
+    await expect(page.getByRole("dialog")).toContainText("割り勘");
     await page.screenshot({ path: testInfo.outputPath("history-refunded.png") });
   });
 

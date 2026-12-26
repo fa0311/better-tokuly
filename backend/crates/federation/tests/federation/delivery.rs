@@ -414,3 +414,93 @@ async fn an_audience_of_more_than_a_hundred_servers_is_several_jobs() {
     assert_eq!(batches, [30, 100, 100]);
     assert_eq!(jobs_of(&ctx, &yui).await.len(), 3);
 }
+
+/// How each delivery of `note` stands, oldest first: (kind, host, status).
+async fn deliveries_of(ctx: &Ctx, note: uuid::Uuid) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT kind, split_part(inbox, '/', 3), status FROM federation_deliveries WHERE note_id = $1 ORDER BY id",
+    )
+    .bind(note)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+/// `note` of `user` reads otherwise for the `version`th time.
+async fn edited_again(ctx: &Ctx, user: &TestUser, note: uuid::Uuid, version: i32) {
+    ctx.notes("EditNote", user, json!({ "noteId": note, "text": format!("直した{version}") })).await;
+    ctx.fed.note_edited(note, user.id, Some(version)).await.unwrap();
+}
+
+fn kinds(remote: &Remote) -> Vec<String> {
+    let of_notes = |kind: &String| ["Create", "Update", "Delete"].contains(&kind.as_str());
+    remote.activities().iter().map(|a| a["type"].as_str().unwrap().to_owned()).filter(of_notes).collect()
+}
+
+/// Only a `Create` that is still to come holds an edit up: not one that was given up on, nor one no longer in the log.
+#[tokio::test]
+async fn an_edit_does_not_wait_for_a_note_that_will_not_come() {
+    let ctx = start_with(tokuly_federation::FederationConfig { max_attempts: 1, ..config() }).await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, &remote).await;
+    remote.away(true);
+    let (note, _) = published(&ctx, &yui).await;
+    remote.away(false);
+    assert_eq!(deliveries_of(&ctx, note).await[0].2, "failed");
+    edited_again(&ctx, &yui, note, 1).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(kinds(&remote), ["Update"]);
+
+    sqlx::query("DELETE FROM federation_deliveries WHERE note_id = $1")
+        .bind(note)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    edited_again(&ctx, &yui, note, 2).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(kinds(&remote), ["Update", "Update"]);
+}
+
+/// Of many edits while the note waits for a server the last arrives, after the note. A server that follows since is
+/// not held up by the one that is away.
+#[tokio::test]
+async fn edits_wait_for_the_note_at_each_server_and_the_last_one_goes() {
+    let ctx = start().await;
+    let (remote, later) = (Remote::start().await, Remote::start().await);
+    let yui = followed(&ctx, &remote).await;
+    remote.away(true);
+    let (note, _) = published(&ctx, &yui).await;
+    remote.away(false);
+    let follow = later.follow("bob", &ctx.actor_url(&yui).await);
+    assert_eq!(ctx.send(later.signed("bob", "/ap/inbox", &follow)).await.status, 202);
+    for version in 1..=3 {
+        edited_again(&ctx, &yui, note, version).await;
+        ctx.deliver_all(&yui).await;
+    }
+    assert_eq!((kinds(&remote).len(), kinds(&later).len()), (0, 3));
+    for _ in 0..2 {
+        ctx.time_passes(&yui).await;
+        ctx.deliver_all(&yui).await;
+    }
+    assert_eq!(kinds(&remote), ["Create", "Update"]);
+    assert_eq!(remote.last_of("Update")["object"]["content"], "<p>直した3</p>");
+    assert!(ctx.pending(&yui).await.is_empty());
+}
+
+/// Deleted while it and an edit wait for a server, the note never gets there.
+#[tokio::test]
+async fn a_note_deleted_while_an_edit_waits_for_it_does_not_arrive() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, &remote).await;
+    remote.away(true);
+    let (note, _) = published(&ctx, &yui).await;
+    remote.away(false);
+    edited_again(&ctx, &yui, note, 1).await;
+    ctx.deliver_all(&yui).await;
+    deleted(&ctx, &yui, note).await;
+    ctx.time_passes(&yui).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(kinds(&remote), ["Delete"]);
+    assert!(ctx.pending(&yui).await.is_empty());
+}

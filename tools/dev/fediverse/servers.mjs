@@ -98,17 +98,40 @@ export const EMOJI = file("remote-emoji.png", "image/png");
 
 const PASSWORD = "correct horse battery";
 
+function tokuly(procedure, body, token) {
+  return call(`https://${TOKULY}/api/tokuly.${procedure}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token && { authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 class Tokuly {
-  constructor(token, me) {
-    Object.assign(this, { token, id: me.user?.id ?? me.id, handle: me.user?.handle ?? me.handle });
+  constructor({ accessToken: token, refreshToken, me }) {
+    const { id, handle } = me.user ?? me;
+    Object.assign(this, { token, refreshToken, id, handle });
     this.address = `@${this.handle}@${TOKULY}`;
   }
-  rpc(procedure, body = {}) {
-    return call(`https://${TOKULY}/api/tokuly.${procedure}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.token}` },
-      body: JSON.stringify(body),
-    });
+  async rpc(procedure, body = {}) {
+    const { token } = this;
+    try {
+      return await tokuly(procedure, body, token);
+    } catch (error) {
+      if (!error.message.includes("TOKEN_EXPIRED")) throw error;
+    }
+    // A walk is longer than the quarter of an hour a token lasts. Lines side by side renew it once.
+    if (this.token === token) this.renewal ??= this.renew();
+    await this.renewal;
+    return tokuly(procedure, body, this.token);
+  }
+  async renew() {
+    const { refreshToken } = this;
+    const renewed = await tokuly("identity.v1.AuthService/RefreshToken", { refreshToken });
+    Object.assign(this, { token: renewed.accessToken, refreshToken: renewed.refreshToken });
+    this.renewal = undefined;
   }
   federation(method, body) {
     return this.rpc(`federation.v1.FederationService/${method}`, body);
@@ -172,6 +195,14 @@ class Tokuly {
   async note(id) {
     return (await this.notes("GetNote", { noteId: id })).note;
   }
+  async poll(id) {
+    return (await this.notes("GetPoll", { noteId: id })).poll;
+  }
+  /** Votes as somebody who sees `poll` now. */
+  async vote(id, poll, ...choices) {
+    const { choicesVersion } = poll;
+    return (await this.notes("VotePoll", { noteId: id, choices, choicesVersion })).poll;
+  }
   /** What the following timeline shows of accounts elsewhere. */
   async timeline() {
     const { entries = [] } = await this.notes("GetFollowingTimeline");
@@ -184,20 +215,15 @@ class Tokuly {
 }
 
 async function tokulyAccount(handle, displayName, email = `${handle}@example.test`) {
-  const headers = { "content-type": "application/json" };
-  const auth = await call(`https://${TOKULY}/api/tokuly.identity.v1.AuthService/SignUp`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      email,
-      password: PASSWORD,
-      handle,
-      displayName,
-      birthdate: "1990-04-01",
-      acceptTerms: true,
-    }),
+  const auth = await tokuly("identity.v1.AuthService/SignUp", {
+    email,
+    password: PASSWORD,
+    handle,
+    displayName,
+    birthdate: "1990-04-01",
+    acceptTerms: true,
   });
-  const account = new Tokuly(auth.accessToken, auth.me);
+  const account = new Tokuly(auth);
   const { version } = await account.notes("GetNoteRules");
   await account.notes("AgreeToNoteRules", { version });
   return account;
@@ -299,7 +325,7 @@ class Mastodon {
       visibility,
       spoiler_text: warning,
       media_ids,
-      poll: poll && { options: poll, expires_in: 3600 },
+      poll: poll && Mastodon.poll(poll),
       in_reply_to_id: replyTo,
       quoted_status_id: quote,
     });
@@ -332,15 +358,25 @@ class Mastodon {
   async get(id) {
     return this.status(await this.api("GET", `v1/statuses/${id}`));
   }
-  /** The votes of each choice of a post's poll. */
-  async votes(id) {
+  static poll({ choices, seconds = 3600, multiple = false, hidden = false }) {
+    return { options: choices, expires_in: seconds, multiple, hide_totals: hidden };
+  }
+  /** The poll of a post as it is kept there: asking for the post makes Mastodon read nothing anew. */
+  async poll(id) {
     const { poll } = await this.api("GET", `v1/statuses/${id}`);
-    return poll.options.map((option) => option.votes_count);
+    return {
+      choices: poll.options.map((option) => option.title),
+      votes: poll.options.map((option) => option.votes_count),
+      voters: poll.voters_count,
+      multiple: poll.multiple,
+      over: poll.expired,
+      mine: poll.own_votes,
+    };
   }
   /** Votes in the poll of a post. */
-  async vote(id, choice) {
+  async vote(id, ...choices) {
     const { poll } = await this.api("GET", `v1/statuses/${id}`);
-    await this.api("POST", `v1/polls/${poll.id}/votes`, { choices: [choice] });
+    await this.api("POST", `v1/polls/${poll.id}/votes`, { choices });
   }
   /** The post at `uri`, asked for by its address. */
   async open(uri) {
@@ -350,8 +386,11 @@ class Mastodon {
     );
     return found.statuses[0] && this.status(found.statuses[0]);
   }
-  async edit(id, text) {
-    return this.api("PUT", `v1/statuses/${id}`, { status: text });
+  async edit(id, text, poll) {
+    return this.api("PUT", `v1/statuses/${id}`, {
+      status: text,
+      poll: poll && Mastodon.poll(poll),
+    });
   }
   remove(id) {
     return this.api("DELETE", `v1/statuses/${id}`);
@@ -546,7 +585,11 @@ class Misskey {
       visibleUserIds: direct && [direct],
       cw: warning,
       fileIds: fileIds.length ? fileIds : undefined,
-      poll: poll && { choices: poll, expiredAfter: 3_600_000 },
+      poll: poll && {
+        choices: poll.choices,
+        multiple: poll.multiple ?? false,
+        expiredAfter: (poll.seconds ?? 3600) * 1000,
+      },
       replyId: replyTo,
       renoteId: quote,
     });
@@ -573,13 +616,19 @@ class Misskey {
   async get(id) {
     return this.status(await this.api("notes/show", { noteId: id }));
   }
-  /** The votes of each choice of a post's poll. */
-  async votes(id) {
+  /** The poll of a post as it is kept there. Misskey does not say how many voted. */
+  async poll(id) {
     const { poll } = await this.api("notes/show", { noteId: id });
-    return poll.choices.map((choice) => choice.votes);
+    return {
+      choices: poll.choices.map((choice) => choice.text),
+      votes: poll.choices.map((choice) => choice.votes),
+      multiple: poll.multiple,
+      over: !!poll.expiresAt && Date.parse(poll.expiresAt) <= Date.now(),
+      mine: poll.choices.flatMap((choice, at) => (choice.isVoted ? [at] : [])),
+    };
   }
-  vote(id, choice) {
-    return this.api("notes/polls/vote", { noteId: id, choice });
+  async vote(id, ...choices) {
+    for (const choice of choices) await this.api("notes/polls/vote", { noteId: id, choice });
   }
   async open(uri) {
     const { object } = await this.api("ap/show", { uri });
@@ -712,7 +761,10 @@ export { tokulyAccount };
 
 export const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
-/** Asks until the answer is not empty, for `seconds`; what it was at last, if it never came. */
+/**
+ * Asks until the answer is not empty, for `seconds`; what it was at last, if it never came. A long wait asks less
+ * often: Mastodon lets an account ask 300 times in five minutes.
+ */
 export async function until(ask, seconds = 30) {
   const end = Date.now() + seconds * 1000;
   for (;;) {
@@ -723,6 +775,6 @@ export async function until(ask, seconds = 30) {
     if (answer) return answer;
     if (Date.now() > end)
       throw new Error(`not within ${seconds} s${failed ? `: ${failed.message}` : ""}`);
-    await pause(0.7);
+    await pause(seconds > 300 ? 12 : seconds > 60 ? 4 : 0.7);
   }
 }

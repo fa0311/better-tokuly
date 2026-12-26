@@ -149,6 +149,7 @@ message LedgerEntry {
   string refund_of_entry_id = 11;
   // Context attached by the domain that made the movement, as a JSON object
   // (IDs for deep links such as the stream of a gift). "{}" when there is none.
+  // A refund has that of the entry it reverses.
   string memo_json = 12;
   google.protobuf.Timestamp created_at = 13;
   // The other side of this movement is not shown to this user (`counterpart`

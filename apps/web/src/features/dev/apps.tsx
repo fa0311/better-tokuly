@@ -5,7 +5,6 @@ import { media } from "@tokuly/api";
 import { ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -636,7 +635,10 @@ function AppDetail({ app }: { app: dev.App }) {
   );
 }
 
-/** Who authorized the application, most recently active first. */
+/**
+ * The people who authorized the application, most recently active first: each only as the ID the
+ * application itself knows them by, as in its payments.
+ */
 function AppUsers({ appId }: { appId: string }) {
   const { t } = useTranslation("dev");
   const users = useInfiniteQuery({
@@ -653,18 +655,16 @@ function AppUsers({ appId }: { appId: string }) {
   if (rows.length === 0) return <Notice>{t("apps.noUsers")}</Notice>;
   return (
     <Card className="p-2">
-      <ul>
+      <ul data-testid="app-users">
         {rows.map((row) => (
-          <li key={row.user?.id}>
-            <UserRow
-              user={row.user}
-              className="rounded-2xl px-3 py-2.5"
-              note={<ScopeChips scopes={row.scopes} className="mt-1" />}
-            >
-              <span className="shrink-0 text-right text-xs text-ink-soft">
-                {row.lastUsedAt ? <Ago at={row.lastUsedAt} /> : <When at={row.authorizedAt} />}
-              </span>
-            </UserRow>
+          <li key={row.appUserId} className="flex items-center gap-3 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-sm break-all">{row.appUserId}</p>
+              <ScopeChips scopes={row.scopes} className="mt-1" />
+            </div>
+            <span className="shrink-0 text-right text-xs text-ink-soft">
+              {row.lastUsedAt ? <Ago at={row.lastUsedAt} /> : <When at={row.authorizedAt} />}
+            </span>
           </li>
         ))}
       </ul>
