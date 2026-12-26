@@ -82,6 +82,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
 | Personal data export | a `DataExporter` in `core.exporters` |
 | A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
+| The card of the first link in a text of yours | `core.text_tables.register(…)` and `tokuly_media::text_links` ([media](../../domains/media.md#links-in-texts)) |
 | Extra profile fields | implement `tokuly_identity::ProfileExtension` |
 
 Every domain handles `identity.user.deleted` by deleting or anonymizing that user's data.
@@ -103,6 +104,22 @@ Whoever has shown such a copy and must take it back when the source closes follo
 `core.subjects.made_from(source_type, source_id)` what was made from it (`SubjectResolver::made_from`; the source is a
 video, a stream, or an account for all its footage).
 
+## Content only some may see
+
+A list leaves out what its reader may not see and says nothing about it: what is for other people, a mark for adults, an
+account in a block with them, a locked account they do not follow, a suspended one, also one locked or suspended a
+moment ago. **A number beside a list is what that list has for the reader**, for every one of these reasons: a number that
+says more than the list tells them that something is hidden from them.
+
+- One condition decides for both. It is written once, and the list and the number use it.
+- A number that is asked for often is stored as what is open to everybody, and moved in one place, in the transaction of
+  whatever changes that. A request takes off the rows of the accounts that are apart for its reader
+  (`tokuly_social::sight`) and adds what only some may see and they do. It never goes over all the rows behind the
+  number, and asks nothing where nobody is apart. A number shown with one item at a time is counted when asked.
+- A pushed number is everybody's, since one frame goes to all. The answer that showed it says how far the reader's own is
+  from it, and what moves that distance has them read again ([notes](../../domains/notes.md#counters)).
+- What a reader muted is their own choice: whether it counts is the same in the list and its number.
+
 ## Content for adults only
 
 Whoever posts something may mark it as for adults only, and so may a moderator
@@ -116,9 +133,9 @@ birthdate (a bot by its owner's); not to a younger account, one without a birthd
   pack, a recording by its stream, a clip and a short from it by their own mark and their source's. A mini app's mark is
   part of its reviewed manifest, with staff's beside it ([mini apps](../miniapps.md#adults-only)).
 - **Lists** leave it out and say nothing about it: `adults_only_shown!(alias, owner)` in SQL that has the viewer in `$1`,
-  `adults_only::may_see(core, viewer)` for rows already read. A number beside a list (a channel's videos, a hashtag's
-  notes or shorts) counts what the list has for that viewer. A domain that keeps a count of what is marked names the
-  function that moves it in `Marks::follow`: it runs in the transaction of every change of a mark, whoever made it.
+  `adults_only::may_see(core, viewer)` for rows already read, and so do the numbers beside them
+  ([above](#content-only-some-may-see)). A domain that keeps a count of what is marked moves it with a trigger, or names
+  the function that does in `Marks::follow`: it runs in the transaction of every change of a mark, whoever made it.
 - **Copies** another domain keeps (search, notifications, the feed, the map, link cards) are left out by
   `core.subjects.withheld(subjects, viewer)` and by `resolve`, which finds nothing.
 - **Its address** answers `ADULTS_ONLY` (`adults_only::refused()`) to whom only the mark keeps out; whoever could not

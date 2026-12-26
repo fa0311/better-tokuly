@@ -1,6 +1,6 @@
 //! What a message may contain, free of I/O: text normalisation and limits,
 //! `@mentions`, the first link, emoji recognition and previews.
-use tokuly_core::{db, emoji, language, links, prelude::*};
+use tokuly_core::{db, emoji, language, prelude::*};
 use unicode_segmentation::UnicodeSegmentation as _;
 
 /// Longest message text / media caption, in characters.
@@ -93,14 +93,6 @@ pub fn parse_mentions(text: &str) -> Mentions {
         }
     }
     found
-}
-
-/// The first http(s) link in a text, normalised, or `None`
-/// (see [`tokuly_core::links`] for where a link ends).
-pub fn first_url(text: &str) -> Option<String> {
-    links::http_links(text)
-        .find_map(|link| tokuly_media::link_preview::normalize_url(&text[link]).ok())
-        .map(|url| url.to_string())
 }
 
 /// 1-3 when `text` consists of nothing but that many emoji (drawn large by
@@ -200,38 +192,6 @@ mod tests {
         assert!(!found.everyone);
         assert_eq!(parse_mentions(""), Mentions::default());
         assert_eq!(parse_mentions("@taro-").handles, vec!["taro"]);
-    }
-
-    #[test]
-    fn the_first_link_is_found_without_its_punctuation() {
-        assert_eq!(first_url("見て https://example.com/a?b=1。すごい").as_deref(), Some("https://example.com/a?b=1"));
-        assert_eq!(
-            first_url("これhttps://youtu.be/dQw4w9WgXcQ見て！").as_deref(),
-            Some("https://youtu.be/dQw4w9WgXcQ")
-        );
-        assert_eq!(first_url("(see http://Example.com/x).").as_deref(), Some("http://example.com/x"));
-        assert_eq!(
-            first_url("wiki: https://en.wikipedia.org/wiki/Rust_(programming_language)!").as_deref(),
-            Some("https://en.wikipedia.org/wiki/Rust_(programming_language)")
-        );
-        assert_eq!(
-            first_url("first https://a.example/1 then https://b.example/2").as_deref(),
-            Some("https://a.example/1")
-        );
-    }
-
-    #[test]
-    fn text_without_a_usable_link_has_none() {
-        for text in [
-            "no link here",
-            "xhttps://example.com",
-            "https://",
-            "http:// broken",
-            "ftp://example.com/file",
-            "httpsomething",
-        ] {
-            assert_eq!(first_url(text), None, "{text}");
-        }
     }
 
     #[test]

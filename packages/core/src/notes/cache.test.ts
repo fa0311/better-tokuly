@@ -3,7 +3,6 @@ import { create, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { addPostedNote, forgetUserNotes } from "./cache";
 import { notesKeys, type TimelineSource } from "./keys";
-import { putRefreshedNote } from "./live";
 import {
   lookForNewEntries,
   type TimelineClients,
@@ -130,25 +129,6 @@ describe("forgetting a person in the timelines", () => {
     await look;
     expect(shown(queryClient)).toEqual([["mine", "theirs"]]);
     unsubscribe();
-  });
-});
-
-describe("a note read again", () => {
-  it("does not go back to the words of an earlier edit", () => {
-    const queryClient = new QueryClient();
-    const note = (text: string, seconds: bigint) =>
-      create(notes.NoteSchema, { id: "n", text, editedAt: { seconds } });
-    queryClient.setQueryData<TimelineData>(key, {
-      pages: [
-        { entries: [create(notes.TimelineEntrySchema, { note: note("v1", 1n) })], nextCursor: "" },
-      ],
-      pageParams: [""],
-    });
-    putRefreshedNote(queryClient, note("v3", 3n));
-    // The answer to the read after the second edit lands last.
-    putRefreshedNote(queryClient, note("v2", 2n));
-    const data = queryClient.getQueryData<TimelineData>(key);
-    expect(data?.pages[0]?.entries[0]?.note?.text).toBe("v3");
   });
 });
 

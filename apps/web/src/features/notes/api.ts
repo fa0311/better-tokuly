@@ -90,7 +90,7 @@ export function useIsDeleted(noteId: string | undefined): boolean {
   return useDeletedNotes((state) => (noteId ? state.ids.has(noteId) : false));
 }
 
-/** A card's topic took effect, or was refused: its note is read again, and hidden when it is gone. */
+/** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
 export function readCardAgain(queryClient: QueryClient, noteId: string): void {
   readNoteAgain(queryClient, loadNote, noteId).then(
     (gone) => gone && markNoteDeleted(noteId),

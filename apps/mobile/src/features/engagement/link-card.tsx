@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { media } from "@tokuly/api";
 import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
@@ -9,6 +10,7 @@ import {
   linkTargetKeys,
   linkTargetLoader,
   namedLink,
+  pendingPreviewQuery,
   textInLine,
   toLinkCard,
 } from "@tokuly/core/link-cards";
@@ -21,6 +23,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
 import { openPath } from "#/features/history/open";
+import { useMe } from "#/features/session/store";
+import { api } from "#/lib/api";
 import { useCardTopic } from "#/lib/card-topic";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
@@ -29,7 +33,7 @@ import { useTheme } from "#/lib/theme";
 import { LINK_ACTIONS } from "#/seams/link-actions";
 import { engagementClient } from "./data";
 import { useShowOnMap } from "./show-on-map";
-import { OwnPageCard } from "./site-card";
+import { OwnPageCard, SiteCard } from "./site-card";
 
 /** The links of one moment (a conversation opening, a timeline page) are asked for together. */
 const loadLinkTarget = linkTargetLoader(engagementClient);
@@ -298,17 +302,38 @@ function OnMapButton({ subject, onLeave }: { subject: Subject; onLeave?(): void 
 
 /**
  * The card of the first link in `text` that points at one of this server's
- * own things; `fallback` (or nothing) when the text has none. For every text
- * people write: messages, notes, replies, comments, threads, plans, bios,
- * answers.
+ * own things; when the text has none, the card of `preview`, its first link to
+ * another site. For every text people write: messages, notes, replies,
+ * comments, threads, plans, bios, answers. `fallback` is for texts whose
+ * changes are pushed (messages, notes), which draw `SiteCard` themselves.
  */
 export function TextLinkCard({
   text,
-  fallback = null,
+  preview,
+  fallback,
   ...card
-}: { text: string; fallback?: ReactNode } & Omit<LinkCardProps, "url">): ReactNode {
+}: {
+  text: string;
+  preview?: media.LinkPreview;
+  fallback?: ReactNode;
+} & Omit<LinkCardProps, "url">): ReactNode {
   const url = ownLinkIn(text);
-  return url ? <LinkCard url={url} {...card} /> : fallback;
+  if (url) return <LinkCard url={url} {...card} />;
+  return fallback ?? (preview ? <ReadSiteCard key={preview.url} preview={preview} /> : null);
+}
+
+/**
+ * `SiteCard` for a text whose changes nobody pushes: a preview that came before its site was asked
+ * is read once, by whoever is signed in, and fills the card in place.
+ */
+function ReadSiteCard({ preview }: { preview: media.LinkPreview }) {
+  const signedIn = Boolean(useMe());
+  const pending = preview.state === media.LinkPreviewState.PENDING;
+  const { data } = useQuery({
+    ...pendingPreviewQuery(() => api().service(media.MediaService), preview.url),
+    enabled: pending && signedIn,
+  });
+  return <SiteCard preview={(pending && data) || preview} />;
 }
 
 /** The first link in `text` to one of this server's own addresses. */

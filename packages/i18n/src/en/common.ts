@@ -17,6 +17,9 @@ export default {
       "The page hasn't finished loading. This is sent as soon as it has. If nothing happens, open the page again.",
   },
   appName: "Tokuly",
+  /** Wherever a person lets an application use the API with their account, by any scope. */
+  appKnowsIds:
+    "With this, the app also learns who you and others are on Tokuly: IDs and usernames.",
   onTheMap: {
     label: "On the map",
     hint: "Friends who can see this see where you are",

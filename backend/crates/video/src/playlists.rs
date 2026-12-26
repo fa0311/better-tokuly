@@ -41,7 +41,6 @@ pub struct PlaylistRow {
     pub title: String,
     pub description: String,
     pub visibility: i32,
-    pub item_count: i32,
     pub like_count: i64,
     /// The owner's account is suspended.
     pub suspended: bool,
@@ -53,8 +52,8 @@ pub struct PlaylistRow {
 
 macro_rules! playlist_columns {
     () => {
-        "p.id, p.short_id, p.owner_id, p.channel_id, p.kind, p.title, p.description, p.visibility, p.item_count, \
-         p.like_count, COALESCE((SELECT u.banned_at IS NOT NULL FROM users u WHERE u.id = p.owner_id), false) AS suspended, \
+        "p.id, p.short_id, p.owner_id, p.channel_id, p.kind, p.title, p.description, p.visibility, p.like_count, \
+         COALESCE((SELECT u.banned_at IS NOT NULL FROM users u WHERE u.id = p.owner_id), false) AS suspended, \
          p.owner_locked, p.created_at, p.updated_at"
     };
 }
@@ -137,7 +136,7 @@ pub(crate) async fn find_many(core: &Core, ids: &[Uuid]) -> AppResult<Vec<Playli
 }
 
 /// Locks the playlists `video_ids` are in, by ID: before the videos go, for
-/// each entry that goes with them counts on its playlist, in no order.
+/// each entry that goes with them changes its playlist, in no order.
 pub(crate) async fn lock_holding_in(tx: &mut Tx<'_>, video_ids: &[Uuid]) -> AppResult<()> {
     sqlx::query(
         "SELECT 1 FROM playlists WHERE id IN (SELECT playlist_id FROM playlist_items WHERE video_id = ANY($1))
@@ -390,6 +389,46 @@ pub async fn pictures(core: &Core, viewer: &Viewer, playlist_ids: &[Uuid]) -> Ap
         .collect())
 }
 
+/// How many videos each of `playlist_ids` has for `viewer` right now: as many
+/// as its list, by the same condition, and like it without those of an owner
+/// who was locked a moment ago ([`Viewer::drop_locked`]). Counted when asked,
+/// for a page of playlists at once: what is in a list is somebody else's, and
+/// changes for each reader without the playlist changing. One without a video
+/// for them has no entry.
+pub async fn counts(core: &Core, viewer: &Viewer, playlist_ids: &[Uuid]) -> AppResult<HashMap<Uuid, i32>> {
+    if playlist_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut found: Vec<CountedRow> = viewer
+        .query_as(concat!(
+            "SELECT i.playlist_id, v.owner_id, v.owner_locked,
+                    (v.visibility IN (1, 2, 3) OR (v.visibility = 4 AND v.allow_link)) AS open, count(*) AS videos
+             FROM playlist_items i JOIN videos v ON v.id = i.video_id
+             WHERE i.playlist_id = ANY($7) AND ",
+            watchable!(),
+            " GROUP BY 1, 2, 3, 4"
+        ))
+        .bind(playlist_ids)
+        .fetch_all(&core.db)
+        .await?;
+    viewer.drop_locked(core, &mut found, |row| (row.owner_id, row.open, row.owner_locked)).await?;
+    let mut counts: HashMap<Uuid, i32> = HashMap::new();
+    for row in found {
+        *counts.entry(row.playlist_id).or_default() += row.videos as i32;
+    }
+    Ok(counts)
+}
+
+/// The videos of one owner in a playlist that are open alike.
+#[derive(sqlx::FromRow)]
+struct CountedRow {
+    playlist_id: Uuid,
+    owner_id: Uuid,
+    owner_locked: bool,
+    open: bool,
+    videos: i64,
+}
+
 /// Playlists as `viewer` sees them, in order. `contains_video` fills
 /// `Playlist.contains_video` for that video.
 pub async fn to_protos(
@@ -402,7 +441,7 @@ pub async fn to_protos(
         return Ok(Vec::new());
     }
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    let mut pictures = pictures(core, viewer, &ids).await?;
+    let (mut pictures, counts) = tokio::try_join!(pictures(core, viewer, &ids), counts(core, viewer, &ids))?;
     let containing: Vec<Uuid> = match contains_video {
         Some(video_id) => {
             sqlx::query_scalar("SELECT playlist_id FROM playlist_items WHERE video_id = $1 AND playlist_id = ANY($2)")
@@ -429,7 +468,7 @@ pub async fn to_protos(
             title: row.title.clone(),
             description: row.description.clone(),
             visibility: row.visibility.into(),
-            item_count: row.item_count,
+            item_count: counts.get(&row.id).copied().unwrap_or_default(),
             thumbnail: pictures.remove(&row.id).into(),
             owner: owners.get(&row.owner_id).cloned().into(),
             channel: row.channel_id.and_then(|id| channel_summaries.get(&id).cloned()).into(),
@@ -464,7 +503,6 @@ mod tests {
             title: "t".into(),
             description: String::new(),
             visibility,
-            item_count: 0,
             like_count: 0,
             suspended: false,
             owner_locked: false,

@@ -203,7 +203,12 @@ function ThreadBody({
               : t("hidden.reports")}
           </Notice>
         )}
-        <PostBody body={thread.body} mentions={thread.mentions} className="mt-3 text-[16px]" />
+        <PostBody
+          body={thread.body}
+          mentions={thread.mentions}
+          preview={thread.linkPreview}
+          className="mt-3 text-[16px]"
+        />
         {thread.images.length > 0 && (
           <div className="mt-3">
             <PostImages images={thread.images} mine={viewer?.mine ?? false} />
@@ -693,7 +698,12 @@ function ReplyItem({
       {editing ? (
         <EditReplyForm reply={reply} onClose={() => setEditing(false)} />
       ) : (
-        <PostBody body={reply.body} mentions={reply.mentions} className="mt-2" />
+        <PostBody
+          body={reply.body}
+          mentions={reply.mentions}
+          preview={reply.linkPreview}
+          className="mt-2"
+        />
       )}
       {reply.images.length > 0 && (
         <div className="mt-2">

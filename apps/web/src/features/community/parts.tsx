@@ -314,10 +314,13 @@ export function PostAuthor({
 export function PostBody({
   body,
   mentions,
+  preview,
   className,
 }: {
   body: string;
   mentions: community.Mention[];
+  /** The card of its first link to another site. */
+  preview: media.LinkPreview | undefined;
   className?: string;
 }) {
   if (!body) return null;
@@ -334,7 +337,7 @@ export function PostBody({
           ),
         )}
       </p>
-      <TextLinkCard text={body} className="mt-2" />
+      <TextLinkCard text={body} preview={preview} className="mt-2" />
     </>
   );
 }

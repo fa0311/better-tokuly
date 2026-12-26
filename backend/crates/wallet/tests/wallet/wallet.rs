@@ -90,6 +90,7 @@ async fn history_shows_each_side_its_own_view() {
         (entries[0].coins_delta, entries[0].refund_of_entry_id.as_str(), entries[0].description.as_str()),
         (300, gift.entry_id.to_string().as_str(), "返金されたよ")
     );
+    assert_eq!(entries[0].memo_json, r#"{"stream_id":"s1"}"#, "a refund says what it gives back");
     assert!(entries[1].refunded);
     let entries = history(&app, &streamer).await;
     assert_eq!((entries[0].earnings_delta, entries[0].description.as_str()), (-210, "返金のため売上が取り消されたよ"));

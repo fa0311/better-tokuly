@@ -1,6 +1,7 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
-import { CATEGORIES, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
-import { router } from "expo-router";
+import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
+import { router, useLocalSearchParams } from "expo-router";
 import { Plus, Search } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,13 +9,15 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { PersonFilter } from "#/components/profile";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTabParam } from "#/lib/tab-param";
 import { useTheme } from "#/lib/theme";
 import {
+  communityClient,
   itemsOf,
   NS,
   useDirectory,
@@ -28,8 +31,48 @@ import { CommunityIcon, CommunityRow } from "./parts";
 
 const TABS = ["my", "discover"] as const;
 
-/** `/communities`: the caller's communities, and finding more. */
+/**
+ * `/communities`: the caller's communities, and finding more; with `?member=<id>` (where the card
+ * of a profile leads), the ones that person shows.
+ */
 export function CommunitiesScreen() {
+  const { member } = useLocalSearchParams<{ member?: string }>();
+  return member ? <MemberCommunities userId={member} /> : <OwnAndDirectory />;
+}
+
+/** The communities a person shows on their profile, all of them. */
+function MemberCommunities({ userId }: { userId: string }) {
+  const { t } = useTranslation(NS);
+  const shown = useInfiniteQuery(communityQueries.ofUser(communityClient, userId));
+  return (
+    <View className="flex-1 bg-bg" testID="communities">
+      <PersonFilter
+        userId={userId}
+        title={(name) => t("discover.ofMember", { name })}
+        clearLabel={t("discover.clearMember")}
+        onClear={() => router.setParams({ member: undefined })}
+      />
+      {notRead(shown) ? (
+        <NotRead query={shown} />
+      ) : (
+        <FlatList
+          testID="member-communities"
+          data={itemsOf(shown.data)}
+          keyExtractor={(c) => c.id}
+          renderItem={({ item }) => (
+            <CommunityRow community={item} testID={`community-${item.handle}`} />
+          )}
+          refreshControl={<PullRefreshControl refresh={() => shown.refetch()} />}
+          onEndReached={() => loadMore(shown)}
+          ListEmptyComponent={<EmptyState emoji="🫧" title={t("discover.memberEmpty")} />}
+          ListFooterComponent={<LoadMore query={shown} />}
+        />
+      )}
+    </View>
+  );
+}
+
+function OwnAndDirectory() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const [tab, setTab] = useTabParam(TABS, "my");

@@ -123,7 +123,9 @@ Rules for callers:
 - **A transfer is yours to push.** Notify the recipient in the transaction that records what was paid for; the
   wallet only adds [a line to their inbox](#notifications).
 - **`memo`** is returned to clients as `LedgerEntry.memo_json` to **both**
-  parties of a transfer: put IDs for deep links there, nothing private.
+  parties of a transfer: put IDs for deep links there, nothing private. A
+  refund, and the return of a payout, carries the memo of the entry it reverses,
+  so it says what was given back.
 - **Every transfer says whom it hides** (`ledger::Hides`), and the wallet keeps
   to it everywhere. `Recipient`: the payer must not learn who is paid (a gift to
   a channel pays its owner, and a channel does not say who runs it), while the

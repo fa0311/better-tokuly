@@ -13,7 +13,13 @@ export { type ActedKind, actedLink } from "./actions";
 export { embedOf, SITE_CARD, type SiteEmbed, type SitePlayer } from "./frame";
 export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
 export { changedLinkTarget, linkCardTopic, linkStateKey } from "./live";
-export { addressPreview, firstPreview, type SiteCard, siteCard } from "./site";
+export {
+  addressPreview,
+  firstPreview,
+  pendingPreviewQuery,
+  type SiteCard,
+  siteCard,
+} from "./site";
 export {
   type LinkCard,
   type LinkCardState,

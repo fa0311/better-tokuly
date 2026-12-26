@@ -37,6 +37,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
           patchNote(queryClient, note.id, (current) => ({
             ...updated,
             counters: current.counters,
+            countersApart: current.countersApart,
           }));
         void queryClient.invalidateQueries({ queryKey: notesKeys.edits(note.id) });
         toast.success(t("edit.saved"));

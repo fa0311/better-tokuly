@@ -263,6 +263,22 @@ impl Dev {
             .await?)
     }
 
+    /// Whether `viewer` is let into `manifest`, a copy of `app`'s mini app, by their age: one for adults only
+    /// is for adults and its owner.
+    async fn of_age_for(&self, manifest: &MiniAppManifest, app: &AppRow, viewer: Option<Uuid>) -> AppResult<bool> {
+        Ok(!manifest.adults_only || viewer == Some(app.owner_id) || adults_only::may_see(&self.core, viewer).await?)
+    }
+
+    /// The page of a usable application for `viewer`: its mini app where they can open the approved copy,
+    /// otherwise the list of the applications they gave access.
+    pub(crate) async fn app_page(&self, app: &AppRow, viewer: Option<Uuid>) -> AppResult<String> {
+        let shown = self.mini_app_row(app.id).await?.and_then(|row| row.shown());
+        Ok(match shown {
+            Some(manifest) if self.of_age_for(&manifest, app, viewer).await? => format!("/miniapps/{}", app.id),
+            _ => "/developers/authorized".to_owned(),
+        })
+    }
+
     /// The copy of a mini app `user_id` may open: the approved one, which is
     /// everybody's, or (`draft`) the draft, which is its owner's alone and
     /// theirs only in developer mode. To anybody else a draft does not exist.
@@ -291,7 +307,7 @@ impl Dev {
         } else {
             row.shown().ok_or_else(not_found)?
         };
-        if manifest.adults_only && app.owner_id != user_id && !adults_only::may_see(&self.core, Some(user_id)).await? {
+        if !self.of_age_for(&manifest, &app, Some(user_id)).await? {
             return Err(adults_only::refused());
         }
         let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
@@ -412,8 +428,9 @@ impl Dev {
         }
     }
 
-    /// The ID `user_id` has for this mini app: a keyed hash, so mini apps
-    /// cannot match people across each other or with Tokuly's IDs.
+    /// The ID `user_id` has for this application, to it and to its owner: a
+    /// keyed hash, so nobody can match people across applications or with
+    /// Tokuly's IDs.
     pub(crate) fn app_user_id(&self, app_id: Uuid, user_id: Uuid) -> String {
         let mac = self.core.keys.mac("dev.mini-app.person", format!("{app_id}:{user_id}").as_bytes());
         tokuly_core::keys::b64url(&mac[..16])

@@ -67,7 +67,8 @@ export interface PaymentHost {
   show(sheet: PaymentSheet | undefined): void;
   /** What the payment needs was withdrawn since it was read: ask the person for it, then start again. */
   askConsent(): void;
-  paid(): void;
+  /** `trial`: the developer tried it in their own draft, and no coins moved. */
+  paid(trial: boolean): void;
   /** It is over, and the mini app may ask for something else. */
   ended(): void;
 }
@@ -97,15 +98,16 @@ export function startPayment(asked: Asked, host: PaymentHost, consented: boolean
     host.show(undefined);
     host.ended();
   };
-  const paid = (paymentId: string) =>
+  const paid = ({ id, trial }: dev.AppPayment) =>
     over(() => {
-      asked.answer({ id: paymentId, state: "paid" });
-      host.paid();
+      asked.answer({ id, state: "paid" });
+      host.paid(trial);
     });
 
   const decline = async (short: boolean) => {
     if (!payment) return;
-    const { id } = payment;
+    const closed = payment;
+    const { id } = closed;
     const code = refusal ?? (short ? "INSUFFICIENT_COINS" : "PAYMENT_DECLINED");
     payment = undefined;
     host.show(undefined);
@@ -113,7 +115,11 @@ export function startPayment(asked: Asked, host: PaymentHost, consented: boolean
     try {
       await host.decline(id, left);
     } catch (error) {
-      if (errorReason(error) === "PAYMENT_PAID") return paid(id);
+      const reason = errorReason(error);
+      if (reason === "PAYMENT_PAID") return paid(closed);
+      // Paid, and given back since: neither a payment to deliver on nor a "no".
+      if (reason === "PAYMENT_REFUNDED")
+        return over(() => asked.refuse("INVALID_REQUEST", "this payment was given back"));
       known = !unsure;
     }
     over(() =>
@@ -151,7 +157,7 @@ export function startPayment(asked: Asked, host: PaymentHost, consented: boolean
         return host.show({ payment, confirming });
       // The same key as before: the same payment, whatever became of it.
       case dev.AppPaymentState.PAID:
-        return paid(answered.id);
+        return paid(answered);
       case dev.AppPaymentState.DECLINED:
         return over(() =>
           asked.refuse(
@@ -178,7 +184,7 @@ export function startPayment(asked: Asked, host: PaymentHost, consented: boolean
       host.show({ payment, confirming });
       try {
         const answered = await host.confirm(id);
-        if (answered) return paid(id);
+        if (answered) return paid(answered);
         return over(() => asked.refuse("UNAVAILABLE", "another account is signed in"));
       } catch (error) {
         confirming = false;

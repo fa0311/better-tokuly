@@ -697,7 +697,8 @@ async fn a_deleted_or_disabled_application_stops_working_everywhere() {
         .unwrap();
     assert_eq!(
         (subject.owner_id, subject.title.as_str(), subject.path),
-        (dana.id, "Test App", format!("/apps/{}", app.id))
+        (dana.id, "Test App", "/developers/authorized".to_owned()),
+        "no mini app: the list of applications one gave access"
     );
     let removed = serde_json::json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP as i32, "subject_id": app.id, "reason": "phishing", "moderator_id": dana.id });
     ctx.dev.on_account_event(&event("admin.content.removed", &removed)).await.unwrap();

@@ -2,12 +2,12 @@
 use std::time::Duration;
 
 use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*, staff_looks::SiteRole};
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{common::SubjectType, engagement::CreateCommentRequest, media::AssetPurpose};
 use tokuly_stamp::SendContext;
 
 use super::{
-    CommentRow,
+    CommentRow, TEXTS,
     announce::{self, Concerned, Reason, Sender},
     comment_columns, comment_not_found, find, image_holder, kept, lifecycle, lock_thread,
 };
@@ -271,7 +271,7 @@ impl Engagement {
             }
             None => None,
         };
-        let row: CommentRow = sqlx::query_as(concat!(
+        let mut row: CommentRow = sqlx::query_as(concat!(
             "INSERT INTO comments (id, subject_type, subject_id, subject_owner_id, parent_id, reply_to_id, author_id, channel_id,
                                    text, stamp_id, image, image_asset_id, timestamp_seconds, status, hold_reason)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
@@ -295,6 +295,7 @@ impl Engagement {
         .bind(draft.hold_reason)
         .fetch_one(&mut *tx)
         .await?;
+        row.link = text_links::posted(&mut tx, TEXTS.table, row.id, &row.text).await?;
         save_mentions(&mut tx, row.id, &draft.mentioned).await?;
         if let Some(asset_id) = draft.image_asset_id {
             assets::attach(&mut *tx, asset_id, &image_holder(row.id), shown).await?;
@@ -377,6 +378,7 @@ impl Engagement {
         .bind(&text)
         .fetch_one(&mut *tx)
         .await?;
+        row.link = text_links::edited(&mut tx, TEXTS.table, row.id, &text).await?;
         row.text = text;
         row.edited_at = Some(edited_at);
         sqlx::query("DELETE FROM comment_mentions WHERE comment_id = $1").bind(row.id).execute(&mut *tx).await?;

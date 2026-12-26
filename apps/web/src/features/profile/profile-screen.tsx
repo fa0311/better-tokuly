@@ -222,7 +222,7 @@ function PersonProfile({
         profile.bio && (
           <>
             <EmojiText text={profile.bio} />
-            <TextLinkCard text={profile.bio} className="mt-2" />
+            <TextLinkCard text={profile.bio} preview={profile.linkPreview} className="mt-2" />
           </>
         )
       }

@@ -159,6 +159,7 @@ impl Engagement {
             ("reactions", "reactions"),
             ("reports", "reports"),
         ]);
+        engagement.core.text_tables.register(comments::TEXTS);
         engagement.core.takedowns.register(cleanup::KEPT);
         engagement.core.copies.register(&[Copied::json("comments", "engagement:comment:", &["image"])]);
         export::register(&engagement.core);

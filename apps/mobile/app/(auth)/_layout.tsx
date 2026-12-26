@@ -1,6 +1,7 @@
 import { Redirect, Stack, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { Enter } from "#/features/navigation/enter";
 import { routeFor, SIGNED_OUT_HOME, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
@@ -22,7 +23,7 @@ export default function AuthLayout() {
   useEffect(() => {
     if (to) usePendingLink.getState().clear();
   }, [to]);
-  if (to) return <Redirect href={to} />;
+  if (to) return <Enter href={to} />;
   if (!SERVER_URL && segments.at(-1) !== "server") return <Redirect href="/server" />;
   return <AuthStack />;
 }

@@ -9,7 +9,7 @@ use tokuly_core::{
     prelude::*,
     storage::Bucket,
 };
-use tokuly_media::{assets, events::AssetEvent};
+use tokuly_media::{assets, events::AssetEvent, text_links};
 use tokuly_proto::{identity::*, media::AssetKind, media::AssetPurpose};
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -202,7 +202,7 @@ impl AccountService for Identity {
             }
             let shown = assets::admit(core, &uploads, assets::Audience::OPEN).await?;
             let mut tx = core.db.begin().await?;
-            let user: UserRow = sqlx::query_as(concat!(
+            let mut user: UserRow = sqlx::query_as(concat!(
                 "UPDATE users SET
                 display_name     = COALESCE($2, display_name),
                 handle           = COALESCE($3::citext, handle),
@@ -239,6 +239,7 @@ impl AccountService for Identity {
                     e
                 }
             })?;
+            user.link = text_links::edited(&mut tx, users::TEXTS.table, user.id, &user.bio).await?;
             // Keep the media assets behind the profile images alive (unheld
             // uploads are garbage-collected); the ones they replace are gone.
             let slots = [

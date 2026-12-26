@@ -9,6 +9,7 @@
  *     {the open tab}
  *   </ProfileLayout>
  */
+export { PersonFilter } from "./person-filter";
 export {
   ProfileActionLink,
   ProfileCount,

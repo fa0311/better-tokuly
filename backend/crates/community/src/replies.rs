@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{analytics::AnalyticsEvent, events as core_events, outbound, prelude::*};
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::PageInfo,
     community::{self as pb, ModerationAction, Permission},
@@ -15,7 +15,8 @@ use crate::{
     access::{Access, Caller, permission_denied},
     events::{self, PostCreated},
     model::{
-        ChannelRow, CommunityRow, MAX_EDITS, ReplyRow, ThreadRow, hidden, level, reply_select, revised, state, to_json,
+        ChannelRow, CommunityRow, MAX_EDITS, REPLY_TEXTS, ReplyRow, ThreadRow, hidden, level, reply_select, revised,
+        state, to_json,
     },
     moderated,
     modlog::{self, LogEntry},
@@ -200,6 +201,7 @@ impl Community {
             .bind(hidden_reason)
             .fetch_one(&mut *tx)
             .await?;
+            text_links::posted(&mut tx, REPLY_TEXTS.table, reply_id, &body).await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &reply_holder(reply_id), shown).await?;
             }
@@ -414,6 +416,7 @@ impl Community {
                 reply_not_found()
             });
         }
+        text_links::edited(&mut tx, REPLY_TEXTS.table, reply.id, &body).await?;
         if reworded {
             record_revision(&mut tx, revised::REPLY, reply.id, "", &reply.body).await?;
         }

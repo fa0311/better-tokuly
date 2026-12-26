@@ -2,13 +2,14 @@
 //! engagement), and the trending notes everyone can read.
 use chrono::{DateTime, Utc};
 use tokuly_core::prelude::*;
-use tokuly_proto::notes::{GetNoteAnalyticsResponse, HourlyCount, Note};
+use tokuly_proto::notes::{GetNoteAnalyticsResponse, HourlyCount, Note, NoteCounters};
 
 use crate::{
     Notes,
     hydrate::EntryRow,
     model::{NOTE_COLUMNS, NoteRow},
     mutes::TimelineFilter,
+    note_counts,
     visibility::{Viewer, listed, sees_note},
 };
 
@@ -27,8 +28,21 @@ impl Notes {
     /// still returned (without the hours).
     pub(crate) async fn note_analytics(&self, user_id: Uuid, note_id: Uuid) -> AppResult<GetNoteAnalyticsResponse> {
         let note = self.own_note(user_id, note_id).await?;
-        let counters = note.counters();
-        let engagements = note.like_count + note.renote_count + note.reply_count + note.quote_count + note.clip_count;
+        let viewer = Viewer::load(&self.core, Some(user_id)).await?;
+        let apart = self.apart(&viewer, &[note.id]).await?;
+        let counters = note_counts::for_reader(note.counters(), apart.get(&note.id));
+        // Without what happened on other servers, where nobody counts the impressions.
+        let here = note_counts::for_reader(
+            NoteCounters {
+                like_count: note.like_count,
+                renote_count: note.renote_count,
+                reply_count: note.reply_count,
+                quote_count: note.quote_count,
+                ..Default::default()
+            },
+            apart.get(&note.id),
+        );
+        let engagements = here.like_count + here.renote_count + here.reply_count + here.quote_count + note.clip_count;
         let impressions = note.view_count;
         let hours = self
             .core

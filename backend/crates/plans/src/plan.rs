@@ -14,14 +14,16 @@ use std::{
 use buffa::Enumeration as _;
 use chrono::{Duration, NaiveDate, TimeZone as _, Utc};
 use chrono_tz::Tz;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     calendar, events as bus,
     outbound::{self, ActivityAudience, ActivityEntry, NotificationRequest},
     prelude::*,
+    text_tables::TextTable,
     wheres::NamedPlace,
 };
 use tokuly_identity::users;
+use tokuly_media::text_links;
 use tokuly_proto::{
     common::{LatLng, PageInfo, SubjectType},
     plans::{plan_time, plans_event::Event as Push, *},
@@ -103,14 +105,27 @@ pub(crate) struct PlanRow {
     pub comment_count: i32,
     pub created_at: Time,
     pub updated_at: Time,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The plans among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "plans",
+    rows: "plans",
+    text: "description",
+    author: "host_id",
+    live: "removed_at IS NULL",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! plan_columns {
     () => {
         "p.id, p.host_id, p.title, p.emoji, p.description, p.start_at, p.start_date, p.end_at, p.end_date, p.time_zone, \
          p.sort_at, p.over_at, p.place_name, p.place_lat, p.place_lng, p.place_id, p.place_address, p.guests_can_invite, p.capacity, \
          p.remind_day_before, p.remind_minutes_before, p.currency, p.status, p.cancelled_at, p.cancel_reason, p.poll_id, p.comment_count, \
-         p.created_at, p.updated_at"
+         p.created_at, p.updated_at, p.link_url, p.link_preview, p.link_checked_at"
     };
 }
 pub(crate) use plan_columns;
@@ -698,6 +713,7 @@ impl Plans {
                     title: row.title.clone(),
                     emoji: row.emoji.clone(),
                     description: row.description.clone(),
+                    link_preview: row.link.shown(&self.core).into(),
                     time: row.schedule().to_proto().into(),
                     place: row.place().into(),
                     status: PlanStatus::from_i32(row.status as i32)
@@ -778,7 +794,7 @@ impl Plans {
     /// turn into a plan.
     pub(crate) async fn insert_plan(
         &self,
-        conn: &mut PgConnection,
+        conn: &mut Transaction<'_, Postgres>,
         host: Uuid,
         new: &NewPlan,
         invitees: &[Uuid],
@@ -794,7 +810,7 @@ impl Plans {
             When::At { .. } => 1,
             When::On { .. } => 2,
         };
-        let row: PlanRow = sqlx::query_as(concat!(
+        let mut row: PlanRow = sqlx::query_as(concat!(
             "INSERT INTO plans AS p (host_id, title, emoji, description, start_kind, start_at, start_date, end_at, end_date, time_zone,
                                      sort_at, over_at, place_name, place_lat, place_lng, place_id, place_address, guests_can_invite, capacity,
                                      remind_day_before, remind_minutes_before, day_before_due_at, before_due_at, attended_due_at, currency, poll_id,
@@ -830,8 +846,10 @@ impl Plans {
         .bind(due.attended)
         .bind(&new.currency)
         .bind(new.poll_id)
-        .fetch_one(&mut *conn)
+        .fetch_one(&mut **conn)
         .await?;
+
+        row.link = text_links::posted(conn, TEXTS.table, row.id, &row.description).await?;
 
         // The host is in their own plan, and going.
         sqlx::query(
@@ -841,7 +859,7 @@ impl Plans {
         .bind(host)
         .bind(PlanRole::PLAN_ROLE_HOST as i32 as i16)
         .bind(Rsvp::RSVP_GOING as i32 as i16)
-        .execute(&mut *conn)
+        .execute(&mut **conn)
         .await?;
         self.invite(conn, &row, host, invitees).await?;
 
@@ -852,7 +870,7 @@ impl Plans {
             starts_at: row.sort_at,
             poll_id: row.poll_id,
         };
-        bus::emit(&mut *conn, PLAN_CREATED, Key::of("plan", row.id), Some(host), &created).await?;
+        bus::emit(&mut **conn, PLAN_CREATED, Key::of("plan", row.id), Some(host), &created).await?;
         // Only the host sees the entry (in their own log): a plan is nobody else's business.
         let where_id = self.record_place(conn, &row, host, true).await?;
         let entry = ActivityEntry::new(
@@ -865,7 +883,7 @@ impl Plans {
         .with(invitees.iter().copied().take(20))
         .path(plan_path(row.id))
         .happened_at(where_id);
-        outbound::activity(&mut *conn, &entry).await?;
+        outbound::activity(&mut **conn, &entry).await?;
         Ok(row)
     }
 
@@ -972,7 +990,7 @@ impl Plans {
             When::At { .. } => 1,
             When::On { .. } => 2,
         };
-        let row: PlanRow = sqlx::query_as(concat!(
+        let mut row: PlanRow = sqlx::query_as(concat!(
             "UPDATE plans p SET
                  title = $2, emoji = $3, description = $4, start_kind = $5, start_at = $6, start_date = $7, end_at = $8, end_date = $9,
                  time_zone = $10, sort_at = $11, over_at = $12, place_name = $13, place_lat = $14, place_lng = $15, place_id = $16,
@@ -1018,6 +1036,8 @@ impl Plans {
         .bind(user_id)
         .fetch_one(&mut *tx)
         .await?;
+
+        row.link = text_links::edited(&mut tx, TEXTS.table, row.id, &row.description).await?;
 
         // More room lets people on the waitlist in.
         let promoted =

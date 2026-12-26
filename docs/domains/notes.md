@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0723`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0732`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -66,7 +66,6 @@ Listed notes:
   (`note_audience_counts`, kept by triggers on `notes`): a request adds the audiences the viewer is in, picked by the
   same condition as the notes themselves (`visibility::sees_note`), and counts only the direct notes that name them.
   A lock not heard of yet takes the listed ones out at once, as from the lists.
-  Transactions lock notes first, then these counts, then hashtags, then channels.
 - The number of a hashtag, on its page, in completion and in search, is of the listed notes that are there for the
   reader: without those of who is in a block with them or was locked or suspended a moment ago, and without those for
   adults only where they may not see them. The number of recent notes beside a trending hashtag leaves the same people
@@ -81,7 +80,7 @@ Listed notes:
   storing a post asks for its files, and deleting it lets them go (`remote::let_go`). They go when nobody reads their author and after a retention period
   (a taken-down post stays, emptied, so it is never taken again). An author whose own server suspended them keeps their posts here, shown to
   nobody until that ends (`note_remote_authors.suspended`). Likes, boosts and replies elsewhere are handed
-  over as counts and added to the counters; the likers and renoters lists show people here only.
+  over as counts (`remote_*_count`) beside the counters; the likers and renoters lists show people here only.
 - Polls of those posts (`tokuly_notes::remote_polls`) take votes by the rules of our own (`polls::Asked`) and are the same
   `Poll` to clients. Their server counts, so they are shown as it last told them (`counted_at`); a vote goes out through
   `RemoteVotes`, which federation answers, in the transaction that records it ([federation.md](federation.md#polls)). No
@@ -126,10 +125,10 @@ Rust entry points (bridges and tools, not for general use):
 - `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_author`, `store`, `delete`, `set_counts`, `origin`,
   `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
 - Worker entry points, public for tools and tests: `handle_event`, `refresh_trends`, `expire_stories`,
-  `resolve_link_preview`, `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
+  `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
 
 Other domains' APIs this one uses: `tokuly_media::assets` (holders `notes:note:<id>`, `notes:story:<id>`,
-`notes:draft:<id>`; purposes `NOTE_IMAGE`, `NOTE_VIDEO`, `STORY`) and `link_preview`; `tokuly_stamp::{ensure_usable,
+`notes:draft:<id>`; purposes `NOTE_IMAGE`, `NOTE_VIDEO`, `STORY`) and `text_links`; `tokuly_stamp::{ensure_usable,
 record_send, stamp_refs}`; `tokuly_social::graph` (audiences, locked, follows, mutes, blocks, `record_interaction`);
 `tokuly_identity::settings::privacy_of` and summaries.
 
@@ -191,12 +190,39 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.
 
+## Counters
+
+The replies, quotes, renotes and likes of a note, and the notes of a channel, are for each reader as many as the list
+behind the number has for them ([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Notes of people
+the reader muted count.
+
+- **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
+  taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
+  count. The triggers of migration 0729 are the one place that moves these numbers, in the transaction of the change.
+- **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
+  suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
+  indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.
+- A like and a renote carry whether their giver is suspended (`note_likes.suspended`), kept with the other copies of an
+  account's standing (`authors`).
+- `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
+  `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
+- Other servers are told none of these numbers: a note goes out without totals.
+- **Locks.** A transaction that takes several of these rows takes notes first, the newest first, then channels, then the
+  counts per audience, then hashtags.
+
 ## Realtime
 
 `NotesEvent`. Topic `subject:3:<note_id>` (`SUBJECT_TYPE_NOTE`; the topic kind `subject` and its guard belong to
 `engagement`, which lets a client subscribe only to a note it can see at that moment):
 
-- `counters_changed` — likes, renotes, replies, quotes or public clips changed (views alone do not push).
+- `counters_changed` — likes, renotes, replies, quotes or public clips changed (views alone do not push). The numbers are
+  everybody's: a client shows them moved by the `counters_apart` it last read. People in a block with whoever liked,
+  replied or renoted do not get it: their own number did not move.
+- `counters_outdated_id` — how far a reader's numbers are from everybody's may have changed: read the note again. It goes
+  to those in a block with whoever acted, on the topic, and to everyone there after a lock, a suspension, a mark
+  for adults, a changed audience or an erased account. Of a reply or a quote that is not open only its author and those it
+  told hear, each on their own connection, and no longer whoever is in a block with the author by then: the topic says
+  nothing, and others who may see it have the new number with their next read.
 - `note_deleted_id`, `note_edited` (read again), `link_preview_resolved` (to the topic only when the note is listed;
   always to the author).
 - `poll_updated` — someone voted (coalesced) or the poll closed. Carries whether it closed and, only when everyone may
@@ -243,17 +269,16 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 
 ## Background work
 
-The event consumer and:
+The card of a note's first link is looked up by [media](media.md#links-in-texts), which has notes push
+`link_preview_resolved` at every look that changes it. Besides that, the event consumer and:
 
-- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved` at every
-  look that changes it;
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice. Who may see the note is read in that
   transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas). Whoever cannot open the note yet,
   because its author was unlocked a moment ago and the pass has not listed it, is not told, nor later; the same holds
   for people an edit mentions;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas
-  (all three are queued in the transaction that posts the note);
+  (both are queued in the transaction that posts the note);
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed

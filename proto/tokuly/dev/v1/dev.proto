@@ -207,7 +207,7 @@ service AppService {
   // unless `revoke_previous` is set. Errors: APP_NOT_FOUND,
   // CLIENT_IS_PUBLIC.
   rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
-  // Who authorized the application, most recently active first.
+  // The people who authorized the application, most recently active first.
   rpc ListAppUsers(ListAppUsersRequest) returns (ListAppUsersResponse);
 }
 
@@ -375,9 +375,15 @@ message ListAppUsersRequest {
   tokuly.common.v1.PageRequest page = 2;
 }
 
-// One user's authorization of an application, as the owner sees it.
+// One person's authorization of an application, as the owner sees it: not who
+// they are. A name reaches a developer only through what the person allowed the
+// application to read.
 message AppUser {
-  tokuly.common.v1.UserSummary user = 1;
+  reserved 1;
+  reserved "user";
+  // The person as the application knows them (`MiniAppPerson.app_user_id`, the
+  // `sub` of token introspection): the same one its payments name.
+  string app_user_id = 5;
   repeated string scopes = 2;
   google.protobuf.Timestamp authorized_at = 3;
   // Last request made with a token of this authorization.
@@ -1583,6 +1589,9 @@ message TakeDownMiniAppResponse {
 // A developer delivers what was paid for once `GetAppPayment` says `PAID` or
 // the webhook `app_payment.paid` arrived, never on the word of the page.
 //
+// A developer tries a payment in their own draft of the mini app, in developer
+// mode: a trial (`AppPayment.trial`). It goes the same way and moves no coins.
+//
 // Common errors: PAYMENTS_OFF (the server does not take them),
 // PAYMENT_NOT_FOUND (also one of somebody else).
 service AppPaymentService {
@@ -1594,7 +1603,8 @@ service AppPaymentService {
   // Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED,
   // AMOUNT_INVALID, TITLE_INVALID, REFERENCE_INVALID, IDEMPOTENCY_KEY_INVALID,
   // IDEMPOTENCY_KEY_REUSED (for a different payment), OWN_APPLICATION (an
-  // application's owner does not pay themselves), RATE_LIMITED.
+  // application's owner does not pay themselves, but for a trial in their
+  // draft), DEVELOPER_MODE_OFF (`draft` without it), RATE_LIMITED.
   rpc RequestAppPayment(RequestAppPaymentRequest) returns (RequestAppPaymentResponse);
   // The payer reads it (signed in, or with their token of this application);
   // so does the application's owner (signed in, or with a personal token).
@@ -1604,10 +1614,10 @@ service AppPaymentService {
   // Errors: PAYMENT_EXPIRED, PAYMENT_DECLINED, PAYMENT_REFUNDED,
   // INSUFFICIENT_COINS, SPENDING_LIMIT_REACHED (the payer's own monthly
   // limit), APP_SUSPENDED (the application is disabled, or its owner
-  // suspended or gone).
+  // suspended or gone), DEVELOPER_MODE_OFF (a trial, and it was turned off).
   rpc ConfirmAppPayment(ConfirmAppPaymentRequest) returns (ConfirmAppPaymentResponse);
   // The person says no. Session only.
-  // Errors: PAYMENT_PAID.
+  // Errors: PAYMENT_PAID, PAYMENT_REFUNDED.
   rpc DeclineAppPayment(DeclineAppPaymentRequest) returns (DeclineAppPaymentResponse);
   // The owner gives a payment back, whole: signed in, or with a personal
   // token (scope `wallet:write`). Refunding a refunded payment answers it.
@@ -1654,8 +1664,11 @@ message AppPayment {
   google.protobuf.Timestamp paid_at = 12;
   google.protobuf.Timestamp refunded_at = 13;
   // What reached the owner's earnings after the fee. To the owner only; 0
-  // until paid.
+  // until paid, and for a trial.
   int64 net = 14;
+  // The application's owner tried it in their own draft: no coins moved, and
+  // none do when it is given back. Its `amount` is what would have been paid.
+  bool trial = 15;
 }
 
 message RequestAppPaymentRequest {
@@ -1689,7 +1702,9 @@ message RequestAppPaymentRequest {
     (buf.validate.field).string.pattern = "^[A-Za-z0-9._:-]{8,64}$",
     (tokuly.common.v1.reason) = "IDEMPOTENCY_KEY_INVALID"
   ];
-  // For Tokuly's own client: the owner's draft of the mini app is open.
+  // For Tokuly's own client: the owner's draft of the mini app is open, and
+  // the payment is a trial. Nobody else has a draft (MINI_APP_NOT_FOUND).
+  // Not read with an OAuth token.
   bool draft = 6;
 }
 

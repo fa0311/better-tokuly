@@ -9718,6 +9718,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "futures",
  "serde",
  "serde_json",
  "sqlx",
@@ -9827,6 +9828,7 @@ dependencies = [
  "tokio",
  "tokuly-core",
  "tokuly-identity",
+ "tokuly-media",
  "tokuly-proto",
  "tokuly-social",
  "tokuly-testkit",
@@ -9956,6 +9958,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -9998,6 +10001,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10055,6 +10059,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10143,6 +10148,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]

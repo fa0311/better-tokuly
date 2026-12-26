@@ -14,8 +14,11 @@
 //! `NOT u.bot`) instead of deciding per domain what a bot is.
 use std::collections::{HashMap, HashSet};
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
+use tokuly_media::text_links;
+
+use crate::users::TEXTS;
 
 /// Creates the account of a bot owned by `owner`: no email, no password, no
 /// birthday, in the owner's language and time zone. The handle must already
@@ -25,14 +28,14 @@ use tokuly_core::prelude::*;
 /// a person signing up (`identity.user.created` would hand it welcome
 /// rewards and invite credit).
 pub async fn create_bot_account(
-    tx: &mut PgConnection,
+    tx: &mut Transaction<'_, Postgres>,
     owner: Uuid,
     handle: &str,
     display_name: &str,
     bio: &str,
 ) -> AppResult<Uuid> {
     ensure_handle_free(tx, handle, None).await?;
-    sqlx::query_scalar(
+    let bot: Uuid = sqlx::query_scalar(
         "INSERT INTO users (handle, display_name, bio, locale, time_zone, bot, bot_owner_id)
          SELECT $2::citext, $3, $4, o.locale, o.time_zone, true, o.id FROM users o
          WHERE o.id = $1 AND o.deleted_at IS NULL AND NOT o.bot
@@ -42,10 +45,12 @@ pub async fn create_bot_account(
     .bind(handle)
     .bind(display_name)
     .bind(bio)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(handle_taken)?
-    .or_not_found("USER_NOT_FOUND", "the owner's account does not exist")
+    .or_not_found("USER_NOT_FOUND", "the owner's account does not exist")?;
+    text_links::posted(tx, TEXTS.table, bot, bio).await?;
+    Ok(bot)
 }
 
 fn handle_in_use() -> AppError {
@@ -82,7 +87,11 @@ pub struct BotProfileChange {
 
 /// Changes a bot's profile on the caller's transaction. `HANDLE_TAKEN` when
 /// someone else has the handle, `BOT_NOT_FOUND` when `bot_id` is not a live bot.
-pub async fn change_bot_profile(tx: &mut PgConnection, bot_id: Uuid, change: BotProfileChange) -> AppResult<()> {
+pub async fn change_bot_profile(
+    tx: &mut Transaction<'_, Postgres>,
+    bot_id: Uuid,
+    change: BotProfileChange,
+) -> AppResult<()> {
     if let Some(handle) = &change.handle {
         ensure_handle_free(tx, handle, Some(bot_id)).await?;
     }
@@ -94,13 +103,16 @@ pub async fn change_bot_profile(tx: &mut PgConnection, bot_id: Uuid, change: Bot
     .bind(bot_id)
     .bind(change.display_name)
     .bind(change.handle)
-    .bind(change.bio)
+    .bind(&change.bio)
     .bind(change.avatar.is_some())
     .bind(change.avatar.flatten())
-    .execute(tx)
+    .execute(&mut **tx)
     .await
     .map_err(handle_taken)?;
     ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
+    if let Some(bio) = &change.bio {
+        text_links::edited(tx, TEXTS.table, bot_id, bio).await?;
+    }
     Ok(())
 }
 

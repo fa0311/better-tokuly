@@ -40,7 +40,10 @@ use sqlx::{
 };
 use tokuly_core::{adults_only, prelude::*};
 use tokuly_proto::{common::Visibility, notes::StoryAudience};
-use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
+use tokuly_social::{
+    graph::{self, AudienceViewer, ContentAudience},
+    sight,
+};
 
 use crate::model::NoteRow;
 
@@ -200,6 +203,11 @@ impl Viewer {
     /// Whether a block (in either direction) hides `user_id` from the viewer.
     pub fn hides(&self, user_id: Uuid) -> bool {
         self.audience.hides(user_id)
+    }
+
+    /// Who is apart from the viewer, for the numbers beside a list ([`sight::apart`]).
+    pub async fn apart(&self, core: &Core) -> AppResult<sight::Apart> {
+        sight::apart(core, self.id, &self.hidden, |author| self.is_tied_to(author)).await
     }
 
     /// The viewer and their friends: the people whose posts make up the

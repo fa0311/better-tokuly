@@ -46,6 +46,8 @@ mod bot_lookups;
 mod bot_reads;
 mod bridges;
 #[cfg(test)]
+mod cards_in_texts;
+#[cfg(test)]
 mod copied_addresses;
 #[cfg(test)]
 mod every_age;

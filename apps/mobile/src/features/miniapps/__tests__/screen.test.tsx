@@ -593,8 +593,8 @@ describe("MiniAppScreen", () => {
       idempotencyKey: "order-7-first",
     } as const;
     /** What the server made of it: the sheet shows this, never what the page sent. */
-    const payment = (state = dev.AppPaymentState.REQUESTED) =>
-      create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state });
+    const payment = (state = dev.AppPaymentState.REQUESTED, trial = false) =>
+      create(dev.AppPaymentSchema, { id: "p1", amount: 60n, title: "ジュース", state, trial });
     const PAYABLE = {
       ...MINI_APP,
       scopes: [{ scope: "wallet:write", description: { ja: "コインを使う", en: "Coins" } }],
@@ -603,6 +603,7 @@ describe("MiniAppScreen", () => {
     /** The API with a wallet of `coins`; `confirm` answers the person's yes. */
     const paying = ({
       coins = 100n,
+      trial = false,
       confirm = async (): Promise<unknown> => ({ payment: payment(dev.AppPaymentState.PAID) }),
       granted = ["wallet:write"],
     } = {}) =>
@@ -617,7 +618,9 @@ describe("MiniAppScreen", () => {
             getMiniApp: async () => ({ miniApp: PAYABLE, grantedScopes: granted }),
             grantMiniApp: record("grant", async () => ({ grantedScopes: ["wallet:write"] })),
             getBalance: async () => ({ balance: { coins, earnings: 0n } }),
-            requestAppPayment: record("request", async () => ({ payment: payment() })),
+            requestAppPayment: record("request", async () => ({
+              payment: payment(dev.AppPaymentState.REQUESTED, trial),
+            })),
             confirmAppPayment: record("confirm", confirm),
             declineAppPayment: record("decline", async () => ({
               payment: payment(dev.AppPaymentState.DECLINED),
@@ -661,6 +664,19 @@ describe("MiniAppScreen", () => {
       );
       expect(made(sent, "confirm")).toHaveLength(1);
       expect(made(sent, "decline")).toHaveLength(0);
+    });
+
+    it("says of a trial that no coins move, and asks for none", async () => {
+      paying({ coins: 10n, trial: true });
+      await open();
+      await ask("1", PAY);
+      await screen.findByTestId("mini-app-payment");
+      await waitFor(() =>
+        expect(screen.getByTestId("mini-app-payment-after")).toHaveTextContent("🪙 10"),
+      );
+      expect(screen.getByText("コインは動かないよ！")).toBeTruthy();
+      expect(screen.queryByTestId("mini-app-payment-buy")).toBeNull();
+      expect(screen.getByTestId("mini-app-pay")).toHaveTextContent("おためしで60コイン支払う");
     });
 
     it("asks for the scope first, in the one consent sheet", async () => {

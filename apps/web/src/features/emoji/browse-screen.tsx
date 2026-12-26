@@ -1,16 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type CatalogEmoji, emojiKeys, toCatalogEmoji } from "@tokuly/core/emoji";
-import { profileKeys } from "@tokuly/core/profile";
-import { ClipboardList, Plus, Star, X } from "lucide-react";
+import { type CatalogEmoji, emojiKeys, emojiQueries, toCatalogEmoji } from "@tokuly/core/emoji";
+import { ClipboardList, Plus, Star } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { UserLink, useHandleOf, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { PersonFilter } from "#/components/profile";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
-import { profileClient } from "#/lib/api";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient } from "./api";
@@ -81,7 +78,12 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
       }
     >
       {author ? (
-        <AuthorBanner userId={author} onClear={() => update({ author: undefined })} />
+        <PersonFilter
+          userId={author}
+          title={(name) => t("browse.byAuthor", { name })}
+          clearLabel={t("browse.clearAuthor")}
+          onClear={() => update({ author: undefined })}
+        />
       ) : (
         <>
           <SearchBox value={typed} onChange={setTyped} placeholder={t("browse.search")} />
@@ -352,51 +354,9 @@ function NewestResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
   );
 }
 
-function AuthorBanner({ userId, onClear }: { userId: string; onClear(): void }) {
-  const handleOf = useHandleOf();
-  const nameOf = useNameOf();
-  const { t } = useTranslation("emoji");
-  const profile = useQuery({
-    queryKey: profileKeys.byId(userId),
-    queryFn: () => profileClient().getProfile({ by: { case: "userId", value: userId } }),
-    retry: false,
-  });
-  const user = profile.data?.profile?.user;
-  return (
-    <div className="sticker flex items-center gap-3 rounded-card bg-surface p-3">
-      <Avatar user={user} size="md" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-black">
-          {t("browse.byAuthor", { name: nameOf({ user }) || "…" })}
-        </p>
-        {user && (
-          <UserLink user={user} className="truncate text-sm font-bold text-brand">
-            {handleOf({ user })}
-          </UserLink>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label={t("browse.clearAuthor")}
-        title={t("browse.clearAuthor")}
-        className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-      >
-        <X className="size-5" />
-      </button>
-    </div>
-  );
-}
-
 function AuthorResults({ userId }: { userId: string }) {
   const { t } = useTranslation("emoji");
-  const made = useInfiniteQuery({
-    queryKey: emojiKeys.author(userId),
-    queryFn: ({ pageParam }) =>
-      emojiClient().listAuthorEmoji({ userId, page: { limit: 60, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const made = useInfiniteQuery(emojiQueries.author(emojiClient, userId));
   if (made.isPending) return <TileSkeletons />;
   if (readFailed(made))
     return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;

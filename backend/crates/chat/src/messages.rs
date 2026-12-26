@@ -5,7 +5,10 @@ use std::time::Duration;
 use sha2::{Digest as _, Sha256};
 use sqlx::QueryBuilder;
 use tokuly_core::{events, outbound, page, prelude::*};
-use tokuly_media::assets::{self, AssetRow};
+use tokuly_media::{
+    assets::{self, AssetRow},
+    text_links,
+};
 use tokuly_proto::{
     chat::{self as pb, list_messages_request::Position},
     common::{PageInfo, SubjectType},
@@ -18,10 +21,11 @@ use crate::{
     assist::{memory, writing},
     content,
     events::{MESSAGE_DELETED, MessageDeleted},
+    links,
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
     render::View,
     secret,
-    send::{Draft, queue_link_preview, release_uploads},
+    send::{Draft, release_uploads},
     shown, subjects,
 };
 
@@ -193,7 +197,7 @@ impl Chat {
                 .await?;
             let message_kind = if attachments.is_empty() { msg::TEXT } else { msg::MEDIA };
             let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
-            let link_url = content::first_url(&text);
+            let link_url = text_links::first_url(&text);
             Draft { text, mentions, mention_all, link_url, attachments, ..Draft::from_user(message_kind, user_id) }
         };
         if !req.reply_to_message_id.is_empty() {
@@ -288,7 +292,7 @@ impl Chat {
         ensure!(!text.is_empty(), invalid, "MESSAGE_EMPTY", "the message is empty");
         self.ensure_writable(&access).await?;
         let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
-        let link_url = content::first_url(&text);
+        let link_url = text_links::first_url(&text);
         let draft = Draft { text, mentions, mention_all, link_url, ..Draft::from_user(msg::TEXT, sender) };
         let draft = self.with_notifications(&access.conv, draft).await?;
         Ok(self.post_and_announce(conversation_id, draft).await?.row.id)
@@ -326,7 +330,7 @@ impl Chat {
         // An edit reaches every member like a message does.
         self.limit_sending(user_id).await?;
         let (mentions, mention_all) = self.resolve_mentions(&access.conv, &text).await?;
-        let link_url = content::first_url(&text);
+        let link_url = text_links::first_url(&text);
         let mentions =
             serde_json::to_value(&mentions).map_err(|e| AppError::internal(anyhow::anyhow!("mentions encode: {e}")))?;
         let mut tx = self.core.db.begin().await?;
@@ -349,7 +353,8 @@ impl Chat {
             "UPDATE chat_messages x SET
                  text = $2, mentions = $3, mention_all = $4, edited_at = now(), link_url = $5,
                  link_preview = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_preview END,
-                 link_checked_at = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_checked_at END
+                 link_checked_at = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_checked_at END,
+                 link_set_at = CASE WHEN $5 IS NOT DISTINCT FROM x.link_url THEN x.link_set_at ELSE now() END
              WHERE x.id = $1 AND x.deleted_at IS NULL
              RETURNING {MSG}"
         )))
@@ -361,7 +366,7 @@ impl Chat {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or_else(message_not_found)?;
-        queue_link_preview(&mut tx, &updated).await?;
+        text_links::queue(&mut tx, links::TABLE, updated.id, &updated.link).await?;
         memory::message_edited(&self.core, &mut tx, message_id, &text).await?;
         tx.commit().await?;
         self.push_message_updated(&updated, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_EDITED).await;
@@ -747,9 +752,9 @@ impl Chat {
                 // A copy of a copy keeps its author; one whose author was never
                 // recorded stays unknown rather than passing for the forwarder's.
                 forwarded_sender_id: if original.forwarded { original.forwarded_sender_id } else { original.sender_id },
-                link_url: original.link_url.clone(),
+                link_url: original.link.link_url.clone(),
                 // A link that is not known yet, or had nothing to show, is looked at for the copy itself.
-                link_preview: original.link_preview.clone().filter(|stored| {
+                link_preview: original.link.link_preview.clone().filter(|stored| {
                     serde_json::from_value(stored.clone())
                         .is_ok_and(|preview| tokuly_media::link_preview::is_complete(&preview))
                 }),

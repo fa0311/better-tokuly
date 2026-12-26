@@ -224,11 +224,12 @@ pub(crate) struct AppSubjects(pub Dev);
 
 #[async_trait]
 impl SubjectResolver for AppSubjects {
-    async fn resolve(&self, id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Ok(app_id) = Uuid::parse_str(id) else { return Ok(None) };
         // A disabled application is gone as far as the public is concerned.
         let app = self.0.find_app(app_id).await?.filter(|app| app.is_usable(&self.0.identity));
         let Some(app) = app else { return Ok(None) };
+        let path = self.0.app_page(&app, viewer).await?;
         let image_url = app
             .icon
             .as_ref()
@@ -240,7 +241,7 @@ impl SubjectResolver for AppSubjects {
             id: app.id,
             owner_id: app.owner_id,
             title: app.name,
-            path: format!("/apps/{}", app.id),
+            path,
             image_url,
             interactions_enabled: false,
             own_replies: false,
@@ -302,14 +303,14 @@ impl DataExporter for DevExporter {
                  FROM dev_mini_app_uses u JOIN dev_mini_apps m ON m.app_id = u.app_id WHERE u.user_id = $1 ORDER BY u.used_at DESC, u.app_id"
             ).await?,
             "app_payments": section(
-                "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'amount', amount, 'state', state,
+                "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'amount', amount, 'state', state, 'trial', trial,
                         'created_at', created_at, 'paid_at', paid_at, 'refunded_at', refunded_at)
                  FROM dev_app_payments WHERE payer_id = $1 ORDER BY id"
             ).await?,
             // Not who paid: that is another person's.
             "app_payments_received": section(
                 "SELECT jsonb_build_object('id', id, 'app_id', app_id, 'app_name', app_name, 'title', title, 'reference', reference, 'amount', amount,
-                        'net', net, 'state', state, 'paid_at', paid_at, 'refunded_at', refunded_at)
+                        'net', net, 'state', state, 'trial', trial, 'paid_at', paid_at, 'refunded_at', refunded_at)
                  FROM dev_app_payments WHERE owner_id = $1 AND state IN ('paid', 'refunded') ORDER BY id"
             ).await?,
             "developer_mode": section(

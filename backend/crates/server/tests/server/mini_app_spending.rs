@@ -222,8 +222,27 @@ async fn a_person_pays_an_applications_owner_by_confirming_it_themselves() {
     assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
     assert_eq!(w.call(&dana, REFUND, it.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_REFUNDED");
     assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70), "once");
-    assert_eq!(w.refusal(&eve, CONFIRM, it).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.refusal(&eve, CONFIRM, it.clone()).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.refusal(&eve, DECLINE, it).await, "PAYMENT_REFUNDED");
     assert_eq!(w.coins(&eve).await, 900);
+    // Both histories say of the refund what they say of the payment: which application, and what for.
+    for account in [&eve, &dana] {
+        let history = w.call(account, "wallet.v1.WalletService/ListLedgerEntries", json!({})).await;
+        let memo = |reason: &str| -> Value {
+            let entries = history["entries"].as_array().unwrap();
+            // The oldest of its kind is the one of `id`.
+            let entry = entries.iter().rfind(|entry| entry["reason"] == reason).unwrap();
+            serde_json::from_str(entry["memoJson"].as_str().unwrap()).unwrap()
+        };
+        let refunded = memo("dev.payment.refunded");
+        assert_eq!(refunded, memo("dev.payment"));
+        assert_eq!((&refunded["payment_id"], &refunded["app_id"]), (&json!(id), &json!(app)));
+        assert!(refunded["app_name"].as_str().is_some_and(|name| !name.is_empty()));
+        assert!(refunded["title"].as_str().is_some_and(|title| !title.is_empty()));
+        if account.id == dana.id {
+            assert!(!history.to_string().contains(&eve.id.to_string()), "{history}");
+        }
+    }
 }
 
 /// What refuses a payment, and that nothing moved.
@@ -489,9 +508,12 @@ async fn a_payment_answers_nobody_but_its_payer_and_the_owner() {
     let listed = w.call(&dana, LIST, json!({ "appId": app })).await;
     let payers: Vec<&Value> = listed["payments"].as_array().unwrap().iter().map(|p| &p["appUserId"]).collect();
     assert!(payers.len() == 2 && payers[0] == payers[1], "{listed}");
+    // The list of who uses the application knows them by the same one, and by nothing else.
+    let people = w.call(&dana, "dev.v1.AppService/ListAppUsers", json!({ "appId": app })).await;
+    assert!(people["users"].as_array().unwrap().iter().any(|person| &person["appUserId"] == payers[0]), "{people}");
     let next = w.call(&dana, LIST, json!({ "appId": second })).await;
     assert_ne!(&next["payments"][0]["appUserId"], payers[0]);
-    for answer in [listed, next, w.call(&danas, GET, paid.clone()).await, w.call(&danas, REFUND, paid).await] {
+    for answer in [listed, people, next, w.call(&danas, GET, paid.clone()).await, w.call(&danas, REFUND, paid).await] {
         let told = answer.to_string();
         assert!(!told.contains(&eve.id.to_string()) && !told.contains(&eve.handle), "{told}");
     }
@@ -556,6 +578,145 @@ async fn a_webhook_that_may_read_the_wallet_is_told_of_a_payment_but_not_who_pai
     }
 }
 
+const DEVELOPER_MODE: &str = "dev.v1.MiniAppService/SetDeveloperMode";
+const GRANT: &str = "dev.v1.MiniAppService/GrantMiniApp";
+
+/// What the owner's draft asks them to pay.
+fn draft_ask(app: &str, key: &str) -> Value {
+    json!({ "appId": app, "amount": 5000, "title": "Lives", "idempotencyKey": key, "draft": true })
+}
+
+impl World {
+    /// `owner` in developer mode, with the wallet granted to their draft.
+    async fn draft_open(&self, owner: &TestUser, app: &str) {
+        self.call(owner, DEVELOPER_MODE, json!({ "on": true })).await;
+        self.call(owner, GRANT, json!({ "appId": app, "scopes": ["wallet:write"], "draft": true })).await;
+    }
+
+    /// The entries of the ledger that name `person`, and those that name the payment `id`.
+    async fn ledger_entries(&self, person: &TestUser, id: &Value) -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE $1 IN (from_user_id, to_user_id)),
+                    count(*) FILTER (WHERE memo ->> 'payment_id' = $2 OR idempotency_key LIKE '%' || $2)
+             FROM wallet_entries",
+        )
+        .bind(person.id)
+        .bind(id.as_str().unwrap())
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap()
+    }
+}
+
+/// The owner tries a payment in their own draft: all of it happens but the coins.
+#[tokio::test]
+async fn a_trial_goes_the_whole_way_and_moves_nothing() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, _) = w.shop(&dana, &eve, 1000).await;
+    w.draft_open(&dana, &app).await;
+
+    // Far more than the nothing they have, and past a limit of nothing.
+    w.call(&dana, "wallet.v1.WalletService/SetSpendingLimit", json!({ "limitYen": "0" })).await;
+    let asked = w.call(&dana, REQUEST, draft_ask(&app, "trial-001")).await["payment"].clone();
+    assert_eq!((&asked["trial"], &asked["state"]), (&json!(true), &json!("APP_PAYMENT_STATE_REQUESTED")));
+    let it = json!({ "id": asked["id"] });
+    let again = w.call(&dana, REQUEST, draft_ask(&app, "trial-001")).await;
+    assert_eq!(again["payment"]["id"], asked["id"]);
+
+    // Confirmed twice at once, given back twice: one of each.
+    let (one, two) = tokio::join!(w.call(&dana, CONFIRM, it.clone()), w.call(&dana, CONFIRM, it.clone()));
+    for paid in [one, two] {
+        assert_eq!(
+            (&paid["payment"]["state"], &paid["payment"]["trial"]),
+            (&json!("APP_PAYMENT_STATE_PAID"), &json!(true))
+        );
+    }
+    let listed = w.call(&dana, LIST, json!({ "appId": app })).await;
+    assert_eq!((&listed["payments"][0]["trial"], listed["payments"][0].get("net")), (&json!(true), None), "{listed}");
+    for _ in 0..2 {
+        let back = w.call(&dana, REFUND, it.clone()).await;
+        assert_eq!(
+            (&back["payment"]["state"], &back["payment"]["trial"]),
+            (&json!("APP_PAYMENT_STATE_REFUNDED"), &json!(true))
+        );
+    }
+    assert_eq!((w.coins(&dana).await, w.earnings(&dana).await), (0, 0));
+    assert_eq!(w.ledger_entries(&dana, &asked["id"]).await, (0, 0));
+
+    let events = w.payment_events(&app).await;
+    let told: Vec<(&str, &Value, &Value)> =
+        events.iter().map(|event| (event.topic.as_str(), &event.data["trial"], &event.data["net"])).collect();
+    assert_eq!(
+        told,
+        [("dev.payment.paid", &json!(true), &json!(0)), ("dev.payment.refunded", &json!(true), &json!(0))]
+    );
+    let exporter = w.app.core.exporters.all().into_iter().find(|e| e.name() == "dev").unwrap();
+    let export = exporter.export(dana.id).await.unwrap();
+    for part in ["app_payments", "app_payments_received"] {
+        assert_eq!(export[part][0]["trial"], true, "{export}");
+    }
+}
+
+/// Nobody but the owner, nowhere but in their draft, and only in developer mode.
+#[tokio::test]
+async fn a_trial_is_never_made_outside_the_owners_own_draft() {
+    let w = World::start().await;
+    let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
+
+    // Another person has no draft to open, in developer mode or not.
+    assert_eq!(w.refusal(&eve, REQUEST, draft_ask(&app, "other-001")).await, "MINI_APP_NOT_FOUND");
+    w.call(&eve, DEVELOPER_MODE, json!({ "on": true })).await;
+    assert_eq!(w.refusal(&eve, REQUEST, draft_ask(&app, "other-002")).await, "MINI_APP_NOT_FOUND");
+    // An application that says "draft" with their token asks for a real payment, and coins move.
+    let real = w.call(&shop, REQUEST, draft_ask(&app, "other-003")).await["payment"].clone();
+    assert!(real.get("trial").is_none(), "{real}");
+    let unpaid = json!({ "id": real["id"] });
+    assert_eq!(w.refusal(&eve, CONFIRM, unpaid.clone()).await, "INSUFFICIENT_COINS");
+    let real = json!({ "id": w.asked(&shop, "", 100, "other-004").await });
+    assert!(w.call(&eve, CONFIRM, real.clone()).await["payment"].get("trial").is_none());
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+
+    // The owner: not without developer mode, not in the approved copy, not with a token of their own application.
+    assert_eq!(w.refusal(&dana, REQUEST, draft_ask(&app, "owner-001")).await, "DEVELOPER_MODE_OFF");
+    w.draft_open(&dana, &app).await;
+    w.call(&dana, GRANT, json!({ "appId": app, "scopes": ["wallet:write"] })).await;
+    let mut live = draft_ask(&app, "owner-002");
+    live["draft"] = json!(false);
+    assert_eq!(w.refusal(&dana, REQUEST, live).await, "OWN_APPLICATION");
+    let danas = w.token(&dana, &app, &["wallet:write"]).await;
+    assert_eq!(w.refusal(&danas, REQUEST, draft_ask(&app, "owner-003")).await, "OWN_APPLICATION");
+
+    // A trial is the owner's to confirm, with their session, while the mode is on.
+    let trial = json!({ "id": w.call(&dana, REQUEST, draft_ask(&app, "owner-004")).await["payment"]["id"] });
+    assert_eq!(w.refusal(&eve, CONFIRM, trial.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!(w.refusal(&eve, GET, trial.clone()).await, "PAYMENT_NOT_FOUND");
+    assert_eq!(w.refusal(&danas, CONFIRM, trial.clone()).await, "SESSION_REQUIRED");
+    w.call(&dana, DEVELOPER_MODE, json!({ "on": false })).await;
+    assert_eq!(w.refusal(&dana, CONFIRM, trial.clone()).await, "DEVELOPER_MODE_OFF");
+    assert_eq!(w.state(&dana, trial["id"].as_str().unwrap()).await, "APP_PAYMENT_STATE_REQUESTED");
+    assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
+
+    // The table itself refuses each way a trial and a payment could be taken for one another.
+    for (change, id, rule) in [
+        ("trial = true", &unpaid, "dev_app_payments_trial"),
+        ("trial = false", &trial, "dev_app_payments_trial"),
+        ("entry_id = NULL", &real, "dev_app_payments_moved"),
+        ("entry_id = gen_random_uuid(), state = 'paid', paid_at = now(), net = 0", &trial, "dev_app_payments_moved"),
+        ("state = 'paid', paid_at = now(), net = 70", &trial, "dev_app_payments_trial_net"),
+    ] {
+        let refused =
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE dev_app_payments SET {change} WHERE id = $1::uuid")))
+                .bind(id["id"].as_str().unwrap())
+                .execute(&w.app.core.db)
+                .await
+                .unwrap_err();
+        let constraint = refused.as_database_error().and_then(|e| e.constraint().map(str::to_owned));
+        assert_eq!(constraint.as_deref(), Some(rule), "{change}");
+    }
+}
+
 /// The hourly pass takes what nobody paid, a day after it ran out, and never a payment that was made.
 #[tokio::test]
 async fn housekeeping_removes_only_what_nobody_paid() {
@@ -591,7 +752,7 @@ async fn housekeeping_removes_only_what_nobody_paid() {
 async fn an_erased_account_leaves_its_payments_without_a_name() {
     let w = World::start().await;
     let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
-    let (_, shop) = w.shop(&dana, &eve, 1000).await;
+    let (app, shop) = w.shop(&dana, &eve, 1000).await;
     let paid = json!({ "id": w.asked(&shop, "", 100, "erased-1").await });
     let late = json!({ "id": w.asked(&shop, "", 100, "erased-2").await });
     w.call(&eve, CONFIRM, paid.clone()).await;
@@ -602,6 +763,11 @@ async fn an_erased_account_leaves_its_payments_without_a_name() {
     assert_eq!((danas["app_payments_received"].as_array().unwrap().len(), &danas["app_payments"]), (1, &json!([])));
     assert_eq!((eves["app_payments"].as_array().unwrap().len(), &eves["app_payments_received"]), (3, &json!([])));
     assert!(!danas.to_string().contains(&eve.id.to_string()), "{danas}");
+
+    // The owner's own trial has the same account on both sides, and goes with it as the others do.
+    w.draft_open(&dana, &app).await;
+    let trial = json!({ "id": w.call(&dana, REQUEST, draft_ask(&app, "erased-4")).await["payment"]["id"] });
+    w.call(&dana, CONFIRM, trial.clone()).await;
 
     let erase = async |user: Uuid| {
         sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
@@ -629,6 +795,13 @@ async fn an_erased_account_leaves_its_payments_without_a_name() {
     assert!(kept["payment"].get("developer").is_none() && kept["payment"].get("appId").is_none(), "{kept}");
     assert_eq!(w.refusal(&eve, CONFIRM, late).await, "APP_SUSPENDED");
     assert_eq!(w.coins(&eve).await, 900);
+    let named: (Option<Uuid>, Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT app_id, payer_id, owner_id FROM dev_app_payments WHERE id = $1::uuid")
+            .bind(trial["id"].as_str())
+            .fetch_one(&w.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(named, (None, None, None));
     erase(eve.id).await;
     let left: Vec<(String, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("SELECT state, payer_id, owner_id FROM dev_app_payments WHERE id = $1::uuid OR payer_id = $2")

@@ -88,7 +88,8 @@ service MediaService {
   // Errors: ASSET_NOT_FOUND, ASSET_IN_USE (failed precondition).
   rpc DeleteAsset(DeleteAssetRequest) returns (DeleteAssetResponse);
 
-  // Fetches Open Graph metadata for a URL (link previews in chat and notes).
+  // Fetches Open Graph metadata for a URL: what a composer shows of a link, and
+  // the rest of a preview that was still PENDING in a text nobody pushes.
   // `preview` is unset when the page offers nothing to show or cannot be
   // reached; both outcomes are cached.
   //

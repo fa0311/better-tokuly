@@ -10,7 +10,8 @@
 //! Impression rows are evidence for the caps and the batch, not a history:
 //! a settled row is deleted once it is older than the caps' 24-hour window.
 //! The settlement rows stay as the record of what was paid and why.
-use tokuly_core::prelude::*;
+use sqlx::{Postgres, Transaction};
+use tokuly_core::{jobs::Turns, prelude::*};
 use tokuly_identity::users;
 use tokuly_wallet::ledger;
 use uuid::Uuid;
@@ -34,29 +35,59 @@ struct Settlement {
     idempotency_key: String,
 }
 
+/// Whose impressions, of which kind: what one settlement is about.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct Pair {
+    creator_id: Uuid,
+    content_type: String,
+}
+
 const SETTLEMENT_COLUMNS: &str =
     "id, creator_id, content_type, impressions, rpm_coins, carry_before, coins, carry_after, idempotency_key";
 
 impl Monetization {
-    /// Settles every complete or incomplete batch currently pending. Returns
-    /// how many settlement intents this call finalized. Safe to call again:
-    /// completed rows are never selected and wallet grants are keyed.
+    /// Settles every batch currently pending: first the intents an earlier
+    /// round could not complete, then what is claimed now. Returns how many
+    /// settlement intents this call finalized. Safe to call again, and from
+    /// two processes at once: completed rows are not selected and wallet
+    /// grants are keyed.
+    ///
+    /// A settlement that fails is passed over: its intent stays, with its
+    /// amount and its key, for the next round, and everybody else is paid. The
+    /// first failure is returned at the end. Amounts do not depend on who is
+    /// paid first: the carry moves when a batch is claimed, not when it is paid.
     pub async fn settle_pending(&self) -> AppResult<u64> {
+        let mut turns = Turns::new("settling the impressions of a creator");
         let mut finalized = 0;
         // Off: nothing is claimed or granted; only the forgetting below runs.
         if self.cfg.enabled {
-            loop {
-                let next = match self.oldest_incomplete().await? {
-                    Some(settlement) => Some(settlement),
-                    None => self.claim_next().await?,
-                };
-                let Some(settlement) = next else { break };
-                self.finish(settlement).await?;
-                finalized += 1;
+            let settled = self.settle_each(&mut turns, &mut finalized).await;
+            turns.took("looking for what is pending", settled);
+        }
+        turns.took("forgetting what is settled", self.forget_settled().await);
+        turns.end().map(|()| finalized)
+    }
+
+    /// Gives every pending settlement one turn. Fails only when what is
+    /// pending cannot be read.
+    async fn settle_each(&self, turns: &mut Turns, finalized: &mut u64) -> AppResult<()> {
+        for settlement in self.incomplete().await? {
+            let id = settlement.id;
+            *finalized += u64::from(turns.took(id, self.finish(settlement).await).is_some());
+        }
+        let mut passed_over = Vec::new();
+        while let Some((pair, claimed)) = self.claim_next(&passed_over).await? {
+            let claimed = turns.took(format_args!("{} of {}", pair.content_type, pair.creator_id), claimed);
+            match claimed {
+                Some(settlement) => {
+                    let id = settlement.id;
+                    *finalized += u64::from(turns.took(id, self.finish(settlement).await).is_some());
+                }
+                // Its impressions are the oldest still, and would be next again.
+                None => passed_over.push(pair),
             }
         }
-        self.forget_settled().await?;
-        Ok(finalized)
+        Ok(())
     }
 
     /// Deletes settled impressions the caps no longer look at, and takedown
@@ -75,44 +106,59 @@ impl Monetization {
         .rows_affected())
     }
 
-    async fn oldest_incomplete(&self) -> AppResult<Option<Settlement>> {
-        let sql = format!(
-            "SELECT {SETTLEMENT_COLUMNS} FROM monetization_settlements WHERE completed_at IS NULL ORDER BY id LIMIT 1"
-        );
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_optional(&self.core.db).await?)
+    /// The intents that are not completed, oldest first. All of them: those
+    /// that keep failing would take the places of a limit.
+    async fn incomplete(&self) -> AppResult<Vec<Settlement>> {
+        let sql =
+            format!("SELECT {SETTLEMENT_COLUMNS} FROM monetization_settlements WHERE completed_at IS NULL ORDER BY id");
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(&self.core.db).await?)
     }
 
-    /// Claims at most [`BATCH_SIZE`] unlinked impressions of the creator/type
-    /// pair of the oldest pending impression. That impression is found on its
-    /// own index and locked with `SKIP LOCKED`, so a round neither scans every
-    /// pending row nor stops early because another worker holds one pair: it
-    /// moves on to the next. The carry row is locked before the rest of the
-    /// batch in every worker, so concurrent workers cannot reorder carry
-    /// arithmetic.
-    async fn claim_next(&self) -> AppResult<Option<Settlement>> {
+    /// Claims a batch of the creator/type pair of the oldest pending
+    /// impression whose pair is not among `passed_over`; the pair, and how
+    /// claiming went. `None` when nothing is pending. That impression is found
+    /// on its own index and locked with `SKIP LOCKED`, so a round neither scans
+    /// every pending row nor stops early because another worker holds one
+    /// pair: it moves on to the next.
+    async fn claim_next(&self, passed_over: &[Pair]) -> AppResult<Option<(Pair, AppResult<Settlement>)>> {
+        let (creators, types): (Vec<Uuid>, Vec<&str>) =
+            passed_over.iter().map(|pair| (pair.creator_id, pair.content_type.as_str())).unzip();
         let mut tx = self.core.db.begin().await?;
-        let candidate: Option<(Uuid, String)> = sqlx::query_as(
+        let candidate: Option<Pair> = sqlx::query_as(
             "SELECT creator_id, content_type
              FROM monetization_impressions
              WHERE settled_at IS NULL AND settlement_id IS NULL
+               AND (creator_id, content_type) NOT IN (SELECT * FROM unnest($1::uuid[], $2::text[]))
              ORDER BY id
              LIMIT 1
              FOR UPDATE SKIP LOCKED",
         )
+        .bind(creators)
+        .bind(types)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((creator_id, content_type)) = candidate else { return Ok(None) };
+        let Some(pair) = candidate else { return Ok(None) };
+        let claimed = self.claim(tx, &pair).await;
+        Ok(Some((pair, claimed)))
+    }
 
+    /// Claims at most [`BATCH_SIZE`] unlinked impressions of `pair`, of which
+    /// `tx` holds the oldest, and commits. The carry row is locked before the
+    /// rest of the batch in every worker, so concurrent workers cannot reorder
+    /// carry arithmetic.
+    async fn claim(&self, mut tx: Transaction<'_, Postgres>, pair: &Pair) -> AppResult<Settlement> {
+        let Pair { creator_id, content_type } = pair;
+        let creator_id = *creator_id;
         sqlx::query("INSERT INTO monetization_carry (creator_id, content_type) VALUES ($1, $2) ON CONFLICT DO NOTHING")
             .bind(creator_id)
-            .bind(&content_type)
+            .bind(content_type)
             .execute(&mut *tx)
             .await?;
         let carry_before: i64 = sqlx::query_scalar(
             "SELECT remainder FROM monetization_carry WHERE creator_id = $1 AND content_type = $2 FOR UPDATE",
         )
         .bind(creator_id)
-        .bind(&content_type)
+        .bind(content_type)
         .fetch_one(&mut *tx)
         .await?;
 
@@ -124,19 +170,16 @@ impl Monetization {
              FOR UPDATE SKIP LOCKED",
         )
         .bind(creator_id)
-        .bind(&content_type)
+        .bind(content_type)
         .bind(BATCH_SIZE)
         .fetch_all(&mut *tx)
         .await?;
-        if ids.is_empty() {
-            return Ok(None);
-        }
 
         // Read again at settlement, by the rule of admission: losing the
         // verification or being suspended stops what is not settled yet, and
         // getting either back later does not pay what was closed meanwhile.
         let payable = users::verified_among(&mut *tx, &[creator_id]).await?.contains(&creator_id);
-        let rpm = self.rpm(&content_type);
+        let rpm = self.rpm(content_type);
         let impressions = ids.len() as i64;
         let (coins, carry_after) = if payable {
             let scaled = impressions * rpm + carry_before;
@@ -151,9 +194,9 @@ impl Monetization {
         // The batch's bucket is its first impression: stable before the claim
         // is written, unlike a random settlement ID, and unique even when one
         // settlement round takes several batches of one creator/type pair.
-        let bucket = ids.first().copied().expect("a claimed batch is never empty");
+        let bucket = ids.first().copied().expect("the oldest impression of the pair is held");
         let settlement_id = Uuid::now_v7();
-        let key = format!("{}:{creator_id}:{}", ledger_reason(&content_type), bucket.simple());
+        let key = format!("{}:{creator_id}:{}", ledger_reason(content_type), bucket.simple());
         let insert = format!(
             "INSERT INTO monetization_settlements
                  (id, creator_id, content_type, impressions, rpm_coins, carry_before, coins, carry_after, idempotency_key)
@@ -163,7 +206,7 @@ impl Monetization {
         let settlement: Settlement = sqlx::query_as(sqlx::AssertSqlSafe(insert))
             .bind(settlement_id)
             .bind(creator_id)
-            .bind(&content_type)
+            .bind(content_type)
             .bind(impressions)
             .bind(rpm)
             .bind(carry_before)
@@ -180,17 +223,17 @@ impl Monetization {
             .await?;
         sqlx::query("UPDATE monetization_carry SET remainder = $3 WHERE creator_id = $1 AND content_type = $2")
             .bind(creator_id)
-            .bind(&content_type)
+            .bind(content_type)
             .bind(carry_after)
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        Ok(Some(settlement))
+        Ok(settlement)
     }
 
     /// Grants and finalizes one claimed settlement. A deleted creator and a
-    /// bot are permanent no-payout cases; database or wallet failures are retried by
-    /// the next settlement round.
+    /// bot are permanent no-payout cases; after a database or wallet failure the
+    /// intent stays incomplete and the next settlement round tries again.
     async fn finish(&self, settlement: Settlement) -> AppResult<()> {
         let mut granted_entry = None;
         if settlement.coins > 0 {

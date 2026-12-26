@@ -52,7 +52,8 @@ that message, encoded.
   and resynchronizes on reconnect.
 - A topic frame may leave some users out (`Realtime::to_topic_except`, at most
   `tokuly_core::realtime::MAX_EXCEPT`): the gateway skips every connection
-  signed in as one of them. An anonymous connection is never left out.
+  signed in as one of them. An anonymous connection is never left out. A frame can
+  as well be for some of the subscribers alone (`to_topic_only`, as many at most).
 - `Welcome` is sent after the user's subscription is in place and after the
   topics named in `Hello` are (refused ones are announced with `Unsubscribed`
   before it): a client that fetches a snapshot after `Welcome` misses no event
@@ -221,6 +222,7 @@ The helpers, in `@tokuly/core/query`:
 | `pushToAll(queryClient, prefix, update)` | the same for one list held under several keys |
 | `pushAfter(queryClient, key, read)` | a read that is not the query's own and writes it: `read` returns the change |
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
+| `readBeside(queryClient, key, read)` | a read whose answer goes wherever the thing is held (a note in every list): the answer with what was pushed to `key` meanwhile |
 | `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
 | `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
 | `heldValues(queryClient, key)` | rule 5 for a kind of the whole app: each value watched and let go by itself (accounts and channels: `@tokuly/core/identity/held`) |
@@ -232,7 +234,7 @@ overlay, the watch party), so that it can use them.
 ## For other domains
 
 - Push with `core.rt` (`notify_user`, `notify_users`, `to_topic`,
-  `to_topic_except`) and end access with `revoke`, `revoke_prefix`,
+  `to_topic_except`, `to_topic_only`) and end access with `revoke`, `revoke_prefix`,
   `revoke_users`, `recheck_topic`, `close_topic`; see
   [cross-domain](../develop/backend/cross-domain.md#realtime-pushes).
 - Register a `TopicGuard` per topic kind when the domain is constructed.
@@ -254,7 +256,8 @@ connection on the gateway, dropped with the last:
 
 - `rt.u.<user>` — an encoded `ServerFrame` for every connection of the user.
 - `rt.t.<topic>` — a frame for every connection subscribed to the topic, except
-  those signed in as a user the `Tokuly-Except` header names.
+  those signed in as a user the `Tokuly-Except` header names, or only those the
+  `Tokuly-Only` header names.
 - the same subjects with the `Tokuly-Control` header carry a revocation, not a
   frame (see [ending subscriptions](#ending-subscriptions)).
 

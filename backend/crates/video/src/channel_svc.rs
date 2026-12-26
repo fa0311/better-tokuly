@@ -8,7 +8,7 @@ use tokuly_proto::video::*;
 
 use crate::{
     Video,
-    access::{self, Viewer, listed},
+    access::{self, Viewer, listed, watchable},
     analytics,
     channels::{self, ChannelEdit, ChannelRow, channel_columns},
     playlists::{self, PlaylistRow, playlist_columns},
@@ -352,23 +352,31 @@ impl ChannelService for Video {
                 videos::summaries(core, &viewer, &archives).await?,
             );
 
-            let listed: Vec<PlaylistRow> = sqlx::query_as(concat!(
-                "SELECT ",
-                playlist_columns!(),
-                " FROM playlists p WHERE p.channel_id = $1 AND p.kind = 1 AND ",
-                playlists::listed_playlist!("$3"),
-                " AND p.item_count > 0
-                  ORDER BY p.updated_at DESC, p.id DESC LIMIT $2"
-            ))
-            .bind(channel.id)
-            .bind(SECTION_SIZE)
-            .bind(viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id))
-            .fetch_all(&core.db)
-            .await?;
+            // Those with a video for the viewer.
+            let listed: Vec<PlaylistRow> = viewer
+                .query_as(concat!(
+                    "SELECT ",
+                    playlist_columns!(),
+                    " FROM playlists p WHERE p.channel_id = $7 AND p.kind = 1 AND ",
+                    playlists::listed_playlist!("$9"),
+                    " AND EXISTS (SELECT 1 FROM playlist_items i JOIN videos v ON v.id = i.video_id
+                              WHERE i.playlist_id = p.id AND ",
+                    watchable!(),
+                    ")
+                  ORDER BY p.updated_at DESC, p.id DESC LIMIT $8"
+                ))
+                .bind(channel.id)
+                .bind(SECTION_SIZE)
+                .bind(viewer.is(channel.owner_id) || viewer.is_tied_to(channel.owner_id))
+                .fetch_all(&core.db)
+                .await?;
+            // An owner locked a moment ago leaves none, which only the count knows.
+            let mut listed = playlists::to_protos(core, &viewer, &listed, None).await?;
+            listed.retain(|playlist| playlist.item_count > 0);
             if !listed.is_empty() {
                 sections.push(ChannelSection {
                     kind: ChannelSectionKind::CHANNEL_SECTION_KIND_PLAYLISTS.into(),
-                    playlists: playlists::to_protos(core, &viewer, &listed, None).await?,
+                    playlists: listed,
                     ..Default::default()
                 });
             }

@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2307_community_moderated.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2311_community_events_link_pending_index.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -247,7 +247,8 @@ elsewhere is read before it opens (`tests/concurrency.rs` runs bursts against a 
   cancelled events and removed content (which keeps resolving while retained). `counter_changed` keeps `like_count`
   and `comment_count` on threads, replies and events.
 - **Realtime topic guard** for the topic kind `community`.
-- **Profile card** `community.memberships` for public memberships the member chose to show.
+- **Profile card** `community.memberships` for public memberships the member chose to show; path
+  `/communities?member=<user_id>`, the page of all of them (`ListUserCommunities`).
 - **Data exporter**, analytics events `community.thread` and `community.reply` (no user attached to anonymous posts).
 - **Upload purposes.** Icons: `COMMUNITY_ICON`; banners: `COMMUNITY_BANNER`; post images: `NOTE_IMAGE` / `CHAT_IMAGE`;
   event covers: `COMMUNITY_BANNER`, `BANNER`, `CHANNEL_BANNER`, `NOTE_IMAGE` or `THUMBNAIL`.

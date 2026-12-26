@@ -369,6 +369,7 @@ async fn rejecting_or_cancelling_returns_the_coins() {
         (entries[0].kind.as_known(), entries[0].earnings_delta, entries[0].reason.as_str()),
         (Some(EntryKind::ENTRY_KIND_REFUND), 2000, "payout.cancelled")
     );
+    assert_eq!(entries[0].memo_json, format!(r#"{{"payout_id":"{}"}}"#, first.id), "it names the payout");
     assert!(entries[1].refunded, "the hold is marked as returned");
 
     // Rejected by staff: a reason is mandatory and reaches the creator.

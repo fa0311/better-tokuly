@@ -20,7 +20,8 @@ const NS = "wallet";
  * What a mini app asks to be paid, as the server has it, on Tokuly's own sheet over the web view: the
  * web's `PaymentSheet`. Everything has its room from the start (the balance, what is wrong, the way
  * out of it), so the sheet is as tall in every state. The screens its links open cover it; it is back,
- * with the balance read again, when the person is.
+ * with the balance read again, when the person is. A trial (the developer in their own draft) says
+ * that no coins move.
  */
 export function PaymentSheet({
   visible,
@@ -49,7 +50,9 @@ export function PaymentSheet({
   if (!paying) return null;
   const { payment, confirming } = paying;
   const coins = balance.data?.coins;
-  const missing = coins !== undefined && coins < payment.amount ? payment.amount - coins : 0n;
+  const { trial } = payment;
+  const missing =
+    !trial && coins !== undefined && coins < payment.amount ? payment.amount - coins : 0n;
   const short = missing > 0n;
   const close = () => onClose(short);
   const limited = errorReason(error) === "SPENDING_LIMIT_REACHED";
@@ -63,19 +66,19 @@ export function PaymentSheet({
     <MiniAppSheet
       visible={visible}
       testID="mini-app-payment"
-      title={t("appPayment.title")}
-      lead={t("appPayment.lead")}
+      title={t(trial ? "appPayment.trial.title" : "appPayment.title")}
+      lead={t(trial ? "appPayment.trial.lead" : "appPayment.lead")}
       onClose={close}
       busy={confirming}
       footer={
         <View className="gap-2">
           <ArmedButton
             testID="mini-app-pay"
-            disabled={coins === undefined || short}
+            disabled={!trial && (coins === undefined || short)}
             busy={confirming}
             onPress={onPay}
           >
-            {t("appPayment.confirm", {
+            {t(trial ? "appPayment.trial.confirm" : "appPayment.confirm", {
               count: Number(payment.amount),
               coins: formatCoins(payment.amount),
             })}
@@ -109,12 +112,18 @@ export function PaymentSheet({
         />
         <Line
           label={t("appPayment.after")}
-          value={coins === undefined ? unread : short ? "－" : coinText(coins - payment.amount)}
+          value={
+            coins === undefined
+              ? unread
+              : short
+                ? "－"
+                : coinText(coins - (trial ? 0n : payment.amount))
+          }
           testID="mini-app-payment-after"
         />
       </View>
       <Text className="text-sm leading-5 text-ink-soft">
-        {t("appPayment.note", { name: miniApp.name })}
+        {trial ? t("appPayment.trial.note") : t("appPayment.note", { name: miniApp.name })}
       </Text>
       <FormError testID="mini-app-payment-problem">{problem}</FormError>
       <View className="h-11 items-start justify-center">

@@ -15,6 +15,7 @@ mod note_counts;
 mod platform;
 mod posting;
 mod reactions;
+mod reader_counts;
 mod remote;
 mod remote_polls;
 mod restores;

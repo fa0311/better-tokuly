@@ -328,7 +328,12 @@ async fn counters_stay_exact_under_concurrent_reactions() {
         ctx.note::<_, CreateNoteResponse>(
             "CreateNote",
             Some(&fans[0]),
-            &CreateNoteRequest { text: "late".into(), reply_to_id: note.id.clone(), ..Default::default() },
+            &CreateNoteRequest {
+                text: "late".into(),
+                reply_to_id: note.id.clone(),
+                visibility: Visibility::VISIBILITY_PUBLIC.into(),
+                ..Default::default()
+            },
         )
         .await
     };

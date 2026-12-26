@@ -7,7 +7,7 @@ import {
   levelUps,
   regionLevel,
 } from "@tokuly/core/footprints";
-import { profileKeys } from "@tokuly/core/profile";
+import { personQuery } from "@tokuly/core/profile";
 import { Gift } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -266,11 +266,7 @@ function HereChip() {
 function FriendFootprints({ userId }: { userId: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("footprints");
-  const profile = useQuery({
-    queryKey: profileKeys.byId(userId),
-    queryFn: () => profileClient().getProfile({ by: { case: "userId", value: userId } }),
-    retry: false,
-  });
+  const profile = useQuery(personQuery(profileClient, userId));
   const stats = useQuery(footprintQueries.stats(footprintClient, userId));
   // Cells are for friends; whether we may have them is the server's call.
   const probe = useQuery({
