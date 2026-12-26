@@ -307,7 +307,10 @@ players that show only what a playlist names. It is empty for a video without su
 
 - Job `video.announce` — one page of `video.published` notifications, which moves
   the cursor on the video (`announce_cursor`) and queues the next page in the same
-  transaction; run again, or after an event that comes again, it tells nobody twice.
+  transaction; run again, or after an event that comes again, it tells nobody twice. That transaction holds the owner
+  and reads the video again, locked: a page goes to whom the video reaches then, and none is told once it is off the lists
+  or its owner suspended. Whoever cannot open the video yet, because its owner was unlocked or came back a moment ago
+  and the pass has not reached it, is not told, nor later.
 - Job `video.moved_subtitles` — deletes the subtitle files at the addresses a narrowed video had.
 - Timer `video.publish` — publishes due scheduled videos. Timer `video.catch_up`,
   every 5 minutes — catches up videos and replacements whose `media.asset.*`

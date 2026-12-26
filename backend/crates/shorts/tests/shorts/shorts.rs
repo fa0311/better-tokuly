@@ -6,6 +6,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use common::*;
+use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_media::assets;
 use tokuly_proto::{
@@ -15,6 +16,10 @@ use tokuly_proto::{
     video::NotificationLevel,
 };
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach, access};
+use tokuly_social::{
+    graph::ContentAudience,
+    lock_copies::{self, Hold, Standing},
+};
 use tokuly_testkit::TestUser;
 use tokuly_video::access::Viewer;
 
@@ -944,6 +949,18 @@ async fn remixes_and_duets_follow_the_originals_permissions() {
     );
 }
 
+/// A clip of `creator`'s that everyone may play.
+fn open_to_everyone(creator: Uuid) -> ClipReach {
+    ClipReach {
+        owner_id: creator,
+        owner: Standing::default(),
+        copy: Standing::default(),
+        audience: ContentAudience::Public,
+        creator_id: creator,
+        adults_only: false,
+    }
+}
+
 /// Stands in for the live domain: clips with their creator and media.
 struct Clips(Vec<(Uuid, Uuid, Uuid)>);
 
@@ -973,14 +990,16 @@ impl ClipDirectory for Clips {
         Ok(Vec::new())
     }
 
-    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
-        Ok(ClipReach::default())
+    async fn reach_in(&self, _tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        let creator = self.0.iter().find(|(clip, ..)| *clip == clip_id).map(|(_, creator, _)| *creator);
+        Ok(creator.map(open_to_everyone))
     }
 }
 
 /// Stands in for the live domain once a clip's video is age-restricted: the
 /// clip, its media, and the accounts that may still play it.
 struct RestrictedClip {
+    creator: Uuid,
     clip: Uuid,
     media: Uuid,
 }
@@ -1011,8 +1030,8 @@ impl ClipDirectory for RestrictedClip {
         Ok(Vec::new())
     }
 
-    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
-        Ok(ClipReach { adults_only: clip_id == self.clip, ..Default::default() })
+    async fn reach_in(&self, _tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        Ok(Some(ClipReach { adults_only: clip_id == self.clip, ..open_to_everyone(self.creator) }))
     }
 }
 
@@ -1102,7 +1121,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(&minor), &keep).await.unwrap();
 
     // The clip's video is marked for adults: read at every read, nothing stored.
-    ctx.shorts.set_clip_directory(Arc::new(RestrictedClip { clip, media: id(&clip_media) }));
+    ctx.shorts.set_clip_directory(Arc::new(RestrictedClip { creator: alice.id, clip, media: id(&clip_media) }));
     for viewer in [None, Some(&minor)] {
         assert_eq!(ctx.get(viewer, &from_clip.short_id).await.unwrap_err().reason, "ADULTS_ONLY");
         assert_eq!(listed(viewer).await, vec!["自分の動画"]);
@@ -1375,8 +1394,8 @@ impl ClipDirectory for GoneClips {
         Ok(Vec::new())
     }
 
-    async fn reach_now(&self, _clip_id: Uuid) -> AppResult<ClipReach> {
-        Ok(ClipReach::default())
+    async fn reach_in(&self, _tx: &mut Transaction<'_, Postgres>, _clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        Ok(None)
     }
 }
 
@@ -1558,9 +1577,14 @@ async fn batch_get_skips_what_the_caller_may_not_see() {
 }
 
 /// Stands in for the live domain while the owner of a clip's source is
-/// closed: the clip reaches the accounts named here and no other.
+/// locked: the clip reaches the accounts named here and no other. Whom one is
+/// told by goes by the owner's account, held as the live domain does.
 struct ClosedClip {
     clip: Uuid,
+    owner: Uuid,
+    creator: Uuid,
+    /// What the source's row says of the owner.
+    copy: Standing,
     reached: Vec<Uuid>,
 }
 
@@ -1587,9 +1611,9 @@ impl ClipDirectory for ClosedClip {
         Ok(Vec::new())
     }
 
-    async fn reach_now(&self, clip_id: Uuid) -> AppResult<ClipReach> {
-        let only = (clip_id == self.clip).then(|| self.reached.iter().copied().collect());
-        Ok(ClipReach { only, ..Default::default() })
+    async fn reach_in(&self, tx: &mut Transaction<'_, Postgres>, _clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+        let owner = lock_copies::hold_account(tx, "live", self.owner, Hold::Row).await?;
+        Ok(Some(ClipReach { owner_id: self.owner, owner, copy: self.copy, ..open_to_everyone(self.creator) }))
     }
 }
 
@@ -1618,7 +1642,13 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
     let short = ctx.create(&alice, &request).await.unwrap();
     let sound_id = short.sound.as_option().expect("its own sound").id.clone();
     let other = ctx.short(&alice, &channel, "自分の動画").await;
-    ctx.shorts.set_clip_directory(Arc::new(ClosedClip { clip, reached: vec![follower.id] }));
+    ctx.shorts.set_clip_directory(Arc::new(ClosedClip {
+        clip,
+        owner: streamer.id,
+        creator: alice.id,
+        copy: Standing::default(),
+        reached: vec![follower.id],
+    }));
 
     for (viewer, reached) in [(None, false), (Some(&stranger), false), (Some(&follower), true), (Some(&alice), true)] {
         for reference in [&short.id, &short.short_id] {
@@ -1685,7 +1715,15 @@ async fn nobody_is_told_of_a_short_whose_clip_does_not_reach_them() {
         ..Default::default()
     };
     let short = ctx.create(&alice, &request).await.unwrap();
-    ctx.shorts.set_clip_directory(Arc::new(ClosedClip { clip, reached: vec![follower.id] }));
+    ctx.follow(&follower, &streamer).await;
+    ctx.set_locked(&streamer, true).await;
+    ctx.shorts.set_clip_directory(Arc::new(ClosedClip {
+        clip,
+        owner: streamer.id,
+        creator: alice.id,
+        copy: Standing::default(),
+        reached: vec![follower.id],
+    }));
 
     ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_PUBLIC).await;
     let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
@@ -1747,7 +1785,7 @@ async fn a_minor_is_not_told_of_a_short_from_an_age_restricted_clip() {
         ..Default::default()
     };
     let short = ctx.create(&alice, &request).await.unwrap();
-    let restricted = RestrictedClip { clip, media: id(&media) };
+    let restricted = RestrictedClip { creator: alice.id, clip, media: id(&media) };
     ctx.shorts.set_clip_directory(Arc::new(restricted));
 
     ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_PUBLIC).await;
@@ -1764,4 +1802,174 @@ async fn a_minor_is_not_told_of_a_short_from_an_age_restricted_clip() {
     let _: UpdateShortResponse = ctx.call(SHORTS, "UpdateShort", Some(&alice), &edit).await.unwrap();
     assert_eq!(ctx.notified(adult.id).await, ["shorts.published", "shorts.mention"]);
     assert!(ctx.notified(minor.id).await.is_empty());
+}
+
+/// A short from a clip of `streamer`'s footage that `alice` posted for everyone, before anybody was told.
+async fn short_from_a_clip(
+    ctx: &Ctx,
+    streamer: &TestUser,
+    alice: &TestUser,
+    channel: &tokuly_proto::video::Channel,
+) -> Short {
+    let media = clip_media(ctx, streamer).await;
+    let clip = Uuid::now_v7();
+    assets::attach(&ctx.app.core.db, id(&media), &format!("live:clip:{clip}"), assets::Shown::CHOSEN).await.unwrap();
+    ctx.shorts.set_clip_directory(Arc::new(Clips(vec![(clip, alice.id, id(&media))])));
+    let request = CreateShortRequest {
+        channel_id: channel.summary.id.clone(),
+        asset_id: media,
+        source: subject(SubjectType::SUBJECT_TYPE_CLIP, &clip.to_string()),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        caption: "切り抜きから".into(),
+        ..Default::default()
+    };
+    let short = ctx.create(alice, &request).await.unwrap();
+    let live =
+        ClosedClip { clip, owner: streamer.id, creator: alice.id, copy: Standing::default(), reached: Vec::new() };
+    ctx.shorts.set_clip_directory(Arc::new(live));
+    short
+}
+
+/// The owner of the clip's source is locked after the announcement, or an edit that mentions people, has read the
+/// short and before it is written: it goes by how that account is then.
+#[tokio::test]
+async fn a_lock_of_the_clips_source_right_before_people_are_told_is_heeded() {
+    let ctx = start().await;
+    for announced in [true, false] {
+        let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &streamer).await;
+        let channel = ctx.channel(&alice, "a").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let short = short_from_a_clip(&ctx, &streamer, &alice, &channel).await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "live", streamer.id, Hold::Pass).await.unwrap();
+        let tells = async {
+            if announced {
+                let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+                assert_eq!(ctx.shorts.announce(job).await.unwrap(), 1);
+            } else {
+                let edit = UpdateShortRequest {
+                    short_id: short.id.clone(),
+                    caption: Some(format!("@{} @{} みて", follower.handle, stranger.handle)),
+                    ..Default::default()
+                };
+                ctx.update(&alice, &edit).await.unwrap();
+            }
+        };
+        ctx.app.once_it_waits(held, tells, ctx.set_locked(&streamer, true)).await;
+        let told = if announced { "shorts.published" } else { "shorts.mention" };
+        assert_eq!(ctx.notified(follower.id).await, [told]);
+        assert!(ctx.notified(stranger.id).await.is_empty(), "announced: {announced}");
+    }
+}
+
+/// Whoever may tell people of a short from a clip holds its owner, then the owner of the clip's source, and only then
+/// takes rows and uploads. A race seldom shows another order, so it is looked at: while the second is taken, each that
+/// waits for it has the first already, and nothing else.
+#[tokio::test]
+async fn a_short_from_a_clip_is_told_of_with_its_owner_held_first_and_the_sources_next() {
+    let ctx = start().await;
+    let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+    let (channel, fan) = (ctx.channel(&alice, "a").await, ctx.app.user("fan").await);
+    ctx.subscribe(&fan, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+    let short = short_from_a_clip(&ctx, &streamer, &alice, &channel).await;
+    let short_id = id(&short.id);
+    for path in ["announcement", "edit", "lock", "suspension"] {
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "live", streamer.id, Hold::Pass).await.unwrap();
+        let work = async {
+            match path {
+                "announcement" => {
+                    let job = tokuly_shorts::events::AnnounceJob { short_id, after: None };
+                    assert_eq!(ctx.shorts.announce(job).await.unwrap(), 1);
+                }
+                "edit" => drop(ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_FOLLOWERS).await),
+                "lock" => {
+                    ctx.set_visibility_row(short_id, Visibility::VISIBILITY_PUBLIC).await;
+                    ctx.set_locked(&alice, true).await;
+                    ctx.shorts.sync_owner_lock(alice.id).await.unwrap();
+                }
+                _ => {
+                    ctx.app.set_suspended(&alice, true).await;
+                    ctx.shorts.sync_owner_suspension(alice.id).await.unwrap();
+                }
+            }
+        };
+        let only_its_owner_is_held = async {
+            let (owner, row, upload): (bool, bool, bool) = sqlx::query_as(
+                "SELECT NOT pg_try_advisory_xact_lock(hashtextextended($2, 0)),
+                        NOT EXISTS (SELECT 1 FROM shorts WHERE id = $1 FOR UPDATE SKIP LOCKED),
+                        NOT EXISTS (SELECT 1 FROM media_assets WHERE id = $3 FOR UPDATE SKIP LOCKED)",
+            )
+            .bind(short_id)
+            .bind(format!("shorts:author:{}", alice.id))
+            .bind(ctx.row(&short.id).await.asset_id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+            assert_eq!((owner, row, upload), (true, false, false), "{path}");
+        };
+        ctx.app.once_it_waits(held, work, only_its_owner_is_held).await;
+    }
+}
+
+/// The short is shown to fewer, or taken off the lists, after the announcement has read it.
+#[tokio::test]
+async fn a_short_shown_to_fewer_right_before_a_batch_is_announced_to_no_more_than_those() {
+    let ctx = start().await;
+    for (visibility, expected) in [
+        (Visibility::VISIBILITY_FOLLOWERS, 1),
+        (Visibility::VISIBILITY_UNLISTED, 0),
+        (Visibility::VISIBILITY_PRIVATE, 0),
+    ] {
+        let owner = ctx.app.user("owner").await;
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &owner).await;
+        let channel = ctx.channel(&owner, "a").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let short = ctx.short(&owner, &channel, "やっぱり").await;
+        let mut held = ctx.app.core.db.begin().await.unwrap();
+        lock_copies::hold(&mut held, "shorts", owner.id, Hold::Pass).await.unwrap();
+        let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+        let narrows = ctx.set_visibility_row(id(&short.id), visibility);
+        assert_eq!(ctx.app.once_it_waits(held, ctx.shorts.announce(job), narrows).await.unwrap(), expected);
+        assert_eq!(ctx.notified(follower.id).await.len() as u64, expected);
+        assert!(ctx.notified(stranger.id).await.is_empty(), "{visibility:?}");
+    }
+}
+
+/// The owner of the clip's source is unlocked, or their suspension over, and the pass has not come to the source yet: a
+/// stranger cannot open the short, and hears of it neither from the announcement nor from a mention.
+#[tokio::test]
+async fn right_after_an_unlock_of_the_clips_source_nobody_is_told_who_cannot_open_the_short_yet() {
+    let ctx = start().await;
+    let gone = Standing { suspended: true, ..Default::default() };
+    for (copy, reached) in [(Standing { locked: true, ..Default::default() }, 1), (gone, 0)] {
+        let (streamer, alice) = (ctx.app.user("streamer").await, ctx.app.user("alice").await);
+        let (follower, stranger) = (ctx.app.user("follower").await, ctx.app.user("stranger").await);
+        ctx.follow(&follower, &streamer).await;
+        let channel = ctx.channel(&alice, "a").await;
+        for user in [&follower, &stranger] {
+            ctx.subscribe(user, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;
+        }
+        let short = short_from_a_clip(&ctx, &streamer, &alice, &channel).await;
+        let (creator, clip) = (alice.id, ctx.row(&short.id).await.source_id.unwrap());
+        let live = ClosedClip { clip, owner: streamer.id, creator, copy, reached: Vec::new() };
+        ctx.shorts.set_clip_directory(Arc::new(live));
+        let job = tokuly_shorts::events::AnnounceJob { short_id: id(&short.id), after: None };
+        assert_eq!(ctx.shorts.announce(job).await.unwrap(), reached);
+        let edit = UpdateShortRequest {
+            short_id: short.id.clone(),
+            caption: Some(format!("@{} @{} みて", follower.handle, stranger.handle)),
+            ..Default::default()
+        };
+        ctx.update(&alice, &edit).await.unwrap();
+        assert_eq!(ctx.notified(follower.id).await.len() as u64, 2 * reached, "{copy:?}");
+        assert!(ctx.notified(stranger.id).await.is_empty(), "{copy:?}");
+    }
 }

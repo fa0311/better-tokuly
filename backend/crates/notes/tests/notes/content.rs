@@ -340,3 +340,35 @@ async fn a_lock_or_suspension_right_before_a_poll_ends_is_heeded() {
         assert!(ctx.notifications_for(stranger.id, "notes.poll_ended").await.is_empty());
     }
 }
+
+/// The author is unlocked and the pass over their notes has not come yet: the note is still closed to a voter who is no
+/// follower, who is not told of what they cannot open.
+#[tokio::test]
+async fn a_poll_that_ends_right_after_an_unlock_is_told_of_to_nobody_who_cannot_open_it() {
+    let ctx = start().await;
+    let (alice, follower, stranger) =
+        (ctx.member("alice").await, ctx.member("follower").await, ctx.member("stranger").await);
+    ctx.follow(&follower, &alice).await;
+    let note = ctx
+        .post_with(&alice, "どっち派？", |request| {
+            let results = PollResultsVisibility::POLL_RESULTS_VISIBILITY_ALWAYS;
+            request.poll = poll_of(&["いぬ", "ねこ"], 3600, results, false).into();
+        })
+        .await;
+    for voter in [&follower, &stranger] {
+        vote(&ctx, voter, &note, &[1]).await.unwrap();
+    }
+    ctx.set_locked(&alice, true).await;
+    ctx.deliver_lock_change(&alice).await;
+    ctx.set_locked(&alice, false).await;
+    sqlx::query("UPDATE note_polls SET ends_at = now() - interval '1 second' WHERE note_id = $1")
+        .bind(id(&note.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.notes.close_polls().await.unwrap();
+    for (voter, reached) in [(&follower, true), (&stranger, false)] {
+        assert_eq!(ctx.get_note(Some(voter), &note.id).await.is_ok(), reached, "{}", voter.handle);
+        assert_eq!(ctx.notifications_for(voter.id, "notes.poll_ended").await.len(), usize::from(reached));
+    }
+}

@@ -9,7 +9,9 @@ use tokuly_proto::common::{SubjectType, UserSummary};
 use tokuly_social::graph;
 
 use crate::{
-    Notes, copy,
+    Notes,
+    authors::Telling,
+    copy,
     model::{NOTE_COLUMNS, NoteRow, TITLE_CHARS, note_path},
 };
 
@@ -57,19 +59,20 @@ impl Notes {
         page.sort_unstable();
         page.truncate(size);
         let Some(last) = page.last().copied() else { return Ok((0, None)) };
-        let readers = self.still_reaching(&note, &page).await?;
-        if readers.is_empty() {
+        let author = tokuly_identity::summary(core, note.author_id).await?;
+        let Some(Telling { mut tx, note, reached }) = self.begin_telling(note.id, note.author_id, &page).await? else {
+            return Ok((0, None));
+        };
+        if reached.is_empty() {
             return Ok((0, Some(last)));
         }
-        let author = tokuly_identity::summary(core, note.author_id).await?;
-        let mut tx = core.db.begin().await?;
         // People already told about the note (mentioned, answered) are not told twice.
         let new: Vec<Uuid> = sqlx::query_scalar(
             "INSERT INTO note_recipients (note_id, user_id) SELECT $1, * FROM unnest($2::uuid[])
              ON CONFLICT DO NOTHING RETURNING user_id",
         )
         .bind(note.id)
-        .bind(&readers)
+        .bind(&reached)
         .fetch_all(&mut *tx)
         .await?;
         for reader in &new {
