@@ -1287,6 +1287,21 @@
 # (TOKULY_CHAT_BOT_CONVERSATION_HOURLY_LIMIT; console; restart: api, worker)
 # bot_conversation_hourly_limit = 60
 
+# Summaries one user may have made per hour of what they missed in groups. Each counts for one of
+# their answers of Tokuly Bot too.
+# (TOKULY_CHAT_BOT_SUMMARY_HOURLY_LIMIT; console; restart: api, worker)
+# bot_summary_hourly_limit = 5
+
+# The most messages of a group that one summary is made from: the newest.
+# (TOKULY_CHAT_BOT_SUMMARY_MAX_MESSAGES; console; restart: api, worker)
+# bot_summary_max_messages = 500
+
+# Tokens of messages the AI model is given at once for a summary; more are summed up in parts that
+# are put together. About 1500 more have to fit the model's context, and its answer. 0: by the
+# model, 3000 for one that is not known (most local servers read 4096 unless told otherwise).
+# (TOKULY_CHAT_BOT_SUMMARY_PART_TOKENS; console; restart: api, worker)
+# bot_summary_part_tokens = 0
+
 # Members a group may have.
 # (TOKULY_CHAT_MAX_GROUP_MEMBERS; console; restart: api, worker)
 # max_group_members = 100

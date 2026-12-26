@@ -56,6 +56,7 @@ mod warnings;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    marker::PhantomData,
     sync::Arc,
     time::Duration,
 };
@@ -129,6 +130,8 @@ pub struct RpcError {
     /// Machine-readable reason from the `x-tokuly-error` header, e.g. `HANDLE_TAKEN`.
     pub reason: String,
     pub message: String,
+    /// The `debug` form of each error detail, as Connect's JSON gives it.
+    pub details: Vec<serde_json::Value>,
 }
 
 impl std::fmt::Display for RpcError {
@@ -155,6 +158,55 @@ impl std::fmt::Display for RpcError {
 /// reads the event out of one.
 pub struct FrameListener {
     subscriber: async_nats::Subscriber,
+}
+
+/// A server-streaming call on its way ([`TestApp::open_stream`]).
+pub struct RpcStream<Resp> {
+    body: axum::body::BodyDataStream,
+    buffer: BytesMut,
+    ended: bool,
+    messages: PhantomData<Resp>,
+}
+
+impl<Resp: DeserializeOwned> RpcStream<Resp> {
+    /// The next message, or the error it ends with; `None` once it is over.
+    pub async fn next(&mut self) -> Option<Result<Resp, RpcError>> {
+        while !self.ended {
+            let length = self.buffer.get(1..5).map(|length| u32::from_be_bytes(length.try_into().unwrap()) as usize);
+            let Some(length) = length.filter(|length| self.buffer.len() >= 5 + length) else {
+                match self.body.next().await {
+                    Some(Ok(chunk)) => self.buffer.extend_from_slice(&chunk),
+                    _ => self.ended = true,
+                }
+                continue;
+            };
+            let last = self.buffer[0] & 0x02 != 0;
+            self.buffer.advance(5);
+            let payload = self.buffer.split_to(length);
+            if !last {
+                return Some(Ok(serde_json::from_slice(&payload).expect("testkit: decode stream message")));
+            }
+            self.ended = true;
+            let end: serde_json::Value = serde_json::from_slice(&payload).unwrap_or_default();
+            if let Some(error) = end.get("error") {
+                let reason = end.pointer("/metadata/x-tokuly-error/0").and_then(|v| v.as_str()).unwrap_or_default();
+                return Some(Err(TestApp::error_from(200, reason.to_owned(), error.to_string().as_bytes())));
+            }
+        }
+        None
+    }
+
+    /// Every message that is still to come, and the error it ends with.
+    pub async fn rest(mut self) -> (Vec<Resp>, Option<RpcError>) {
+        let mut messages = Vec::new();
+        while let Some(next) = self.next().await {
+            match next {
+                Ok(message) => messages.push(message),
+                Err(error) => return (messages, Some(error)),
+            }
+        }
+        (messages, None)
+    }
 }
 
 impl FrameListener {
@@ -399,6 +451,7 @@ impl TestApp {
             code: json.get("code").and_then(|c| c.as_str()).unwrap_or("unknown").to_owned(),
             reason,
             message: json.get("message").and_then(|m| m.as_str()).unwrap_or_default().to_owned(),
+            details: json.get("details").and_then(|d| d.as_array()).cloned().unwrap_or_default(),
         }
     }
 
@@ -487,6 +540,26 @@ impl TestApp {
         take: usize,
         timeout: Duration,
     ) -> Result<Vec<Resp>, RpcError> {
+        let mut stream = self.open_stream(procedure, user, request).await?;
+        let deadline = tokio::time::Instant::now() + timeout;
+        let mut messages = Vec::new();
+        while messages.len() < take {
+            match tokio::time::timeout_at(deadline, stream.next()).await {
+                Ok(Some(Ok(message))) => messages.push(message),
+                Ok(Some(Err(error))) if messages.is_empty() => return Err(error),
+                _ => break,
+            }
+        }
+        Ok(messages)
+    }
+
+    /// Calls a server-streaming RPC, to be read message by message. Dropping it cancels the call.
+    pub async fn open_stream<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &Req,
+    ) -> Result<RpcStream<Resp>, RpcError> {
         let json = serde_json::to_vec(request).expect("testkit: encode request");
         let mut body = BytesMut::with_capacity(json.len() + 5);
         body.put_u8(0);
@@ -501,53 +574,16 @@ impl TestApp {
         let status = response.status().as_u16();
         let reason =
             response.headers().get("x-tokuly-error").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
-        let mut stream = response.into_body().into_data_stream();
         if status != 200 {
-            let mut bytes = Vec::new();
-            while let Some(Ok(chunk)) = stream.next().await {
-                bytes.extend_from_slice(&chunk);
-            }
+            let bytes = response.into_body().collect().await.expect("testkit: read body").to_bytes();
             return Err(Self::error_from(status, reason, &bytes));
         }
-        let mut messages = Vec::new();
-        let mut buffer = BytesMut::new();
-        let deadline = tokio::time::Instant::now() + timeout;
-        while messages.len() < take {
-            // Decode every complete envelope in the buffer.
-            while buffer.len() >= 5 {
-                let flags = buffer[0];
-                let len = u32::from_be_bytes([buffer[1], buffer[2], buffer[3], buffer[4]]) as usize;
-                if buffer.len() < 5 + len {
-                    break;
-                }
-                buffer.advance(5);
-                let payload = buffer.split_to(len);
-                if flags & 0x02 != 0 {
-                    // End of stream: either clean or carrying an error.
-                    let end: serde_json::Value = serde_json::from_slice(&payload).unwrap_or_default();
-                    if let Some(error) = end.get("error")
-                        && messages.is_empty()
-                    {
-                        let reason = end
-                            .pointer("/metadata/x-tokuly-error/0")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or_default()
-                            .to_owned();
-                        return Err(Self::error_from(200, reason, error.to_string().as_bytes()));
-                    }
-                    return Ok(messages);
-                }
-                messages.push(serde_json::from_slice(&payload).expect("testkit: decode stream message"));
-                if messages.len() >= take {
-                    return Ok(messages);
-                }
-            }
-            match tokio::time::timeout_at(deadline, stream.next()).await {
-                Ok(Some(Ok(chunk))) => buffer.extend_from_slice(&chunk),
-                _ => break,
-            }
-        }
-        Ok(messages)
+        Ok(RpcStream {
+            body: response.into_body().into_data_stream(),
+            buffer: BytesMut::new(),
+            ended: false,
+            messages: PhantomData,
+        })
     }
 
     /// Subscribes to realtime frames sent to a user. Subscribe *before* the

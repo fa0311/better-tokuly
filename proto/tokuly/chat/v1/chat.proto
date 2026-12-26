@@ -2051,6 +2051,29 @@ service AssistService {
   // Errors: MESSAGE_NOT_FOUND, NOT_ALLOWED (somebody else asked, or it is no
   // answer of the bot).
   rpc StopBotAnswer(StopBotAnswerRequest) returns (StopBotAnswerResponse);
+  // What was said in a group since the caller last read it, summed up by
+  // Tokuly Bot for the caller alone: it is no message, nobody else gets an
+  // event or a notification about it, no read marker moves, and the server
+  // keeps nothing of it. The range ends at the newest message as the call
+  // arrives. Goes with the caller's AI provider, once they agreed to it for
+  // the bot (SetBotEnabled); the bot need not be a member. The AI service
+  // gets what it would get with a question in the group: the texts of those
+  // who said yes to that (SetAiMessageConsent) and are in no block with the
+  // caller, labelled by speaker, no pictures.
+  // The stream: the text so far, all of it each time; it ends when the
+  // summary is whole, and without any text when there was nothing that could
+  // be summed up. An answer may repeat the one before, so that the connection
+  // stays open. Close it to stop. A second call for the same group takes the
+  // place of the first.
+  // Errors: CONVERSATION_NOT_FOUND, REQUEST_PENDING, NOT_IN_SECRET_TALK,
+  // SUMMARY_GROUPS_ONLY (a conversation of two), NOT_IN_ANONYMOUS_GROUP
+  // (whose words were left out would tell about the account behind a
+  // persona), AI_DISABLED, BOT_TURNED_OFF, BOT_BLOCKED, AI_TURNED_OFF and
+  // AI_PROVIDER_UNAVAILABLE as OpenBotConversation, AI_RECIPIENT_NOT_AGREED,
+  // SUMMARY_LIMIT (resource_exhausted, with a SummaryLimit). In the stream
+  // also those (what allowed it ended meanwhile), AI_UNAVAILABLE, AI_REFUSED
+  // (what was written does not count) and SUMMARY_REPLACED (a second call).
+  rpc SummarizeUnread(SummarizeUnreadRequest) returns (stream SummarizeUnreadResponse);
 
   // What the members of a conversation ask of Tokuly Bot there, whenever it
   // answers: how to talk, what about. Every member who accepted the
@@ -2112,6 +2135,33 @@ message StopBotAnswerRequest {
 
 message StopBotAnswerResponse {
   Message message = 1;
+}
+
+message SummarizeUnreadRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The range starts after this message: the caller's read position when they
+  // opened the group (`ReadState.read_seq`), since opening it moves that on.
+  int64 after_seq = 2;
+}
+
+message SummarizeUnreadResponse {
+  // All of the summary so far, as plain text.
+  string text = 1;
+  // Messages are not in it because whoever wrote them did not allow AI use of
+  // their messages. Not whose and not how many; a block reads the same.
+  bool messages_left_out = 2;
+  // Set when more was unread than one summary takes: it begins here, and what
+  // is older is not in it.
+  google.protobuf.Timestamp begins_at = 3;
+}
+
+// Detail of SUMMARY_LIMIT.
+message SummaryLimit {
+  // From when the caller can ask for a summary again.
+  google.protobuf.Timestamp again_at = 1;
 }
 
 message GetBotInstructionsRequest {

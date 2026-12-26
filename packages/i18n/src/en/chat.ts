@@ -751,7 +751,7 @@ export default {
     talk: "Talk to Tokuly Bot",
     talkLead: "Ask anything! An AI answers 🤖",
     title: "Tokuly Bot",
-    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient. Ask with a picture, or reply to one, and it looks at it: pictures you show it go to the same recipient, without where they were taken.",
+    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient. Ask with a picture, or reply to one, and it looks at it: pictures you show it go to the same recipient, without where they were taken. When you missed a lot in a group, “Sum up” at “Unread from here” sums it up for you alone.",
     enabled: "Talk with Tokuly Bot",
     enabledHint: "When off, it won't answer you",
     plansTool: "Let it see my plans",
@@ -819,6 +819,17 @@ export default {
     // Beside the bubble, in the room its time has: seven letters at most.
     stopped: "Stopped",
     interrupted: "Cut off",
+    summary: {
+      ask: "Sum up",
+      askLong: "Have Tokuly Bot sum up what you haven't read",
+      title: "What you missed",
+      lead: "Only you can see this, and it's gone once you close it. An AI writes it, so it can get things wrong. It didn't look at photos.",
+      beginsAt: "There was a lot, so this starts from {{at}}",
+      leftOut: "Messages from people who haven't said yes to AI reading them aren't in it",
+      writing: "Reading…",
+      nothing: "There were no messages to sum up",
+      stopped: "Stopped",
+    },
     invite: "Invite Tokuly Bot",
     invited: "Tokuly Bot joined the group! Mention @tokuly_bot to talk to it",
     offTitle: "Tokuly Bot is off",
@@ -839,6 +850,8 @@ export default {
       lead: "What you ask Tokuly Bot is sent to the AI service “{{recipient}}”, never with names or IDs.",
       conversation:
         "Your message, the conversation before it and the chat's instructions for the bot (from other people, only those who allow it)",
+      summary:
+        "If you tap “Sum up” in a group, the messages you haven't read there (other people's only if they said yes)",
       pictures:
         "A picture, when you ask with one or reply to one, without where it was taken (other people's, only those who allow it)",
       plans: "Your plans, when you ask in your DM and “Let it see my plans” is on",

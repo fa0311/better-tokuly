@@ -37,12 +37,13 @@ const DOMAINS: &[Domain] = &[
             "Update and share your location, change ghost mode, places and place alerts, delete location history (includes seeing all location data). Never sends or ends an SOS",
         )),
     },
+    // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
     Domain {
         name: "chat",
         sensitive: true,
         read: (
-            "DMとグループのメッセージ・メンバー・通話履歴を読む",
-            "Read your direct and group messages, their members and your call history",
+            "DMとグループのメッセージ・メンバー・通話履歴を読む。Tokuly Bot にまとめてもらうことはできないよ",
+            "Read your direct and group messages, their members and your call history. Can't have Tokuly Bot sum them up",
         ),
         write: Some((
             "あなたとしてメッセージを送信・編集・削除する、グループを作成・管理する、通話を開始する",
