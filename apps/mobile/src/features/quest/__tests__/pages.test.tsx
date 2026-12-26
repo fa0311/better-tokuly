@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity, quest } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -48,13 +48,20 @@ function server({
   relationship = identity.Relationship.FRIENDS,
   hidden = false,
 } = {}) {
-  const sent: { showcase: string[][]; title: string[] } = { showcase: [], title: [] };
+  const sent: { showcase: string[][]; title: string[]; reads: number; slow?: Promise<void> } = {
+    showcase: [],
+    title: [],
+    reads: 0,
+  };
   let showcase = shown;
   const answer = () => showcase.flatMap((key) => badges.filter((item) => item.key === key));
   const service = {
     listUserBadges: async () => {
       if (fails) throw new Error("the connection dropped");
-      return create(quest.ListUserBadgesResponseSchema, { badges, showcase: answer() });
+      const read = create(quest.ListUserBadgesResponseSchema, { badges, showcase: answer() });
+      sent.reads++;
+      await sent.slow;
+      return read;
     },
     setShowcase: async ({ badgeKeys }: { badgeKeys: string[] }) => {
       sent.showcase.push(badgeKeys);
@@ -148,6 +155,37 @@ describe("the showcase", () => {
     );
     await fireEvent.press(await screen.findByTestId("showcase-remove-b"));
     await waitFor(() => expect(sent.showcase.at(-1)).toEqual(["a", "c"]));
+  });
+
+  it("keeps a badge chosen while the list is read again after the one before", async () => {
+    const sent = server();
+    await show(<ShowcaseScreen />);
+    const first = await screen.findByTestId("showcase-badge-a");
+    let arrive = () => {};
+    sent.slow = new Promise((resolve) => {
+      arrive = resolve;
+    });
+    await fireEvent.press(first);
+    // The read that began after the first choice was saved has not answered yet.
+    await waitFor(() => expect(sent.reads).toBe(2));
+    await fireEvent.press(screen.getByTestId("showcase-badge-c"));
+    await act(async () => arrive());
+    await fireEvent.press(await screen.findByTestId("showcase-remove-b"));
+    await waitFor(() => expect(sent.showcase.at(-1)).toEqual(["a", "c"]));
+  });
+
+  it("counts two taps that come before the screen is drawn again", async () => {
+    const sent = server();
+    await show(<ShowcaseScreen />);
+    const [first, second] = [
+      await screen.findByTestId("showcase-badge-a"),
+      screen.getByTestId("showcase-badge-c"),
+    ];
+    await act(async () => {
+      void fireEvent.press(first);
+      void fireEvent.press(second);
+    });
+    await waitFor(() => expect(sent.showcase.at(-1)).toEqual(["b", "a", "c"]));
   });
 
   it("takes no sixth badge", async () => {
