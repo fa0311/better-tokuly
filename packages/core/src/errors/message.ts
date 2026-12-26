@@ -1,4 +1,4 @@
-import { Code, errorReason, identity, isApiError } from "@tokuly/api";
+import { Code, chat, errorReason, identity, isApiError, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { AssetFailedError } from "./asset-error";
 import { LocalFileError, NetworkError, TransferError } from "./transfer-error";
@@ -37,7 +37,16 @@ export function reasonText(
  * Undefined for every other: its reason says it all (`reasonText`).
  */
 export function detailText(i18n: I18n, error: unknown): string | undefined {
-  if (!isApiError(error) || errorReason(error) !== "AGE_RESTRICTED") return undefined;
+  if (!isApiError(error)) return undefined;
+  if (errorReason(error) === "SUMMARY_LIMIT") {
+    const [limit] = error.findDetails(chat.SummaryLimitSchema);
+    const at = toDate(limit?.againAt)?.toLocaleTimeString(i18n.language, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return at && i18n.t("SUMMARY_LIMIT_UNTIL", { ns: "errors", at });
+  }
+  if (errorReason(error) !== "AGE_RESTRICTED") return undefined;
   const [told] = error.findDetails(identity.AgeRestrictedSchema);
   return told && i18n.t("AGE_RESTRICTED_FROM", { ns: "errors", age: told.minAge });
 }

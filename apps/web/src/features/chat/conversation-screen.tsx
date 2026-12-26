@@ -98,6 +98,7 @@ import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { closedText, contentText } from "./preview";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
+import { type Missed, useSummary } from "./summary";
 import { useOnceViewer } from "./view-once";
 
 /** Whether the page is on screen (and not a background tab). */
@@ -257,7 +258,8 @@ function OpenConversation({
   const [dropped, setDropped] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   /** Where "unread from here" goes: the viewer's read position when the conversation was opened (`null`: nothing was unread). */
-  const [unreadAfter, setUnreadAfter] = useState<bigint | null>();
+  const [missed, setMissed] = useState<Missed | null>();
+  const summary = useSummary(conversation, missed);
 
   const viewer = conversation.viewer;
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
@@ -313,8 +315,8 @@ function OpenConversation({
   useOpened(conversationId, visible);
   // "Unread from here" marks where the viewer had read to when the conversation opened. It is settled
   // before the first messages are drawn, so the list can open on it.
-  if (unreadAfter === undefined && loaded && viewer)
-    setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
+  if (missed === undefined && loaded && viewer)
+    setMissed(unread.count > 0 ? { after: unread.readSeq, count: unread.count } : null);
 
   // "Read" means it was on screen: the read position follows the newest message the reader has actually
   // had in view while the page was visible, and moves on as they scroll.
@@ -523,7 +525,7 @@ function OpenConversation({
           ),
       )
       .map((item) => previewMessage(item, viewerIn(conversation, account), secret)),
-    unreadAfterSeq: unreadAfter ?? undefined,
+    unreadAfterSeq: missed?.after,
     myId: me.id,
   });
   const empty = loaded !== undefined && rows.length === 0;
@@ -603,6 +605,7 @@ function OpenConversation({
                 onSeen={noteSeen}
                 onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
                 onOpenLocation={setPlace}
+                onSummarize={summary.ask}
               />
             )}
             {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
@@ -610,6 +613,7 @@ function OpenConversation({
             {!atEnd && !empty && <JumpToLatest count={arrived} onClick={() => void toLatest()} />}
           </div>
 
+          {summary.sheet}
           {pendingRequest ? (
             <RequestBar onDeclined={() => void navigate({ to: "/chat", search: {} })} />
           ) : (

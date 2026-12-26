@@ -42,10 +42,10 @@ use crate::{
 
 /// How often the text is stored and pushed while it grows: often enough to read along with, and a
 /// handful of pushes for a usual answer instead of one for every token.
-const EVERY: Duration = Duration::from_millis(400);
+pub(super) const EVERY: Duration = Duration::from_millis(400);
 /// How often the writer says it is there, asks whether it may go on, and (before the first words)
 /// that the bot is typing: clients take that back after six seconds.
-const LOOK_AGAIN: Duration = Duration::from_secs(2);
+pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// An answer whose writer was not there for this long is ended by the job.
 const GONE_AFTER_SECONDS: f64 = 15.0;
 /// What an answer still gets to end by itself when the process stops: less than the jobs are given.
@@ -92,7 +92,7 @@ enum End {
 }
 
 /// What an answer says of what the model wrote.
-fn answer_text(said: &str) -> String {
+pub(super) fn answer_text(said: &str) -> String {
     let cut: String = said.trim_start().chars().take(MAX_ANSWER_CHARS).collect();
     // Never too long: it was just cut to less.
     content::normalize_text(&cut).unwrap_or_default()

@@ -7,6 +7,7 @@ import {
   CircleDollarSign,
   Gift,
   Landmark,
+  LayoutGrid,
   type LucideIcon,
   Radio,
   ShieldCheck,
@@ -40,6 +41,7 @@ function entryVisual(entry: wallet.LedgerEntry): { Icon: LucideIcon; tint: Color
   if (topic === "live") return { Icon: Radio, tint: "pink" };
   if (topic === "stamp") return { Icon: Smile, tint: "sky" };
   if (topic === "payout") return { Icon: Landmark, tint: "mint" };
+  if (topic === "dev") return { Icon: LayoutGrid, tint: "sky" };
   if (entry.kind === wallet.EntryKind.ADJUSTMENT) return { Icon: Wrench, tint: "surface-2" };
   if (entry.kind === wallet.EntryKind.TRANSFER) return { Icon: ArrowLeftRight, tint: "pink" };
   if (entry.kind === wallet.EntryKind.SPEND) return { Icon: ShoppingCart, tint: "sky" };
@@ -235,6 +237,15 @@ export function EntrySheet({
                 key: "wallet-entry-pack",
                 label: t("entry.openPack"),
                 onPress: () => router.push(`/stamps/${references.pack_id}`),
+              },
+            ]
+          : []),
+        ...(references.app_id
+          ? [
+              {
+                key: "wallet-entry-app",
+                label: t("entry.openApp"),
+                onPress: () => router.push(`/miniapps/${references.app_id}/about`),
               },
             ]
           : []),

@@ -36,6 +36,7 @@ import {
   useSecretAction,
   When,
 } from "./parts";
+import { AppPayments } from "./payments";
 import { CodeBlock } from "./reference/code-block";
 import {
   APP_DESCRIPTION_MAX,
@@ -575,6 +576,10 @@ function AppDetail({ app }: { app: dev.App }) {
 
       <Section title={t("apps.users")}>
         <AppUsers appId={app.id} />
+      </Section>
+
+      <Section title={t("payments.title")}>
+        <AppPayments appId={app.id} />
       </Section>
 
       <Section title={t("usage.title")}>

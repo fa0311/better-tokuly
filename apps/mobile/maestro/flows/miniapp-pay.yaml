@@ -1,0 +1,131 @@
+appId: app.tokuly.mobile
+name: Pay a mini app's developer in coins, say no once, come up short, and reach the limit
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# Needs what miniapps.yaml needs (a loopback mini app, its admin address, the sample on the host).
+- runScript: ../scripts/miniapp-pay.js
+- runFlow:
+    when:
+      true: ${output.run == 'yes'}
+    commands:
+      - runFlow: ../subflows/launch.yaml
+      - tapOn: { id: "welcome-sign-in" }
+      - runFlow:
+          file: ../subflows/sign-in.yaml
+          env:
+            ACCOUNT: ${output.me}
+            PASSWORD: ${PASSWORD}
+      - openLink: ${output.link}
+      - runFlow: ../subflows/confirm-open-link.yaml
+      - extendedWaitUntil:
+          visible: "だれと割る？"
+          timeout: 30000
+      - scrollUntilVisible:
+          element: "ジュースをおごる.*"
+          centerElement: true
+
+      # Allowed once; then the payment, with what is left after it.
+      - tapOn: "ジュースをおごる.*"
+      - runFlow: ../subflows/mini-app-allow.yaml
+      - extendedWaitUntil:
+          visible: { id: "mini-app-pay", enabled: true }
+          timeout: 15000
+      - assertVisible: { id: "mini-app-payment-title", text: "ジュースをおごる" }
+      - assertVisible: { id: "mini-app-payment-after", text: ".*50" }
+      - waitForAnimationToEnd
+      - takeScreenshot: 01-pay
+      # A no.
+      - tapOn: { id: "mini-app-payment-cancel" }
+      - extendedWaitUntil:
+          visible: "またこんどね！"
+          timeout: 15000
+      # No sheet opens for three seconds after a "no": tapped until one does. The second tap of a
+      # double tap pays nothing more.
+      - repeat:
+          times: 5
+          while:
+            notVisible: { id: "mini-app-payment" }
+          commands:
+            - tapOn: "ジュースをおごる.*"
+            - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible: { id: "mini-app-pay", enabled: true }
+          timeout: 15000
+      - doubleTapOn: { id: "mini-app-pay" }
+      - extendedWaitUntil:
+          visible: "ごちそうさま.*"
+          timeout: 20000
+      - waitForAnimationToEnd
+      - takeScreenshot: 02-paid
+
+      # The 50 coins left go too; then there are too few, and the shop is one press away.
+      - tapOn: "ジュースをおごる.*"
+      - extendedWaitUntil:
+          visible: { id: "mini-app-pay", enabled: true }
+          timeout: 15000
+      - tapOn: { id: "mini-app-pay" }
+      - extendedWaitUntil:
+          notVisible: { id: "mini-app-payment" }
+          timeout: 20000
+      - waitForAnimationToEnd
+      - tapOn: "ジュースをおごる.*"
+      - extendedWaitUntil:
+          visible: { id: "mini-app-payment-buy" }
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: 03-short
+      - tapOn: { id: "mini-app-payment-buy" }
+      - extendedWaitUntil:
+          visible: { id: "wallet-buy-screen" }
+          timeout: 15000
+      - runFlow: ../subflows/back.yaml
+      # The sheet is there again, as it was.
+      - extendedWaitUntil:
+          visible: { id: "mini-app-payment-buy" }
+          timeout: 15000
+      - tapOn: { id: "mini-app-payment-cancel" }
+      - extendedWaitUntil:
+          visible: "コインがたりなかったよ"
+          timeout: 15000
+
+      # Coins enough, and the person's own limit reached: said in words, the button there for another try.
+      - runScript: ../scripts/miniapp-pay-limit.js
+      - repeat:
+          times: 5
+          while:
+            notVisible: { id: "mini-app-payment" }
+          commands:
+            - tapOn: "ジュースをおごる.*"
+            - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible: { id: "mini-app-pay", enabled: true }
+          timeout: 15000
+      - tapOn: { id: "mini-app-pay" }
+      - extendedWaitUntil:
+          visible: { id: "mini-app-payment-limit" }
+          timeout: 15000
+      - assertVisible: { id: "mini-app-pay", enabled: true }
+      - waitForAnimationToEnd
+      - takeScreenshot: 04-limit
+      # The back button is a no as well.
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible: "いまは支払えないみたい"
+          timeout: 15000
+
+      # In the history: what it was for, in which app.
+      - tapOn: { id: "mini-app-back" }
+      - openLink: "tokuly://wallet/history"
+      - runFlow: ../subflows/confirm-open-link.yaml
+      - extendedWaitUntil:
+          visible: { id: "wallet-history-list" }
+          timeout: 15000
+      - tapOn: "アプリで支払ったよ"
+      - extendedWaitUntil:
+          visible: { id: "wallet-entry-sheet" }
+          timeout: 5000
+      - assertVisible: "ジュースをおごる"
+      - assertVisible: "割り勘"
+      - waitForAnimationToEnd
+      - takeScreenshot: 05-history

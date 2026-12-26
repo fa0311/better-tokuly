@@ -116,11 +116,41 @@ and [redeems the code](#authorising) itself.
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
 
+`pay` adds four: `PAYMENT_DECLINED` (the person closed the sheet: a no), `INSUFFICIENT_COINS`, `SPENDING_LIMIT` (the
+limit the person set themselves; no number comes with it) and `PAYMENTS_OFF` (this Tokuly takes no payments to applications).
+
 The browser's console names two more:
 
 - **"blocked by CORS policy" for your own files**: your server does not send `Access-Control-Allow-Origin: *`.
 - **The same for Tokuly's API**: the request asked for credentials. Call it without cookies (`credentials: "omit"`); the
   token says who it is.
+
+## Selling something
+
+Name `wallet:write` in the manifest. The page asks for the coins; the person pays on Tokuly's own sheet:
+
+```js
+const order = await (await fetch("https://shop.example/orders", { method: "POST" })).json(); // your server's own record
+const { id } = await tokuly.pay({
+  amount: 100, // coins
+  title: "Golden theme", // what the person reads, on the sheet and in their coin history
+  reference: order.id, // yours: up to 200 characters, which Tokuly does not read
+  idempotencyKey: order.id, // the same key is the same payment, so a retry never charges twice
+});
+await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", body: id });
+```
+
+**Hand it over from your own server, never on the word of the page**, which anybody can change. The server asks Tokuly:
+
+- `GetAppPayment` with the person's token of your application ([with a server](#authorising)) or a personal token of yours:
+  `state` is `APP_PAYMENT_STATE_PAID`, and `app_id`, `amount` and `reference` are those of the order. Or
+- the webhook `app_payment.paid`, which arrives also when the page was closed before it heard the answer.
+
+Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
+platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
+back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
+server keeps all this: [payments](../domains/dev.md#payments). An application's owner cannot pay themselves
+(`INVALID_REQUEST`), so try a purchase with a second account in the approved mini app.
 
 ## Review
 
@@ -261,7 +291,11 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   again after a lost answer posts once.
 - **Money.** A token with `wallet:write` spends through the same RPCs as any application's, within the
   person's spending limit. Paying the mini app's developer is another call, which the person confirms themselves
-  in Tokuly's own sheet: [payments](../domains/dev.md#payments).
+  in Tokuly's own sheet: [payments](../domains/dev.md#payments). The sheet shows the amount and title the server
+  answered, not what the page sent. A sheet that goes away unconfirmed declines the payment, whether the person closed
+  it, the frame went to another page or the mini app was closed; a yes already on its way still counts.
+- **Answers and pages.** A call is answered only to the page that asked: once another page is in the frame, the
+  sheet of the last one closes and its answer is dropped (`pageCalls`).
 
 ## Bridge messages
 
@@ -273,7 +307,8 @@ whole number and comes back unchanged. Methods live under `tokuly/`, so another 
 in the same page is not mistaken for the bridge. Messages that are not requests of the bridge,
 notifications (no `id`) and batches are ignored, not answered. `tokuly/hello` carries
 `{ protocol: 2 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
-with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words.
+with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words. A new method does not
+raise the version: a host without it answers `UNKNOWN_METHOD`, and the mini apps that do not use it go on.
 
 | Method (under `tokuly/`) | Needs | Result |
 | --- | --- | --- |
@@ -282,6 +317,7 @@ with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message
 | `pickFriends` | `friends` | the picked people, as `getProfile` (`max` up to 20) |
 | `shareCard` | a conversation | a card (`title`, `text`, `path` on the mini app's origin) shared after the person confirms |
 | `authorize` | the scopes it names | `{ code }`: an authorization code for `scopes`, bound to `codeChallenge` |
+| `pay` | `wallet:write` | `{ id, state: "paid" }` once the person paid `amount` coins for `title` ([selling something](#selling-something)) |
 | `close` | | the page goes back to the chat |
 
 Fields, limits and reasons (`INVALID_REQUEST`, `SCOPE_NOT_REQUESTED`, `CONSENT_DENIED`,
@@ -383,7 +419,8 @@ The sample's server lets `http://localhost:3000` and `http://localhost:53000` fr
 `TOKULY_MINIAPP_HOSTS` (comma-separated origins) for another web origin. To try it from a chat,
 run the API with `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true`, submit it, approve it as a moderator,
 and send `<web origin>/miniapps/<app id>` into the chat. The browser tests
-(`apps/web/e2e/miniapps.spec.ts`, [`docs/develop/testing.md`](testing.md#web)) start the same
+(`apps/web/e2e/miniapps.spec.ts`, and `miniapp-pay.spec.ts` for its 「ジュースをおごる」 button, which pays its developer 50
+coins for nothing in return; [`docs/develop/testing.md`](testing.md#web)) start the same
 server.
 
 ### The samples and the SDK as a package

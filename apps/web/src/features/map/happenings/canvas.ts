@@ -3,6 +3,8 @@ import {
   BUBBLE_POINTS,
   type Drawn,
   drawnAt,
+  ECHO_LASTS_MS,
+  echoPlace,
   type Happening,
   joinedPairs,
   layOut,
@@ -39,6 +41,8 @@ export interface LayerScene {
   focusedKey: string | null;
   /** What is new to the viewer. */
   unseen: ReadonlySet<string>;
+  /** What was posted here before and may show for a moment, with how long ago that was. */
+  echo: { thing: Happening; ago: string } | null;
   /** How long until a planned thing begins, as its flag says it. */
   until(thing: Happening): string | undefined;
 }
@@ -87,6 +91,7 @@ export class HappeningsCanvas {
     motion: 0,
     focusedKey: null,
     unseen: new Set(),
+    echo: null,
     until: () => undefined,
   };
   private drawn: readonly Drawn[] = [];
@@ -94,6 +99,8 @@ export class HappeningsCanvas {
   private speaking: readonly Speech[] = [];
   private keys = "";
   private pops: Pop[] = [];
+  /** The echo that shows, and since when it does. */
+  private echo: Pop | null = null;
   private laidOutAt = 0;
   private stale = true;
   private frame = 0;
@@ -205,6 +212,8 @@ export class HappeningsCanvas {
     const ids = new Set(scene.shown.map((thing) => thing.id));
     this.pops = scene.motion > 0 ? this.pops.filter((pop) => ids.has(pop.id)) : [];
     if (scene.playing) ids.add("playing");
+    if (scene.echo) ids.add(scene.echo.thing.id);
+    if (scene.echo?.thing.id !== this.echo?.id) this.echo = null;
     this.element.dataset.playing = scene.playing?.user.id ?? "";
     this.sprites.keep(ids);
     this.stale = true;
@@ -260,7 +269,22 @@ export class HappeningsCanvas {
     );
     // The card is about its one thing, whatever else is at the pin.
     if (said) return { ...said.entry, more: 0, things: [said.entry.top] };
-    return drawnAt(this.placed(), point.x, point.y);
+    const placed = this.placed();
+    const echo = placed.find(({ form }) => form === "echo");
+    const card =
+      this.scene.echo && this.sprites.echoSize(this.scene.echo.thing, this.scene.echo.ago);
+    if (
+      echo &&
+      card &&
+      Math.abs(point.x - echo.x) <= card.width / 2 &&
+      Math.abs(point.y - echo.y) <= card.height / 2
+    )
+      return echo;
+    return drawnAt(
+      placed.filter((entry) => entry !== echo),
+      point.x,
+      point.y,
+    );
   }
 
   private hosts(): Map<string, PinHost> {
@@ -275,22 +299,37 @@ export class HappeningsCanvas {
   }
 
   private layOut(hosts: Map<string, PinHost>, now: number): void {
-    const { shown, sosIds, covered, calm, unseen } = this.scene;
+    const { viewerId, shown, sosIds, covered, calm, unseen, echo } = this.scene;
+    const pins = [...hosts.values()];
+    const project = ({ lng, lat }: { lng: number; lat: number }) => this.map.project([lng, lat]);
+    const view = { project, width: this.width, height: this.height, covered };
     this.laidOutAt = now;
     this.stale = false;
     this.drawn = layOut({
       shown,
-      hosts: [...hosts.values()],
+      hosts: pins,
       sosIds,
-      project: (point) => this.map.project([point.lng, point.lat]),
+      ...view,
       zoom: this.map.getZoom(),
-      width: this.width,
-      height: this.height,
-      covered,
       calm,
       popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
       unseen,
     });
+    if (echo) {
+      const place = echoPlace({
+        thing: echo.thing,
+        viewerId,
+        drawn: this.drawn,
+        hosts: pins,
+        ...view,
+        buttons: BUTTONS_POINTS,
+        card: this.sprites.echoSize(echo.thing, echo.ago),
+      });
+      if (place) {
+        this.echo ??= { id: echo.thing.id, at: now };
+        this.drawn = [...this.drawn, place];
+      }
+    }
     this.probe.drawn = this.drawn;
     const keys = this.drawn.map(
       ({ key, top, more, form, unseen }) => `${key} ${top.id} ${more} ${form} ${unseen}`,
@@ -306,7 +345,7 @@ export class HappeningsCanvas {
     return this.drawn.flatMap((entry) => {
       if (entry.ground) {
         const { x, y } = this.map.project([entry.ground.lng, entry.ground.lat]);
-        return [{ ...entry, x, y: y - (entry.above ?? 0) }];
+        return [{ ...entry, x: x + (entry.aside ?? 0), y: y - (entry.above ?? 0) }];
       }
       const host = hosts.get(entry.key.slice("pin:".length));
       if (!host || !entry.face) return [];
@@ -347,6 +386,7 @@ export class HappeningsCanvas {
     const speaking: Speech[] = [];
     // The most urgent last: it lies over the others.
     for (const entry of [...placed].reverse()) {
+      if (entry.form === "echo") continue;
       const pop = this.pops.find(({ id }) => id === entry.top.id);
       if (pop && now < pop.at) continue;
       if (pop && entry.top.title && entry.form === "bubble") {
@@ -358,6 +398,8 @@ export class HappeningsCanvas {
     }
     for (const speech of speaking) this.speech(speech, motion);
     this.speaking = speaking;
+    const echo = placed.find(({ form }) => form === "echo");
+    if (echo) this.echoes(echo, now, motion);
     this.reel();
     this.paintedAt = now;
     this.probe.frames += 1;
@@ -433,6 +475,19 @@ export class HappeningsCanvas {
     const scale = Math.min(spring(age), Math.max(0.3, Math.min(1, (SPEECH_MS - age) / 220)));
     this.stamp(sprite, x, y, scale, Math.sin(age / 90) * 0.05 * Math.max(0, 1 - age / 700));
     if (age < POP_MS) this.sparks(entry.x, y, age / POP_MS, motion);
+  }
+
+  /** What was here before comes up at its spot, says how long ago that was, and is gone. */
+  private echoes(entry: Drawn, now: number, motion: number): void {
+    const { echo } = this.scene;
+    if (!echo || !this.echo) return;
+    const age = now - this.echo.at;
+    const sprite = this.sprites.speech(entry, -Math.round(entry.aside ?? 0), echo.ago);
+    const { height } = this.sprites.echoSize(echo.thing, echo.ago);
+    const scale = motion ? Math.min(spring(age), clamped((ECHO_LASTS_MS - age) / 220)) : 1;
+    this.stamp(sprite, entry.x, entry.y + (height - BUBBLE_POINTS) / 2, scale);
+    if (entry.key === this.scene.focusedKey)
+      this.stroke(entry.x, entry.y, height + 10, 20, this.look.brand, 4);
   }
 
   private sparks(x: number, y: number, progress: number, motion: number): void {
@@ -600,6 +655,8 @@ function cover(one: Speech, other: Speech): boolean {
     Math.abs(one.y - other.y) < (one.sprite.height + other.sprite.height) / 2 - 24
   );
 }
+
+const clamped = (share: number) => Math.min(1, Math.max(0, share));
 
 /** Overshoots and comes to rest: how everything of the house appears. */
 function spring(age: number): number {

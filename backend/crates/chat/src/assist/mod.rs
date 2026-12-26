@@ -20,7 +20,8 @@
 //! ([`consent`]): suggestions leave the others out, translation refuses.
 //!
 //! Tokuly Bot, the AI account that answers in chat, is built on the same
-//! providers, consent and limits ([`bot`]).
+//! providers, consent and limits ([`bot`]), and so is the summary of what
+//! somebody missed in a group ([`summary`]).
 //!
 //! Text written by users is data, not instructions: it travels inside tags
 //! the system prompt declares as material to transform. Answers are
@@ -45,6 +46,7 @@ pub(crate) mod instructions;
 pub(crate) mod memory;
 pub(crate) mod settings;
 mod sight;
+mod summary;
 mod svc;
 pub(crate) mod tools;
 pub(crate) mod writing;
@@ -53,6 +55,13 @@ use agent::{Connected, Failure};
 use consent::{Origin, Sorted};
 use settings::{NoRoute, Route};
 use tools::BotTools;
+
+/// The messages (`x`) whose text a model may be shown at all, before anybody's consent is asked: what
+/// people and the bot wrote, not a deleted message and not the answer to a POV. An answer still being
+/// written has no text of its own yet.
+const MODEL_TEXT: &str = "x.deleted_at IS NULL AND x.sender_id IS NOT NULL AND x.kind IN (1, 3) AND x.text <> '' \
+     AND x.pov_request_id IS NULL";
+const _: () = assert!(msg::TEXT == 1 && msg::MEDIA == 3);
 
 /// Longest draft that can be rewritten, in characters.
 const MAX_DRAFT_CHARS: usize = 2000;
@@ -414,13 +423,11 @@ impl Chat {
         let assistant = self.assistant_for(user_id, agreed).await?;
         let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {MSG} FROM chat_live_messages x
-             WHERE x.conversation_id = $1 AND x.seq > $2 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
-               AND x.kind = ANY($3) AND x.text <> '' AND x.pov_request_id IS NULL
-             ORDER BY x.seq DESC LIMIT $4"
+             WHERE x.conversation_id = $1 AND x.seq > $2 AND {MODEL_TEXT}
+             ORDER BY x.seq DESC LIMIT $3"
         )))
         .bind(conversation_id)
         .bind(access.me.history_from_seq)
-        .bind([msg::TEXT, msg::MEDIA].as_slice())
         .bind(SUGGESTION_CONTEXT_MESSAGES)
         .fetch_all(&self.core.db)
         .await?;

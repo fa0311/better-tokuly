@@ -122,7 +122,7 @@ beforeEach(() => {
       approximate: false,
     },
     stopOwed: false,
-    delivery: { acceptedAt: null, missed: 0 },
+    delivery: { acceptedAt: null, at: null, missed: 0 },
   });
 });
 
@@ -157,7 +157,7 @@ describe("MapScreen", () => {
     if (access) useSharing.setState({ access: { ...access, foreground: "granted" }, choice: "on" });
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderMap();
-    await act(() => useSharing.setState({ delivery: { acceptedAt: null, missed: 2 } }));
+    await act(() => useSharing.setState({ delivery: { acceptedAt: null, at: null, missed: 2 } }));
     const shown = JSON.stringify(screen.toJSON());
     expect(screen.getAllByTestId("sharing-status-undelivered")).toHaveLength(1);
     expect(shown.indexOf('"happenings-list"')).toBeGreaterThan(-1);

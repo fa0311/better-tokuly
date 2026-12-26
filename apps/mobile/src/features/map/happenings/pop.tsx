@@ -1,4 +1,5 @@
 import { Marker } from "@maplibre/maplibre-react-native";
+import type { common } from "@tokuly/api";
 import { BUBBLE_POINTS, type Happening } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -24,11 +25,13 @@ const SPEECH_MS = 4_500;
 /** Without words there is nothing to read. */
 const BURST_MS = 1_200;
 export const popLasts = ({ title }: Happening) => (title ? SPEECH_MS : BURST_MS);
+/** The words on a card grow with the phone's text up to this. */
+export const SPEECH_TEXT_MOST = 1.5;
 const SPARKS = 12;
 const WIDTH = 250;
 const HEIGHT = 150;
 /** The round buttons along the map's right edge: what is said stays clear of them. */
-const BUTTONS_POINTS = 72;
+export const BUTTONS_POINTS = 72;
 
 /** How far the card moves aside so that all of it is on the map; its tail stays at the pin. */
 function aside(x: number, title: string, width: number): number {
@@ -55,6 +58,8 @@ export function Pop({
   onOpen(): void;
 }) {
   const { colors } = useTheme();
+  // Where no pin below says whose it is.
+  const [author] = entry.faces;
   const { top } = entry;
   const scale = useSharedValue(0);
   const burst = useSharedValue(0);
@@ -77,9 +82,6 @@ export function Pop({
     return () => clearTimeout(settling);
   }, [scale, burst, lasts]);
   const card = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  // Where no pin below says whose it is.
-  const [author] = entry.faces;
-  const picture = mediaUrl(top.picture);
   return (
     <Marker
       id={`pop-${top.id}`}
@@ -104,55 +106,101 @@ export function Pop({
           />
         ))}
         <Animated.View style={[card, { transformOrigin: "bottom" }]} className="items-center">
-          <Pressable
+          <Speech
             testID="happening-pop"
-            accessibilityRole="button"
-            accessibilityLabel={top.title}
-            onPress={onOpen}
-            className="min-h-[52px] max-w-[230px] flex-row items-center gap-2 rounded-[18px] bg-surface p-1.5"
-            style={[
-              sticker(colors),
-              { transform: [{ translateX: aside(entry.x, top.title, width) }] },
-            ]}
-          >
-            {picture ? (
-              <Image
-                source={picture}
-                contentFit="cover"
-                style={{ width: 38, height: 38, borderRadius: 12 }}
-              />
-            ) : (
-              <View
-                className="size-[38px] items-center justify-center rounded-xl"
-                style={{ backgroundColor: tint(top.id, colors) }}
-              >
-                <Text allowFontScaling={false} className="text-2xl">
-                  {top.emoji}
-                </Text>
-              </View>
-            )}
-            {author && (
-              <View className="absolute -bottom-2 -left-2">
-                <UserFace link={false} user={author} size="xs" outlined />
-              </View>
-            )}
-            {top.title !== "" && (
-              <Text
-                numberOfLines={2}
-                maxFontSizeMultiplier={1.5}
-                className="shrink pr-1.5 text-[13px] font-black text-ink"
-              >
-                {top.title}
-              </Text>
-            )}
-          </Pressable>
-          <View
-            className="-mt-[7px] size-3 rotate-45 border-r-2 border-b-2 bg-surface"
-            style={{ borderColor: colors.ink }}
+            thing={top}
+            author={author}
+            label={top.title}
+            aside={aside(entry.x, top.title, width)}
+            onOpen={onOpen}
           />
         </Animated.View>
       </View>
     </Marker>
+  );
+}
+
+/** A card with what was said, and its tail; `ago`, over the words: how long ago, of an echo. */
+export function Speech({
+  testID,
+  thing,
+  author,
+  ago,
+  label,
+  aside,
+  size,
+  onOpen,
+}: {
+  testID: string;
+  thing: Happening;
+  author: common.UserSummary | undefined;
+  ago?: string;
+  label: string;
+  /** How far the card's middle is from its tail. */
+  aside: number;
+  /** Where the map made room for just this much. */
+  size?: { width: number; height: number };
+  onOpen(): void;
+}) {
+  const { colors } = useTheme();
+  const picture = mediaUrl(thing.picture);
+  return (
+    <>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onOpen}
+        className="min-h-[52px] max-w-[230px] flex-row items-center gap-2 rounded-[18px] bg-surface p-1.5"
+        style={[sticker(colors), size, { transform: [{ translateX: aside }] }]}
+      >
+        {picture ? (
+          <Image
+            source={picture}
+            contentFit="cover"
+            style={{ width: 38, height: 38, borderRadius: 12 }}
+          />
+        ) : (
+          <View
+            className="size-[38px] items-center justify-center rounded-xl"
+            style={{ backgroundColor: tint(thing.id, colors) }}
+          >
+            <Text allowFontScaling={false} className="text-2xl">
+              {thing.emoji}
+            </Text>
+          </View>
+        )}
+        {author && (
+          <View className="absolute -bottom-2 -left-2">
+            <UserFace link={false} user={author} size="xs" outlined />
+          </View>
+        )}
+        <View className="shrink pr-1.5">
+          {ago && (
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={SPEECH_TEXT_MOST}
+              className="text-[13px] font-black text-brand"
+            >
+              {ago}
+            </Text>
+          )}
+          {thing.title !== "" && (
+            <Text
+              numberOfLines={2}
+              maxFontSizeMultiplier={SPEECH_TEXT_MOST}
+              className="text-[13px] font-black text-ink"
+            >
+              {thing.title}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      <View
+        className="-mt-[7px] size-3 rotate-45 border-r-2 border-b-2 bg-surface"
+        style={{ borderColor: colors.ink }}
+      />
+    </>
   );
 }
 

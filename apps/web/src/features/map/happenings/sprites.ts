@@ -1,5 +1,11 @@
 import type { common } from "@tokuly/api";
-import { BADGE_POINTS, BUBBLE_POINTS, badgeLook, type Drawn } from "@tokuly/core/happenings";
+import {
+  BADGE_POINTS,
+  BUBBLE_POINTS,
+  badgeLook,
+  type Drawn,
+  type Happening,
+} from "@tokuly/core/happenings";
 import { faceTint } from "@tokuly/core/identity";
 import { nameAsGiven } from "#/components/identity";
 import { pictureUrl } from "#/lib/picture";
@@ -262,8 +268,9 @@ export class Sprites {
   /**
    * What was said, for the moment it is said: a card with up to two lines. Its tail points at who
    * said it, `aside` points from the card's middle; where no pin says who that is, their face is on it.
+   * `ago`, over the words: how long ago it was said, of an echo.
    */
-  speech({ top, faces: [user] }: Drawn, aside = 0): Sprite {
+  speech({ top, faces: [user] }: Pick<Drawn, "top" | "faces">, aside = 0, ago = ""): Sprite {
     const { look } = this;
     const px = 13 * look.text;
     const line = px * 1.3;
@@ -274,12 +281,13 @@ export class Sprites {
     const most = 170 * look.text;
     const measure = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
     measure.font = `800 ${px}px ${look.font}`;
-    const lines = wrap(measure, top.title, most, 2);
+    const words = top.title && wrap(measure, top.title, most, 2);
+    const lines = [...(ago ? [ago] : []), ...(words || [])];
     const text = Math.max(...lines.map((entry) => measure.measureText(entry).width));
     const width = pad * 2 + side + 6 + text;
     const height = Math.max(BUBBLE_POINTS, lines.length * line + 16);
     return this.make(
-      `speech ${top.id} ${picture ? 1 : 0} ${user?.id}${face?.picture ? 1 : 0} ${aside}`,
+      `speech ${top.id} ${picture ? 1 : 0} ${user?.id}${face?.picture ? 1 : 0} ${aside} ${ago}`,
       top.id,
       width + EDGE * 2,
       height + EDGE * 2,
@@ -298,15 +306,23 @@ export class Sprites {
         if (face) this.drawFace(context, face, 3, height - 3);
         context.font = measure.font;
         context.textAlign = "left";
-        context.fillStyle = look.ink;
-        for (const [index, entry] of lines.entries())
+        for (const [index, entry] of lines.entries()) {
+          context.fillStyle = ago && index === 0 ? look.brand : look.ink;
           context.fillText(
             entry,
             pad + side + 4,
             height / 2 + (index - (lines.length - 1) / 2) * line + 1,
           );
+        }
       },
     );
+  }
+
+  /** How large the card of an echo is, without the room around it. */
+  echoSize(thing: Happening, ago: string): { width: number; height: number } {
+    const { user } = thing;
+    const card = this.speech({ top: thing, faces: user ? [user] : [] }, 0, ago);
+    return { width: card.width - EDGE * 2, height: card.height - EDGE * 2 };
   }
 
   /** The person of a reel, standing where the item that plays happened. */

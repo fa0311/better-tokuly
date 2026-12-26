@@ -341,6 +341,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
         ("StopBotAnswer", Write, SignedIn),
+        // Many people's words at once, for the person alone: no application, mini app or bot asks for them.
+        ("SummarizeUnread", Session, SignedIn),
         ("GetBotInstructions", Read, SignedIn),
         ("SetBotInstructions", Write, SignedIn),
         // What the bot remembers about somebody is shown to nobody but them, in their own app.

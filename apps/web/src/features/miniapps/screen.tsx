@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
+  type Asked,
   admit,
   authorizeMiniApp,
   cardMessage,
@@ -12,10 +13,15 @@ import {
   miniAppKeys,
   miniAppPageHref,
   opening,
+  type PaymentSheet as Paying,
+  type Payment,
+  pageCalls,
   personOf,
   QUIET_AFTER_NO_MS,
+  startPayment,
 } from "@tokuly/core/miniapps";
-import { answer, type Call, type Card, type Id, refuse } from "@tokuly/miniapp/protocol";
+import { rereadCoins } from "@tokuly/core/wallet";
+import type { Call, Card } from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +34,7 @@ import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { callOnLeave } from "#/lib/leaving-call";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
@@ -37,11 +44,13 @@ import {
   messageClient,
   miniAppClient,
   NS,
+  paymentClient,
   useConversation,
   useMiniApp,
 } from "./api";
 import { listenToFrame, reply } from "./bridge";
 import { AppIcon } from "./parts";
+import { PaymentSheet } from "./payment-sheet";
 import { ConsentSheet, FriendsSheet, ShareSheet } from "./sheets";
 
 /** What the page reads from its address (`miniAppHref`). */
@@ -58,10 +67,12 @@ export interface MiniAppSearch {
 
 /** A call that waits for the person. */
 type Waiting =
-  | { id: Id; kind: "consent"; scopes: dev.ScopeInfo[]; call: Call }
-  | { id: Id; kind: "friends"; max: number }
+  | { asked: Asked; kind: "consent"; scopes: dev.ScopeInfo[] }
+  | { asked: Asked; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
-  | { id: Id; kind: "share"; card: Card; clientId: string };
+  | { asked: Asked; kind: "share"; card: Card; clientId: string }
+  /** From the call on: its sheet opens once the server answered (`paying`). */
+  | { asked: Asked; kind: "pay" };
 
 /**
  * `/miniapps/<id>`: runs an approved mini app, or with `draft=1` the
@@ -131,7 +142,7 @@ function Frame({
 }) {
   const newest = useNewest();
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation(NS);
+  const { t, i18n } = useTranslation([NS, "wallet"]);
   const queryClient = useQueryClient();
   const me = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -139,7 +150,11 @@ function Frame({
   /** What the consent sheet lists: still there while it closes. */
   const [asked, setAsked] = useState<dev.ScopeInfo[]>([]);
   /** The call waiting now, for work that finishes later: it answers only that one. */
-  const pending = useRef<Id | null>(null);
+  const pending = useRef<Asked | null>(null);
+  /** The payment before the person, and what its sheet shows: still there while it closes. */
+  const payment = useRef<Payment | null>(null);
+  const [paying, setPaying] = useState<Paying>();
+  const [payOpen, setPayOpen] = useState(false);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
   const [busy, setBusy] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -183,15 +198,18 @@ function Frame({
     granted,
   });
 
-  const send = (response: Parameters<typeof reply>[1]) => {
-    if (frame.current) reply(frame.current, response);
-  };
+  /** What the page in the frame asks; what another page asked before it is not answered to it. */
+  const [calls] = useState(() =>
+    pageCalls((response) => {
+      if (frame.current) reply(frame.current, response);
+    }),
+  );
 
   /**
    * The people handed to the mini app, as the server gives them out: the
    * mini app's own ID for each, never Tokuly's ID or handle.
    */
-  const handOver = async (id: Id, userIds: string[], single: boolean) => {
+  const handOver = async (asked: Asked, userIds: string[], single: boolean) => {
     try {
       const { people } = await miniAppClient().getMiniAppPeople({
         appId: miniApp.appId,
@@ -199,10 +217,10 @@ function Frame({
         draft,
       });
       const persons = people.map(personOf);
-      send(answer(id, single ? persons[0] : persons));
+      asked.answer(single ? persons[0] : persons);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
-      send(refuse(id, "UNAVAILABLE", "the people could not be handed over"));
+      asked.refuse("UNAVAILABLE", "the people could not be handed over");
     }
   };
 
@@ -211,7 +229,7 @@ function Frame({
    * question what the call still needs. `answered`: the person just did.
    */
   const authorize = async (
-    id: Id,
+    asked: Asked,
     call: Extract<Call, { method: "authorize" }>,
     answered: boolean,
   ) => {
@@ -221,57 +239,55 @@ function Frame({
         miniAppClient().authorizeMiniApp({ appId: miniApp.appId, scopes, codeChallenge, draft }),
       answered,
     );
-    if (next.kind === "code") return send(answer(id, { code: next.code }));
-    if (next.kind === "refuse") return send(refuse(id, next.code, next.message));
+    if (next.kind === "code") return asked.answer({ code: next.code });
+    if (next.kind === "refuse") return asked.refuse(next.code, next.message);
+    if (asked.gone()) return;
     // The server took a moment: another call may be before the person by now.
     const refusal = mayAsk({
       waiting: pending.current !== null,
       quietUntil: quietUntil.current,
       now: Date.now(),
     });
-    if (refusal) return send(refuse(id, refusal.code, refusal.message));
-    wait({ id, kind: "consent", scopes: next.scopes, call });
+    if (refusal) return asked.refuse(refusal.code, refusal.message);
+    wait({ asked, kind: "consent", scopes: next.scopes });
   };
 
   /** Runs a call whose scope (if any) is granted. */
-  const run = (id: Id, call: Call, answered = false) => {
+  const run = (asked: Asked, answered = false) => {
+    const { call } = asked;
     switch (call.method) {
       case "hello":
-        return send(answer(id, launch));
+        return asked.answer(launch);
       case "getProfile":
         return me?.user
-          ? void handOver(id, [me.user.id], true)
-          : send(refuse(id, "UNAVAILABLE", "not signed in"));
+          ? void handOver(asked, [me.user.id], true)
+          : asked.refuse("UNAVAILABLE", "not signed in");
       case "pickFriends":
-        return wait({ id, kind: "friends", max: call.max });
+        return wait({ asked, kind: "friends", max: call.max });
       case "shareCard":
-        return wait({ id, kind: "share", card: call.card, clientId: crypto.randomUUID() });
+        return wait({ asked, kind: "share", card: call.card, clientId: crypto.randomUUID() });
       case "authorize":
-        return void authorize(id, call, answered);
+        return void authorize(asked, call, answered);
+      case "pay":
+        return pay(asked, call, answered);
       case "close":
-        send(answer(id, { closed: true }));
+        asked.answer({ closed: true });
         window.location.assign(back);
     }
   };
 
-  const onCall = (id: Id, call: Call) => {
-    const step = admit(call, {
+  const onCall = (asked: Asked) => {
+    const step = admit(asked.call, {
       requested,
       granted,
       inConversation: launch.inConversation,
-      waiting: waiting !== null,
+      waiting: pending.current !== null,
       quietUntil: quietUntil.current,
       now: Date.now(),
     });
-    if (step.kind === "refuse") return send(refuse(id, step.code, step.message));
-    if (step.kind === "ask")
-      return wait({
-        id,
-        kind: "consent",
-        scopes: miniApp.scopes.filter(({ scope }) => scope === step.scope),
-        call,
-      });
-    run(id, call);
+    if (step.kind === "refuse") return asked.refuse(step.code, step.message);
+    if (step.kind === "ask") return askFor(asked, step.scope);
+    run(asked);
   };
   const latest = useRef(onCall);
   useEffect(() => {
@@ -281,12 +297,87 @@ function Frame({
   useEffect(() => {
     const element = frame.current;
     if (!element || misnamed || reloads < 0) return;
-    return listenToFrame(element, (id, call) => latest.current(id, call));
-  }, [misnamed, reloads]);
+    return listenToFrame(element, (id, call) => latest.current(calls.asked(id, call)));
+  }, [misnamed, reloads, calls]);
+
+  function askFor(asked: Asked, wanted: string) {
+    wait({
+      asked,
+      kind: "consent",
+      scopes: miniApp.scopes.filter(({ scope }) => scope === wanted),
+    });
+  }
+
+  /** A payment, from the request to the answer (`startPayment`): no other call is before the person meanwhile. */
+  function pay(asked: Asked, call: Extract<Call, { method: "pay" }>, consented: boolean) {
+    const limit = { timeoutMs: HAND_OVER_TIMEOUT_MS };
+    wait({ asked, kind: "pay" });
+    payment.current = startPayment(
+      asked,
+      {
+        request: async () =>
+          (
+            await paymentClient().requestAppPayment(
+              {
+                appId: miniApp.appId,
+                amount: BigInt(call.amount),
+                title: call.title,
+                reference: call.reference,
+                idempotencyKey: call.idempotencyKey,
+                draft,
+              },
+              limit,
+            )
+          ).payment,
+        confirm: async (id) => (await paymentClient().confirmAppPayment({ id }, limit)).payment,
+        decline: async (id, leaving) =>
+          leaving
+            ? callOnLeave(
+                "tokuly.dev.v1.AppPaymentService/DeclineAppPayment",
+                JSON.stringify({ id }),
+              )
+            : paymentClient().declineAppPayment({ id }, limit),
+        show: (sheet) => {
+          setPayOpen(sheet !== undefined);
+          if (sheet) setPaying(sheet);
+        },
+        askConsent: () => {
+          payment.current = null;
+          askFor(asked, "wallet:write");
+        },
+        paid: () => {
+          rereadCoins(queryClient);
+          toast.success(t("wallet:appPayment.paid"));
+        },
+        ended: () => {
+          payment.current = null;
+          settle();
+        },
+      },
+      consented,
+    );
+  }
+
+  /** Another page is in the frame: what the last one asked is over, its sheet too. */
+  const dropGone = () => {
+    if (!pending.current?.gone()) return;
+    if (payment.current) void payment.current.leave();
+    else settle();
+  };
+
+  // The mini app is closed: a payment nobody confirmed is not left open behind it.
+  useEffect(() => {
+    const leave = () => void payment.current?.leave();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
 
   function wait(next: Waiting) {
     if (next.kind === "consent") setAsked(next.scopes);
-    pending.current = next.id;
+    pending.current = next.asked;
     setWaiting(next);
   }
 
@@ -307,7 +398,7 @@ function Frame({
 
   const grant = async () => {
     if (waiting?.kind !== "consent") return;
-    const { id, call } = waiting;
+    const { asked } = waiting;
     const scopes = waiting.scopes.map((scope) => scope.scope);
     try {
       const response = await miniAppClient().grantMiniApp(
@@ -319,9 +410,9 @@ function Frame({
         grantedScopes: response.grantedScopes,
         mine: !draft,
       });
-      if (pending.current !== id) return;
+      if (pending.current !== asked) return;
       settle();
-      run(id, call, true);
+      run(asked, true);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
     }
@@ -329,7 +420,7 @@ function Frame({
 
   const shareCard = async () => {
     if (waiting?.kind !== "share") return;
-    const { id, card, clientId } = waiting;
+    const { asked, card, clientId } = waiting;
     try {
       await messageClient().sendMessage(
         {
@@ -339,8 +430,8 @@ function Frame({
         },
         { timeoutMs: HAND_OVER_TIMEOUT_MS },
       );
-      if (pending.current !== id) return;
-      send(answer(id, { shared: true }));
+      if (pending.current !== asked) return;
+      asked.answer({ shared: true });
       settle();
       toast.success(t("share.done"));
     } catch (error) {
@@ -351,7 +442,7 @@ function Frame({
   const cancel = (code: "CONSENT_DENIED" | "CANCELLED") => {
     // A "no" while a "yes" is on its way would answer twice.
     if (busy) return;
-    if (waiting) send(refuse(waiting.id, code, "the person said no"));
+    waiting?.asked.refuse(code, "the person said no");
     quietUntil.current = Date.now() + QUIET_AFTER_NO_MS;
     settle();
   };
@@ -416,7 +507,11 @@ function Frame({
                   {
                     label: t("menu.reload"),
                     icon: <RotateCw className="size-4" />,
-                    onSelect: () => setReloads(reloads + 1),
+                    onSelect: () => {
+                      calls.left();
+                      dropGone();
+                      setReloads(reloads + 1);
+                    },
                   },
                   {
                     label: t("menu.revoke"),
@@ -459,6 +554,10 @@ function Frame({
             referrerPolicy="origin"
             className="min-h-0 w-full flex-1 border-0 bg-white"
             data-testid="mini-app-frame"
+            onLoad={() => {
+              calls.loaded();
+              dropGone();
+            }}
           />
         )}
       </div>
@@ -484,7 +583,7 @@ function Frame({
         onPick={(friends: common.UserSummary[]) => {
           if (waiting)
             void handOver(
-              waiting.id,
+              waiting.asked,
               friends.map((friend) => friend.id),
               false,
             );
@@ -500,6 +599,17 @@ function Frame({
         busy={busy}
         onShare={() => void handing(shareCard)}
         onCancel={() => cancel("CANCELLED")}
+      />
+      <PaymentSheet
+        open={payOpen}
+        miniApp={miniApp}
+        paying={paying}
+        onPay={() => void payment.current?.confirm()}
+        onClose={(short) => {
+          if (paying?.confirming) return;
+          quietUntil.current = Date.now() + QUIET_AFTER_NO_MS;
+          void payment.current?.close(short);
+        }}
       />
     </div>
   );

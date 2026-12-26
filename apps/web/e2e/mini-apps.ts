@@ -14,15 +14,18 @@ export async function approvedMiniApp(
     name = "割り勘",
     description,
     adultsOnly,
+    developer: owner,
   }: {
     path: string;
     scopes: string[];
     name?: string;
     description?: string;
     adultsOnly?: boolean;
+    /** Instead of a fresh account: whose it is. */
+    developer?: Account;
   },
 ): Promise<string> {
-  const developer = await createAccount(request, "dev");
+  const developer = owner ?? (await createAccount(request, "dev"));
   const { app } = await rpc<{ app: { id: string } }>(
     request,
     "tokuly.dev.v1.AppService/CreateApp",

@@ -350,8 +350,8 @@ async function report(
   const outcome = await realtime().sendLocation(sample);
   if (!stillSharing()) return null;
   if (outcome === "failed" && mayFallBack(startedAt, Date.now()))
-    return reportOverRpc(sample, userId, stillSharing);
-  noteReport(userId, outcome === "accepted");
+    return reportOverRpc(sample, position, userId, stillSharing);
+  noteReport(userId, outcome === "accepted", position);
   return outcome === "accepted";
 }
 
@@ -363,11 +363,12 @@ async function reportNow(
 ): Promise<void> {
   const sample = await sampleOf(position, userId, stillSharing);
   // If the server has no fix afterwards, the request that follows says so.
-  if (sample) await reportOverRpc(sample, userId, stillSharing);
+  if (sample) await reportOverRpc(sample, position, userId, stillSharing);
 }
 
 async function reportOverRpc(
   sample: geo.LocationSample,
+  position: OwnPosition,
   userId: string,
   stillSharing: () => boolean,
 ): Promise<boolean | null> {
@@ -376,14 +377,16 @@ async function reportOverRpc(
   // The server has a newer one, or this very one: nothing is known to be wrong.
   if (answer === "skipped") return skippedSuffices(useSharing.getState().delivery);
   const arrived = answer === "taken";
-  noteReport(userId, arrived);
+  noteReport(userId, arrived, position);
   return arrived;
 }
 
 /** Notes whether the server took a position of `userId` (the state shown follows it). */
-function noteReport(userId: string, arrived: boolean): void {
+function noteReport(userId: string, arrived: boolean, position: OwnPosition): void {
   if (useSharing.getState().userId !== userId) return;
-  useSharing.setState((state) => ({ delivery: withReport(state.delivery, arrived, serverNow()) }));
+  useSharing.setState(({ delivery }) => ({
+    delivery: withReport(delivery, arrived, position, serverNow()),
+  }));
 }
 
 async function sampleOf(

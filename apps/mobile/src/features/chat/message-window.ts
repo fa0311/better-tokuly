@@ -18,6 +18,7 @@ import { notRead } from "#/components/page";
 import { pager, useTimeline, useUnreadOf } from "./data";
 import { previewMessage, useOutgoing } from "./outbox";
 import type { Shown } from "./secret/shown";
+import type { Missed } from "./summary";
 
 /**
  * The rows of an open conversation and the paging around them: the held
@@ -49,11 +50,12 @@ export function useMessageWindow(
   }, []);
   const loaded = behind ? undefined : timeline.data;
 
-  // Where the reader had read to when the conversation opened; settled once, before the first rows.
-  const [unreadAfter, setUnreadAfter] = useState<bigint | null | undefined>(undefined);
+  // Where the reader had read to when the conversation opened (`null`: nothing was unread); settled
+  // once, before the first rows.
+  const [missed, setMissed] = useState<Missed | null | undefined>(undefined);
   const unread = useUnreadOf(conversation);
-  if (unreadAfter === undefined && loaded && conversation)
-    setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
+  if (missed === undefined && loaded && conversation)
+    setMissed(unread.count > 0 ? { after: unread.readSeq, count: unread.count } : null);
 
   // What disappears while the conversation is open leaves its room: nothing being read moves.
   const [gone, setGone] = useState(NO_GONE_ROWS);
@@ -71,10 +73,10 @@ export function useMessageWindow(
         gone: gone.rows,
         // Messages on their way are drawn at the live end only.
         pending: loaded?.hasNewer ? [] : outgoing.map((item) => previewMessage(item, sender)),
-        unreadAfterSeq: unreadAfter ?? undefined,
+        unreadAfterSeq: missed?.after,
         myId,
       }),
-    [messages, loaded, gone.rows, outgoing, unreadAfter, sender, myId],
+    [messages, loaded, gone.rows, outgoing, missed, sender, myId],
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.
@@ -90,7 +92,8 @@ export function useMessageWindow(
     /** Nothing to show yet, not even a message on its way. */
     unread: (notRead(timeline) || behind) && rows.length === 0,
     /** The first messages are there, but what they say, or "unread from here", is not known yet. */
-    settling: loaded !== undefined && (unreadAfter === undefined || shown.reading),
+    settling: loaded !== undefined && (missed === undefined || shown.reading),
+    missed,
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
     newest: loaded?.messages.at(-1),

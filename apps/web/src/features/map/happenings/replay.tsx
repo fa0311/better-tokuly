@@ -6,6 +6,8 @@ import {
   type HappeningDay,
   isEmptyDay,
   markIndex,
+  type OwnWay,
+  ownWay,
   REPLAY_SPEEDS,
   type ReplaySpan,
   replayLoaded,
@@ -26,13 +28,14 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { Slider } from "#/components/ui/slider";
-import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
+import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
 import { usePlayback } from "#/lib/playback";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useNow } from "../clock";
 import { useFriendsById } from "../data";
 import { useMotion } from "../effects";
 import { fitMapToPoints, MapPin, RouteLine, useMap } from "../map-view";
@@ -82,8 +85,10 @@ function Played({
   const still = useMotion() === 0;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
   const own = useQuery(historyQueries.route(historyClient, date, zone));
+  const way = ownWay(own);
   const replay =
     day.data &&
+    way !== "pending" &&
     replayOf({
       span,
       now,
@@ -108,7 +113,7 @@ function Played({
         span={span}
         day={day.data}
         failed={day.isLoadingError}
-        own={own.isLoadingError ? "failed" : own.data ? "read" : "pending"}
+        own={way}
         still={still}
         onRetry={() => void day.refetch()}
       />
@@ -250,14 +255,15 @@ function ReplayBar({
   span: ReplaySpan;
   day: HappeningDay | undefined;
   failed: boolean;
-  own: "pending" | "failed" | "read";
+  own: OwnWay;
   still: boolean;
   onRetry(): void;
 }) {
   const { t, i18n } = useTranslation("map");
   const map = useMap();
   const wide = useIsWide();
-  const today = useAccountToday();
+  // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
+  const today = accountToday(useNow(MINUTE));
   const state = useReplay();
   const { replay, at, playing, speed } = state;
   const note = replayNote({ state, day, failed, own });

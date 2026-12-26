@@ -7,6 +7,10 @@
  *   const friends = await tokuly.pickFriends({ max: 5 });
  *   await tokuly.shareCard({ title: "割り勘", text: "1人 ¥1,200", path: "/?total=3600" });
  *
+ * Selling something for coins: the person confirms each payment on Tokuly's own sheet.
+ *
+ *   const { id } = await tokuly.pay({ amount: 100, title: "ヒント5回", reference: "hints-5" });
+ *
  * Everything else Tokuly can do goes through its API, with an OAuth token the
  * person allowed (`./session.ts`):
  *
@@ -69,6 +73,25 @@ export interface MiniApp {
    * within 60 seconds, at `launch.api.baseUrl` + `/oauth/token`, with the verifier and its client secret.
    */
   authorizeCode(scopes: string[], codeChallenge: string): Promise<string>;
+  /**
+   * Asks the person to pay you `amount` coins; resolves once they have. Needs the `wallet:write` scope.
+   * `title` is what they read (up to 80 characters), `reference` your own (an order number, say).
+   *
+   * Hand over what was bought only once your server has seen the payment as paid (`GetAppPayment` or
+   * the webhook `app_payment.paid`): a page can be made to say anything.
+   *
+   * The same `idempotencyKey` is the same payment: name one when you may ask again for an order, after
+   * a lost connection say. Left out, every call is a payment of its own.
+   *
+   * Refused with `PAYMENT_DECLINED`, `INSUFFICIENT_COINS`, `SPENDING_LIMIT`, `PAYMENTS_OFF` and the
+   * reasons every call has (`reasonOf`).
+   */
+  pay(payment: {
+    amount: number;
+    title: string;
+    reference?: string;
+    idempotencyKey?: string;
+  }): Promise<Results["pay"]>;
   /** Asks Tokuly to close the mini app. */
   close(): void;
 }
@@ -146,7 +169,7 @@ export async function connect(
   });
 
   let counter = 0;
-  /** Calls that wait for the person (consent, picker, share sheet) are not timed. */
+  /** Calls that wait for the person (consent, picker, share and payment sheets) are not timed. */
   const call = <M extends Method>(request: Extract<Call, { method: M }>, timed: boolean) =>
     new Promise<Results[M]>((resolve, reject) => {
       counter += 1;
@@ -182,6 +205,8 @@ export async function connect(
     },
     authorize: (scopes) => openSession(launch, scopes, authorizeCode),
     authorizeCode,
+    pay: ({ amount, title, reference = "", idempotencyKey = crypto.randomUUID() }) =>
+      call({ method: "pay", amount, title, reference, idempotencyKey }, false),
     close: () => void call({ method: "close" }, true).catch(() => undefined),
   };
 }

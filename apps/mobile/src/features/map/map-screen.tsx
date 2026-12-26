@@ -49,7 +49,7 @@ import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { toast, Urgent } from "#/components/toast";
 import { useCreateSubject } from "#/features/create/store";
-import { useAccountToday } from "#/features/history/data";
+import { useAccountTimeZone } from "#/features/history/data";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
 import { SectionSwitcher } from "#/features/navigation/section-switcher";
 import { PlaceBubble } from "#/features/places/parts";
@@ -74,6 +74,8 @@ import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, GatheringPin, OwnPin } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
+  Echoes,
+  HappeningEcho,
   HappeningFlights,
   HappeningPops,
   HappeningsLayer,
@@ -100,7 +102,7 @@ import { FriendCarousel, MapTitle } from "./map-hud";
 import { MePanel, type MyPanel } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
-import { endReplay, isReplaying, replayDay, useReplay, useReplaying } from "./replay-store";
+import { endReplay, isReplaying, replayToday, useReplay, useReplaying } from "./replay-store";
 import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
@@ -274,7 +276,7 @@ export function MapScreen() {
   const setCalm = useHappenings((state) => state.setCalm);
 
   const replaying = useReplaying();
-  const today = useAccountToday();
+  const zone = useAccountTimeZone();
   const [barHeight, setBarHeight] = useState(BAR_HEIGHT);
   /** The map as it was before the replay: where it looked, and what was open. */
   const beforeReplay = useRef<{ view: typeof mapView; stack: readonly Panel[] } | null>(null);
@@ -283,7 +285,7 @@ export function MapScreen() {
     endMeet();
     if (!isReplaying()) {
       beforeReplay.current = { view: mapView, stack: stack.filter(({ kind }) => kind !== "more") };
-      replayDay(today);
+      replayToday(zone);
     }
     setStack([]);
   };
@@ -849,9 +851,11 @@ export function MapScreen() {
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
         <PlayingPin />
+        <HappeningEcho {...opens} />
         <HappeningPops width={mapSize.width} {...opens} />
       </MapLibre>
       <HappeningsSync area={mapView.area} />
+      <Echoes busy={panel !== null} />
       {!replaying && (
         <HappeningFlights
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}

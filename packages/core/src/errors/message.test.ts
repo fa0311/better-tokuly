@@ -1,4 +1,5 @@
-import { Code, ConnectError, create, identity } from "@tokuly/api";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError, chat, create, identity } from "@tokuly/api";
 import { ja } from "@tokuly/i18n";
 import { createInstance } from "i18next";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -72,6 +73,25 @@ describe("errorMessage", () => {
     expect(errorMessage(i18n, refused)).toBe("ごめんなさい、Tokulyは16歳から使えるよ");
     expect(errorMessage(i18n, failure("AGE_RESTRICTED"))).toBe(
       i18n.t("AGE_RESTRICTED", { ns: "errors" }),
+    );
+  });
+
+  it("says from when a summary can be asked for again, on this device's clock", () => {
+    const again = new Date(2026, 11, 26, 14, 5);
+    const refused = new ConnectError(
+      "many",
+      Code.ResourceExhausted,
+      new Headers({ "x-tokuly-error": "SUMMARY_LIMIT" }),
+      [
+        {
+          desc: chat.SummaryLimitSchema,
+          value: create(chat.SummaryLimitSchema, { againAt: timestampFromDate(again) }),
+        },
+      ],
+    );
+    expect(errorMessage(i18n, refused)).toBe("まとめはちょっとお休み。14:05 からまた使えるよ");
+    expect(errorMessage(i18n, failure("SUMMARY_LIMIT"))).toBe(
+      i18n.t("SUMMARY_LIMIT", { ns: "errors" }),
     );
   });
 

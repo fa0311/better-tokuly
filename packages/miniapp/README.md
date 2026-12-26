@@ -25,6 +25,9 @@ await tokuly.shareCard({ title: "Lunch", text: "1,200 yen each", path: "/?total=
 - `getProfile` needs the `profile` scope of your manifest, `pickFriends` needs `friends`. A person's `id` is theirs in your mini app only.
 - A refused call throws a `BridgeError` with a `code`: `CANCELLED` when the person closed the sheet,
   `CONSENT_DENIED` when they said no, `NOT_IN_TOKULY` when the page is open in an ordinary browser tab.
+- `pay({ amount, title, reference })` asks the person for coins on Tokuly's own sheet (scope `wallet:write`); it throws
+  `PAYMENT_DECLINED` when they said no. Hand over what was bought from your own server, once Tokuly told it so:
+  [selling something](https://github.com/fa0311/better-tokuly/blob/main/docs/develop/miniapps.md#selling-something).
 - The limits (a card's title, text and path) are `LIMITS` in `@tokuly/miniapp/protocol`.
 
 ## Calling Tokuly's API

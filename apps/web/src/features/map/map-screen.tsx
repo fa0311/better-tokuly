@@ -51,7 +51,6 @@ import { NothingStrip } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { accountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useStandsOnBottom, useUrgent } from "#/lib/toast-room";
@@ -763,7 +762,7 @@ function OpenPanel({ panel }: { panel: MapPanelId }) {
       search: ({ panel: _opened, ...rest }) => rest,
       replace: true,
     }).then(() => {
-      if (panel === "replay") startReplay(map, accountToday());
+      if (panel === "replay") startReplay(map);
       else if (panel === "meet") startMeet();
       else useMapUi.getState().open({ kind: panel });
     });
@@ -1109,7 +1108,7 @@ function MapButtons() {
           {
             label: t("replay.open"),
             icon: <History />,
-            onSelect: () => startReplay(map, accountToday()),
+            onSelect: () => startReplay(map),
           },
           { label: t("meet.open"), icon: <Target />, onSelect: () => startMeet() },
           {
