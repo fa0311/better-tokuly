@@ -143,7 +143,9 @@ export function ConsentSheet({
         ))}
       </ScrollView>
       {scopes.some(reachesApi) && (
-        <Text className="text-sm leading-5 text-ink-soft">{t("miniApps.consent.knowsIds")}</Text>
+        <Text className="text-sm leading-5 text-ink-soft">
+          {t("appKnowsIds", { ns: "common" })}
+        </Text>
       )}
       <Text className="text-xs leading-4 text-ink-faint">{t("miniApps.consent.revokeHint")}</Text>
     </MiniAppSheet>

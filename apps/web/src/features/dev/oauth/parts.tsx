@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { reachesApi } from "@tokuly/core/miniapps";
 import type { ReactNode } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { UserHandle, UserName, useNewest } from "#/components/identity";
@@ -94,8 +95,9 @@ const httpsUrl = (url: string) => (/^https:\/\//i.test(url) ? url : undefined);
 
 /**
  * Who is asking and for what: the application's name and owner, where the
- * browser goes afterwards, and every requested scope in the words of the
- * scope catalogue.
+ * browser goes afterwards, every requested scope in the words of the scope
+ * catalogue, and that the application learns who the person is with any of
+ * them (`GetCurrentToken` answers every token of the API).
  */
 export function ConsentDetails({ consent }: { consent: dev.Consent }) {
   const { t } = useTranslation("dev");
@@ -152,6 +154,11 @@ export function ConsentDetails({ consent }: { consent: dev.Consent }) {
       <div>
         <h2 className="mb-2 text-sm font-black">{t("oauth.wants")}</h2>
         <ScopeMeanings scopes={consent.scopes} />
+        {consent.scopes.some(reachesApi) && (
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+            {t("appKnowsIds", { ns: "common" })}
+          </p>
+        )}
       </div>
 
       {consent.alreadyGranted && <Notice>{t("oauth.alreadyGranted")}</Notice>}
