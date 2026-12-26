@@ -56,7 +56,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
-import { EmojiPicker } from "#/features/engagement";
+import { EmojiPicker, TextLinkCard } from "#/features/engagement";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -312,6 +312,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                 {poll.description}
               </p>
             )}
+            <TextLinkCard text={poll.description} preview={poll.linkPreview} className="mt-2" />
             <p className="mt-3 flex items-center gap-2 text-sm font-bold text-ink-faint">
               <Avatar user={poll.creator} size="xs" />
               {t("poll.by", { name: nameOf({ user: poll.creator }) })}

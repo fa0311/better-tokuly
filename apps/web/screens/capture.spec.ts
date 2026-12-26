@@ -11,7 +11,7 @@ import {
 } from "../../../tools/screens/run-files";
 import type { World } from "../../../tools/screens/world";
 import { signInAs } from "../e2e/support";
-import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
+import { type Entry, isScreen, renewalOf, type Screen, WEB_SCREENS } from "./catalogue";
 import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
 import { asAccount, renewals } from "./world";
@@ -66,9 +66,10 @@ function shoot(file: string, screen: Screen, variant: string): void {
         problems.push(`could not sign in: ${String(error).split("\n")[0]}`),
       );
     let world = seeded;
-    if (screen.renew) {
+    const renewal = renewalOf(screen, variant);
+    if (renewal) {
       world = structuredClone(seeded);
-      await renewals[screen.renew](request, world).catch((error: unknown) =>
+      await renewals[renewal](request, world).catch((error: unknown) =>
         problems.push(`could not renew the world: ${String(error).split("\n")[0]}`),
       );
     }

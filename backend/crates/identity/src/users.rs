@@ -62,6 +62,7 @@ pub struct UserRow {
 /// The bios among the tables whose texts have cards.
 pub(crate) const TEXTS: TextTable = TextTable {
     table: "users",
+    key: "id",
     rows: "users",
     text: "bio",
     author: "id",
