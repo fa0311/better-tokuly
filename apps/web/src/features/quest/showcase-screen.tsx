@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { quest } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
-import { questKeys } from "@tokuly/core/quest";
+import { questKeys, SHOWCASE_SIZE, showcaseAfter } from "@tokuly/core/quest";
 import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
@@ -14,8 +14,9 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
-import { SHOWCASE_SIZE } from "./badge-screen";
 import { BadgeMedal, SectionTitle, TitlePill, useBadgeName } from "./parts";
+
+const SHOWCASE = ["quest", "showcase"];
 
 /**
  * `/quest/showcase`: which badges (up to five, in which order) sit on the
@@ -48,9 +49,18 @@ export function ShowcaseScreen() {
   const setShowcase = useMutation({
     mutationFn: (badges: quest.Badge[]) =>
       badgeClient().setShowcase({ badgeKeys: badges.map((badge) => badge.key) }),
+    // Each choice is sent whole, so they go out one after the other, in the order they were made.
+    mutationKey: SHOWCASE,
+    scope: { id: SHOWCASE.join() },
     // The row moves under the finger: show the new order before the server answers.
-    onMutate: (badges) => void patch({ showcase: badges }),
+    onMutate: (badges) => {
+      // A read that began before this choice would come without it.
+      void queryClient.cancelQueries({ queryKey: questKeys.userBadges(""), exact: true });
+      patch({ showcase: badges });
+    },
     onSuccess: (response) => {
+      // The answer to an earlier choice would undo those that follow it.
+      if (queryClient.isMutating({ mutationKey: SHOWCASE }) > 1) return;
       patch({ showcase: response.showcase });
       afterChange();
     },
@@ -85,12 +95,8 @@ export function ShowcaseScreen() {
   const full = showcase.length >= SHOWCASE_SIZE;
   const titled = data.badges.filter((badge) => text(badge.title));
   const wearing = data.title?.badgeKey ?? "";
-  const toggle = (badge: quest.Badge) =>
-    setShowcase.mutate(
-      shownKeys.has(badge.key)
-        ? showcase.filter((item) => item.key !== badge.key)
-        : [...showcase, badge],
-    );
+  const toggle = (badge: quest.Badge, shown: boolean) =>
+    setShowcase.mutate(showcaseAfter(queryClient, badge, shown));
 
   return (
     <Page
@@ -140,7 +146,7 @@ export function ShowcaseScreen() {
                 <button
                   type="button"
                   aria-label={t("showcase.remove", { name: badgeName(badge) })}
-                  onClick={() => toggle(badge)}
+                  onClick={() => toggle(badge, true)}
                   className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
                 >
                   <X className="size-5" />
@@ -172,7 +178,7 @@ export function ShowcaseScreen() {
                       aria-pressed={shown}
                       aria-label={badgeName(badge)}
                       disabled={!shown && full}
-                      onClick={() => toggle(badge)}
+                      onClick={() => toggle(badge, shown)}
                       className={cn(
                         "pressable relative flex h-full w-full flex-col items-center gap-2 rounded-2xl border-2 px-1 pt-3 pb-2 disabled:opacity-40",
                         shown ? "border-ink bg-brand-soft" : "border-line bg-surface",

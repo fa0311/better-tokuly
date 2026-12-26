@@ -208,7 +208,7 @@ impl Dev {
                 format!("「{name}」は利用規約違反の報告により停止されたよ。トークンはすべて無効になっているよ。"),
                 format!("\"{name}\" was disabled after a moderation review. All of its tokens have stopped working."),
             ),
-            format!("/settings/developer/apps/{app_id}"),
+            format!("/developers/apps/{app_id}"),
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;
@@ -224,11 +224,12 @@ pub(crate) struct AppSubjects(pub Dev);
 
 #[async_trait]
 impl SubjectResolver for AppSubjects {
-    async fn resolve(&self, id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Ok(app_id) = Uuid::parse_str(id) else { return Ok(None) };
         // A disabled application is gone as far as the public is concerned.
         let app = self.0.find_app(app_id).await?.filter(|app| app.is_usable(&self.0.identity));
         let Some(app) = app else { return Ok(None) };
+        let path = self.0.app_page(&app, viewer).await?;
         let image_url = app
             .icon
             .as_ref()
@@ -240,7 +241,7 @@ impl SubjectResolver for AppSubjects {
             id: app.id,
             owner_id: app.owner_id,
             title: app.name,
-            path: format!("/apps/{}", app.id),
+            path,
             image_url,
             interactions_enabled: false,
             own_replies: false,
