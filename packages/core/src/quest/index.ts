@@ -5,7 +5,14 @@
  * and the rules of levels, missions, badges and streaks. The realtime
  * subscription, the hooks, the celebrations and the screens stay in each app.
  */
-export { applyQuestEvent, badgesChanged, showClaim, showReroll } from "./cache";
+export {
+  applyQuestEvent,
+  badgesChanged,
+  SHOWCASE_SIZE,
+  showClaim,
+  showcaseAfter,
+  showReroll,
+} from "./cache";
 export { questKeys } from "./keys";
 export {
   badgeLines,
@@ -17,7 +24,6 @@ export {
   isHiddenSecret,
   levelFraction,
   milestoneProgress,
-  missionPath,
   nextInLine,
   type RarityKey,
   type Remaining,
