@@ -309,6 +309,18 @@ async fn a_gathering_at_a_public_place_carries_its_name() {
     ctx.befriend(&mio, &aoi).await;
     ctx.befriend(&mio, &ren).await;
     let spot = somewhere();
+    // A shopping street further on: more places than a look takes, all older.
+    let (lat, lng) = offset(spot, 90.0, 400.0);
+    sqlx::query(
+        "INSERT INTO geo_places (owner_id, name, lat, lng, visibility)
+         SELECT $1, 'shop', $2, $3, 1 FROM generate_series(1, 60)",
+    )
+    .bind(owner.id)
+    .bind(lat)
+    .bind(lng)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
     let request = CreatePlaceRequest {
         name: "カラオケ館".into(),
         center: lat_lng(spot).into(),

@@ -8,4 +8,8 @@ describe("the addresses of accounts elsewhere", () => {
         href: `/fediverse/${address}`,
       });
   });
+
+  it("open moving one's account in the app's own screen", () => {
+    expect(targetOf("/settings/move")).toEqual({ type: "screen", href: "/settings/move" });
+  });
 });

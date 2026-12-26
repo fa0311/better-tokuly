@@ -70,6 +70,26 @@ export function showReroll(queryClient: QueryClient, response: quest.RerollMissi
   }));
 }
 
+/** How many badges a showcase holds. */
+export const SHOWCASE_SIZE = 5;
+
+/**
+ * The caller's showcase once `badge` was tapped: taken off when it was `shown` there, else put at its
+ * end. It goes by what is held, not by what is drawn: a second tap may come before the screen shows
+ * the first, and each choice is sent whole.
+ */
+export function showcaseAfter(
+  queryClient: QueryClient,
+  badge: quest.Badge,
+  shown: boolean,
+): quest.Badge[] {
+  const held =
+    queryClient.getQueryData<quest.ListUserBadgesResponse>(keys.userBadges(""))?.showcase ?? [];
+  if (shown) return held.filter((item) => item.key !== badge.key);
+  const stays = held.length >= SHOWCASE_SIZE || held.some((item) => item.key === badge.key);
+  return stays ? held : [...held, badge];
+}
+
 /** What changes for every view of badges when the caller's showcase or title changes. */
 export function badgesChanged(queryClient: QueryClient): void {
   void reread(queryClient, [keys.badges, keys.progress, keys.profiles]);

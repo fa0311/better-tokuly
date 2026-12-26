@@ -1069,6 +1069,12 @@ pub(crate) async fn mark(ctx: &Ctx, by: &TestUser, app_id: &str, adults_only: bo
     Ok(answer.review.into_option().unwrap())
 }
 
+/// Where the application as a subject (a report's) is for `viewer`.
+async fn subject_path(ctx: &Ctx, viewer: Option<&TestUser>, app_id: &str) -> String {
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP;
+    ctx.app.core.subjects.resolve(kind, app_id, viewer.map(|person| person.id)).await.unwrap().path
+}
+
 async fn in_store(ctx: &Ctx, person: &TestUser, app_id: &str) -> bool {
     let listed: ListMiniAppsResponse =
         call(ctx, "ListMiniApps", person, &ListMiniAppsRequest::default()).await.expect("listed");
@@ -1088,6 +1094,9 @@ async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() 
         grant(&ctx, person, &app_id, &["profile"]).await.unwrap();
     }
     use_it(&ctx, &adult, &app_id).await.unwrap();
+    let page = format!("/miniapps/{app_id}");
+    assert_eq!(subject_path(&ctx, Some(&young[0]), &app_id).await, page);
+    assert_eq!(subject_path(&ctx, None, &app_id).await, page);
 
     // Its developer marks it: reviewed like the rest of the manifest, and unset keeps it.
     let marked = SetMiniAppManifestRequest { adults_only: Some(true), ..manifest(&app_id, LAUNCH_URL, &["profile"]) };
@@ -1111,11 +1120,14 @@ async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() 
         };
         let refused = call::<_, GetMiniAppPeopleResponse>(&ctx, "GetMiniAppPeople", person, &people).await;
         assert_eq!(refused.unwrap_err().reason, "ADULTS_ONLY", "what was granted before opens nothing");
+        assert_eq!(subject_path(&ctx, Some(person), &app_id).await, "/developers/authorized", "no page they can open");
     }
+    assert_eq!(subject_path(&ctx, None, &app_id).await, "/developers/authorized");
     // An adult, and whoever made it, have it as before.
     for person in [&adult, &dana] {
         assert!(in_store(&ctx, person, &app_id).await);
         assert!(open(&ctx, person, &app_id).await.unwrap().mini_app.into_option().unwrap().adults_only);
+        assert_eq!(subject_path(&ctx, Some(person), &app_id).await, page);
     }
     assert_eq!(mine(&ctx, &adult).await, [app_id]);
 }
