@@ -22,7 +22,7 @@ export function AuthLayout({
   after?: ReactNode;
 }) {
   return (
-    <main className="relative grid min-h-dvh content-start justify-items-center overflow-hidden px-4 pt-[max(2.5rem,10svh)] pb-10">
+    <main className="relative grid min-h-dvh grid-cols-1 content-start justify-items-center overflow-hidden px-4 pt-[max(2.5rem,10svh)] pb-10">
       <Backdrop />
       <div className="fills-down relative w-full max-w-md animate-slide-up">
         <Link to="/" className="mb-6 flex justify-center">
