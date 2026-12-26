@@ -51,6 +51,8 @@ async function walk(Server) {
       `${JSON.stringify({ server: Server.title, step, direction, what, ok, saw })}\n`,
     );
   };
+  /** Seconds until an edit or the deletion of a note just posted is there: a minute after the note, and some. */
+  const AFTER_THE_NOTE = 90;
   const OUT = "->"; // Tokuly acts, the other server shows.
   const IN = "<-"; // The other server acts, Tokuly shows.
 
@@ -359,17 +361,24 @@ async function walk(Server) {
             return { first, before, after };
           }),
         ),
+        line("polls", OUT, "voted in the moment it is posted", async () => {
+          const own = await asks(yui, {});
+          await ren.vote(own.id, own.poll, 0);
+          return countedThere((await arrives(bob, wordOf(own))).id, "1,0,0", 270);
+        }),
         line("polls", OUT, "a note with a poll is deleted", async () => {
           const own = await asks(yui, {});
           const post = await arrives(bob, wordOf(own));
           await bob.vote(post.id, 1);
           await until(async () => (await yui.poll(own.id)).voterCount === "1");
           await yui.notes("DeleteNote", { noteId: own.id });
-          await until(() =>
-            bob.get(post.id).then(
-              () => false,
-              (error) => /404|NO_SUCH/.test(error.message),
-            ),
+          await until(
+            () =>
+              bob.get(post.id).then(
+                () => false,
+                (error) => /404|NO_SUCH/.test(error.message),
+              ),
+            AFTER_THE_NOTE,
           );
           // The counts the vote queued are nobody's any more.
           await pause(200);
@@ -727,7 +736,7 @@ async function walk(Server) {
           const after = mark("after");
           await yui.notes("EditNote", { noteId: note.id, text: after });
           if (Server.title === "Misskey") {
-            await pause(6);
+            await pause(AFTER_THE_NOTE);
             const { html } = await bob.get(there.id);
             expect(html.includes(word), "as it was", html);
             return html;
@@ -735,7 +744,7 @@ async function walk(Server) {
           const post = await until(async () => {
             const now = await bob.get(there.id);
             return now.html.includes(after) && now;
-          });
+          }, AFTER_THE_NOTE);
           return { html: post.html, edited: post.edited };
         },
       );
@@ -744,23 +753,38 @@ async function walk(Server) {
         const note = await yui.post(word);
         const there = await arrives(bob, word);
         await yui.notes("DeleteNote", { noteId: note.id });
-        return until(async () =>
-          bob.get(there.id).then(
-            () => false,
-            (error) => /404|NO_SUCH/.test(error.message) && "gone there",
-          ),
+        return until(
+          async () =>
+            bob.get(there.id).then(
+              () => false,
+              (error) => /404|NO_SUCH/.test(error.message) && "gone there",
+            ),
+          AFTER_THE_NOTE,
         );
+      });
+      await line("edits", OUT, "yui deletes a note right after posting it", async () => {
+        const word = mark("slip");
+        const note = await yui.post(word);
+        await yui.notes("DeleteNote", { noteId: note.id });
+        await pause(AFTER_THE_NOTE);
+        const left = (await bob.postsOf(await thereOf(yui))).find((one) =>
+          one.html?.includes(word),
+        );
+        expect(!left, "not there", left);
+        return "not there";
       });
       await line("edits", OUT, "yui narrows a note to friends", async () => {
         const word = mark("narrow");
         const note = await yui.post(word);
         const there = await arrives(bob, word);
         await yui.notes("SetNoteVisibility", { noteId: note.id, visibility: "VISIBILITY_FRIENDS" });
-        return until(async () =>
-          bob.get(there.id).then(
-            () => false,
-            (error) => /404|NO_SUCH/.test(error.message) && "gone there",
-          ),
+        return until(
+          async () =>
+            bob.get(there.id).then(
+              () => false,
+              (error) => /404|NO_SUCH/.test(error.message) && "gone there",
+            ),
+          AFTER_THE_NOTE,
         );
       });
       if (Server.title === "Mastodon")

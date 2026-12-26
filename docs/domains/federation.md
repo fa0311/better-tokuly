@@ -134,10 +134,8 @@ the votes until then are in it, so a poll sends at most one every three minutes,
 No vote makes a delivery of its own. They go where an edit of the note goes, and to the servers of those who voted. `updated` is
 only there if the note was edited: Mastodon takes a newer one for an edit. An older `Update` of a note still on its way to a
 server that was down is dropped when there is a newer one (`federation_notes.newest_update`), so old counts never
-arrive after the results. An `Update` of a note waits while its `Create` is still to reach the same inbox, and looks again a
-minute after the next attempt at that; once the `Create` was taken or given up on it goes
-(`after_what_comes_first` in `delivery.rs`). Misskey answers 202 to the `Update` of a poll it does not have, drops it,
-and would show the counts of the later `Create`, none, for good.
+arrive after the results. A vote cast while the poll itself goes out is told like any other (see
+[what is said of a note](#what-is-said-of-a-note-and-when)).
 
 **Who sees the results when** holds on other servers as far as they can keep to it:
 
@@ -157,6 +155,24 @@ counts once. A row goes when the poll ends, or before that with the note, or whe
 stays counted, as one of an erased account of this server does: a count that moves would say who voted. The row of an
 account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
 somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
+
+## What is said of a note, and when
+
+**Nothing before it is published.** Until then a vote, an edit or a withdrawal finds nothing that other servers have. The note
+is looked at once more when it is published (`look_once_more` in `publishing.rs`): one that is no longer everyone's is withdrawn, a
+newer text goes out as an `Update`, and newer counts, or the end, with the next `Update` of the poll, three minutes later. A vote is counted in
+the transaction that asks whether the note is published, so the two take turns (`publishing::lock`).
+
+**One after the other.** Other servers answer before they are done with what they took, and work on several at once. To each
+inbox, a `Create`, `Update` or `Delete` of a note therefore goes a minute after the one before it was taken
+(`after_what_comes_first` in `delivery.rs`), and waits for one that is being sent; an `Update` also waits while the `Create` has only
+failed so far, until that is taken or given up on. So a note deleted within a minute of being posted is gone elsewhere up to a minute later.
+Other notes and other inboxes are not held up.
+
+| Comes before the `Create` | Mastodon 5.0.4 | Misskey 2026.12.0 |
+|---|---|---|
+| `Update` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
+| `Delete` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
 
 ## Moving an account
 

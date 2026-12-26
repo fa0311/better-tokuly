@@ -17,7 +17,8 @@
 //! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]). A note's Update goes out after its Create, and a Move after the account's Update.
+//! ends ([`crate::standing`]). What is said of a note goes to a server one after the other, and a Move after the
+//! account's Update ([`Federation::after_what_comes_first`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
@@ -282,9 +283,12 @@ pub(crate) struct DeliveryRow {
     pub attempt_count: i32,
 }
 
-/// How long after the next attempt at what comes first the activity that waits for it looks again: other servers
-/// answer before they are done with what they took.
+/// How long after what comes first was taken, or after the next attempt at it, the activity that waits for it goes or
+/// looks again: other servers answer before they are done with what they took.
 const AFTER_THE_FIRST: chrono::Duration = chrono::Duration::minutes(1);
+
+/// When it looks again while what comes first is being sent: how that ends says how long it waits.
+const WHILE_ONE_IS_SENT: chrono::Duration = chrono::Duration::seconds(5);
 
 /// How an inbox that does not believe a signature answers.
 const UNAUTHORIZED: &str = "HTTP 401";
@@ -505,31 +509,47 @@ impl Federation {
         self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
     }
 
-    /// Until when an activity waits because one that has to be there before it is still to reach the same inbox:
+    /// Until when an activity waits because one that has to be there before it is still to reach the same inbox, or was
+    /// taken there so lately that the server may not be done with it:
     ///
-    /// - A `Move` waits for every `Update` of the account, which says first that it moved.
-    /// - An `Update` of a note waits for its `Create`. Misskey drops the `Update` of a poll it does not have (and answers
-    ///   202), and would keep the counts of the `Create` that comes later.
+    /// - What is said of a note (`Create`, `Update`, `Delete`) waits for what was said of it before: what is being
+    ///   sent, and what was taken in the last [`AFTER_THE_FIRST`]. Misskey answers 202, works on many at once and drops
+    ///   what is about a note it does not have: the counts of a poll, but a `Delete` too, and the note that comes after
+    ///   it stays. An `Update` waits for a `Create` that failed until now as well; of the others what is not sent yet is
+    ///   not wanted any more once there is something newer ([`Self::still_wanted`]).
+    /// - A `Move` waits for every `Update` of the account, which says first that it moved. No longer: Mastodon and
+    ///   Misskey do not need the one to be done with the other.
     ///
-    /// The two are apart when the first was tried again, or waited for a new key ([`crate::handover`]).
+    /// Only for older ones, so that no two wait for each other.
     async fn after_what_comes_first(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
-        let (first, note_id) = match delivery.kind.as_str() {
-            "move" => ("update_actor", None),
-            "update" => ("create", delivery.note_id),
+        let waits = match (delivery.kind.as_str(), delivery.note_id) {
+            ("move", _) => sqlx::query_scalar(
+                "SELECT max(GREATEST(retry_at, now())) + $3 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND kind = 'update_actor' AND status IN ('pending', 'retrying')",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST),
+            ("create" | "update" | "delete", Some(note_id)) => sqlx::query_scalar(
+                "SELECT max(CASE WHEN status = 'delivered' THEN completed_at + $3
+                                 WHEN claimed_at > now() - interval '5 minutes' THEN now() + $4
+                                 ELSE GREATEST(retry_at, now()) + $3 END)
+                 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND note_id = $5 AND id < $6
+                   AND ((status = 'delivered' AND completed_at > now() - $3)
+                     OR (status IN ('pending', 'retrying')
+                         AND (claimed_at > now() - interval '5 minutes' OR ($7 AND kind = 'create'))))",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST)
+            .bind(WHILE_ONE_IS_SENT)
+            .bind(note_id)
+            .bind(delivery.id)
+            .bind(delivery.kind == "update"),
             _ => return Ok(None),
         };
-        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT max(COALESCE(retry_at, now())) FROM federation_deliveries
-             WHERE user_id = $1 AND inbox = $2 AND kind = $3 AND ($4::uuid IS NULL OR note_id = $4)
-               AND status IN ('pending', 'retrying')",
-        )
-        .bind(user_id)
-        .bind(&delivery.inbox)
-        .bind(first)
-        .bind(note_id)
-        .fetch_one(&self.core.db)
-        .await?;
-        Ok(next.map(|next| next.max(Utc::now()) + AFTER_THE_FIRST))
+        Ok(waits.fetch_one(&self.core.db).await?)
     }
 
     /// One request to an inbox.

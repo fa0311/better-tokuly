@@ -401,7 +401,7 @@ pub struct Named {
 
 /// A note of `actor`'s as other servers store it. Always public, cc the
 /// followers and everyone it names.
-fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
+pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
     let page = urls.note_page(note.id);
     let mut written = rich_text::html(urls, &note.body, mentioned);
     let attachments: Vec<Value> = note
@@ -750,6 +750,7 @@ mod tests {
             has_more: false,
             created_at: chrono::Utc::now(),
             edited_at: None,
+            version: 0,
         }
     }
 
