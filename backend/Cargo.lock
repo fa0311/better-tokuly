@@ -9718,6 +9718,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "futures",
  "serde",
  "serde_json",
  "sqlx",
