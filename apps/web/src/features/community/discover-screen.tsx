@@ -6,6 +6,7 @@ import { CATEGORIES, handleOfPath, inviteCodeOf, refreshMembership } from "@toku
 import { KeyRound, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PersonFilter } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
@@ -13,7 +14,7 @@ import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -31,6 +32,7 @@ import {
   usePopularTags,
   useSchoolCommunities,
   useTrending,
+  useUserCommunities,
 } from "./api";
 import type { DiscoverSearch, DiscoverSort } from "./discover-search";
 import { EventCard } from "./events";
@@ -80,23 +82,67 @@ export function DiscoverScreen({
         </>
       }
     >
-      <Tabs
-        items={[
-          { value: "my", label: t("discover.my") },
-          { value: "discover", label: t("discover.find") },
-        ]}
-        value={tab}
-        onChange={(next) => onSearchChange(next === "discover" ? { tab: "discover" } : {})}
-      />
-      <div className="mt-4">
-        {tab === "my" ? (
-          <MyCommunities />
-        ) : (
-          <Directory search={search} onSearchChange={onSearchChange} />
-        )}
-      </div>
+      {search.member ? (
+        <MemberCommunities userId={search.member} onClear={() => onSearchChange({})} />
+      ) : (
+        <>
+          <Tabs
+            items={[
+              { value: "my", label: t("discover.my") },
+              { value: "discover", label: t("discover.find") },
+            ]}
+            value={tab}
+            onChange={(next) => onSearchChange(next === "discover" ? { tab: "discover" } : {})}
+          />
+          <div className="mt-4">
+            {tab === "my" ? (
+              <MyCommunities />
+            ) : (
+              <Directory search={search} onSearchChange={onSearchChange} />
+            )}
+          </div>
+        </>
+      )}
       <InviteCodeDialog open={entering} onOpenChange={setEntering} />
     </Page>
+  );
+}
+
+/** The communities a person shows on their profile, all of them. */
+function MemberCommunities({ userId, onClear }: { userId: string; onClear(): void }) {
+  const { t } = useTranslation(NS);
+  const shown = useUserCommunities(userId);
+  return (
+    <>
+      <PersonFilter
+        userId={userId}
+        title={(name) => t("discover.ofMember", { name })}
+        clearLabel={t("discover.clearMember")}
+        onClear={onClear}
+      />
+      <div className="mt-4">
+        {shown.isPending ? (
+          <div className={GRID}>
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-44" />
+            ))}
+          </div>
+        ) : shown.isLoadingError ? (
+          <LoadFailed error={shown.error} retry={() => void shown.refetch()} namespace={NS} />
+        ) : shown.items?.length === 0 ? (
+          <EmptyState emoji="🫧" title={t("discover.memberEmpty")} />
+        ) : (
+          <>
+            <div className={GRID}>
+              {shown.items?.map((c) => (
+                <CommunityCard key={c.id} community={c} />
+              ))}
+            </div>
+            <LoadMore query={shown} />
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
