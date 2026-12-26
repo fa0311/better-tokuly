@@ -1,5 +1,5 @@
 import type { emoji } from "@tokuly/api";
-import type { ClientSource } from "../query";
+import { type ClientSource, nextCursor } from "../query";
 import { emojiKeys } from "./keys";
 
 type Emoji = ClientSource<typeof emoji.EmojiService>;
@@ -25,6 +25,15 @@ export const emojiQueries = {
     queryKey: emojiKeys.recent,
     queryFn: async () => (await client().listRecentEmoji({})).items,
     refetchOnMount: "always" as const,
+  }),
+
+  /** The emoji in the catalogue one person made, newest first. */
+  author: (client: Emoji, userId: string) => ({
+    queryKey: emojiKeys.author(userId),
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listAuthorEmoji({ userId, page: { limit: 60, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
   }),
 
   /** One emoji with author, licence and review state; `nameOrId` may carry colons. */

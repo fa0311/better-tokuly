@@ -502,12 +502,11 @@ impl AppService for Dev {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.4, row.0));
-            let user_ids: Vec<Uuid> = rows.iter().map(|row| row.1).collect();
-            let users = tokuly_identity::summaries(&self.core, &user_ids).await?;
+            // Not who they are: the owner knows a person as the application does.
             let users = rows
                 .into_iter()
                 .map(|(_, user_id, scopes, authorized_at, last_used_at)| AppUser {
-                    user: tokuly_identity::users::pick(&users, user_id).into(),
+                    app_user_id: self.app_user_id(app.id, user_id),
                     scopes,
                     authorized_at: ts(authorized_at),
                     last_used_at: opt_ts(last_used_at),

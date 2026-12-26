@@ -731,3 +731,33 @@ test("a reply notification opens the thread at that reply, even past the first p
   await expect(focused).toContainText(answer);
   await expect(focused).toBeInViewport();
 });
+
+test("the card of a profile leads to the communities that person shows", async ({
+  page,
+  request,
+  me,
+}) => {
+  const aoi = await createAccount(request, "aoi");
+  const shown = await createCommunity(request, aoi);
+  const kept = await createCommunity(request, aoi);
+  await rpc(
+    request,
+    `${COMMUNITY}/UpdateMembership`,
+    { communityId: shown.id, showOnProfile: true },
+    aoi,
+  );
+  const { profile } = await rpc<{
+    profile: { cards: { kind: string; path: string }[] };
+  }>(request, "tokuly.identity.v1.ProfileService/GetProfile", { userId: aoi.userId }, me);
+  const card = profile.cards.find((each) => each.kind === "community.memberships");
+  await page.goto(card?.path ?? "");
+  const main = page.getByRole("main");
+  await expect(main.getByTestId("person-filter")).toContainText(
+    `${aoi.displayName} さんが参加中のコミュニティ`,
+  );
+  await expect(main.getByRole("link", { name: shown.name })).toBeVisible();
+  await expect(main.getByRole("link", { name: kept.name })).toHaveCount(0);
+  await main.getByRole("button", { name: "しぼりこみを解除" }).click();
+  await expect(page).toHaveURL(/\/communities$/);
+  await expect(main.getByTestId("person-filter")).toHaveCount(0);
+});
