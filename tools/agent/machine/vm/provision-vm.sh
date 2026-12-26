@@ -12,7 +12,7 @@ set -e
 for i in $(seq 1 60); do [ -f /var/tmp/ready ] && break; sleep 5; done
 export DEBIAN_FRONTEND=noninteractive
 sudo apt-get update -qq
-sudo apt-get install -y -qq ca-certificates curl rsync jq >/dev/null
+sudo apt-get install -y -qq ca-certificates curl rsync jq nodejs >/dev/null
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
 echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null

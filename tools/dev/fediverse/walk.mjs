@@ -77,9 +77,16 @@ async function walk(Server) {
         (await who.timeline()).find((post) => (post.html ?? post.text ?? "").includes(text)),
       seconds,
     );
+  /** An account there, or how its server says that it has none. Any other failure is one. */
+  const shown = (id) =>
+    bob.show(id).catch((error) => {
+      if (/ 404 | 410 |NO_SUCH_USER/.test(error.message))
+        return { gone: error.message.slice(-120) };
+      throw error;
+    });
   /** What is left there of an account here that said its farewell; false while it is still shown. */
   const goneThere = async (id) => {
-    const now = await bob.show(id).catch((error) => ({ gone: error.message.slice(-120) }));
+    const now = await shown(id);
     const posts = await bob.postsOf(id).catch(() => []);
     return (
       (now.gone || now.suspended || posts.length === 0) && {
@@ -247,80 +254,272 @@ async function walk(Server) {
         expect(post.contentWarning && post.contentWarningText === "ネタバレ", "warned", post);
         return post.contentWarningText;
       });
-      await line("posts", OUT, "a poll", async () => {
-        const word = mark("poll");
-        const choices = ["あ", "い 🌇"];
-        const own = await yui.post(word, { poll: { choices, durationSeconds: "3600" } });
-        const post = await arrives(bob, word);
-        expect((await bob.votes(post.id)).join() === "0,0", "a poll there", post);
-        await bob.vote(post.id, 1);
-        await yui.notes("VotePoll", {
-          noteId: own.id,
-          choices: [0],
-          choicesVersion: own.poll.choicesVersion,
-        });
-        const counted = await until(async () => {
-          const note = await yui.note(own.id);
-          return note.poll.voterCount === "2" && note;
-        });
-        expect(!Number(counted.counters?.replyCount ?? 0), "a vote is no reply", counted);
-        // The new counts go three minutes after the first vote. The voter's own is there at once.
-        await until(async () => (await bob.votes(post.id)).join() === "1,1", 240);
-        return counted.poll;
-      });
-      await line("posts", OUT, "a poll whose results are shown after voting", async () => {
-        const word = mark("poll");
-        const own = await yui.post(word, {
-          poll: {
-            choices: ["あ", "い"],
-            durationSeconds: "300",
-            resultsVisibility: "POLL_RESULTS_VISIBILITY_AFTER_VOTING",
-          },
-        });
-        const post = await arrives(bob, word);
-        await yui.notes("VotePoll", {
-          noteId: own.id,
-          choices: [0],
-          choicesVersion: own.poll.choicesVersion,
-        });
-        // Longer than counts everybody may see would take; then the poll ends.
-        await new Promise((after) => setTimeout(after, 200_000));
-        expect((await bob.votes(post.id)).join() === "0,0", "no counts before the end");
-        await until(async () => (await bob.votes(post.id)).join() === "1,0", 240);
-        return bob.votes(post.id);
-      });
-      await line("posts", IN, "a poll", async () => {
-        const word = mark("poll");
-        const asked = await bob.post(word, { poll: ["あ", "い 🌇"] });
-        const post = await arrives(yui, word);
-        const choices = post.poll.choices.map((choice) => choice.text);
-        expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
-        const { poll } = await yui.notes("VotePoll", {
-          noteId: post.id,
-          choices: [1],
-          choicesVersion: post.poll.choicesVersion,
-        });
-        expect(poll.choices[1].votes === "1", "the vote shows at once", poll);
-        await until(async () => (await bob.votes(asked.id)).join() === "0,1");
-        expect(
-          (await bob.timeline()).every((one) => !one.html?.includes("い 🌇")),
-          "a vote is no post there",
-        );
-        // Mastodon tells the new counts three minutes after a vote, Misskey at once.
-        const counted = await until(async () => {
-          const now = (await yui.timeline()).find((note) => note.id === post.id)?.poll;
-          return now && now.countedAt !== post.poll.countedAt && now;
-        }, 240);
-        expect(counted.choices[1].votes === "1", "counted once", counted);
-        expect(!counted.voteUndelivered, "arrived", counted);
-        return counted;
-      });
       await line("posts", IN, "a quote", async () => {
         const word = mark("quote");
         const quoted = await bob.post(mark("quoted"));
         await bob.post(word, { quote: quoted.id });
         return (await arrives(yui, word)).text;
       });
+    },
+
+    async polls() {
+      const asks = (who, poll) =>
+        who.post(mark("poll"), {
+          poll: { choices: ["あ", "い 🌇", "う"], durationSeconds: "3600", ...poll },
+        });
+      const wordOf = (note) => note.text.split(" ")[0];
+      const HIDDEN = "POLL_RESULTS_VISIBILITY_AFTER_END";
+      const AFTER_VOTING = "POLL_RESULTS_VISIBILITY_AFTER_VOTING";
+      const votesHere = (poll) => (poll.choices ?? []).map((choice) => Number(choice.votes ?? 0));
+      /** The poll at `id` there once it has these votes, and what it was when it had not in time. */
+      const countedThere = async (id, votes, seconds) => {
+        let now;
+        await until(async () => {
+          now = await bob.poll(id);
+          return now.votes.join() === votes;
+        }, seconds).catch((error) => {
+          throw new Error(`${votes} ${error.message}; it is ${short(now)}`);
+        });
+        return now;
+      };
+      const closedHere = async (id, seconds) =>
+        until(async () => (await yui.poll(id)).closed, seconds);
+
+      // Each waits for minutes, for counts or for an end: they go side by side.
+      await Promise.all([
+        line("polls", OUT, "one choice: voted in from both sides, counted, over", async () => {
+          const own = await asks(yui, { durationSeconds: "300" });
+          const post = await arrives(bob, wordOf(own));
+          const before = await bob.poll(post.id);
+          expect(before.votes.join() === "0,0,0" && !before.multiple, "a poll there", before);
+          await bob.vote(post.id, 1);
+          await ren.vote(own.id, own.poll, 0);
+          const counted = await until(async () => {
+            const note = await yui.note(own.id);
+            return note.poll.voterCount === "2" && note;
+          });
+          expect(votesHere(counted.poll).join() === "1,1,0", "one each here", counted.poll);
+          expect(!Number(counted.counters?.replyCount ?? 0), "a vote is no reply", counted);
+          const twice = await bob.vote(post.id, 0).then(
+            () => "taken there",
+            (error) => error.message.match(/"code":"(\w+)"/)?.[1] ?? error.message.slice(-70),
+          );
+          // The new counts go three minutes after the first vote. The voter's own is there at once.
+          const told = await countedThere(post.id, "1,1,0", 240);
+          await closedHere(own.id, 180);
+          const over = await until(async () => {
+            const now = await bob.poll(post.id);
+            return now.over && now;
+          }, 60);
+          expect(over.votes.join() === "1,1,0", "the same at the end", over);
+          expect((await yui.poll(own.id)).voterCount === "2", "bob counts once", over);
+          return { told, over, "a second vote": twice };
+        }),
+        line("polls", OUT, "several choices: voted in from both sides", async () => {
+          const own = await asks(yui, { multiple: true });
+          const post = await arrives(bob, wordOf(own));
+          expect((await bob.poll(post.id)).multiple, "several may be picked", post);
+          await bob.vote(post.id, 0, 2);
+          await ren.vote(own.id, own.poll, 1, 2);
+          const here = await until(async () => {
+            const poll = await yui.poll(own.id);
+            return votesHere(poll).join() === "1,1,2" && poll;
+          });
+          expect(here.voterCount === "2", "two people", here);
+          return countedThere(post.id, "1,1,2", 240);
+        }),
+        ...[
+          ["the end", HIDDEN],
+          ["voting", AFTER_VOTING],
+        ].map(([name, resultsVisibility]) =>
+          line("polls", OUT, `results shown after ${name}: none there before the end`, async () => {
+            const own = await asks(yui, { durationSeconds: "300", resultsVisibility });
+            const post = await arrives(bob, wordOf(own));
+            const first = await bob.poll(post.id);
+            await ren.vote(own.id, own.poll, 0);
+            await eve.vote((await eve.open(`https://${TOKULY}/ap/notes/${own.id}`)).id, 1);
+            // Longer than counts everybody may see would take; then the poll ends.
+            await pause(200);
+            const before = await bob.poll(post.id);
+            expect(before.votes[0] === 0, "ren's vote is not told", before);
+            const after = await countedThere(post.id, "1,1,0", 240);
+            return { first, before, after };
+          }),
+        ),
+        line("polls", OUT, "a note with a poll is deleted", async () => {
+          const own = await asks(yui, {});
+          const post = await arrives(bob, wordOf(own));
+          await bob.vote(post.id, 1);
+          await until(async () => (await yui.poll(own.id)).voterCount === "1");
+          await yui.notes("DeleteNote", { noteId: own.id });
+          await until(() =>
+            bob.get(post.id).then(
+              () => false,
+              (error) => /404|NO_SUCH/.test(error.message),
+            ),
+          );
+          // The counts the vote queued are nobody's any more.
+          await pause(200);
+          const again = await bob.get(post.id).then(
+            () => "back",
+            () => undefined,
+          );
+          expect(!again, "it stays away", again);
+          return "gone there, and stays so after its counts were due";
+        }),
+        line("polls", IN, "one choice: voted in from here, counted, over", async () => {
+          const asked = await bob.post(mark("poll"), {
+            poll: { choices: ["あ", "い 🌇"], seconds: 300 },
+          });
+          const post = await arrives(yui, asked.html.replace(/<[^>]*>/g, ""));
+          const choices = post.poll.choices.map((choice) => choice.text);
+          expect(choices.join() === "あ,い 🌇" && !post.poll.closed, "the choices", post.poll);
+          const own = await yui.vote(post.id, post.poll, 1);
+          expect(votesHere(own).join() === "0,1", "the vote shows at once", own);
+          await countedThere(asked.id, "0,1", 30);
+          await eve.vote(asked.id, 0);
+          // Misskey answers 500 while another line deletes a post with a poll.
+          const [seen] = await until(async () => [await bob.timeline()]);
+          expect(
+            seen.every((one) => !one.html?.includes("い 🌇")),
+            "a vote is no post there",
+            seen,
+          );
+          // Mastodon tells the new counts three minutes after a vote, Misskey at once.
+          const told = await until(async () => {
+            const now = await yui.poll(post.id);
+            return votesHere(now).join() === "1,1" && now;
+          }, 240);
+          expect(!told.voteUndelivered, "arrived", told);
+          await closedHere(post.id, 320);
+          const late = await yui.vote(post.id, told, 0).then(
+            () => "taken",
+            (error) => error.message.match(/POLL_\w+/)?.[0] ?? error.message,
+          );
+          await pause(20);
+          const over = await yui.poll(post.id);
+          expect(votesHere(over).join() === "1,1", "the same at the end", over);
+          return { told, over, "a vote after the end": late };
+        }),
+        line("polls", IN, "several choices: voted in from here", async () => {
+          const asked = await bob.post(mark("poll"), {
+            poll: { choices: ["あ", "い", "う"], multiple: true },
+          });
+          const post = await arrives(yui, asked.html.replace(/<[^>]*>/g, ""));
+          expect(post.poll.multiple, "several may be picked", post.poll);
+          await yui.vote(post.id, post.poll, 0, 2);
+          const there = await countedThere(asked.id, "1,0,1", 30);
+          const told = await until(async () => {
+            const now = await yui.poll(post.id);
+            return now.countedAt !== post.poll.countedAt && now;
+          }, 240);
+          expect(votesHere(told).join() === "1,0,1", "counted once", told);
+          return { there, told };
+        }),
+        line("polls", IN, "a post with a poll is deleted", async () => {
+          const asked = await bob.post(mark("poll"), { poll: { choices: ["あ", "い"] } });
+          const post = await arrives(yui, asked.html.replace(/<[^>]*>/g, ""));
+          await yui.vote(post.id, post.poll, 0);
+          await countedThere(asked.id, "1,0", 30);
+          await bob.remove(asked.id);
+          return until(() =>
+            yui.poll(post.id).then(
+              () => false,
+              (error) => error.message.slice(-90),
+            ),
+          );
+        }),
+        Server.title === "Mastodon" &&
+          line("polls", IN, "results hidden until the end", async () => {
+            const asked = await bob.post(mark("poll"), {
+              poll: { choices: ["あ", "い"], seconds: 300, hidden: true },
+            });
+            const post = await arrives(yui, asked.html.replace(/<[^>]*>/g, ""));
+            await eve.vote(asked.id, 0);
+            const before = await yui.vote(post.id, post.poll, 1);
+            expect(!before.resultsVisible, "the results are for later", before);
+            await pause(200);
+            const still = await yui.poll(post.id);
+            expect(!still.resultsVisible, "still for later", still);
+            const after = await until(async () => {
+              const now = await yui.poll(post.id);
+              return votesHere(now).join() === "1,1" && now;
+            }, 240);
+            return { before, after };
+          }),
+      ]);
+
+      const service = Server.title.toLowerCase();
+      if (Server.title === "Mastodon") {
+        // Misskey has no edits.
+        await line("polls", IN, "the choices change before the vote", async () => {
+          const word = mark("poll");
+          const asked = await bob.post(word, { poll: { choices: ["あ", "い"] } });
+          const post = await arrives(yui, word);
+          await bob.edit(asked.id, word, { choices: ["い", "あ"] });
+          const now = await until(async () => {
+            const poll = await yui.poll(post.id);
+            return poll.choices[0].text === "い" && poll;
+          });
+          const refused = await yui.vote(post.id, post.poll, 0).then(
+            () => "taken",
+            (error) => error.message,
+          );
+          expect(refused.includes("POLL_CHANGED"), "refused", refused);
+          await yui.vote(post.id, now, 0);
+          return { refused: "POLL_CHANGED", again: await countedThere(asked.id, "1,0", 30) };
+        });
+        await line("polls", IN, "the choices change while the vote is on its way", async () => {
+          const word = mark("poll");
+          const asked = await bob.post(word, { poll: { choices: ["あ", "い"] } });
+          const post = await arrives(yui, word);
+          compose("stop", service);
+          try {
+            await yui.vote(post.id, post.poll, 0);
+            await pause(30); // Tried after 5 and 25 s; the next time is after 105.
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          await bob.edit(asked.id, word, { choices: ["う", "え"] });
+          const changed = await until(async () => {
+            const poll = await yui.poll(post.id);
+            return poll.choices[0].text === "う" && poll;
+          }, 60);
+          expect(!changed.myChoices?.length, "the vote is forgotten here", changed);
+          await pause(110);
+          const there = await bob.poll(asked.id);
+          expect(there.votes.join() === "0,0", "nothing arrived for the old choice", there);
+          await yui.vote(post.id, changed, 1);
+          return { there, again: await countedThere(asked.id, "0,1", 30) };
+        });
+      }
+      await line(
+        "polls",
+        OUT,
+        "the server was away when it was asked, and hears the counts before the poll",
+        async () => {
+          compose("stop", service);
+          let own;
+          try {
+            own = await asks(yui, { durationSeconds: "300" });
+            await ren.vote(own.id, own.poll, 0);
+            await pause(110); // Tried after 5, 25 and 105 s; the next time is after 425.
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          const find = async () =>
+            (await bob.postsOf(await thereOf(yui))).find((one) => one.html?.includes(wordOf(own)));
+          await closedHere(own.id, 300);
+          await pause(20);
+          const early = await find();
+          const atTheEnd = early ? await bob.poll(early.id) : "not there yet";
+          const post = await until(find, 240);
+          const first = await bob.poll(post.id);
+          // The counts wait for the poll, and a minute more. What is right must stay so when the poll comes late.
+          if (early) await pause(130);
+          return { atTheEnd, first, finally: await countedThere(post.id, "1,0,0", 100) };
+        },
+      );
     },
 
     async media() {
@@ -825,6 +1024,117 @@ async function walk(Server) {
       });
     },
 
+    /** What was told to a server that has nothing of the account but the account itself, and so its key. */
+    async known() {
+      /** An account here that bob followed and stopped following before it wrote anything. */
+      const leftBehind = async (name, shown) => {
+        const account = await tokulyAccount(`${name}${run}`, shown);
+        await account.federation("UpdateFederationSettings", { enabled: true });
+        const there = await thereOf(account);
+        await bob.follow(there);
+        await until(async () => (await bob.relation(there)).following);
+        await bob.unfollow(there);
+        await until(async () => !(await account.followers()).length);
+        return { account, there };
+      };
+      /** What was sent for the account, in order: the kind, how it went, and when. */
+      const sent = (account) =>
+        compose(
+          ...["exec", "-T", "postgres", "psql", "-U", "tokuly", "-d", "tokuly", "-Atc"],
+          `SELECT kind || ' ' || status || ' ' || last_error || ' ' || to_char(COALESCE(completed_at, now()), 'HH24:MI:SS')
+           FROM federation_deliveries WHERE user_id = '${account.id}' ORDER BY id`,
+        )
+          .trim()
+          .split("\n");
+      /** The farewell is believed there. It waits like a note. */
+      const isGone = (there) =>
+        until(async () => {
+          const now = await shown(there);
+          return (now.gone || now.suspended) && now;
+        }, 780);
+      /** A note that names bob is believed there. It waits ten minutes after a replaced key. */
+      const believed = async (account) => {
+        const word = mark("named");
+        const began = Date.now();
+        await account.post(`${word} ${bob.address}`);
+        await until(
+          async () =>
+            (await bob.postsOf(await thereOf(account))).find((one) => one.html?.includes(word)),
+          780,
+        ).catch((error) => {
+          throw new Error(`${error.message}; sent: ${sent(account).join(", ")}`);
+        });
+        return `after ${Math.round((Date.now() - began) / 1000)} s`;
+      };
+
+      const service = Server.title.toLowerCase();
+      let isBack;
+      const back = new Promise((resolve) => {
+        isBack = resolve;
+      });
+      await Promise.all([
+        line(
+          "known",
+          OUT,
+          "sora, no longer followed, replaces the key and turns federation off and on while the server is away",
+          async () => {
+            try {
+              const { account } = await leftBehind("sora", "そら");
+              compose("stop", service);
+              try {
+                await account.federation("RotateFederationKey");
+                await account.federation("UpdateFederationSettings", { enabled: false });
+                await account.federation("UpdateFederationSettings", { enabled: true });
+              } finally {
+                compose("up", "-d", "--wait", "--no-deps", service);
+              }
+              isBack();
+              return { "a note arrives": await believed(account), sent: sent(account) };
+            } finally {
+              isBack();
+            }
+          },
+        ),
+        line("known", OUT, "mio, no longer followed, replaces the key and names bob", async () => {
+          await back;
+          const { account, there } = await leftBehind("mio", "みお");
+          await account.federation("RotateFederationKey");
+          const arrived = await believed(account);
+          await account.federation("UpdateFederationSettings", { enabled: false });
+          const farewell = await isGone(there);
+          return { "a note arrives": arrived, farewell, sent: sent(account) };
+        }),
+        line(
+          "known",
+          OUT,
+          "nao, no longer followed, replaces the key and turns federation off",
+          async () => {
+            await back;
+            const { account, there } = await leftBehind("nao", "なお");
+            await account.federation("RotateFederationKey");
+            await until(async () => sent(account).some((one) => one.startsWith("update_actor d")));
+            await account.federation("UpdateFederationSettings", { enabled: false });
+            return { farewell: await isGone(there), sent: sent(account) };
+          },
+        ),
+        line("known", OUT, "staff here suspend haru, who is no longer followed", async () => {
+          await back;
+          const { account, there } = await leftBehind("haru", "はる");
+          const admins = await tokulyStaff();
+          await admins.rpc("admin.v1.UserAdminService/SuspendUser", {
+            userId: account.id,
+            reason: "walk",
+            permanent: true,
+          });
+          await until(async () => sent(account).some((one) => one.startsWith("update_actor d")));
+          if (Server.title === "Mastodon")
+            await until(async () => (await bob.show(there)).suspended);
+          // Misskey does not know the word.
+          return { suspended: (await bob.show(there)).suspended, sent: sent(account) };
+        }),
+      ]);
+    },
+
     async reports() {
       await line("reports", OUT, "yui reports eve, and has it forwarded", async () => {
         const { id } = await yui.find(eve.address);
@@ -979,9 +1289,14 @@ async function walk(Server) {
 const needsFollow = (chosen) => chosen.some((step) => step !== "find");
 
 let staff;
-async function tokulyStaff() {
-  staff ??= await tokulyAccount(`staff${Date.now().toString(36).slice(-5)}`, "スタッフ");
-  compose("exec", "-T", "tokuly", "/tokuly", "promote-admin", staff.handle);
+/** Someone of the staff here, made once however many lines ask at a time. */
+function tokulyStaff() {
+  staff ??= tokulyAccount(`staff${Date.now().toString(36).slice(-5)}`, "スタッフ").then(
+    (account) => {
+      compose("exec", "-T", "tokuly", "/tokuly", "promote-admin", account.handle);
+      return account;
+    },
+  );
   return staff;
 }
 
