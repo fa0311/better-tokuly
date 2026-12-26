@@ -319,8 +319,24 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 
   Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time;
   an emulator is not needed to build, only to install, which the next `android.sh use` on each emulator does by itself. Delete the older `tokuly-debug-*.apk` after.
-- **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
-  `ssh-vm.sh '<command>'`.
+- **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once (a minute), then `$TOKULY_DEV_HOME/vm/start-vm.sh`
+  and `ssh-vm.sh '<command>'`. Off again: `ssh-vm.sh 'sudo poweroff'`.
+- **The walk with a real Mastodon and Misskey** ([testing.md](../../develop/testing.md#against-a-real-mastodon-and-misskey))
+  runs whole inside that VM, with the files it needs copied there (4 GB of its memory in use, 9 GB of its disk until `down --images`). This box
+  builds for the Ubuntu the walk's image has:
+
+  ```sh
+  eval "$(tools/agent/scratch.sh env)"; ssh_vm=$TOKULY_DEV_HOME/vm/ssh-vm.sh
+  (cd backend && cargo build -p tokuly-server --bin tokuly)
+  strip -g -o $TOKULY_SCRATCH/tokuly $CARGO_TARGET_DIR/debug/tokuly
+  $ssh_vm 'mkdir -p tokuly && cat > tokuly-bin && chmod +x tokuly-bin' < $TOKULY_SCRATCH/tokuly
+  tar c compose.dev.yaml infra tools/dev/fediverse.sh tools/dev/fediverse apps/web/e2e/fixtures | $ssh_vm 'tar x -C tokuly'
+  $ssh_vm 'cd tokuly && TOKULY_BIN=~/tokuly-bin tools/dev/fediverse.sh up'
+  $ssh_vm 'cd tokuly && TOKULY_BIN=~/tokuly-bin setsid nohup tools/dev/fediverse.sh walk > ~/walk.log 2>&1 &'
+  $ssh_vm 'timeout 580 tail -n +1 -f walk.log'   # again until its last line says how many failed
+  ```
+
+  Another binary: `down` first (its database may be newer), then the third line and all after it.
 - **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
   renders WebGL2 on it with `--use-angle=vulkan` (`--use-gl=angle --use-angle=gl-egl` and `--enable-gpu` land on
   llvmpipe here). One test browser holds about 170 MB of it, the emulator on `-gpu host` another 170. ML runs keep their environment, datasets, caches and checkpoints under `$TOKULY_DEV_HOME/ml/`, never
