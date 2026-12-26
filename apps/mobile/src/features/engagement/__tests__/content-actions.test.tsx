@@ -143,6 +143,7 @@ describe("ContentActions", () => {
     await act(() => fireEvent.press(screen.getByTestId("share")));
     expect(await screen.findByText("チャットで送る")).toBeOnTheScreen();
     expect(await screen.findByText("ノートに書く")).toBeOnTheScreen();
+    expect(await screen.findByText("記憶にのせる")).toBeOnTheScreen();
     expect(await screen.findByText("コミュニティに投稿")).toBeOnTheScreen();
     await act(() => fireEvent.press(screen.getByText("ほかのアプリでシェア")));
     await waitFor(() =>
