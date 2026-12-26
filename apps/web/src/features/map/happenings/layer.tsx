@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import {
+  agoText,
   arrivals,
   type Drawn,
   mapLookQuery,
@@ -14,6 +15,7 @@ import { sosUserIds } from "@tokuly/core/map";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
+import { onDemand } from "#/components/on-demand";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -22,6 +24,7 @@ import { useActiveSos, useFriendsById, useNow } from "../data";
 import { useMotion } from "../effects";
 import { useHappenings, useShown } from "../happenings-store";
 import { useMap } from "../map-view";
+import { useSharingState } from "../own-location";
 import { isReplaying, useReplay, useReplaying } from "../replay-store";
 import { useMapUi } from "../ui-store";
 import { HappeningsCanvas } from "./canvas";
@@ -33,6 +36,13 @@ import { ReplayLayer } from "./replay";
 import { useHappeningSources } from "./sources";
 import { useUntil } from "./until";
 
+/** With the library of the cells: for who shares their position from here. */
+const EchoWatch = onDemand(
+  () => import("./echo").then((module) => module.EchoWatch),
+  "nothing",
+  "nothing",
+);
+
 /** In a replay nothing is new. */
 const NOTHING_NEW: ReadonlySet<string> = new Set();
 
@@ -43,10 +53,12 @@ const NOTHING_NEW: ReadonlySet<string> = new Set();
  */
 export function HappeningsLayer() {
   const replaying = useReplaying();
+  const sharing = useSharingState() === "sharing";
   return (
     <>
       <LayerSync />
       <UnseenSync />
+      {sharing && <EchoWatch />}
       <Glow />
       {!replaying && <Flights />}
       <LayerCanvas />
@@ -60,11 +72,13 @@ function LayerCanvas() {
   const map = useMap();
   const viewerId = useMe()?.user?.id ?? "";
   const { data: sos } = useActiveSos();
-  const { playing, calm, focusedKey, unseen: isNew } = useHappenings();
+  const { playing, calm, focusedKey, unseen: isNew, echo } = useHappenings();
+  const { t } = useTranslation("map");
   const shown = useShown();
   const unseen = useReplaying() ? NOTHING_NEW : isNew;
   const motion = useMotion();
   const until = useUntil();
+  const ago = echo ? agoText(t, echo.ago) : "";
   const covered = useMapUi((state) =>
     Math.max(0, ...Object.values(state.insets).map((it) => (it.side === "tabs" ? it.size : 0))),
   );
@@ -88,7 +102,12 @@ function LayerCanvas() {
 
   useLayoutEffect(() => {
     const instance = new HappeningsCanvas(map, {
-      drawn: setDrawn,
+      drawn: (now) => {
+        setDrawn(now);
+        useHappenings.setState({
+          echoDrawn: now.find(({ form }) => form === "echo")?.top.id ?? null,
+        });
+      },
       open: (entry) => onOpen.current(entry),
     });
     canvas.current = instance;
@@ -109,9 +128,10 @@ function LayerCanvas() {
       motion,
       focusedKey,
       unseen,
+      echo: echo && { thing: echo.thing, ago },
       until,
     });
-  }, [viewerId, shown, sos, playing, covered, calm, motion, focusedKey, unseen, until]);
+  }, [viewerId, shown, sos, playing, covered, calm, motion, focusedKey, unseen, echo, ago, until]);
 
   // After what is shown: a pop needs its thing on the layer.
   useEffect(() => {
@@ -128,11 +148,20 @@ function LayerCanvas() {
     };
   }, []);
 
-  return <DrawnList drawn={drawn} onOpen={open} />;
+  return <DrawnList drawn={drawn} ago={ago} onOpen={open} />;
 }
 
 /** What the canvas shows, for a keyboard and a screen reader. */
-function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: Drawn): void }) {
+function DrawnList({
+  drawn,
+  ago,
+  onOpen,
+}: {
+  drawn: readonly Drawn[];
+  /** How long ago what echoes was. */
+  ago: string;
+  onOpen(entry: Drawn): void;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
@@ -154,7 +183,9 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
             {[
               entry.unseen && t("happenings.unseen"),
               entry.top.user && nameOf({ user: entry.top.user }),
-              entry.top.called ?? t(`happenings.kinds.${entry.top.kind}`),
+              entry.form === "echo"
+                ? ago
+                : (entry.top.called ?? t(`happenings.kinds.${entry.top.kind}`)),
               entry.top.title,
               until(entry.top),
               entry.more > 0 && t("happenings.more", { count: entry.more }),

@@ -70,7 +70,7 @@ const sharingAs = (userId: string) =>
     leaving: false,
     stopOwed: false,
     access: { servicesEnabled: true, foreground: "granted", background: false, approximate: false },
-    delivery: { acceptedAt: null, missed: 0 },
+    delivery: { acceptedAt: null, at: null, missed: 0 },
   });
 
 /** Lets the pending awaits run. */
@@ -99,7 +99,7 @@ describe("sendFix", () => {
     const failing = sendFix(FIX, "alice");
     releaseBattery();
     expect(await failing).toBe(false);
-    expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, missed: 1 });
+    expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, at: null, missed: 1 });
     refuse = false;
     const sending = sendFix(FIX, "alice");
     releaseBattery();
@@ -114,7 +114,7 @@ describe("sendFix", () => {
     releaseBattery();
     // Nothing was taken yet: the next report goes soon.
     expect(await sending).toBe(false);
-    expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, missed: 0 });
+    expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, at: null, missed: 0 });
   });
 
   describe("while the realtime connection has it", () => {
@@ -156,7 +156,7 @@ describe("sendFix", () => {
       answer("failed");
       expect(await sending).toBeNull();
       expect(calls).toEqual([]);
-      expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, missed: 0 });
+      expect(useSharing.getState().delivery).toEqual({ acceptedAt: null, at: null, missed: 0 });
     });
 
     it("is not sent the other way when the app was suspended meanwhile", async () => {

@@ -74,6 +74,8 @@ import { FriendList } from "./friend-list";
 import { CrowdPin, FriendPin, GatheringPin, OwnPin } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
+  Echoes,
+  HappeningEcho,
   HappeningFlights,
   HappeningPops,
   HappeningsLayer,
@@ -849,9 +851,11 @@ export function MapScreen() {
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
         <PlayingPin />
+        <HappeningEcho {...opens} />
         <HappeningPops width={mapSize.width} {...opens} />
       </MapLibre>
       <HappeningsSync area={mapView.area} />
+      <Echoes busy={panel !== null} />
       {!replaying && (
         <HappeningFlights
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
