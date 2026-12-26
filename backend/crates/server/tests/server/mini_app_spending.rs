@@ -222,8 +222,27 @@ async fn a_person_pays_an_applications_owner_by_confirming_it_themselves() {
     assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70));
     assert_eq!(w.call(&dana, REFUND, it.clone()).await["payment"]["state"], "APP_PAYMENT_STATE_REFUNDED");
     assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (900, 70), "once");
-    assert_eq!(w.refusal(&eve, CONFIRM, it).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.refusal(&eve, CONFIRM, it.clone()).await, "PAYMENT_REFUNDED");
+    assert_eq!(w.refusal(&eve, DECLINE, it).await, "PAYMENT_REFUNDED");
     assert_eq!(w.coins(&eve).await, 900);
+    // Both histories say of the refund what they say of the payment: which application, and what for.
+    for account in [&eve, &dana] {
+        let history = w.call(account, "wallet.v1.WalletService/ListLedgerEntries", json!({})).await;
+        let memo = |reason: &str| -> Value {
+            let entries = history["entries"].as_array().unwrap();
+            // The oldest of its kind is the one of `id`.
+            let entry = entries.iter().rfind(|entry| entry["reason"] == reason).unwrap();
+            serde_json::from_str(entry["memoJson"].as_str().unwrap()).unwrap()
+        };
+        let refunded = memo("dev.payment.refunded");
+        assert_eq!(refunded, memo("dev.payment"));
+        assert_eq!((&refunded["payment_id"], &refunded["app_id"]), (&json!(id), &json!(app)));
+        assert!(refunded["app_name"].as_str().is_some_and(|name| !name.is_empty()));
+        assert!(refunded["title"].as_str().is_some_and(|title| !title.is_empty()));
+        if account.id == dana.id {
+            assert!(!history.to_string().contains(&eve.id.to_string()), "{history}");
+        }
+    }
 }
 
 /// What refuses a payment, and that nothing moved.

@@ -319,7 +319,8 @@ pub async fn refund_by_key(tx: &mut Transaction<'_, Postgres>, key: &str, reason
 
 /// Reverses a spend or transfer as part of the caller's transaction, with the
 /// failures of [`crate::ledger::refund`], which is this same operation
-/// committed on its own.
+/// committed on its own. The refund says what it gives back: it carries the
+/// memo of the entry it reverses.
 pub async fn refund(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
     refund_inner(tx, entry_id, reason).await.map_err(|e| {
         // Coins cannot go back to, or be taken back from, a deleted account.
@@ -332,19 +333,19 @@ pub async fn refund(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: 
 }
 
 async fn refund_inner(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
-    let row: Option<(String, Option<Uuid>, Option<Uuid>, i64, i64, bool)> = sqlx::query_as(
-        "SELECT kind, from_user_id, to_user_id, amount, fee, refunded_at IS NOT NULL FROM wallet_entries WHERE id = $1 FOR UPDATE",
+    let row: Option<(String, Option<Uuid>, Option<Uuid>, i64, i64, bool, serde_json::Value)> = sqlx::query_as(
+        "SELECT kind, from_user_id, to_user_id, amount, fee, refunded_at IS NOT NULL, memo FROM wallet_entries WHERE id = $1 FOR UPDATE",
     )
     .bind(entry_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let (kind, from, to, amount, fee, refunded) = row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
+    let (kind, from, to, amount, fee, refunded, memo) =
+        row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
     if refunded {
         return Ok(());
     }
     let payer = from.or_not_found("REFUND_IMPOSSIBLE", "the payer no longer exists")?;
     let key = format!("refund:{entry_id}");
-    let memo = serde_json::json!({});
     let refund_id = match kind.as_str() {
         "spend" => {
             lock_account(tx, payer).await?;
@@ -457,18 +458,19 @@ struct Hold {
     user_id: Option<Uuid>,
     amount: i64,
     returned: bool,
+    memo: serde_json::Value,
 }
 
 async fn lock_hold(tx: &mut Transaction<'_, Postgres>, hold_entry_id: Uuid) -> AppResult<Hold> {
-    let row: Option<(String, Option<Uuid>, i64, bool)> = sqlx::query_as(
-        "SELECT kind, from_user_id, amount, refunded_at IS NOT NULL FROM wallet_entries WHERE id = $1 FOR UPDATE",
+    let row: Option<(String, Option<Uuid>, i64, bool, serde_json::Value)> = sqlx::query_as(
+        "SELECT kind, from_user_id, amount, refunded_at IS NOT NULL, memo FROM wallet_entries WHERE id = $1 FOR UPDATE",
     )
     .bind(hold_entry_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let (kind, user_id, amount, returned) = row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
+    let (kind, user_id, amount, returned, memo) = row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
     ensure!(kind == "payout", precondition, "NOT_A_PAYOUT_HOLD", "this ledger entry is not a payout hold");
-    Ok(Hold { user_id, amount, returned })
+    Ok(Hold { user_id, amount, returned, memo })
 }
 
 fn settlement_key(hold_entry_id: Uuid) -> String {
@@ -476,7 +478,7 @@ fn settlement_key(hold_entry_id: Uuid) -> String {
 }
 
 /// Returns a payout hold to the user's earnings (the request was rejected or
-/// cancelled). `reason` names why, e.g. `payout.rejected`. Idempotent:
+/// cancelled), with the memo of the hold. `reason` names why, e.g. `payout.rejected`. Idempotent:
 /// returning twice is a no-op (`None`). Fails with `PAYOUT_ALREADY_SETTLED`
 /// once the payout was paid.
 ///
@@ -495,7 +497,6 @@ pub async fn release_payout(
     let settled = existing_entry(tx, &settlement_key(hold_entry_id)).await?.is_some();
     ensure!(!settled, precondition, "PAYOUT_ALREADY_SETTLED", "this payout was already paid");
     let key = format!("refund:{hold_entry_id}");
-    let memo = serde_json::json!({});
     let entry = NewEntry {
         kind: "refund",
         reason,
@@ -505,7 +506,7 @@ pub async fn release_payout(
         amount: hold.amount,
         fee: 0,
         refund_of: Some(hold_entry_id),
-        memo: &memo,
+        memo: &hold.memo,
     };
     let refund_id = match hold.user_id {
         Some(user_id) => {

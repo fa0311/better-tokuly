@@ -140,6 +140,15 @@ describe("a payment", () => {
     await wasPaid.payment.confirm();
     await wasPaid.payment.close(false);
     expect(wasPaid.heard).toEqual([{ id: "p1", state: "paid" }]);
+    const givenBack = await start({
+      confirm,
+      decline: async () => {
+        throw refused("PAYMENT_REFUNDED");
+      },
+    });
+    await givenBack.payment.confirm();
+    await givenBack.payment.close(false);
+    expect(givenBack.heard).toEqual(["INVALID_REQUEST"]);
     const unknown = await start({ confirm, decline: confirm });
     await unknown.payment.confirm();
     await unknown.payment.close(false);

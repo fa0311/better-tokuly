@@ -334,8 +334,11 @@ impl Dev {
             return Ok(row);
         }
         let row = self.payment_of_payer(id, payer).await?;
-        ensure!(row.state == "declined", precondition, "PAYMENT_PAID", "this payment was paid already");
-        Ok(row)
+        match row.state.as_str() {
+            "declined" => Ok(row),
+            "refunded" => bail!(precondition, "PAYMENT_REFUNDED", "this payment was given back"),
+            _ => bail!(precondition, "PAYMENT_PAID", "this payment was paid already"),
+        }
     }
 
     /// The owner gives a payment back, whole. Of a trial nothing moved, and nothing does.

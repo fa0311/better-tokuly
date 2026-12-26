@@ -885,6 +885,18 @@ impl Remote {
         self.activities().into_iter().rev().find(|activity| activity["type"] == kind).expect("received")
     }
 
+    /// The poll of `note` as Misskey 2026.12.0 has it after what it received, seen with `tools/dev/fediverse.sh walk
+    /// misskey polls`: it takes every `Update` (202) and drops the one of a poll it does not have; a `Create` that comes
+    /// later is taken as it says.
+    pub fn kept_poll(&self, note: Uuid) -> Option<Value> {
+        let id = format!("{HERE}/ap/notes/{note}");
+        let about = self.activities().into_iter().filter(|activity| activity["object"]["id"] == id.as_str());
+        about.fold(None, |kept, activity| match (activity["type"].as_str(), &kept) {
+            (Some("Create"), None) | (Some("Update"), Some(_)) => Some(activity["object"].clone()),
+            _ => kept,
+        })
+    }
+
     /// `name` accepts a Follow it received.
     pub fn accept(&self, name: &str, follow: &Value) -> Value {
         json!({
