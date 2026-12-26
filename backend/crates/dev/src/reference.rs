@@ -564,6 +564,7 @@ mod tests {
         assert_eq!(
             dev.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
             [
+                "tokuly.dev.v1.AppPaymentService",
                 "tokuly.dev.v1.AppService",
                 "tokuly.dev.v1.AuthorizationService",
                 "tokuly.dev.v1.BotService",
