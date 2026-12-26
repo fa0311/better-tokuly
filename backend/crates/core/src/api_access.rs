@@ -709,6 +709,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.geo.v1.FootprintService", &[
         ("GetCells", Read, SignedIn),
+        ("GetTurf", Read, SignedIn),
         ("GetStats", Read, SignedIn),
         ("GetLeaderboard", Read, SignedIn),
         ("GetRecap", Read, SignedIn),

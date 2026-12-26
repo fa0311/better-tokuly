@@ -446,6 +446,33 @@ walked on. Nothing notifies, and nothing runs in the background.
 **The device remembers what echoed and when** (IDs and times, for a week, until the account leaves the device). Which cells
 were asked is held in memory only: written down, it would be a record of where its owner was.
 
+### Turf
+
+The footprints of the viewer and their friends as one picture of the town: who knows which neighbourhood, and where
+nobody has been yet. It is a layer of the live map, switched on in もっと (off again after a restart), and
+`FootprintService.GetTurf` answers it: the part of the map on screen and its zoom in, cells out.
+
+**Whose footprints a viewer sees is one rule** (`showing_footprints` in `footprints.rs`): it is asked for one person by
+`GetCells`, `GetStats` and the profile, and for all friends at once by the friends' ranking and by turf. A friend who is
+frozen or hidden for the viewer is missing from the answer whole, and `tests/geo/ghost_property.rs` holds it to that.
+
+**Nothing is pushed.** Turf is read when the layer is switched on and when the map comes to rest, so nothing arrives that
+could tell of a movement. A friend's new cell shows at the next read.
+
+**A cell** carries whether the viewer uncovered it, the three friends who know it best and how many more there are. Best
+is who uncovered most of it: `geo_cells.within` counts the cells of resolution 9 its owner has inside a parent. A cell of
+resolution 9 is uncovered whole or not at all, so there the parent at resolution 7 decides. When somebody was there first
+is told by no answer, and does not decide here either.
+
+**The size of an answer is bounded**: resolution 9, 7 or 5 by the zoom, a coarser one when the box is too wide for its
+zoom, 4,000 cells at most (`truncated` says that there were more), and one statement for all friends whatever their
+number.
+
+**On the map** (`@tokuly/core/footprints/turf`) a cell has the colour of the friend who knows it best, the one their face
+has without a picture, and the number of people when they are several; the viewer's own has the colour of their pin and a
+dark edge. A tap names the people. The last answer stays while the next one loads or fails. With the calm switch on, the
+layer is off.
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). `known_to_sql`

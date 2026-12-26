@@ -9,6 +9,7 @@ export type GeoRing = [number, number][];
 export type GeoGeometry =
   | { type: "Polygon"; coordinates: GeoRing[] }
   | { type: "MultiPolygon"; coordinates: GeoRing[][] }
+  | { type: "Point"; coordinates: [number, number] }
   | { type: "LineString"; coordinates: GeoRing };
 
 export interface GeoFeature<G extends GeoGeometry = GeoGeometry> {

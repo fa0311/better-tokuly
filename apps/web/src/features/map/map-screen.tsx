@@ -25,6 +25,7 @@ import {
   BellRing,
   Compass,
   Ghost,
+  Hexagon,
   History,
   Link2,
   LocateFixed,
@@ -100,6 +101,7 @@ import { useCoveredInset, useIsWide } from "./sheet";
 import { StoryPanel, StoryTray } from "./stories";
 import { OpenSubject } from "./subject";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
+import { setTurf, useTurf, useTurfShown } from "./turf-store";
 import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
@@ -149,6 +151,13 @@ const PointSheet = onDemand(
 // The card of a flag, with the plans or the community behind it: with the first one opened.
 const FlagSheet = onDemand(
   () => import("./flag").then((module) => module.FlagSheet),
+  "toast",
+  "nothing",
+);
+// Turf, with the hexagons' library behind it: once it is switched on.
+const TurfLayer = onDemand(() => import("./turf").then((module) => module.TurfLayer));
+const TurfSheet = onDemand(
+  () => import("./turf").then((module) => module.TurfSheet),
   "toast",
   "nothing",
 );
@@ -239,6 +248,7 @@ export function MapScreen({
           <RememberView />
           <ModesEnd asked={subject !== null} />
           <CreateHere />
+          <Turf />
           <LivePins />
           <LinkedPointMarker />
           <PressedPoint />
@@ -430,6 +440,15 @@ function LivePins() {
       <OwnMarker />
     </>
   );
+}
+
+/** The ground everyone uncovered, while the viewer has it on. */
+function Turf() {
+  return useTurfShown() ? (
+    <Suspense>
+      <TurfLayer />
+    </Suspense>
+  ) : null;
 }
 
 /** The bar that picks who meets halfway, while somebody is picking. */
@@ -1043,6 +1062,7 @@ function MapButtons() {
   const { open } = useMapUi();
   const { data: ghost } = useGhostSettings();
   const { calm, setCalm } = useHappenings();
+  const turf = useTurf((state) => state.on);
   const now = useNow(60_000);
   const rotated = useMapValue(
     (instance) => Math.abs(instance.getBearing()) > 1 || instance.getPitch() > 1,
@@ -1111,6 +1131,13 @@ function MapButtons() {
             onSelect: () => startReplay(map),
           },
           { label: t("meet.open"), icon: <Target />, onSelect: () => startMeet() },
+          {
+            id: "turf",
+            label: t(turf && !calm ? "turf.hide" : "turf.show"),
+            icon: <Hexagon />,
+            refused: calm ? t("turf.calm") : undefined,
+            onSelect: () => (calm ? toast(t("turf.calm")) : setTurf(!turf)),
+          },
           {
             label: t("trips.title"),
             icon: <Navigation />,
@@ -1274,6 +1301,8 @@ function PanelHost() {
       return <MeetSheet middle={panel.middle} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
+    case "turf":
+      return <TurfSheet spot={panel.spot} />;
     case "recap":
       return <RecapSheet key={panel.thing.id} thing={panel.thing} />;
   }
