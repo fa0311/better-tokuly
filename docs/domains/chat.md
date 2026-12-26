@@ -681,7 +681,8 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 
 - The card of a message's first link is looked up by [media](media.md#links-in-texts), which has chat push
   `message_updated` at every look that changes the preview. A forwarded message takes the preview along when there is
-  something in it, and is looked at like a new one otherwise.
+  something in it, and is looked at like a new one otherwise. Job `chat.link_preview` hands on the looks that the
+  release before queued ([until when](../agents/release.md)).
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
   that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
   three seconds to end by itself, then ends it as interrupted.

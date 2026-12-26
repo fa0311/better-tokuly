@@ -1,6 +1,8 @@
 import { Dialog } from "#/components/ui/dialog";
 import { useEngagement } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
+import { useOpensForAddress } from "./address";
+import { useLinkedComment } from "./linked";
 import { CommentThread, type CommentThreadProps } from "./thread";
 
 export interface CommentsSheetProps extends Omit<CommentThreadProps, "variant" | "className"> {
@@ -11,18 +13,26 @@ export interface CommentsSheetProps extends Omit<CommentThreadProps, "variant" |
 /**
  * The comments of any subject in a sheet over what is on screen (a short,
  * a live stream, a clip): the same `CommentThread` a page shows inline,
- * titled with its count. The thread is read only while the sheet is open.
+ * titled with its count. The thread is read only while the sheet is open. On a
+ * page whose address leads to one of the subject's comments (`?comment=<id>`)
+ * it opens by itself, at that comment.
  *
  *   <CommentsSheet subject={subject} open={open} onOpenChange={setOpen} />
  */
-export function CommentsSheet({ open, onOpenChange, ...thread }: CommentsSheetProps) {
+export function CommentsSheet({ open: asked, onOpenChange, ...thread }: CommentsSheetProps) {
+  const linked = useLinkedComment(thread.subject);
+  const address = useOpensForAddress(linked.root !== undefined);
+  const open = asked || address.opens;
   const { t, i18n } = useTranslation("comments");
   const { data } = useEngagement(open ? thread.subject : undefined);
   const count = data?.commentCount ?? 0;
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next) address.close();
+        onOpenChange(next);
+      }}
       title={
         <>
           {t("title")}

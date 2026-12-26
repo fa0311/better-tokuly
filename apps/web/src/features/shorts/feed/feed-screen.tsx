@@ -2,7 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { forAdults, type shorts } from "@tokuly/api";
-import { type FeedContext, playbackSource } from "@tokuly/core/shorts";
+import { type FeedContext, ledBy, playbackSource } from "@tokuly/core/shorts";
 import { Bookmark, Clapperboard, Hash, LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { AdultsRating } from "#/components/adults-rating";
@@ -358,10 +358,9 @@ function ReadyFeed({
     arrangement.pin && feedWindow.offset > 0 ? feedWindow.offset + 1 : feedWindow.offset;
   const entries =
     pinned && start
-      ? [
-          ...(start.viewer?.notInterested ? [] : [{ short: start }]),
-          ...listEntries.filter((entry) => entry.short.id !== start.id),
-        ]
+      ? start.viewer?.notInterested
+        ? listEntries.filter((entry) => entry.short.id !== start.id)
+        : ledBy(start, listEntries)
       : listEntries;
   const [current, setCurrent] = useState(arrangement.index);
 

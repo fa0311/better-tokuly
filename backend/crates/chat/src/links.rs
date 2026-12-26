@@ -3,14 +3,47 @@
 //! adds: which messages have one, and the push that brings it to the open chats.
 use std::sync::Arc;
 
-use tokuly_core::{prelude::*, text_tables::TextTable};
+use serde::{Deserialize, Serialize};
+use tokuly_core::{
+    jobs::{JobKind, Kind, ServeOptions},
+    prelude::*,
+    text_tables::TextTable,
+};
+use tokuly_media::{Looks, text_links};
 use tokuly_proto::chat::MessageUpdateReason;
 
 use crate::{Chat, access};
 
 pub(crate) const TABLE: &str = "chat_messages";
 
+/// The kind of the releases before `media.text_link`. Migration 0642 turned the jobs that waited into that one; what such
+/// a release was doing then, or queued until it was swapped, is still on file under this name, and a later look is
+/// known by its job alone. `docs/agents/release.md` says when this goes.
+struct LookUpBefore;
+
+impl Kind for LookUpBefore {
+    type Payload = LookUpBeforeJob;
+    const KIND: JobKind = JobKind::worker("chat.link_preview");
+}
+
+#[derive(Serialize, Deserialize)]
+struct LookUpBeforeJob {
+    message_id: Uuid,
+    #[serde(flatten)]
+    before: Looks,
+}
+
 impl Chat {
+    /// Declares how the lookups are done that the release before queued.
+    pub(crate) fn register_lookups_before(&self) {
+        let core = self.core.clone();
+        // Again after success: the message has one waiting job.
+        self.core.jobs.serve(LookUpBefore, ServeOptions::default(), move |job: LookUpBeforeJob| {
+            let core = core.clone();
+            async move { text_links::take_over(&core, TABLE, job.message_id, job.before).await }
+        });
+    }
+
     pub(crate) fn register_texts(&self) {
         let chat = self.clone();
         self.core.text_tables.register(TextTable {

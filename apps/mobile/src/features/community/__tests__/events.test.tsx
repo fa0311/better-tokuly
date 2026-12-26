@@ -24,6 +24,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ timeZone: "Asia/Tokyo" }),
 }));
 jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));

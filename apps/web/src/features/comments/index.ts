@@ -9,7 +9,6 @@
  *   <CommentThread
  *     subject={{ type: common.SubjectType.VIDEO, id: video.id }}
  *     subjectAuthor={{ channel: video.channel }}        // creator badge
- *     focusCommentId={search.comment}                   // `?comment=<id>` from a notification
  *     video={{ currentTime: () => player.currentTime, seekTo: (seconds) => player.seek(seconds) }}
  *   />
  *
@@ -17,6 +16,9 @@
  * thread rises in a sheet:
  *
  *   <CommentsSheet subject={subject} open={open} onOpenChange={setOpen} />
+ *
+ * Either opens at the comment the page's address leads to (`?comment=<id>`, from a notification):
+ * the page only has to have mounted it.
  *
  * `useHeldCount()` is the number of comments waiting for the signed-in
  * person's review (for a badge next to a link to `/settings/comments`).

@@ -12,7 +12,11 @@ jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),
   isActive: jest.fn(() => true),
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
+  router: { push: jest.fn() },
+  Stack: { Screen: () => null },
+}));
 
 const clip = (id: string, title: string) =>
   create(video.PlaylistItemSchema, { video: { id, shortId: id, title } });

@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNewest } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
-import { CommentThread } from "#/features/comments";
+import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -112,6 +112,15 @@ export function NoteScreen({ noteId }: { noteId: string }) {
           )
         }
       />
+      {/* The earlier comments come after every reply; a link to one of them does not wait for that. */}
+      {thread.hasNextPage && earlierComments > 0 && (
+        <CommentsSheet
+          subject={noteSubject(note.id)}
+          closedNotice={t("thread.earlierComments")}
+          visible={false}
+          onClose={() => {}}
+        />
+      )}
       <Pressable
         testID="thread-reply"
         accessibilityRole="button"
