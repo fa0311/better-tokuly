@@ -206,6 +206,7 @@ pub(crate) struct NewEntry<'a> {
     pub fee: i64,
     /// For refunds: the entry being reversed.
     pub refund_of: Option<Uuid>,
+    /// What was paid for. A refund has the memo of the entry it reverses.
     pub memo: &'a serde_json::Value,
 }
 
