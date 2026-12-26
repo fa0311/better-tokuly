@@ -259,12 +259,12 @@ pub fn space_topic(space_id: Uuid) -> String {
 
 /// Path of a room in the app.
 pub fn space_path(space_id: Uuid) -> String {
-    format!("/spaces/{space_id}")
+    tokuly_core::pages::SPACE.path(space_id)
 }
 
 /// Path of a hangout in the app.
 pub fn hangout_path(hangout_id: Uuid) -> String {
-    format!("/hangouts/{hangout_id}")
+    tokuly_core::pages::HANGOUT.path(hangout_id)
 }
 
 #[cfg(test)]

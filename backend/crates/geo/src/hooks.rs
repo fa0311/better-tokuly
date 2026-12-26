@@ -63,7 +63,7 @@ fn place_info(place: &PlaceRow) -> SubjectInfo {
         id: place.id,
         owner_id: place.owner_id,
         title: place.name.clone(),
-        path: format!("/places/{}", place.id),
+        path: tokuly_core::pages::PLACE.path(place.id),
         image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
         interactions_enabled: true,
         own_replies: false,

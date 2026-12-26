@@ -201,7 +201,7 @@ async fn invites_lead_into_restricted_and_hidden_communities() {
     let response: CreateInviteResponse = ctx.call(SVC, "CreateInvite", Some(&owner), &create).await.unwrap();
     let invite = response.invite.as_option().unwrap().clone();
     assert_eq!(invite.code.len(), 10);
-    assert!(invite.url.ends_with(&format!("/c/join/{}", invite.code)));
+    assert!(invite.url.ends_with(&format!("/join/{}", invite.code)));
     assert_eq!((invite.max_uses, invite.use_count), (1, 0));
     assert!(invite.expires_at.as_option().is_some());
 

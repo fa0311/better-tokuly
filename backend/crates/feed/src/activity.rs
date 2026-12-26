@@ -277,7 +277,7 @@ fn joined_entry(user_id: Uuid, handle: &str) -> ActivityEntry {
         EntryAudience::Public,
         Localized::new("Tokulyに参加したよ！", "Joined Tokuly!"),
     );
-    if handle.is_empty() { entry } else { entry.path(format!("/u/{handle}")) }
+    if handle.is_empty() { entry } else { entry.path(tokuly_core::pages::USER.path(handle)) }
 }
 
 impl Feed {

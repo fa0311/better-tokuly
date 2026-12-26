@@ -136,7 +136,7 @@ impl ClipRow {
 
     /// Path of the clip page in the web app.
     pub fn path(&self) -> String {
-        format!("/clip/{}", self.short_id)
+        tokuly_core::pages::CLIP.path(&self.short_id)
     }
 
     pub fn thumbnail(&self) -> Option<Image> {

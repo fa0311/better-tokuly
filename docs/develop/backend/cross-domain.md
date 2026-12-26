@@ -424,6 +424,21 @@ that the generic domains drop what they attached to it:
   `notes.note.deleted`, `video.video.deleted` and the like.
 - No actor; consumers treat a subject they know nothing about as done.
 
+## Addresses of pages
+
+A notification, an activity, a search document, a share and a subject's preview each carry a path: the page of
+the web app that shows the thing, which the app opens too. The address of a page that is one thing comes from
+`tokuly_core::pages` (`pages::VIDEO.path(id)`, `pages::community::thread(handle, id)`), never from a string
+written in the domain, and a link someone wrote is read back to its thing from the same entries
+(`pages::named`, behind `EngagementService.ResolveLinks`). A test there takes every published address back to
+its kind.
+
+- A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
+  under the same address.
+- The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
+  the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
+  `activities`, `search_documents`, `reports`, `moderation_cases`).
+
 ## Realtime pushes
 
 Hand `core.rt` the domain's own event message (`<Domain>Event`) and nothing else; it wraps it in the

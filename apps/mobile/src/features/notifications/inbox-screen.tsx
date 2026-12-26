@@ -7,7 +7,6 @@ import {
   entriesOf,
   formatWhen,
   type InboxFilter,
-  notificationPath,
 } from "@tokuly/core/notifications";
 import * as WebBrowser from "expo-web-browser";
 import { MailCheck, Trash2, UserRound } from "lucide-react-native";
@@ -77,7 +76,7 @@ function Face({ entry }: { entry: notify.Notification }) {
 /** Tapping an entry: it becomes read, and its screen opens (or the web, for what the app has not yet). */
 function open(queryClient: ReturnType<typeof useQueryClient>, entry: notify.Notification) {
   if (!entry.read) void markRead(queryClient, { ids: [entry.id] }).catch(() => {});
-  const target = targetOf(notificationPath(entry.kind, entry.path));
+  const target = targetOf(entry.path);
   if (target?.type === "screen") openHref(target.href);
   else if (target?.type === "web") void WebBrowser.openBrowserAsync(target.url);
 }

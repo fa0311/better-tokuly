@@ -59,7 +59,7 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     assert_eq!((found.id, found.owner_id), (id_of(&public.id), owner.id));
     assert_eq!(
         (found.title.as_str(), found.path.as_str()),
-        (public.name.as_str(), format!("/c/{}", public.handle).as_str())
+        (public.name.as_str(), format!("/g/{}", public.handle).as_str())
     );
     assert!(found.interactions_enabled && found.own_replies);
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY, &restricted.id, Some(outsider.id)).await.is_ok());

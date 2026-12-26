@@ -523,7 +523,7 @@ impl Community {
                 .reason(&reason);
             modlog::record(&mut *tx, &entry).await?;
             let notice = PostNotice::Removed { reason: reason.clone() };
-            let path = format!("{}/t/{}", community.path(), reply.thread_short_id);
+            let path = tokuly_core::pages::community::thread(&community.handle, &reply.thread_short_id);
             outbound::notify(
                 &mut *tx,
                 &notices::moderation(reply.author_id, community, &reply.thread_title, path, &notice),

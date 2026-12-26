@@ -149,14 +149,12 @@ export default function NotificationsBackground() {
       const message = event.data as {
         type?: string;
         id?: string;
-        kind?: string;
         path?: string;
       } | null;
       if (message?.type === "tokuly:notification-click") {
         event.ports[0]?.postMessage("ok");
         void openNotification(queryClient, router, {
           id: message.id ?? "",
-          kind: message.kind,
           path: message.path || INBOX_PATH,
         });
       } else if (message?.type === "tokuly:push-subscription-change" && userId) {
@@ -249,7 +247,7 @@ function PushNudgeSlot() {
 function openNotification(
   queryClient: QueryClient,
   router: AnyRouter,
-  entry: { id: string; kind?: string; path: string },
+  entry: { id: string; path: string },
 ): Promise<boolean> {
   return loadNow(() => import("./inbox-actions")).then(
     (actions) => {

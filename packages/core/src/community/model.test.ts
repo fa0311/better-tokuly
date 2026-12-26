@@ -2,7 +2,6 @@ import { community } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { CATEGORY_KEYS } from "./categories";
 import {
-  appPathOf,
   assignableRoles,
   CATEGORIES,
   canRead,
@@ -23,28 +22,6 @@ const at = (ms: number) => ({ seconds: BigInt(ms / 1000), nanos: 0 }) as never;
 describe("CATEGORIES", () => {
   it("names every category the address may carry, in the same order", () => {
     expect(CATEGORIES.map((category) => category.key)).toEqual([...CATEGORY_KEYS]);
-  });
-});
-
-describe("appPathOf", () => {
-  it("maps the domain's paths to this app's community pages", () => {
-    expect(appPathOf("/c/neko")).toBe("/g/neko");
-    expect(appPathOf("/c/neko/t/bXou6FpLkfK")).toBe("/g/neko/t/bXou6FpLkfK");
-    expect(appPathOf("/c/neko/events/0199-ab")).toBe("/g/neko/events/0199-ab");
-    expect(appPathOf("https://tokuly.example/c/join/UwVvf0F6yd")).toBe("/join/UwVvf0F6yd");
-  });
-  it("keeps what follows the path, and finds the staff pages notifications link to", () => {
-    expect(appPathOf("/c/neko/t/bXou6FpLkfK?reply=0199-cd")).toBe(
-      "/g/neko/t/bXou6FpLkfK?reply=0199-cd",
-    );
-    expect(appPathOf("/c/neko/requests")).toBe("/g/neko/manage/requests");
-    expect(appPathOf("/c/neko/review")).toBe("/g/neko/manage/queue");
-    expect(appPathOf("/c/neko/log")).toBe("/g/neko/manage/log");
-  });
-  it("leaves everything else alone", () => {
-    expect(appPathOf("/notes/1")).toBeUndefined();
-    expect(appPathOf("/c/neko/videos/extra/deep")).toBeUndefined();
-    expect(appPathOf("//evil.example/c/neko")).toBeUndefined();
   });
 });
 

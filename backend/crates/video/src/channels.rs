@@ -129,7 +129,7 @@ impl ChannelRow {
 
     /// Path of the channel page in the web app.
     pub fn path(&self) -> String {
-        format!("/channel/{}", self.handle)
+        tokuly_core::pages::CHANNEL.path(&self.handle)
     }
 
     fn event(&self) -> ChannelEvent {

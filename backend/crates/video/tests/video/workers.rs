@@ -520,7 +520,7 @@ async fn generic_domains_resolve_channels_videos_and_playlists() {
         let info = subjects.resolve(SubjectType::SUBJECT_TYPE_CHANNEL, reference, Some(bob.id)).await.unwrap();
         assert_eq!(
             (info.id, info.owner_id, info.path.as_str()),
-            (id(&channel.summary.id), alice.id, format!("/channel/{}", channel.summary.handle).as_str())
+            (id(&channel.summary.id), alice.id, format!("/c/{}", channel.summary.handle).as_str())
         );
     }
     assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_CHANNEL, &channel.summary.id, Some(blocked.id)).await.is_err());

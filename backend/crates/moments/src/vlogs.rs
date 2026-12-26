@@ -73,7 +73,7 @@ pub fn vlog_holder(vlog_id: Uuid) -> String {
 
 /// Where a vlog opens in the apps.
 pub fn vlog_path(vlog_id: Uuid) -> String {
-    format!("/vlog/{vlog_id}")
+    tokuly_core::pages::VLOG.path(vlog_id)
 }
 
 /// Says that a vlog's hours are over ([`VLOG_EXPIRED`]); due when they are.

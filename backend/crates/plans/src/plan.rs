@@ -64,7 +64,7 @@ const PREVIEW_PARTICIPANTS: usize = 5;
 
 /// Path of a plan in the app.
 pub(crate) fn plan_path(plan_id: Uuid) -> String {
-    format!("/plans/{plan_id}")
+    tokuly_core::pages::PLAN.path(plan_id)
 }
 
 /// Sort position of plans whose time is to be decided: after every dated one.

@@ -176,7 +176,7 @@ pub(crate) async fn withdraw_requests_tx(
 
 /// The page an invite opens.
 pub(crate) fn path_of(code: &str) -> String {
-    format!("/join/group/{code}")
+    tokuly_core::pages::GROUP_INVITE.path(code)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

@@ -205,7 +205,7 @@ impl StreamRow {
 
     /// Path of the stream page in the web app.
     pub fn path(&self) -> String {
-        format!("/live/{}", self.short_id)
+        tokuly_core::pages::LIVE_STREAM.path(&self.short_id)
     }
 
     /// The stream's path on the media server.

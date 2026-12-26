@@ -106,7 +106,7 @@ impl Federation {
     pub(crate) fn path_of(&self, successor: &Successor) -> String {
         match successor {
             Successor::There(actor) => format!("/fediverse/{}", actor.address()),
-            Successor::Here(actor) => format!("/u/{}", actor.handle),
+            Successor::Here(actor) => tokuly_core::pages::USER.path(&actor.handle),
         }
     }
 

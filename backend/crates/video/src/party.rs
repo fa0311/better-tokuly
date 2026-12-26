@@ -107,7 +107,7 @@ impl PartyRow {
 
     /// Path of the invite page in the web app.
     pub fn path(&self) -> String {
-        format!("/party/{}", self.code)
+        tokuly_core::pages::WATCH_PARTY.path(&self.code)
     }
 }
 

@@ -1,31 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common } from "@tokuly/api";
 import { communityKeys } from "@tokuly/core/community/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
-import { onDemand } from "#/components/on-demand";
-import { loadModule } from "#/lib/load-module";
 import { onFramesLoading, realtime } from "#/lib/realtime";
-
-const CommunitySubjectCard = onDemand(
-  () => import("./subject-card").then((module) => module.CommunitySubjectCard),
-  "notice",
-);
-
-// Saved and reacted-to community pages open at this app's addresses for them. Registered once
-// engagement has loaded, off the way of the first page: a list drawn before then draws again.
-loadModule(
-  () => import("#/features/engagement"),
-  ({ registerSubjectCard }) => {
-    for (const type of [
-      common.SubjectType.COMMUNITY,
-      common.SubjectType.COMMUNITY_THREAD,
-      common.SubjectType.COMMUNITY_REPLY,
-      common.SubjectType.COMMUNITY_EVENT,
-    ])
-      registerSubjectCard(type, CommunitySubjectCard);
-  },
-);
 
 /**
  * Runs while someone is signed in: keeps what is loaded about communities

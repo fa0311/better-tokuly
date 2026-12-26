@@ -155,7 +155,7 @@ impl CommunityRow {
 
     /// Path of the community in the web app.
     pub fn path(&self) -> String {
-        format!("/c/{}", self.handle)
+        tokuly_core::pages::community::home(&self.handle)
     }
 
     pub fn icon(&self) -> Option<Image> {
@@ -346,7 +346,7 @@ impl ThreadRow {
 
     /// Path of the thread in the web app.
     pub fn path(&self, community: &CommunityRow) -> String {
-        format!("{}/t/{}", community.path(), self.short_id)
+        tokuly_core::pages::community::thread(&community.handle, &self.short_id)
     }
 
     pub fn mentions(&self) -> Vec<pb::Mention> {
@@ -423,7 +423,7 @@ impl ReplyRow {
 
     /// Path of the reply in the web app.
     pub fn path(&self, community: &CommunityRow) -> String {
-        format!("{}/t/{}?reply={}", community.path(), self.thread_short_id, self.id)
+        tokuly_core::pages::community::reply(&community.handle, &self.thread_short_id, self.id)
     }
 
     pub fn mentions(&self) -> Vec<pb::Mention> {
@@ -492,7 +492,7 @@ impl EventRow {
 
     /// Path of the event in the web app.
     pub fn path(&self, community: &CommunityRow) -> String {
-        format!("{}/events/{}", community.path(), self.id)
+        tokuly_core::pages::community::event(&community.handle, self.id)
     }
 
     pub fn cover_url(&self) -> Option<String> {
