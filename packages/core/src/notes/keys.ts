@@ -33,6 +33,8 @@ export const notesKeys = {
   threads: ["notes", "thread"] as const,
   quotes: (noteId: string) => ["notes", "quotes", noteId] as const,
   note: (noteId: string) => ["notes", "note", noteId] as const,
+  /** No query: what changes a note, wherever it is cached, is told here for a read of it on its way (`readNoteAgain`). */
+  noteChanges: (noteId: string) => ["note-changes", noteId] as const,
   likers: (noteId: string) => ["notes", "likers", noteId] as const,
   renoters: (noteId: string) => ["notes", "renoters", noteId] as const,
   trending: ["notes", "trending"] as const,

@@ -402,7 +402,7 @@ async fn a_thread_is_the_notes_above_the_note_and_the_replies_below() {
     let first = thread(None, leaf.id.clone(), 3, String::new()).await.unwrap();
     assert_eq!(note_texts(&first.ancestors), vec!["root", "middle"], "the start of the conversation comes first");
     assert_eq!(first.note.text, "leaf");
-    assert_eq!(first.note.counters.reply_count, 6);
+    assert_eq!(first.note.counters.reply_count, 5, "as many as there are for this reader");
     assert_eq!(note_texts(&first.replies), vec!["r1", "r2", "r3"], "replies are oldest first");
     assert!(first.page.has_more);
     let second = thread(None, leaf.id.clone(), 3, first.page.next_cursor.clone()).await.unwrap();

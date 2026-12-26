@@ -276,14 +276,18 @@ impl SubjectResolver for PlaylistSubjects {
 
     async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
-        let mut pictures = playlists::pictures(&self.core, &viewer, ids).await?;
-        let counts: Vec<(Uuid, i32)> = sqlx::query_as("SELECT id, item_count FROM playlists WHERE id = ANY($1)")
+        let (mut pictures, counts) = tokio::try_join!(
+            playlists::pictures(&self.core, &viewer, ids),
+            playlists::counts(&self.core, &viewer, ids)
+        )?;
+        let there: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE id = ANY($1)")
             .bind(ids)
             .fetch_all(&self.core.db)
             .await?;
-        Ok(counts
+        Ok(there
             .into_iter()
-            .map(|(id, item_count)| {
+            .map(|id| {
+                let item_count = counts.get(&id).copied().unwrap_or_default();
                 let image_url = pictures.remove(&id).map(|image| image.url);
                 (
                     id,

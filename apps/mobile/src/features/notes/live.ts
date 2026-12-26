@@ -1,17 +1,12 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
 import { subjectTopic } from "@tokuly/core/engagement";
-import {
-  applyNotesEvent,
-  isNoteNotification,
-  putRefreshedNote,
-  readNoteAgain,
-} from "@tokuly/core/notes";
+import { applyNotesEvent, isNoteNotification, readNoteAgain } from "@tokuly/core/notes";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useCardTopic } from "#/lib/card-topic";
 import { realtime } from "#/lib/realtime";
-import { loadNote, markNoteDeleted, noteClient } from "./data";
+import { loadNote, markNoteDeleted } from "./data";
 
 /**
  * "Something new may belong on top of a timeline": timelines on screen
@@ -32,15 +27,15 @@ export function hintTimelines(): void {
   for (const listener of hintListeners) listener();
 }
 
-/** Puts a note as the server shows it now into every cached list (its counters move on their own). */
-async function refreshNote(queryClient: QueryClient, noteId: string): Promise<void> {
-  const client = noteClient();
-  try {
-    const { note: fresh } = await client.getNote({ noteId });
-    if (fresh) putRefreshedNote(queryClient, fresh);
-  } catch {
-    // Gone or hidden meanwhile: the other pushes say so.
-  }
+/** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
+function readCardAgain(queryClient: QueryClient, noteId: string): Promise<void> {
+  return readNoteAgain(queryClient, loadNote, noteId).then(
+    (gone) => {
+      if (gone) markNoteDeleted(queryClient, noteId);
+    },
+    // Not read: the next push, or the next time the topic takes effect, tries again.
+    () => {},
+  );
 }
 
 /** Keeps the cached notes current from the realtime connection while someone is signed in. */
@@ -66,7 +61,7 @@ export function useNotesSync(): void {
       const effect = applyNotesEvent(queryClient, body.value.event);
       if (effect.hint) hintTimelines();
       if (effect.deleted) markNoteDeleted(queryClient, effect.deleted);
-      if (effect.refresh) void refreshNote(queryClient, effect.refresh);
+      if (effect.refresh) void readCardAgain(queryClient, effect.refresh);
     });
     client.start();
     const state = AppState.addEventListener("change", (next) => {
@@ -89,10 +84,6 @@ export function useNotesSync(): void {
 export function useNoteTopic(noteId: string, enabled = true): void {
   const queryClient = useQueryClient();
   useCardTopic(noteId && enabled ? subjectTopic(common.SubjectType.NOTE, noteId) : undefined, () =>
-    readNoteAgain(queryClient, loadNote, noteId).then(
-      (gone) => gone && markNoteDeleted(queryClient, noteId),
-      // Not read: the next push, or the next time the topic takes effect, tries again.
-      () => {},
-    ),
+    readCardAgain(queryClient, noteId),
   );
 }

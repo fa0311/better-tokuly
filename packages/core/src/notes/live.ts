@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { type notes, toMillis } from "@tokuly/api";
-import { patchNote, withCounters } from "./cache";
+import type { notes } from "@tokuly/api";
+import { patchNote, withPushedCounters } from "./cache";
 import { notesKeys } from "./keys";
 import type { TimelineData } from "./timeline";
 
@@ -8,7 +8,8 @@ import type { TimelineData } from "./timeline";
  * What an app still has to do after a notes event went into the cache:
  * `hint` — something new may belong on top of a timeline (look);
  * `deleted` — the note is gone (hide it wherever it shows);
- * `refresh` — read the note again (its words or its poll changed).
+ * `refresh` — read the note again (`readNoteAgain`: its words or its poll changed, or how far the
+ * viewer's counters are from everybody's).
  */
 export interface NotesEventEffect {
   hint?: boolean;
@@ -16,13 +17,13 @@ export interface NotesEventEffect {
   refresh?: string;
 }
 
-/** The counters a note has in any cached timeline, to tell whether a pushed count went up. */
-function cachedCounters(queryClient: QueryClient, noteId: string): notes.NoteCounters | undefined {
+/** A note as any cached timeline has it, to tell whether a pushed count went up. */
+function cachedInTimeline(queryClient: QueryClient, noteId: string): notes.Note | undefined {
   for (const query of queryClient.getQueryCache().findAll({ queryKey: notesKeys.timelines })) {
     const data = query.state.data as TimelineData | undefined;
     for (const page of data?.pages ?? []) {
       for (const entry of page.entries) {
-        if (entry.note?.id === noteId) return entry.note.counters;
+        if (entry.note?.id === noteId) return entry.note;
       }
     }
   }
@@ -41,14 +42,17 @@ export function applyNotesEvent(
 ): NotesEventEffect {
   switch (event.case) {
     case "countersChanged": {
-      const counters = event.value;
-      const before = cachedCounters(queryClient, counters.noteId);
-      patchNote(queryClient, counters.noteId, (note) => withCounters(note, counters));
+      const open = event.value;
+      const shown = cachedInTimeline(queryClient, open.noteId);
+      patchNote(queryClient, open.noteId, (note) => withPushedCounters(note, open));
+      const before = shown?.counters;
+      const now = shown && withPushedCounters(shown, open).counters;
       const grew =
         before !== undefined &&
-        (counters.replyCount > before.replyCount ||
-          counters.quoteCount > before.quoteCount ||
-          counters.renoteCount > before.renoteCount);
+        now !== undefined &&
+        (now.replyCount > before.replyCount ||
+          now.quoteCount > before.quoteCount ||
+          now.renoteCount > before.renoteCount);
       return grew ? { hint: true } : {};
     }
     case "noteDeletedId":
@@ -56,6 +60,8 @@ export function applyNotesEvent(
     case "pollUpdated":
     case "noteEdited":
       return { refresh: event.value.noteId };
+    case "countersOutdatedId":
+      return { refresh: event.value };
     case "linkPreviewResolved": {
       const { noteId, linkPreview } = event.value;
       patchNote(queryClient, noteId, (note) => ({ ...note, linkPreview }));
@@ -64,20 +70,6 @@ export function applyNotesEvent(
     default:
       return {};
   }
-}
-
-/**
- * A note as it was read again after `refresh` (an edit, a vote): it takes the
- * place of every cached copy but keeps their counters, which move on their
- * own. A copy edited later than the answer stays: the answers to two quick
- * edits may land out of order.
- */
-export function putRefreshedNote(queryClient: QueryClient, fresh: notes.Note): void {
-  patchNote(queryClient, fresh.id, (note) =>
-    toMillis(note.editedAt) > toMillis(fresh.editedAt)
-      ? note
-      : { ...fresh, counters: note.counters ?? fresh.counters },
-  );
 }
 
 /** Notification kinds that mean a note now belongs in the home or mentions timeline. */

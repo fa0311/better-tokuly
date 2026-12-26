@@ -53,7 +53,7 @@ pub async fn for_everyone(core: &Core, author: Uuid) -> AppResult<i64> {
 
 /// Takes the counts of `author` for the rest of the transaction, as the
 /// triggers do before they move one. For who locks hashtags and changes a note
-/// after that: rows are locked notes first, then these, then hashtags.
+/// after that: these come after the notes and their channels ([`crate::note_counts`]).
 pub(crate) async fn hold(conn: &mut PgConnection, author: Uuid) -> AppResult<()> {
     sqlx::query(
         "SELECT 1 FROM note_audience_counts WHERE author_id = $1

@@ -21,7 +21,11 @@
 //! the list travels in the [`EXCEPT_HEADER`] of the bus message, beside the
 //! frame and never inside it, and each gateway skips the connections signed
 //! in as one of them. This is how a live chat line stays away from people
-//! in a block relation with its author, at the cost of one publish.
+//! in a block relation with its author, at the cost of one publish. A frame
+//! can as well be for some of the subscribers alone ([`Realtime::to_topic_only`]):
+//! what the others get, said differently to those it says something else for.
+//! Unlike an event on the users' own streams it reaches nobody who does not
+//! follow the topic, and so tells nobody about something they are not looking at.
 //!
 //! ## Ending subscriptions
 //!
@@ -73,10 +77,14 @@ use crate::{
 /// whose connections must not get it.
 pub const EXCEPT_HEADER: &str = "Tokuly-Except";
 
-/// The most users one topic frame can leave out. The header then stays
+/// The most users one topic frame can leave out or be for. The header then stays
 /// under 33 KB, well inside a bus message; a publish that would need more
 /// is refused (`TOO_MANY_EXCEPTIONS`) rather than sent to everyone.
 pub const MAX_EXCEPT: usize = 1000;
+
+/// Bus header of a topic frame: the only users whose connections get it, as
+/// [`EXCEPT_HEADER`] names those left out.
+pub const ONLY_HEADER: &str = "Tokuly-Only";
 
 /// Bus header that makes a message on `rt.u.<user>` / `rt.t.<topic>` an
 /// instruction for the gateways instead of a frame for the clients. Values:
@@ -145,10 +153,18 @@ pub fn control_of(headers: Option<&async_nats::HeaderMap>) -> Option<Option<Cont
 /// The users a bus message's [`EXCEPT_HEADER`] names (empty without one).
 /// Malformed entries are ignored.
 pub fn except_of(headers: Option<&async_nats::HeaderMap>) -> HashSet<Uuid> {
-    headers
-        .and_then(|headers| headers.get(EXCEPT_HEADER))
-        .map(|value| value.as_str().split(',').filter_map(|id| Uuid::parse_str(id.trim()).ok()).collect())
-        .unwrap_or_default()
+    users_in(headers, EXCEPT_HEADER).unwrap_or_default()
+}
+
+/// The users a bus message's [`ONLY_HEADER`] names (`None` without one: it is
+/// for everybody).
+pub fn only_of(headers: Option<&async_nats::HeaderMap>) -> Option<HashSet<Uuid>> {
+    users_in(headers, ONLY_HEADER)
+}
+
+fn users_in(headers: Option<&async_nats::HeaderMap>, header: &str) -> Option<HashSet<Uuid>> {
+    let value = headers?.get(header)?;
+    Some(value.as_str().split(',').filter_map(|id| Uuid::parse_str(id.trim()).ok()).collect())
 }
 
 /// Decides who may subscribe to a kind of realtime topic.
@@ -297,20 +313,46 @@ impl Realtime {
     /// connections signed in as one of `except` (at most [`MAX_EXCEPT`];
     /// duplicates count once). One bus message, whatever the list holds.
     pub async fn to_topic_except<E: RealtimeEvent>(&self, topic: &str, event: &E, except: &[Uuid]) -> AppResult<()> {
-        let except: HashSet<&Uuid> = except.iter().collect();
         if except.is_empty() {
             return self.to_topic(topic, event).await;
         }
-        if except.len() > MAX_EXCEPT {
+        self.to_topic_naming(EXCEPT_HEADER, topic, event, except).await
+    }
+
+    /// Sends an event to the connections subscribed to `topic` that are signed
+    /// in as one of `only` (at most [`MAX_EXCEPT`]), and to no other.
+    pub async fn to_topic_only<E: RealtimeEvent>(&self, topic: &str, event: &E, only: &[Uuid]) -> AppResult<()> {
+        if only.is_empty() {
+            return Ok(());
+        }
+        self.to_topic_naming(ONLY_HEADER, topic, event, only).await
+    }
+
+    async fn to_topic_naming<E: RealtimeEvent>(
+        &self,
+        header: &'static str,
+        topic: &str,
+        event: &E,
+        users: &[Uuid],
+    ) -> AppResult<()> {
+        let users: HashSet<&Uuid> = users.iter().collect();
+        if users.len() > MAX_EXCEPT {
             return Err(AppError::precondition(
                 "TOO_MANY_EXCEPTIONS",
-                format!("a topic frame can leave out at most {MAX_EXCEPT} users"),
+                format!("a topic frame can name at most {MAX_EXCEPT} users"),
             ));
         }
-        let list: Vec<String> = except.iter().map(|id| id.simple().to_string()).collect();
+        let list: Vec<String> = users.iter().map(|id| id.simple().to_string()).collect();
         let mut headers = async_nats::HeaderMap::new();
-        headers.insert(EXCEPT_HEADER, list.join(",").as_str());
+        headers.insert(header, list.join(",").as_str());
         self.bus.publish_with_headers(topic_subject(topic), headers, encode_event(topic, event)).await
+    }
+
+    /// Like [`Self::to_topic_only`] but never fails the caller.
+    pub async fn notify_topic_only<E: RealtimeEvent>(&self, topic: &str, event: &E, only: &[Uuid]) {
+        if let Err(e) = self.to_topic_only(topic, event, only).await {
+            tracing::warn!(topic, error = %e, "realtime publish failed");
+        }
     }
 
     /// Like [`Self::to_topic_except`] but never fails the caller.
@@ -466,6 +508,9 @@ mod tests {
         headers.insert(EXCEPT_HEADER, format!("{},{}, nonsense", a.simple(), b.simple()).as_str());
         assert_eq!(except_of(Some(&headers)), HashSet::from([a, b]));
         assert!(except_of(None).is_empty());
+        assert_eq!(only_of(Some(&headers)), None);
+        headers.insert(ONLY_HEADER, a.simple().to_string().as_str());
+        assert_eq!(only_of(Some(&headers)), Some(HashSet::from([a])));
         assert!(except_of(Some(&async_nats::HeaderMap::new())).is_empty());
     }
 
