@@ -16,6 +16,7 @@ use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
     calendar, events as bus,
+    jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -636,66 +637,79 @@ impl Plans {
     /// each of the two on their own morning, and schedules the next notice.
     /// Returns how many counters were handled.
     pub(crate) async fn announce_due_milestones(&self) -> AppResult<u64> {
+        let due: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM plan_anniversaries WHERE notice_due_at <= now() ORDER BY notice_due_at")
+                .fetch_all(&self.core.db)
+                .await?;
+        let mut done = 0;
+        let mut turns = Turns::new("announcing the milestone of a counter");
+        for counter_id in due {
+            done += u64::from(turns.took(counter_id, self.announce_due_milestone(counter_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| done)
+    }
+
+    /// The notice of one counter; false if another worker has it.
+    async fn announce_due_milestone(&self, counter_id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let due: Vec<AnniversaryRow> = sqlx::query_as(concat!(
+        let claimed: Option<AnniversaryRow> = sqlx::query_as(concat!(
             "SELECT ",
             anniversary_columns!(),
-            " FROM plan_anniversaries a WHERE a.notice_due_at <= now() ORDER BY a.notice_due_at LIMIT 200 FOR UPDATE SKIP LOCKED"
+            " FROM plan_anniversaries a WHERE a.id = $1 AND a.notice_due_at <= now() FOR UPDATE SKIP LOCKED"
         ))
-        .fetch_all(&mut *tx)
+        .bind(counter_id)
+        .fetch_optional(&mut *tx)
         .await?;
+        let Some(row) = claimed else { return Ok(false) };
         // Names and time zones are read on this transaction's connection.
-        let people: Vec<Uuid> = due.iter().flat_map(|row| [row.user_lo, row.user_hi]).collect();
-        let locals = people::locals(&mut tx, &people).await?;
+        let locals = people::locals(&mut tx, &[row.user_lo, row.user_hi]).await?;
         let now = now();
-        for row in &due {
-            let zone_of = |user_id: Uuid| locals.get(&user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
-            for user_id in [row.user_lo, row.user_hi].into_iter().filter(|_| row.is_active()) {
-                let zone = zone_of(user_id);
-                let today = calendar::day_of(now, zone);
-                // Only on the day itself, from the morning hour on.
-                let Some(milestone) = milestones::on(row.start_date, row.count_start_day, today)
-                    .filter(|_| now >= calendar::at_hour(today, self.cfg.morning_hour, zone))
-                else {
-                    continue;
-                };
-                let first = sqlx::query("INSERT INTO plan_anniversary_notices (anniversary_id, user_id, milestone) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
-                    .bind(row.id)
-                    .bind(user_id)
-                    .bind(milestone.mark.key())
-                    .execute(&mut *tx)
-                    .await?
-                    .rows_affected()
-                    > 0;
-                if !first {
-                    continue;
-                }
-                let partner = row.partner_of(user_id);
-                let partner_name = locals.get(&partner).map(|local| local.name.as_str()).unwrap_or("@deleted");
-                let text = copy::milestone(partner_name, milestone.mark, row.is_couple());
-                let request = NotificationRequest::new(user_id, "plans.milestone", text.title, text.body, anniversary_path(row.id))
-                    .actor(partner)
-                    .subject(SubjectType::SUBJECT_TYPE_USER, partner)
-                    .collapse(format!("plans.milestone:{}:{}", row.id, milestone.mark.key()))
-                    .data(serde_json::json!({ "anniversary_id": row.id, "milestone": milestone.mark.key(), "date": dates::format_date(milestone.date) }));
-                outbound::notify(&mut *tx, &request).await?;
-            }
-            let next = notice_due(
-                row.start_date,
-                row.count_start_day,
-                [zone_of(row.user_lo), zone_of(row.user_hi)],
-                now,
-                self.cfg.morning_hour,
-            )
-            .filter(|_| row.is_active());
-            sqlx::query("UPDATE plan_anniversaries SET notice_due_at = $2 WHERE id = $1")
+        let zone_of = |user_id: Uuid| locals.get(&user_id).map(|local| local.zone).unwrap_or(dates::FALLBACK_ZONE);
+        for user_id in [row.user_lo, row.user_hi].into_iter().filter(|_| row.is_active()) {
+            let zone = zone_of(user_id);
+            let today = calendar::day_of(now, zone);
+            // Only on the day itself, from the morning hour on.
+            let Some(milestone) = milestones::on(row.start_date, row.count_start_day, today)
+                .filter(|_| now >= calendar::at_hour(today, self.cfg.morning_hour, zone))
+            else {
+                continue;
+            };
+            let first = sqlx::query("INSERT INTO plan_anniversary_notices (anniversary_id, user_id, milestone) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
                 .bind(row.id)
-                .bind(next)
+                .bind(user_id)
+                .bind(milestone.mark.key())
                 .execute(&mut *tx)
-                .await?;
+                .await?
+                .rows_affected()
+                > 0;
+            if !first {
+                continue;
+            }
+            let partner = row.partner_of(user_id);
+            let partner_name = locals.get(&partner).map(|local| local.name.as_str()).unwrap_or("@deleted");
+            let text = copy::milestone(partner_name, milestone.mark, row.is_couple());
+            let request = NotificationRequest::new(user_id, "plans.milestone", text.title, text.body, anniversary_path(row.id))
+                .actor(partner)
+                .subject(SubjectType::SUBJECT_TYPE_USER, partner)
+                .collapse(format!("plans.milestone:{}:{}", row.id, milestone.mark.key()))
+                .data(serde_json::json!({ "anniversary_id": row.id, "milestone": milestone.mark.key(), "date": dates::format_date(milestone.date) }));
+            outbound::notify(&mut *tx, &request).await?;
         }
+        let next = notice_due(
+            row.start_date,
+            row.count_start_day,
+            [zone_of(row.user_lo), zone_of(row.user_hi)],
+            now,
+            self.cfg.morning_hour,
+        )
+        .filter(|_| row.is_active());
+        sqlx::query("UPDATE plan_anniversaries SET notice_due_at = $2 WHERE id = $1")
+            .bind(row.id)
+            .bind(next)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
-        Ok(due.len() as u64)
+        Ok(true)
     }
 }
 

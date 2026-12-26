@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 use chrono::NaiveDate;
 use futures::StreamExt as _;
-use tokuly_core::{calendar, prelude::*};
+use tokuly_core::{calendar, jobs::Turns, prelude::*};
 
 use crate::{
     Quest, badges,
@@ -25,8 +25,6 @@ use crate::{
     store::{DayCounters, DirtyDay},
 };
 
-/// Days taken off the queue per round.
-const BATCH: isize = 400;
 /// Players written at the same time by one process.
 const CONCURRENCY: usize = 4;
 /// How long [`Quest::flush_user`] waits for another process that is writing the same player.
@@ -38,28 +36,28 @@ impl Quest {
     /// Writes the days whose delay is over. Returns how many players were
     /// written. Several processes may run this; a player is written by one
     /// of them at a time.
+    ///
+    /// Every day that is due has its turn. A player who fails stays queued for
+    /// the next look and keeps no other from it; their days are written
+    /// together, since each builds on the one before.
     pub async fn flush_due(&self) -> AppResult<usize> {
-        let due = self.due_days(false, BATCH).await?;
         let mut by_player: BTreeMap<Uuid, Vec<DirtyDay>> = BTreeMap::new();
-        for entry in due {
+        for entry in self.due_days().await? {
             by_player.entry(entry.user).or_default().push(entry);
         }
         let written = futures::stream::iter(by_player)
-            .map(|(user, days)| self.write_locked(user, Duration::ZERO, Some(days)))
-            .buffer_unordered(CONCURRENCY)
-            .collect::<Vec<_>>()
-            .await;
+            // Told to stop: what has no turn yet stays queued.
+            .take_until(self.core.shutdown.cancelled())
+            .map(|(user, days)| async move { (user, self.write_locked(user, Duration::ZERO, Some(days)).await) })
+            .buffer_unordered(CONCURRENCY);
+        let mut written = std::pin::pin!(written);
         let mut count = 0;
-        for result in written {
-            match result {
-                Ok(Some(())) => count += 1,
-                // Someone else is writing this player.
-                Ok(None) => {}
-                // The day stays queued and is tried again next round.
-                Err(e) => tracing::error!(error = %e, "quest: writing a player's earnings failed; will retry"),
-            }
+        let mut turns = Turns::new("writing a player's earnings");
+        while let Some((user, went)) = written.next().await {
+            // `None` inside: someone else is writing this player.
+            count += usize::from(turns.took(user, went).flatten().is_some());
         }
-        Ok(count)
+        turns.end().map(|()| count)
     }
 
     /// Writes everything collected for one player right now, without

@@ -91,11 +91,7 @@ impl Quest {
         // Again after success: the counters are absolute, only the difference is applied.
         self.core.jobs.every(Flush, Schedule::EverySeconds(1), move || {
             let quest = quest.clone();
-            async move {
-                // Keep going while there is a backlog.
-                while quest.flush_due().await? > 0 && !quest.core.shutdown.is_cancelled() {}
-                Ok(())
-            }
+            async move { quest.flush_due().await.map(drop) }
         });
 
         let quest = self.clone();

@@ -64,3 +64,19 @@ async fn a_scheduled_note_that_fails_keeps_no_other_from_being_posted() {
         .unwrap();
     assert_eq!(posted, 2);
 }
+
+/// The story that was over first cannot be archived: the next one is, and only it is announced.
+#[tokio::test]
+async fn a_story_that_fails_keeps_no_other_from_being_archived() {
+    let ctx = start().await;
+    let (fails, other) = (ctx.member("a").await, ctx.member("b").await);
+    for (owner, hours) in [(&fails, 26), (&other, 25)] {
+        let story = ctx.post_story(owner, "きのう").await;
+        ctx.age_story(&story, hours).await;
+    }
+    ctx.app.refuse_changes("stories", "owner_id", fails.id).await;
+    ctx.notes.expire_stories().await.unwrap_err();
+    let announced = ctx.app.events("notes.story.expired").await;
+    let owners: Vec<&str> = announced.iter().filter_map(|event| event.data["owner_id"].as_str()).collect();
+    assert_eq!(owners, [other.id.to_string()]);
+}
