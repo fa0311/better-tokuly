@@ -160,7 +160,8 @@ depend on it; it searches the cached catalogue.
 - **Subject** `SUBJECT_TYPE_CUSTOM_EMOJI` (emoji ID or name): resolves when the emoji is approved or the viewer is its
   author; owner is the author (nil when nobody is credited); reports only (`interactions_enabled` false).
 - **Profile card** `emoji.author` (作った絵文字, newest emoji's picture, path `/emoji?author=<user_id>`, order 60)
-  for people with emoji in the catalogue; authorship is public.
+  for people with emoji in the catalogue; authorship is public. The clients draw its `newest` names from their
+  catalogue, not its picture, so that a sensitive emoji is blurred there too.
 - **Data exporter** `emoji`: the user's emoji in every state, deck, recently used list and trusted flag.
 
 ## Settings

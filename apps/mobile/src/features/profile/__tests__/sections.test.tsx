@@ -4,6 +4,7 @@ import { type common, community, create, identity, spaces } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ComponentType } from "react";
 import communitySections from "#/features/community/profile";
+import emojiSections from "#/features/emoji/profile";
 import schoolSections from "#/features/school/profile";
 import spacesSections from "#/features/spaces/profile";
 import { api } from "#/lib/api";
@@ -23,9 +24,16 @@ const CARDS = [
   },
   { kind: "school.exam", title: { ja: "テスト期間" }, text: { ja: "あと3日" }, order: 1 },
   { kind: "social.follow" },
+  { kind: "community.memberships", text: { ja: "ラーメン部 ほか1件" } },
+  {
+    kind: "emoji.author",
+    title: { ja: "作った絵文字" },
+    text: { ja: "2個" },
+    data: { count: "2", newest: ":neko: :inu:" },
+  },
 ];
 
-async function show(sections: ProfileSection[], isFriend = true) {
+async function show(sections: ProfileSection[], isFriend = true, refused?: string) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
     listFriendsInRooms: create(spaces.ListFriendsInRoomsResponseSchema, {
@@ -40,6 +48,7 @@ async function show(sections: ProfileSection[], isFriend = true) {
     {
       get: (_target, name) => async () => {
         asked.push(String(name));
+        if (name === refused) throw new Error("offline");
         return answers[String(name)] ?? {};
       },
     },
@@ -50,7 +59,9 @@ async function show(sections: ProfileSection[], isFriend = true) {
   if (section?.slot !== "status" && section?.slot !== "card") throw new Error("no section");
   const Section: ComponentType<ProfileSectionProps> = section.Component;
   await render(
-    <QueryClientProvider client={testQueryClient()}>
+    <QueryClientProvider
+      client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <Section
         profile={profile}
         user={AOI as common.UserSummary}
@@ -83,4 +94,20 @@ it("leads to the communities they show", async () => {
   await show(communitySections);
   await fireEvent.press(await screen.findByTestId("profile-community-ramen"));
   expect(router.push).toHaveBeenLastCalledWith("/g/ramen");
+  await fireEvent.press(screen.getByTestId("profile-communities-all"));
+  expect(router.push).toHaveBeenLastCalledWith("/communities?member=aoi");
+});
+
+it("names a few of the communities when the row did not arrive, and still leads to them", async () => {
+  await show(communitySections, true, "listUserCommunities");
+  expect(await screen.findByText("ラーメン部 ほか1件")).toBeOnTheScreen();
+  expect(screen.getByTestId("profile-communities-all")).toBeOnTheScreen();
+});
+
+it("counts the emoji they made and leads to them, asking for nothing", async () => {
+  const asked = await show(emojiSections);
+  expect(screen.getByText("2個")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("profile-emoji"));
+  expect(router.push).toHaveBeenLastCalledWith("/emoji?author=aoi");
+  expect(asked).not.toContain("listUserCommunities");
 });
