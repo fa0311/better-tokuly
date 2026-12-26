@@ -1014,6 +1014,161 @@ mod tests {
         assert_eq!(recorded, 0);
     }
 
+    /// Over every RPC of the API: a token is let through with exactly what the
+    /// table names, and turned away without it. Whoever classes an RPC is
+    /// covered here without writing a test for it.
+    #[tokio::test]
+    async fn a_token_reaches_what_the_table_says_and_nothing_else() {
+        use tokuly_core::api_access::{Access, classified};
+
+        let (app, _domains) = crate::testing::every_domain().await;
+        app.core.cache.set_rate_limits(false);
+        let everything: Vec<String> = tokuly_dev::scopes::catalogue().into_iter().map(|scope| scope.scope).collect();
+        let everything = holder(&app, &everything).await;
+        let mut holders = std::collections::BTreeMap::<Vec<String>, TestUser>::new();
+        let (mut open, mut closed) = (0, 0);
+        for (path, access) in classified() {
+            // What the call takes, and that with each scope in turn left out.
+            let (enough, too_little) = match access {
+                Access::SessionOnly => {
+                    assert_eq!(
+                        turned_away(&app, &path, &everything).await.as_deref(),
+                        Some("SESSION_REQUIRED"),
+                        "{path}"
+                    );
+                    closed += 1;
+                    continue;
+                }
+                Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
+                Access::Scopes(scopes) => {
+                    let without = |left_out: &String| {
+                        let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
+                        let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };
+                        kept.chain([other.to_owned()]).collect::<Vec<_>>()
+                    };
+                    let mut too_little: Vec<_> = scopes.iter().map(without).collect();
+                    // Reading a domain does not write it.
+                    if let [scope] = scopes.as_slice()
+                        && let Some(domain) = scope.strip_suffix(":write")
+                    {
+                        too_little.push(vec![format!("{domain}:read")]);
+                    }
+                    (scopes, too_little)
+                }
+            };
+            for scopes in std::iter::once(&enough).chain(&too_little) {
+                if !holders.contains_key(scopes) {
+                    holders.insert(scopes.clone(), holder(&app, scopes).await);
+                }
+            }
+            assert_eq!(turned_away(&app, &path, &holders[&enough]).await, None, "{path} with {enough:?}");
+            for scopes in &too_little {
+                let refused = turned_away(&app, &path, &holders[scopes]).await;
+                assert_eq!(refused.as_deref(), Some("INSUFFICIENT_SCOPE"), "{path} with {scopes:?}");
+            }
+            open += 1;
+        }
+        assert!(open > 900 && closed > 250, "{open} open, {closed} closed");
+    }
+
+    /// Somebody new, calling with a token of theirs that holds `scopes`.
+    async fn holder(app: &TestApp, scopes: &[String]) -> TestUser {
+        token_of(app, &app.user("holder").await, scopes).await
+    }
+
+    /// `person`, calling with a token of theirs that holds `scopes`.
+    async fn token_of(app: &TestApp, person: &TestUser, scopes: &[String]) -> TestUser {
+        let request = serde_json::json!({ "name": "t", "scopes": scopes });
+        let created: serde_json::Value =
+            app.call("tokuly.dev.v1.TokenService/CreateToken", Some(person), &request).await.expect("a token");
+        TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..person.clone() }
+    }
+
+    /// Why the token of `caller` may not call `path` at all, or `None` when the
+    /// call reaches its handler, whatever that says to an empty request.
+    async fn turned_away(app: &TestApp, path: &str, caller: &TestUser) -> Option<String> {
+        let (_, headers, _) = app.raw(path.trim_start_matches('/'), Some(caller), &serde_json::json!({})).await;
+        let reason = headers.get(tokuly_core::error::REASON_HEADER)?.to_str().ok()?.to_owned();
+        ["SESSION_REQUIRED", "INSUFFICIENT_SCOPE", "TOKEN_NOT_ALLOWED"].contains(&reason.as_str()).then_some(reason)
+    }
+
+    /// What needs no account needs no scope either, a handle is looked up
+    /// before it is changed, and a raid does through a token what it does for
+    /// the streamer, and no more.
+    #[tokio::test]
+    async fn an_application_reads_the_public_pages_checks_a_handle_and_raids() {
+        let (app, domains) = crate::testing::every_domain().await;
+        let scoped = |scopes: &[&str]| scopes.iter().map(|scope| (*scope).to_owned()).collect::<Vec<_>>();
+        let call = async |by: &TestUser, method: &str, request: serde_json::Value| {
+            app.call::<_, serde_json::Value>(&format!("tokuly.{method}"), Some(by), &request).await
+        };
+
+        // A token of another domain reads the update log and an application's card.
+        let plain = holder(&app, &scoped(&["emoji:read"])).await;
+        let title = serde_json::json!({ "ja": "おしらせ", "en": "News" });
+        let admin = app.user_with_roles("editor", &["admin"]).await;
+        let draft = serde_json::json!({ "category": "ANNOUNCEMENT_CATEGORY_UPDATE", "title": title, "summary": title, "body": title });
+        let draft = call(&admin, "admin.v1.AnnouncementService/CreateAnnouncement", draft).await.expect("a draft");
+        let id = serde_json::json!({ "id": draft["announcement"]["id"] });
+        let read = "admin.v1.AnnouncementService/GetAnnouncement";
+        assert_eq!(call(&plain, read, id.clone()).await.unwrap_err().reason, "ANNOUNCEMENT_NOT_FOUND", "a draft");
+        call(&admin, "admin.v1.AnnouncementService/PublishAnnouncement", id.clone()).await.expect("published");
+        assert_eq!(call(&plain, read, id.clone()).await.unwrap()["announcement"]["id"], id["id"]);
+        let listed =
+            call(&plain, "admin.v1.AnnouncementService/ListAnnouncements", serde_json::json!({})).await.unwrap();
+        assert!(listed["announcements"].as_array().is_some_and(|all| all.iter().any(|one| one["id"] == id["id"])));
+
+        let dana = app.user("dana").await;
+        let registered = serde_json::json!({ "name": "Shop", "redirectUris": ["https://shop.example/back"],
+            "scopes": ["notes:read"], "clientType": "APP_CLIENT_TYPE_PUBLIC" });
+        let registered = call(&dana, "dev.v1.AppService/CreateApp", registered).await.expect("an application");
+        let card = serde_json::json!({ "appId": registered["app"]["id"] });
+        let card = call(&plain, "dev.v1.AuthorizationService/GetPublicApp", card).await.unwrap();
+        assert_eq!(card["app"]["name"], "Shop");
+        assert!(card["app"].get("redirectUris").is_none(), "the card, not the registration: {card}");
+
+        // A handle: with `identity:read`.
+        let handle = serde_json::json!({ "handle": dana.handle });
+        let check = "identity.v1.AuthService/CheckHandle";
+        assert_eq!(call(&plain, check, handle.clone()).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        let reader = holder(&app, &scoped(&["identity:read"])).await;
+        assert_eq!(call(&reader, check, handle).await.unwrap()["reason"], "TAKEN");
+
+        // A raid: the caller's own stream alone, into a channel that takes it.
+        let raider = holder(&app, &scoped(&["live:write", "video:write"])).await;
+        let host_signed_in = app.user("host").await;
+        let host = token_of(&app, &host_signed_in, &scoped(&["live:write", "video:write"])).await;
+        let mut on_air = Vec::new();
+        for streamer in [&raider, &host] {
+            let name = format!("raid{}", tokuly_core::ids::random_base62(8).to_lowercase());
+            let channel = serde_json::json!({ "handle": name, "name": name });
+            let channel = call(streamer, "video.v1.ChannelService/CreateChannel", channel).await.expect("a channel");
+            let channel_id = channel["channel"]["summary"]["id"].clone();
+            let stream = serde_json::json!({ "channelId": channel_id, "title": name });
+            let stream = call(streamer, "live.v1.LiveStreamService/CreateStream", stream).await.expect("a stream");
+            let id = stream["stream"]["summary"]["id"].as_str().expect("its ID").to_owned();
+            domains.live.go_live(id.parse().unwrap()).await.unwrap().expect("on air");
+            on_air.push((channel_id, id));
+        }
+        let [(_, own), (host_channel, target)] = on_air.as_slice() else { unreachable!() };
+        let raid = "live.v1.LiveStreamService/RaidStream";
+        let into = |from: &str, to: &str| serde_json::json!({ "streamId": from, "targetStreamId": to });
+        assert_eq!(call(&host, raid, into(own, target)).await.unwrap_err().reason, "STREAM_NOT_FOUND");
+        let policy = |policy: &str| serde_json::json!({ "channelId": host_channel, "acceptFrom": policy });
+        let settings = "live.v1.LiveStreamService/SetRaidSettings";
+        call(&host, settings, policy("RAID_POLICY_NOBODY")).await.unwrap();
+        assert_eq!(call(&raider, raid, into(own, target)).await.unwrap_err().reason, "RAID_REFUSED");
+        call(&host, settings, policy("RAID_POLICY_EVERYONE")).await.unwrap();
+        // A block holds for the token as for the person.
+        let block = |who: &TestUser| serde_json::json!({ "userId": who.id });
+        call(&host_signed_in, "social.v1.FriendService/BlockUser", block(&raider)).await.unwrap();
+        assert_eq!(call(&raider, raid, into(own, target)).await.unwrap_err().reason, "RAID_TARGET_NOT_FOUND");
+        call(&host_signed_in, "social.v1.FriendService/UnblockUser", block(&raider)).await.unwrap();
+        let raided = call(&raider, raid, into(own, target)).await.expect("a raid");
+        assert_eq!(raided["stream"]["raidTargetStreamId"], target.as_str());
+        assert_eq!(raided["stream"]["summary"]["status"], "STREAM_STATUS_ENDED");
+    }
+
     /// The error code of a call, or `None` when it is answered. A stream is
     /// asked as one: a plain request to it says nothing about the caller.
     async fn refusal(

@@ -28,11 +28,17 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
-- **Session only:** signing in, credentials, linked services, account deletion and export, purchases and payouts, SOS,
-  revealing an anonymous author, everything staff, stream keys and ingest URLs, going on air, overlay widgets
-  (their tokens are secrets), whatever returns LiveKit credentials (so no token sits in a room), and in this domain
-  everything except reading webhooks, deliveries, usage and the reference. No token is handed a playback token for a
-  restricted stream. `live:read` and `spaces:read` show who is inside and are marked sensitive.
+- **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
+  obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
+  or hangout), handing on power that outlasts the token, consent (to an application, an AI, training), the account
+  itself (its age, export, deletion, move), money in or out, SOS, secret talks, location history from before Tokuly,
+  running applications, bots and webhooks (reading webhooks and usage is `dev:read`), revealing an anonymous author, and
+  everything staff. Which RPCs those are is said once, in the table; the reference shows it for every RPC
+  (`ReferenceService`, the web's `/docs/api`), so no document lists them.
+- **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
+  public card, the scope catalogues, the reference.
+- No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
+  marked sensitive.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans noticed through events, bot switches and application takedowns have it forgotten, so they apply to the
   next request. While Valkey does not answer, tokens are judged against the database. A password change

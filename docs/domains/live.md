@@ -208,10 +208,9 @@ a publication can let that one line through.
 
 Developer-platform tokens carry `live:read` / `live:write` (sensitive), with `social:read`, `wallet:read` and
 `wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`, `ListReceivedGifts`,
-`SendGift`); the per-RPC table is `tokuly_core::api_access`. A session is required for `GetIngestInfo`,
-`RotateStreamKey`, `StartStream`, `RaidStream` (credentials to broadcast as the channel; speaking to an audience in the
-streamer's name, which cannot be taken back), `AddModerator` / `RemoveModerator` (power that outlasts the token) and
-the overlay-management RPCs (whose answers contain the widget's secret). Playback tokens never go to an API token:
+`SendGift`); the per-RPC table is `tokuly_core::api_access`. A session is required for the stream key and going on air
+(credentials to broadcast as the channel), appointing and dismissing moderators (power that outlasts the token) and
+managing overlays (whose answers contain the widget's secret). Playback tokens never go to an API token:
 `GetStream`, `ReportWatching` and owner answers carry `playback` for a token caller only when the stream is on air and
 open to everyone.
 

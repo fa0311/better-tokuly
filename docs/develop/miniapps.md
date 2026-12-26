@@ -345,8 +345,8 @@ have, and three of the mini app's own.
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
-- What stays closed to every token stays closed here: account and password settings, sessions, buying
-  coins, payouts, the spending limit, moderation (`SESSION_REQUIRED`; the table is `tokuly_core::api_access`).
+- What stays closed to every token stays closed here (`SESSION_REQUIRED`): the reference at `/docs/api` marks each such
+  RPC, and [the developer platform](../domains/dev.md#behaviour) says why.
 - **Two consents, one table.** What a person allowed an application on the consent screen (its website, say) and what
   they allowed inside its mini app are two rows of `dev_oauth_consents`, told apart by `kind`; what the owner allowed the
   [draft](#developer-mode) is a third. Every token and code names the one it came from, and a consent ends with exactly what was

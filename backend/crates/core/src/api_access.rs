@@ -188,8 +188,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReportClientError", Session, Anyone),
     ]),
     ("tokuly.admin.v1.AnnouncementService", &[
-        ("ListAnnouncements", Session, Anyone),
-        ("GetAnnouncement", Session, Anyone),
+        // The public update log: nothing of an account, so no scope to name (`admin` has none).
+        ("ListAnnouncements", Any, Anyone),
+        ("GetAnnouncement", Any, Anyone),
         ("ListManagedAnnouncements", Session, Staff),
         ("GetManagedAnnouncement", Session, Staff),
         ("CreateAnnouncement", Session, Staff),
@@ -406,7 +407,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListAppUsers", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
-        ("GetPublicApp", Session, Anyone),
+        // The card everybody sees, the application's own included.
+        ("GetPublicApp", Any, Anyone),
         ("GetConsent", Session, SignedIn),
         ("ApproveAuthorization", Session, SignedIn),
         ("DenyAuthorization", Session, SignedIn),
@@ -745,7 +747,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SignIn", Session, Anyone),
         ("RefreshToken", Session, Anyone),
         ("SignOut", Session, Anyone),
-        ("CheckHandle", Session, Anyone),
+        // What an application asks before it changes the handle (`UpdateProfile`).
+        ("CheckHandle", Read, Anyone),
         ("GetChallenge", Session, Anyone),
         // Says only what the server supports; nothing about anyone.
         ("GetAuthCapabilities", Any, Anyone),
@@ -1211,8 +1214,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReportWatching", Write, Guest),
         // Who is watching.
         ("ListViewers", Read, SignedIn),
-        // Ends the stream and sends its whole audience to someone else's.
-        ("RaidStream", Session, SignedIn),
+        // Ends the stream, as `EndStream` does, and sends its audience to a channel that takes raids.
+        ("RaidStream", Write, SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1801,12 +1804,11 @@ mod tests {
 
     #[test]
     fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
+        // The stream key, going on air, widget tokens, appointing moderators.
         for path in [
             "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
             "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
             "/tokuly.live.v1.LiveStreamService/StartStream",
-            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1826,6 +1828,7 @@ mod tests {
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/GetStream"), ["live:read"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/ListViewers"), ["live:read"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/EndStream"), ["live:write"]);
+        assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/RaidStream"), ["live:write"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveChatService/RestrictChatUser"), ["live:write"]);
         assert_eq!(scopes("/tokuly.live.v1.OverlayService/GetOverlay"), ["live:read"]);
         // Whose raids a channel takes is the channel's own setting, read and written with the domain.
@@ -1859,7 +1862,6 @@ mod tests {
     fn credentials_money_out_emergencies_and_moderation_take_a_session() {
         for path in [
             "/tokuly.identity.v1.AuthService/SignIn",
-            "/tokuly.identity.v1.AuthService/CheckHandle",
             "/tokuly.identity.v1.AccountService/ChangePassword",
             "/tokuly.identity.v1.AccountService/RequestAccountDeletion",
             "/tokuly.identity.v1.AccountService/RequestDataExport",
@@ -1873,7 +1875,7 @@ mod tests {
             "/tokuly.wallet.v1.WalletService/StartPurchase",
             "/tokuly.wallet.v1.WalletService/SetSpendingLimit",
             "/tokuly.admin.v1.UserAdminService/SuspendUser",
-            "/tokuly.admin.v1.AnnouncementService/ListAnnouncements",
+            "/tokuly.admin.v1.AnnouncementService/ListManagedAnnouncements",
             "/tokuly.wallet.v1.WalletAdminService/AdjustBalance",
             "/tokuly.search.v1.SearchAdminService/Reindex",
             "/tokuly.dev.v1.TokenService/CreateToken",
@@ -1888,6 +1890,10 @@ mod tests {
         }
         assert_eq!(access_for("/tokuly.dev.v1.TokenService/GetCurrentToken"), Some(Access::AnyToken));
         assert_eq!(access_for("/tokuly.dev.v1.ReferenceService/ListServices"), Some(Access::AnyToken));
+        // What everybody reads without an account, and no scope covers.
+        assert_eq!(access_for("/tokuly.admin.v1.AnnouncementService/ListAnnouncements"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.AuthorizationService/GetPublicApp"), Some(Access::AnyToken));
+        assert_eq!(scopes("/tokuly.identity.v1.AuthService/CheckHandle"), ["identity:read"]);
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
     }
 
