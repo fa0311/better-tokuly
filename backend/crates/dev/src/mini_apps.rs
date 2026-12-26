@@ -412,8 +412,9 @@ impl Dev {
         }
     }
 
-    /// The ID `user_id` has for this mini app: a keyed hash, so mini apps
-    /// cannot match people across each other or with Tokuly's IDs.
+    /// The ID `user_id` has for this application, to it and to its owner: a
+    /// keyed hash, so nobody can match people across applications or with
+    /// Tokuly's IDs.
     pub(crate) fn app_user_id(&self, app_id: Uuid, user_id: Uuid) -> String {
         let mac = self.core.keys.mac("dev.mini-app.person", format!("{app_id}:{user_id}").as_bytes());
         tokuly_core::keys::b64url(&mac[..16])
