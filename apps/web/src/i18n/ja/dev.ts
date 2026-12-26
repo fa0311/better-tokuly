@@ -441,8 +441,6 @@ export default {
     },
   },
   errors: {
-    REFUND_IMPOSSIBLE:
-      "この支払いの収益はもう残っていないか、相手のアカウントがなくなっているので、返金できないよ",
     EXPIRY_INVALID: "有効期限をえらび直してね",
     DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
     BIO_TOO_LONG: "自己紹介が長すぎるよ",

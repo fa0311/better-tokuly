@@ -450,8 +450,6 @@ export default {
     },
   },
   errors: {
-    REFUND_IMPOSSIBLE:
-      "This can't be refunded: its earnings are gone from your balance, or the person's account is",
     EXPIRY_INVALID: "Choose the expiry again",
     DESCRIPTION_TOO_LONG: "The description is too long",
     BIO_TOO_LONG: "The bio is too long",

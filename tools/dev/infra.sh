@@ -7,6 +7,7 @@
 #   tools/dev/infra.sh down      stop everything
 #   tools/dev/infra.sh restart <service>   stop one service and start what is down again
 #   tools/dev/infra.sh status    show what is running
+#   tools/dev/infra.sh answers   exit 0 when everything `up` starts with the same settings accepts connections, else name what does not
 #   tools/dev/infra.sh env       print `export TOKULY_...` lines for this setup
 #   tools/dev/infra.sh versions  print each service's version: the stack's and the one installed here
 #
@@ -575,6 +576,18 @@ status() {
   done
 }
 
+# Asked every few seconds by what keeps the services up (tools/agent/machine/process-compose.yaml).
+answers() {
+  local service silent="" services="valkey:$P_VALKEY nats:$P_NATS rustfs:$P_S3 clickhouse:$P_CLICKHOUSE_HTTP meili:$P_MEILI mailpit:$P_MAILPIT"
+  [ "${TOKULY_DEV_LIVEKIT:-1}" != 1 ] || services+=" livekit:$P_LIVEKIT"
+  [ "${TOKULY_DEV_MEDIAMTX:-0}" != 1 ] || services+=" mediamtx:$P_MEDIAMTX_API"
+  [ "${TOKULY_DEV_TILES:-0}" != 1 ] || services+=" tiles:$P_TILES"
+  [ "${TOKULY_DEV_EDGE:-0}" != 1 ] || services+=" edge:$P_EDGE"
+  postgres_alive || silent=" postgres"
+  for service in $services; do "$REPO/tools/dev/port-open" "${service#*:}" || silent+=" ${service%%:*}"; done
+  [ -z "$silent" ] || { echo "no answer from:$silent"; return 1; }
+}
+
 # Fails where the stack names a version this script cannot install.
 versions() {
   local name platform fine=0
@@ -648,7 +661,8 @@ case "${1:-}" in
   down) down ;;
   restart) stop "${2:?service}"; up ;;
   status) status ;;
+  answers) answers ;;
   env) print_env ;;
   versions) versions ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

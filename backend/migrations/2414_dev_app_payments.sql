@@ -37,5 +37,6 @@ CREATE TABLE dev_app_payments (
 CREATE UNIQUE INDEX dev_app_payments_key ON dev_app_payments (app_id, payer_id, client_key);
 CREATE INDEX dev_app_payments_of_app ON dev_app_payments (app_id, id DESC) WHERE state IN ('paid', 'refunded');
 CREATE INDEX dev_app_payments_of_payer ON dev_app_payments (payer_id, id DESC);
+CREATE INDEX dev_app_payments_of_owner ON dev_app_payments (owner_id, id);
 -- What the hourly pass removes: requests nobody confirmed.
 CREATE INDEX dev_app_payments_unpaid ON dev_app_payments (expires_at) WHERE state IN ('requested', 'declined');

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Keeps the disk from filling up while many agents build: under the threshold, removes build
 # outputs that nothing has touched for a while from the build directories (cargo rebuilds them
-# when they are needed again, mostly from the shared cache). Start after a reboot:
-#   tools/dev/detached tools/agent/machine/diskguard.sh >> $TOKULY_DEV_HOME/logs/diskguard.log 2>&1 &
+# when they are needed again, mostly from the shared cache). process-compose
+# runs it (servers.sh), its log is logs/diskguard.log.
 # A build directory keeps each crate's outputs in
 # debug/build/<crate>/<hash>/: whole <hash> directories go, oldest first,
 # then incremental state; never the main checkout's API binary (target/main/debug/tokuly).
