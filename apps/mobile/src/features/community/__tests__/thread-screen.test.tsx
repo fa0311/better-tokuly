@@ -20,7 +20,7 @@ jest.mock("expo-router", () => ({
 }));
 
 /** The boards as the server answers them, with the replies written. */
-function server(member: boolean) {
+function server(member: boolean, pages = 1) {
   const orders: boolean[] = [];
   const reacted: unknown[] = [];
   const written: { threadId: string; body: string; replyToId: string }[] = [];
@@ -49,8 +49,22 @@ function server(member: boolean) {
         viewer: { canReply: member },
       }),
     }),
-    listReplies: async ({ newestFirst }: { newestFirst: boolean }) => {
+    listReplies: async ({
+      newestFirst,
+      page,
+    }: {
+      newestFirst: boolean;
+      page?: { cursor?: string };
+    }) => {
       orders.push(newestFirst);
+      const at = Number(page?.cursor || 1);
+      if (pages > 1)
+        return {
+          replies: [
+            create(community.ReplySchema, { id: `p${at}`, number: at, body: `${at}ページめ` }),
+          ],
+          page: { nextCursor: at < pages ? String(at + 1) : "" },
+        };
       return {
         replies: newestFirst ? [...replies].reverse() : [...replies],
         page: { nextCursor: "" },
@@ -83,7 +97,7 @@ function server(member: boolean) {
   return { written, orders, reacted };
 }
 
-async function show() {
+async function show(linkedReplyId?: string) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -92,7 +106,7 @@ async function show() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <ThreadScreen handle="neko" threadId="abc" />
+        <ThreadScreen handle="neko" threadId="abc" linkedReplyId={linkedReplyId} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -140,5 +154,20 @@ describe("ThreadScreen", () => {
       "参加すると返信できるよ！",
     );
     expect(screen.queryByTestId("reply-input")).not.toBeOnTheScreen();
+  });
+
+  it("reads on to the reply a link leads to, and shows the replies then, with it lit", async () => {
+    const { orders } = server(true, 4);
+    await show("p3");
+    expect(await screen.findByTestId("reply-3")).toBeSelected();
+    // Not the page after it: that one is read when it is scrolled to.
+    expect(orders.length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByTestId("reply-1")).not.toBeSelected();
+  });
+
+  it("shows the thread when the reply a link led to is gone", async () => {
+    server(true, 2);
+    await show("deleted");
+    expect(await screen.findByTestId("reply-1")).not.toBeSelected();
   });
 });

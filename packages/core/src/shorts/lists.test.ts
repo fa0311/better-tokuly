@@ -1,6 +1,6 @@
 import { create, shorts } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { listKey, loadListPage, type ShortClients } from "./lists";
+import { ledBy, listKey, loadListPage, type ShortClients } from "./lists";
 
 const short = (id: string) => create(shorts.ShortSchema, { id });
 
@@ -26,6 +26,22 @@ function clients(calls: string[]): ShortClients {
 }
 
 describe("shorts lists", () => {
+  it("leads a feed with the opened short once, and lets it come round again", () => {
+    const feed = ["a", "b", "a", "b"].map((id) => ({ short: short(id) }));
+    const ids = (entries: { short: { id: string } }[]) => entries.map((entry) => entry.short.id);
+    expect(ids(ledBy(short("b"), feed))).toEqual(["b", "a", "a", "b"]);
+    expect(ids(ledBy(short("c"), feed))).toEqual(["c", "a", "b", "a", "b"]);
+    // A feed of that short alone still grows with every page.
+    expect(
+      ids(
+        ledBy(
+          short("a"),
+          [feed[0], feed[2]].flatMap((each) => each ?? []),
+        ),
+      ),
+    ).toEqual(["a", "a"]);
+  });
+
   it("reads the for-you feed ten at a time and keeps what it says about each short", async () => {
     const calls: string[] = [];
     const page = await loadListPage(clients(calls), { kind: "forYou" }, "c1");

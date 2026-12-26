@@ -114,17 +114,18 @@ export function Counter({ text, max }: { text: string; max: number }) {
  */
 export function QaCard({
   question,
-  link = true,
+  onComments,
   extra,
 }: {
   question: ask.Question;
-  /** The question leads to its own page. */
-  link?: boolean;
+  /** On the question's own page: leads to the comments there. Elsewhere the card leads to that page. */
+  onComments?(): void;
   /** More controls at the end of the footer (the owner's menu). */
   extra?: ReactNode;
 }) {
   const { t } = useTranslation("ask");
   const answer = question.answer;
+  const toPage = () => router.push(`/ask/q/${question.id}`);
   const text = (
     <Text className="mt-1.5 text-lg leading-6 font-black text-ink">{question.text}</Text>
   );
@@ -136,8 +137,8 @@ export function QaCard({
           <View className="flex-1" />
           <Age at={question.createdAt} />
         </View>
-        {link ? (
-          <Pressable accessibilityRole="link" onPress={() => router.push(`/ask/q/${question.id}`)}>
+        {!onComments ? (
+          <Pressable accessibilityRole="link" onPress={toPage}>
             {text}
           </Pressable>
         ) : (
@@ -164,7 +165,7 @@ export function QaCard({
                   <CommentAction
                     subject={questionSubject(question.id)}
                     count={question.commentCount}
-                    onOpen={link ? () => router.push(`/ask/q/${question.id}`) : undefined}
+                    onOpen={onComments ?? toPage}
                     testID="ask-comments"
                   />
                 </ContentActions>

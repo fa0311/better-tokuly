@@ -1,9 +1,4 @@
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type common, engagement } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
@@ -18,10 +13,12 @@ import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { commentClient, commentKeys, isUuid, type SubjectKey, updateThread } from "./api";
+import { isUuid } from "./address";
+import { commentClient, commentKeys, type SubjectKey, updateThread } from "./api";
 import { findComment, withComment } from "./cache";
 import { CommentItem } from "./comment-item";
 import { Composer } from "./composer";
+import { useLinkedComment } from "./linked";
 import { useThreadRealtime } from "./realtime";
 import { type CommentVideoBridge, ThreadContext } from "./thread-context";
 
@@ -37,8 +34,6 @@ export interface CommentThreadProps {
   subject: Pick<common.SubjectRef, "type" | "id">;
   /** The subject's own public author (for a video: `{ channel }`): their comments get the creator badge. */
   subjectAuthor?: common.Author;
-  /** A comment to bring to the top and highlight: the `?comment=<id>` of a notification link. */
-  focusCommentId?: string;
   /**
    * For videos: lets a comment carry the current moment of the player, and
    * makes those moments (and clock times in the text) jump there.
@@ -70,7 +65,6 @@ export interface CommentThreadProps {
 export function CommentThread({
   subject,
   subjectAuthor,
-  focusCommentId,
   video,
   defaultChannelId,
   variant = "page",
@@ -104,23 +98,17 @@ export function CommentThread({
   });
   // The owner's way in, the box to write in and the notice of a closed thread stand above the
   // comments and come with their first page: until then only the title is there.
-  const reading = query.isPending;
   const first = query.data?.pages[0];
   const canModerate = first?.viewerCanModerate ?? false;
   const commentsEnabled = first?.commentsEnabled ?? true;
   const total = Number(first?.totalCount ?? 0n);
 
-  // `null` once the comment left public view (`dropFocused`).
-  const focus = useQuery<engagement.GetCommentResponse | null>({
-    queryKey: commentKeys.focused(focusCommentId ?? ""),
-    queryFn: ({ signal }) =>
-      commentClient().getComment({ commentId: focusCommentId ?? "" }, { signal }),
-    persister: journal,
-    enabled: Boolean(focusCommentId),
-    retry: false,
-  });
-  const focusRoot = focus.data?.parent ?? focus.data?.comment;
-  const focusReply = focus.data?.parent ? focus.data.comment : undefined;
+  // The comment the address leads to is brought to the top, lit and in view. The thread waits for it:
+  // coming later it would push what is being read.
+  const linked = useLinkedComment(key);
+  const focusRoot = linked.root;
+  const focusReply = linked.reply;
+  const reading = query.isPending || linked.pending;
 
   // The comment a link points at joins the list (once), so everything done to it lands in one place.
   const loaded = query.data;
@@ -139,7 +127,9 @@ export function CommentThread({
   const ordered = focusRoot
     ? [
         ...comments.filter((comment) => comment.pinned),
-        ...comments.filter((comment) => !comment.pinned && comment.id === focusRoot.id),
+        ...(comments.some((comment) => comment.pinned && comment.id === focusRoot.id)
+          ? []
+          : [comments.find((comment) => comment.id === focusRoot.id) ?? focusRoot]),
         ...comments.filter((comment) => !comment.pinned && comment.id !== focusRoot.id),
       ]
     : comments;

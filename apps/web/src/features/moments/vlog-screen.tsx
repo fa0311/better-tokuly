@@ -24,7 +24,7 @@ const StaticMapPreview = onDemand(
 );
 
 /** One 2-second vlog, as the caller may see it: the clip on a loop, its word, its place, its actions and the replies to it. */
-export function VlogScreen({ vlogId, commentId }: { vlogId: string; commentId?: string }) {
+export function VlogScreen({ vlogId }: { vlogId: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("moments");
   const { data: vlog, isPending, error, refetch } = useVlog(vlogId);
@@ -40,7 +40,7 @@ export function VlogScreen({ vlogId, commentId }: { vlogId: string; commentId?: 
       {isPending ? (
         <Skeleton className="aspect-[3/4] w-full" />
       ) : vlog ? (
-        <Vlog vlog={vlog} title={title} commentId={commentId} />
+        <Vlog vlog={vlog} title={title} />
       ) : error && !isNotFound(error) ? (
         <LoadFailed error={error} retry={() => void refetch()} namespace="moments" />
       ) : (
@@ -52,15 +52,7 @@ export function VlogScreen({ vlogId, commentId }: { vlogId: string; commentId?: 
   );
 }
 
-function Vlog({
-  vlog,
-  title,
-  commentId,
-}: {
-  vlog: moments.Vlog;
-  title: string;
-  commentId?: string;
-}) {
+function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
   const { t, i18n } = useTranslation("moments");
   const { id, author, video, where } = vlog;
   const { offers, runs, dialogs } = usePostActions(
@@ -126,7 +118,6 @@ function Vlog({
         <CommentThread
           subject={postSubject("vlog", id)}
           subjectAuthor={author && create(common.AuthorSchema, { user: author })}
-          focusCommentId={commentId}
         />
       </div>
       {dialogs}

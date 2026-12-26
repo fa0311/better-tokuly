@@ -8,6 +8,7 @@ import {
   isHostLike,
   openItemCount,
   planDay,
+  planKeys,
   planTimeText,
   todayYmd,
   untilText,
@@ -35,6 +36,7 @@ import { useNameOf } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { CommentsSheet } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -315,6 +317,13 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         />
       </Section>
 
+      {/* The comments have a screen of their own; a link to one of them opens it here, over the plan. */}
+      <CommentsSheet
+        subject={{ type: common.SubjectType.PLAN, id: plan.id }}
+        visible={false}
+        onClose={() => {}}
+        onChanged={() => void queryClient.invalidateQueries({ queryKey: planKeys.plan(plan.id) })}
+      />
       <ActionSheet
         visible={menu}
         title={plan.title}

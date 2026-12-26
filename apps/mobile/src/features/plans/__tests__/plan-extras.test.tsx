@@ -15,6 +15,7 @@ import { PlanSplitScreen } from "../split-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>

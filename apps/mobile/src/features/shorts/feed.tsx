@@ -1,5 +1,11 @@
 import type { shorts } from "@tokuly/api";
-import { type FeedContext, type FeedEntry, playbackSource, slideLoad } from "@tokuly/core/shorts";
+import {
+  type FeedContext,
+  type FeedEntry,
+  ledBy,
+  playbackSource,
+  slideLoad,
+} from "@tokuly/core/shorts";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
@@ -26,9 +32,7 @@ export function ShortsFeed({
 }) {
   const list = useShortList(context);
   const feedEntries = list.data?.pages.flatMap((page) => page.entries) ?? [];
-  const entries: FeedEntry[] = pinned
-    ? [{ short: pinned }, ...feedEntries.filter((entry) => entry.short.id !== pinned.id)]
-    : feedEntries;
+  const entries: FeedEntry[] = pinned ? ledBy(pinned, feedEntries) : feedEntries;
   if (!pinned && (list.isPending || list.isLoadingError))
     return (
       <View className="flex-1 justify-center">
