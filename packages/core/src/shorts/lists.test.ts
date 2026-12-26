@@ -1,6 +1,6 @@
 import { create, shorts } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { ledBy, listKey, loadListPage, type ShortClients } from "./lists";
+import { listKey, loadListPage, pageOf, type ShortClients, slidesOf } from "./lists";
 
 const short = (id: string) => create(shorts.ShortSchema, { id });
 
@@ -26,20 +26,32 @@ function clients(calls: string[]): ShortClients {
 }
 
 describe("shorts lists", () => {
-  it("leads a feed with the opened short once, and lets it come round again", () => {
-    const feed = ["a", "b", "a", "b"].map((id) => ({ short: short(id) }));
-    const ids = (entries: { short: { id: string } }[]) => entries.map((entry) => entry.short.id);
-    expect(ids(ledBy(short("b"), feed))).toEqual(["b", "a", "a", "b"]);
-    expect(ids(ledBy(short("c"), feed))).toEqual(["c", "a", "b", "a", "b"]);
-    // A feed of that short alone still grows with every page.
-    expect(
-      ids(
-        ledBy(
-          short("a"),
-          [feed[0], feed[2]].flatMap((each) => each ?? []),
-        ),
-      ),
-    ).toEqual(["a", "a"]);
+  const page = (param: string, ...ids: string[]) => ({
+    param,
+    entries: ids.map((id) => ({ short: short(id) })),
+  });
+  const shown = (pages: ReturnType<typeof slidesOf>) =>
+    pages.map(({ slides }) => slides.map(({ entry }) => entry.short.id).join(""));
+  const keys = (pages: ReturnType<typeof slidesOf>) =>
+    pages.flatMap(({ slides }) => slides.map(({ key }) => key));
+
+  it("leads a feed with the opened short, without the feed's own first showing of it", () => {
+    const pages = [page("", "a", "b"), page("2", "a", "b")];
+    const led = (id: string) => slidesOf(pages, { short: short(id), own: pageOf(pages, id) });
+    expect(shown(led("b"))).toEqual(["ba", "ab"]);
+    expect(shown(led("c"))).toEqual(["cab", "ab"]);
+    // It plays before the feed behind it is there.
+    expect(shown(slidesOf([], { short: short("c") }))).toEqual(["c"]);
+  });
+
+  it("gives a slide a key that pages coming and going do not change", () => {
+    const pages = [page("", "a", "b"), page("2", "a", "a"), page("4", "b", "a")];
+    const all = keys(slidesOf(pages));
+    expect(new Set(all).size).toBe(all.length);
+    expect(keys(slidesOf(pages.slice(1)))).toEqual(all.slice(2));
+    // The showing that was left out stays out when the pages before it are gone, and no other goes for it.
+    const lead = { short: short("b"), own: "" };
+    expect(keys(slidesOf(pages.slice(1), lead))).toEqual(keys(slidesOf(pages, lead)).slice(2));
   });
 
   it("reads the for-you feed ten at a time and keeps what it says about each short", async () => {
