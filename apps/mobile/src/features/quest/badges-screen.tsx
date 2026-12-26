@@ -1,5 +1,11 @@
 import type { quest } from "@tokuly/api";
-import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/quest";
+import {
+  badgeLines,
+  fraction,
+  isHiddenSecret,
+  nextInLine,
+  SHOWCASE_SIZE,
+} from "@tokuly/core/quest";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -7,7 +13,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { EmptyState, Page, Spinner } from "#/components/page";
 import { Sortable } from "#/components/sortable";
-import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
+import { useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
 

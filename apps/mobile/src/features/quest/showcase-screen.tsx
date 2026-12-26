@@ -1,4 +1,4 @@
-import type { quest } from "@tokuly/api";
+import { SHOWCASE_SIZE } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { SHOWCASE_SIZE, useBadgeChoices } from "./actions";
+import { useBadgeChoices } from "./actions";
 import { useLocalized, useUserBadges } from "./data";
 import { BadgeMedal, SectionTitle, TitlePill, useBadgeName } from "./parts";
 
@@ -26,7 +26,7 @@ export function ShowcaseScreen() {
   const badgeName = useBadgeName();
   const me = useMe()?.user;
   const mine = useUserBadges("");
-  const { showcase, title } = useBadgeChoices();
+  const { showcase, toggle, title } = useBadgeChoices();
 
   if (mine.isLoadingError)
     return (
@@ -48,8 +48,6 @@ export function ShowcaseScreen() {
   const shown = mine.data.showcase;
   const keys = shown.map((badge) => badge.key);
   const full = shown.length >= SHOWCASE_SIZE;
-  const toggle = ({ key }: quest.Badge) =>
-    showcase.mutate(keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]);
   const titled = mine.data.badges.filter((badge) => text(badge.title));
   const wearing = title.isPending ? title.variables : (mine.data.title?.badgeKey ?? "");
   const wear = (key: string) => {
@@ -109,7 +107,7 @@ export function ShowcaseScreen() {
                   testID={`showcase-remove-${badge.key}`}
                   label={t("showcase.remove", { name: badgeName(badge) })}
                   icon={<X size={20} color={colors["ink-soft"]} />}
-                  onPress={() => toggle(badge)}
+                  onPress={() => toggle(badge, true)}
                 />
               </View>
             )}
@@ -140,7 +138,7 @@ export function ShowcaseScreen() {
                       accessibilityLabel={badgeName(badge)}
                       accessibilityState={{ checked: on, disabled }}
                       disabled={disabled}
-                      onPress={() => toggle(badge)}
+                      onPress={() => toggle(badge, on)}
                       className={`flex-1 items-center gap-2 rounded-2xl border-2 px-1 pt-3 pb-2 ${
                         on ? "border-ink bg-brand-soft" : "border-line bg-surface"
                       } ${disabled ? "opacity-40" : ""}`}
