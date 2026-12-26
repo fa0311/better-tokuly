@@ -17,6 +17,8 @@ test.describe.configure({ timeout: 180_000 });
 const PAGE = 2;
 /** Swipes: well past the pages a feed holds. */
 const SWIPES = 16;
+/** How long a page takes to come (ms): it lands while the short that asked for it is on screen. */
+const ANSWER = 400;
 
 async function threeShorts(request: APIRequestContext, me: Account): Promise<Short[]> {
   await makeVideoChannel(request, me, "ちゃんねる");
@@ -41,7 +43,7 @@ async function feedOf(page: Page, request: APIRequestContext, me: Account, few: 
       return fromJson(shorts.ShortSchema, short, { ignoreUnknownFields: true });
     }),
   );
-  await page.route("**/GetForYouFeed*", (route) => {
+  await page.route("**/GetForYouFeed*", async (route) => {
     const asked = fromBinary(
       shorts.GetForYouFeedRequestSchema,
       route.request().postDataBuffer() ?? Buffer.alloc(0),
@@ -55,6 +57,7 @@ async function feedOf(page: Page, request: APIRequestContext, me: Account, few: 
       items,
       page: { nextCursor: String(from + PAGE), hasMore: true },
     });
+    await new Promise((resolve) => setTimeout(resolve, ANSWER));
     return route.fulfill({
       contentType: "application/proto",
       body: Buffer.from(toBinary(shorts.GetForYouFeedResponseSchema, feed)),
@@ -80,12 +83,13 @@ async function swipeOn(page: Page): Promise<{ seen: string[]; again: number[] }>
       const slide = page.locator(`[data-index="${from + 1}"] [data-testid="short-slide"]`);
       await expect(slide).toHaveAttribute("data-state", /playing|loading/);
     }
-    // Marked before the page this stop asks for is there; it comes, and the first one goes.
-    await current.evaluate((slide) => slide.setAttribute("data-marked", ""));
+    // Marked before the page this stop asks for is there; it comes, and the first one goes. By the
+    // stop: a slide of the same short from an earlier one may be what takes its place.
+    await current.evaluate((slide, at) => slide.setAttribute("data-marked", at), String(stop));
     seen.push((await current.getAttribute("data-short-id")) ?? "");
-    await page.waitForTimeout(700);
-    const same = await current.getAttribute("data-marked");
-    if (same === null || (await current.getAttribute("data-short-id")) !== seen.at(-1))
+    await page.waitForTimeout(ANSWER + 500);
+    const mark = await current.getAttribute("data-marked");
+    if (mark !== String(stop) || (await current.getAttribute("data-short-id")) !== seen.at(-1))
       again.push(stop);
   }
   return { seen, again };
