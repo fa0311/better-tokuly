@@ -385,7 +385,8 @@ there waits for a stream.
   turn; the job fails at its end.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted
-  streams past retention, finishes the gifts an earlier release left unfinished.
+  streams past retention, finishes the gifts an earlier release left unfinished. What fails (a gift that cannot be
+  finished, too) keeps nothing else from its turn; the job fails at its end.
 
 ## Registrations
 

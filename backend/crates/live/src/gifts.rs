@@ -45,6 +45,7 @@ use sqlx::Connection as _;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events as core_events,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -313,6 +314,14 @@ fn is_failure(error: &AppError) -> bool {
     )
 }
 
+/// How an unfinished gift ended ([`Live::end_gift`]).
+enum Ended {
+    /// It is given, or stands as bookkeeping.
+    Settled(Box<GiftRow>),
+    /// There is no such gift any more, for this reason.
+    Dropped(AppError),
+}
+
 fn gone() -> AppError {
     AppError::not_found("GIFT_NOT_FOUND", "gift not found")
 }
@@ -559,10 +568,19 @@ impl Live {
     /// (`INSUFFICIENT_COINS`); one whose stream is gone is given back and
     /// dropped (`GIFT_RETURNED`).
     pub async fn settle_gift(&self, gift_id: Uuid) -> AppResult<GiftRow> {
+        match self.end_gift(gift_id).await? {
+            Ended::Settled(gift) => Ok(*gift),
+            Ended::Dropped(reason) => Err(reason),
+        }
+    }
+
+    /// [`Self::settle_gift`], telling a gift that was dropped from one that is
+    /// still unfinished: an error is always the latter.
+    async fn end_gift(&self, gift_id: Uuid) -> AppResult<Ended> {
         let core = &self.core;
-        let gift = find_by_id(core, gift_id).await?.ok_or_else(gone)?;
+        let Some(gift) = find_by_id(core, gift_id).await? else { return Ok(Ended::Dropped(gone())) };
         if gift.is_settled() {
-            return Ok(gift);
+            return Ok(Ended::Settled(Box::new(gift)));
         }
         let stream = match gift.stream_id {
             Some(stream_id) => streams::find_by_id(core, stream_id).await?,
@@ -582,14 +600,14 @@ impl Live {
             Some(stream) => streams::lock(&mut tx, stream.id).await?,
             None => None,
         };
-        let gift = lock(&mut tx, gift_id).await?.ok_or_else(gone)?;
+        let Some(gift) = lock(&mut tx, gift_id).await? else { return Ok(Ended::Dropped(gone())) };
         if gift.is_settled() {
-            return Ok(gift);
+            return Ok(Ended::Settled(Box::new(gift)));
         }
         let entry = ledger_tx::find_by_key(&mut tx, &ledger_key(gift.id)).await?;
         if entry.as_ref().is_some_and(|entry| entry.refunded) {
             drop_gift(tx, gift.id).await?;
-            return Err(returned());
+            return Ok(Ended::Dropped(returned()));
         }
         let paid = entry.map(|entry| Payment { entry_id: entry.entry_id, fee: entry.fee });
         let (Some(stream), Some(giver)) = (stream, giver) else {
@@ -609,7 +627,7 @@ impl Live {
                     Err(error) => {
                         step.rollback().await?;
                         drop_gift(tx, gift.id).await?;
-                        return Err(error);
+                        return Ok(Ended::Dropped(error));
                     }
                 }
             }
@@ -617,13 +635,13 @@ impl Live {
         let (gift, line) = give_in(&mut tx, &gift, &stream, &giver, &payment).await?;
         tx.commit().await?;
         self.announce_gift(&gift, &stream, &giver, &line).await;
-        Ok(gift)
+        Ok(Ended::Settled(Box::new(gift)))
     }
 
     /// Ends an unfinished gift whose stream is gone, which `tx` holds: what
     /// was paid goes back and the gift is dropped. When the coins cannot go
     /// back (the recipient has used them or left) the gift stands.
-    async fn give_back(&self, mut tx: Tx<'_>, gift: &GiftRow, paid: Option<Payment>) -> AppResult<GiftRow> {
+    async fn give_back(&self, mut tx: Tx<'_>, gift: &GiftRow, paid: Option<Payment>) -> AppResult<Ended> {
         if let Some(payment) = paid {
             let mut step = tx.begin().await?;
             match ledger_tx::refund(&mut step, payment.entry_id, "live.gift.returned").await {
@@ -632,41 +650,30 @@ impl Live {
                     step.rollback().await?;
                     mark_settled(&mut tx, gift, &payment).await?;
                     tx.commit().await?;
-                    return find_by_id(&self.core, gift.id).await?.ok_or_else(gone);
+                    return Ok(match find_by_id(&self.core, gift.id).await? {
+                        Some(gift) => Ended::Settled(Box::new(gift)),
+                        None => Ended::Dropped(gone()),
+                    });
                 }
                 Err(error) => return Err(error),
             }
         }
         drop_gift(tx, gift.id).await?;
-        Err(returned())
+        Ok(Ended::Dropped(returned()))
     }
 
-    /// Finishes the gifts an earlier release left unfinished. Never fails the
-    /// caller. Returns how many were settled.
-    pub async fn settle_unfinished_gifts(&self) -> u64 {
-        let unfinished: Vec<Uuid> = match sqlx::query_scalar(
-            "SELECT id FROM live_gifts WHERE status <> 2 AND created_at < now() - make_interval(secs => $1)
-             ORDER BY id LIMIT 200",
+    /// Finishes the gifts an earlier release left unfinished. Every one has
+    /// its turn, whichever fails; the first failure is returned at the end.
+    /// Returns how many were settled (the others were refused or returned, and
+    /// dropped).
+    pub async fn settle_unfinished_gifts(&self) -> AppResult<u64> {
+        let unfinished: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM live_gifts WHERE status <> 2 AND created_at < now() - make_interval(secs => $1) ORDER BY id",
         )
         .bind(RECOVERY_AGE_SECONDS)
         .fetch_all(&self.core.db)
-        .await
-        {
-            Ok(unfinished) => unfinished,
-            Err(error) => {
-                tracing::warn!(%error, "could not look for unfinished gifts");
-                return 0;
-            }
-        };
-        let mut settled = 0;
-        for gift_id in unfinished {
-            match self.settle_gift(gift_id).await {
-                Ok(_) => settled += 1,
-                // Refused or returned (and dropped), or it failed: then the next sweep looks again.
-                Err(error) => tracing::info!(%gift_id, %error, "an unfinished gift was not settled"),
-            }
-        }
-        settled
+        .await?;
+        self.end_gifts(unfinished).await
     }
 
     /// Finishes the unfinished gifts from or to an account that was deleted,
@@ -678,14 +685,21 @@ impl Live {
         .bind(user_id)
         .fetch_all(&self.core.db)
         .await?;
-        for gift_id in unfinished {
-            match self.settle_gift(gift_id).await {
-                Err(error) if is_failure(&error) => return Err(error),
-                // Settled, or dropped for the reason the error gives.
-                _ => {}
+        self.end_gifts(unfinished).await.map(drop)
+    }
+
+    /// Gives each of these unfinished gifts its turn. Returns how many were settled.
+    async fn end_gifts(&self, gifts: Vec<Uuid>) -> AppResult<u64> {
+        let mut settled = 0;
+        let mut turns = Turns::new("finishing an unfinished gift");
+        for gift_id in gifts {
+            match turns.took(gift_id, self.end_gift(gift_id).await) {
+                Some(Ended::Settled(_)) => settled += 1,
+                Some(Ended::Dropped(reason)) => tracing::info!(%gift_id, %reason, "an unfinished gift was dropped"),
+                None => {}
             }
         }
-        Ok(())
+        turns.end().map(|()| settled)
     }
 }
 

@@ -338,6 +338,37 @@ async fn finishing_a_round_pays_for_the_votes_and_starts_the_cooldown() {
     assert_eq!(ctx.coins(&skipper).await, 0);
 }
 
+/// Two rounds whose rewards are owed, the older of which cannot be marked as paid: the other is, by the next request,
+/// which is answered all the same; asking again, and twice at once, pays nothing twice. The purge leaves the round that
+/// is still owed, however old.
+#[tokio::test]
+async fn a_reward_that_cannot_be_settled_keeps_no_other_from_its_turn() {
+    let ctx = start().await;
+    let voter = ctx.user("Voter").await;
+    ctx.friends_of(&voter, 4).await;
+    let rounds: Vec<Uuid> = sqlx::query_scalar(
+        "INSERT INTO ask_rounds (user_id, question_ids, completed_at, reward_coins)
+         SELECT $1, '{}', now() - interval '40 days', 5 FROM generate_series(1, 2) RETURNING id",
+    )
+    .bind(voter.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    ctx.app.refuse_changes("ask_rounds", "id", rounds[0]).await;
+
+    tokio::join!(ctx.round(&voter), ctx.round(&voter));
+    ctx.round(&voter).await;
+    assert_eq!(ctx.coins(&voter).await, 10, "five for each, once");
+    ctx.ask.purge().await.unwrap();
+    let left: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM ask_rounds WHERE user_id = $1 AND completed_at IS NOT NULL")
+            .bind(voter.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(left, [rounds[0]], "the one that is settled is old enough to go");
+}
+
 #[tokio::test]
 async fn a_new_round_opens_when_the_cooldown_is_over() {
     let ctx = start_with(AskConfig { round_polls: 2, round_cooldown_seconds: 0, ..Default::default() }).await;

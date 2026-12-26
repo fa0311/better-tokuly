@@ -75,7 +75,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   Nothing is hidden from that moderator, who sent the question to them.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
-  that could not be paid when it ended is paid by the next `GetRound`; a bot's round ends with no reward.
+  that could not be paid when it ended is paid by the next `GetRound`, and the purge keeps the round until then; a
+  bot's round ends with no reward.
 - **Hints** are paid once however often a purchase repeats or races; a purchase interrupted after the charge is
   completed by the next attempt.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
