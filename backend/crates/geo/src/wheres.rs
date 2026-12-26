@@ -835,13 +835,6 @@ impl Geo {
         .await?)
     }
 
-    /// Whether a trip of `owner`'s that is about to end gets a recap, asked
-    /// before the transaction that ends it.
-    pub(crate) async fn wants_recap(&self, owner: Uuid) -> AppResult<bool> {
-        let ctx = self.ctx_of(owner).await?;
-        Ok(ctx.active && ctx.privacy.share_posts_on_map)
-    }
-
     /// A trip ended: what was going on along it (a stream) gets its way so
     /// far, a recap is recorded (`with_recap`), and the kept way goes.
     pub(crate) async fn close_trail(&self, conn: &mut PgConnection, trip: &TripRow, with_recap: bool) -> AppResult<()> {

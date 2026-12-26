@@ -489,9 +489,12 @@ async fn a_payment_answers_nobody_but_its_payer_and_the_owner() {
     let listed = w.call(&dana, LIST, json!({ "appId": app })).await;
     let payers: Vec<&Value> = listed["payments"].as_array().unwrap().iter().map(|p| &p["appUserId"]).collect();
     assert!(payers.len() == 2 && payers[0] == payers[1], "{listed}");
+    // The list of who uses the application knows them by the same one, and by nothing else.
+    let people = w.call(&dana, "dev.v1.AppService/ListAppUsers", json!({ "appId": app })).await;
+    assert!(people["users"].as_array().unwrap().iter().any(|person| &person["appUserId"] == payers[0]), "{people}");
     let next = w.call(&dana, LIST, json!({ "appId": second })).await;
     assert_ne!(&next["payments"][0]["appUserId"], payers[0]);
-    for answer in [listed, next, w.call(&danas, GET, paid.clone()).await, w.call(&danas, REFUND, paid).await] {
+    for answer in [listed, people, next, w.call(&danas, GET, paid.clone()).await, w.call(&danas, REFUND, paid).await] {
         let told = answer.to_string();
         assert!(!told.contains(&eve.id.to_string()) && !told.contains(&eve.handle), "{told}");
     }

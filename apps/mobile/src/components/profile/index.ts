@@ -1,3 +1,4 @@
+export { PersonFilter } from "./person-filter";
 export {
   ProfileBio,
   ProfileCount,

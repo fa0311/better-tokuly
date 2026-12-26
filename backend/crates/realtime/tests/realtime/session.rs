@@ -537,6 +537,14 @@ async fn a_topic_frame_skips_the_users_it_leaves_out() {
         let frame = viewer.next_where(|frame| !is_topic_stats(frame)).await;
         assert_eq!(marker_text(&frame).as_deref(), Some("everyone"));
     }
+    // For some alone: nobody else gets it, nor a visitor.
+    harness.app.core.rt.to_topic_only(&topic, &marker("for one"), &[fan.id]).await.unwrap();
+    let [to_blocked, to_banned, to_fan] = &mut viewers[..] else { unreachable!() };
+    assert_eq!(marker_text(&to_fan.next_where(|frame| !is_topic_stats(frame)).await).as_deref(), Some("for one"));
+    assert_eq!(marker_text(&guest.next_where(|frame| !is_topic_stats(frame)).await).as_deref(), Some("everyone"));
+    for other in [to_blocked, to_banned, &mut guest] {
+        assert!(other.stays_quiet().await, "it is not for them");
+    }
     // Bounded: a longer list is refused, not sent to everyone.
     let many: Vec<Uuid> = (0..=tokuly_core::realtime::MAX_EXCEPT).map(|_| Uuid::now_v7()).collect();
     let refused = harness.app.core.rt.to_topic_except(&topic, &marker("too many"), &many).await.unwrap_err();

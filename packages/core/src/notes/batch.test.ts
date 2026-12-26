@@ -4,6 +4,7 @@ import { create, notes } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { noteLoader, readNoteAgain } from "./batch";
 import { notesKeys } from "./keys";
+import { applyNotesEvent } from "./live";
 import type { TimelineData } from "./timeline";
 
 const note = (id: string, text: string, editedSeconds = 0n) =>
@@ -46,7 +47,7 @@ const texts = (queryClient: QueryClient) =>
     .getQueryData<TimelineData>(notesKeys.timeline({ kind: "home" }))
     ?.pages[0]?.entries.map((entry) => entry.note?.text);
 
-describe("reading a card's note again once its topic is in effect", () => {
+describe("reading a note again", () => {
   it("shows the words of an edit made before the topic took effect", async () => {
     const queryClient = onScreen(note("n", "前の言葉"));
     const api = server([note("n", "直した言葉", 5n)]);
@@ -86,5 +87,57 @@ describe("reading a card's note again once its topic is in effect", () => {
     await vi.waitFor(() =>
       expect(queryClient.getQueryData<notes.Note>(notesKeys.note("n"))?.text).toBe("新しい"),
     );
+  });
+
+  /** Reads of the note answered by hand, in any order. */
+  function byHand() {
+    const answers: ((value: notes.Note) => void)[] = [];
+    return { load: () => new Promise<notes.Note>((resolve) => answers.push(resolve)), answers };
+  }
+  const counted = (text: string, replyCount: bigint, apart: bigint, edited = 0n) => ({
+    ...note("n", text, edited),
+    counters: create(notes.NoteCountersSchema, { noteId: "n", replyCount }),
+    countersApart: create(notes.NoteCountersApartSchema, { replyCount: apart }),
+  });
+  const replies = (queryClient: QueryClient) => {
+    const data = queryClient.getQueryData<TimelineData>(notesKeys.timeline({ kind: "home" }));
+    return data?.pages[0]?.entries[0]?.note?.counters?.replyCount;
+  };
+  const push = (queryClient: QueryClient, replyCount: bigint) =>
+    applyNotesEvent(queryClient, {
+      case: "countersChanged",
+      value: create(notes.NoteCountersSchema, { noteId: "n", replyCount }),
+    });
+
+  it("takes the counters and how far they are from everybody's together", async () => {
+    const queryClient = onScreen(counted("n", 5n, 0n));
+    const api = server([counted("n", 4n, -1n)]);
+    await readNoteAgain(queryClient, api.load, "n");
+    expect(replies(queryClient)).toBe(4n);
+    push(queryClient, 6n);
+    expect(replies(queryClient)).toBe(5n);
+  });
+
+  it("keeps a push that came while the answer was on its way", async () => {
+    const queryClient = onScreen(counted("n", 5n, 0n));
+    const { load, answers } = byHand();
+    const reading = readNoteAgain(queryClient, load, "n");
+    push(queryClient, 7n);
+    expect(replies(queryClient)).toBe(7n);
+    answers[0]?.(counted("n", 4n, -1n));
+    await reading;
+    expect(replies(queryClient)).toBe(6n);
+  });
+
+  it("does not go back to an earlier answer that lands last", async () => {
+    const queryClient = onScreen(counted("v1", 1n, 0n, 1n));
+    const { load, answers } = byHand();
+    const reads = [readNoteAgain(queryClient, load, "n"), readNoteAgain(queryClient, load, "n")];
+    answers[1]?.(counted("v3", 3n, 0n, 3n));
+    await reads[1];
+    answers[0]?.(counted("v2", 2n, 0n, 2n));
+    await reads[0];
+    expect(texts(queryClient)).toEqual(["v3"]);
+    expect(replies(queryClient)).toBe(3n);
   });
 });

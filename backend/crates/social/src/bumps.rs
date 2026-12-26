@@ -434,7 +434,7 @@ impl Social {
         // attempt was already waiting when the caller's request arrived.
         let (first, second) = if mine.at_ms < theirs.at_ms { (caller, other) } else { (other, caller) };
         let (friends, friend_request_created) = self.connect_bumpers(first, second).await?;
-        let audience = if friends { self.bump_audience(Pair::of(first, second)).await? } else { Vec::new() };
+        let announced = friends && self.may_announce(Pair::of(first, second)).await?;
         let record = BumpRecord {
             id: bump_id,
             first,
@@ -447,7 +447,7 @@ impl Social {
             own_positions: (!candidate.friend)
                 .then_some([(caller, mine.lat, mine.lng), (other, theirs.lat, theirs.lng)]),
         };
-        self.store_bump(&record, &audience).await?;
+        let audience = self.store_bump(&record, announced).await?;
 
         if friends && let Err(e) = graph::record_interaction(core, first, second, InteractionKind::Bump, 1).await {
             tracing::warn!(error = %e, "bump not counted towards the best-friend ranking");
@@ -460,8 +460,8 @@ impl Social {
         // Mutual friends hear that the two met, not where: each of the two
         // may be hiding their position from some of them (ghost mode), which
         // only the geo domain knows about.
-        let announced = Bump { location: Default::default(), ..bump.clone() };
-        self.push_many(audience, Push::FriendsBumped(Box::new(announced))).await;
+        let shown = Bump { location: Default::default(), ..bump.clone() };
+        self.push_many(audience, Push::FriendsBumped(Box::new(shown))).await;
         Ok(bump)
     }
 
@@ -492,8 +492,10 @@ impl Social {
 
     /// Stores a bump in one transaction: the row, the pair's counter, the
     /// event, and for friends the activity entries and notifications (an
-    /// inbox entry for each of the two, "A and B bumped!" for `audience`).
-    async fn store_bump(&self, bump: &BumpRecord, audience: &[Uuid]) -> AppResult<()> {
+    /// inbox entry for each of the two and, if the bump is `announced`, "A and
+    /// B bumped!" for their mutual friends). Returns whom it was announced to:
+    /// the mutual friends as this transaction finds them.
+    async fn store_bump(&self, bump: &BumpRecord, announced: bool) -> AppResult<Vec<Uuid>> {
         let core = &self.core;
         let pair = Pair::of(bump.first, bump.second);
         let people = tokuly_identity::summaries(core, &[bump.first, bump.second]).await?;
@@ -527,6 +529,7 @@ impl Social {
         };
         events::emit(&mut *tx, BUMP_CREATED, Key::pair(bump.first, bump.second), Some(bump.first), &created).await?;
 
+        let mut audience = Vec::new();
         if bump.friends {
             for (user_id, partner_id, partner) in
                 [(bump.first, bump.second, &second_user), (bump.second, bump.first, &first_user)]
@@ -565,8 +568,11 @@ impl Social {
                 )
                 .await?;
             }
+            if announced {
+                audience = graph::mutual_friend_ids(&mut *tx, pair.lo, pair.hi, MAX_BUMP_AUDIENCE as i64).await?;
+            }
             let text = copy::friends_bumped(&people::name_of(&first_user), &people::name_of(&second_user));
-            for friend in audience {
+            for friend in &audience {
                 outbound::notify(
                     &mut *tx,
                     &NotificationRequest::new(
@@ -584,17 +590,13 @@ impl Social {
             }
         }
         tx.commit().await?;
-        Ok(())
+        Ok(audience)
     }
 
-    /// The mutual friends to tell about a bump of `pair` — nobody if they
-    /// were told about these two a moment ago.
-    async fn bump_audience(&self, pair: Pair) -> AppResult<Vec<Uuid>> {
-        let core = &self.core;
-        if !core.cache.set_nx(&pair_key("announced", pair), "1", ANNOUNCE_EVERY).await? {
-            return Ok(Vec::new());
-        }
-        graph::mutual_friend_ids(core, pair.lo, pair.hi, MAX_BUMP_AUDIENCE as i64).await
+    /// Whether mutual friends are told of a bump of `pair`: not if they were
+    /// told about these two a moment ago.
+    async fn may_announce(&self, pair: Pair) -> AppResult<bool> {
+        self.core.cache.set_nx(&pair_key("announced", pair), "1", ANNOUNCE_EVERY).await
     }
 
     /// One page of `user_id`'s bumps, newest first, optionally only those

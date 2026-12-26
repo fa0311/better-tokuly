@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, emoji, type MessageInitShape } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,11 +18,21 @@ import { DetailScreen } from "../detail-screen";
 import { useEmojiText } from "../emoji-text";
 import { EmojiPicker } from "../picker";
 
-jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/lib/api", () => ({
+  api: jest.fn(),
+  apiWith: jest.fn(),
+  authClient: jest.fn(),
+  profileClient: () => ({
+    getProfile: async () => ({
+      profile: { user: { id: "u2", handle: "aoi", displayName: "あおい" } },
+    }),
+  }),
+}));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
   Stack: { Screen: () => null },
+  useLocalSearchParams: jest.fn(() => ({})),
 }));
 
 const custom = (
@@ -168,6 +179,35 @@ describe("text with custom emoji", () => {
     await show(<Line text="これ :ecchi:" size={20} />);
     expect(screen.queryByLabelText(":ecchi:")).toBeNull();
     expect(screen.getByTestId("line")).toHaveTextContent("これ :ecchi:");
+  });
+});
+
+describe("the emoji one person made", () => {
+  it("shows theirs alone under who they are, and leads back to every emoji", async () => {
+    server();
+    const asked: string[] = [];
+    const service = {
+      listAuthorEmoji: async ({ userId }: { userId: string }) => {
+        asked.push(userId);
+        return { emojis: [custom("tori")] };
+      },
+    };
+    jest.mocked(api).mockReturnValue({ service: () => service } as never);
+    // Where the card of a profile leads, as the app opens it.
+    expect(screenFor("/emoji?author=u2")).toBe("/emoji?author=u2");
+    jest.mocked(useLocalSearchParams).mockReturnValue({ author: "u2" });
+    await show(<BrowseScreen />);
+    expect(await screen.findByText("あおい さんがつくった絵文字")).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByTestId("emoji-tori"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/emoji/[name]",
+      params: { name: "tori" },
+    });
+    expect(asked).toEqual(["u2"]);
+    expect(screen.queryByTestId("emoji-tab")).toBeNull();
+    await fireEvent.press(screen.getByTestId("person-filter-clear"));
+    expect(router.setParams).toHaveBeenCalledWith({ author: undefined });
+    jest.mocked(useLocalSearchParams).mockReturnValue({});
   });
 });
 
