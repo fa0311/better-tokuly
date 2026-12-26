@@ -217,4 +217,5 @@ async fn a_landscape_upload_is_cropped_and_a_panorama_is_refused() {
         (told[0].0.as_str(), told[0].1["data"]["error"].as_str()),
         ("shorts.processing_failed", Some("SHORT_NOT_VERTICAL"))
     );
+    assert_eq!(told[0].1["path"], format!("/shorts/studio/{}", refused.short_id));
 }

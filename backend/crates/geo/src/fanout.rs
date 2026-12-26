@@ -525,15 +525,6 @@ impl Geo {
         Ok(visibility::seen_pin(&self.view_env(Utc::now()), &subject, viewer))
     }
 
-    /// The friends of `owner` who see their precise, live position right
-    /// now: the only people who may be told anything derived from it.
-    pub(crate) async fn precise_viewers(&self, owner: Uuid, ctx: &OwnerCtx) -> AppResult<Vec<Uuid>> {
-        let now = Utc::now();
-        let mut friends = graph::friend_ids(&self.core, owner).await?;
-        friends.retain(|friend| visibility::sees_precisely(ctx, *friend, now));
-        Ok(friends)
-    }
-
     /// The friends of `viewer` whose precise, live location `viewer` sees:
     /// the only people whose whereabouts (past visits, gatherings) may be
     /// shown to them.

@@ -68,7 +68,6 @@ export {
   applyNotesEvent,
   isNoteNotification,
   type NotesEventEffect,
-  putRefreshedNote,
 } from "./live";
 export { type NotePlace, type PlaceStart, placeTag, startedAt } from "./place";
 export {

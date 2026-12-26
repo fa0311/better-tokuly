@@ -10,6 +10,7 @@ use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use tokuly_core::{
     geoindex::{self, Sight, SightRule},
     prelude::*,
@@ -453,7 +454,10 @@ impl Geo {
         }
         missing.sort();
         missing.dedup();
-        let loaded = self.load_ctx(&missing).await?;
+        let loaded = {
+            let mut conn = self.core.db.acquire().await?;
+            self.load_ctx(&mut conn, &missing).await?
+        };
         let dirty_keys: Vec<String> = missing.iter().map(|id| dirty_key(*id)).collect();
         let dirty: Vec<Option<String>> = redis::cmd("MGET").arg(&dirty_keys).query_async(&mut cache.conn()).await?;
         for (user_id, dirty) in missing.iter().zip(dirty) {
@@ -475,6 +479,18 @@ impl Geo {
 
     /// Drops cached contexts after a change to the rows they are built from.
     pub(crate) async fn invalidate_ctx(&self, user_ids: &[Uuid]) {
+        self.forget_ctx(user_ids).await;
+        // Read them again at once: that is what hands the new rules to the
+        // position index, which other domains ask without coming through here.
+        if let Err(e) = self.ctx_many(user_ids).await {
+            tracing::warn!(error = %e, "could not refresh location contexts after a change");
+        }
+    }
+
+    /// The part of [`Self::invalidate_ctx`] that asks only the cache, for a
+    /// transaction that is still open: reading them again would take a second
+    /// connection, and find the rows as they were.
+    pub(crate) async fn forget_ctx(&self, user_ids: &[Uuid]) {
         for user_id in user_ids {
             let result: AppResult<()> = async {
                 self.core.cache.set_string(&dirty_key(*user_id), "1", Some(DIRTY_TTL)).await?;
@@ -486,15 +502,16 @@ impl Geo {
                 tracing::warn!(%user_id, error = %e, "could not drop a cached location context");
             }
         }
-        // Read them again at once: that is what hands the new rules to the
-        // position index, which other domains ask without coming through here.
-        if let Err(e) = self.ctx_many(user_ids).await {
-            tracing::warn!(error = %e, "could not refresh location contexts after a change");
-        }
     }
 
-    async fn load_ctx(&self, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, OwnerCtx>> {
-        let db = &self.core.db;
+    /// The contexts of `user_ids` as the rows say, read on `conn`: what
+    /// [`Self::ctx_many`] caches, and what a transaction goes by that tells
+    /// people something ([`crate::sight`]). Accounts that do not exist are absent.
+    pub(crate) async fn load_ctx(
+        &self,
+        conn: &mut PgConnection,
+        user_ids: &[Uuid],
+    ) -> AppResult<HashMap<Uuid, OwnerCtx>> {
         let mut out: HashMap<Uuid, OwnerCtx> = HashMap::with_capacity(user_ids.len());
         let users: Vec<UserBits> = sqlx::query_as(
             "SELECT u.id, u.privacy, u.locale, u.time_zone, u.status_emoji, u.status_text, u.status_set_at, u.status_expires_at,
@@ -504,7 +521,7 @@ impl Geo {
         )
         .bind(user_ids)
         .bind(Uuid::nil())
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for user in users {
             let status = (!user.status_emoji.is_empty() || !user.status_text.is_empty()).then(|| StatusLite {
@@ -534,7 +551,7 @@ impl Geo {
             "SELECT owner_id, viewer_id, mode, since, until, frozen, by_default FROM geo_ghost_rules WHERE owner_id = ANY($1)",
         )
         .bind(user_ids)
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for row in rules {
             let Some(ctx) = out.get_mut(&row.owner_id) else { continue };
@@ -561,7 +578,7 @@ impl Geo {
             "SELECT id, owner_id, label, name, emoji, lat, lng, radius_m, visibility FROM geo_places WHERE owner_id = ANY($1) ORDER BY created_at",
         )
         .bind(user_ids)
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for place in places {
             if let Some(ctx) = out.get_mut(&place.owner_id) {
@@ -581,7 +598,7 @@ impl Geo {
         let alarms: Vec<SosBits> =
             sqlx::query_as("SELECT id, user_id, message, notify_user_ids, started_at FROM geo_sos WHERE user_id = ANY($1) AND resolved_at IS NULL")
                 .bind(user_ids)
-                .fetch_all(db)
+                .fetch_all(&mut *conn)
                 .await?;
         for sos in alarms {
             if let Some(ctx) = out.get_mut(&sos.user_id) {
@@ -600,7 +617,7 @@ impl Geo {
              FROM geo_trips WHERE user_id = ANY($1) AND status = 1",
         )
         .bind(user_ids)
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for trip in trips {
             if let Some(ctx) = out.get_mut(&trip.user_id) {
@@ -624,7 +641,7 @@ impl Geo {
             "SELECT user_id, token_sealed, expires_at FROM geo_live_shares WHERE user_id = ANY($1) AND ended_at IS NULL AND expires_at > now()",
         )
         .bind(user_ids)
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for (user_id, sealed, expires_at) in shares {
             if let (Some(ctx), Some(token)) = (out.get_mut(&user_id), self.open_share_token(&sealed)) {
@@ -637,7 +654,7 @@ impl Geo {
              FROM geo_place_alerts WHERE subject_id = ANY($1) AND status = 2",
         )
         .bind(user_ids)
-        .fetch_all(db)
+        .fetch_all(&mut *conn)
         .await?;
         for alert in alerts {
             if let Some(ctx) = out.get_mut(&alert.subject_id) {

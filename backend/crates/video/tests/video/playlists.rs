@@ -295,7 +295,7 @@ async fn items_keep_their_order_and_can_be_moved() {
     assert_eq!(response.playlist.item_count, 3);
     assert_eq!(items(&ctx, None, &playlist.id).await, vec!["c", "b", "a"]);
 
-    // Videos the viewer may not watch are left out of the listing (but still counted).
+    // Videos the viewer may not watch are left out of the listing and of its count.
     let hide = UpdateVideoRequest {
         video_id: card(&videos[2]).id.clone(),
         visibility: Some(Visibility::VISIBILITY_PRIVATE.into()),
@@ -305,7 +305,8 @@ async fn items_keep_their_order_and_can_be_moved() {
     assert_eq!(items(&ctx, Some(&bob), &playlist.id).await, vec!["b", "a"]);
     assert_eq!(items(&ctx, Some(&alice), &playlist.id).await, vec!["c", "b", "a"]);
     let seen = get(&ctx, Some(&bob), &playlist.id).await.unwrap();
-    assert_eq!(seen.item_count, 3);
+    assert_eq!(seen.item_count, 2);
+    assert_eq!(get(&ctx, Some(&alice), &playlist.id).await.unwrap().item_count, 3);
     assert_eq!(
         seen.thumbnail.as_option().unwrap().url,
         card(&videos[1]).thumbnail.as_option().unwrap().url,
@@ -636,4 +637,143 @@ async fn adding_and_removing_items_in_a_loop_is_rate_limited() {
     let (round, reason) = limited.expect("an endless add/remove loop is refused at some point");
     assert_eq!(reason, "RATE_LIMITED");
     assert!(round >= 30, "normal use is not limited (stopped at round {round})");
+}
+
+/// Every way to a playlist says as many videos as its list has for whoever looks: with every reason to leave one out,
+/// before the passes that follow a lock and a suspension and after them.
+#[tokio::test]
+async fn a_playlist_counts_what_its_list_has_for_each_reader() {
+    let ctx = start().await;
+    let mut people = Vec::new();
+    for (name, years) in
+        [("curator", 30), ("shy", 30), ("open", 30), ("follower", 30), ("friend", 30), ("stranger", 30), ("young", 15)]
+    {
+        people.push(ctx.app.user_aged(name, Some(years)).await);
+    }
+    let [curator, shy, open, follower, friend, stranger, young] = &people[..] else { unreachable!() };
+    let hidden = ctx.app.user_aged("hidden", Some(30)).await; // in a block with `open`
+    ctx.follow(follower, shy).await;
+    ctx.befriend(friend, shy).await;
+    ctx.block(open, &hidden).await;
+
+    let (shys, opens) = (ctx.channel(shy, "shy").await, ctx.channel(open, "open").await);
+    let mut videos = Vec::new();
+    for (owner, channel) in [(shy, &shys), (open, &opens)] {
+        videos.push(ctx.public_video(owner, channel, "for everybody").await);
+        videos.push(ctx.published(owner, channel, "with the link", Visibility::VISIBILITY_UNLISTED).await);
+        videos.push(
+            ctx.published_with(owner, channel, "for adults", Visibility::VISIBILITY_PUBLIC, |r| r.adults_only = true)
+                .await,
+        );
+        videos.push(ctx.public_video(owner, channel, "for friends later").await);
+        videos.push(ctx.public_video(owner, channel, "private later").await);
+    }
+    let channel = ctx.channel(curator, "curator").await;
+    let request = CreatePlaylistRequest {
+        title: "mix".into(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        channel_id: channel.summary.id.clone(),
+        ..Default::default()
+    };
+    let list: CreatePlaylistResponse = ctx.call(PLAYLISTS, "CreatePlaylist", Some(curator), &request).await.unwrap();
+    let list = list.playlist.as_option().cloned().unwrap();
+    for video in &videos {
+        add(&ctx, curator, &list.id, video).await;
+    }
+    for (n, owner) in [shy, open].into_iter().enumerate() {
+        for (place, visibility) in [(3, Visibility::VISIBILITY_FRIENDS), (4, Visibility::VISIBILITY_PRIVATE)] {
+            let edit = UpdateVideoRequest {
+                video_id: card(&videos[n * 5 + place]).id.clone(),
+                visibility: Some(visibility.into()),
+                ..Default::default()
+            };
+            ctx.call::<_, UpdateVideoResponse>(VIDEOS, "UpdateVideo", Some(owner), &edit).await.unwrap();
+        }
+    }
+
+    let readers = [
+        ("a visitor", None),
+        ("the curator", Some(curator)),
+        ("who is locked later", Some(shy)),
+        ("a follower", Some(follower)),
+        ("a friend", Some(friend)),
+        ("a stranger", Some(stranger)),
+        ("a young stranger", Some(young)),
+        ("in a block", Some(&hidden)),
+    ];
+    let counted = async |when: &str| -> Vec<i32> {
+        let mut all = Vec::new();
+        for (name, who) in readers {
+            let there = items(&ctx, who, &list.id).await.len() as i32;
+            assert_eq!(get(&ctx, who, &list.id).await.unwrap().item_count, there, "{when}: {name}");
+            let request = ListChannelPlaylistsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+            let listed: ListChannelPlaylistsResponse =
+                ctx.call(PLAYLISTS, "ListChannelPlaylists", who, &request).await.unwrap();
+            assert_eq!(listed.playlists[0].item_count, there, "{when}: on the channel for {name}");
+            let request = GetChannelPageRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
+            let home: GetChannelPageResponse = ctx.call(CHANNELS, "GetChannelPage", who, &request).await.unwrap();
+            let shelf: Vec<i32> = home.sections.iter().flat_map(|s| &s.playlists).map(|p| p.item_count).collect();
+            assert_eq!(shelf, if there == 0 { vec![] } else { vec![there] }, "{when}: on its home for {name}");
+            let id = list.id.parse().unwrap();
+            let kind = SubjectType::SUBJECT_TYPE_PLAYLIST;
+            let found = ctx.app.core.subjects.shown_now(kind, &[id], who.map(|who| who.id)).await.unwrap();
+            assert_eq!(found[&id].extra["item_count"], there, "{when}: in search for {name}");
+            all.push(there);
+        }
+        all
+    };
+    let before = counted("as posted").await;
+    //                   visitor, curator, shy, follower, friend, stranger, young, in a block
+    assert_eq!(before, [4, 6, 8, 6, 7, 6, 4, 3]);
+
+    // What the owner gets back for their own changes is counted by the same rule.
+    let request =
+        UpdatePlaylistRequest { playlist_id: list.id.clone(), title: Some("mix 2".into()), ..Default::default() };
+    let updated: UpdatePlaylistResponse = ctx.call(PLAYLISTS, "UpdatePlaylist", Some(curator), &request).await.unwrap();
+    assert_eq!(updated.playlist.item_count, before[1]);
+    assert_eq!(add(&ctx, curator, &list.id, &videos[0]).await.item_count, before[1]);
+
+    ctx.set_locked(shy, true).await;
+    let locked = counted("locked, not heard of yet").await;
+    ctx.deliver_lock_change(shy).await;
+    assert_eq!(counted("locked").await, locked);
+    assert_eq!((locked[2], locked[3], locked[4]), (before[2], before[3], before[4]), "themselves and their ties");
+    assert!(locked[5] < before[5]);
+    ctx.set_locked(shy, false).await;
+    counted("unlocked, not heard of yet").await;
+    ctx.deliver_lock_change(shy).await;
+    assert_eq!(counted("unlocked").await, before);
+
+    for (suspended, topic) in [(true, "identity.user.banned"), (false, "identity.user.unbanned")] {
+        ctx.app.set_suspended(open, suspended).await;
+        counted("the suspension changed, not heard of yet").await;
+        ctx.deliver_event(topic, None, serde_json::json!({ "user_id": open.id })).await;
+        let now = counted("the suspension changed").await;
+        if suspended {
+            assert_eq!((now[0], now[7]), (2, 3), "what was in a block with the reader was not counted before either");
+        } else {
+            assert_eq!(now, before);
+        }
+    }
+}
+
+/// A list is full by what it holds, also what its owner can no longer watch.
+#[tokio::test]
+async fn a_playlist_is_full_with_videos_its_owner_can_no_longer_watch() {
+    let ctx = start_with(VideoConfig { max_playlist_items: 1, ..test_config() }).await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let channel = ctx.channel(&bob, "bob").await;
+    let (gone, next) = (ctx.public_video(&bob, &channel, "a").await, ctx.public_video(&bob, &channel, "b").await);
+    let list = create(&ctx, &alice, "one", Visibility::VISIBILITY_PRIVATE).await;
+    add(&ctx, &alice, &list.id, &gone).await;
+    let hide = UpdateVideoRequest {
+        video_id: card(&gone).id.clone(),
+        visibility: Some(Visibility::VISIBILITY_PRIVATE.into()),
+        ..Default::default()
+    };
+    ctx.call::<_, UpdateVideoResponse>(VIDEOS, "UpdateVideo", Some(&bob), &hide).await.unwrap();
+    assert_eq!(get(&ctx, Some(&alice), &list.id).await.unwrap().item_count, 0);
+    let full =
+        AddPlaylistItemRequest { playlist_id: list.id.clone(), video_id: card(&next).id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(PLAYLISTS, "AddPlaylistItem", Some(&alice), &full).await, "PLAYLIST_FULL");
 }

@@ -108,6 +108,8 @@ it("opens rooms on their own screens", () => {
   };
   expect(open("/school/rooms")).toBe("/school/rooms");
   expect(open("/school/rooms/r1")).toBe("/school/room?roomId=r1");
+  expect(open("/school/timetable/u1")).toBe("/school/friend?userId=u1");
+  expect(open("/school/timetable")).toBe("/school/timetable");
 });
 
 it("lists the caller's room apart from the others", async () => {

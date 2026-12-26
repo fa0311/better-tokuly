@@ -26,7 +26,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     bus::Bus,
-    realtime::{control_of, except_of, topic_subject, user_subject},
+    realtime::{control_of, except_of, only_of, topic_subject, user_subject},
 };
 use uuid::Uuid;
 
@@ -91,13 +91,17 @@ impl Route {
     }
 
     /// Copies one frame to every member but those signed in as one of
-    /// `except` (the frame's exception list, see
-    /// `tokuly_core::realtime::Realtime::to_topic_except`). Never blocks on
-    /// a client: each copy is a push into that client's bounded outbox.
-    fn deliver(&self, frame: Bytes, except: &HashSet<Uuid>) {
+    /// `except`, or to those signed in as one of `only` (the lists of the
+    /// frame, see `tokuly_core::realtime::Realtime::to_topic_except` and
+    /// `to_topic_only`). Never blocks on a client: each copy is a push into
+    /// that client's bounded outbox.
+    fn deliver(&self, frame: Bytes, except: &HashSet<Uuid>, only: Option<&HashSet<Uuid>>) {
         let delivery = delivery_of(&frame);
         for client in self.members.read().values() {
-            if client.user.get().is_some_and(|user| except.contains(user)) {
+            let user = client.user.get();
+            if user.is_some_and(|user| except.contains(user))
+                || only.is_some_and(|only| !user.is_some_and(|user| only.contains(user)))
+            {
                 continue;
             }
             client.send(delivery, frame.clone());
@@ -267,7 +271,10 @@ impl Hub {
                             _ = self.shutdown.cancelled() => return,
                             message = subscriber.next() => match message {
                                 Some(message) => match control_of(message.headers.as_ref()) {
-                                    None => route.deliver(message.payload, &except_of(message.headers.as_ref())),
+                                    None => {
+                                        let headers = message.headers.as_ref();
+                                        route.deliver(message.payload, &except_of(headers), only_of(headers).as_ref());
+                                    }
                                     Some(control) => {
                                         route.controls_seen.fetch_add(1, Ordering::SeqCst);
                                         if let Some(control) = control.and_then(|control| SessionControl::from_bus(control, key.topic())) {

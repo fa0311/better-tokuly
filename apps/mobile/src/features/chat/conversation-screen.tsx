@@ -104,6 +104,7 @@ import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
+import { useOpening } from "./opening";
 import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
@@ -123,8 +124,6 @@ const ownReactions = (message: chat.Message) =>
   message.reactions.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji);
 /** How close to the newest message still counts as "at the bottom". */
 const AT_END_PX = 80;
-/** Opened at a message, the list shows what was said just before it too. */
-const OPENS_IN_VIEW = 160;
 /** So many rows past the view count as next to it: closing a room there changes nothing in view. */
 const ROWS_NEAR = 3;
 
@@ -555,14 +554,18 @@ function Open({
   const outgoing = useOutgoing(conversation.id);
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
-  const [atEnd, setAtEnd] = useState(true);
   // A message asked for from search, pins or media: the timeline holds it by now.
   const id = conversation.id;
   const once = useOnceViewer();
   const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
   // The list is upside down, the newest message first: that end is where it starts, so it opens
   // there without a scroll, whatever the heights of the rows above turn out to be.
-  const rows = [...window.rows].reverse();
+  const opening = useOpening(list, {
+    rows: [...window.rows].reverse(),
+    ready: !window.unread && !window.settling,
+    asked: jump?.messageId,
+  });
+  const { rows, placed, atEnd, setAtEnd } = opening;
   // How tall each row is: the room of a message that disappeared stays as tall as the message was.
   const [heights] = useState(() => new Map<string, number>());
   /** The list stands still: rooms out of view, and not next to it, close. */
@@ -584,35 +587,6 @@ function Open({
   }, [rooms]);
   const rowOf = (messageId: string | undefined) =>
     rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
-  // Where the list opens, decided once its first messages are there: the message asked for, else
-  // the row of "unread from here" (`null`: nothing was unread, it opens at the newest message).
-  const [opensAt, setOpensAt] = useState<{ row: string; messageId?: string } | null>();
-  if (opensAt === undefined && !window.unread && !window.settling) {
-    const asked = rows[rowOf(jump?.messageId)];
-    const unread = rows.find((row) => row.type === "unread");
-    const at =
-      jump && asked
-        ? { row: asked.key, messageId: jump.messageId }
-        : unread
-          ? { row: unread.key }
-          : null;
-    setOpensAt(at);
-    // Opened further up, it is not at the end, and what arrives does not take it there.
-    setAtEnd(at === null);
-  }
-  // A row further up is scrolled to; the list is covered until it stands there.
-  const [placed, setPlaced] = useState(false);
-  const place = async () => {
-    const index = opensAt ? rows.findIndex((row) => row.key === opensAt.row) : 0;
-    if (index > 0)
-      await list.current?.scrollToIndex({
-        index,
-        animated: false,
-        viewPosition: 1,
-        viewOffset: opensAt?.messageId ? OPENS_IN_VIEW : 0,
-      });
-    setPlaced(true);
-  };
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
   const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
@@ -669,14 +643,14 @@ function Open({
     if (!jump || jumpIndex < 0 || !placed) return;
     useJump.getState().done();
     setMarked(jump.messageId);
-    if (opensAt?.messageId === jump.messageId && !openedThere.current) {
+    if (opening.messageId === jump.messageId && !openedThere.current) {
       openedThere.current = true;
       return;
     }
     requestAnimationFrame(() =>
       list.current?.scrollToIndex({ index: jumpIndex, animated: true, viewPosition: 0.5 }),
     );
-  }, [jump, jumpIndex, placed, opensAt]);
+  }, [jump, jumpIndex, placed, opening.messageId]);
   useEffect(() => {
     if (!marked) return;
     const timer = setTimeout(() => setMarked(null), 2200);
@@ -962,7 +936,7 @@ function Open({
           <View className="flex-1">
             {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
-            ) : opensAt === undefined ? (
+            ) : !opening.decided ? (
               <Spinner />
             ) : rows.length === 0 ? (
               <EmptyState
@@ -1007,10 +981,10 @@ function Open({
                   // At the newest message what arrives pushes the others up; further up, and on the
                   // way back from the history, what is on screen stays where it is.
                   maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
-                  onLoad={() => void place()}
-                  onStartReached={window.loadNewer}
+                  onLoad={() => void opening.place()}
+                  onStartReached={placed ? window.loadNewer : undefined}
                   onStartReachedThreshold={0.5}
-                  onEndReached={window.loadOlder}
+                  onEndReached={placed ? window.loadOlder : undefined}
                   onEndReachedThreshold={0.5}
                   onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
                   scrollEventThrottle={100}

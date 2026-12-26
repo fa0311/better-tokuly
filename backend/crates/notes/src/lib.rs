@@ -75,6 +75,7 @@ pub mod lists;
 pub mod markup;
 pub mod model;
 pub mod mutes;
+mod note_counts;
 mod note_svc;
 mod polls;
 pub mod posting;
@@ -191,6 +192,16 @@ impl Notes {
     /// Pushes the same notes event to several users.
     pub(crate) async fn push_users(&self, user_ids: impl IntoIterator<Item = Uuid>, event: Push) {
         self.core.rt.notify_users(user_ids, &notes_event(event)).await;
+    }
+
+    /// Pushes a notes event to the clients subscribed to a topic, but not to these users.
+    pub(crate) async fn push_topic_except(&self, topic: &str, event: Push, except: &[Uuid]) {
+        self.core.rt.notify_topic_except(topic, &notes_event(event), except).await;
+    }
+
+    /// Pushes a notes event to these users where they are subscribed to a topic.
+    pub(crate) async fn push_topic_only(&self, topic: &str, event: Push, only: &[Uuid]) {
+        self.core.rt.notify_topic_only(topic, &notes_event(event), only).await;
     }
 
     /// Pushes a notes event to the clients subscribed to a topic.
