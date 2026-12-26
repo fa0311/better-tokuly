@@ -319,20 +319,25 @@ async fn the_owner_sees_who_uses_the_application() {
     .await;
     let listed: ListAppUsersResponse =
         ctx.app.call(&format!("{APP_SERVICE}/ListAppUsers"), Some(&dana), &request).await.unwrap();
-    let users: Vec<(&str, &[String], bool)> = listed
-        .users
-        .iter()
-        .map(|u| {
-            (u.user.as_option().unwrap().handle.as_str(), u.scopes.as_slice(), u.last_used_at.as_option().is_some())
-        })
-        .collect();
-    assert_eq!(
-        users,
-        [
-            (ann.handle.as_str(), ["identity:read".to_owned()].as_slice(), true),
-            (ben.handle.as_str(), ["notes:read".to_owned()].as_slice(), false)
-        ]
-    );
+    let users: Vec<(&[String], bool)> =
+        listed.users.iter().map(|u| (u.scopes.as_slice(), u.last_used_at.as_option().is_some())).collect();
+    assert_eq!(users, [(["identity:read".to_owned()].as_slice(), true), (["notes:read".to_owned()].as_slice(), false)]);
+    // Two people, and nothing of who they are.
+    let ids: Vec<&str> = listed.users.iter().map(|u| u.app_user_id.as_str()).collect();
+    assert!(!ids[0].is_empty() && !ids[1].is_empty() && ids[0] != ids[1]);
+    let answered = serde_json::to_string(&listed).unwrap();
+    for person in [&ann, &ben] {
+        for telling in [person.id.to_string(), person.handle.clone()] {
+            assert!(!answered.contains(&telling), "{answered}");
+        }
+    }
+    // Another application of the same owner knows the same person by another ID.
+    let other = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
+    obtain_tokens(&ctx, &ann, &other, "notes:read").await;
+    let request_other = ListAppUsersRequest { app_id: other.id.clone(), ..Default::default() };
+    let elsewhere: ListAppUsersResponse =
+        ctx.app.call(&format!("{APP_SERVICE}/ListAppUsers"), Some(&dana), &request_other).await.unwrap();
+    assert!(elsewhere.users.len() == 1 && !ids.contains(&elsewhere.users[0].app_user_id.as_str()));
     // Paged, most recently active first.
     let first_page = ListAppUsersRequest {
         page: tokuly_proto::common::PageRequest { limit: 1, ..Default::default() }.into(),
@@ -349,7 +354,7 @@ async fn the_owner_sees_who_uses_the_application() {
     };
     let second: ListAppUsersResponse =
         ctx.app.call(&format!("{APP_SERVICE}/ListAppUsers"), Some(&dana), &second_page).await.unwrap();
-    assert_eq!(second.users[0].user.as_option().unwrap().handle, ben.handle);
+    assert_eq!(second.users[0].app_user_id, ids[1]);
     assert!(!second.page.as_option().unwrap().has_more);
 
     let got: GetAppResponse = ctx
