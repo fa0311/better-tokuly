@@ -34,13 +34,15 @@
 //! viewers a mark (they can tell they are a close friend by seeing it).
 //! Custom circles carry no mark: their members never learn about them.
 //!
-//! Three ways to ask:
+//! Four ways to ask:
 //! - one item: [`may_see`] (reads PostgreSQL, so a change applies at once);
 //! - a page of a feed: [`may_see_many`], or [`AudienceViewer::load`] once and
 //!   [`AudienceViewer::sees`] per item, with [`locked_among`] for the owners
 //!   (cached lists, dropped on every change). Its accessors also give the ID
 //!   lists for embedding the rules in SQL;
-//! - fan-out ("who is in this audience"): [`audience_member_ids`].
+//! - fan-out ("who is in this audience"): [`audience_member_ids`];
+//! - telling people ("who of these is in it"), on the transaction that tells
+//!   them: [`reached_among_in`].
 use std::collections::HashSet;
 
 use sqlx::PgConnection;
@@ -50,6 +52,7 @@ use tokuly_proto::common::Visibility;
 use crate::{
     graph,
     idcache::{self, Record},
+    lock_copies::Standing,
 };
 
 /// The audience of a piece of content. See the module docs for who is in each.
@@ -371,6 +374,57 @@ pub async fn audience_member_ids(core: &Core, owner: Uuid, audience: ContentAudi
     }
     let members: Vec<Uuid> = members.into_iter().collect();
     tokuly_identity::users::filter_active(core, &members).await
+}
+
+/// Of `people`, those besides `owner` whom something of theirs shared with
+/// `audience` reaches: what whoever tells people about it asks, on the
+/// transaction that tells them, which holds the owner and the row it read
+/// `audience` from (see [`crate::lock_copies`]). `audience` is what the owner
+/// chose, before any lock narrows it: that is done here. `account` is what the hold
+/// answered, `copy` what the row says of the account: the stricter of both
+/// decides, so nobody is told of what they cannot open yet or any more. Active
+/// accounts only, nobody in a block with the owner. Reads PostgreSQL, like
+/// [`may_see`], and follows the same rules.
+pub async fn reached_among_in(
+    conn: &mut PgConnection,
+    owner: Uuid,
+    audience: ContentAudience,
+    account: Standing,
+    copy: Standing,
+    people: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    let owner_is = account.or(copy);
+    if people.is_empty() || owner_is.suspended || audience == ContentAudience::Private {
+        return Ok(HashSet::new());
+    }
+    let open = audience == ContentAudience::Public && !owner_is.locked;
+    let (member, circle) = match audience {
+        ContentAudience::CloseFriends => (true, None),
+        ContentAudience::Circle(id) => (true, Some(id)),
+        _ => (false, None),
+    };
+    // The owner's blocks are looked up once, by their index. Asked per reader
+    // (`EXISTS` with either side) it reads every block there is.
+    let reached: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT u.id FROM users u
+         WHERE u.id = ANY($2) AND u.id <> $1 AND u.deleted_at IS NULL AND u.banned_at IS NULL
+           AND u.id NOT IN (SELECT blocked_id FROM user_blocks_with_bots WHERE blocker_id = $1
+                            UNION ALL SELECT blocker_id FROM user_blocks_with_bots WHERE blocked_id = $1)
+           AND ($3 OR EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = u.id AND f.friend_id = $1)
+                OR (NOT $4 AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = u.id AND f.followee_id = $1)))
+           AND (NOT $5 OR EXISTS (SELECT 1 FROM circle_members m JOIN circles c ON c.id = m.circle_id
+                                  WHERE m.member_id = u.id AND c.owner_id = $1
+                                    AND (($6::uuid IS NULL AND c.kind = 1) OR c.id = $6)))",
+    )
+    .bind(owner)
+    .bind(people)
+    .bind(open)
+    .bind(audience == ContentAudience::Friends)
+    .bind(member)
+    .bind(circle)
+    .fetch_all(conn)
+    .await?;
+    Ok(reached.into_iter().collect())
 }
 
 /// Fails with `CIRCLE_NOT_FOUND` unless `circle_id` is a circle of `owner`.

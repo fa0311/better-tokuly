@@ -3,7 +3,10 @@
 //! gathers with another is made by pairs of every age, and each pair is told
 //! exactly what a pair of thirty-year-olds with the same settings and the same
 //! relationship is told.
-use std::{sync::atomic::AtomicU32, time::Duration};
+use std::{
+    sync::{LazyLock, atomic::AtomicU32},
+    time::{Duration, Instant},
+};
 
 use futures::StreamExt as _;
 use serde_json::{Value, json};
@@ -37,6 +40,14 @@ const CASES: [(Tie, &str); 4] = [
 
 /// Pairs walk at the same time, each at a spot of their own.
 static SPOTS: AtomicU32 = AtomicU32::new(0);
+
+/// Where this run's spots begin. Runs on one machine share a Valkey, which keeps the shakes of the runs before until a
+/// pass clears them away, and a bump looks at the twelve nearest: on spots every run used they were in the way.
+static CORNER: LazyLock<(f64, f64)> = LazyLock::new(|| {
+    let random = Uuid::new_v4().as_u128();
+    let part = |bits: u128| (bits & 0xffff_ffff) as f64 / f64::from(u32::MAX);
+    (10.0 + 30.0 * part(random), 60.0 + 80.0 * part(random >> 96))
+});
 
 async fn call(app: &TestApp, user: &TestUser, path: &str, request: Value) -> Value {
     let answer = app.call(&format!("tokuly.{path}"), Some(user), &request).await;
@@ -99,8 +110,8 @@ impl Pair<'_> {
     /// Nearby discovery and a bump, both standing at one spot.
     async fn meets(&mut self) {
         let spot = SPOTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let position =
-            json!({ "lat": 35.0 + f64::from(spot % 100) * 0.05, "lng": 135.0 + f64::from(spot / 100) * 0.05 });
+        let (lat, lng) = *CORNER;
+        let position = json!({ "lat": lat + f64::from(spot % 100) * 0.05, "lng": lng + f64::from(spot / 100) * 0.05 });
         for user in [&self.viewer, &self.other] {
             // Their own choice; what an account starts with goes by its age.
             let precise = json!({ "mode": "GHOST_MODE_PRECISE" });
@@ -123,13 +134,24 @@ impl Pair<'_> {
         let found: Vec<_> = users.iter().map(|user| (&user["distanceMeters"], &user["relationship"])).collect();
         self.told.push(format!("nearby {found:?}"));
 
-        let shake = json!({
-            "location": position, "accuracyMeters": 5.0, "intensity": 3.0, "shakenAt": chrono::Utc::now().to_rfc3339(),
-        });
         let bump = "social.v1.InteractionService/Bump";
-        call(self.app, &self.other, bump, shake.clone()).await;
-        let bumped = call(self.app, &self.viewer, bump, shake).await;
-        self.told.push(format!("bumped {}", bumped["bumps"].as_array().map_or(0, Vec::len)));
+        let mut shakes = 0;
+        let bumped = loop {
+            let shaken = Instant::now();
+            let shake = json!({
+                "location": position, "accuracyMeters": 5.0, "intensity": 3.0, "shakenAt": chrono::Utc::now().to_rfc3339(),
+            });
+            call(self.app, &self.other, bump, shake.clone()).await;
+            let bumped = call(self.app, &self.viewer, bump, shake).await["bumps"].as_array().map_or(0, Vec::len);
+            // Two shakes meet within seconds. On a machine so busy that the second took longer to arrive, that nothing
+            // came of them says nothing about the two people: they shake again.
+            shakes += 1;
+            if bumped > 0 || shaken.elapsed() < Duration::from_secs(4) {
+                break bumped;
+            }
+            assert!(shakes < 10, "no two shakes arrived within four seconds");
+        };
+        self.told.push(format!("bumped {bumped}"));
     }
 }
 

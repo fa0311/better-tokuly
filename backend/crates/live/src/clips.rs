@@ -636,43 +636,67 @@ pub async fn cut_from(core: &Core, source_type: SubjectType, source_id: Uuid) ->
     Ok(sqlx::query_scalar(query).bind(source_id).fetch_all(&core.db).await?)
 }
 
-/// Whom something posted from a clip reaches right now ([`reach_now`]).
-#[derive(Debug, Clone, Default)]
+/// Whom something posted from a clip reaches ([`reach_in`]).
+#[derive(Debug, Clone)]
 pub struct ClipReach {
-    /// Everyone it reaches, while that can be listed.
-    pub only: Option<HashSet<Uuid>>,
-    /// Whom it does not reach in any case: a block between them and the
-    /// source's owner.
-    pub hidden: HashSet<Uuid>,
+    /// The source's owner, and how their account is.
+    pub owner_id: Uuid,
+    pub owner: Standing,
+    /// What the source's row says of that account: until a pass has rewritten
+    /// it, [`closed_to`] goes by it.
+    pub copy: Standing,
+    /// The audience the source has.
+    pub audience: ContentAudience,
+    /// Whoever cut the clip: it reaches them whatever became of the source.
+    pub creator_id: Uuid,
     /// Only adults: it or its source is marked so.
     pub adults_only: bool,
 }
 
 /// [`closed_to`] and [`withheld_media`] the other way round, for telling
-/// people about something posted from a clip: the source's audience (while its
-/// owner is locked, at most whoever is tied to them), its owner and whoever
-/// cut the clip; adults while it or the source is marked for them; nobody once
-/// it is gone.
-pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
-    let nobody = ClipReach { only: Some(HashSet::new()), ..Default::default() };
-    let Some(clip) = find_by_id(core, clip_id).await? else { return Ok(nobody) };
-    let owner = Viewer { user_id: Some(clip.owner_id), ..Default::default() };
-    let Some(source) = source_of(core, &owner, &clip).await? else { return Ok(nobody) };
-    let audience = match if clip.is_channel_clip() { ContentAudience::Public } else { source.audience } {
-        ContentAudience::Public if tokuly_video::access::is_locked_now(core, clip.owner_id).await? => {
-            ContentAudience::Followers
-        }
-        audience => audience,
+/// people about something posted from a clip: the audience of its source and how
+/// its owner's account is, in `tx` and by the source's row (both decide,
+/// `graph::reached_among_in`). `tx` holds the owner from here on
+/// ([`streams::hold_owner`]), so call it before `tx` locks any row or upload; it
+/// may hold owners in other domains. `None` once the clip or its source is gone.
+///
+/// What the channel's owner cut from their own channel has the audience they
+/// choose for it, whatever the source's row says.
+pub async fn reach_in(tx: &mut Tx<'_>, clip_id: Uuid) -> AppResult<Option<ClipReach>> {
+    // The owner of a clip's source never changes; everything else is read under the hold.
+    let owner_id: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM live_clips WHERE id = $1")
+        .bind(clip_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let Some(owner_id) = owner_id else { return Ok(None) };
+    let owner = streams::hold_owner(tx, owner_id, Hold::Row).await?;
+    let clip: Option<ClipRow> =
+        sqlx::query_as(concat!("SELECT ", clip_columns!(), " FROM live_clips c WHERE c.id = $1"))
+            .bind(clip_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let Some(clip) = clip else { return Ok(None) };
+    // The video decides once there is one, the stream before that.
+    let (audience, copy, adults_only) = if let Some(video_id) = clip.video_id {
+        let Some(video) = videos::find_many_in(tx, &[video_id]).await?.remove(&video_id) else { return Ok(None) };
+        let audience = if video.is_published() { video.audience(false) } else { ContentAudience::Private };
+        (audience, video.owner_copy(), video.adults_only)
+    } else if let Some(stream_id) = clip.stream_id {
+        let Some(stream) = streams::find_many_in(tx, &[stream_id]).await?.remove(&stream_id) else { return Ok(None) };
+        (stream.audience(false), stream.owner_copy(), stream.adults_only)
+    } else {
+        return Ok(None);
     };
-    let members = streams::audience_members(core, clip.owner_id, audience).await?;
-    let keepers = [clip.owner_id, clip.creator_id];
-    let mut hidden = HashSet::from_iter(tokuly_social::graph::blocked_ids_either(core, clip.owner_id).await?);
-    hidden.remove(&clip.creator_id);
-    Ok(ClipReach {
-        only: members.map(|members| members.into_iter().chain(keepers).collect()),
-        hidden,
-        adults_only: clip.adults_only || source.adults_only,
-    })
+    let (audience, copy) =
+        if clip.is_channel_clip() { (ContentAudience::Public, Standing::default()) } else { (audience, copy) };
+    Ok(Some(ClipReach {
+        owner_id,
+        owner,
+        copy,
+        audience,
+        creator_id: clip.creator_id,
+        adults_only: clip.adults_only || adults_only,
+    }))
 }
 
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).

@@ -260,7 +260,8 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   app was opened from: chat's rules apply. The message ID is made once per request, so sending
   again after a lost answer posts once.
 - **Money.** A token with `wallet:write` spends through the same RPCs as any application's, within the
-  person's spending limit. There is no payment from a person to a mini app's developer.
+  person's spending limit. Paying the mini app's developer is another call, which the person confirms themselves
+  in Tokuly's own sheet: [payments](../domains/dev.md#payments).
 
 ## Bridge messages
 
