@@ -997,7 +997,10 @@ test("a place alert: I ask, the friend approves, it fires, I delete it", async (
 }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.02, 0.02);
   await openMap(page, `/map?friend=${aoi.userId}`);
-  await page.getByTestId("friend-sheet").getByRole("button", { name: "着いたら通知" }).click();
+  // Behind the tiles that stand in front (`SURFACES.mapCard`).
+  const tiles = page.getByTestId("friend-sheet").getByTestId("action-tiles");
+  await tiles.getByRole("button", { name: "もっと見る" }).click();
+  await page.getByRole("menuitem", { name: "着いたら通知" }).click();
 
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox").click();
