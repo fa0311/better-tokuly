@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2634_federation_interactions_of_account.sql`, API `tokuly.federation.v1`
+`2633_federation_actor_inbox_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -381,8 +381,11 @@ that `Update`. Everything else is signed with the account's own key.
   its row. Neither one inbox nor a host stands for a server: where each account has its own inbox, one may refuse
   what another takes (the inbox of somebody who blocked the account), and the sites of one network share a host
   and keep their own accounts. An inbox that is gone ends only its own delivery, and an inbox is forgotten when
-  it took the farewell. Migrations 2633 and 2634 are the indexes the two readings use (an account by its inbox,
-  what an account elsewhere did by the account here).
+  it took the farewell. A block and what was done to a note stay stored when the account stops federating: they
+  count from when it last began to (`federation_accounts.federates_since`), since what is older went with a
+  farewell. A server that had moved its inboxes when federation was turned off and on before it took the `Update`
+  is told again at every address it is known at, not at the one inbox its handover names. Migration 2633 is the
+  index the writing uses (an account by its inbox).
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them

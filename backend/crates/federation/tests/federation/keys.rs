@@ -1461,7 +1461,6 @@ async fn an_edit_to_a_new_address_while_federation_is_turned_off_stops_neither()
 /// A server moved its inboxes, and federation is turned off and on before it took the `Update` with the new key: it is
 /// told where it is now, as it was to be before.
 #[tokio::test]
-#[ignore = "fails: #2764, fifth read, finding 1"]
 async fn a_server_that_moved_is_told_of_the_key_after_turning_off_and_on() {
     let ctx = start().await;
     let remote = Remote::start().await;
@@ -1480,7 +1479,6 @@ async fn a_server_that_moved_is_told_of_the_key_after_turning_off_and_on() {
 /// A server that took the farewell has nothing of the account. What one of its accounts did before (a like, a block)
 /// does not make it known again, neither to the same actor turned on again nor to the next one.
 #[tokio::test]
-#[ignore = "fails: #2764, fifth read, finding 2"]
 async fn a_server_that_took_the_farewell_is_not_told_of_a_later_key() {
     let ctx = start().await;
     let mut told = Vec::new();

@@ -26,6 +26,7 @@ use crate::{
     accounts::AccountRow,
     delivery::{self, DeliveryRow, Outcome, Outgoing, Signed, host_of},
     keys::SigningKey,
+    known_to,
     standing::AFTER_THE_UPDATE,
 };
 
@@ -196,19 +197,28 @@ impl Federation {
 }
 
 /// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
-/// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor.
+/// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor. It goes to
+/// every address of such a server where the account is known ([`known_to::inboxes`]), as the one that was dropped
+/// did: the row of a server here names one inbox for its host, and that may be the one the server has left.
 pub(crate) async fn tell_the_untold(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
     update: &Value,
 ) -> AppResult<()> {
-    let inboxes: Vec<String> = sqlx::query_scalar(
+    let untold: HashSet<String> = sqlx::query_scalar(
         "UPDATE federation_key_handovers SET owed_since = now()
-         WHERE user_id = $1 AND former_key_id IS NOT NULL RETURNING inbox",
+         WHERE user_id = $1 AND former_key_id IS NOT NULL RETURNING host",
     )
     .bind(user_id)
     .fetch_all(&mut **tx)
-    .await?;
+    .await?
+    .into_iter()
+    .collect();
+    if untold.is_empty() {
+        return Ok(());
+    }
+    let mut inboxes = known_to::inboxes(tx, user_id).await?;
+    inboxes.retain(|inbox| host_of(inbox).is_some_and(|host| untold.contains(&host)));
     delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
 }
 

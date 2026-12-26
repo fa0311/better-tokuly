@@ -106,14 +106,20 @@ pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResul
 /// something to a note of it, or is named in one). One delivery stands for the accounts that name the same
 /// shared inbox (ActivityPub, 7.1.3) and for nobody else. An account that moved its inbox since it was written
 /// to is told at both: the old address ends its own delivery and costs nothing more.
+///
+/// A block and what was done to a note are kept here when the account stops federating, the others are not. They
+/// count from when it last began to (`federation_accounts.federates_since`): what is older went with a farewell,
+/// and a server that took it has nothing of the account. One that did not take it is still an address written down.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
         "WITH linked AS (
              SELECT actor_uri FROM federation_followers WHERE user_id = $1
              UNION SELECT actor_uri FROM federation_following WHERE user_id = $1
              UNION SELECT actor_uri FROM federation_follow_requests WHERE user_id = $1
-             UNION SELECT actor_uri FROM federation_blocked_by WHERE user_id = $1
-             UNION SELECT actor_uri FROM federation_interactions WHERE user_id = $1
+             UNION SELECT b.actor_uri FROM federation_blocked_by b JOIN federation_accounts f USING (user_id)
+                   WHERE b.user_id = $1 AND b.created_at >= f.federates_since
+             UNION SELECT i.actor_uri FROM federation_interactions i JOIN federation_accounts f USING (user_id)
+                   WHERE i.user_id = $1 AND i.created_at >= f.federates_since
              UNION SELECT m.actor_uri FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
                    WHERE n.author_id = $1 AND n.state = 'published')
          SELECT inbox FROM federation_known_to WHERE user_id = $1

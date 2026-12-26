@@ -316,10 +316,15 @@ impl Federation {
         };
         let mut tx = self.core.db.begin().await?;
         let key = handover::lock(&mut tx, user_id).await?;
-        sqlx::query("UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        // What accounts elsewhere did to it before this moment ended with the farewell (`known_to::inboxes`).
+        sqlx::query(
+            "UPDATE federation_accounts SET enabled = true, disabled_at = NULL,
+                    federates_since = CASE WHEN enabled THEN federates_since ELSE now() END
+             WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
         // The farewell of an earlier "off" must not arrive after this "on".
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', retry_at = NULL, completed_at = now()
