@@ -89,7 +89,9 @@ export function ConsentSheet({
           ))}
         </ul>
         {scopes.some(reachesApi) && (
-          <p className="text-sm leading-relaxed text-ink-soft">{t("consent.knowsIds")}</p>
+          <p className="text-sm leading-relaxed text-ink-soft">
+            {t("appKnowsIds", { ns: "common" })}
+          </p>
         )}
         <p className="text-xs leading-relaxed text-ink-faint">{t("consent.revokeHint")}</p>
       </div>
