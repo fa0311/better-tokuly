@@ -46,7 +46,8 @@ service WalletService {
   // the client completes the provider's checkout and calls ConfirmPurchase.
   // Errors: PACKAGE_NOT_FOUND, PURCHASES_UNAVAILABLE (no provider enabled),
   // PROVIDER_UNKNOWN, IDEMPOTENCY_KEY_REUSED (same key, different package or
-  // provider), PAYMENT_PROVIDER_ERROR, RATE_LIMITED,
+  // provider), PAYMENT_PROVIDER_ERROR (what became of it is not known, it may
+  // have been paid: try again with the same key), RATE_LIMITED,
   // SPENDING_LIMIT_REACHED (the price would take the caller past their
   // monthly limit, see SpendingLimit).
   rpc StartPurchase(StartPurchaseRequest) returns (StartPurchaseResponse);
@@ -57,7 +58,8 @@ service WalletService {
   // reports as paid after all becomes COMPLETED.
   // Errors: PURCHASE_NOT_FOUND, PAYMENT_PROVIDER_ERROR, RATE_LIMITED.
   rpc ConfirmPurchase(ConfirmPurchaseRequest) returns (ConfirmPurchaseResponse);
-  // Abandons a purchase that has not been paid.
+  // Abandons a purchase that has not been paid. One that turns out to have
+  // been paid comes back COMPLETED.
   // Errors: PURCHASE_NOT_FOUND, PURCHASE_NOT_PENDING.
   rpc CancelPurchase(CancelPurchaseRequest) returns (CancelPurchaseResponse);
   // One of the caller's purchases.
@@ -369,8 +371,9 @@ message ClaimDailyBonusResponse {
 // How much a user may still spend this month. Spending is the price of the
 // coin purchases paid this month and of those still waiting for their
 // payment (one that failed, was cancelled or expired stops counting once
-// its checkout can no longer be paid) plus the coins they send to other people (gifts,
-// stamp packs of creators; one coin counts as ¥1), unless refunded. The
+// its checkout can no longer be paid, and no unpaid one counts for longer
+// than a day after its `expires_at`) plus the coins they send to other people
+// (gifts, stamp packs of creators; one coin counts as ¥1), unless refunded. The
 // daily bonus and other coins granted are not spending. A month is a
 // calendar month in Japan time. A purchase or transfer that would go past
 // the limit is refused with SPENDING_LIMIT_REACHED.

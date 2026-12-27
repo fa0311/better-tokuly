@@ -20,7 +20,15 @@ const trip = (
   userId: string,
   target: TripTarget = { case: "placeId", value: "p" },
   status = geo.TripStatus.ACTIVE,
-) => create(geo.TripSchema, { id, user: { id: userId }, status, destination: { target } });
+  revision = 0,
+) =>
+  create(geo.TripSchema, {
+    id,
+    user: { id: userId },
+    status,
+    destination: { target },
+    revision: BigInt(revision),
+  });
 const held = (queryClient: QueryClient) =>
   queryClient.getQueryData<geo.Trip[]>(mapKeys.trips)?.map(({ id }) => id);
 const reading = (queryClient: QueryClient, trips: geo.Trip[]) =>
@@ -87,6 +95,42 @@ describe("trips under way", () => {
     expect(others).toEqual([coming, other]);
     expect(concerning).toEqual([mine, coming]);
     expect(tripsOf(undefined, "me").concerning).toEqual([]);
+  });
+});
+
+describe("two changes of a trip whose pushes cross", () => {
+  const { ACTIVE, ARRIVED } = geo.TripStatus;
+  const at = (revision: number, status = ACTIVE, meters = 0) => ({
+    ...trip("a", "aoi", undefined, status, revision),
+    distanceRemainingMeters: meters,
+  });
+
+  it("do not bring it back after its end", async () => {
+    const queryClient = new QueryClient();
+    await reading(queryClient, [at(1), trip("b", "ren")]);
+    tripTold(queryClient, at(3, ARRIVED));
+    tripTold(queryClient, at(2));
+    expect(held(queryClient)).toEqual(["b"]);
+  });
+
+  it("do not show it to an app that heard of its end only", async () => {
+    const queryClient = new QueryClient();
+    await reading(queryClient, []);
+    tripTold(queryClient, at(3, ARRIVED));
+    tripTold(queryClient, at(2));
+    expect(held(queryClient)).toEqual([]);
+  });
+
+  it("leave the arrival of the later one, in its place", async () => {
+    const queryClient = new QueryClient();
+    await reading(queryClient, [at(1, ACTIVE, 900), trip("b", "ren")]);
+    tripTold(queryClient, at(3, ACTIVE, 300));
+    tripTold(queryClient, at(2, ACTIVE, 600));
+    const trips = queryClient.getQueryData<geo.Trip[]>(mapKeys.trips);
+    expect(trips?.map(({ id, distanceRemainingMeters }) => [id, distanceRemainingMeters])).toEqual([
+      ["a", 300],
+      ["b", 0],
+    ]);
   });
 });
 

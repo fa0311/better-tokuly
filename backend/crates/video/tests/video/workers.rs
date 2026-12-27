@@ -245,8 +245,10 @@ async fn a_suspended_account_disappears_until_it_is_reinstated() {
         .await
         .unwrap();
     ctx.deliver_event("identity.user.banned", None, serde_json::json!({ "user_id": alice.id })).await;
-    let withheld = ctx.app.events("video.owner.suspended").await;
-    assert!(withheld.len() == 1 && withheld[0].data["user_id"] == alice.id.to_string());
+    // Only alice's: the tests beside this one suspend accounts too.
+    let mut withheld = ctx.app.events("video.owner.suspended").await;
+    withheld.retain(|event| event.data["user_id"] == alice.id.to_string());
+    assert_eq!(withheld.len(), 1);
     assert_eq!(ctx.get_channel(Some(&bob), &channel_id).await.unwrap_err().reason, "CHANNEL_NOT_FOUND");
     assert_eq!(ctx.get_video(None, &video_id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
     let get = GetPlaylistRequest { playlist_id: playlist_id.clone(), ..Default::default() };

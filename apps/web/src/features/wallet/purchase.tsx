@@ -81,7 +81,9 @@ export function usePurchaseActions(purchaseId: string) {
     mutationFn: () => walletClient().cancelPurchase({ purchaseId }),
     onSuccess: (response) => {
       rememberPurchase(queryClient, response.purchase);
-      toast(t("purchase.toast.cancelled"));
+      // Paid before it could be cancelled: the page shows the coins.
+      if (response.purchase?.status !== wallet.PurchaseStatus.COMPLETED)
+        toast(t("purchase.toast.cancelled"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
   });

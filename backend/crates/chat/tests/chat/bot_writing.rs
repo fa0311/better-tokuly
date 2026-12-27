@@ -18,6 +18,9 @@ const STOPPED: AnswerState = AnswerState::ANSWER_STATE_STOPPED;
 const INTERRUPTED: AnswerState = AnswerState::ANSWER_STATE_INTERRUPTED;
 const WHOLE: AnswerState = AnswerState::ANSWER_STATE_UNSPECIFIED;
 
+/// How long something that has to come may take on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 /// A question whose answer the test writes.
 struct Asked {
     question: Message,
@@ -38,7 +41,8 @@ fn state(message: &Message) -> AnswerState {
 
 /// The bot's only answer once it reads `text`.
 async fn once_it_says(ctx: &Ctx, viewer: &TestUser, conversation_id: &str, bot: Uuid, text: &str) -> Message {
-    for _ in 0..100 {
+    let deadline = tokio::time::Instant::now() + PATIENCE;
+    while tokio::time::Instant::now() < deadline {
         let found = answers(ctx, viewer, conversation_id, bot).await;
         assert!(found.len() <= 1, "one message: {found:?}");
         if let Some(answer) = found.into_iter().find(|answer| answer.text == text) {
@@ -49,8 +53,19 @@ async fn once_it_says(ctx: &Ctx, viewer: &TestUser, conversation_id: &str, bot: 
     panic!("the answer never read {text}");
 }
 
-async fn chat_pushes(frames: &mut FrameListener) -> Vec<Push> {
-    chat_events(frames.drain(SOON).await)
+/// The pushes up to the first that is `wanted`.
+async fn pushes_until(frames: &mut FrameListener, wanted: impl Fn(&Push) -> bool) -> Vec<Push> {
+    let mut pushes = Vec::new();
+    while !pushes.last().is_some_and(&wanted) {
+        let next = frames.next_event::<ChatEvent>(PATIENCE).await;
+        pushes.extend(next.unwrap_or_else(|| panic!("never pushed; only {pushes:?}")).event);
+    }
+    pushes
+}
+
+/// The answer is told to have ended.
+fn is_the_end(push: &Push) -> bool {
+    matches!(push, Push::MessageUpdated(updated) if updated.message.as_option().is_some_and(|one| state(one) != WRITING))
 }
 
 async fn stop(ctx: &Ctx, user: &TestUser, message_id: &str) -> Message {
@@ -83,8 +98,7 @@ async fn an_answer_is_one_message_that_grows() {
     let Asked { question, pen, job } = asked(&ctx, &stub, &taro, &direct.id, "おすすめの映画ある？").await;
 
     // Nothing is there before the first words but that the bot types.
-    let before = chat_pushes(&mut frames).await;
-    assert!(before.iter().any(|push| matches!(push, Push::Typing(typing) if typing.typing)), "{before:?}");
+    pushes_until(&mut frames, |push| matches!(push, Push::Typing(typing) if typing.typing)).await;
     assert!(answers(&ctx, &taro, &direct.id, bot).await.is_empty());
 
     pen.write("やっほー！");
@@ -114,7 +128,7 @@ async fn an_answer_is_one_message_that_grows() {
     assert_eq!(told[0].body.ja, whole, "the notification has the whole answer");
 
     // The pushes tell the same story: created once, then all of the text each time, then the end.
-    let pushes = chat_pushes(&mut frames).await;
+    let pushes = pushes_until(&mut frames, is_the_end).await;
     let created: Vec<Message> =
         created_messages(&pushes).into_iter().filter(|message| message.id == begun.id).collect();
     assert_eq!(created.len(), 1);
@@ -147,6 +161,7 @@ async fn what_is_written_quickly_is_pushed_together() {
     let bot = bot_id(&ctx, &taro).await;
     let mut frames = ctx.listen(&taro).await;
     let Asked { pen, job, .. } = asked(&ctx, &stub, &taro, &direct.id, "長めに").await;
+    let started = std::time::Instant::now();
     for _ in 0..100 {
         pen.write("あ");
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -154,9 +169,11 @@ async fn what_is_written_quickly_is_pushed_together() {
     pen.end("end_turn");
     job.await.unwrap().unwrap();
     once_it_says(&ctx, &taro, &direct.id, bot, &"あ".repeat(100)).await;
-    let pushes = chat_pushes(&mut frames).await;
+    let pushes = pushes_until(&mut frames, is_the_end).await;
     let grew = pushes.iter().filter(|push| matches!(push, Push::AnswerGrew(_))).count();
-    assert!((1..=8).contains(&grew), "{grew} pushes for 100 tokens in a second");
+    // Every 400 ms at most, the first and the last on top.
+    let most = started.elapsed().as_millis() as usize / 400 + 2;
+    assert!((1..=most).contains(&grew), "{grew} pushes for 100 tokens, not {most}");
 }
 
 #[tokio::test]
@@ -219,7 +236,9 @@ async fn a_stop_and_the_last_word_at_once_end_it_once() {
     let kept = ctx.message(&taro, &begun.id).await;
     assert_eq!((state(&kept), &kept.text), (state(&stopped), &stopped.text));
     assert!(matches!(state(&kept), STOPPED | WHOLE));
-    let ends = updated_messages(&chat_pushes(&mut frames).await);
+    let mut pushes = pushes_until(&mut frames, is_the_end).await;
+    pushes.extend(chat_events(frames.drain(SOON).await));
+    let ends = updated_messages(&pushes);
     assert_eq!(ends.iter().filter(|(message, _)| message.id == begun.id).count(), 1);
 }
 
