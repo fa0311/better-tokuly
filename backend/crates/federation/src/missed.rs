@@ -15,6 +15,9 @@
 //! lives, whether it is suspended). Staff letting a server back only writes that down
 //! (`federation_instances.let_back_at`); the pass then marks every address of it, because its follows ended with the
 //! suspension and nothing of a changed profile was meant for it since.
+//!
+//! The withdrawal of a note goes to a suspended server at once, but one that does not know the account's key may not
+//! believe it. It is owed then ([`Outcome::Owed`](crate::delivery::Outcome::Owed)), and the same pass sends it again, after that `Update`.
 use std::collections::BTreeMap;
 
 use tokuly_core::{jobs::Turns, prelude::*};
@@ -73,6 +76,9 @@ impl Federation {
             }
             turns.took(user_id, told);
         }
+        // After the `Update`s are queued, so that it waits for them.
+        let owed_to = self.those_not_suspended(self.owed_to().await?).await?;
+        self.send_owed(&owed_to, TOLD_AT_A_TIME).await?;
         turns.end()
     }
 
