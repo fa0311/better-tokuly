@@ -14,6 +14,7 @@ use std::sync::{
 use axum::{Json, Router, extract::State, http::HeaderMap, http::StatusCode, routing::post};
 use common::*;
 use tokuly_chat::ChatConfig;
+use tokuly_core::staff_changes::ChangeKind;
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
 
@@ -216,6 +217,15 @@ async fn only_admins_see_and_change_the_operator_settings_and_keys_stay_secret()
         !anthropic.api_key_set && !anthropic.ready,
         "enabled, but without a key only users who bring one can use it"
     );
+
+    // Each save is on record with what became of the key, and never the key.
+    let recorded = ctx.app.changes_of(&admin);
+    let of_key: Vec<_> = recorded.iter().map(|change| change.after.as_ref().unwrap()["api_key"].clone()).collect();
+    assert_eq!(of_key, ["kept", "set", "cleared"]);
+    assert!(recorded.iter().all(|change| change.kind == ChangeKind::AssistProviderUpdated));
+    assert_eq!(recorded[1].before.as_ref().unwrap()["model"], "claude-haiku-5-5");
+    let recorded = format!("{recorded:?}");
+    assert!(!recorded.contains("console-secret") && !recorded.contains("9876") && !recorded.contains("1111"));
 
     // Validation.
     for (request, reason) in [
