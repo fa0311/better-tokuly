@@ -11,6 +11,7 @@ mod failing_account;
 mod membership;
 mod moderation;
 mod platform;
+mod reader_counts;
 mod replies;
 mod restores;
 mod retention;

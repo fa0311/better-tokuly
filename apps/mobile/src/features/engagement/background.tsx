@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { applyCounters, engagementKeys } from "@tokuly/core/engagement";
+import { applyCounters, engagementKeys, rereadCounters } from "@tokuly/core/engagement";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { realtime } from "#/lib/realtime";
@@ -18,6 +18,8 @@ export default function EngagementBackground() {
       const { subject, event } = body.value;
       if (subject && event.case === "countersChanged")
         applyCounters(queryClient, subject.type, subject.id, event.value);
+      if (subject && event.case === "countersOutdated")
+        void rereadCounters(queryClient, subject.type, subject.id);
     });
     const stop = rereadOnWelcome(queryClient, client, [engagementKeys.subjects]);
     return () => {

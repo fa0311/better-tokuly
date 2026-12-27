@@ -13,6 +13,7 @@ use crate::{
     auth::{AuthLayer, Tokens},
     bus::Bus,
     cache::Cache,
+    comment_counts::CommentCounts,
     config::Config,
     content_tables::ContentTables,
     copies::Copies,
@@ -93,6 +94,8 @@ pub struct CoreInner {
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
     pub wheres: Wheres,
+    /// How many comments a subject has for one reader.
+    pub comment_counts: CommentCounts,
     /// Where plans lead and who is in them, for trips to one.
     pub outings: Outings,
     pub flags: Flags,
@@ -180,6 +183,7 @@ impl Core {
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
             wheres: Wheres::default(),
+            comment_counts: CommentCounts::default(),
             outings: Outings::default(),
             topic_guards: TopicGuards::default(),
             cfg,

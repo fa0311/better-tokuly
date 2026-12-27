@@ -594,6 +594,9 @@ async fn an_answer_is_written_edited_and_deleted() {
     assert!(back.answer.is_unset());
     let events = ctx.deliver().await;
     assert!(
+        events.iter().any(|e| e.topic == "subject.emptied" && e.data["subject_id"] == serde_json::json!(question.id))
+    );
+    assert!(
         events
             .iter()
             .any(|e| e.topic == "ask.answer.deleted" && e.data["question_id"] == serde_json::json!(question.id))
