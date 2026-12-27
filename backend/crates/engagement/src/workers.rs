@@ -14,7 +14,7 @@ use crate::{
     Engagement,
     events::{
         ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FRIEND_PREFS_CHANGED, FRIEND_REMOVED, MUTE_CHANGED, MuteChanged,
-        REPORT_RESOLVED, SUBJECT_DELETED, USER_BLOCKED, USER_DELETED,
+        REPORT_RESOLVED, SUBJECT_DELETED, SUBJECT_EMPTIED, USER_BLOCKED, USER_DELETED,
     },
 };
 
@@ -41,7 +41,8 @@ impl Engagement {
     /// `social.user.blocked`, `social.friend.removed`,
     /// `social.friend.prefs_changed`, `notify.mute.changed`,
     /// `media.asset.deleted`, `admin.content.removed`,
-    /// `admin.content.restored`, `subject.deleted` and `admin.report.resolved`.
+    /// `admin.content.restored`, `subject.deleted`, `subject.emptied` and
+    /// `admin.report.resolved`.
     pub fn spawn_workers(&self) {
         let engagement = self.clone();
         tokio::spawn(async move {
@@ -59,6 +60,7 @@ impl Engagement {
                     CONTENT_REMOVED,
                     RESTORED_TOPIC,
                     SUBJECT_DELETED,
+                    SUBJECT_EMPTIED,
                     REPORT_RESOLVED,
                 ],
                 // Erasing an account or purging a busy subject takes a while.
@@ -99,6 +101,7 @@ impl Engagement {
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             SUBJECT_DELETED => self.on_subject_deleted(event.data()?, event.committed_at()).await,
+            SUBJECT_EMPTIED => self.on_subject_emptied(event.data()?, event.committed_at()).await,
             REPORT_RESOLVED => self.on_report_resolved(event.data()?).await,
             _ => Ok(()),
         }
