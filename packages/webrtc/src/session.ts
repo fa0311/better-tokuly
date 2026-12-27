@@ -158,15 +158,26 @@ export async function watchOverWhep(
   }
 }
 
-/** Puts H.264 first: the media server can then serve HLS, rewinding and the archive from what is sent. */
-function preferH264(transceiver: RTCRtpTransceiver): void {
+/**
+ * What a broadcast is best sent as, first to last. The media server makes HLS, rewinding, clips and
+ * the archive from these; from VP8, which every browser would rather send, it makes none, and only
+ * WebRTC viewers get a picture (docs/domains/live.md).
+ */
+const RECORDED = ["video/h264", "video/vp9", "video/av1"];
+
+/**
+ * Offers what can be recorded before the rest, which keeps the engine's order. What the device can
+ * only decode may be in the list: the engine leaves it out of an offer to send.
+ */
+function preferRecorded(transceiver: RTCRtpTransceiver): void {
   const codecs = RTCRtpReceiver.getCapabilities("video")?.codecs;
   if (!codecs || typeof transceiver.setCodecPreferences !== "function") return;
-  const h264 = codecs.filter((codec) => codec.mimeType.toLowerCase() === "video/h264");
-  if (h264.length === 0) return;
-  const rest = codecs.filter((codec) => codec.mimeType.toLowerCase() !== "video/h264");
+  const place = ({ mimeType }: { mimeType: string }) => {
+    const at = RECORDED.indexOf(mimeType.toLowerCase());
+    return at < 0 ? RECORDED.length : at;
+  };
   try {
-    transceiver.setCodecPreferences([...h264, ...rest]);
+    transceiver.setCodecPreferences([...codecs].sort((a, b) => place(a) - place(b)));
   } catch {
     // The browser's own order still works for WebRTC viewers.
   }
@@ -232,7 +243,7 @@ export async function publishOverWhip(
   const init: RTCRtpTransceiverInit = { direction: "sendonly", streams: [media] };
   const pictures = media.getVideoTracks();
   const sound: { sender: RTCRtpSender; track: MediaStreamTrack }[] = [];
-  for (const track of pictures) preferH264(connection.addTransceiver(track, init));
+  for (const track of pictures) preferRecorded(connection.addTransceiver(track, init));
   for (const track of media.getAudioTracks()) {
     if (pictures.length === 0) connection.addTransceiver(track, init);
     else sound.push({ sender: connection.addTransceiver("audio", init).sender, track });

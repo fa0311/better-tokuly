@@ -40,6 +40,7 @@ use crate::{
     known_to, notes,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor, parse_address},
     successor::Successor,
+    taken_back::{usable_id, was_taken_back},
 };
 
 const LOOKUPS_PER_MINUTE: u32 = 30;
@@ -640,11 +641,13 @@ impl Federation {
     }
 
     /// `Block` of an account here (`blocked`), or its `Undo`: while it
-    /// stands, neither follows the other.
+    /// stands, neither follows the other. `block_id`: the `Block` itself. One that was taken back already ended the
+    /// follows there all the same, and that is all it does here.
     pub(crate) async fn blocked_by(
         &self,
         signer: &RemoteActor,
         target: Option<&str>,
+        block_id: Option<&str>,
         blocked: bool,
     ) -> AppResult<Answer> {
         let actor_id = target.and_then(|target| self.urls.actor_id(target));
@@ -655,16 +658,25 @@ impl Federation {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         };
         let mut tx = self.core.db.begin().await?;
+        let block_id = usable_id(block_id);
+        let over = match block_id {
+            Some(id) => was_taken_back(&mut tx, &signer.uri, id).await?,
+            None => false,
+        };
         hold_followers(&mut tx, user_id).await?;
         let mut asked = false;
         if blocked {
-            sqlx::query(
-                "INSERT INTO federation_blocked_by (user_id, actor_uri) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-            )
-            .bind(user_id)
-            .bind(&signer.uri)
-            .execute(&mut *tx)
-            .await?;
+            if !over {
+                sqlx::query(
+                    "INSERT INTO federation_blocked_by (user_id, actor_uri, activity_id) VALUES ($1, $2, $3)
+                     ON CONFLICT (user_id, actor_uri) DO UPDATE SET activity_id = EXCLUDED.activity_id",
+                )
+                .bind(user_id)
+                .bind(&signer.uri)
+                .bind(block_id)
+                .execute(&mut *tx)
+                .await?;
+            }
             // It read the actor to block it.
             known_to::heard_from(&mut tx, user_id, signer).await?;
             // They no longer take anything from here; nothing to tell them.
@@ -681,6 +693,9 @@ impl Federation {
                 .bind(&signer.uri)
                 .execute(&mut *tx)
                 .await?;
+            if let Some(id) = block_id {
+                self.remember_taken_back(&mut tx, signer, id).await?;
+            }
         }
         tx.commit().await?;
         if asked {

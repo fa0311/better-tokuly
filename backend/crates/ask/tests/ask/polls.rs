@@ -497,7 +497,9 @@ async fn a_friend_who_blocked_the_voter_is_no_longer_among_the_choices() {
     assert_eq!(ctx.app.looks_of(&moderator), [look.hiding(crate::anonymity::hidden_by(id))]);
     // No case is about a 🔥, so nobody answers for one; who cast it and who got it are not told the day of the look.
     assert_eq!(tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(), Authorship::default());
-    assert!(tokuly_ask::is_party_for_moderation(&ctx.app.core, id, voter.id).await.unwrap());
+    assert!(
+        tokuly_ask::is_party_for_moderation(&mut ctx.app.core.db.acquire().await.unwrap(), id, voter.id).await.unwrap()
+    );
     assert!(ctx.app.looks_of(blocker).is_empty());
 }
 

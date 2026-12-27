@@ -89,6 +89,7 @@ mod service;
 pub mod signatures;
 mod standing;
 mod successor;
+mod taken_back;
 mod workers;
 
 pub use config::FederationConfig;
