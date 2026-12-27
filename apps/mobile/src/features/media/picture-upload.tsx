@@ -2,10 +2,10 @@ import type { media } from "@tokuly/api";
 import { useEffect, useRef, useState } from "react";
 import { UploadVeil } from "#/components/being-checked";
 import { toast } from "#/components/toast";
+import { type LocalFile, uploadPicked } from "#/features/media/upload";
 import { type Account, isActive } from "#/features/session/account";
 import { fitToFrame, type ProfileFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
-import { type LocalFile, uploadAndProcess } from "#/lib/upload";
 import { assetState, sentState, UPLOAD_START, type UploadState } from "./upload-stage";
 
 /** A picture as the pickers give it, or a file of the phone. */
@@ -58,9 +58,7 @@ export function usePictureUpload({
         ? await fitToFrame(picked, frame)
         : { uri: picked.uri, name: picked.name, type: picked.contentType ?? "" };
       if (signal.aborted || !isActive(account)) return;
-      const asset = await uploadAndProcess(file, {
-        purpose,
-        api: account.api,
+      const asset = await uploadPicked(account, purpose, file, {
         signal,
         onProgress: (sent) => show(sentState(sent)),
         onUpdate: (update) => show(assetState(update)),
