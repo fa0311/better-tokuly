@@ -106,7 +106,7 @@ impl Community {
         let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg }));
         subjects::register(&community);
         core.takedowns.register(cleanup::KEPT);
-        for texts in [model::THREAD_TEXTS, model::REPLY_TEXTS, model::EVENT_TEXTS] {
+        for texts in [model::COMMUNITY_TEXTS, model::THREAD_TEXTS, model::REPLY_TEXTS, model::EVENT_TEXTS] {
             core.text_tables.register(texts);
         }
         core.copies.register(&[

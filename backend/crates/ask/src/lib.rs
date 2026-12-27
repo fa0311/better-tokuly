@@ -123,6 +123,7 @@ impl Ask {
             bank_ready: tokio::sync::OnceCell::new(),
         }));
         subjects::register(&core);
+        core.text_tables.register(answers::TEXTS);
         core.copies.register(&[
             Copied::json("ask_questions", "ask:question:", &["image"]),
             Copied::json("ask_questions", "ask:answer:", &["answer_image"]),

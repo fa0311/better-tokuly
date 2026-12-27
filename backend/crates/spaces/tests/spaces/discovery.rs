@@ -292,7 +292,7 @@ async fn a_link_to_a_room_says_how_it_goes() {
     let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
 
     // A link to a room says whether it is announced, open or over, to those
-    // who may see it; a hangout has no beginning and no end.
+    // who may see it; a hangout is on while somebody is inside.
     let state = async |id: &str, viewer: Option<&TestUser>| {
         core.subjects.state(space, id.parse().unwrap(), viewer.map(|viewer| viewer.id)).await.unwrap()
     };
@@ -306,6 +306,23 @@ async fn a_link_to_a_room_says_how_it_goes() {
     assert_eq!(state(&open.id, None).await, SubjectState::Ended);
     assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::Timeless);
     assert_eq!(state(&hangout.id, Some(&stranger)).await, SubjectState::Removed);
+    let asked = ctx.app.user("saburo").await;
+    ctx.befriend(&host, &asked).await;
+    let invite = InviteToHangoutRequest {
+        hangout_id: hangout.id.clone(),
+        user_ids: vec![asked.id.to_string()],
+        ..Default::default()
+    };
+    let _: InviteToHangoutResponse = ctx.call("Hangout", "InviteToHangout", &host, &invite).await.unwrap();
+    ctx.join_hangout(&host, &hangout.id).await;
+    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::OnAir);
+    // Their page is the invitation, which does not say that somebody is inside.
+    assert_eq!(state(&hangout.id, Some(&asked)).await, SubjectState::Timeless);
+    assert_eq!(state(&hangout.id, Some(&stranger)).await, SubjectState::Removed);
+    assert_eq!(state(&hangout.id, None).await, SubjectState::Removed);
+    let leave = LeaveHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };
+    let _: LeaveHangoutResponse = ctx.call("Hangout", "LeaveHangout", &host, &leave).await.unwrap();
+    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::Timeless);
     let closed = ctx.hangout(&host, "とじた", &[&friend]).await;
     let delete = DeleteHangoutRequest { hangout_id: closed.id.clone(), ..Default::default() };
     let _: DeleteHangoutResponse = ctx.call("Hangout", "DeleteHangout", &host, &delete).await.unwrap();

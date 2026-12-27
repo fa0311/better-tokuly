@@ -94,6 +94,7 @@ impl Plans {
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
         plans.core.text_tables.register(plan::TEXTS);
+        plans.core.text_tables.register(polls::TEXTS);
         plans.register_jobs();
         Ok(plans)
     }
