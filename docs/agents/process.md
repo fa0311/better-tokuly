@@ -98,6 +98,12 @@ completion does not wake them.
   reviewer delegate, as it does with its own) and merges it or returns it with the findings. Reason: a wrong
   audience or a wrong migration on `main` is found by the person it harmed, not by a test; a reader on every
   change near those areas made every change wait.
+- **What a change stops anybody from doing is named in its description**, each with what asked for it: the
+  issue, `docs/product.md` or an owner decision. `tools/ci/added-refusals.sh` reads the diff for new reasons,
+  RPCs closed to tokens, refusing lines and CHECK constraints, and `tools/agent/merge-pr.sh` refuses a
+  description that leaves one out. A finding of a read or an agent's own judgment is not a source: the owner is
+  asked first. The script sees forms, not meanings; a limit it cannot see (a smaller number in a setting) is
+  named all the same.
 - **A change is read once.** The reader follows [`review.md`](review.md#how-a-read-goes): one pass over the
   lines that must hold, at most three small fixes, a report in the fixed form. If the change comes back, the
   lead reads what changed since; there is no third read. A change that still does not hold then is the wrong
