@@ -39,7 +39,7 @@
 //! ([`Chat::secret_group`]); the members' clients add the missing ones and
 //! remove those that are gone, and accept a leaf only with the signature key
 //! the server lists, or listed, for it.
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
@@ -105,29 +105,6 @@ pub(crate) fn group_changed() -> AppError {
         "GROUP_CHANGED",
         "a device does not belong in the group (any more): read the group, bring it in line and try again",
     )
-}
-
-/// Not who, and not which way: a block is nobody else's business.
-fn cannot_be_together() -> AppError {
-    AppError::precondition("CANNOT_BE_TOGETHER", "these people cannot all be in one secret talk")
-}
-
-/// Whom each of these is in a block with, in either direction.
-pub(crate) async fn blocks_of(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Vec<Uuid>>> {
-    let mut blocks = HashMap::with_capacity(user_ids.len());
-    for &user_id in user_ids {
-        blocks.insert(user_id, graph::blocked_ids_either(core, user_id).await?);
-    }
-    Ok(blocks)
-}
-
-/// Fails with `CANNOT_BE_TOGETHER` when somebody of `blocks` is in a block
-/// with somebody of `everyone`.
-pub(crate) fn ensure_together(blocks: &HashMap<Uuid, Vec<Uuid>>, everyone: &[Uuid]) -> AppResult<()> {
-    let apart = blocks
-        .iter()
-        .any(|(user_id, blocked)| everyone.contains(user_id) && blocked.iter().any(|id| everyone.contains(id)));
-    if apart { Err(cannot_be_together()) } else { Ok(()) }
 }
 
 /// A device row as the API shows it to its owner.
