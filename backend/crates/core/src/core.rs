@@ -32,6 +32,7 @@ use crate::{
     outings::Outings,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
+    staff_changes::StaffChanges,
     staff_looks::StaffLooks,
     storage::Storage,
     subject::Subjects,
@@ -86,6 +87,8 @@ pub struct CoreInner {
     pub copies: Copies,
     /// Where a look of staff at one person goes on record before it is answered.
     pub staff_looks: StaffLooks,
+    /// Where changes of staff go on record (the admin domain plugs its audit log in).
+    pub staff_changes: StaffChanges,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -201,6 +204,7 @@ impl Core {
             text_tables: TextTables::default(),
             copies: Copies::default(),
             staff_looks: StaffLooks::default(),
+            staff_changes: StaffChanges::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

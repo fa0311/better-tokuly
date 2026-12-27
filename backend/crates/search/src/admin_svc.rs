@@ -8,6 +8,7 @@ use tokuly_core::{
     events,
     jobs::{self, EnqueueOptions},
     prelude::*,
+    staff_changes::{Change, ChangeKind},
 };
 use tokuly_proto::search::*;
 
@@ -22,6 +23,8 @@ use crate::{
 };
 
 const ROLE: &str = "admin";
+/// How the audit log names a synonym group.
+const SYNONYMS: &str = "synonym_group";
 const MAX_TERM_CHARS: usize = 64;
 const MAX_NOTE_CHARS: usize = 200;
 const MIN_SYNONYMS: usize = 2;
@@ -190,7 +193,7 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, ReindexRequest>,
     ) -> ServiceResult<ReindexResponse> {
         handle(async {
-            let admin = ctx.require_role(ROLE)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let kind = required_kind(request.kind)?;
             let mut tx = self.core.db.begin().await?;
             let queued = Search::requeue_kind(&mut *tx, kind.name).await?;
@@ -198,17 +201,19 @@ impl SearchAdminService for Search {
                 &mut *tx,
                 REINDEX_REQUESTED_TOPIC,
                 Key::none(),
-                Some(admin),
-                &ReindexRequested { kind: kind.name.to_owned(), requested_by: Some(admin) },
+                Some(admin.id),
+                &ReindexRequested { kind: kind.name.to_owned(), requested_by: Some(admin.id) },
             )
             .await?;
             // Users have no owning domain to answer the event: they are ours.
             if kind.name == kinds::USER {
                 jobs::enqueue(&mut tx, ReindexUsers, &ReindexUsersJob {}, EnqueueOptions::default()).await?;
             }
+            let change = Change::to(ChangeKind::SearchReindexed, "search_kind", kind.name);
+            admin.record(&mut tx, change.after(serde_json::json!({ "queued": queued }))).await?;
             tx.commit().await?;
             self.indexer_wake.notify_one();
-            tracing::info!(kind = kind.name, queued, %admin, "search reindex requested");
+            tracing::info!(kind = kind.name, queued, admin = %admin.id, "search reindex requested");
             ok(ReindexResponse { queued_documents: queued as i64, ..Default::default() })
         })
         .await
@@ -220,11 +225,11 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, DeleteDocumentRequest>,
     ) -> ServiceResult<DeleteDocumentResponse> {
         handle(async {
-            let admin = ctx.require_role(ROLE)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let kind = required_kind(request.kind)?;
             let id = parse_id(request.id)?;
-            let existed = self.force_remove(Uuid::now_v7(), kind.name, id).await?;
-            tracing::info!(kind = kind.name, %id, existed, %admin, "search document deleted by an administrator");
+            let existed = self.force_remove(&admin, Uuid::now_v7(), kind.name, id).await?;
+            tracing::info!(kind = kind.name, %id, existed, admin = %admin.id, "search document deleted by an administrator");
             ok(DeleteDocumentResponse { existed, ..Default::default() })
         })
         .await
@@ -265,7 +270,7 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, AddBlockedTermRequest>,
     ) -> ServiceResult<AddBlockedTermResponse> {
         handle(async {
-            let admin = ctx.require_role(ROLE)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let Some(term) = valid_term(request.term) else {
                 bail!(invalid, "TERM_INVALID", "a blocked term is 1-{MAX_TERM_CHARS} characters")
             };
@@ -284,13 +289,16 @@ impl SearchAdminService for Search {
             )
             .bind(&term)
             .bind(&note)
-            .bind(admin)
+            .bind(admin.id)
             .fetch_one(&mut *tx)
             .await?;
             // What is already popular or trending and now blocked goes at once.
             sqlx::query("DELETE FROM search_popular_queries WHERE position($1 in query) > 0")
                 .bind(&term)
                 .execute(&mut *tx)
+                .await?;
+            admin
+                .record(&mut tx, Change::to(ChangeKind::SearchTermBlocked, "search_term", &term).reason(&note))
                 .await?;
             tx.commit().await?;
             self.invalidate_blocklist();
@@ -306,13 +314,14 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, RemoveBlockedTermRequest>,
     ) -> ServiceResult<RemoveBlockedTermResponse> {
         handle(async {
-            ctx.require_role(ROLE)?;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let term = normalize_term(request.term);
-            let done = sqlx::query("DELETE FROM search_blocked_terms WHERE term = $1")
-                .bind(&term)
-                .execute(&self.core.db)
-                .await?;
+            let mut tx = self.core.db.begin().await?;
+            let done =
+                sqlx::query("DELETE FROM search_blocked_terms WHERE term = $1").bind(&term).execute(&mut *tx).await?;
             ensure!(done.rows_affected() > 0, not_found, "TERM_NOT_FOUND", "this term is not blocked");
+            admin.record(&mut tx, Change::to(ChangeKind::SearchTermUnblocked, "search_term", &term)).await?;
+            tx.commit().await?;
             self.invalidate_blocklist();
             ok(RemoveBlockedTermResponse::default())
         })
@@ -341,7 +350,7 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, SaveSynonymGroupRequest>,
     ) -> ServiceResult<SaveSynonymGroupResponse> {
         handle(async {
-            let admin = ctx.require_role(ROLE)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let id = parse_opt_id(request.id)?;
             let words = valid_synonyms(&request.words.iter().copied().collect::<Vec<&str>>())?;
             let mut tx = self.core.db.begin().await?;
@@ -353,7 +362,7 @@ impl SearchAdminService for Search {
                     )
                     .bind(id)
                     .bind(&words)
-                    .bind(admin)
+                    .bind(admin.id)
                     .fetch_optional(&mut *tx)
                     .await?
                 }
@@ -373,13 +382,15 @@ impl SearchAdminService for Search {
                          RETURNING id, words, updated_at",
                     )
                     .bind(&words)
-                    .bind(admin)
+                    .bind(admin.id)
                     .fetch_optional(&mut *tx)
                     .await?
                 }
             };
             let row = row.or_not_found("SYNONYM_GROUP_NOT_FOUND", "synonym group not found")?;
             Self::queue_synonyms(&mut tx).await?;
+            let change = Change::to(ChangeKind::SearchSynonymsSaved, SYNONYMS, row.id);
+            admin.record(&mut tx, change.after(serde_json::json!({ "words": row.words }))).await?;
             tx.commit().await?;
             ok(SaveSynonymGroupResponse { group: SynonymGroup::from(row).into(), ..Default::default() })
         })
@@ -392,13 +403,14 @@ impl SearchAdminService for Search {
         request: ServiceRequest<'_, DeleteSynonymGroupRequest>,
     ) -> ServiceResult<DeleteSynonymGroupResponse> {
         handle(async {
-            ctx.require_role(ROLE)?;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
             let id = parse_id(request.id)?;
             let mut tx = self.core.db.begin().await?;
             let done =
                 sqlx::query("DELETE FROM search_synonym_groups WHERE id = $1").bind(id).execute(&mut *tx).await?;
             ensure!(done.rows_affected() > 0, not_found, "SYNONYM_GROUP_NOT_FOUND", "synonym group not found");
             Self::queue_synonyms(&mut tx).await?;
+            admin.record(&mut tx, Change::to(ChangeKind::SearchSynonymsDeleted, SYNONYMS, id)).await?;
             tx.commit().await?;
             ok(DeleteSynonymGroupResponse::default())
         })

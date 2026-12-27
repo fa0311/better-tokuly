@@ -18,11 +18,17 @@ export interface FileRef {
   assetId: string;
 }
 
+/** A file that is being decrypted: it is one only when the stream ends well (`openFile`). */
+export interface OpenedFile {
+  content: ReadableStream<Uint8Array>;
+  part: ExternalPart;
+}
+
 export interface ShownFilesOptions {
-  /** The decrypted file, as the engine has or gets it. */
-  open(ref: FileRef): Promise<{ content: Uint8Array; part: ExternalPart }>;
-  /** Puts a file where the screens can read it. */
-  address(content: Uint8Array, part: ExternalPart): string | Promise<string>;
+  /** The file as it is decrypted, from what the engine has or gets. */
+  open(ref: FileRef): Promise<OpenedFile>;
+  /** Puts all of a file where the screens can read it; when it breaks off, nothing of it stays. */
+  address(content: ReadableStream<Uint8Array>, part: ExternalPart): Promise<string>;
   release(address: string): void;
   change(update: (state: SecretState) => Partial<SecretState>): void;
 }
@@ -69,10 +75,8 @@ export class ShownFiles {
   }
 
   /** A file this device has just sent, so that its message does not wait for it. */
-  async remember(ref: FileRef, content: Uint8Array, part: ExternalPart): Promise<void> {
-    const entry = this.entryOf(ref);
-    entry.loading ??= this.put(entry, { content, part });
-    await entry.loading;
+  async remember(ref: FileRef): Promise<void> {
+    await this.load(this.entryOf(ref));
   }
 
   /** Messages are gone: their files are shown no more. */
@@ -105,7 +109,7 @@ export class ShownFiles {
       .open(entry.ref)
       .then((opened) => this.put(entry, opened))
       .catch((error) => {
-        if (error instanceof UnreadableFile) this.tell(entry, { state: "unreadable" });
+        if (error instanceof UnreadableFile) this.tell(entry, { state: error.why });
         else {
           console.error("secret talk: a file could not be read", error);
           entry.loading = undefined;
@@ -116,10 +120,7 @@ export class ShownFiles {
     return entry.loading;
   }
 
-  private async put(
-    entry: Entry,
-    { content, part }: { content: Uint8Array; part: ExternalPart },
-  ): Promise<string | undefined> {
+  private async put(entry: Entry, { content, part }: OpenedFile): Promise<string | undefined> {
     const address = await this.options.address(content, part);
     // Unsent, signed out, or shown no longer meanwhile.
     if (this.entries.get(keyOf(entry.ref)) !== entry) {
@@ -127,7 +128,7 @@ export class ShownFiles {
       return undefined;
     }
     entry.address = address;
-    entry.bytes = content.length;
+    entry.bytes = part.size;
     this.tell(entry, { state: "shown", address });
     this.trim();
     return address;
