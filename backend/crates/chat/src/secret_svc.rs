@@ -128,6 +128,7 @@ impl SecretTalkService for Chat {
                     })
                     .collect(),
                 open: group.open,
+                name_digest: group.name_digest.unwrap_or_default(),
                 ..Default::default()
             })
         })
@@ -204,6 +205,7 @@ impl SecretTalkService for Chat {
                     .iter()
                     .map(|added| Ok((parse_id(added.device_id)?, parse_id(added.key_package_id)?)))
                     .collect::<AppResult<Vec<(Uuid, Uuid)>>>()?,
+                name_digest: (!request.name_digest.is_empty()).then(|| request.name_digest.to_vec()),
             };
             let epoch = self
                 .secret_commit(auth, parse_id(request.conversation_id)?, parse_id(request.device_id)?, &new)
@@ -245,6 +247,7 @@ impl SecretTalkService for Chat {
                         device_id: commit.device_id.map(|id| id.to_string()).unwrap_or_default(),
                         device_ids: commit.device_ids.iter().map(Uuid::to_string).collect(),
                         restart: commit.restart,
+                        name_digest: commit.name_digest.unwrap_or_default(),
                         ..Default::default()
                     })
                     .collect(),
