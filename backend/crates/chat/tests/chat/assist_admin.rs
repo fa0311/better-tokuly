@@ -196,14 +196,11 @@ async fn only_admins_see_and_change_the_operator_settings_and_keys_stay_secret()
         .await
         .unwrap();
     assert!(!String::from_utf8_lossy(&sealed).contains("console-secret"), "sealed at rest");
-    // The record of the change names who and what, never the key.
-    let recorded = ctx.app.events_by("chat.assist.", admin.id).await;
-    assert_eq!(recorded.len(), 2);
-    let payloads = serde_json::to_string(
-        &recorded.iter().map(|event| event.data::<serde_json::Value>().unwrap()).collect::<Vec<_>>(),
-    )
-    .unwrap();
-    assert!(payloads.contains("\"set\"") && payloads.contains("\"kept\"") && !payloads.contains("console-secret"));
+    let saved_by: uuid::Uuid = sqlx::query_scalar("SELECT updated_by FROM chat_ai_providers WHERE provider = 1")
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(saved_by, admin.id, "who saved it last stays with it");
 
     let cleared: UpdateAssistProviderResponse = ctx
         .call(
@@ -285,9 +282,6 @@ async fn a_local_compatible_server_is_reached_through_the_allowance_with_plain_j
         ctx.call("AssistAdmin", "UpdateAssistProvider", &admin, &compat(&base_url, true)).await.unwrap();
     let config = provider_of(&saved.instance.into_option().unwrap(), AiProvider::AI_PROVIDER_OPENAI_COMPATIBLE);
     assert!(config.enabled && config.ready && config.allow_private_host && !config.api_key_set);
-    let recorded = ctx.app.events_by("chat.assist.provider_updated", admin.id).await;
-    let payload: serde_json::Value = recorded.last().unwrap().data().unwrap();
-    assert_eq!(payload["private_host"], "127.0.0.1", "the exception is on record");
 
     // Users see who receives the text, and pick it.
     let settings: GetAssistSettingsResponse =

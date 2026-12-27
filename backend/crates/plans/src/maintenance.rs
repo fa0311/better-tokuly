@@ -26,7 +26,6 @@ use crate::{
     Plans,
     anniversaries::anniversary_ended,
     copy,
-    events::{PLAN_ATTENDED, PlanAttended},
     plan::{PlanRow, plan_changed, plan_columns, plan_path},
     polls::poll_deleted,
 };
@@ -203,8 +202,8 @@ impl Plans {
         Ok(!sent_already)
     }
 
-    /// For plans whose time has passed: emits `plans.plan.attended` and
-    /// records an activity entry for everyone who was going. Once per plan:
+    /// For plans whose time has passed: records an
+    /// activity entry for everyone who was going. Once per plan:
     /// a plan that is moved to another day afterwards is not counted again.
     /// Returns how many plans were handled.
     async fn announce_attendance(&self) -> AppResult<u64> {
@@ -246,13 +245,6 @@ impl Plans {
             Vec::new()
         };
         for user_id in &attendees {
-            let attended = PlanAttended {
-                plan_id: plan.id,
-                user_id: *user_id,
-                host_id: plan.host_id,
-                attendee_ids: attendees.clone(),
-            };
-            bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
             // One entry per person, in their own log, naming the others:
             // together the entries are visible to the participants and nobody else.
             let where_id = self.record_place(&mut tx, &plan, *user_id, false).await?;

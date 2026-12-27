@@ -489,10 +489,6 @@ async fn subjects_are_saved_into_collections() {
         ctx.call("BookmarkService", "RemoveBookmark", Some(&bob), &unsave(other.subject_ref(), "")).await.unwrap();
     assert!(!gone.bookmarked);
     assert!(ctx.saved(&bob, "", any).await.is_empty());
-
-    // Saving follows other domains as events.
-    let changes = ctx.events_about("engagement.bookmark.changed", video.id).await;
-    assert_eq!(changes.iter().map(|change| change["saved"].as_bool().unwrap()).collect::<Vec<_>>(), [true, false]);
 }
 
 #[tokio::test]

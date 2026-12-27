@@ -5,7 +5,7 @@ use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    events as core_events, outbound,
+    outbound,
     prelude::*,
     staff_looks::{Look, LookKind},
 };
@@ -17,7 +17,6 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, permission_denied},
-    events,
     model::{
         BanRow, ChannelRow, CommunityRow, MemberRow, ReplyRow, ThreadRow, channel_columns, hidden, member_columns,
         reply_select, state, thread_columns,
@@ -25,7 +24,7 @@ use crate::{
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice, PostNotice},
     render::View,
-    replies::{self, count_reply},
+    replies::count_reply,
     threads::{self, count_thread},
     validate,
 };
@@ -715,12 +714,6 @@ impl Community {
         // A post held by the word filter was never public: restoring it is
         // its first appearance. One hidden after reports was announced before.
         let first_appearance = post.hidden_reason() == hidden::MUTED_WORD;
-        // Read before the transaction opens: inside it nothing waits for a
-        // second connection.
-        let reply_thread = match post {
-            Post::Reply(reply) if restore && first_appearance => self.thread_by_id(reply.thread_id).await?,
-            _ => None,
-        };
 
         let mut tx = self.core.db.begin().await?;
         let done = if restore {
@@ -739,17 +732,6 @@ impl Community {
                         count_thread(&mut tx, thread, 1, first_appearance).await?;
                         let visible = ThreadRow { state: state::VISIBLE, ..thread.clone() };
                         outbound::index(&mut *tx, threads::search_doc(community, &visible)).await?;
-                        if first_appearance {
-                            let (event_actor, event) = threads::created_event(community, thread);
-                            core_events::emit(
-                                &mut *tx,
-                                events::THREAD_CREATED,
-                                Key::of("thread", thread.id),
-                                event_actor,
-                                &event,
-                            )
-                            .await?;
-                        }
                     }
                     restored
                 }
@@ -765,17 +747,6 @@ impl Community {
                         > 0;
                     if restored {
                         count_reply(&mut tx, reply.thread_id, 1).await?;
-                        if let Some(thread) = &reply_thread {
-                            let (event_actor, event) = replies::created_event(community, thread, reply);
-                            core_events::emit(
-                                &mut *tx,
-                                events::REPLY_CREATED,
-                                Key::of("thread", thread.id),
-                                event_actor,
-                                &event,
-                            )
-                            .await?;
-                        }
                     }
                     restored
                 }

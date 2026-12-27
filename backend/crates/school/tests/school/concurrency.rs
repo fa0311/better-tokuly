@@ -122,7 +122,6 @@ async fn a_burst_from_one_account_neither_stalls_the_api_nor_doubles_anything() 
         "NO_ACTIVE_SESSION",
     );
     assert_eq!(ctx.sessions(&me).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(), vec![600]);
-    assert_eq!(ctx.app.events_by("school.study.session_ended", me.id).await.len(), 1);
 
     // Logging the same hour by hand: once.
     let log = LogStudySessionRequest {
@@ -244,7 +243,6 @@ async fn rooms_hold_one_of_everything_under_concurrent_requests() {
         mine.rooms.iter().map(|r| (r.id.as_str(), r.joined, r.member_count, r.host_present)).collect::<Vec<_>>(),
         vec![(room.id.as_str(), true, 1, true)]
     );
-    assert_eq!(ctx.app.events_by("school.room.opened", host.id).await.len(), 1);
 
     // One person entering twelve times at once is in the room once.
     let join = JoinStudyRoomRequest { room_id: room.id.clone(), ..Default::default() };

@@ -55,7 +55,6 @@ async fn a_confidential_client_gets_its_secret_once() {
         (card.name.as_str(), card.owner.as_option().unwrap().handle.as_str()),
         ("Test App", dana.handle.as_str())
     );
-    assert_eq!(ctx.app.events_by("dev.app.created", dana.id).await.len(), 1);
 
     // A public client has no secret to give.
     let public_client = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
@@ -201,7 +200,6 @@ async fn an_application_is_edited_and_deleted_by_its_owner_only() {
             .reason,
         "APP_NOT_FOUND"
     );
-    assert_eq!(ctx.app.events_by("dev.app.deleted", dana.id).await.len(), 1);
 }
 
 #[tokio::test]

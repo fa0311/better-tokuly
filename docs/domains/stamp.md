@@ -83,22 +83,15 @@ no event (analytics only).
 
 Emitted:
 
-- `stamp.pack.submitted` — sent to review (not when it published without).
 - `stamp.pack.published` — went live: approved, submitted by a trusted
   creator, an official pack, resubmitted unchanged, or seeded.
-- `stamp.pack.rejected` — a moderator declined a pack, with the reason.
 - `stamp.pack.unpublished` — the creator took it out of the store or withdrew
   it from review; also when a takedown removed its last stamp, and when a sold
   pack is kept after its creator's account was erased.
 - `stamp.pack.removed` — moderation took a pack down.
 - `stamp.pack.deleted` — a creator deleted a pack (not for packs erased with
   the creator's account).
-- `stamp.pack.installed` / `.uninstalled` — a user added or removed a pack
-  (not for the people managing it).
-- `stamp.pack.purchased` — a paid pack was bought; carries `price`, `net`
-  (what the creator earned after the fee, 0 for official packs) and the wallet
-  `entry_id`.
-- `stamp.creator.trust_changed` — a moderator changed a creator's trusted flag.
+- `stamp.pack.installed` — a user added a pack (not for the people managing it).
 - `subject.deleted` — a pack (`SUBJECT_TYPE_STAMP_PACK`) and each stamp
   (`SUBJECT_TYPE_STAMP`) that was deleted, alone or with its pack.
 

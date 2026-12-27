@@ -87,14 +87,6 @@ async fn listeners_enter_hear_and_leave() {
         matches!(pushed.as_slice(), [Push::Counts(counts)] if counts.listener_count == 2 && counts.speaker_count == 1)
     );
 
-    // Other domains hear of the first time someone enters a room, once.
-    let event = ctx.app.events_by("spaces.room.joined", listener.id).await.pop().unwrap();
-    assert_eq!(
-        (event.data["space_id"].as_str(), event.data["host_id"].as_str()),
-        (Some(room.id.as_str()), Some(host.id.to_string().as_str()))
-    );
-    assert!(ctx.app.events_by("spaces.room.joined", host.id).await.is_empty(), "the host started it instead");
-
     // Asking again (a reconnect, another device) gives fresh credentials and counts nobody twice.
     let again = ctx.join(&listener, &room.id).await;
     assert_eq!(again.space.listener_count, 2);
@@ -106,7 +98,7 @@ async fn listeners_enter_hear_and_leave() {
     assert!(!after.viewer.inside);
     ctx.leave(&listener, &room.id).await; // leaving twice is fine
     ctx.join(&listener, &room.id).await;
-    assert_eq!(ctx.app.events_by("spaces.room.joined", listener.id).await.len(), 1, "coming back is not a first time");
+    assert_eq!(ctx.get(&listener, &room.id).await.total_listeners, 2, "coming back is not a first time");
 
     assert_eq!(ctx.anonymous_reason("Space", "JoinSpace", &id_request(&room.id)).await, "SIGN_IN_REQUIRED");
     let unknown = uuid::Uuid::now_v7().to_string();

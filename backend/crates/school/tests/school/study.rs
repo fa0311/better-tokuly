@@ -143,21 +143,10 @@ async fn a_stopwatch_counts_what_the_server_saw() {
     use SessionState::*;
     assert_eq!(sessions, vec![SESSION_STATE_RUNNING, SESSION_STATE_PAUSED, SESSION_STATE_RUNNING, SESSION_STATE_ENDED]);
 
-    // The log entry, the event for other domains, the friends' activity entry.
+    // The log entry, the friends' activity entry.
     assert_eq!(
         ctx.sessions(&me).await.iter().map(|s| (s.id.clone(), s.studied_seconds)).collect::<Vec<_>>(),
         vec![(ended.id.clone(), 960)]
-    );
-    let events = ctx.app.events_by("school.study.session_ended", me.id).await;
-    assert_eq!(events.len(), 1);
-    let data = &events[0].data;
-    assert_eq!(
-        (data["minutes"].as_i64(), data["seconds"].as_i64(), data["subject"].as_str()),
-        (Some(16), Some(960), Some("数学"))
-    );
-    assert_eq!(
-        (data["manual"].as_bool(), data["auto_stopped"].as_bool(), data["session_id"].as_str()),
-        (Some(false), Some(false), Some(ended.id.as_str()))
     );
     let activity = ctx.activities_of(me.id, "school.studied").await;
     assert_eq!(activity.len(), 1);
@@ -283,11 +272,6 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
     );
     let logged = ctx.sessions(&me).await;
     assert_eq!(logged.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(), vec![(300, true)]);
-    let events = ctx.app.events_by("school.study.session_ended", me.id).await;
-    assert_eq!(
-        (events.len(), events[0].data["auto_stopped"].as_bool(), events[0].data["minutes"].as_i64()),
-        (1, Some(true), Some(5))
-    );
 
     // A session that never counted anything leaves no trace, and does not
     // stand in the way of a new one.
@@ -295,7 +279,6 @@ async fn a_silent_client_keeps_only_the_time_up_to_its_last_heartbeat() {
     ctx.pass(40);
     let fresh = ctx.start_stopwatch(&me).await;
     assert_eq!(ctx.sessions(&me).await.len(), 1);
-    assert_eq!(ctx.app.events_by("school.study.session_ended", me.id).await.len(), 1);
 
     // A pause that never ends: the session ends where it was paused.
     ctx.pass(2);
@@ -384,11 +367,6 @@ async fn study_time_can_be_logged_corrected_and_deleted() {
     assert_eq!(
         (logged.source.as_known().unwrap(), logged.state.as_known().unwrap(), logged.studied_seconds),
         (SessionSource::SESSION_SOURCE_MANUAL, SessionState::SESSION_STATE_ENDED, 5400)
-    );
-    let events = ctx.app.events_by("school.study.session_ended", me.id).await;
-    assert_eq!(
-        (events.len(), events[0].data["manual"].as_bool(), events[0].data["minutes"].as_i64()),
-        (1, Some(true), Some(90))
     );
     assert!(
         ctx.activities_of(me.id, "school.studied").await.is_empty(),
@@ -714,25 +692,6 @@ async fn the_daily_goal_makes_a_streak() {
         (3, 3, 6300, 6300)
     );
 
-    // The goal was reached once a day, by the session that crossed it.
-    let reached: Vec<(String, i64, i64)> = ctx
-        .app
-        .events_by("school.study.goal_reached", me.id)
-        .await
-        .iter()
-        .map(|e| {
-            (
-                e.data["date"].as_str().unwrap().to_owned(),
-                e.data["minutes"].as_i64().unwrap(),
-                e.data["streak_days"].as_i64().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        reached,
-        vec![("2026-04-08".to_owned(), 40, 1), ("2026-04-09".to_owned(), 35, 2), ("2026-04-10".to_owned(), 30, 3)]
-    );
-
     // Tomorrow morning the streak still stands; a day without study breaks it.
     ctx.at(2026, 4, 11, 9, 0);
     let tomorrow = progress(&ctx, &me).await;
@@ -750,7 +709,6 @@ async fn the_daily_goal_makes_a_streak() {
     ctx.log(&casual, tokyo(2026, 4, 12, 8, 0), tokyo(2026, 4, 12, 8, 2), None).await.unwrap();
     let theirs = progress(&ctx, &casual).await;
     assert_eq!((theirs.streak_days, theirs.goal_minutes, theirs.goal_reached), (2, 0, false));
-    assert!(ctx.app.events_by("school.study.goal_reached", casual.id).await.is_empty());
 }
 
 #[tokio::test]
@@ -1086,9 +1044,8 @@ async fn hidden_studying_stays_out_of_friends_feeds() {
     // A short session is not news either.
     ctx.study_for(&open, 5).await;
     assert_eq!(ctx.activities_of(open.id, "school.studied").await.len(), 1);
-    // The log and the event for other domains do not depend on any of it.
+    // The log does not depend on any of it.
     assert_eq!(ctx.sessions(&hidden).await.len(), 1);
-    assert_eq!(ctx.app.events_by("school.study.session_ended", hidden.id).await.len(), 1);
 }
 
 #[tokio::test]

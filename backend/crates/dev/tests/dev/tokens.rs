@@ -77,12 +77,6 @@ async fn a_token_is_shown_once_stored_hashed_and_announced() {
     assert!(notices[0]["body"]["ja"].as_str().unwrap().contains("backup script"));
     assert_eq!(notices[0]["path"], "/developers/tokens");
     assert_eq!(ctx.security_events(alice.id, "API_TOKEN_CREATED").await, 1);
-    let events = ctx.app.events_by("dev.token.created", alice.id).await;
-    assert_eq!(events.len(), 1);
-    assert_eq!(
-        (events[0].data["token_id"].as_str().unwrap(), events[0].data["kind"].as_str().unwrap()),
-        (token.id.as_str(), "pat")
-    );
 }
 
 #[tokio::test]
@@ -235,7 +229,6 @@ async fn revoking_a_token_ends_it_at_once() {
         (401, "unauthenticated", "TOKEN_REVOKED")
     );
     assert!(list(&ctx, &alice).await.is_empty());
-    assert_eq!(ctx.app.events_by("dev.token.revoked", alice.id).await.len(), 1);
     assert_eq!(ctx.security_events(alice.id, "API_TOKEN_REVOKED").await, 1);
     // Twice is not found.
     let again = ctx

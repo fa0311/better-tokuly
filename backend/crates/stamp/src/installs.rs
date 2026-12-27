@@ -6,7 +6,7 @@ use tokuly_core::{adults_only_shown, events, prelude::*};
 use tokuly_proto::common::PageInfo;
 
 use crate::{
-    events::{PACK_INSTALLED, PACK_UNINSTALLED, PackInstall},
+    events::{PACK_INSTALLED, PackInstall},
     model::{PackRow, pack_columns},
     stats,
 };
@@ -99,14 +99,6 @@ pub async fn uninstall(
         // An install undone the same day does not count for that day, so
         // installing and uninstalling in a loop cannot push a pack up the ranking.
         stats::retract_daily_install(tx, pack.id).await?;
-        events::emit(
-            &mut **tx,
-            PACK_UNINSTALLED,
-            Key::of("stamp_pack", pack.id),
-            Some(user_id),
-            &PackInstall { pack_id: pack.id, user_id },
-        )
-        .await?;
     }
     Ok(removed)
 }

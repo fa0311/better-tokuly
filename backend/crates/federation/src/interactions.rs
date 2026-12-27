@@ -30,6 +30,7 @@ use crate::{
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
     inbox::Answer,
     instances::covering_hosts,
+    known_to,
     notes::RemoteEmoji,
     remote::RemoteActor,
 };
@@ -163,6 +164,7 @@ impl Federation {
             self.dropped(&signer.uri, cap);
             return Ok((StatusCode::ACCEPTED, "dropped"));
         }
+        known_to::heard_from(&mut tx, user_id, signer).await?;
         if let Some(note_id) = incoming.note_id {
             self.recount(&mut tx, &[note_id]).await?;
         }
