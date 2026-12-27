@@ -29,8 +29,10 @@ use crate::{
     livekit::LiveKit,
     mail::{self, Mailer},
     model_calls::ModelCalls,
+    outings::Outings,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
+    staff_changes::StaffChanges,
     staff_looks::StaffLooks,
     storage::Storage,
     subject::Subjects,
@@ -85,10 +87,14 @@ pub struct CoreInner {
     pub copies: Copies,
     /// Where a look of staff at one person goes on record before it is answered.
     pub staff_looks: StaffLooks,
+    /// Where changes of staff go on record (the admin domain plugs its audit log in).
+    pub staff_changes: StaffChanges,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
     pub wheres: Wheres,
+    /// Where plans lead and who is in them, for trips to one.
+    pub outings: Outings,
     pub flags: Flags,
     /// Whether a domain asked for per-view events (see [`crate::view_events`]).
     pub view_events: ViewEvents,
@@ -174,6 +180,7 @@ impl Core {
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
             wheres: Wheres::default(),
+            outings: Outings::default(),
             topic_guards: TopicGuards::default(),
             cfg,
             keys,
@@ -197,6 +204,7 @@ impl Core {
             text_tables: TextTables::default(),
             copies: Copies::default(),
             staff_looks: StaffLooks::default(),
+            staff_changes: StaffChanges::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

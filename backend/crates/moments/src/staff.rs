@@ -12,6 +12,7 @@ use chrono::NaiveDate;
 use tokuly_core::{
     jobs::{self, EnqueueOptions},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
 use tokuly_proto::moments::PromptRegion;
 
@@ -62,7 +63,7 @@ impl Moments {
     }
 
     /// Sends `region`'s prompt of today now, on `admin`'s word.
-    pub(crate) async fn send_now(&self, admin: Uuid, region: &str) -> AppResult<PromptRegion> {
+    pub(crate) async fn send_now(&self, admin: &Changer, region: &str) -> AppResult<PromptRegion> {
         let Some(band) = rules::BANDS.iter().find(|band| band.name == region) else {
             bail!(not_found, "REGION_NOT_FOUND", "no such prompt region");
         };
@@ -97,10 +98,12 @@ impl Moments {
             .bind(now)
             .execute(&mut *tx)
             .await?;
-        days::announce(&mut tx, day_id, band.name, now, Some(admin)).await?;
+        days::announce(&mut tx, day_id, band.name, now, Some(admin.id)).await?;
         jobs::enqueue(&mut tx, Prompt, &PromptJob { day_id }, EnqueueOptions::default()).await?;
+        let change = Change::to(ChangeKind::PromptSent, "prompt_region", band.name);
+        admin.record(&mut tx, change.after(serde_json::json!({ "date": date }))).await?;
         tx.commit().await?;
-        tracing::info!(%admin, region = band.name, %date, %day_id, "moments prompt sent now by an admin");
-        Ok(TodayRow { region: band.name.to_owned(), date, announced_at: Some(now), sent_by: Some(admin) }.to_proto())
+        tracing::info!(admin = %admin.id, region = band.name, %date, %day_id, "moments prompt sent now by an admin");
+        Ok(TodayRow { region: band.name.to_owned(), date, announced_at: Some(now), sent_by: Some(admin.id) }.to_proto())
     }
 }

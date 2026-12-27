@@ -30,7 +30,11 @@
 //! name it handed out (`alice.github.io`) never another (`bob.github.io`).
 use std::{collections::HashMap, time::Duration};
 
-use tokuly_core::{host::Host, prelude::*};
+use tokuly_core::{
+    host::Host,
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 use tokuly_proto::{
     common::PageInfo,
     federation::{Instance, InstanceAction, InstancePolicy},
@@ -316,8 +320,7 @@ impl Federation {
     /// hourly pass tells one that is let back what it missed.
     pub(crate) async fn set_policy(
         &self,
-        staff_id: Uuid,
-        ip: &str,
+        staff: &Changer,
         host: &str,
         policy: InstancePolicy,
         reason: &str,
@@ -356,8 +359,8 @@ impl Federation {
              VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(&host)
-        .bind(staff_id)
-        .bind(ip)
+        .bind(staff.id)
+        .bind(staff.ip())
         .bind(&before)
         .bind(policy.as_str())
         .bind(reason)
@@ -366,6 +369,11 @@ impl Federation {
         if policy == Policy::Suspend {
             self.cut_off(&mut tx, &host).await?;
         }
+        let change = Change::to(ChangeKind::InstancePolicyChanged, "instance", &host)
+            .reason(reason)
+            .before(serde_json::json!({ "policy": before }))
+            .after(serde_json::json!({ "policy": policy.as_str() }));
+        staff.record(&mut tx, change).await?;
         tx.commit().await?;
         Ok(())
     }

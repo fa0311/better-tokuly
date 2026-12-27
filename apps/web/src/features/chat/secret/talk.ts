@@ -19,7 +19,7 @@ import { create } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
 
-export { payloadOf } from "@tokuly/secret-talk/client";
+export { payloadOf, uploadsOf } from "@tokuly/secret-talk/client";
 
 export const useSecret = create<SecretState>(noSecrets);
 

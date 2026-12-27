@@ -16,6 +16,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
 import { SectionTitle } from "../parts";
+import { OnTheWay, usePlanTrips } from "./on-the-way";
 
 const ORDER = [
   plans.Rsvp.GOING,
@@ -31,6 +32,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
   const me = useMe();
   const queryClient = useQueryClient();
+  const trips = usePlanTrips(plan);
   const [inviting, setInviting] = useState(false);
   const [confirming, setConfirming] = useState<{
     kind: "remove" | "handOver";
@@ -149,6 +151,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
             <ul>
               {group.people.map((participant) => {
                 const actions = actionsFor(participant);
+                const trip = trips.find(({ user }) => user?.id === participant.user?.id);
                 return (
                   <li
                     key={participant.user?.id}
@@ -187,6 +190,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                         </p>
                       )}
                     </div>
+                    {trip && <OnTheWay trip={trip} />}
                     {actions.length > 0 && (
                       <Menu
                         title={nameOf({ user: participant.user })}

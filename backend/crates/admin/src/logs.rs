@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn an_untold_day_hides_what_others_did_from_midnight_to_midnight() {
-        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: String::new() };
+        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: String::new(), change: Default::default() };
         let at = |time: &str| format!("2026-03-0{time}Z").parse::<DateTime<Utc>>().unwrap();
         let untold = UntoldDays(HashSet::from([at("2T00:00:00")]));
         for (time, hidden) in
