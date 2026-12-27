@@ -1,4 +1,5 @@
 import { type Api, chat, type common, community, social } from "@tokuly/api";
+import { isSecret } from "../chat/model";
 import { accountOf } from "../chat/person";
 import { everyPage } from "../query";
 import { planKeys } from "./keys";
@@ -10,6 +11,8 @@ export interface StartPeople {
   friends: common.UserSummary[];
   /** The members of a group who are no friends, for the form to name; a community has too many. */
   others: common.UserSummary[];
+  /** Whether the plan's link can go to the group: into a secret talk the server can put nothing. */
+  tellsGroup: boolean;
 }
 
 /** The most a new plan takes at once with its host (`plans_max_participants`). */
@@ -23,8 +26,10 @@ export const startPeople = (
 ) => ({
   queryKey: planKeys.startPeople(group ?? "", handle ?? ""),
   queryFn: async (): Promise<StartPeople> => {
-    if (handle) return { friends: await friendsInCommunity(api(), handle), others: [] };
-    const [members, friends] = await Promise.all([
+    if (handle)
+      return { friends: await friendsInCommunity(api(), handle), others: [], tellsGroup: false };
+    const [{ conversation }, members, friends] = await Promise.all([
+      api().service(chat.ConversationService).getConversation({ conversationId: group }),
       everyPage(async (cursor) => {
         const { members, page } = await api()
           .service(chat.ConversationService)
@@ -46,6 +51,7 @@ export const startPeople = (
     return {
       friends: people.filter((user) => known.has(user.id)).slice(0, MOST),
       others: people.filter((user) => !known.has(user.id)),
+      tellsGroup: conversation !== undefined && !isSecret(conversation),
     };
   },
   enabled: Boolean(group || handle),

@@ -148,7 +148,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       <form.AppForm>
         <PlanFields form={form} withInvitees />
       </form.AppForm>
-      {start.group && (
+      {people.data?.tellsGroup && (
         <SwitchRow
           testID="plan-to-group"
           label={t("plan.start.share")}

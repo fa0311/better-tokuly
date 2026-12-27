@@ -221,8 +221,8 @@ Consumed (durable consumer `feed`):
   `shorts.short.deleted`, `live.stream.deleted`, `stamp.pack.deleted`,
   `emoji.emoji.removed` (disabled or deleted: one enabled again is not announced
   a second time; `because: taken_down` is left to `admin.content.removed`, which can be reversed);
-  `ask.answer.deleted` for `ask.answered` entries (not remembered: the question
-  can be answered again).
+  `ask.answer.deleted` for `ask.answered` entries of what happened until then (not remembered: the question
+  can be answered again, and the entry of the next answer stays).
 - Content whose audience or state changed, adjusting the owner's entries:
   `notes.note.visibility_changed`, `video.video.published`,
   `video.video.visibility_changed`, `shorts.short.visibility_changed`,

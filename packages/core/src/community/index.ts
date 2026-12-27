@@ -137,3 +137,4 @@ export {
   type SchoolPage,
   type ThreadPage,
 } from "./queries";
+export { recountCommunities } from "./relation";

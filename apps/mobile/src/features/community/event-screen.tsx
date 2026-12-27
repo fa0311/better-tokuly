@@ -151,13 +151,11 @@ export function EventScreen({
             </View>
           )}
           <View className="flex-row flex-wrap gap-1.5">
-            {chip(
-              "bg-surface-2",
-              event.capacity > 0
-                ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-                : t("event.going", { count: event.goingCount }),
-            )}
-            {left === 0 && chip("bg-sun", t("event.full"))}
+            {chip("bg-surface-2", t("event.going", { count: event.goingCount }))}
+            {left !== undefined &&
+              (left > 0
+                ? chip("bg-surface-2", t("event.placesLeft", { count: left }))
+                : chip("bg-sun", t("event.full")))}
             {event.waitlistCount > 0 &&
               chip("bg-surface-2", t("event.waitlist", { count: event.waitlistCount }))}
             {event.interestedCount > 0 &&

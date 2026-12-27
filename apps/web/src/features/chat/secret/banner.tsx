@@ -1,5 +1,5 @@
-import { isSecret, peerOf } from "@tokuly/core/chat";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { isGroup, isSecret, peerOf } from "@tokuly/core/chat";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -39,14 +39,16 @@ export function SecretBanner() {
     >
       <Lock className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">{t("secret.banner")}</p>
+        <p className="font-bold text-ink">
+          {t(isGroup(conversation) ? "secret.bannerGroup" : "secret.banner")}
+        </p>
         <p>{state ?? t("secret.newDevice")}</p>
       </div>
       {status === "failed" && (
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => secretTalks.sync(conversation.id, membersOf(conversation), me.id)}
+          onClick={() => secretTalks.sync(conversation.id, peopleOf(conversation), me.id)}
         >
           {t("secret.retry")}
         </Button>
