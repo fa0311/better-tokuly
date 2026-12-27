@@ -182,7 +182,7 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    so rules 1 and 2 need nothing from the server. A version is needed where
    frames may be dropped or overtake each other, or one value has several
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
-   the `readNumber` of what is on it and the `goneReadNumber` of what leaves it
+   the `readNumber` of what is on it (happenings, gatherings) and the `goneReadNumber` of what leaves it
    ([geo](geo.md#what-leaves-a-map-says-so)), wallet `revision`, chat `seq` /
    `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
    catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the
