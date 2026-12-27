@@ -4,8 +4,11 @@ import {
   isAnonymous,
   isGroup,
   isMuted,
+  isNamedGroup,
+  isSecret,
   isSilenced,
   manages,
+  memberLimitOf,
   peerOf,
   personId,
   seesMembers,
@@ -62,6 +65,7 @@ import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
 import { SectionTitle } from "./parts";
 import { useTitleOf } from "./people";
+import { afterMembersChanged } from "./secret/talk";
 
 export type PanelKind = "info" | "search" | "pinned" | "media";
 
@@ -111,11 +115,14 @@ export function InfoPanel({
 
       {group && <GroupActions />}
 
-      <div className="grid grid-cols-3 gap-2">
-        <Shortcut icon={<Search />} label={t("info.search")} onClick={() => onShow("search")} />
-        <Shortcut icon={<Pin />} label={t("info.pins")} onClick={() => onShow("pinned")} />
-        <Shortcut icon={<Images />} label={t("info.media")} onClick={() => onShow("media")} />
-      </div>
+      {/* The server cannot search, pin or list what a secret talk says. */}
+      {!isSecret(conversation) && (
+        <div className="grid grid-cols-3 gap-2">
+          <Shortcut icon={<Search />} label={t("info.search")} onClick={() => onShow("search")} />
+          <Shortcut icon={<Pin />} label={t("info.pins")} onClick={() => onShow("pinned")} />
+          <Shortcut icon={<Images />} label={t("info.media")} onClick={() => onShow("media")} />
+        </div>
+      )}
 
       {accepted && viewer && (
         <section className="-mx-3">
@@ -205,7 +212,7 @@ function GroupIdentity() {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
-  const canEdit = manages(conversation.viewer?.role);
+  const canEdit = isNamedGroup(conversation) && manages(conversation.viewer?.role);
   const [renaming, setRenaming] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -355,6 +362,7 @@ function Members() {
           userId: personId(member.user),
         }),
       );
+      afterMembersChanged(conversation, me.id);
     }, t("toast.memberRemoved"));
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
@@ -429,23 +437,27 @@ function Members() {
         <SectionTitle className="flex-1 px-0">
           {t("members.title", { count: conversation.memberCount })}
         </SectionTitle>
-        {!isAnonymous(conversation) && conversation.memberCount < capabilities.maxGroupMembers && (
-          <>
-            <InviteBotButton
-              conversationId={conversation.id}
-              memberIds={rows.flatMap((member) => personId(member.user) ?? [])}
-              onAdded={refresh}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<UserPlus className="size-4" />}
-              onClick={() => setAdding(true)}
-            >
-              {t("members.add")}
-            </Button>
-          </>
-        )}
+        {!isAnonymous(conversation) &&
+          conversation.memberCount < memberLimitOf(conversation, capabilities) && (
+            <>
+              {/* It would send what is said to an AI. */}
+              {!isSecret(conversation) && (
+                <InviteBotButton
+                  conversationId={conversation.id}
+                  memberIds={rows.flatMap((member) => personId(member.user) ?? [])}
+                  onAdded={refresh}
+                />
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<UserPlus className="size-4" />}
+                onClick={() => setAdding(true)}
+              >
+                {t("members.add")}
+              </Button>
+            </>
+          )}
       </div>
       {!visible ? (
         <p className="py-2 text-sm text-ink-soft" data-testid="members-hidden">

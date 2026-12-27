@@ -1,8 +1,8 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
-import { personId } from "@tokuly/core/chat";
-import { groupMembersRule } from "@tokuly/core/chat/rules";
+import { memberLimitOf, personId } from "@tokuly/core/chat";
+import { groupMembersRule, MEMBERS_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
 import { toast } from "sonner";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
@@ -12,9 +12,7 @@ import { useConversationContext } from "./conversation-context";
 import { putAnswer } from "./conversations";
 import { FriendPicker } from "./friend-picker";
 import { useMembers } from "./members";
-
-/** Which field a refusal of the server belongs under. */
-const ADD_FIELD_OF_REASON = { NO_MEMBERS: "users", TOO_MANY_MEMBERS: "users" } as const;
+import { afterMembersChanged } from "./secret/talk";
 
 /** Asking friends into the open group, from wherever that is offered. */
 export function AddMembersDialog({
@@ -26,34 +24,35 @@ export function AddMembersDialog({
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const { conversation, capabilities } = useConversationContext();
-  const members = useMembers(conversation.id, open);
+  const { conversation, me, capabilities } = useConversationContext();
+  const listed = useMembers(conversation.id, open);
   const memberIds =
-    members.data?.pages.flatMap((page) =>
+    listed.data?.pages.flatMap((page) =>
       page.members.flatMap(({ user }) => personId(user) ?? []),
     ) ?? [];
-  const room = capabilities.maxGroupMembers - conversation.memberCount;
+  const room = memberLimitOf(conversation, capabilities) - conversation.memberCount;
   const form = useAppForm({
-    defaultValues: { users: [] as common.UserSummary[] },
+    defaultValues: { members: [] as common.UserSummary[] },
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await putAnswer(queryClient, conversation.id, () =>
           conversationClient().addMembers({
             conversationId: conversation.id,
-            userIds: value.users.map((user) => user.id),
+            userIds: value.members.map((user) => user.id),
           }),
         );
         toast.success(t("toast.membersAdded", { count: response.added.length }));
         formApi.reset();
+        afterMembersChanged(conversation, me.id);
         void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
         onOpenChange(false);
       } catch (refusal) {
-        const error = refuseFields(formApi, refusal, ADD_FIELD_OF_REASON, "chat");
+        const error = refuseFields(formApi, refusal, MEMBERS_FIELD_OF_REASON, "chat");
         if (error) toast.error(error);
       }
     },
   });
-  const count = useStore(form.store, (state) => state.values.users.length);
+  const count = useStore(form.store, (state) => state.values.members.length);
 
   return (
     <form.AppForm>
@@ -71,7 +70,7 @@ export function AddMembersDialog({
       >
         <form.Form id="chat-add-members-form">
           <form.AppField
-            name="users"
+            name="members"
             validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
           >
             {(field) => (

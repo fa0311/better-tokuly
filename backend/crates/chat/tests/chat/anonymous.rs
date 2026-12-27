@@ -316,6 +316,7 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("AssistAdmin", "UpdateAssistProvider", json!({})),
         ("AssistAdmin", "SetDefaultAssistProvider", json!({})),
         ("SecretTalk", "StartSecretTalk", json!({ "userId": persona })),
+        ("SecretTalk", "StartSecretGroup", json!({ "memberIds": [persona, nobody] })),
         ("SecretTalk", "RegisterDevice", json!({})),
         ("SecretTalk", "ListDevices", json!({})),
         ("SecretTalk", "UploadKeyPackages", json!({})),

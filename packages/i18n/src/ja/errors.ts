@@ -748,6 +748,8 @@ export default {
   SECRET_TALK_DISABLED: "このサーバーではシークレットトークが使えないよ",
   NOT_A_SECRET_TALK: "シークレットトークでしかできないよ",
   NOT_IN_SECRET_TALK: "シークレットトークではこれは使えないよ",
+  CANNOT_BE_TOGETHER: "この人たちは、いっしょのシークレットトークには入れないみたい",
+  GROUP_CHANGED: "シークレットトークの端末が変わったみたい。もう一度ためしてね",
   STALE_EPOCH: "シークレットトークの暗号が更新されたよ。もう一度ためしてね",
   TOO_MANY_DEVICES: "シークレットトークを使えるデバイスがいっぱいだよ。どこかでログアウトしてね",
   TOO_MANY_KEY_PACKAGES: "このデバイスの鍵がいっぱいだよ",

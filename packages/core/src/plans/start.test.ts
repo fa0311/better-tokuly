@@ -73,7 +73,7 @@ describe("what a new plan starts from", () => {
     const user = create(common.UserSummarySchema, { id: "u1", displayName: "あおい" });
     const filled = draftFromStart(read("/plans/new?group=c1"), {
       draft: null,
-      people: { friends: [user], others: [] },
+      people: { friends: [user], others: [], tellsGroup: true },
       place: undefined,
       viewerId: "me",
       unnamed: "",
