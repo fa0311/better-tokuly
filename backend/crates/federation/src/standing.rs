@@ -15,7 +15,8 @@
 //! What other servers were told is kept with the account: whether it is suspended (`told_suspended`) and where it
 //! lives (`told_moved_to`, see [`crate::leaving`]). [`Federation::sync_standing`] compares both with how the account
 //! stands now, under the row's lock, so events that come twice, late or in the other order change nothing, and a
-//! pass every hour finds what no event brought, and a move that ended while nobody could be told.
+//! pass every hour finds what no event brought, and a move that ended while nobody could be told. A server that nothing
+//! could be sent to is told later ([`crate::missed`]): the two say what was queued for everyone.
 use serde_json::Value;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
@@ -29,7 +30,8 @@ use crate::{
     Federation,
     accounts::digest_of,
     delivery::{self, Audience, Deliver, DeliverJob, DeliveryRow},
-    documents, handover,
+    documents::{self, LocalActor},
+    handover,
     publishing::{Publication, Publish, PublishJob, VIDEO_WAIT},
 };
 
@@ -41,6 +43,17 @@ const EDITS_AFTER_NOTES: chrono::Duration = chrono::Duration::minutes(1);
 /// How many days a note or a vote waits for the end of a suspension. Mastodon deletes what it has of an account after as many
 /// days of suspension.
 const KEPT_DAYS: i32 = 30;
+
+/// An account that other servers may know, as it stands while `tx` holds its row.
+pub(crate) struct Standing {
+    pub tx: Transaction<'static, Postgres>,
+    pub account: LocalActor,
+    /// Its actor document.
+    pub person: Value,
+    /// What other servers were last told.
+    told_suspended: bool,
+    told_moved_to: Option<String>,
+}
 
 /// Whether the account is suspended now; `None`: erased. The caller holds the lock of its `federation_accounts` row,
 /// so what it does with the answer comes before or after [`Federation::sync_standing`] as a whole.
@@ -147,9 +160,39 @@ impl Federation {
     /// Tells the servers that know the account that it is suspended, or no longer is, and where it lives, if they were
     /// last told otherwise; with the end of a suspension, what waited for it goes out. Idempotent.
     pub async fn sync_standing(&self, user_id: Uuid) -> AppResult<()> {
+        // While the server does not federate nobody is told; the hourly pass does once it federates again.
+        let Some(Standing { mut tx, account, person, told_suspended, told_moved_to }) =
+            self.as_it_stands(user_id).await?
+        else {
+            return Ok(());
+        };
+        let suspended = account.suspended;
+        // The document of a suspended account does not say where it lives: that is told with the end.
+        if told_suspended != suspended || (!suspended && told_moved_to.as_deref() != account.moved_to()) {
+            sqlx::query(
+                "UPDATE federation_accounts SET told_suspended = $2, announced = $3,
+                        told_moved_to = CASE WHEN $2 THEN told_moved_to ELSE $4 END WHERE user_id = $1",
+            )
+            .bind(user_id)
+            .bind(suspended)
+            .bind(digest_of(&person))
+            .bind(account.moved_to())
+            .execute(&mut *tx)
+            .await?;
+            let update = documents::update_actor(&self.urls, account.actor_id, person, new_id());
+            handover::tell_everyone(&mut tx, user_id, &update).await?;
+        }
+        if !suspended {
+            release(&mut tx, user_id).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// The account's row, locked, and its actor as it reads at that moment. `None`: other servers may not know it now.
+    pub(crate) async fn as_it_stands(&self, user_id: Uuid) -> AppResult<Option<Standing>> {
         loop {
-            // While the server does not federate nobody is told; the hourly pass does once it federates again.
-            let Some(account) = self.presented(user_id).await? else { return Ok(()) };
+            let Some(account) = self.presented(user_id).await? else { return Ok(None) };
             let person = self.actor_document(&account).await?;
             let mut tx = self.core.db.begin().await?;
             let kept: Option<(bool, Option<String>, String)> = sqlx::query_as(
@@ -159,37 +202,19 @@ impl Federation {
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
-            let (Some((told, told_moved_to, key)), Some(suspended)) = (kept, suspended_now(&mut tx, user_id).await?)
+            let (Some((told_suspended, told_moved_to, key)), Some(suspended)) =
+                (kept, suspended_now(&mut tx, user_id).await?)
             else {
-                return Ok(());
+                return Ok(None);
             };
             let moved_to = moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri);
             let is_current = suspended == account.suspended
                 && key == account.public_key_pem
                 && moved_to.as_deref() == account.moved_to();
-            if !is_current {
-                continue; // changed since the document was made
+            // Otherwise it changed since the document was made.
+            if is_current {
+                return Ok(Some(Standing { tx, account, person, told_suspended, told_moved_to }));
             }
-            // The document of a suspended account does not say where it lives: that is told with the end.
-            if told != suspended || (!suspended && told_moved_to != moved_to) {
-                sqlx::query(
-                    "UPDATE federation_accounts SET told_suspended = $2, announced = $3,
-                            told_moved_to = CASE WHEN $2 THEN told_moved_to ELSE $4 END WHERE user_id = $1",
-                )
-                .bind(user_id)
-                .bind(suspended)
-                .bind(digest_of(&person))
-                .bind(moved_to)
-                .execute(&mut *tx)
-                .await?;
-                let update = documents::update_actor(&self.urls, account.actor_id, person, new_id());
-                handover::tell_everyone(&mut tx, user_id, &update).await?;
-            }
-            if !suspended {
-                release(&mut tx, user_id).await?;
-            }
-            tx.commit().await?;
-            return Ok(());
         }
     }
 
