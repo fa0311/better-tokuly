@@ -884,7 +884,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
 
   /** Presses the check of `where`, which says why it failed, then lets the endpoint answer. */
   const confirm = async (where: Locator, below: Locator, itsSecret: string) => {
-    await expect(where.getByText("まだ確認していないよ")).toBeVisible();
+    await expect(where.getByText("未確認", { exact: true })).toBeVisible();
     await below.scrollIntoViewIfNeeded();
     const before = await below.boundingBox();
     await where.getByRole("button", { name: "確認する" }).click();

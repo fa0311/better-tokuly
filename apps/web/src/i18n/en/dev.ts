@@ -338,7 +338,7 @@ export default {
     host: {
       title: "Where it goes",
       proved: "Confirmed",
-      notProved: "Not confirmed yet",
+      notProved: "Not confirmed",
       check: "Check",
       notProvedLead:
         "This server has not confirmed yet that it wants webhooks. Until it does, it shares one small limit with everybody else who sends there, so deliveries can be late. Once is enough: have it answer the check.",
