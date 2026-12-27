@@ -267,7 +267,8 @@ pub(crate) async fn post(
         Err(e) => return Err(e),
     };
     let (accounts, deltas): (Vec<&str>, Vec<i64>) =
-        postings.iter().map(|(account, delta)| (account.as_str(), *delta)).unzip();
+        // A part of nothing (no fee, or all of it) is no posting.
+        postings.iter().filter(|(_, delta)| *delta != 0).map(|(account, delta)| (account.as_str(), *delta)).unzip();
     // One statement for all postings; `position` keeps their IDs in the order given.
     sqlx::query(
         "INSERT INTO wallet_postings (entry_id, account, delta)

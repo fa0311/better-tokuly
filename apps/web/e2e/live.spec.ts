@@ -9,7 +9,9 @@ import {
   getStream,
   goLiveFromBrowser,
   goLiveFromEncoder,
+  holdPictureBack,
   type Stream,
+  spanOf,
 } from "./streams";
 import {
   type Account,
@@ -240,6 +242,33 @@ test("a viewer rewinds a stream on air, and a clip is looked at before it is cut
   });
   await runs(preview);
   stop();
+});
+
+test("a picture that comes later than the sound is recorded in step with it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  await holdPictureBack(page, 5000);
+  await goLiveFromBrowser(page, request, me, stream);
+  const { summary, playback } = await rpc<{
+    stream: { summary: { startedAt: string }; playback: { dvrUrl: string } };
+  }>(request, `${STREAMS}/GetStream`, { streamId: stream.id }, me).then((read) => read.stream);
+  const recording = new URL(playback.dvrUrl);
+  recording.searchParams.set("start", summary.startedAt);
+  recording.searchParams.set("duration", "6");
+  // Its first piece holds what was sent first.
+  await expect(async () => {
+    const { video, audio } = await spanOf(recording.href);
+    baseExpect(audio[1] - audio[0], JSON.stringify({ video, audio })).toBeGreaterThan(3);
+  }).toPass({ timeout: 30_000 });
+  const { video, audio } = await spanOf(recording.href);
+  const said = JSON.stringify({ video, audio });
+  baseExpect(Math.abs(video[0] - audio[0]), said).toBeLessThan(0.7);
+  baseExpect(Math.abs(video[1] - audio[1]), said).toBeLessThan(0.7);
+  await endStream(page);
 });
 
 test("a stream on air plays in a lower quality the viewer picks, and nothing moves", async ({

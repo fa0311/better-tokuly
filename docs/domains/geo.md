@@ -197,6 +197,12 @@ nobody else is: "gone" says that something was there.
   others `trip_gone` and writes down who has it. Whatever changes who sees a person comes through `Geo::update_maps`,
   which goes over the trips of theirs and those towards them; what changes the trip's own audience (its plan, its share
   list, its end, its deletion) goes through the same function.
+- **An end is told even if whoever stored it is gone.** A trip that is over and a timed rule whose time is up are found
+  once: nothing comes back to them. So the transaction that stores such an end owes the telling (job `geo.tell`,
+  `crates/geo/src/owed.rs`), and the job is the only place that does it. It goes by what is on file when it runs, and may
+  run late or twice. A change that somebody comes back to after a failure (the event is handled again, the next sample
+  arrives, the person taps again) is told right after its commit. So are, for now, the end of an SOS, gatherings and
+  lapsed shares and alerts, to which nobody comes back (#3010).
 - **What is delivered goes by the rules of its delivery.** An arrival time that was on its way when sight was lost has no
   higher `revision` than the `trip_gone`, and an app leaves it out. A trip that is back in sight has a higher one. The
   number says that somebody gained sight, to whoever counts the others; not who, nor where anybody is.
@@ -608,10 +614,10 @@ not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactio
 
 Coins for the first who open it (`Gift` in `drops.rs`), beside what else is in the drop and never instead, so that who is late opens something
 too. It is a gift as a live one is: coins of one person that become the earnings of another, less the platform's fee. Its author
-chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`) and among how many of the first they are split: 1, 3, 5 or 10. The split is
+chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`; at a platform fee above 80 % the least is as much more as leaves every finder a coin) and among how many of the first they are split: 1, 3, 5 or 10. The split is
 even, and what does not divide goes one coin each to the first ones.
 
-**The fee is that of the whole gift**, as a live gift of as many coins carries it, so splitting never makes it smaller. It is worked out
+**The fee is that of the whole gift**, as a live gift of as many coins carries it (rounded up), so splitting never changes it. It is worked out
 when the drop is made and spread over the shares (`Gift::fees`: largest remainder, of equal ones the last found), and each share keeps
 its own (`gift_fees`). A finder gets the share less that; what nobody found goes back whole.
 
@@ -850,6 +856,8 @@ Search documents: kind `place` for public places.
   `ReportLocations` also flushes before returning; a ClickHouse outage buffers rows and never fails location sharing.
 - Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
   those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
+- Job `geo.tell` (`Geo::tell_owed`) — tells open apps that a trip or a timed ghost rule ended
+  ([owed](#losing-sight-is-told) by the transaction that ended it).
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
   shares, place alerts that waited too long, abandoned or overlong trips, gathering members silent too long, and drops whose time is up (a
   read asks the clock itself, so this is for maps that are open).
