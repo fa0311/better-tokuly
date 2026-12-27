@@ -51,9 +51,11 @@ use oauth_as::{
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder, Transaction};
 use tokuly_core::{
+    api_tokens::{AccessEnd, ApiTokens, Left, Scopes},
     keys::Keys,
     rekey::{Hashed, Sealed},
 };
+use uuid::Uuid;
 
 use crate::{mini_app_consents, scopes};
 
@@ -118,7 +120,7 @@ impl ConsentKind {
         }
     }
 
-    fn read(kind: &str) -> Result<Self, StorageError> {
+    pub(crate) fn read(kind: &str) -> Result<Self, StorageError> {
         let known = Self::ALL.into_iter().find(|known| known.as_str() == kind);
         known.ok_or_else(|| StorageError::new("consent: unknown kind"))
     }
@@ -128,13 +130,15 @@ impl ConsentKind {
 pub struct OAuthStore {
     db: PgPool,
     keys: Keys,
+    /// Where the access behind a consent ends ([`ApiTokens::end_access`]).
+    access: ApiTokens,
     kind: ConsentKind,
 }
 
 impl OAuthStore {
     /// The store as the consent screen's consents see it.
-    pub fn new(db: PgPool, keys: Keys) -> Self {
-        Self { db, keys, kind: ConsentKind::Screen }
+    pub fn new(db: PgPool, keys: Keys, access: ApiTokens) -> Self {
+        Self { db, keys, access, kind: ConsentKind::Screen }
     }
 
     /// The same store for the consents of `kind` and what is issued from them.
@@ -416,23 +420,6 @@ async fn remove_issued(tx: &mut PgConnection, which: Issued<'_>) -> Result<Remov
     Ok(removed)
 }
 
-/// Removes the consents `condition` (over `$1`) names on `tx`, locked in the
-/// order every removal locks them; returns the people they were of.
-async fn remove_consents(tx: &mut PgConnection, condition: &str, of: &str) -> Result<Vec<String>, StorageError> {
-    let lock = format!("SELECT consent_id FROM dev_oauth_consents WHERE {condition} ORDER BY consent_id FOR UPDATE");
-    let ids: Vec<String> =
-        sqlx::query_scalar(sqlx::AssertSqlSafe(lock)).bind(of).fetch_all(&mut *tx).await.map_err(db)?;
-    delete_consents(tx, &ids).await
-}
-
-async fn delete_consents(tx: &mut PgConnection, consent_ids: &[String]) -> Result<Vec<String>, StorageError> {
-    sqlx::query_scalar("DELETE FROM dev_oauth_consents WHERE consent_id = ANY($1) RETURNING subject")
-        .bind(consent_ids)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(db)
-}
-
 /// Ends what was issued from the consents of `kinds` that `subjects` gave
 /// `client_id`: a barrier each, so that nothing made before
 /// `window.recorded_at` mints anything more, and the records. The caller
@@ -467,6 +454,12 @@ async fn end_issued(
     remove_issued(tx, which).await
 }
 
+/// Ends a family on `tx`, which holds its lock.
+async fn end_family(tx: &mut PgConnection, family_id: &str, window: RevocationWindow) -> Result<Removed, StorageError> {
+    record_barrier(tx, "family", "", family_id, window).await?;
+    remove_issued(tx, Issued { family_id: Some(family_id), ..Issued::default() }).await
+}
+
 /// Which of the consents for the mini apps of applications
 /// ([`OAuthStore::end_mini_app_consents`]).
 pub struct MiniAppConsents<'a> {
@@ -478,6 +471,8 @@ pub struct MiniAppConsents<'a> {
     /// Only those of people who may not see what is for adults only, this
     /// person (the owner) aside.
     pub not_adults_but: Option<&'a str>,
+    /// Who ends them, as in [`AccessEnd::by`].
+    pub by: Option<Uuid>,
 }
 
 /// A scope set as its column holds it.
@@ -486,19 +481,151 @@ fn words(scope: &ScopeSet) -> Vec<String> {
 }
 
 impl OAuthStore {
+    /// [`ApiTokens::end_access`] for consents (`listed_id`) that `tx` holds
+    /// locked. Whatever takes consents away, or a part of what they give,
+    /// passes here.
+    async fn end_access(
+        &self,
+        tx: &mut PgConnection,
+        ids: &[Uuid],
+        left: Left<'_>,
+        by: Option<Uuid>,
+    ) -> Result<(), StorageError> {
+        let end = AccessEnd { ids, left, by };
+        self.access.end_access(tx, &end).await.map_err(|e| StorageError::new(format!("the end of an access: {e}")))
+    }
+
+    /// Removes the consents `condition` (over `$1`) names on `tx`, locked in
+    /// the order every removal locks them.
+    async fn remove_consents(
+        &self,
+        tx: &mut PgConnection,
+        condition: &str,
+        of: &str,
+        by: Option<Uuid>,
+    ) -> Result<(), StorageError> {
+        let lock = format!("SELECT listed_id FROM dev_oauth_consents WHERE {condition} ORDER BY consent_id FOR UPDATE");
+        let ids: Vec<Uuid> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(lock)).bind(of).fetch_all(&mut *tx).await.map_err(db)?;
+        self.delete_consents(tx, &ids, by).await
+    }
+
+    /// Removes consents that `tx` holds locked, and with them what was handed
+    /// out to them.
+    async fn delete_consents(&self, tx: &mut PgConnection, ids: &[Uuid], by: Option<Uuid>) -> Result<(), StorageError> {
+        self.end_access(tx, ids, Left::Nothing, by).await?;
+        sqlx::query("DELETE FROM dev_oauth_consents WHERE listed_id = ANY($1)")
+            .bind(ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Ends what the consents that `tokens` (over `$1`) came from were given
+    /// besides them, on `tx`, before those tokens go: the consent is locked
+    /// before them, as in every removal. Whoever hands something out holds both
+    /// (`ApiTokens::hold`): it is there to be ended here, or finds its token gone.
+    async fn end_what_replayed_tokens_got(
+        &self,
+        tx: &mut PgConnection,
+        tokens: &str,
+        of: &[String],
+    ) -> Result<(), StorageError> {
+        let consents: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT listed_id FROM dev_oauth_consents WHERE (client_id, subject, kind) IN ({tokens})
+             ORDER BY consent_id FOR UPDATE"
+        )))
+        .bind(of)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        self.end_access(tx, &consents, Left::Nothing, None).await
+    }
+
+    /// Ends what every consent was given besides its tokens, a few hundred at
+    /// a time; the consents stay (`tokuly sessions revoke-all`). Run once the
+    /// tokens are gone: an old one still being used then has what it got here
+    /// to be ended, or gets nothing.
+    pub async fn end_what_consents_got(&self) -> Result<(), StorageError> {
+        let mut after = Uuid::nil();
+        loop {
+            let mut tx = self.begin().await?;
+            let ids: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT listed_id FROM dev_oauth_consents WHERE listed_id > $1 ORDER BY listed_id LIMIT 500",
+            )
+            .bind(after)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db)?;
+            let Some(last) = ids.last().copied() else { return Ok(()) };
+            // In the order every removal locks them.
+            sqlx::query("SELECT 1 FROM dev_oauth_consents WHERE listed_id = ANY($1) ORDER BY consent_id FOR UPDATE")
+                .bind(&ids)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+            self.end_access(&mut tx, &ids, Left::Nothing, None).await?;
+            tx.commit().await.map_err(db)?;
+            after = last;
+        }
+    }
+
     /// [`Storage::revoke_token_family`], telling which access tokens went.
     pub async fn revoke_family(&self, family_id: &str, window: RevocationWindow) -> Result<Removed, StorageError> {
         reject_empty("family_id", family_id)?;
         let mut tx = self.begin().await?;
         lock_exclusive(&mut tx, &scope_key("family", family_id, "")).await?;
-        record_barrier(&mut tx, "family", "", family_id, window).await?;
-        let removed = remove_issued(&mut tx, Issued { family_id: Some(family_id), ..Issued::default() }).await?;
+        let removed = end_family(&mut tx, family_id, window).await?;
         tx.commit().await.map_err(db)?;
         Ok(removed)
     }
 
+    /// [`Self::revoke_family`] of a family whose token somebody else holds
+    /// too. That party may have read a stream key or set up webhooks with it,
+    /// so what the consent was given ends with the family; the consent stays,
+    /// as the person did not take it back. A family that is gone already names no consent: what was
+    /// set up since is not its doing.
+    pub async fn revoke_replayed_family(
+        &self,
+        family_id: &str,
+        window: RevocationWindow,
+    ) -> Result<Removed, StorageError> {
+        reject_empty("family_id", family_id)?;
+        let mut tx = self.begin().await?;
+        lock_exclusive(&mut tx, &scope_key("family", family_id, "")).await?;
+        let of_family = "SELECT client_id, subject, consent_kind FROM dev_oauth_access_tokens WHERE family_id = ANY($1)
+             UNION SELECT client_id, subject, consent_kind FROM dev_oauth_refresh_tokens WHERE family_id = ANY($1)";
+        self.end_what_replayed_tokens_got(&mut tx, of_family, &[family_id.to_owned()]).await?;
+        let removed = end_family(&mut tx, family_id, window).await?;
+        tx.commit().await.map_err(db)?;
+        Ok(removed)
+    }
+
+    /// [`Self::revoke_replayed_family`] for a token of no family (the page of
+    /// a public mini app gets no refresh token): its code came a second time.
+    /// One of a family only goes: its family is what a replay ends.
+    pub async fn end_replayed_token(&self, access_token: &str) -> Result<(), StorageError> {
+        let hashes = self.hashes(access_token);
+        let mut tx = self.begin().await?;
+        let of_token = "SELECT client_id, subject, consent_kind FROM dev_oauth_access_tokens
+             WHERE token_hash = ANY($1) AND family_id IS NULL";
+        self.end_what_replayed_tokens_got(&mut tx, of_token, &hashes).await?;
+        sqlx::query("DELETE FROM dev_oauth_access_tokens WHERE token_hash = ANY($1)")
+            .bind(&hashes)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        tx.commit().await.map_err(db)
+    }
+
     /// [`Storage::delete_client`], telling which access tokens went.
-    pub async fn remove_client(&self, client_id: &str, window: RevocationWindow) -> Result<Removed, StorageError> {
+    pub async fn remove_client(
+        &self,
+        client_id: &str,
+        window: RevocationWindow,
+        by: Option<Uuid>,
+    ) -> Result<Removed, StorageError> {
         reject_empty("client_id", client_id)?;
         let mut tx = self.begin().await?;
         lock_exclusive(&mut tx, &scope_key("client", client_id, "")).await?;
@@ -506,7 +633,7 @@ impl OAuthStore {
         // flight holds a `Client` it read before either deletion.
         record_barrier(&mut tx, "client", client_id, "", window).await?;
         // Its consents too: a client provisioned again under the same ID asks again.
-        remove_consents(&mut tx, "client_id = $1", client_id).await?;
+        self.remove_consents(&mut tx, "client_id = $1", client_id, by).await?;
         let mut removed = remove_issued(&mut tx, Issued { client_id: Some(client_id), ..Issued::default() }).await?;
         removed.existed = sqlx::query("DELETE FROM dev_oauth_clients WHERE client_id = $1")
             .bind(client_id)
@@ -534,18 +661,19 @@ impl OAuthStore {
                 .await
                 .map_err(db)?;
         let Some((client_id, subject, kind)) = whose else { return Ok(Removed::default()) };
-        self.withdraw_kinds(&client_id, &subject, &[ConsentKind::read(&kind)?], window).await
+        self.withdraw_kinds(&client_id, &subject, &[ConsentKind::read(&kind)?], window, None).await
     }
 
-    /// A person's withdrawal of an application: every consent they gave it,
-    /// whatever the kind, as [`Self::withdraw`] ends one.
+    /// Every consent a person gave an application, whatever the kind, as
+    /// [`Self::withdraw`] ends one. `by`: who ends them ([`AccessEnd::by`]).
     pub async fn withdraw_all(
         &self,
         client_id: &str,
         subject: &str,
         window: RevocationWindow,
+        by: Option<Uuid>,
     ) -> Result<Removed, StorageError> {
-        self.withdraw_kinds(client_id, subject, &ConsentKind::ALL, window).await
+        self.withdraw_kinds(client_id, subject, &ConsentKind::ALL, window, by).await
     }
 
     async fn withdraw_kinds(
@@ -554,6 +682,7 @@ impl OAuthStore {
         subject: &str,
         kinds: &[ConsentKind],
         window: RevocationWindow,
+        by: Option<Uuid>,
     ) -> Result<Removed, StorageError> {
         // Refused before anything goes: the barriers name them.
         reject_empty("client_id", client_id)?;
@@ -561,8 +690,8 @@ impl OAuthStore {
         let mut tx = self.begin().await?;
         lock_consents(&mut tx, client_id, subject, kinds).await?;
         let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
-        let held: Vec<String> = sqlx::query_scalar(
-            "SELECT consent_id FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = ANY($3)
+        let held: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT listed_id FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = ANY($3)
              ORDER BY consent_id FOR UPDATE",
         )
         .bind(client_id)
@@ -574,8 +703,8 @@ impl OAuthStore {
         if held.is_empty() {
             return Ok(Removed::default());
         }
-        let subjects = delete_consents(&mut tx, &held).await?;
-        let mut removed = end_issued(&mut tx, client_id, &subjects, kinds, window).await?;
+        self.delete_consents(&mut tx, &held, by).await?;
+        let mut removed = end_issued(&mut tx, client_id, &[subject.to_owned()], kinds, window).await?;
         removed.existed = true;
         tx.commit().await.map_err(db)?;
         Ok(removed)
@@ -603,8 +732,8 @@ impl OAuthStore {
             lock_exclusive(tx, &scope_key("client", client_id, "")).await?;
         }
         let kinds: Vec<&str> = which.kinds.iter().map(|kind| kind.as_str()).collect();
-        let held: Vec<(String, String, String, String)> = sqlx::query_as(
-            "SELECT consent_id, client_id, kind, subject FROM dev_oauth_consents
+        let held: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+            "SELECT listed_id, client_id, kind, subject FROM dev_oauth_consents
              WHERE client_id = ANY($1) AND kind = ANY($2) AND ($3::text IS NULL OR for_origin <> $3)
                AND ($4::text IS NULL OR (subject <> $4 AND NOT is_adult(subject::uuid)))
              ORDER BY consent_id FOR UPDATE",
@@ -616,13 +745,13 @@ impl OAuthStore {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        let mut consent_ids = Vec::with_capacity(held.len());
+        let mut ids = Vec::with_capacity(held.len());
         let mut people: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-        for (consent_id, client_id, kind, subject) in held {
-            consent_ids.push(consent_id);
+        for (id, client_id, kind, subject) in held {
+            ids.push(id);
             people.entry((client_id, kind)).or_default().push(subject);
         }
-        delete_consents(tx, &consent_ids).await?;
+        self.delete_consents(tx, &ids, which.by).await?;
         let mut removed = Removed::default();
         for ((client_id, kind), subjects) in people {
             removed.add(end_issued(tx, &client_id, &subjects, &[ConsentKind::read(&kind)?], window).await?);
@@ -634,8 +763,9 @@ impl OAuthStore {
     /// now on, on the caller's transaction: any other scope is taken out of
     /// the consents of `kind` (writing leaves reading, where that is still
     /// asked for), and what was issued with one, as `carried` names them in a
-    /// token, ends. A consent left with nothing goes. A write in flight finds
-    /// the consent without the scope ([`Self::guard`]).
+    /// token, ends. A consent left with nothing goes, and what the others were
+    /// given by a scope they lost ends. A write in flight finds the consent
+    /// without the scope ([`Self::guard`]).
     pub async fn narrow_mini_app_consents(
         &self,
         tx: &mut PgConnection,
@@ -644,6 +774,7 @@ impl OAuthStore {
         allowed: &[String],
         carried: &[String],
         window: RevocationWindow,
+        by: Option<Uuid>,
     ) -> Result<Removed, StorageError> {
         reject_empty("client_id", client_id)?;
         lock_exclusive(tx, &scope_key("client", client_id, "")).await?;
@@ -660,7 +791,7 @@ impl OAuthStore {
         .map_err(db)?;
         let mut removed = Removed::default();
         if !held.is_empty() {
-            let left: Vec<(String, bool)> = sqlx::query_as(
+            let left: Vec<(Uuid, String, String)> = sqlx::query_as(
                 r#"UPDATE dev_oauth_consents c SET record = jsonb_set(c.record, '{scope}', to_jsonb(COALESCE(
                        (SELECT string_agg(s, ' ' ORDER BY s COLLATE "C") FROM (
                             SELECT s FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s
@@ -668,16 +799,19 @@ impl OAuthStore {
                                   FROM unnest(string_to_array(c.record->>'scope', ' ')) AS s) AS kept
                         WHERE s = ANY($2) AND (s = ANY(string_to_array(c.record->>'scope', ' '))
                                                OR NOT regexp_replace(s, ':read$', ':write') = ANY($2))), '')))
-                   WHERE c.consent_id = ANY($1) RETURNING c.consent_id, c.record->>'scope' = ''"#,
+                   WHERE c.consent_id = ANY($1) RETURNING c.listed_id, c.subject, c.record->>'scope'"#,
             )
             .bind(&held)
             .bind(allowed)
             .fetch_all(&mut *tx)
             .await
             .map_err(db)?;
-            let empty: Vec<String> = left.into_iter().filter(|(_, empty)| *empty).map(|(id, _)| id).collect();
+            let ids: Vec<Uuid> = left.iter().map(|(id, ..)| *id).collect();
+            self.end_access(tx, &ids, Left::Scopes(&Scopes::new(allowed.to_vec())), by).await?;
+            let (empty, subjects): (Vec<Uuid>, Vec<String>) =
+                left.into_iter().filter(|(_, _, scope)| scope.is_empty()).map(|(id, subject, _)| (id, subject)).unzip();
             if !empty.is_empty() {
-                let subjects = delete_consents(tx, &empty).await?;
+                self.delete_consents(tx, &empty, by).await?;
                 removed.add(end_issued(tx, client_id, &subjects, &[kind], window).await?);
             }
         }
@@ -702,8 +836,8 @@ impl OAuthStore {
     ) -> Result<(), StorageError> {
         let client = client_id.as_str();
         lock_consents(tx, client, subject, &[self.kind]).await?;
-        let held: Option<(serde_json::Value, String)> = sqlx::query_as(
-            "SELECT record, for_origin FROM dev_oauth_consents
+        let held: Option<(Uuid, serde_json::Value, String)> = sqlx::query_as(
+            "SELECT listed_id, record, for_origin FROM dev_oauth_consents
              WHERE client_id = $1 AND subject = $2 AND kind = $3 FOR UPDATE",
         )
         .bind(client)
@@ -713,12 +847,12 @@ impl OAuthStore {
         .await
         .map_err(db)?;
         let mut record = None;
-        if let Some((held, held_for)) = held {
+        if let Some((id, held, held_for)) = held {
             let held = decode_consent(held)?;
             if held_for == origin {
                 record = Some(held);
             } else {
-                delete_consents(tx, &[held.consent_id.to_string()]).await?;
+                self.delete_consents(tx, &[id], None).await?;
                 end_issued(tx, client, &[subject.to_owned()], &[self.kind], window).await?;
             }
         }
@@ -800,7 +934,7 @@ impl OAuthStore {
     pub async fn remove_subject(&self, subject: &str) -> Result<Removed, StorageError> {
         reject_empty("subject", subject)?;
         let mut tx = self.begin().await?;
-        remove_consents(&mut tx, "subject = $1", subject).await?;
+        self.remove_consents(&mut tx, "subject = $1", subject, Uuid::parse_str(subject).ok()).await?;
         let subjects = [subject.to_owned()];
         let removed = remove_issued(&mut tx, Issued { subjects: Some(&subjects), ..Issued::default() }).await?;
         tx.commit().await.map_err(db)?;
@@ -809,7 +943,7 @@ impl OAuthStore {
 
     /// Revokes every refresh family with a token granted at or before
     /// `granted_before` (`tokuly sessions revoke-all`), a few hundred
-    /// families at a time.
+    /// families at a time, and the access tokens of no family.
     pub async fn revoke_granted_before(
         &self,
         granted_before: SystemTime,
@@ -828,11 +962,28 @@ impl OAuthStore {
             .await
             .map_err(db)?;
             if families.is_empty() {
-                return Ok(removed);
+                break;
             }
             for family in families {
                 removed.add(self.revoke_family(&family, window).await?);
             }
+        }
+        loop {
+            let access_tokens: Vec<String> = sqlx::query_scalar(
+                "DELETE FROM dev_oauth_access_tokens WHERE token_hash IN (
+                     SELECT token_hash FROM dev_oauth_access_tokens WHERE family_id IS NULL AND granted_at_ns <= $1
+                     ORDER BY token_hash LIMIT $2 FOR UPDATE)
+                 RETURNING token_hash",
+            )
+            .bind(nanos(granted_before))
+            .bind(SWEEP_BATCH)
+            .fetch_all(&self.db)
+            .await
+            .map_err(db)?;
+            if access_tokens.is_empty() {
+                return Ok(removed);
+            }
+            removed.add(Removed { records: access_tokens.len() as u64, access_tokens, existed: false });
         }
     }
 
@@ -1156,7 +1307,7 @@ impl Storage for OAuthStore {
     }
 
     async fn delete_client(&self, client_id: &ClientId, window: RevocationWindow) -> Result<bool, StorageError> {
-        Ok(self.remove_client(client_id.as_str(), window).await?.existed)
+        Ok(self.remove_client(client_id.as_str(), window, None).await?.existed)
     }
 
     async fn put_device_grant(&self, grant: DeviceGrant) -> Result<(), StorageError> {

@@ -1,9 +1,13 @@
 //! `tokuly sessions revoke-all` (docs/operate/configuration.md, a leaked secret):
 //! every API and OAuth token stops working at once. A module of its
 //! own: it revokes every token of the database.
-use crate::common::*;
+use crate::{
+    common::*,
+    mini_app_authorization::{PUBLIC, World},
+};
 use chrono::Utc;
 use tokuly_proto::dev::{ApproveDeviceRequest, ApproveDeviceResponse};
+use uuid::Uuid;
 
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const CONFIDENTIAL: tokuly_proto::dev::AppClientType = tokuly_proto::dev::AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
@@ -17,9 +21,18 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
     let (ctx, elsewhere) = (start().await, start().await);
     let (alice, dana, bulk) = (ctx.app.user("alice").await, ctx.app.user("dana").await, ctx.app.user("bulk").await);
     let (_, personal) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    let app = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;
+    let app = create_app(&ctx, &dana, &["identity:read", "dev:write", "social:read"], CONFIDENTIAL).await;
     let (access, refresh_token) = obtain_tokens(&ctx, &alice, &app, "identity:read").await;
     let (_, refreshed_meanwhile) = obtain_tokens(&ctx, &alice, &app, "identity:read").await;
+    // Webhooks made with what may have leaked, and one alice made herself.
+    let (hooked, _) = obtain_tokens(&ctx, &alice, &app, "dev:write social:read").await;
+    let (_, scripted) = personal_token(&ctx, &alice, &["dev:write", "social:read"]).await;
+    let url = "https://hooks.example.com/hook";
+    let (hers, _) = create_webhook(&ctx, &alice, url, &["friend.added"]).await;
+    for secret in [&hooked, &scripted] {
+        create_webhook(&ctx, &with_token(&alice, secret), url, &["friend.added"]).await;
+    }
+    assert_eq!(webhooks_about(&ctx, alice.id).await, 3);
     // Approved by alice's session before, collected only afterwards.
     let (code, verifier) = authorize(&ctx, &alice, &app, "identity:read").await;
     let cli = create_cli(&ctx, &dana, &["identity:read"]).await;
@@ -43,6 +56,12 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
     .execute(&ctx.app.core.db)
     .await
     .unwrap();
+    // The page of a public mini app holds an access token alone, of no refresh family.
+    let w =
+        World { mod_: ctx.app.user_with_roles("mod", &["moderator"]).await, eve: ctx.app.user("eve").await, dana, ctx };
+    let page_app = w.mini_app(&["dev:write", "social:read"], PUBLIC).await;
+    let page = with_token(&w.eve, &w.token(&w.eve, &page_app, &["dev:write", "social:read"]).await);
+    let World { ctx, .. } = w;
     for secret in [&personal, &access] {
         assert!(whoami(&elsewhere, &with_token(&alice, secret)).await.is_ok(), "the answer is cached");
     }
@@ -62,6 +81,16 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
     let revoked = ctx.dev.revoke_every_token(started).await.unwrap();
     assert!(revoked.api_tokens >= 1101 && revoked.oauth_tokens >= 1, "{revoked:?}");
 
+    let left: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT w.id FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id WHERE h.account_id = $1",
+    )
+    .bind(alice.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(left.iter().map(Uuid::to_string).collect::<Vec<_>>(), [hers.id], "what a token had set up is gone");
+    let after = try_create_webhook(&ctx, &page, url, &["friend.added"]).await;
+    assert_eq!(after.expect_err("a page's token from before sets up nothing any more").reason, "TOKEN_INVALID");
     assert_eq!(whoami(&elsewhere, &with_token(&alice, &personal)).await.unwrap_err().reason, "TOKEN_REVOKED");
     // OAuth tokens are removed from their store: strings nobody issued.
     for secret in [&access, &renewed_access] {
@@ -84,8 +113,11 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
         .await;
     assert_eq!(collected.error(), "expired_token", "a device alice's old session let in");
     assert!(whoami(&elsewhere, &with_token(&carol, &meanwhile)).await.is_ok(), "made while it ran");
-    let told = ctx.app.events("dev.token.revoked").await;
-    assert!(
-        told.iter().any(|event| event.data["user_id"] == alice.id.to_string() && event.data["reason"] == "operator")
-    );
+    let reason: String =
+        sqlx::query_scalar("SELECT DISTINCT revoked_reason FROM dev_tokens WHERE created_by = $1 AND kind = 'pat'")
+            .bind(alice.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(reason, "operator");
 }

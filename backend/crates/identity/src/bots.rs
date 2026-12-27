@@ -49,7 +49,7 @@ pub async fn create_bot_account(
     .await
     .map_err(handle_taken)?
     .or_not_found("USER_NOT_FOUND", "the owner's account does not exist")?;
-    text_links::posted(tx, TEXTS.table, bot, bio).await?;
+    text_links::posted(tx, &TEXTS, bot, bio).await?;
     Ok(bot)
 }
 
@@ -111,22 +111,22 @@ pub async fn change_bot_profile(
     .map_err(handle_taken)?;
     ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
     if let Some(bio) = &change.bio {
-        text_links::edited(tx, TEXTS.table, bot_id, bio).await?;
+        text_links::edited(tx, &TEXTS, bot_id, bio).await?;
     }
     Ok(())
 }
 
 /// Takes an upload that is gone off the bots that show it, on the caller's
 /// transaction. A bot's picture was uploaded by its owner, so the upload does
-/// not name the bot. Returns the bots it was taken off, with their owners.
-pub async fn drop_bot_avatar(tx: &mut PgConnection, asset_id: Uuid) -> AppResult<Vec<(Uuid, Uuid)>> {
-    Ok(sqlx::query_as(
-        "UPDATE users SET avatar = NULL
-         WHERE bot AND bot_owner_id IS NOT NULL AND avatar->>'assetId' = $1::text RETURNING id, bot_owner_id",
+/// not name the bot.
+pub async fn drop_bot_avatar(tx: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE users SET avatar = NULL WHERE bot AND bot_owner_id IS NOT NULL AND avatar->>'assetId' = $1::text",
     )
     .bind(asset_id)
-    .fetch_all(tx)
-    .await?)
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 /// Makes a bot's account due for deletion at once, on the caller's

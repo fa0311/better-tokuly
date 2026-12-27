@@ -26,6 +26,11 @@ export function useOpenHappening(): (thing: Happening) => void {
       if (thing.at !== "pin") flyTo(thing.at.lng, thing.at.lat);
       return;
     }
+    if (thing.drop) {
+      push({ kind: "drop", id: thing.drop.id });
+      if (thing.at !== "pin") flyTo(thing.at.lng, thing.at.lat);
+      return;
+    }
     if (thing.way) {
       push({ kind: "recap", thing });
       return;

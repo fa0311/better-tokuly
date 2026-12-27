@@ -78,7 +78,7 @@ mod unnamed_uploads;
 mod workers;
 
 pub use config::AskConfig;
-pub use moderated::{is_party_for_moderation, sender_for_moderation};
+pub use moderated::{authorship_for_moderation, is_party_for_moderation};
 pub use unnamed_uploads::{asked_for_moderation, is_party_to_upload};
 
 use crate::filter::WordFilter;
@@ -123,6 +123,7 @@ impl Ask {
             bank_ready: tokio::sync::OnceCell::new(),
         }));
         subjects::register(&core);
+        core.text_tables.register(answers::TEXTS);
         core.copies.register(&[
             Copied::json("ask_questions", "ask:question:", &["image"]),
             Copied::json("ask_questions", "ask:answer:", &["answer_image"]),

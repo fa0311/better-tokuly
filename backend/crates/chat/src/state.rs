@@ -9,7 +9,7 @@ use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
     conversations::{LISTED, MAX_PINNED_CONVERSATIONS},
-    model::{ConversationRow, MEMBER, MemberRow, muted_now, request, unread_now},
+    model::{ConversationRow, MEMBER, MemberRow, Reads, muted_now, request, unread_now},
     view_once,
 };
 
@@ -404,7 +404,14 @@ impl Chat {
         }
         // Looking at a message request must not tell its sender.
         if row.read_seq > read_before && access.me.is_accepted() {
-            self.push_read_receipt(&access.conv, user_id, read_before, row.read_seq, row.read_at).await;
+            self.push_read_receipt(
+                &access.conv,
+                user_id,
+                read_before,
+                Reads { read_seq: row.read_seq, ..access.me.reads },
+                row.read_at,
+            )
+            .await;
         }
         Ok(state)
     }
@@ -437,8 +444,8 @@ impl Chat {
     }
 
     /// Who has read a message: every accepted member other than its sender
-    /// whose cursor is at or past it, most recent reader first, and how many
-    /// have not. In an anonymous group only the latter.
+    /// who was there and whose cursor is at or past it, most recent reader first, and how many
+    /// of those who were there have not. In an anonymous group only the latter.
     pub(crate) async fn read_receipts(
         &self,
         conv: &ConversationRow,
@@ -455,8 +462,10 @@ impl Chat {
         .bind(sender_id)
         .fetch_all(&self.core.db)
         .await?;
-        let (readers, others): (Vec<&MemberRow>, Vec<&MemberRow>) =
-            members.iter().partition(|member| member.read_seq >= seq);
+        let (readers, others): (Vec<&MemberRow>, Vec<&MemberRow>) = members
+            .iter()
+            .filter(|member| member.reads.were_there(seq))
+            .partition(|member| member.reads.have_read(seq));
         if conv.is_anonymous() {
             return Ok((Vec::new(), others.len() as i32));
         }

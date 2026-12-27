@@ -336,7 +336,7 @@ describe("MiniAppScreen", () => {
               create(dev.ScopeInfoSchema, {
                 scope,
                 domain: scope.split(":")[0],
-                sensitive: scope === "wallet:write",
+                sensitive: scope === "wallet:write" || scope === "live:broadcast",
                 description: { ja: `できること ${scope}`, en: scope },
               }),
             ),
@@ -390,6 +390,18 @@ describe("MiniAppScreen", () => {
       scopes: ["wallet:write"],
       draft: false,
     });
+  });
+
+  it("asks for a power with a name of its own beside the writing of its domain", async () => {
+    const sent = signIn({ overrides: authorizing(["live:write"]) });
+    await open();
+    await ask("1", authorize(["live:write", "live:broadcast"]));
+    expect(await screen.findByText("できること live:broadcast")).toBeOnTheScreen();
+    expect(screen.queryByText("できること live:write")).toBeNull();
+    expect(screen.getByText("要注意")).toBeOnTheScreen();
+    await pressArmed("mini-app-allow");
+    await waitFor(() => expect(answerTo("1")?.result).toEqual({ code: "one-time" }));
+    expect(sent[1]?.request).toMatchObject({ scopes: ["live:broadcast"] });
   });
 
   it("opens no second sheet when two calls ask at once, nor one after a no", async () => {

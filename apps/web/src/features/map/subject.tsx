@@ -10,6 +10,7 @@ import { useMe } from "#/stores/session";
 import { useFlyTo, useFlyToUsers } from "./camera";
 import {
   conversationClient,
+  dropClient,
   friendClient,
   locationClient,
   placeClient,
@@ -23,6 +24,7 @@ const clients = {
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  drops: dropClient,
   conversations: conversationClient,
 };
 
@@ -120,6 +122,10 @@ export function OpenSubject({
             }
             case "post":
               open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
+              flyTo(found.point.lng, found.point.lat, 16);
+              break;
+            case "drop":
+              open({ kind: "drop", id: found.drop.id });
               flyTo(found.point.lng, found.point.lat, 16);
               break;
             case "at":

@@ -21,7 +21,7 @@ fn comment_on(to: &TestUser, from: &TestUser, note_id: Uuid, comment_id: Uuid) -
         "engagement.comment",
         Localized::new("コメントが来たよ！", "New comment"),
         Localized::same("ひどいこと書いてやる"),
-        format!("/notes/{note_id}?comment={comment_id}"),
+        tokuly_core::pages::NOTE.path(note_id).at_comment(comment_id),
     )
     .actor(from.id)
     .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
@@ -47,7 +47,7 @@ async fn a_taken_down_subject_leaves_every_inbox_but_the_owners_notice() {
         "system.content_removed",
         Localized::new("投稿が削除されたよ", "Your post was removed"),
         Localized::same("…"),
-        "/notifications",
+        tokuly_core::pages::NOTIFICATIONS,
     )
     .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id);
     ctx.deliver_to_inbox(&notice).await;
@@ -111,6 +111,26 @@ async fn restored_content_is_told_about_again() {
     ctx.notify.handle_event(about("admin.content.restored")).await.unwrap();
     assert!(kinds(&ctx, &alice).await.is_empty(), "what was withdrawn stays away");
     ctx.deliver_to_inbox(&comment_on(&alice, &bob, note_id, Uuid::now_v7())).await;
+    assert_eq!(kinds(&ctx, &alice).await.len(), 1);
+}
+
+/// A comment whose own takedown was reversed while its note was down comes back with the note.
+#[tokio::test]
+async fn what_comes_back_with_other_content_is_told_about_again() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let (note_id, comment_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let (notes, comments) = (SubjectType::SUBJECT_TYPE_NOTE as i32, SubjectType::SUBJECT_TYPE_COMMENT as i32);
+    for (kind, id) in [(comments, comment_id), (notes, note_id)] {
+        let removed =
+            serde_json::json!({ "subject_type": kind, "subject_id": id, "reason": "spam", "moderator_id": null });
+        ctx.notify.handle_event(event("admin.content.removed", removed)).await.unwrap();
+    }
+    let restored = serde_json::json!({
+        "action_id": Uuid::now_v7(), "subject_type": notes, "subject_id": note_id, "with": [comment_id],
+    });
+    ctx.notify.handle_event(event("admin.content.restored", restored)).await.unwrap();
+    ctx.deliver_to_inbox(&comment_on(&alice, &bob, note_id, comment_id)).await;
     assert_eq!(kinds(&ctx, &alice).await.len(), 1);
 }
 
@@ -217,7 +237,7 @@ async fn an_unsend_handled_at_the_same_time_as_the_message_leaves_nothing() {
 
 /// A notification about `subject` as its producer writes it.
 fn about(to: &TestUser, kind: &str, subject: (SubjectType, Uuid), data: serde_json::Value) -> NotificationRequest {
-    NotificationRequest::new(to.id, kind, Localized::same(kind), Localized::same("…"), "/somewhere")
+    NotificationRequest::new(to.id, kind, Localized::same(kind), Localized::same("…"), tokuly_core::pages::HOME)
         .subject(subject.0, subject.1)
         .data(data)
 }
@@ -259,7 +279,7 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         "ask.answered",
         Localized::same("bobさんが質問に答えたよ！"),
         Localized::same("the answer text"),
-        format!("/ask/q/{question}"),
+        tokuly_core::pages::QUESTION.path(question),
     )
     .actor(bob.id)
     .collapse(format!("ask.answered:{question}"))
@@ -270,10 +290,13 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         "ask.question",
         Localized::same("質問が届いたよ！"),
         Localized::same("?"),
-        "/ask",
+        tokuly_core::pages::ASK,
     )
     .data(serde_json::json!({ "question_id": question }));
     ctx.deliver_to_inbox(&asked).await;
+    // Who likes the answer is told of under the question's ID.
+    let subject = (SubjectType::SUBJECT_TYPE_QUESTION, question);
+    ctx.deliver_to_inbox(&about(&bob, "engagement.like", subject, serde_json::json!({}))).await;
     assert_eq!(ctx.inbox(&alice).await.notifications.len(), 4);
 
     withdraw_event(&ctx, "video.video.deleted", serde_json::json!({ "video_id": video, "owner_id": bob.id })).await;
@@ -291,8 +314,11 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         .await;
     assert!(kinds(&ctx, &alice).await.is_empty());
     assert_eq!(kinds(&ctx, &bob).await, ["ask.question"], "the question itself is still there");
-    // The question can be answered again, and that is announced.
+    // The question can be answered again, and that is announced. The first event handled again changes nothing of it.
+    let earlier = event("ask.answer.deleted", serde_json::json!({ "question_id": question, "owner_id": bob.id }));
     ctx.deliver_to_inbox(&answered).await;
+    ctx.notify.handle_event(earlier).await.unwrap();
+    assert_eq!(kinds(&ctx, &alice).await, ["ask.answered"]);
 }
 
 #[tokio::test]
@@ -647,10 +673,15 @@ async fn a_heart_stays_with_the_reply_author_when_the_thread_is_hidden() {
     let (owner, alice, bob) = (ctx.app.user("owner").await, ctx.app.user("alice").await, ctx.app.user("bob").await);
     let (note_id, thread, reply) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     // As engagement writes a heart: the thread is named, but not as a `*_id`.
-    let heart =
-        NotificationRequest::new(bob.id, "engagement.heart", Localized::same("❤️"), Localized::same("返信"), "/")
-            .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
-            .data(serde_json::json!({ "comment_id": reply, "thread": thread, "edited_at": null }));
+    let heart = NotificationRequest::new(
+        bob.id,
+        "engagement.heart",
+        Localized::same("❤️"),
+        Localized::same("返信"),
+        tokuly_core::pages::HOME,
+    )
+    .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
+    .data(serde_json::json!({ "comment_id": reply, "thread": thread, "edited_at": null }));
     ctx.notify.handle_request(&event_at(NOTIFY_TOPIC, heart, Utc::now() - chrono::Duration::seconds(5))).await.unwrap();
     ctx.notify.handle_event(comment_hidden(thread, &alice, &[owner.id], Utc::now())).await.unwrap();
     assert_eq!(kinds(&ctx, &bob).await, ["engagement.heart"]);

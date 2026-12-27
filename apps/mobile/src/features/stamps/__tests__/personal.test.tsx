@@ -4,16 +4,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, stamp } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
+import { uploadPicked } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { uploadAndProcess } from "#/lib/upload";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PersonalStamps } from "../personal";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadPicked: jest.fn() }));
 jest.mock("react-native-vision-camera", () => ({}));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), trimVideo: jest.fn() }));
 // The editor has its own tests: here it cuts at once.
@@ -81,7 +81,7 @@ it("makes a stamp of a picture; a refused word keeps it, and the second try send
   jest.mocked(pickFromLibrary).mockResolvedValue({
     media: [{ uri: "file:///p.jpg", kind: "image", name: "p.jpg", contentType: "image/jpeg" }],
   });
-  jest.mocked(uploadAndProcess).mockResolvedValue({ id: "a1" } as never);
+  jest.mocked(uploadPicked).mockResolvedValue({ id: "a1" } as never);
   await show();
   await fireEvent.press(await screen.findByTestId("fill-makeStamp"));
   await fireEvent.press(await screen.findByText("ライブラリから選ぶ"));
@@ -99,7 +99,7 @@ it("makes a stamp of a picture; a refused word keeps it, and the second try send
     emoji: "",
     keywords: [],
   });
-  expect(uploadAndProcess).toHaveBeenCalledTimes(1);
+  expect(uploadPicked).toHaveBeenCalledTimes(1);
 });
 
 it("reads every page, saves only what changed, and puts a new order to the server", async () => {

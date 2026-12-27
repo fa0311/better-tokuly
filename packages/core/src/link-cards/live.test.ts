@@ -6,12 +6,17 @@ import { changedLinkTarget, linkCardTopic, linkStateKey, toLinkCard } from "./in
 const { SubjectType } = common;
 const { SubjectState } = engagement;
 
-function card(type: common.SubjectType, state: engagement.SubjectState, available = true) {
+function card(
+  type: common.SubjectType,
+  state: engagement.SubjectState,
+  available = true,
+  path = "/x/id-1",
+) {
   const shown = toLinkCard(
     create(engagement.LinkTargetSchema, {
       url: "u",
       state,
-      subject: { subject: { type, id: available ? "id-1" : "" }, available },
+      subject: { subject: { type, id: available ? "id-1" : "" }, available, path },
     }),
   );
   if (available && shown.status !== "available") throw new Error("not available");
@@ -31,6 +36,8 @@ describe("the topic a card follows", () => {
     expect(linkCardTopic(card(SubjectType.PLAN, SubjectState.UPCOMING))).toBeUndefined();
     expect(linkCardTopic(card(SubjectType.WATCH_PARTY, SubjectState.ON_AIR))).toBeUndefined();
     expect(linkCardTopic(card(SubjectType.SPACE, SubjectState.UNSPECIFIED, false))).toBeUndefined();
+    const hangout = card(SubjectType.SPACE, SubjectState.ON_AIR, true, "/spaces/hangouts/id-1");
+    expect(linkCardTopic(hangout)).toBeUndefined();
     expect(linkCardTopic(undefined)).toBeUndefined();
   });
 });
@@ -50,6 +57,14 @@ describe("an event that tells of a changed state", () => {
           event: { case: "spaceUpdated", value: { space: { id: "id-1" } } },
         }),
       },
+      ...[
+        { case: "hangoutUpdated" as const, value: { hangout: { id: "id-1" } } },
+        { case: "hangoutPresence" as const, value: { hangoutId: "id-1", inside: true } },
+        { case: "hangoutRemoved" as const, value: { hangoutId: "id-1" } },
+      ].map((event) => ({
+        case: "spaces",
+        value: create(spaces.SpacesEventSchema, { event }),
+      })),
       {
         case: "plans",
         value: create(plans.PlansEventSchema, {

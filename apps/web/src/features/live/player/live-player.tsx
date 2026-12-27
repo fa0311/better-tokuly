@@ -1,5 +1,6 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
+import { asPlayer, recordingUrl } from "@tokuly/core/live";
 import { type MediaSession, watchOverWhep } from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import {
@@ -21,6 +22,7 @@ import { type QualityLevel, qualityLevels } from "#/features/video/player/levels
 import { useQualitySetting } from "#/features/video/player/settings-menu";
 import { cn } from "#/lib/cn";
 import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
+import { randomId } from "#/lib/random-id";
 import { useTranslation } from "#/lib/use-translation";
 import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
 import { loadableCap } from "./loadable-cap";
@@ -35,7 +37,7 @@ export interface LivePlayerHandle {
 /** The parts of a stream's playback the player reads. */
 export type PlayerStream = Pick<
   live.Playback,
-  "hlsUrl" | "whepUrl" | "dvrGetUrl" | "dvrWindowSeconds" | "token" | "hasLowerQualities"
+  "hlsUrl" | "whepUrl" | "dvrUrl" | "dvrWindowSeconds" | "token" | "hasLowerQualities"
 >;
 
 export interface LivePlayerProps {
@@ -67,10 +69,52 @@ const WITH_POINTER =
 const LIVE_EDGE_SECONDS = 4;
 /** How long a stream in one quality may stand still before its qualities are read again. */
 const STILL_ALONE_MS = 6000;
+/** How often the qualities are read again while a viewer who looks for them has the menu open. */
+const LOOK_AGAIN_MS = 4000;
 /** How long a quality that could not be loaded is left out of the player's own choice. */
 const PENALTY_MS = 30_000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
+
+/** The qualities a player knows, named after the short side, also for a stream held upright. */
+function levelsOf(player: Hls): QualityLevel[] {
+  return qualityLevels(
+    player.levels.map(({ width, height, codecSet }) => ({
+      height: Math.min(width, height),
+      codecSet,
+    })),
+    player.loadLevel,
+  );
+}
+
+/** Reads the qualities the server has now, beside the player that plays; none when it does not answer. Returns what stops it. */
+function readLevels(url: string, then: (levels: QualityLevel[]) => void): () => void {
+  let reader: Hls | undefined;
+  let stopped = false;
+  loadHls().then(
+    ({ default: HlsPlayer }) => {
+      if (stopped || !HlsPlayer.isSupported()) return;
+      const reading = new HlsPlayer({ autoStartLoad: false });
+      reader = reading;
+      reading.on(HlsPlayer.Events.MANIFEST_PARSED, () => then(levelsOf(reading)));
+      reading.on(HlsPlayer.Events.ERROR, (_event, { fatal }) => fatal && then([]));
+      reading.loadSource(url);
+    },
+    () => !stopped && then([]),
+  );
+  return () => {
+    stopped = true;
+    reader?.destroy();
+  };
+}
+
+/** When the picture on screen was recorded (epoch milliseconds), as the playlist dates it. */
+function recordedAt(element: HTMLVideoElement | null, player: Hls | null): number | undefined {
+  if (player) return player.playingDate?.getTime();
+  // Where the browser plays HLS itself: the date of the start of its timeline (HTML, `getStartDate`).
+  const start = (element as { getStartDate?(): Date } | null)?.getStartDate?.().getTime();
+  return element && start ? start + element.currentTime * 1000 : undefined;
+}
 
 /** How long to wait before the next attempt after `failures` failed ones in a row. */
 export function retryDelay(failures: number): number {
@@ -112,17 +156,28 @@ export function LivePlayer({
       ? "webrtc"
       : "hls",
   );
-  /** The qualities HLS offers, which one plays and which the viewer chose (its height; `null`: automatic). */
-  const [levels, setLevels] = useState<QualityLevel[]>([]);
+  /**
+   * The qualities this session has, `null` until its playlist was read (and where the browser plays HLS
+   * itself). None is listed whose size is not known yet: a stream has that with its first pictures.
+   */
+  const [read, setRead] = useState<QualityLevel[] | null>(null);
+  const levels = read ?? [];
+  /** Which one plays, and which the viewer chose (its height; `null`: automatic). */
   const [playingLevel, setPlayingLevel] = useState(-1);
+  /** The qualities the server has made since this session opened: the next one has them. */
+  const [made, setMade] = useState<QualityLevel[] | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
   const hlsPlayer = useRef<Hls | null>(null);
   const chosenNow = useRef<number | null>(null);
+  /** The player of the recording while rewinding. */
+  const recording = useRef<Hls | null>(null);
   /** Rewinding: the wall-clock moment the recording is played from; `null` at the live edge. */
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
   /** Changing it opens a new media session (a retry after the last one broke). */
   const [attempt, setAttempt] = useState(0);
+  /** Sent with every session this player opens: each takes the place of the one before in the viewer count. */
+  const [secret] = useState(randomId);
   /** Media sessions that failed in a row; playing resets it. Spaces the retries out. */
   const failures = useRef(0);
   const [waiting, setWaiting] = useState(true);
@@ -136,7 +191,7 @@ export function LivePlayer({
   /** The slider while it is being dragged (seconds behind live). */
   const [dragging, setDragging] = useState<number | null>(null);
 
-  const dvrSeconds = playback.dvrGetUrl
+  const dvrSeconds = playback.dvrUrl
     ? Math.max(0, Math.min(playback.dvrWindowSeconds, Math.floor((now - startedAtMs) / 1000)))
     : 0;
 
@@ -182,18 +237,32 @@ export function LivePlayer({
 
     if (rewindFromMs !== null) {
       const seconds = Math.max(1, Math.ceil((Date.now() - rewindFromMs) / 1000));
-      element.src = `${urls.dvrGetUrl}&start=${encodeURIComponent(
-        new Date(rewindFromMs).toISOString(),
-      )}&duration=${seconds}`;
-      const onEnded = () => setRewindFromMs(null);
-      const onError = () => setRewindFromMs(null);
-      element.addEventListener("ended", onEnded);
-      element.addEventListener("error", onError);
-      start();
+      const url = recordingUrl(urls.dvrUrl, rewindFromMs, seconds);
+      const toLive = () => {
+        if (!abort.signal.aborted) setRewindFromMs(null);
+      };
+      element.addEventListener("ended", toLive);
+      element.addEventListener("error", toLive);
+      loadHls().then(({ default: HlsPlayer }) => {
+        if (abort.signal.aborted) return;
+        if (!HlsPlayer.isSupported()) {
+          element.src = url;
+          start();
+          return;
+        }
+        const player = createHls(HlsPlayer);
+        recording.current = player;
+        player.on(HlsPlayer.Events.MANIFEST_PARSED, start);
+        player.on(HlsPlayer.Events.ERROR, (_event, { fatal }) => fatal && toLive());
+        player.loadSource(url);
+        player.attachMedia(element);
+      }, toLive);
       return () => {
         abort.abort();
-        element.removeEventListener("ended", onEnded);
-        element.removeEventListener("error", onError);
+        recording.current?.destroy();
+        recording.current = null;
+        element.removeEventListener("ended", toLive);
+        element.removeEventListener("error", toLive);
         element.removeAttribute("src");
         element.load();
       };
@@ -201,7 +270,7 @@ export function LivePlayer({
 
     if (transport === "webrtc") {
       watchOverWhep(
-        urls.whepUrl,
+        asPlayer(urls.whepUrl, secret),
         urls.token,
         (media) => {
           if (element.srcObject !== media) element.srcObject = media;
@@ -242,7 +311,7 @@ export function LivePlayer({
           if (abort.signal.aborted) return;
           if (!HlsPlayer.isSupported()) {
             // Browsers that play HLS themselves (iPhones).
-            element.src = urls.hlsUrl;
+            element.src = asPlayer(urls.hlsUrl, secret);
             element.addEventListener("error", () => again(true), { once: true });
             start();
             return;
@@ -259,27 +328,19 @@ export function LivePlayer({
           });
           hls = player;
           hlsPlayer.current = player;
-          const offered = () =>
-            qualityLevels(
-              // Named after the short side, also for a stream held upright.
-              player.levels.map(({ width, height, codecSet }) => ({
-                height: Math.min(width, height),
-                codecSet,
-              })),
-              player.loadLevel,
-            );
           const playChosen = () => {
-            const level = offered().find(({ height }) => height === chosenNow.current);
+            const level = levelsOf(player).find(({ height }) => height === chosenNow.current);
             if (level && player.autoLevelEnabled) player.loadLevel = level.index;
           };
           player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
-            setLevels(offered());
+            setRead(levelsOf(player));
+            setMade(null);
             playChosen();
             start();
           });
           player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => {
             setPlayingLevel(level);
-            const plays = offered().find(({ index }) => index === level);
+            const plays = levelsOf(player).find(({ index }) => index === level);
             if (plays?.height === chosenNow.current) missed = 0;
           });
           player.on(HlsPlayer.Events.ERROR, (_event, data) => {
@@ -305,7 +366,7 @@ export function LivePlayer({
             // network error is retried, anything else asks the page.
             again(refused || data.type !== HlsPlayer.ErrorTypes.NETWORK_ERROR);
           });
-          player.loadSource(urls.hlsUrl);
+          player.loadSource(asPlayer(urls.hlsUrl, secret));
           player.attachMedia(element);
           latencyTimer = setInterval(() => {
             if (Number.isFinite(player.latency) && player.latency > 0) setLatency(player.latency);
@@ -330,14 +391,15 @@ export function LivePlayer({
       element.removeAttribute("src");
       element.load();
     };
-  }, [transport, rewindFromMs, attempt]);
+  }, [transport, rewindFromMs, attempt, secret]);
 
   // The qualities, and an open menu of them, stay through a session that opens again: the control keeps
   // its place and names what the viewer chose. They go with what has none.
   const hasQualities = transport === "hls" && rewindFromMs === null;
   useEffect(() => {
     if (hasQualities) return;
-    setLevels([]);
+    setRead(null);
+    setMade(null);
     setChoosing(false);
   }, [hasQualities]);
 
@@ -369,8 +431,8 @@ export function LivePlayer({
 
   // The playlist is read once, and the server may not have had the lower qualities yet. A picture that
   // stands still for want of one asks again.
-  const alone =
-    waiting && !paused && hasQualities && playback.hasLowerQualities && levels.length === 1;
+  const single = hasQualities && playback.hasLowerQualities && read !== null && read.length < 2;
+  const alone = waiting && !paused && single;
   // Counted again for every session.
   useEffect(() => {
     if (!alone) return;
@@ -378,11 +440,36 @@ export function LivePlayer({
     return () => clearTimeout(timer);
   }, [alone, attempt]);
 
+  // A stream has its own quality alone until the server has made the others. A picture that runs is not
+  // stopped for them; whoever looks for them in the menu is told, and gets them once they are there.
+  const notReady = single && !made;
+  const looksFor = notReady && choosing;
+  useEffect(() => {
+    if (!looksFor) return;
+    let stop = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      stop = readLevels(latest.current.playback.hlsUrl, (now) => {
+        stop();
+        if (now.length > 1) setMade(now);
+        else timer = setTimeout(look, LOOK_AGAIN_MS);
+      });
+    };
+    look();
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [looksFor]);
+
   /** Seconds the picture on screen lies behind the live edge. */
   const behind = () => {
     const element = video.current;
     if (rewindFromMs !== null)
-      return Math.max(0, (Date.now() - rewindFromMs) / 1000 - (element?.currentTime ?? 0));
+      return Math.max(
+        0,
+        (Date.now() - (recordedAt(element, recording.current) ?? rewindFromMs)) / 1000,
+      );
     return latency ?? 0;
   };
   useImperativeHandle(ref, () => ({
@@ -413,20 +500,23 @@ export function LivePlayer({
     else void frame.current?.requestFullscreen?.().catch(() => {});
   };
 
+  const offered = made ?? levels;
   const chooseLevel = (index: number) => {
-    const height = levels.find((level) => level.index === index)?.height ?? null;
+    const height = offered.find((level) => level.index === index)?.height ?? null;
     chosenNow.current = height;
     setChosen(height);
+    if (made) setAttempt((value) => value + 1);
     // From the next segment on: what is loaded plays out, so the picture does not stop.
-    if (hlsPlayer.current) hlsPlayer.current.nextLevel = index;
+    else if (hlsPlayer.current) hlsPlayer.current.nextLevel = index;
   };
+  const playingHeight = levels.find((level) => level.index === playingLevel)?.height;
   const quality = useQualitySetting({
-    levels,
-    level: levels.find(({ height }) => height === chosen)?.index ?? -1,
-    playingLevel,
+    levels: offered,
+    level: offered.find(({ height }) => height === chosen)?.index ?? -1,
+    playingLevel: offered.find(({ height }) => height === playingHeight)?.index ?? -1,
+    notReady,
     onLevel: chooseLevel,
   });
-  const playingHeight = levels.find((level) => level.index === playingLevel)?.height;
 
   const atLive = rewindFromMs === null;
   const shownBehind = dragging ?? Math.round(behind());
@@ -559,7 +649,7 @@ export function LivePlayer({
           </span>
           <span className="flex-1" />
           {/* First in the group that is aligned to the end: it comes and goes without moving the others. */}
-          {levels.length > 1 && (
+          {(offered.length > 1 || notReady) && (
             <SettingsMenu
               open={choosing}
               onOpenChange={setChoosing}

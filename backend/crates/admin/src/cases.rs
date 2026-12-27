@@ -31,7 +31,7 @@ const REVEAL_WINDOW: std::time::Duration = std::time::Duration::from_secs(3600);
 
 macro_rules! case_columns {
     () => {
-        "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, status, report_count, categories, \
+        "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, original_url, status, report_count, categories, \
          assignee_id, assigned_at, last_reported_at, resolution, content_removed, resolution_reason, resolved_by, \
          resolved_at, created_at, automatic, urgent, upload_held, upload_refused"
     };
@@ -42,7 +42,9 @@ pub(crate) use case_columns;
 pub(crate) struct CaseRow {
     pub id: Uuid,
     pub subject_type: i32,
-    pub subject_id: Uuid,
+    /// `None` of a case about an account that is erased: it ended with it
+    /// ([`Admin::end_cases_about_account`]). Every other case has one.
+    pub subject_id: Option<Uuid>,
     pub subject_owner_id: Option<Uuid>,
     /// The content hides its author; see `owners.rs` for who may see
     /// `subject_owner_id` then.
@@ -52,6 +54,8 @@ pub(crate) struct CaseRow {
     /// What the reporters received, as kept for moderation (see `intake.rs`).
     /// Shown like the reports: in an opened case only ([`Admin::opened_case`]).
     pub reported_content: String,
+    /// Content of another server: its address there. Shown like `reported_content`.
+    pub original_url: String,
     pub status: String,
     pub report_count: i32,
     pub categories: Vec<String>,
@@ -71,6 +75,14 @@ pub(crate) struct CaseRow {
     pub upload_refused: bool,
 }
 
+/// The refusal of everything that would go on with a case about an erased account.
+pub(crate) fn account_deleted() -> AppError {
+    AppError::precondition(
+        "CASE_ACCOUNT_DELETED",
+        "the account this case was about is deleted, and the case ended with it",
+    )
+}
+
 impl CaseRow {
     pub fn is_open(&self) -> bool {
         self.status == STATUS_OPEN
@@ -78,14 +90,29 @@ impl CaseRow {
 
     /// Whether the case is about `user_id`: their content, or their account.
     pub fn is_about(&self, user_id: Uuid) -> bool {
-        self.subject_owner_id == Some(user_id)
-            || (self.subject_type == SubjectType::SUBJECT_TYPE_USER as i32 && self.subject_id == user_id)
+        self.subject_owner_id == Some(user_id) || (self.is_about_account() && self.subject_id == Some(user_id))
+    }
+
+    /// The case is about an account, not about content.
+    pub fn is_about_account(&self) -> bool {
+        self.subject_type == SubjectType::SUBJECT_TYPE_USER as i32
+    }
+
+    /// `(SubjectType as i32, id)` of what the case is about.
+    pub fn subject(&self) -> Option<(i32, Uuid)> {
+        self.subject_id.map(|id| (self.subject_type, id))
+    }
+
+    /// [`Self::subject`], for whoever acts on it: `CASE_ACCOUNT_DELETED` where
+    /// the case ended with the account it was about.
+    pub fn subject_to_act_on(&self) -> AppResult<(i32, Uuid)> {
+        self.subject().ok_or_else(account_deleted)
     }
 
     /// A look at this case, for the audit log.
     pub fn look(&self, kind: LookKind) -> Look {
         let look = Look::at(kind, "case", self.id, self.subject_owner_id);
-        if self.owner_hidden { look.hiding(Some((self.subject_type, self.subject_id))) } else { look }
+        if self.owner_hidden { look.hiding(self.subject()) } else { look }
     }
 
     /// The owner as far as a view may name them: a hidden owner only when
@@ -107,7 +134,7 @@ impl CaseRow {
             id: self.id.to_string(),
             subject: SubjectRef {
                 r#type: self.subject_type.into(),
-                id: self.subject_id.to_string(),
+                id: self.subject_id.map(|id| id.to_string()).unwrap_or_default(),
                 ..Default::default()
             }
             .into(),
@@ -303,7 +330,10 @@ impl Admin {
     /// this one learns neither the author nor who else reported it. Reporters are people of that thread or group too,
     /// and in an anonymous group nobody is told who is in it.
     pub(crate) async fn involved_in(&self, staff: &Staff, case: &CaseRow) -> AppResult<bool> {
-        Ok(case.owner_hidden && self.is_party_to_hidden(staff.id, case.subject_type, case.subject_id).await?)
+        match case.subject().filter(|_| case.owner_hidden) {
+            Some((subject_type, subject_id)) => self.is_party_to_hidden(staff.id, subject_type, subject_id).await,
+            None => Ok(false),
+        }
     }
 
     /// A case as the moderator who opened it sees it, and whether that view
@@ -330,6 +360,7 @@ impl Admin {
         // never in lists, and never in a case about the caller (`GetCase`
         // does not open those through this).
         case.reported_content = row.reported_content.clone();
+        case.original_url = row.original_url.clone();
         Ok((case, reveal && row.subject_owner_id.is_some()))
     }
 
@@ -498,11 +529,12 @@ mod tests {
         let row = CaseRow {
             id: Uuid::now_v7(),
             subject_type: 3,
-            subject_id: Uuid::now_v7(),
+            subject_id: Some(Uuid::now_v7()),
             subject_owner_id: Some(owner),
             owner_hidden: false,
             subject_title: "こんにちは".into(),
             reported_content: String::new(),
+            original_url: String::new(),
             subject_path: "/notes/x".into(),
             status: STATUS_RESOLVED.into(),
             report_count: 2,

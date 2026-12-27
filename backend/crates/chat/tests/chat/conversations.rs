@@ -330,7 +330,6 @@ async fn groups_are_created_with_friends() {
     let hanako_view = ctx.conversation(&hanako, &group.id).await;
     assert_eq!(hanako_view.conversation.viewer.role, MemberRole::MEMBER_ROLE_MEMBER);
     assert_eq!(hanako_view.conversation.viewer.unread_count, 0);
-    assert_eq!(ctx.app.events_by("chat.member.joined", owner.id).await.len(), 2);
 }
 
 #[tokio::test]
@@ -1379,4 +1378,84 @@ async fn the_server_can_open_conversations_and_post_in_them() {
         ctx.conversation(&customer, &requested.id).await.conversation.viewer.request_state,
         RequestState::REQUEST_STATE_ACCEPTED
     );
+}
+
+#[tokio::test]
+async fn who_came_later_has_not_read_what_was_said_before() {
+    let ctx = start().await;
+    let (hana, sora) = ctx.friends("hana", "sora").await;
+    let (riku, mio) = (ctx.app.user("riku").await, ctx.app.user("mio").await);
+    ctx.befriend(&hana, &riku).await;
+    let group = ctx.group(&hana, "Trip", &[&sora]).await;
+    let before = ctx.text(&hana, &group.id, "before").await;
+    ctx.mark_read(&sora, &group.id).await;
+    let add = AddMembersRequest {
+        conversation_id: group.id.clone(),
+        user_ids: vec![riku.id.to_string()],
+        ..Default::default()
+    };
+    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &hana, &add).await.unwrap();
+    let made: CreateGroupInviteResponse = ctx
+        .call(
+            "GroupInvite",
+            "CreateGroupInvite",
+            &hana,
+            &CreateGroupInviteRequest { conversation_id: group.id.clone(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    let join = JoinGroupByInviteRequest { code: made.invite.code.clone(), ..Default::default() };
+    let _: JoinGroupByInviteResponse = ctx.call("GroupInvite", "JoinGroupByInvite", &mio, &join).await.unwrap();
+
+    let who_read = async |message: &Message| {
+        let receipts: ListReadReceiptsResponse = ctx
+            .call(
+                "Message",
+                "ListReadReceipts",
+                &hana,
+                &ListReadReceiptsRequest { message_id: message.id.clone(), ..Default::default() },
+            )
+            .await
+            .unwrap();
+        let mut readers: Vec<String> = receipts.receipts.iter().map(|receipt| receipt.user.id.clone()).collect();
+        readers.sort();
+        (ctx.message(&hana, &message.id).await.read_count, readers, receipts.unread_member_count)
+    };
+    let ids = |users: &[&tokuly_testkit::TestUser]| {
+        let mut ids: Vec<String> = users.iter().map(|user| user.id.to_string()).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(who_read(&before).await, (1, ids(&[&sora]), 0), "nor do they have it still to read");
+
+    // What is said from then on is said to them, and the others hear since when they are there.
+    let after = ctx.text(&hana, &group.id, "after").await;
+    assert_eq!(who_read(&after).await, (0, vec![], 3));
+    let mut hana_events = ctx.listen(&hana).await;
+    ctx.mark_read(&riku, &group.id).await;
+    ctx.text(&mio, &group.id, "hello").await;
+    let events = ctx.events(&mut hana_events).await;
+    let told: Vec<i64> = [&riku, &mio]
+        .iter()
+        .filter_map(|user| {
+            events.iter().find_map(|event| match event {
+                Push::ReadReceipt(read) if read.user_id == user.id.to_string() => Some(read.joined_seq),
+                _ => None,
+            })
+        })
+        .collect();
+    assert_eq!(told.len(), 2, "{events:?}");
+    let cursors = ctx.conversation(&hana, &group.id).await.read_cursors;
+    for (user, joined_seq) in [&riku, &mio].iter().zip(told) {
+        let cursor = cursors.iter().find(|cursor| cursor.user_id == user.id.to_string()).unwrap();
+        assert_eq!(cursor.joined_seq, joined_seq);
+        assert!(before.seq <= joined_seq && joined_seq < after.seq);
+    }
+    assert_eq!(who_read(&after).await, (2, ids(&[&riku, &mio]), 1));
+    assert_eq!(who_read(&before).await, (1, ids(&[&sora]), 0));
+
+    // Whoever clears the history has read it all the same.
+    let hide = HideConversationRequest { conversation_id: group.id.clone(), clear_history: true, ..Default::default() };
+    let _: HideConversationResponse = ctx.call("Conversation", "HideConversation", &sora, &hide).await.unwrap();
+    assert_eq!(who_read(&before).await, (1, ids(&[&sora]), 0), "clearing it is nobody else's to notice");
 }

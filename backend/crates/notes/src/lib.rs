@@ -11,6 +11,8 @@
 //!   demo simulator).
 //! - [`listed`]: the notes everyone may see, as plain data, for publishing
 //!   them to other servers (federation, through a bridge).
+//! - [`answers`]: what the chat domain's Tokuly Bot answers to a note is a
+//!   part of the note, kept here (through a bridge both ways).
 //! - [`remote`]: posts from other servers the federation domain hands over
 //!   (through a bridge), shown in their readers' following timelines.
 //!
@@ -30,6 +32,7 @@
 //! | [`remote`] | posts from other servers: taking them, their readers, their place in the following timeline |
 //! | [`remote_polls`] | the polls of those posts: their counts as told, votes from here |
 //! | [`hashtags`] | the hashtag directory, trending, completion |
+//! | [`answers`] | what Tokuly Bot answers to a note: asking it, what it may read, keeping its answer |
 //! | `hydrate` | note rows → the `Note` messages one viewer gets |
 //! | [`stories`], [`highlights`] | stories, their viewers and reactions, the archive, highlights |
 //! | [`channels`] | channels: posting into them, followers, moderators, pins, the channel timeline |
@@ -48,6 +51,7 @@ use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::notes::{NotesEvent, notes_event::Event as Push};
 
+pub mod answers;
 mod antenna_svc;
 pub mod antennas;
 mod authors;
@@ -104,6 +108,8 @@ pub struct NotesInner {
     pub(crate) antenna_index: antennas::AntennaIndex,
     /// How votes in polls of other servers get there.
     remote_votes: RwLock<Arc<dyn remote_polls::RemoteVotes>>,
+    /// Who says whether a note asks Tokuly Bot.
+    bot: RwLock<Arc<dyn answers::AskedBot>>,
 }
 
 /// The notes domain. Cheap to clone.
@@ -130,6 +136,7 @@ impl Notes {
             cfg,
             antenna_index: Default::default(),
             remote_votes: RwLock::new(Arc::new(remote_polls::NoVotes)),
+            bot: RwLock::new(Arc::new(answers::NoBot)),
         }));
         subjects::register(&notes);
         notes.core.content_tables.register(&[("notes", "notes"), ("stories", "stories")]);
@@ -152,6 +159,15 @@ impl Notes {
 
     pub(crate) fn remote_votes(&self) -> Arc<dyn remote_polls::RemoteVotes> {
         self.remote_votes.read().clone()
+    }
+
+    /// Connects Tokuly Bot. Until this is called no note asks it.
+    pub fn set_bot(&self, bot: Arc<dyn answers::AskedBot>) {
+        *self.bot.write() = bot;
+    }
+
+    pub(crate) fn bot(&self) -> Arc<dyn answers::AskedBot> {
+        self.bot.read().clone()
     }
 
     /// Registers every notes service on the Connect router.

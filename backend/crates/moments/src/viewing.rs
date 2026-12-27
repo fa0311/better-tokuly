@@ -23,7 +23,7 @@
 //! (`moment_deliveries`): they can still report it after it is gone.
 use std::collections::HashMap;
 
-use tokuly_core::{adults_only, adults_only_shown, prelude::*, subject::Seen, wheres::Where};
+use tokuly_core::{adults_only, adults_only_shown, prelude::*, subject::Seen, wheres::ReadNumber};
 use tokuly_identity::users;
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
@@ -181,8 +181,15 @@ impl Moments {
     }
 
     /// The moments as `viewer` sees them. `unlocked`: [`Self::unlocked`]
-    /// of the viewer (asked once per page).
-    pub(crate) async fn render(&self, viewer: Uuid, unlocked: bool, rows: &[MomentRow]) -> AppResult<Vec<Moment>> {
+    /// of the viewer (asked once per page). `read`: begun before the rows were
+    /// read.
+    pub(crate) async fn render(
+        &self,
+        viewer: Uuid,
+        unlocked: bool,
+        rows: &[MomentRow],
+        read: ReadNumber,
+    ) -> AppResult<Vec<Moment>> {
         let core = &self.core;
         let open: Vec<Uuid> = rows.iter().filter(|m| m.user_id == viewer || unlocked).map(|m| m.id).collect();
         let hidden = graph::blocked_ids_either(core, viewer).await?;
@@ -227,7 +234,7 @@ impl Moments {
                 back: back.into(),
                 front: front.into(),
                 caption: if locked { String::new() } else { row.caption.clone() },
-                r#where: wheres.get(&row.id).map(Where::to_proto).into(),
+                r#where: wheres.get(&row.id).map(|place| place.to_proto(read)).into(),
                 locked,
                 reaction_count: count,
                 // Newest first; the viewer's own, when older, comes after them.

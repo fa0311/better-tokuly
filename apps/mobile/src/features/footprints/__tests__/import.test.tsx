@@ -4,15 +4,15 @@ import { create, geo, media } from "@tokuly/api";
 import * as DocumentPicker from "expo-document-picker";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { uploadPicked } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { uploadAndProcess } from "#/lib/upload";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ImportScreen } from "../import-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadPicked: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
@@ -100,7 +100,7 @@ describe("the import screen", () => {
       canceled: false,
       assets: [{ uri: "file:///walk.gpx", name: "walk.gpx", mimeType: "application/gpx+xml" }],
     } as never);
-    jest.mocked(uploadAndProcess).mockResolvedValue(create(media.AssetSchema, { id: "a1" }));
+    jest.mocked(uploadPicked).mockResolvedValue(create(media.AssetSchema, { id: "a1" }));
     await show(<ImportScreen />);
 
     expect(await screen.findByText("まだインポートしていないよ")).toBeTruthy();
@@ -110,9 +110,7 @@ describe("the import screen", () => {
 
     fireEvent.press(screen.getByTestId("import-choose"));
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["start"]));
-    expect(jest.mocked(uploadAndProcess).mock.calls[0]?.[1].purpose).toBe(
-      media.AssetPurpose.LOCATION_IMPORT,
-    );
+    expect(jest.mocked(uploadPicked).mock.calls[0]?.[1]).toBe(media.AssetPurpose.LOCATION_IMPORT);
     expect(written[0]?.request).toEqual({ assetId: "a1", shared: false });
   });
 

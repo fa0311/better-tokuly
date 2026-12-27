@@ -63,6 +63,7 @@ export function toOwnPosition(location: Location.LocationObject): OwnPosition {
     speedMps: location.coords.speed,
     headingDegrees: location.coords.heading,
     recordedAt: location.timestamp,
+    mocked: location.mocked,
   };
 }
 

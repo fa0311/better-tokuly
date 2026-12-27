@@ -5,6 +5,8 @@
 //! must be unique. Every argument therefore carries a `chat` prefix in both.
 use clap::Args;
 
+use crate::secret;
+
 #[derive(Debug, Clone, Args)]
 pub struct ChatConfig {
     // ── calls (LiveKit) ──
@@ -358,7 +360,7 @@ pub struct ChatConfig {
     pub pov_reply_seconds: i64,
 
     // ── secret talk ──
-    /// Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the
+    /// Secret talks: end-to-end encrypted conversations of friends, two or a group, on MLS. Off until the
     /// remaining product decisions (minors, reports, key backup) are made.
     #[arg(
         id = "chat_e2ee_enabled",
@@ -377,6 +379,16 @@ pub struct ChatConfig {
         default_value_t = 10
     )]
     pub e2ee_max_devices: i64,
+
+    /// Members a secret talk of a group may have, 2 to 50. Every device of a member is one more to
+    /// encrypt to: with 200 devices a phone needs a good second or more to join.
+    #[arg(
+        id = "chat_e2ee_max_group_members",
+        long = "chat-e2ee-max-group-members",
+        env = "TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS",
+        default_value_t = 20
+    )]
+    pub e2ee_max_group_members: i32,
 }
 
 impl Default for ChatConfig {
@@ -420,6 +432,7 @@ impl Default for ChatConfig {
             pov_reply_seconds: 86400,
             e2ee_enabled: false,
             e2ee_max_devices: 10,
+            e2ee_max_group_members: 20,
         }
     }
 }
@@ -474,6 +487,17 @@ impl ChatConfig {
         anyhow::ensure!(
             (1..=100).contains(&self.e2ee_max_devices),
             "TOKULY_CHAT_E2EE_MAX_DEVICES must be between 1 and 100"
+        );
+        anyhow::ensure!(
+            (2..=50).contains(&self.e2ee_max_group_members),
+            "TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS must be between 2 and 50"
+        );
+        // `SecretTalkService` names the devices of a group in one request.
+        anyhow::ensure!(
+            !self.e2ee_enabled
+                || i64::from(self.e2ee_max_group_members) * self.e2ee_max_devices <= secret::MAX_GROUP_DEVICES,
+            "TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS times TOKULY_CHAT_E2EE_MAX_DEVICES must not be over {}",
+            secret::MAX_GROUP_DEVICES
         );
         anyhow::ensure!(
             self.pov_answer_seconds > 0 && self.pov_reply_seconds > 0,
@@ -541,6 +565,7 @@ impl ChatConfig {
         "bot_summary_max_messages",
         "bot_summary_part_tokens",
         "max_group_members",
+        "e2ee_max_group_members",
         "edit_window_seconds",
         "request_message_limit",
         "messages_per_minute",

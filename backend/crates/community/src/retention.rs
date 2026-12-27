@@ -327,7 +327,7 @@ impl Community {
             "UPDATE community_events e SET deleted_at = c.deleted_at FROM communities c
              WHERE c.id = $1 AND e.community_id = c.id AND e.deleted_at IS NULL",
             "UPDATE communities SET icon = NULL, icon_asset_id = NULL, banner = NULL, banner_asset_id = NULL,
-                    description = '', rules = '[]', purged_at = now()
+                    description = '', link_url = NULL, link_preview = NULL, rules = '[]', purged_at = now()
              WHERE id = $1",
         ] {
             sqlx::query(statement).bind(community_id).execute(&mut *tx).await?;

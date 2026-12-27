@@ -4,12 +4,13 @@ import { type MapPoint, wherePath } from "@tokuly/core/map";
 import type { PlaceStart } from "@tokuly/core/notes";
 import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
+import { LeaveDropForm } from "../drops/leave";
 import { useLocations } from "../locations-store";
 import { useWayThere } from "../way-there";
 
@@ -33,6 +34,7 @@ export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions
   const wayThere = useWayThere({ placeId: id, name, lat: center.lat, lng: center.lng });
   const share = useShareSheet({ type: common.SubjectType.PLACE, id }, { title: name });
   const save = useSavePlace(id);
+  const [dropping, setDropping] = useState(false);
   return {
     offers: offers(
       "place",
@@ -48,6 +50,7 @@ export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions
     ),
     runs: {
       checkIn: () => router.push(`/places/${id}/check-in`),
+      drop: () => setDropping(true),
       note: writeNote({ placeId: id, name, lat: center.lat, lng: center.lng }),
       wayThere: wayThere.open,
       save: () => {
@@ -59,6 +62,11 @@ export function usePlaceActions(place: geo.Place, center: MapPoint): SpotActions
       <>
         {wayThere.sheet}
         {share.sheet}
+        <LeaveDropForm
+          visible={dropping}
+          spot={{ lat: center.lat, lng: center.lng, placeId: id, name }}
+          onClose={() => setDropping(false)}
+        />
       </>
     ),
   };
@@ -72,10 +80,12 @@ export function usePointActions(
 ): SpotActions {
   const own = useLocations((state) => state.own);
   const wayThere = useWayThere({ ...point, name: title });
+  const [dropping, setDropping] = useState(false);
   const share = useShareLink(wherePath({ location: point }) ?? "/map", title);
   return {
     offers: offers("point", { ...point, name }, { own }, ON_MAP),
     runs: {
+      drop: () => setDropping(true),
       note: writeNote({ ...point, name: title }),
       wayThere: wayThere.open,
       share: share.open,
@@ -84,6 +94,11 @@ export function usePointActions(
       <>
         {wayThere.sheet}
         {share.sheet}
+        <LeaveDropForm
+          visible={dropping}
+          spot={{ ...point, name }}
+          onClose={() => setDropping(false)}
+        />
       </>
     ),
   };

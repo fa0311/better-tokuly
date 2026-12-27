@@ -31,8 +31,12 @@ use tokuly_core::{
     outbound,
     prelude::*,
     takedown,
+    text_tables::TextTable,
 };
-use tokuly_media::assets::{self, AssetRow, image_from_json};
+use tokuly_media::{
+    assets::{self, AssetRow, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     common::{Image, SubjectType, Visibility},
     media::{AssetKind, AssetStatus, VideoInfo},
@@ -50,7 +54,7 @@ use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
     captioned,
     channels::{self, ChannelRow},
-    events::{VIDEO_CREATED, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
+    events::{VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
     games, locks, party, playlists, search, subtitles, validate,
 };
 
@@ -123,7 +127,22 @@ pub struct VideoRow {
     pub retired_at: Option<Time>,
     pub created_at: Time,
     pub updated_at: Time,
+    /// Of its description.
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The descriptions of videos among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "videos",
+    key: "id",
+    rows: "videos",
+    text: "description",
+    author: "owner_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! video_columns {
     () => {
@@ -133,7 +152,7 @@ macro_rules! video_columns {
          v.published_at, v.announced_at, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
          v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.replacement_asset_id, v.replacement_processing, \
          v.replacement_error, v.replacement_requested_at, v.replaced_at, v.retired_asset_id, v.retired_at, v.created_at, \
-         v.updated_at"
+         v.updated_at, v.link_url, v.link_preview, v.link_checked_at"
     };
 }
 pub(crate) use video_columns;
@@ -234,7 +253,7 @@ impl VideoRow {
     }
 
     /// Path of the watch page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::VIDEO.path(&self.short_id)
     }
 
@@ -419,10 +438,11 @@ async fn summaries_of(
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channels = channels::summaries(core, &channel_ids).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let comments = core.comment_counts.apart(viewer.user_id, SubjectType::SUBJECT_TYPE_VIDEO, &ids).await?;
     let progress: HashMap<Uuid, (f64, bool)> = match viewer.user_id {
         None => HashMap::new(),
         Some(user_id) => {
-            let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
             let seen: Vec<(Uuid, f64, bool)> =
                 sqlx::query_as("SELECT video_id, position_seconds, completed FROM watch_history WHERE user_id = $1 AND video_id = ANY($2)")
                     .bind(user_id)
@@ -445,7 +465,7 @@ async fn summaries_of(
                 channel: channels.get(&row.channel_id).cloned().into(),
                 view_count: row.view_count,
                 like_count: row.like_count,
-                comment_count: row.comment_count,
+                comment_count: comments.of(row.id, row.comment_count),
                 published_at: opt_ts(row.published_at),
                 visibility: access::shown_visibility(row.visibility, viewer.is(row.owner_id)).into(),
                 status: row.status.into(),
@@ -519,6 +539,7 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
     Ok(Video {
         summary: summaries_of(core, viewer, std::slice::from_ref(row), &playback).await?.pop().into(),
         description: row.description.clone(),
+        link_preview: row.link.shown(core).into(),
         tags: row.tags.clone(),
         game: row.game.clone(),
         chapters: row.chapters(),
@@ -747,19 +768,12 @@ impl CheckedVideo {
             let error = AppError::from(e);
             if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
         })?;
+        text_links::posted(tx, &TEXTS, video_id, &new.description).await?;
         assets::attach(&mut **tx, asset.id, &holder(video_id), shown).await?;
         if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
             assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id), shown).await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
-        core_events::emit(
-            &mut **tx,
-            VIDEO_CREATED,
-            Key::of("video", row.id),
-            Some(channel.owner_id),
-            &row.event(false),
-        )
-        .await?;
         if new.publish {
             request_publish_in(core, tx, &row, None).await?;
         }
@@ -1191,7 +1205,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         "video.processing_done",
         outbound::Localized::new("動画の準備ができたよ！", "Your video is ready"),
         outbound::Localized::new(ja, en),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))
@@ -1239,7 +1253,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
             format!("{}を処理できなかったよ。別のファイルで試してみてね！", named.ja),
             format!("{} could not be processed. Try uploading another file.", named.en),
         ),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))

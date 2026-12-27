@@ -39,10 +39,10 @@ pub fn sanitize(mut request: NotificationRequest) -> Option<NotificationRequest>
     request.body = clean_text(&request.body, MAX_BODY_CHARS);
 
     // A path we cannot trust to be a route in the app opens the app's start page.
-    let path_ok =
-        is_app_path(&request.path) && request.path.len() <= MAX_PATH_LEN && !request.path.chars().any(char::is_control);
+    let path = request.path.as_str();
+    let path_ok = is_app_path(path) && path.len() <= MAX_PATH_LEN && !path.chars().any(char::is_control);
     if !path_ok {
-        request.path = "/".to_owned();
+        request.path = tokuly_core::pages::HOME;
     }
     if let Some(tells) = &mut request.tells_where {
         tells.title = clean_text(&tells.title, MAX_TITLE_CHARS);
@@ -116,8 +116,13 @@ mod tests {
             "chat.message",
             Localized::new("ありす", "Alice"),
             Localized::new("やっほー", "Hi"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
+    }
+
+    /// A path as an event brings it.
+    fn as_sent(path: &str) -> tokuly_core::pages::PagePath {
+        serde_json::from_value(path.into()).unwrap()
     }
 
     #[test]
@@ -147,7 +152,7 @@ mod tests {
     #[test]
     fn paths_images_keys_and_data_are_made_safe() {
         let mut raw = request();
-        raw.path = "https://evil.example/".into();
+        raw.path = as_sent("https://evil.example/");
         raw.image_url = Some("javascript:alert(1)".into());
         raw.collapse_key = Some("  ".into());
         raw.data = serde_json::json!({ "blob": "x".repeat(MAX_DATA_BYTES) });
@@ -183,7 +188,7 @@ mod tests {
         // browser: a tap would open it, an image would be fetched from it.
         for path in ["//evil.example/login", "/\\evil.example/login", "/\t/evil.example/login", "/\n/evil.example"] {
             let mut raw = request();
-            raw.path = path.into();
+            raw.path = as_sent(path);
             raw.image_url = Some(path.into());
             let clean = sanitize(raw).unwrap();
             assert_eq!(clean.path, "/", "{path}");

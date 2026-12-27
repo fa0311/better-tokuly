@@ -75,6 +75,16 @@ export const DEFAULT_RULES: ReactionRules = {
   sensitiveEmoji: false,
 };
 
+/**
+ * How far the caller's numbers of a subject are from everybody's: the lists beside them leave out
+ * people in a block with the caller and have the caller's own comments nobody else sees.
+ */
+export interface EngagementApart {
+  likes: number;
+  comments: number;
+  emoji: Readonly<Record<string, number>>;
+}
+
 /** Every engagement number of a subject plus the caller's own state, as the controls read it. */
 export interface Engagement {
   /** The subject's UUID: what realtime events name it by. */
@@ -92,6 +102,8 @@ export interface Engagement {
   viewerReactions: ViewerReaction[];
   rules: ReactionRules;
   commentCount: number;
+  /** How far the caller's numbers are from everybody's, which is what a push carries. */
+  apart: EngagementApart;
   bookmarkCount: number;
   shareCount: number;
   bookmarked: boolean;
@@ -99,6 +111,8 @@ export interface Engagement {
   interactionsEnabled: boolean;
   /** The `Where` it stands at on the viewer's map right now, by its ID; empty says nothing about why. */
   whereId: string;
+  /** Which reading of the map said so (`Where.read_number`). */
+  whereReadNumber: bigint;
 }
 
 export const LIKE: ViewerReaction = { kind: engagement.ReactionKind.LIKE, emoji: "" };
@@ -172,7 +186,7 @@ function toRules(rules: engagement.ReactionRules | undefined): ReactionRules {
   };
 }
 
-/** The counts of a summary (what a realtime push carries too). */
+/** The counts of a summary (what a realtime push carries too, there of everybody). */
 function countFields(
   summary: engagement.ReactionSummary | undefined,
 ): Pick<Engagement, "likeCount" | "dislikeCount" | "emojiCounts" | "emojiTotal" | "distinctEmoji"> {
@@ -203,7 +217,7 @@ export function reactionFields(
   | "viewerReaction"
   | "viewerReactions"
   | "rules"
-> {
+> & { apart: Omit<EngagementApart, "comments"> } {
   const viewerReactions = (summary?.viewerReactions ?? [])
     .map(toViewerReaction)
     .filter((reaction): reaction is ViewerReaction => reaction !== undefined);
@@ -214,19 +228,28 @@ export function reactionFields(
     viewerReactions:
       viewerReactions.length > 0 || !viewerReaction ? viewerReactions : [viewerReaction],
     rules: toRules(summary?.rules),
+    apart: {
+      likes: Number(summary?.likeCountApart ?? 0n),
+      emoji: Object.fromEntries(
+        (summary?.emojiCountsApart ?? []).map((entry) => [entry.emoji, Number(entry.count)]),
+      ),
+    },
   };
 }
 
 export function toEngagement(message: engagement.SubjectEngagement): Engagement {
+  const reactions = reactionFields(message.reactions);
   return {
     subjectId: message.subject?.id ?? "",
-    ...reactionFields(message.reactions),
+    ...reactions,
+    apart: { ...reactions.apart, comments: Number(message.commentCountApart) },
     commentCount: Number(message.commentCount),
     bookmarkCount: Number(message.bookmarkCount),
     shareCount: Number(message.shareCount),
     bookmarked: message.bookmarked,
     interactionsEnabled: message.interactionsEnabled,
     whereId: message.whereId,
+    whereReadNumber: message.whereReadNumber,
   };
 }
 
@@ -308,15 +331,41 @@ export function withViewerReaction(
   return withReactionChange(current, next ? { add: next } : { removeAll: true });
 }
 
-/** A realtime `counters_changed` applied on top of what is cached: totals from the server, the caller's own state and the rules kept. */
+/** The counts of everybody as the caller has them, who is `apart` from everybody. */
+function seenFrom(
+  apart: EngagementApart,
+  all: ReturnType<typeof countFields>,
+): ReturnType<typeof countFields> {
+  const likeCount = Math.max(0, all.likeCount + apart.likes);
+  const distances = Object.values(apart.emoji);
+  if (distances.length === 0) return { ...all, likeCount };
+  return {
+    ...all,
+    likeCount,
+    emojiCounts: all.emojiCounts
+      .map((entry) => ({ ...entry, count: entry.count + (apart.emoji[entry.emoji] ?? 0) }))
+      .filter((entry) => entry.count > 0)
+      .sort((a, b) => b.count - a.count),
+    emojiTotal: Math.max(
+      0,
+      distances.reduce((total, count) => total + count, all.emojiTotal),
+    ),
+  };
+}
+
+/**
+ * A realtime `counters_changed` applied on top of what is cached. It carries everybody's numbers:
+ * the caller's own are as far from them as the last read said (`apart`). The caller's own state and
+ * the rules are kept.
+ */
 export function withCounters(
   current: Engagement,
   counters: engagement.CountersChanged,
 ): Engagement {
   return {
     ...current,
-    ...(counters.reactions ? countFields(counters.reactions) : {}),
-    commentCount: Number(counters.commentCount),
+    ...(counters.reactions ? seenFrom(current.apart, countFields(counters.reactions)) : {}),
+    commentCount: Math.max(0, Number(counters.commentCount) + current.apart.comments),
     bookmarkCount: Number(counters.bookmarkCount),
     shareCount: Number(counters.shareCount),
   };

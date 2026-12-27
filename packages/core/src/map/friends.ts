@@ -31,7 +31,7 @@ export const mapFriendsQuery = (client: Friends) => ({
  * another device of this account shows first as the pin of a stranger, so the friends are read
  * again.
  *
- * A numbered pin is of somebody who just became visible: the read under way may be older than the
+ * A numbered pin of somebody unknown is of one who just became visible: the read under way may be older than the
  * friendship and is replaced. Any other is a friend's too (they began to share later), but comes
  * every few seconds: it waits for the read under way.
  */

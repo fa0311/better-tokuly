@@ -1,7 +1,7 @@
 //! Personal ("quick") stamps: single images a user keeps as stamps of their
 //! own, and saving a stamp someone else sent.
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::{common::PageInfo, stamp::SaveOutcome};
 
 use crate::{
@@ -70,11 +70,14 @@ pub async fn owned(core: &Core, owner_id: Uuid, stamp_id: Uuid) -> AppResult<Sta
         .ok_or_else(stamps::not_found)
 }
 
-/// Whose a personal stamp is, for moderation: nobody who received one is told.
-pub async fn owner_of(core: &Core, stamp_id: Uuid) -> AppResult<Option<Uuid>> {
-    let owner: Option<Option<Uuid>> =
-        sqlx::query_scalar("SELECT owner_id FROM stamps WHERE id = $1").bind(stamp_id).fetch_optional(&core.db).await?;
-    Ok(owner.flatten())
+/// Whose a personal stamp is, for moderation: it hides them, since nobody who
+/// received one is told. A stamp of a pack is known by its pack, not here.
+pub async fn authorship_of(core: &Core, stamp_id: Uuid) -> AppResult<Authorship> {
+    let owner: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM stamps WHERE id = $1 AND owner_id IS NOT NULL")
+        .bind(stamp_id)
+        .fetch_optional(&core.db)
+        .await?;
+    Ok(owner.map_or_else(Authorship::default, |owner| Authorship::hidden(Some(owner))))
 }
 
 /// What `sender` shows of themselves without saying so when they send a stamp:

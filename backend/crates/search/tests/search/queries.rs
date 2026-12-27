@@ -19,7 +19,7 @@ async fn a_hit_carries_everything_a_result_row_needs() {
     video.text = format!("東京の街を歩きながら {word} について話します。");
     video.tags = vec!["散歩".into(), "東京".into()];
     video.image_url = Some("https://media.example/poster.webp".into());
-    video.path = "/watch/abc123XYZ_0".into();
+    video.path = Some(tokuly_core::pages::VIDEO.path("abc123XYZ_0"));
     video.created_at = 1_750_000_000;
     video.extra = serde_json::json!({ "duration_seconds": 754, "short_id": "abc123XYZ_0" });
     ctx.index(std::slice::from_ref(&video)).await;
@@ -127,7 +127,7 @@ async fn answers_emoji_communities_threads_and_rooms_have_tabs_of_their_own() {
 
     let mut answer = doc("answer", Some(owner.id), &format!("{word} 好きな食べ物は？"));
     answer.text = "ラーメン！".into();
-    answer.extra = serde_json::json!({ "anonymous": true, "comment_count": 2 });
+    answer.extra = serde_json::json!({ "anonymous": true });
     // An emoji belongs to nobody: it must not come and go with its author.
     let mut emoji = doc("emoji", None, &format!("{word}_party"));
     emoji.tags = vec!["パーティー".into()];
@@ -137,8 +137,7 @@ async fn answers_emoji_communities_threads_and_rooms_have_tabs_of_their_own() {
     community.extra = serde_json::json!({ "handle": format!("{word}club"), "category": 3, "visibility": 1, "member_count": 12, "school_name": null });
     // A thread of an anonymous channel names no owner.
     let mut thread = doc("thread", None, &format!("{word} 文化祭どうする？"));
-    thread.extra =
-        serde_json::json!({ "community_handle": format!("{word}club"), "anonymous": true, "reply_count": 4 });
+    thread.extra = serde_json::json!({ "community_handle": format!("{word}club"), "anonymous": true });
     let mut space = doc("space", Some(host.id), &format!("{word} 雑談ルーム"));
     space.extra =
         serde_json::json!({ "state": 2, "language": "ja", "scheduled_at": null, "started_at": 1_750_000_000 });
@@ -645,7 +644,7 @@ async fn a_link_in_a_result_reads_as_what_it_names_to_the_searcher() {
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
     let word = unique("link");
-    let link = ctx.app.core.web_url("/notes/1");
+    let link = ctx.app.core.web_url(&tokuly_core::pages::NOTE.path("1"));
     let mut note = doc("note", Some(bob.id), &format!("{word} {link}"));
     note.text = format!("{} {word} {link} {}", "まえの話。".repeat(40), "あとの話。".repeat(40));
     ctx.index(std::slice::from_ref(&note)).await;

@@ -39,9 +39,13 @@ use tokuly_core::{
 
 #[cfg(test)]
 mod anonymous_cases;
+#[cfg(test)]
+mod answered_again;
 mod api_version;
 mod app;
 mod bot_lookups;
+#[cfg(test)]
+mod bot_notes;
 #[cfg(test)]
 mod bot_reads;
 mod bridges;
@@ -49,6 +53,8 @@ mod bridges;
 mod cards_in_texts;
 #[cfg(test)]
 mod copied_addresses;
+#[cfg(test)]
+mod event_keys;
 #[cfg(test)]
 mod every_age;
 #[cfg(test)]
@@ -61,9 +67,15 @@ mod healthcheck;
 mod one_tokuly;
 #[cfg(test)]
 mod person_reach;
+#[cfg(test)]
+mod reported_files;
 mod settings;
 #[cfg(test)]
+mod staff_changes;
+#[cfg(test)]
 mod stories_of_things;
+#[cfg(test)]
+mod taken_down_apart;
 #[cfg(test)]
 mod testing;
 
@@ -360,7 +372,7 @@ async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
     println!("sessions: {} revoked (their accounts sign in again)", done.sessions);
     let tokens = domains.dev.revoke_every_token(cut_off).await.map_err(failed)?;
     println!(
-        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again)",
+        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again); the webhooks made with them are deleted",
         tokens.api_tokens, tokens.oauth_tokens
     );
     if !done.valkey_told {
@@ -633,7 +645,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Realtime => domains.gateway.run().await?,
         Command::Worker => {
             app::spawn_roles(&core, &domains, &[Process::Worker]);
-            app::serve_health(core, cli.worker, health::worker_router()).await?;
+            {
+                let health = health::worker_router(core.clone());
+                app::serve_health(core, cli.worker, health).await?
+            };
         }
         Command::Media => {
             app::spawn_roles(&core, &domains, &[Process::Media]);

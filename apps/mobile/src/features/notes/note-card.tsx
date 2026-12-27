@@ -15,6 +15,7 @@ import { SentStamp } from "#/features/stamps/sent-stamp";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { noteSubject } from "./actions";
+import { BotAnswer } from "./bot-answer";
 import { useNoteTopic } from "./live";
 import { NoteMedia } from "./media";
 import { NoteActions, NoteMenu } from "./note-actions";
@@ -84,7 +85,7 @@ export interface NoteCardProps {
 /**
  * One note: who wrote it and when, what it answers, its text (folded behind
  * a content warning when it has one), photos or a video, a poll, the note
- * it quotes, a link preview, and the row of actions. A tap opens its thread.
+ * it quotes, a link preview, what Tokuly Bot answered, and the row of actions. A tap opens its thread.
  */
 export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }: NoteCardProps) {
   const nameOf = useNameOf();
@@ -192,6 +193,7 @@ export function NoteBody({ note }: { note: notes.Note }) {
           }
         />
       )}
+      {note.botAnswer && <BotAnswer noteId={note.id} answer={note.botAnswer} />}
       {note.place?.name && (
         <PlaceLink
           placeId={note.place.placeId}

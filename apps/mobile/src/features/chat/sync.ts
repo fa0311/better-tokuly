@@ -2,6 +2,8 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, common } from "@tokuly/api";
 import {
   applyChatEvent,
+  hasLeft,
+  isSecret,
   participantState,
   personId,
   readConversation,
@@ -9,7 +11,7 @@ import {
   viewerIdIn,
 } from "@tokuly/core/chat";
 import { watchDisappearing } from "@tokuly/core/chat/disappeared";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
@@ -25,7 +27,8 @@ import { secretTalks } from "./secret/talk";
 /**
  * What an event says of a secret talk: a message to read, one that was unsent (what it said leaves
  * the phone, the talk opened or not), and a group that changed (a device came or went, it was
- * accepted), which the account's devices bring their keys up to. Only talks this phone knows; the
+ * accepted), which the account's devices bring their keys up to; and that the person is in it no
+ * more, whose keys leave the phone. Only talks this phone knows; the
  * cryptography loads for them.
  */
 function noteSecret(queryClient: QueryClient, event: chat.ChatEvent["event"], myId: string): void {
@@ -37,7 +40,11 @@ function noteSecret(queryClient: QueryClient, event: chat.ChatEvent["event"], my
   } else if (event.case === "secretTalk") {
     const conversation = readConversation(queryClient, event.value.conversationId);
     if (conversation?.viewer?.requestState === chat.RequestState.ACCEPTED)
-      secretTalks.sync(conversation.id, membersOf(conversation), myId);
+      secretTalks.sync(conversation.id, peopleOf(conversation), myId, "inTurn");
+  } else if (event.case === "conversationRemoved") {
+    const conversation = readConversation(queryClient, event.value.conversationId);
+    if (conversation && isSecret(conversation) && hasLeft(event.value))
+      secretTalks.left(conversation.id, myId);
   }
 }
 
@@ -68,8 +75,7 @@ function noteLive(
     }
     case "readReceipt":
       // Without a reader it is a count (an anonymous group), which the messages hold.
-      if (event.value.userId)
-        live.moveCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
+      if (event.value.userId) live.setCursors(event.value.conversationId, [event.value]);
       break;
     case "typing":
       live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);

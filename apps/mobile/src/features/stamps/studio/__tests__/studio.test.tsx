@@ -5,10 +5,10 @@ import { create, stamp } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFiles } from "#/features/media/files";
+import { uploadPicked } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { uploadAndProcess } from "#/lib/upload";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { StampStudioScreen } from "../home-screen";
@@ -17,7 +17,7 @@ import { StudioPackScreen } from "../pack-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/media/files", () => ({ pickFiles: jest.fn() }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadPicked: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: {
@@ -127,7 +127,7 @@ describe("the studio's front page", () => {
     await fireEvent.press(screen.getByTestId("pack-save"));
     expect(createPack).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("pack-price"), "105");
-    expect(screen.getByTestId("pack-net")).toHaveTextContent(/74$/);
+    expect(screen.getByTestId("pack-net")).toHaveTextContent(/73$/);
     await fireEvent.press(screen.getByTestId("pack-save"));
     await waitFor(() =>
       expect(createPack).toHaveBeenCalledWith({
@@ -287,7 +287,7 @@ describe("a pack in the studio", () => {
       { uri: "file:///b", name: "broken.png", contentType: "image/png" },
       { uri: "file:///c", name: "backup.zip", contentType: "application/zip" },
     ]);
-    jest.mocked(uploadAndProcess).mockImplementation(async (file) => {
+    jest.mocked(uploadPicked).mockImplementation(async (_account, _purpose, file) => {
       if (file.name === "broken.png") throw new Error("PROCESSING_FAILED");
       return { id: "asset1" } as never;
     });
@@ -301,8 +301,8 @@ describe("a pack in the studio", () => {
       }),
     );
     // What cannot be a stamp stays on the phone.
-    expect(uploadAndProcess).toHaveBeenCalledTimes(2);
-    expect(jest.mocked(uploadAndProcess).mock.calls[0]?.[0].type).toBe("application/zip+dotlottie");
+    expect(uploadPicked).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(uploadPicked).mock.calls[0]?.[2].type).toBe("application/zip+dotlottie");
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("studio-stamp-s3")).toBeTruthy();
   });

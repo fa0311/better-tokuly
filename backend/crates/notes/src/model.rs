@@ -12,16 +12,16 @@ use crate::visibility;
 
 /// Web paths of the things this domain owns (notifications, activity
 /// entries, search results and reports link to them).
-pub fn note_path(note_id: Uuid) -> String {
+pub fn note_path(note_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::NOTE.path(note_id)
 }
 
-pub fn story_path(story_id: Uuid) -> String {
+pub fn story_path(story_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::STORY.path(story_id)
 }
 
-pub fn hashtag_path(tag: &str) -> String {
-    format!("/notes/tags/{tag}")
+pub fn hashtag_path(tag: &str) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::notes_tag(tag)
 }
 
 /// Realtime topic on which a note's live numbers are published:
@@ -61,20 +61,20 @@ pub fn channel_holder(channel_id: Uuid) -> String {
     format!("notes:channel:{channel_id}")
 }
 
-pub fn channel_path(channel_id: Uuid) -> String {
-    format!("/notes/channels/{channel_id}")
+pub fn channel_path(channel_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::notes_channel(channel_id)
 }
 
-pub fn list_path(list_id: Uuid) -> String {
-    format!("/notes/lists/{list_id}")
+pub fn list_path(list_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::notes_list(list_id)
 }
 
-pub fn antenna_path(antenna_id: Uuid) -> String {
-    format!("/notes/antennas/{antenna_id}")
+pub fn antenna_path(antenna_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::notes_antenna(antenna_id)
 }
 
-pub fn clip_path(clip_id: Uuid) -> String {
-    format!("/notes/clips/{clip_id}")
+pub fn clip_path(clip_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::notes_clip(clip_id)
 }
 
 /// Every column of `notes`, for queries that alias the table as `n`.
@@ -383,6 +383,6 @@ mod tests {
         assert_eq!(note_holder(id), "notes:note:00000000-0000-0000-0000-000000000000");
         assert_eq!(story_holder(id), "notes:story:00000000-0000-0000-0000-000000000000");
         assert_eq!(note_path(id), "/notes/00000000-0000-0000-0000-000000000000");
-        assert_eq!(hashtag_path("春"), "/notes/tags/春");
+        assert_eq!(hashtag_path("春"), "/notes/tags/%E6%98%A5");
     }
 }

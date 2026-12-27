@@ -8,7 +8,7 @@
 use buffa::{EnumValue, Enumeration as _};
 use chrono::Utc;
 use sqlx::PgConnection;
-use tokuly_core::{adults_only, events as core_events, outbound, prelude::*, takedown};
+use tokuly_core::{adults_only, events as core_events, outbound, prelude::*, subject::Authorship, takedown};
 use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{admin::ModerationActionKind, common::SubjectType};
 
@@ -124,7 +124,7 @@ struct Removal<'a> {
     subject_type: i32,
     subject_id: Uuid,
     owner_id: Option<Uuid>,
-    /// `owner_id` is the hidden author of anonymous content.
+    /// The content hides its author, who is `owner_id` if anybody (`owners.rs`).
     owner_hidden: bool,
     title: &'a str,
     reason: &'a str,
@@ -135,9 +135,7 @@ struct Removal<'a> {
 /// What we could find out about a subject referenced in a takedown.
 struct LocatedSubject {
     id: Uuid,
-    owner_id: Option<Uuid>,
-    /// `owner_id` is the hidden author of anonymous content (`owners.rs`).
-    owner_hidden: bool,
+    author: Authorship,
     title: String,
 }
 
@@ -187,6 +185,7 @@ impl Admin {
         let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
+        let (subject_type, subject_id) = case.subject_to_act_on()?;
 
         let sanction = Sanction {
             case: Some(&case),
@@ -208,7 +207,7 @@ impl Admin {
                     .target(case.subject_owner_id.filter(|_| !case.owner_hidden))
                     .hidden_target(case.owner_hidden)
                     .case(Some(case.id))
-                    .subject(case.subject_type, case.subject_id, &case.subject_title)
+                    .subject(case.subject(), &case.subject_title)
                     .texts("", &resolution.note);
                 actions.push(dismissal.insert(&mut *tx).await?);
             }
@@ -221,8 +220,8 @@ impl Admin {
         let birthdate = self.decide_birthdate(&mut *tx, staff, &case, resolution).await?;
         if resolution.remove_content {
             let removal = Removal {
-                subject_type: case.subject_type,
-                subject_id: case.subject_id,
+                subject_type,
+                subject_id,
                 owner_id: case.subject_owner_id,
                 owner_hidden: case.owner_hidden,
                 title: &case.subject_title,
@@ -319,7 +318,7 @@ impl Admin {
         // Taking the post down tells its author, and the moderation log names
         // them: not something for a moderator who is involved in it.
         ensure!(
-            !(subject.owner_hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
+            !(subject.author.hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to handle it"
@@ -329,8 +328,8 @@ impl Admin {
         let removal = Removal {
             subject_type: subject_type as i32,
             subject_id: subject.id,
-            owner_id: subject.owner_id,
-            owner_hidden: subject.owner_hidden,
+            owner_id: subject.author.account,
+            owner_hidden: subject.author.hidden,
             title: &subject.title,
             reason: &resolution.reason,
             note: &resolution.note,
@@ -365,7 +364,7 @@ impl Admin {
             "you are involved in this post; another moderator has to handle the case"
         );
         ensure!(
-            !(resolution.remove_content && case.subject_type == SubjectType::SUBJECT_TYPE_USER as i32),
+            !(resolution.remove_content && case.is_about_account()),
             invalid,
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
@@ -411,27 +410,28 @@ impl Admin {
         resolution: &Resolution,
     ) -> AppResult<ActionRow> {
         let gone = || AppError::precondition("ACTION_NOT_APPLICABLE", "the content no longer exists");
+        let subject = case.subject_to_act_on()?;
         let (subject_type, marks) = self.marks_of(case.subject_type).ok_or_else(gone)?;
-        if !adults_only::mark_by_staff(&mut *conn, marks, subject_type, case.subject_id, true).await? {
+        if !adults_only::mark_by_staff(&mut *conn, marks, subject_type, subject.1, true).await? {
             return Err(gone());
         }
         let action = NewAction::new(MARK_ADULTS_ONLY, Some(staff.id))
             .target(case.subject_owner_id)
             .hidden_target(case.owner_hidden)
-            .subject(case.subject_type, case.subject_id, &case.subject_title)
+            .subject(Some(subject), &case.subject_title)
             .case(Some(case.id))
             .texts(&resolution.reason, &resolution.note)
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        if let Some(owner_id) = case.subject_owner_id {
-            let subject = (case.subject_type, case.subject_id);
+        // Who the entry names: they may be erased since the case was read.
+        if let Some(owner_id) = action.target_user_id {
             let notice =
                 notices::marked_adults_only(owner_id, action.id, subject, &case.subject_title, &resolution.reason);
             outbound::notify(&mut *conn, &notice).await?;
         }
         Audit::by(staff, "content.marked_adults_only")
-            .subject(case.subject_type, case.subject_id, case.subject_owner_id, case.owner_hidden)
+            .subject(subject.0, subject.1, case.subject_owner_id, case.owner_hidden)
             .reason(resolution.reason.clone())
             .after(serde_json::json!({ "title": case.subject_title, "case_id": case.id, "note": resolution.note }))
             .record(&mut *conn)
@@ -450,19 +450,24 @@ impl Admin {
         let action = NewAction::new(REMOVE_CONTENT, Some(staff.id))
             .target(removal.owner_id)
             .hidden_target(removal.owner_hidden)
-            .subject(removal.subject_type, removal.subject_id, removal.title)
+            .subject(Some((removal.subject_type, removal.subject_id)), removal.title)
             .case(removal.case_id)
             .texts(removal.reason, removal.note)
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        // Nobody can appeal for content without an owner: nothing is kept of it.
-        if removal.owner_id.is_some() {
-            let subject = (removal.subject_type, removal.subject_id);
-            let holders =
-                takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await?;
-            if let Some(holders) = holders {
-                self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
+        // Nobody can appeal for content without an owner, or whose owner was erased while this was decided: nothing is
+        // kept of it. What a takedown of the content it hangs on has of it is taken from there, or it would come back
+        // with that.
+        let owner_id = action.target_user_id;
+        let subject = (removal.subject_type, removal.subject_id);
+        let takedowns = &self.core.takedowns;
+        if owner_id.is_some() || takedown::is_held_by_another(takedowns, &mut *conn, subject).await? {
+            if let Some(taken) = takedown::keep(takedowns, &mut *conn, action.id, subject, owner_id).await? {
+                self.keep_uploads(&mut *conn, action.id, subject, &taken).await?;
+            }
+            if owner_id.is_none() {
+                self.let_go_of(&mut *conn, action.id, Some(staff.id)).await?;
             }
         }
         let event = ContentRemoved {
@@ -473,7 +478,7 @@ impl Admin {
         };
         core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
             .await?;
-        if let Some(owner_id) = removal.owner_id {
+        if let Some(owner_id) = owner_id {
             let notice = notices::content_removed(
                 owner_id,
                 action.id,
@@ -484,7 +489,7 @@ impl Admin {
             outbound::notify(&mut *conn, &notice).await?;
         }
         Audit::by(staff, "content.removed")
-            .subject(removal.subject_type, removal.subject_id, removal.owner_id, removal.owner_hidden)
+            .subject(removal.subject_type, removal.subject_id, owner_id, removal.owner_hidden)
             .reason(removal.reason)
             .after(serde_json::json!({ "title": removal.title, "case_id": removal.case_id, "note": removal.note }))
             .record(&mut *conn)
@@ -502,7 +507,7 @@ impl Admin {
         action_taken: bool,
     ) -> AppResult<()> {
         let reports: Vec<(Uuid, Option<Uuid>)> =
-            sqlx::query_as("SELECT id, reporter_id FROM moderation_reports WHERE case_id = $1 ORDER BY created_at, id")
+            sqlx::query_as("SELECT id, existing_account(reporter_id) FROM moderation_reports WHERE case_id = $1 ORDER BY created_at, id")
                 .bind(case_id)
                 .fetch_all(&mut *conn)
                 .await?;
@@ -549,11 +554,8 @@ impl Admin {
                 Err(e) => return Err(e),
             };
             if let Some(info) = found {
-                let (owner_id, owner_hidden) = match self.existing_user(info.owner_id).await? {
-                    Some(owner_id) => (Some(owner_id), false),
-                    None => self.existing_hidden_owner(subject_type, info.id).await?,
-                };
-                return Ok(LocatedSubject { id: info.id, owner_id, owner_hidden, title: info.title });
+                let author = self.authorship(Some(info.owner_id), subject_type as i32, info.id).await?;
+                return Ok(LocatedSubject { id: info.id, author, title: info.title });
             }
         }
 
@@ -563,40 +565,42 @@ impl Admin {
                 "the item was not found; private content must be referenced by its UUID",
             )
         })?;
-        // Earlier reports are the only other place its owner and title are known.
+        // Earlier reports know its owner and title.
         let known: Option<(Option<Uuid>, bool, String)> =
             sqlx::query_as("SELECT subject_owner_id, owner_hidden, subject_title FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2 ORDER BY id DESC LIMIT 1")
                 .bind(subject_type as i32)
                 .bind(id)
                 .fetch_optional(&self.core.db)
                 .await?;
-        let (owner_id, owner_hidden, title) = known.unwrap_or_default();
-        let (owner_id, owner_hidden) = match owner_id {
-            Some(owner_id) => (Some(owner_id), owner_hidden),
-            None => self.existing_hidden_owner(subject_type, id).await?,
+        let was_reported = known.is_some();
+        let (owner_id, was_hidden, title) = known.unwrap_or_default();
+        let author = match owner_id {
+            Some(_) => Authorship { hidden: was_hidden, account: owner_id },
+            // A case that hid somebody still does, whom nobody knows any more.
+            None => {
+                // Away with other content that was taken down: the row kept with that says whose it is.
+                let subject = (subject_type as i32, id);
+                let mut conn = self.core.db.acquire().await?;
+                let kept = takedown::owner_kept(&self.core.takedowns, &mut conn, subject).await?;
+                drop(conn);
+                let now = self.authorship(kept, subject.0, id).await?;
+                Authorship { hidden: was_hidden || now.hidden, ..now }
+            }
         };
-        Ok(LocatedSubject { id, owner_id, owner_hidden, title })
-    }
-
-    /// The owner of content that names none (see `owners.rs`), if that
-    /// account still exists, and whether there is such a hidden owner.
-    async fn existing_hidden_owner(
-        &self,
-        subject_type: SubjectType,
-        subject_id: Uuid,
-    ) -> AppResult<(Option<Uuid>, bool)> {
-        match self.hidden_owner(subject_type as i32, subject_id).await? {
-            Some(owner_id) => Ok((self.existing_user(owner_id).await?, true)),
-            None => Ok((None, false)),
-        }
+        // The decision would be about nobody and nothing: a question nobody
+        // answered, given for an answer.
+        ensure!(
+            was_reported || author != Authorship::default() || !self.core.subjects.open_to_staff(subject_type),
+            not_found,
+            "SUBJECT_NOT_FOUND",
+            "the item was not found"
+        );
+        Ok(LocatedSubject { id, author, title })
     }
 
     /// `user_id` if that account exists and is not deleted.
     pub(crate) async fn existing_user(&self, user_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL")
-            .bind(user_id)
-            .fetch_optional(&self.core.db)
-            .await?)
+        tokuly_identity::existing::account(&self.core.db, user_id).await
     }
 }
 

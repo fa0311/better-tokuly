@@ -6,18 +6,29 @@
 //! the owning domain hears about it (`SubjectResolver::counter_changed`, for
 //! its own denormalized copies), and everyone watching the subject gets the
 //! new totals pushed, at most about once a second per subject.
-use std::{collections::HashMap, time::Duration};
+//!
+//! What is stored counts everybody. A reader gets as many as the list beside
+//! the number has for them ([`Reader`]), with how far that is from
+//! everybody's: a client adds it to the totals pushed to all. Those for whom a
+//! change moves that distance (who is in a block with the person behind it)
+//! are told to read again instead.
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, realtime::MAX_EXCEPT};
 use tokuly_proto::{
     common::SubjectType,
-    engagement::{CountersChanged, EmojiCount, EngagementEvent, ReactionSummary},
+    engagement::{CountersChanged, CountersOutdated, EmojiCount, EngagementEvent, ReactionSummary},
 };
+use tokuly_social::graph;
 
 use crate::{
     Engagement,
-    comments::status,
+    comments::{counts, status},
+    effects::MovedBy,
     reactions::{self, Pictures, Stored},
     subjects::SubjectKey,
 };
@@ -27,6 +38,13 @@ pub(crate) const SUMMARY_EMOJI: i64 = 20;
 
 /// The quiet time between two pushes of a subject's counters.
 const PUSH_INTERVAL: Duration = Duration::from_secs(1);
+/// How long what a push has to tell is remembered for the one that follows
+/// within [`PUSH_INTERVAL`], should the process that owes it be gone.
+const DUE_KEPT: Duration = Duration::from_secs(3600);
+/// In the set of what a push has to tell ([`due_key`]): the counters moved.
+const MOVED: &str = "";
+/// In the same set: somebody unknown moved them.
+const ANYONE: &str = "*";
 
 /// One of the counters of a subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -260,12 +278,44 @@ pub(crate) async fn likes_and_comments(conn: &mut PgConnection, key: SubjectKey)
 pub(crate) struct StatsRow {
     pub subject_type: i32,
     pub subject_id: Uuid,
+    pub owner_id: Uuid,
     pub like_count: i64,
     pub dislike_count: i64,
     pub emoji_count: i64,
+    /// The reader's, `comment_count_apart` from what is stored.
     pub comment_count: i64,
+    #[sqlx(skip)]
+    pub comment_count_apart: i64,
     pub bookmark_count: i64,
     pub share_count: i64,
+}
+
+/// Who reads the numbers of a subject, and whom its lists leave out for them.
+/// The default is nobody in particular: everybody's numbers.
+#[derive(Debug, Default)]
+pub(crate) struct Reader {
+    id: Option<Uuid>,
+    /// In a block with them: neither their comments nor their reactions are there.
+    blocked: Vec<Uuid>,
+    /// Muted by them: their reactions are not there.
+    muted: Vec<Uuid>,
+}
+
+impl Reader {
+    /// Whose reactions "who reacted" leaves out, and so the numbers do.
+    pub(crate) fn left_out_of_reactions(&self) -> Vec<Uuid> {
+        self.blocked.iter().chain(&self.muted).copied().collect()
+    }
+}
+
+/// Reactions of people the reader's lists leave out.
+#[derive(sqlx::FromRow)]
+struct LeftOutRow {
+    subject_type: i32,
+    subject_id: Uuid,
+    kind: i32,
+    emoji: String,
+    count: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -283,6 +333,10 @@ pub(crate) struct Stats {
     rows: HashMap<SubjectKey, StatsRow>,
     emoji: HashMap<SubjectKey, Vec<EmojiCount>>,
     distinct_emoji: HashMap<SubjectKey, i64>,
+    /// How far the reader's numbers of likes and of each emoji are from everybody's.
+    likes_apart: HashMap<SubjectKey, i64>,
+    emoji_apart: HashMap<SubjectKey, Vec<EmojiCount>>,
+    reader: Option<Uuid>,
 }
 
 impl Stats {
@@ -295,11 +349,17 @@ impl Stats {
     /// are `own` (oldest first), without rules and pictures.
     pub(crate) fn reactions(&self, key: SubjectKey, own: &[Stored]) -> ReactionSummary {
         let row = self.of(key);
+        // Only the owner has a list of likes; to everybody else the number is all there is.
+        let is_owner = self.reader == Some(row.owner_id) && !row.owner_id.is_nil();
+        let like_count_apart = if is_owner { self.likes_apart.get(&key).copied().unwrap_or_default() } else { 0 };
+        let emoji_apart = self.emoji_apart.get(&key).cloned().unwrap_or_default();
         ReactionSummary {
-            like_count: row.like_count,
+            like_count: (row.like_count + like_count_apart).max(0),
+            like_count_apart,
             dislike_count: row.dislike_count,
             emoji_counts: self.emoji.get(&key).cloned().unwrap_or_default(),
-            emoji_total: row.emoji_count,
+            emoji_total: (row.emoji_count + emoji_apart.iter().map(|apart| apart.count).sum::<i64>()).max(0),
+            emoji_counts_apart: emoji_apart,
             distinct_emoji: self.distinct_emoji.get(&key).copied().unwrap_or_default().try_into().unwrap_or(i32::MAX),
             viewer_reaction: reactions::representative(own).map(Stored::to_proto).into(),
             viewer_reactions: own.iter().map(Stored::to_proto).collect(),
@@ -312,16 +372,16 @@ fn split(keys: &[SubjectKey]) -> (Vec<i32>, Vec<Uuid>) {
     keys.iter().map(|key| (key.kind, key.id)).unzip()
 }
 
-/// Loads the numbers of `keys` in two queries. A subject that carries
-/// `full_at` distinct emoji or more lists every one of them, not only the
-/// most used.
-pub(crate) async fn load(core: &Core, keys: &[SubjectKey], full_at: i32) -> AppResult<Stats> {
+/// Loads the numbers of `keys` for `reader` in a fixed number of queries. A
+/// subject that carries `full_at` distinct emoji or more, whoever they are
+/// from, lists every one of them, not only the most used.
+async fn load(core: &Core, reader: &Reader, keys: &[SubjectKey], full_at: i32) -> AppResult<Stats> {
     if keys.is_empty() {
         return Ok(Stats::default());
     }
     let (kinds, ids) = split(keys);
     let rows: Vec<StatsRow> = sqlx::query_as(
-        "SELECT subject_type, subject_id, like_count, dislike_count, emoji_count, comment_count, bookmark_count, share_count
+        "SELECT subject_type, subject_id, owner_id, like_count, dislike_count, emoji_count, comment_count, bookmark_count, share_count
          FROM subject_stats
          WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))",
     )
@@ -329,13 +389,34 @@ pub(crate) async fn load(core: &Core, keys: &[SubjectKey], full_at: i32) -> AppR
     .bind(&ids)
     .fetch_all(&core.db)
     .await?;
+    let left_out = reader.left_out_of_reactions();
+    let left_out: Vec<LeftOutRow> = if left_out.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT subject_type, subject_id, kind, emoji, count(*) AS count FROM reactions
+             WHERE user_id = ANY($3) AND kind = ANY($4)
+               AND (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))
+             GROUP BY subject_type, subject_id, kind, emoji
+             ORDER BY emoji",
+        )
+        .bind(&kinds)
+        .bind(&ids)
+        .bind(&left_out)
+        .bind([reactions::LIKE, reactions::EMOJI])
+        .fetch_all(&core.db)
+        .await?
+    };
     let emoji: Vec<EmojiRow> = sqlx::query_as(
         "SELECT subject_type, subject_id, emoji, count, distinct_emoji FROM (
-             SELECT subject_type, subject_id, emoji, count,
-                    row_number() OVER (PARTITION BY subject_type, subject_id ORDER BY count DESC, emoji) AS rank,
-                    count(*) OVER (PARTITION BY subject_type, subject_id) AS distinct_emoji
-             FROM reaction_emoji_counts
-             WHERE (subject_type, subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))
+             SELECT c.subject_type, c.subject_id, c.emoji, c.count - COALESCE(o.count, 0) AS count,
+                    row_number() OVER (PARTITION BY c.subject_type, c.subject_id
+                                       ORDER BY c.count - COALESCE(o.count, 0) DESC, c.emoji) AS rank,
+                    count(*) OVER (PARTITION BY c.subject_type, c.subject_id) AS distinct_emoji
+             FROM reaction_emoji_counts c
+             LEFT JOIN unnest($5::integer[], $6::uuid[], $7::text[], $8::bigint[]) AS o(kind, id, emoji, count)
+               ON o.kind = c.subject_type AND o.id = c.subject_id AND o.emoji = c.emoji
+             WHERE (c.subject_type, c.subject_id) IN (SELECT * FROM unnest($1::integer[], $2::uuid[]))
          ) ranked
          WHERE rank <= $3 OR distinct_emoji >= $4
          ORDER BY subject_type, subject_id, rank",
@@ -344,14 +425,37 @@ pub(crate) async fn load(core: &Core, keys: &[SubjectKey], full_at: i32) -> AppR
     .bind(&ids)
     .bind(SUMMARY_EMOJI)
     .bind(i64::from(full_at))
+    .bind(left_out.iter().map(|row| row.subject_type).collect::<Vec<_>>())
+    .bind(left_out.iter().map(|row| row.subject_id).collect::<Vec<_>>())
+    .bind(left_out.iter().map(|row| row.emoji.as_str()).collect::<Vec<_>>())
+    .bind(left_out.iter().map(|row| row.count).collect::<Vec<_>>())
     .fetch_all(&core.db)
     .await?;
-    let mut stats = Stats::default();
+    let mut stats = Stats { reader: reader.id, ..Default::default() };
     for row in rows {
         stats.rows.insert(SubjectKey { kind: row.subject_type, id: row.subject_id }, row);
     }
+    if let Some(id) = reader.id {
+        for (key, apart) in counts::comments_apart(core, id, &reader.blocked, keys).await? {
+            let row = stats.rows.entry(key).or_default();
+            row.comment_count_apart = apart;
+            row.comment_count = (row.comment_count + apart).max(0);
+        }
+    }
+    for row in left_out {
+        let key = SubjectKey { kind: row.subject_type, id: row.subject_id };
+        if row.kind == reactions::LIKE {
+            stats.likes_apart.insert(key, -row.count);
+        } else {
+            let apart = EmojiCount { emoji: row.emoji, count: -row.count, ..Default::default() };
+            stats.emoji_apart.entry(key).or_default().push(apart);
+        }
+    }
     for row in emoji {
         stats.distinct_emoji.insert(SubjectKey { kind: row.subject_type, id: row.subject_id }, row.distinct_emoji);
+        if row.count <= 0 {
+            continue; // Only people the reader's list leaves out used it.
+        }
         stats.emoji.entry(SubjectKey { kind: row.subject_type, id: row.subject_id }).or_default().push(EmojiCount {
             emoji: row.emoji,
             count: row.count,
@@ -369,7 +473,55 @@ fn trail_key(key: SubjectKey) -> String {
     format!("engagement:push:trail:{}:{}", key.kind, key.id)
 }
 
+/// What the next push has to tell: that the counters moved ([`MOVED`]), and
+/// who moved them. One value, so that no push can have the one without the
+/// other; without it there is nothing to push.
+fn due_key(key: SubjectKey) -> String {
+    format!("engagement:push:due:{}:{}", key.kind, key.id)
+}
+
 impl Engagement {
+    pub(crate) async fn reader(&self, viewer: Option<Uuid>) -> AppResult<Reader> {
+        Ok(Reader { id: viewer, blocked: self.hidden_from(viewer).await?, muted: self.muted_by(viewer).await? })
+    }
+
+    /// The numbers of `keys` as `viewer` gets them (`None`: a visitor, who
+    /// gets everybody's).
+    pub(crate) async fn stats_for(&self, viewer: Option<Uuid>, keys: &[SubjectKey]) -> AppResult<Stats> {
+        load(&self.core, &self.reader(viewer).await?, keys, self.cfg.reaction_emoji_per_subject).await
+    }
+
+    /// Everybody whose lists leave out one of `people`: who is in a block with
+    /// them and, for their reactions, who muted them. `None`: more than a push
+    /// can name.
+    pub(crate) async fn apart_from(&self, people: HashSet<Uuid>, reactions: bool) -> AppResult<Option<Vec<Uuid>>> {
+        if people.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let mut apart: HashSet<Uuid> = match people.len() {
+            1 => graph::blocked_ids_either(&self.core, *people.iter().next().unwrap_or(&Uuid::nil())).await?,
+            _ => {
+                let people: Vec<Uuid> = people.iter().copied().collect();
+                let mut conn = self.core.db.acquire().await?;
+                graph::blocked_either_in(&mut conn, &people).await?.into_values().flatten().collect()
+            }
+        }
+        .into_iter()
+        .collect();
+        if reactions {
+            let people: Vec<Uuid> = people.iter().copied().collect();
+            let muters: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT DISTINCT user_id FROM engagement_mutes WHERE muted_user_id = ANY($1) AND muted LIMIT $2",
+            )
+            .bind(&people)
+            .bind(MAX_EXCEPT as i64 + 1)
+            .fetch_all(&self.core.db)
+            .await?;
+            apart.extend(muters);
+        }
+        Ok((apart.len() <= MAX_EXCEPT).then(|| apart.into_iter().collect()))
+    }
+
     /// Tells the owning domain that a counter of its subject moved. Never
     /// fails the caller: the change itself is already committed.
     pub(crate) async fn counter_changed(&self, key: SubjectKey, counter: Counter, delta: i64) {
@@ -385,14 +537,33 @@ impl Engagement {
     /// Pushes the subject's totals to its topic — now if nothing was pushed
     /// during the last second, otherwise once that second is over, so a
     /// burst of likes costs one push and the last state always arrives.
-    pub(crate) async fn counters_dirty(&self, key: SubjectKey) {
+    /// `moved_by`: whose doing the change was; kept with those of the other
+    /// changes one push tells of, whichever process sends it.
+    pub(crate) async fn counters_dirty(&self, key: SubjectKey, moved_by: MovedBy) {
         let cache = &self.core.cache;
+        let mut due: Vec<String> = vec![MOVED.to_owned()];
+        due.extend(moved_by.people.iter().map(Uuid::to_string));
+        due.extend(moved_by.anyone.then(|| ANYONE.to_owned()));
+        let noted: redis::RedisResult<()> = redis::pipe()
+            .atomic()
+            .sadd(due_key(key), due)
+            .ignore()
+            .expire(due_key(key), DUE_KEPT.as_secs() as i64)
+            .ignore()
+            .query_async(&mut cache.conn())
+            .await;
+        if let Err(error) = noted {
+            // The numbers would be told to people for whom they are not right.
+            tracing::warn!(%error, "counter push skipped");
+            return;
+        }
         match cache.set_nx(&lead_key(key), "1", PUSH_INTERVAL).await {
             Ok(true) => self.push_counters(key).await,
             Ok(false) => {
                 // One trailing push per window. Its task forgets the marker
-                // before it reads the totals, so a change committed after
-                // that read finds the marker gone and schedules the next.
+                // before it takes what is due, so a change noted after that
+                // finds the marker gone and schedules the next. A push that
+                // came before it may have left it nothing to tell.
                 if matches!(cache.set_nx(&trail_key(key), "1", PUSH_INTERVAL * 3).await, Ok(true)) {
                     let engagement = self.clone();
                     tokio::spawn(async move {
@@ -406,24 +577,59 @@ impl Engagement {
         }
     }
 
-    async fn push_counters(&self, key: SubjectKey) {
-        let stats = match load(&self.core, &[key], self.cfg.reaction_emoji_per_subject).await {
-            Ok(stats) => stats,
-            Err(error) => {
-                tracing::warn!(%error, "counter push skipped");
-                return;
-            }
-        };
-        let row = stats.of(key);
-        let mut reactions = stats.reactions(key, &[]);
-        match Pictures::for_summaries(&self.core, None, &[&reactions]).await {
-            Ok(pictures) => pictures.dress_summary(&mut reactions),
-            Err(error) => {
-                tracing::warn!(%error, "counter push skipped");
-                return;
+    /// Who moved the counters since the last push, taken for the one that is
+    /// about to tell of it. `None`: they did not move.
+    async fn take_due(&self, key: SubjectKey) -> AppResult<Option<MovedBy>> {
+        let (due,): (Vec<String>,) = redis::pipe()
+            .atomic()
+            .smembers(due_key(key))
+            .del(due_key(key))
+            .ignore()
+            .query_async(&mut self.core.cache.conn())
+            .await?;
+        if due.is_empty() {
+            return Ok(None);
+        }
+        let mut moved_by = MovedBy::default();
+        for person in due.iter().filter(|member| *member != MOVED) {
+            match Uuid::parse_str(person) {
+                Ok(person) => _ = moved_by.people.insert(person),
+                Err(_) => moved_by.anyone = true,
             }
         }
-        let event = EngagementEvent {
+        Ok(Some(moved_by))
+    }
+
+    /// Tells the topic of what is due, if anything still is. Who moved the
+    /// counters is read before the totals are: what comes in between is in
+    /// the totals, and has a push of its own coming.
+    async fn push_counters(&self, key: SubjectKey) {
+        let told = async {
+            let Some(moved_by) = self.take_due(key).await? else { return Ok(()) };
+            // Everybody whose number of a list changed otherwise than the totals did.
+            let outdated = if moved_by.anyone { None } else { self.apart_from(moved_by.people, true).await? };
+            let Some(outdated) = outdated else {
+                self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
+                return Ok(());
+            };
+            let event = self.everybodys_numbers(key).await?;
+            self.core.rt.notify_topic_except(&key.topic(), &event, &outdated).await;
+            self.counters_outdated(key, &outdated).await;
+            AppResult::Ok(())
+        };
+        if let Err(error) = told.await {
+            // What was taken is told of once, so nobody may be left with numbers that are not theirs.
+            tracing::warn!(%error, "a subject's numbers could not be pushed");
+            self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
+        }
+    }
+
+    async fn everybodys_numbers(&self, key: SubjectKey) -> AppResult<EngagementEvent> {
+        let stats = self.stats_for(None, &[key]).await?;
+        let row = stats.of(key);
+        let mut reactions = stats.reactions(key, &[]);
+        Pictures::for_summaries(&self.core, None, &[&reactions]).await?.dress_summary(&mut reactions);
+        Ok(EngagementEvent {
             subject: key.to_ref().into(),
             event: Some(
                 CountersChanged {
@@ -436,8 +642,20 @@ impl Engagement {
                 .into(),
             ),
             ..Default::default()
-        };
-        self.core.rt.notify_topic(&key.topic(), &event).await;
+        })
+    }
+
+    /// Tells those of `people` who look at the subject to read its numbers again.
+    pub(crate) async fn counters_outdated(&self, key: SubjectKey, people: &[Uuid]) {
+        self.core.rt.notify_topic_only(&key.topic(), &read_again(key), people).await;
+    }
+}
+
+fn read_again(key: SubjectKey) -> EngagementEvent {
+    EngagementEvent {
+        subject: key.to_ref().into(),
+        event: Some(CountersOutdated::default().into()),
+        ..Default::default()
     }
 }
 

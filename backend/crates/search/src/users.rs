@@ -108,7 +108,7 @@ impl UserDocRow {
             owner_id: Some(self.id),
             public: true,
             image_url: avatar_url,
-            path: tokuly_core::pages::USER.path(&self.handle),
+            path: Some(tokuly_core::pages::USER.path(&self.handle)),
             created_at: self.created_at.timestamp(),
             score: self.profile_view_count.max(0) as f64 + if self.verified { VERIFIED_BONUS } else { 0.0 },
             extra: serde_json::json!({ "handle": self.handle, "verified": self.verified }),

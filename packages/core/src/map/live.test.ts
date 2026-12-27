@@ -188,6 +188,57 @@ describe("live locations", () => {
     expect(Object.keys(older.friends)).toEqual(["aoi"]);
   });
 
+  describe("a pin that arrives after what was read later", () => {
+    const precise = (minute: number) => location("aoi", true, { minute, lat: 35.7 });
+    const blurred = location("aoi", true, { minute: 0, precision: geo.GhostMode.BLURRED });
+
+    it("does not bring back a friend who was taken off", () => {
+      const removed = withoutFriend(withLocation(EMPTY, precise(4), 0n, 6n), "aoi", 7n);
+      const late = withLocation(removed, precise(5), 0n, 6n);
+      expect(late.friends).toEqual({});
+      expect(late.online.aoi).toBe(removed.online.aoi);
+      // Nor once a snapshot said the same.
+      const read = answer(late, snapshot([], 7n));
+      expect(withLocation(read, precise(5), 0n, 6n).friends).toEqual({});
+      // One read after it does: they are friends again.
+      expect(withLocation(read, precise(5), 8n, 8n).friends.aoi).toBeDefined();
+    });
+
+    it("does not show the precise place again of a friend who blurred it", () => {
+      const told = withLocation(withLocation(EMPTY, precise(4), 0n, 6n), blurred, 7n, 7n);
+      expect(withLocation(told, precise(5), 0n, 6n).friends.aoi).toBe(blurred);
+      expect(withLocation(told, precise(5), 6n, 6n).friends.aoi).toBe(blurred);
+      // Precise again by a later change, and by an ordinary pin read after that.
+      expect(withLocation(told, precise(5), 8n, 8n).friends.aoi).toEqual(precise(5));
+      expect(withLocation(told, precise(5), 0n, 7n).friends.aoi).toEqual(precise(5));
+    });
+
+    it("does not send a friend back to where they were before", () => {
+      const live = withLocation(EMPTY, precise(5), 0n, 6n);
+      expect(withLocation(live, precise(4), 0n, 6n).friends.aoi).toEqual(precise(5));
+      // A change of what is seen may: a frozen pin is older than the live one.
+      expect(withLocation(live, precise(4), 7n, 7n).friends.aoi).toEqual(precise(4));
+    });
+
+    it("is taken when the server says nothing of when it was read", () => {
+      const removed = withoutFriend(EMPTY, "aoi", 7n);
+      expect(withLocation(removed, precise(5)).friends.aoi).toBeDefined();
+    });
+
+    it("is taken once a snapshot shows that the server's count started over", () => {
+      const read = answer(withoutFriend(EMPTY, "aoi", 7n), snapshot([], 1n));
+      expect(withLocation(read, precise(5), 0n, 1n).friends.aoi).toBeDefined();
+    });
+  });
+
+  it("keeps how a friend is seen since the snapshot was read", () => {
+    const blurred = location("aoi", true, { precision: geo.GhostMode.BLURRED });
+    const asking = askedForSnapshot(withLocation(EMPTY, blurred, 0n, 6n));
+    const told = withLocation(asking, location("aoi", true, { minute: 5 }), 7n, 7n);
+    const late = withSnapshot(told, snapshot([blurred], 6n), asking.asked);
+    expect(late.friends.aoi?.precision).toBe(geo.GhostMode.PRECISE);
+  });
+
   it("shows the pins the device kept until this run hears of each friend", () => {
     const kept = withKeptPins(EMPTY, [
       location("aoi", true, { precision: geo.GhostMode.BLURRED }),

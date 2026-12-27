@@ -11,18 +11,12 @@ use std::collections::HashMap;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
-    events as core_events,
     prelude::*,
     settings::{self, Def, Kind, Process, Source, State, store},
 };
 use tokuly_proto::admin::*;
 
-use crate::{
-    Admin,
-    audit::Audit,
-    events::{SERVER_SETTING_CHANGED, ServerSettingChanged},
-    staff::Staff,
-};
+use crate::{Admin, audit::Audit, staff::Staff};
 
 const UPDATES_PER_MINUTE: u32 = 60;
 
@@ -92,7 +86,7 @@ fn setting_pb(state: &State, def: &Def, secrets: &HashMap<String, store::SecretI
             String::new()
         },
         lock: lock_of(def, source).into(),
-        managed_at: def.managed_at.unwrap_or_default().to_owned(),
+        managed_at: def.managed_at.clone().map(String::from).unwrap_or_default(),
         live: def.live,
         processes: def.processes.iter().map(|p| process_pb(*p).into()).collect(),
         restart_pending: state.restart_pending(def),
@@ -132,13 +126,8 @@ impl Admin {
                 .after(serde_json::json!({ "value": change.new }))
                 .record(&mut *tx)
                 .await?;
-            let payload = ServerSettingChanged {
-                section: def.section.to_owned(),
-                key: def.key.clone(),
-                secret: def.secret,
-                live: def.live,
-            };
-            core_events::emit(&mut *tx, SERVER_SETTING_CHANGED, Key::none(), Some(staff.id), &payload).await?;
+        } else {
+            staff.change.set();
         }
         tx.commit().await?;
         if change.is_some() {
@@ -193,7 +182,7 @@ impl ServerSettingsService for Admin {
             if request.reset {
                 return ok(self.save_setting(&staff, def, None).await?);
             }
-            if let Some(path) = def.managed_at {
+            if let Some(path) = &def.managed_at {
                 bail!(precondition, "SETTING_MANAGED_ELSEWHERE", "{} is edited at {path}", def.name());
             }
             ensure!(

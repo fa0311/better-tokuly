@@ -31,7 +31,7 @@ fn produced(topic: &str, actor: Option<Uuid>, payload: &impl Serialize) -> Event
 fn public_note(user: &TestUser, note_id: Uuid) -> ActivityEntry {
     entry(user, "note.posted", ActivityAudience::Public)
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
-        .path(format!("/notes/{note_id}"))
+        .path(tokuly_core::pages::NOTE.path(note_id))
         .at(35.6595, 139.7005)
         .data(serde_json::json!({ "note_id": note_id, "text": "渋谷なう" }))
 }
@@ -172,7 +172,7 @@ async fn an_expired_story_is_the_owners_memory_again() {
     let story_id = Uuid::now_v7();
     let posted = entry(&owner, "story.posted", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_STORY, story_id)
-        .path(format!("/stories/{story_id}"))
+        .path(tokuly_core::pages::STORY.path(story_id))
         .image("https://cdn.example/cover.webp")
         .data(serde_json::json!({ "story_id": story_id, "title": "夏の思い出" }));
     let id = ctx.record(posted, 5).await.to_string();
@@ -364,11 +364,13 @@ async fn a_deleted_answer_withdraws_its_entries_but_the_question_can_be_answered
         Some(owner.id),
         &tokuly_ask::events::AnswerDeleted { question_id, owner_id: owner.id },
     );
-    ctx.feed.handle_event(deleted).await.unwrap();
+    ctx.feed.handle_event(deleted.clone()).await.unwrap();
     assert!(!ids(&ctx.my_log(&owner).await).contains(&first));
 
-    // Answered again under the same question: shown as usual.
-    let again = ctx.record(answered(), 1).await.to_string();
+    // Answered again under the same question: shown as usual, also when the
+    // first answer's end is heard once more.
+    let again = ctx.record_at(answered(), Utc::now() + Duration::seconds(1)).await.to_string();
+    ctx.feed.handle_event(deleted).await.unwrap();
     assert!(ids(&ctx.profile(Some(&friend), owner.id).await.unwrap()).contains(&again));
 }
 
@@ -421,7 +423,7 @@ async fn the_change_of_a_video_that_committed_last_holds() {
     let video = Uuid::now_v7();
     let posted = entry(&owner, "video.published", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_VIDEO, video)
-        .path(format!("/watch/{video}"));
+        .path(tokuly_core::pages::VIDEO.path(video));
     let id = ctx.record(posted, 5).await.to_string();
     let [published, draft] = ctx
         .app

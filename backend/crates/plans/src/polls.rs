@@ -18,13 +18,15 @@ use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    calendar, events as bus,
+    calendar,
     ids::{Ref, new_short_id},
     jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
+    text_tables::TextTable,
 };
 use tokuly_identity::users;
+use tokuly_media::text_links;
 use tokuly_proto::{
     common::PageInfo,
     plans::{plans_event::Event as Push, poll_slot, poll_slot_input, *},
@@ -32,9 +34,7 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, dates,
-    events::{POLL_CREATED, POLL_FINALIZED, PollCreated, PollFinalized},
-    input, people,
+    Plans, copy, dates, input, people,
     plan::{NewPlan, Place, Schedule, When, plan_changed, plan_description},
 };
 
@@ -52,8 +52,8 @@ const REMIND_BEFORE_DEADLINE_HOURS: i64 = 24;
 const REMIND_WITHOUT_DEADLINE_HOURS: i64 = 48;
 
 /// Path of a poll in the app: its link.
-fn poll_path(short_id: &str) -> String {
-    format!("/plans/polls/{short_id}")
+fn poll_path(short_id: &str) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::plans_poll(short_id)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -71,11 +71,26 @@ pub(crate) struct PollRow {
     pub plan_id: Option<Uuid>,
     pub created_at: Time,
     pub updated_at: Time,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The date polls among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "date_polls",
+    key: "id",
+    rows: "date_polls",
+    text: "description",
+    author: "creator_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! poll_columns {
     () => {
-        "q.id, q.short_id, q.creator_id, q.title, q.description, q.time_zone, q.open_to_friends, q.status, q.deadline, q.final_slot_id, q.plan_id, q.created_at, q.updated_at"
+        "q.id, q.short_id, q.creator_id, q.title, q.description, q.time_zone, q.open_to_friends, q.status, q.deadline, q.final_slot_id, q.plan_id, q.created_at, q.updated_at, \
+         q.link_url, q.link_preview, q.link_checked_at"
     };
 }
 
@@ -455,6 +470,7 @@ impl Plans {
                     short_id: row.short_id.clone(),
                     title: row.title.clone(),
                     description: row.description.clone(),
+                    link_preview: row.link.shown(core).into(),
                     creator: users::pick(&people, row.creator_id).into(),
                     time_zone: row.time_zone.clone(),
                     slots: slots
@@ -621,7 +637,7 @@ impl Plans {
         people::limit_invitations(core, user_id, &invitees).await?;
 
         let mut tx = core.db.begin().await?;
-        let row: PollRow = sqlx::query_as(concat!(
+        let mut row: PollRow = sqlx::query_as(concat!(
             "INSERT INTO date_polls AS q (short_id, creator_id, title, description, time_zone, open_to_friends, deadline, remind_due_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ",
             poll_columns!()
@@ -636,6 +652,7 @@ impl Plans {
         .bind(remind_due(deadline, now))
         .fetch_one(&mut *tx)
         .await?;
+        row.link = text_links::posted(&mut tx, &TEXTS, row.id, &row.description).await?;
         insert_slots(&mut tx, row.id, &candidates, zone).await?;
         sqlx::query("INSERT INTO date_poll_participants (poll_id, user_id) VALUES ($1, $2)")
             .bind(row.id)
@@ -643,13 +660,6 @@ impl Plans {
             .execute(&mut *tx)
             .await?;
         self.invite_to_poll_rows(&mut tx, &row, &invitees).await?;
-        let created = PollCreated {
-            poll_id: row.id,
-            creator_id: user_id,
-            invitee_ids: invitees.clone(),
-            slot_count: candidates.len() as i32,
-        };
-        bus::emit(&mut *tx, POLL_CREATED, Key::of("poll", row.id), Some(user_id), &created).await?;
         tx.commit().await?;
 
         self.push_poll(row.id, true).await?;
@@ -740,7 +750,7 @@ impl Plans {
             "a poll holds at most {MAX_SLOTS} candidates"
         );
 
-        let row: PollRow = sqlx::query_as(concat!(
+        let mut row: PollRow = sqlx::query_as(concat!(
             "UPDATE date_polls q SET title = $2, description = $3, open_to_friends = $4, deadline = $5,
                     remind_due_at = CASE WHEN $6 AND reminded_at IS NULL THEN $7 ELSE remind_due_at END
              WHERE q.id = $1 RETURNING ",
@@ -755,6 +765,7 @@ impl Plans {
         .bind(remind_due(deadline, now))
         .fetch_one(&mut *tx)
         .await?;
+        row.link = text_links::edited(&mut tx, &TEXTS, row.id, &row.description).await?;
         // Answers to a removed slot go with it.
         sqlx::query("DELETE FROM date_poll_slots WHERE poll_id = $1 AND id = ANY($2)")
             .bind(poll.id)
@@ -1088,15 +1099,6 @@ impl Plans {
             .bind(plan.id)
             .fetch_one(&mut *tx)
             .await?;
-        let answered: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM date_poll_participants WHERE poll_id = $1 AND answered_at IS NOT NULL",
-        )
-        .bind(poll.id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let finalized =
-            PollFinalized { poll_id: poll.id, creator_id: user_id, plan_id: plan.id, answered_count: answered as i32 };
-        bus::emit(&mut *tx, POLL_FINALIZED, Key::of("poll", poll.id), Some(user_id), &finalized).await?;
         tx.commit().await?;
 
         self.push_poll(poll.id, false).await?;

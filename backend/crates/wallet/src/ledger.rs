@@ -24,6 +24,16 @@ use crate::{
 /// in: a bot neither earns nor spends coins. Nothing moved; a caller that
 /// pays automatically (rewards, settlements) treats it as nothing owed.
 pub const NOT_FOR_BOTS: &str = "NOT_FOR_BOTS";
+/// The reason of the error a movement to or from an erased account ends in.
+/// Nothing moved, and nothing ever will: a caller that pays automatically
+/// treats it as nothing owed.
+pub const ACCOUNT_CLOSED: &str = "ACCOUNT_CLOSED";
+
+/// Whether a movement was refused because an account it names has no wallet,
+/// and never will: a bot's, or an erased one.
+pub fn has_no_wallet(refused: &AppError) -> bool {
+    refused.reason == NOT_FOR_BOTS || refused.reason == ACCOUNT_CLOSED
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Balance {

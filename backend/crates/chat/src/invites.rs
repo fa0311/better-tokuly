@@ -32,7 +32,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, ids::random_base62, outbound, prelude::*};
+use tokuly_core::{ids::random_base62, outbound, prelude::*};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
@@ -46,7 +46,6 @@ use crate::{
     access::{self, Access, conversation_not_found},
     conversations::{ensure_group, icon_holder, not_allowed},
     disappearing::StaysOn,
-    events::{MEMBER_JOINED, MemberJoined},
     model::{ConversationRow, MEMBER, MemberRow, SystemPayload, kind, role},
     notices,
     send::{Draft, Posted},
@@ -175,7 +174,7 @@ pub(crate) async fn withdraw_requests_tx(
 }
 
 /// The page an invite opens.
-pub(crate) fn path_of(code: &str) -> String {
+pub(crate) fn path_of(code: &str) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::GROUP_INVITE.path(code)
 }
 
@@ -265,6 +264,8 @@ impl Chat {
     async fn invitable_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        // Who comes by a link is known to nobody there.
+        access::ensure_not_secret(&access.conv)?;
         if !access.me.manages() && !access.conv.members_can_invite {
             return Err(not_allowed());
         }
@@ -737,8 +738,8 @@ impl Chat {
         }
         // They see the conversation from here on, like anyone who is added.
         let member: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, read_seq, history_from_seq)
-             VALUES ($1, $2, $3, $4, $5, $5) RETURNING {MEMBER}"
+            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, joined_seq, read_seq, history_from_seq)
+             VALUES ($1, $2, $3, $4, $5, $5, $5) RETURNING {MEMBER}"
         )))
         .bind(conv.id)
         .bind(user_id)
@@ -770,14 +771,6 @@ impl Chat {
             posted.push(self.post(tx, conv, Draft::system(payload)).await?);
         }
         posted.extend(self.turn_off_for_tx(tx, conv, stays_on).await?);
-        events::emit(
-            &mut **tx,
-            MEMBER_JOINED,
-            Key::of("conversation", conv.id),
-            Some(added_by.unwrap_or(user_id)),
-            &MemberJoined { conversation_id: conv.id, user_id, added_by },
-        )
-        .await?;
         Ok(Admitted { member, posted })
     }
 

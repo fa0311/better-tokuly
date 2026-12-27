@@ -5,6 +5,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     adults_only::Marks,
     export::DataExporter,
@@ -124,10 +125,15 @@ impl SubjectResolver for NoteSubjects {
     /// standing (anyone can read it signed out), when they
     /// were told about it (a reply, quote or mention notification), or when
     /// they liked or renoted it. Titled with its words, also behind a content
-    /// warning: the moderators judge what it says.
+    /// warning: the moderators judge what it says. With what Tokuly Bot
+    /// answered under it, whole.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        let in_words = |note: &NoteRow| SubjectInfo { title: note.words(TITLE_CHARS).ja, ..note_info(note) };
         let Ok(note_id) = Uuid::parse_str(id) else { return Ok(None) };
+        let answered = self.0.answer_words(note_id).await?;
+        let in_words = |note: &NoteRow| SubjectInfo {
+            title: format!("{}{answered}", note.words(TITLE_CHARS).ja),
+            ..note_info(note)
+        };
         let loaded = Viewer::load(&self.0.core, viewer).await?;
         if let Some(note) = self.0.find_note(&loaded, note_id).await? {
             return Ok(Some(in_words(&note)));
@@ -152,6 +158,10 @@ impl SubjectResolver for NoteSubjects {
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).bind(viewer).fetch_optional(&self.0.core.db).await?;
         Ok(note.as_ref().map(in_words))
     }
+
+    async fn original_url(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT url FROM note_remote_notes WHERE id = $1").bind(id).fetch_optional(conn).await?)
+    }
     // No `counter_changed`: a note's own counters (replies, likes, renotes,
     // quotes, views) are all kept by this domain.
 }
@@ -162,7 +172,9 @@ fn remote_info(post: &RemoteRow) -> SubjectInfo {
         id: post.id,
         owner_id: Uuid::nil(),
         title: post.title(),
-        path: post.url.clone(),
+        // Its author's page here, as the notice of its poll: the note's page shows notes of ours only. The
+        // post on its own server is `original_url`.
+        path: tokuly_core::pages::fediverse(&post.address),
         image_url: None,
         interactions_enabled: false,
         own_replies: false,
@@ -311,7 +323,9 @@ impl DataExporter for NotesExporter {
                         'adults_only', adults_only, 'content_warning', content_warning, 'reply_to_id', reply_to_id,
                         'quote_of_id', quote_of_id, 'hashtags', hashtags, 'mentions', mentions, 'link_url', link_url,
                         'reply_count', reply_count, 'renote_count', renote_count, 'quote_count', quote_count,
-                        'like_count', like_count, 'view_count', view_count, 'pinned', pinned_at IS NOT NULL, 'created_at', created_at)
+                        'like_count', like_count, 'view_count', view_count, 'pinned', pinned_at IS NOT NULL, 'created_at', created_at,
+                        'bot_answer', (SELECT jsonb_build_object('text', a.text, 'asked_at', a.asked_at, 'answered_at', a.answered_at)
+                                       FROM note_answers a WHERE a.note_id = notes.id))
                  FROM notes WHERE author_id = $1 ORDER BY id"
             ).await?,
             "drafts": section(

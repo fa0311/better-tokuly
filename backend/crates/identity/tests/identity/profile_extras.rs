@@ -149,11 +149,6 @@ async fn each_field_and_card_reaches_its_own_audience() {
     assert_eq!(me.me.as_option().unwrap().extras.as_option().unwrap().qa_cards.len(), 4);
 
     // What changed is announced.
-    let events = ext.app.events_by("identity.profile.updated", owner.id).await;
-    let changed = events.last().unwrap().data::<tokuly_identity::extras::ProfileUpdated>().unwrap().changed;
-    for group in ["mbti", "tags", "qa_cards", "visibility", "theme"] {
-        assert!(changed.iter().any(|c| c == group), "{group} in {changed:?}");
-    }
     assert!(
         !ext.app.events_by("identity.user.updated", owner.id).await.is_empty(),
         "search rebuilds the account's document"

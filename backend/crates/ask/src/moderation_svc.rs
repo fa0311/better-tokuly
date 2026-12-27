@@ -23,10 +23,7 @@ use tokuly_core::{
     staff_looks::{Look, LookKind},
 };
 use tokuly_media::assets::image_from_json;
-use tokuly_proto::{
-    ask::*,
-    common::{SubjectType, UserSummary},
-};
+use tokuly_proto::{ask::*, common::UserSummary};
 
 use crate::{Ask, moderated, polls::bank::poll_question, questions::MAX_PAGE};
 
@@ -106,10 +103,9 @@ fn refuse_own(staff: Uuid, sender: Option<Uuid>, recipient: Uuid, kind: &str, ta
 
 /// Staff learning who sent something: about its sender, whom the audit log
 /// keeps and names to nobody. The entry stands on a day the sender and the
-/// recipient are not told (every item of this domain is asked about as a
-/// question: `moderated.rs`).
+/// recipient are not told (`moderated.rs`).
 fn sender_revealed(item: &'static str, id: Uuid, sender: Option<Uuid>) -> Look {
-    Look::at(LookKind::AskSender, item, id, sender).hiding(Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id)))
+    Look::at(LookKind::AskSender, item, id, sender).hiding(Some(moderated::subject(id)))
 }
 
 /// `EXISTS` clause telling whether the sender's account is banned; `x` is
@@ -314,11 +310,11 @@ impl AskModerationService for Ask {
         request: ServiceRequest<'_, AddPollQuestionRequest>,
     ) -> ServiceResult<AddPollQuestionResponse> {
         handle(async {
-            let staff = ctx.require_role(ADMIN)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, ADMIN)?;
             let request = request.to_owned_message();
             let text = request.text.as_option().cloned().unwrap_or_default();
-            let question = self.add_bank_question(staff, &text.ja, &text.en, &request.emoji).await?;
-            tracing::info!(%staff, question_id = %question.id, "poll question added");
+            let question = self.add_bank_question(&staff, &text.ja, &text.en, &request.emoji).await?;
+            tracing::info!(staff = %staff.id, question_id = %question.id, "poll question added");
             ok(AddPollQuestionResponse { question: question.to_entry().into(), ..Default::default() })
         })
         .await
@@ -330,9 +326,9 @@ impl AskModerationService for Ask {
         request: ServiceRequest<'_, SetPollQuestionEnabledRequest>,
     ) -> ServiceResult<SetPollQuestionEnabledResponse> {
         handle(async {
-            let staff = ctx.require_role(ADMIN)?.user_id;
-            let question = self.set_bank_question_enabled(parse_id(request.question_id)?, request.enabled).await?;
-            tracing::info!(%staff, question_id = %question.id, enabled = question.enabled, "poll question switched");
+            let staff = self.core.staff_changes.by(&ctx, ADMIN)?;
+            let question = self.set_bank_question_enabled(&staff, parse_id(request.question_id)?, request.enabled).await?;
+            tracing::info!(staff = %staff.id, question_id = %question.id, enabled = question.enabled, "poll question switched");
             ok(SetPollQuestionEnabledResponse { question: question.to_entry().into(), ..Default::default() })
         })
         .await

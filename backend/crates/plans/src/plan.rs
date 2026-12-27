@@ -34,7 +34,7 @@ use crate::{
     Plans,
     checklist::ChecklistRow,
     copy, dates,
-    events::{PLAN_CANCELLED, PLAN_CREATED, PlanCancelled, PlanCreated},
+    events::{PLAN_CREATED, PlanCreated},
     input, people,
 };
 
@@ -65,7 +65,7 @@ const ANNOUNCED_CHANGES_PER_HOUR: u32 = 6;
 const PREVIEW_PARTICIPANTS: usize = 5;
 
 /// Path of a plan in the app.
-pub(crate) fn plan_path(plan_id: Uuid) -> String {
+pub(crate) fn plan_path(plan_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::PLAN.path(plan_id)
 }
 
@@ -112,6 +112,7 @@ pub(crate) struct PlanRow {
 /// The plans among the tables whose texts have cards.
 pub(crate) const TEXTS: TextTable = TextTable {
     table: "plans",
+    key: "id",
     rows: "plans",
     text: "description",
     author: "host_id",
@@ -661,6 +662,8 @@ impl Plans {
         .into_iter()
         .collect();
 
+        let comments = core.comment_counts.apart(Some(viewer), SubjectType::SUBJECT_TYPE_PLAN, &plan_ids).await?;
+
         let shown = |all: &[ParticipantRow]| -> Vec<ParticipantRow> {
             match detail {
                 Detail::Full => all.to_vec(),
@@ -738,7 +741,7 @@ impl Plans {
                     checklist_count: checklist_count as i32,
                     checklist_done_count: checklist_done_count as i32,
                     expense_count: expense_counts.get(&row.id).copied().unwrap_or(0) as i32,
-                    comment_count: row.comment_count,
+                    comment_count: comments.of(row.id, row.comment_count),
                     poll_id: row.poll_id.map(|id| id.to_string()).unwrap_or_default(),
                     cancel_reason: row.cancel_reason.clone(),
                     cancelled_at: opt_ts(row.cancelled_at),
@@ -849,7 +852,7 @@ impl Plans {
         .fetch_one(&mut **conn)
         .await?;
 
-        row.link = text_links::posted(conn, TEXTS.table, row.id, &row.description).await?;
+        row.link = text_links::posted(conn, &TEXTS, row.id, &row.description).await?;
 
         // The host is in their own plan, and going.
         sqlx::query(
@@ -1037,7 +1040,7 @@ impl Plans {
         .fetch_one(&mut *tx)
         .await?;
 
-        row.link = text_links::edited(&mut tx, TEXTS.table, row.id, &row.description).await?;
+        row.link = text_links::edited(&mut tx, &TEXTS, row.id, &row.description).await?;
 
         // More room lets people on the waitlist in.
         let promoted =
@@ -1095,14 +1098,6 @@ impl Plans {
         .bind(PlanStatus::PLAN_STATUS_CANCELLED as i32 as i16)
         .bind(&reason)
         .fetch_one(&mut *tx)
-        .await?;
-        bus::emit(
-            &mut *tx,
-            PLAN_CANCELLED,
-            Key::of("plan", plan_id),
-            Some(user_id),
-            &PlanCancelled { plan_id, host_id: user_id },
-        )
         .await?;
 
         let text = copy::plan_cancelled(&row.name(), &reason);

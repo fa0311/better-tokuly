@@ -7,6 +7,7 @@
  */
 
 export {
+  dropPath,
   type MapPoint,
   type MapSubject,
   mapSubject,
@@ -178,13 +179,18 @@ export {
   directionsQuery,
   endTrip,
   isTripTo,
+  planTripsQuery,
+  planTripWord,
   startTrip,
   TRAVEL_MODES,
   type TripDestination,
   type TripTarget,
   tripArrival,
+  tripGone,
   tripPlacesQuery,
+  tripPushed,
   tripsOf,
   tripTo,
   tripTold,
+  wayTo,
 } from "./trips";

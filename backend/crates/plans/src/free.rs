@@ -15,7 +15,7 @@ use buffa::Enumeration as _;
 use chrono::{Datelike as _, Duration};
 use chrono_tz::Tz;
 use tokuly_core::{
-    calendar, events as bus,
+    calendar,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -25,11 +25,7 @@ use tokuly_proto::{
 };
 use tokuly_social::graph;
 
-use crate::{
-    Plans, copy, dates,
-    events::{FREE_SET, FreeSet},
-    input, people,
-};
+use crate::{Plans, copy, dates, input, people};
 
 const MAX_NOTE: usize = 60;
 const MAX_AREA_NAME: usize = 40;
@@ -51,7 +47,7 @@ const ALERT_PAUSE_MINUTES: i32 = 60;
 /// "Tonight" begins at this local hour.
 const TONIGHT_HOUR: u32 = 18;
 /// Where free statuses live in the app.
-const FREE_PATH: &str = "/plans/free";
+const FREE_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::PLANS_FREE;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct FreeRow {
@@ -249,15 +245,6 @@ impl Plans {
         .bind(&draft.chosen_ids)
         .fetch_one(&mut *tx)
         .await?;
-        let set = FreeSet {
-            user_id,
-            status_id: row.id,
-            window: window as i32,
-            starts_at,
-            ends_at,
-            audience: audience as i32,
-        };
-        bus::emit(&mut *tx, FREE_SET, Key::of("user", user_id), Some(user_id), &set).await?;
 
         // Of the friends who asked to be told and may see this status, the
         // ones who have not heard about this window yet (and not about

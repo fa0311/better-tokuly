@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type notes, toMillis } from "@tokuly/api";
-import { type ClientSource, readBeside, reread } from "../query";
+import { type ClientSource, readBeside, readInTurn, reread } from "../query";
 import { together } from "../query/together";
-import { patchNote } from "./cache";
+import { noteAgain, patchNote, withNumbersOf } from "./cache";
 import { notesKeys } from "./keys";
 
 /** `BatchGetNotes` takes at most this many IDs. */
@@ -30,25 +30,28 @@ export function noteLoader(client: ClientSource<typeof notes.NoteService>): Note
 /**
  * Reads a note again: after a push that says so (`NotesEventEffect.refresh`), and by rule 1 for its topic
  * (`docs/domains/realtime.md#client-contract`): once the topic is in effect — or was refused, which is
- * what a note the viewer may no longer see gets — the note may have been deleted, edited or voted on
- * between the read that showed it and the subscription.
+ * what a note the viewer may no longer see gets — the note may have been deleted, edited, voted on
+ * or answered between the read that showed it and the subscription.
  *
  * The answer, with what was pushed while it was on its way, takes the place of every cached copy. A copy
  * edited later than the answer keeps its words. The note's own query, if any, is read again (`reread`: a
- * read in flight may be older). Resolves to whether the note is gone, which the app then hides.
+ * read in flight may be older). Resolves to whether the note is gone, which the app then hides; asked for while
+ * the note is being read, it is read once more after that, and who asked first is told.
  */
 export async function readNoteAgain(
   queryClient: QueryClient,
   load: NoteLoader,
   noteId: string,
 ): Promise<boolean> {
-  void reread(queryClient, [notesKeys.note(noteId)]);
-  const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
-  if (fresh)
-    patchNote(queryClient, noteId, (note) =>
-      toMillis(note.editedAt) > toMillis(fresh.editedAt)
-        ? { ...note, counters: fresh.counters, countersApart: fresh.countersApart }
-        : fresh,
-    );
-  return fresh === null;
+  let gone = false;
+  await readInTurn(queryClient, noteAgain(noteId), async () => {
+    void reread(queryClient, [notesKeys.note(noteId)]);
+    const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
+    if (fresh)
+      patchNote(queryClient, noteId, (note) =>
+        toMillis(note.editedAt) > toMillis(fresh.editedAt) ? withNumbersOf(note, fresh) : fresh,
+      );
+    gone = fresh === null;
+  });
+  return gone;
 }

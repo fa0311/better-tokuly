@@ -594,6 +594,9 @@ async fn an_answer_is_written_edited_and_deleted() {
     assert!(back.answer.is_unset());
     let events = ctx.deliver().await;
     assert!(
+        events.iter().any(|e| e.topic == "subject.emptied" && e.data["subject_id"] == serde_json::json!(question.id))
+    );
+    assert!(
         events
             .iter()
             .any(|e| e.topic == "ask.answer.deleted" && e.data["question_id"] == serde_json::json!(question.id))
@@ -874,7 +877,7 @@ async fn the_asker_can_take_a_question_back_while_it_is_unanswered() {
     let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &asker, &request).await.unwrap();
     ctx.deliver().await;
     let question = ctx.asked(&asker).await.remove(0);
-    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    let kind = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
     let reported = Reported::new(core, kind, question.id.parse().unwrap(), &[picture.id]).await;
     let withdraw = WithdrawQuestionRequest { question_id: question.id.clone(), ..Default::default() };
     assert_eq!(

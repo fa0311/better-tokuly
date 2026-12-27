@@ -20,6 +20,7 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.REMOTE_ACCOUNT]: "user",
   [common.SubjectType.CUSTOM_EMOJI]: "emoji",
   [common.SubjectType.QUESTION]: "question",
+  [common.SubjectType.RECEIVED_QUESTION]: "question",
   [common.SubjectType.PLAN]: "plan",
   [common.SubjectType.SPACE]: "space",
   [common.SubjectType.COMMUNITY]: "community",
@@ -31,6 +32,7 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.VLOG]: "vlog",
   [common.SubjectType.WATCH_PARTY]: "watchParty",
   [common.SubjectType.GROUP_INVITE]: "groupInvite",
+  [common.SubjectType.DROP]: "drop",
 };
 
 export type SubjectTypeKey =
@@ -60,7 +62,13 @@ export type SubjectTypeKey =
   | "vlog"
   | "watchParty"
   | "groupInvite"
+  | "drop"
   | "other";
+
+/** Whether a case or a report is about an account that was deleted since: it no longer says which. */
+export function isDeletedAccount(subject: common.SubjectRef | undefined): boolean {
+  return subject?.type === common.SubjectType.USER && subject.id === "";
+}
 
 /** The name of a subject type in the `engagement` strings (`subjects.<key>`), with a catch-all. */
 export function subjectTypeKey(type: common.SubjectType | undefined): SubjectTypeKey {
@@ -110,6 +118,7 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   studyRoom: "📚",
   moment: "⏱️",
   vlog: "🎞️",
+  drop: "🍬",
   watchParty: "🍿",
   groupInvite: "💌",
   other: "✨",

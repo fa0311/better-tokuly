@@ -13,7 +13,8 @@
 //!
 //! Where a server stands is its row in `federation_key_handovers`. The account's row in `federation_accounts` is locked
 //! before any of them changes. A replaced key goes with the last server that needs it, at the latest when a delivery is
-//! given up on ([`crate::FederationConfig::gives_up_after`]).
+//! given up on ([`crate::FederationConfig::gives_up_after`]); while nothing can be sent to that server, which is no
+//! giving up, it stays ([`crate::missed`]).
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
@@ -24,9 +25,9 @@ use tokuly_core::prelude::*;
 use crate::{
     Federation,
     accounts::AccountRow,
-    delivery::{self, DeliveryRow, Outcome, Outgoing, Signed, host_of},
-    documents,
+    delivery::{self, Audience, DeliveryRow, Outcome, Outgoing, Signed, host_of},
     keys::SigningKey,
+    known_to,
     standing::AFTER_THE_UPDATE,
 };
 
@@ -111,20 +112,21 @@ impl Federation {
         Ok(Some(Signer { account, replaced, ready_at }))
     }
 
-    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it.
+    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it, at whichever
+    /// of its addresses that is. The server has the key once one of them took it.
     pub(crate) async fn after_telling(&self, user_id: Uuid, host: &str) -> AppResult<DateTime<Utc>> {
-        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT max(d.retry_at) FROM federation_key_handovers h
-             JOIN federation_deliveries d ON d.user_id = h.user_id AND d.inbox = h.inbox
-              AND d.kind IN ('update_actor', 'delete_actor') AND d.status IN ('pending', 'retrying')
-             WHERE h.user_id = $1 AND h.host = $2",
+        let telling: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT inbox, retry_at FROM federation_deliveries
+             WHERE user_id = $1 AND kind IN ('update_actor', 'delete_actor') AND status IN ('pending', 'retrying')",
         )
         .bind(user_id)
-        .bind(host)
-        .fetch_one(&self.core.db)
+        .fetch_all(&self.core.db)
         .await?;
         let now = Utc::now();
-        Ok(next.map_or(now, |next| next.max(now)) + AFTER_THE_UPDATE)
+        let there = telling.into_iter().filter(|(inbox, _)| host_of(inbox).as_deref() == Some(host));
+        // Without a time it is due now.
+        let next = there.map(|(_, retry_at)| retry_at.map_or(now, |at| at.max(now))).min();
+        Ok(next.unwrap_or(now) + AFTER_THE_UPDATE)
     }
 
     /// Until when the `Update` with the newest key waits because one with an older key is on its way to the same
@@ -151,32 +153,23 @@ impl Federation {
         Ok(being_sent.then(|| Utc::now() + WHILE_ONE_IS_SENT))
     }
 
-    /// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
-    /// when it was turned off, and the farewell when it was turned on.
-    pub(crate) async fn tell_the_untold(&self, user_id: Uuid) -> AppResult<()> {
-        let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
-        let person = self.actor_document(&actor).await?;
-        let mut tx = self.core.db.begin().await?;
-        // A key replaced meanwhile told them.
-        if lock(&mut tx, user_id).await?.is_none_or(|key| key != actor.public_key_pem) {
-            return Ok(());
-        }
-        let inboxes: Vec<String> = sqlx::query_scalar(
-            "UPDATE federation_key_handovers SET owed_since = now()
-             WHERE user_id = $1 AND former_key_id IS NOT NULL RETURNING inbox",
-        )
-        .bind(user_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        let update = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-        let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
-        delivery::queue(&mut tx, &out, &inboxes).await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
     /// Lets go of what no server needs any more, hourly: what the settling of a delivery did not see to.
     pub(crate) async fn forget_handovers(&self) -> AppResult<()> {
+        // A server nothing can be sent to is not given up on: its time begins when it is told ([`crate::missed`]).
+        let missing: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT user_id FROM federation_key_handovers h JOIN federation_accounts a USING (user_id)
+             WHERE a.enabled AND former_key_id IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM federation_known_to k WHERE k.user_id = h.user_id AND k.missed_since IS NOT NULL)",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        for user_id in missing {
+            let mut tx = self.core.db.begin().await?;
+            lock(&mut tx, user_id).await?;
+            let hosts: Vec<String> = known_to::missing(&mut tx, user_id).await?.into_iter().collect();
+            owe_again(&mut tx, user_id, Some(&hosts)).await?;
+            tx.commit().await?;
+        }
         sqlx::query(
             "DELETE FROM federation_key_handovers
              WHERE CASE WHEN former_key_id IS NULL THEN ready_at <= now() ELSE owed_since <= now() - $1 END",
@@ -220,6 +213,51 @@ impl Federation {
     }
 }
 
+/// Queues `update`, the `Update` of the account's actor, for every server the account is known to
+/// ([`Audience::KnownTo`]). It has the account's key: those that were not told of that are told with this one.
+pub(crate) async fn tell_everyone(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    update: &Value,
+) -> AppResult<()> {
+    let inboxes = delivery::inboxes(tx, user_id, Audience::KnownTo).await?;
+    owe_again(tx, user_id, None).await?;
+    delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
+}
+
+/// Queues `update`, the `Update` of the account's actor, for the servers of `inboxes`, which missed the last one
+/// ([`crate::missed`]).
+pub(crate) async fn tell_again(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    update: &Value,
+    inboxes: &[String],
+) -> AppResult<()> {
+    let hosts: Vec<String> = inboxes.iter().filter_map(|inbox| host_of(inbox)).collect();
+    owe_again(tx, user_id, Some(&hosts)).await?;
+    delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, inboxes).await
+}
+
+/// Every address of a server that was not told of the account's key yet. The row of such a server names its host;
+/// where it is reached is where the account is known there ([`known_to::inboxes`]), which finds a server that moved
+/// its inboxes since. A changed profile goes to these too, and never to one inbox that stands for such a server.
+pub(crate) async fn untold(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    let hosts: HashSet<String> = sqlx::query_scalar(
+        "SELECT host FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    if hosts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut inboxes = known_to::inboxes(tx, user_id).await?;
+    inboxes.retain(|inbox| host_of(inbox).is_some_and(|host| hosts.contains(&host)));
+    Ok(inboxes)
+}
+
 /// Locks the account's row; its public key.
 pub(crate) async fn lock(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Option<String>> {
     Ok(sqlx::query_scalar("SELECT public_key_pem FROM federation_accounts WHERE user_id = $1 FOR NO KEY UPDATE")
@@ -231,20 +269,18 @@ pub(crate) async fn lock(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Opti
 /// The account's key was replaced (`former` is the one before): the servers of `inboxes` are to be told of the new one
 /// with the newest key each has taken. An `Update` with a key in between is not sent any more.
 pub(crate) async fn begin(tx: &mut PgConnection, user_id: Uuid, former: Uuid, inboxes: &[String]) -> AppResult<()> {
-    let (hosts, inboxes): (Vec<String>, Vec<&str>) =
-        inboxes.iter().filter_map(|inbox| Some((host_of(inbox)?, inbox.as_str()))).unzip();
+    let hosts: Vec<String> = inboxes.iter().filter_map(|inbox| host_of(inbox)).collect();
     sqlx::query(
-        "INSERT INTO federation_key_handovers AS h (user_id, host, inbox, former_key_id)
-         SELECT DISTINCT ON (host) $1, host, inbox, $2 FROM unnest($3::text[], $4::text[]) AS t (host, inbox)
-         ORDER BY host, inbox
-         ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox,
+        "INSERT INTO federation_key_handovers AS h (user_id, host, former_key_id)
+         SELECT DISTINCT $1::uuid, host, $2::uuid FROM unnest($3::text[]) AS t (host)
+         ORDER BY host
+         ON CONFLICT (user_id, host) DO UPDATE SET
              owed_since = CASE WHEN h.former_key_id IS NULL THEN now() ELSE h.owed_since END,
              former_key_id = COALESCE(h.former_key_id, EXCLUDED.former_key_id)",
     )
     .bind(user_id)
     .bind(former)
     .bind(hosts)
-    .bind(inboxes)
     .execute(&mut *tx)
     .await?;
     cancel_updates(tx, user_id, "the key was replaced again").await?;
@@ -255,7 +291,7 @@ pub(crate) async fn begin(tx: &mut PgConnection, user_id: Uuid, former: Uuid, in
 /// `Update` goes out any more.
 pub(crate) async fn farewell_owed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     cancel_updates(tx, user_id, "the account does not federate").await?;
-    owe_again(tx, user_id).await
+    owe_again(tx, user_id, None).await
 }
 
 async fn cancel_updates(tx: &mut PgConnection, user_id: Uuid, why: &str) -> AppResult<()> {
@@ -271,8 +307,8 @@ async fn cancel_updates(tx: &mut PgConnection, user_id: Uuid, why: &str) -> AppR
     Ok(())
 }
 
-/// Lets go of the servers that neither an `Update` nor a farewell is on its way to, and of the replaced keys no other
-/// one needs. The caller holds the account's lock, if it has a row.
+/// Lets go of the servers that neither an `Update` nor a farewell is on its way to, or will be ([`crate::missed`]),
+/// and of the replaced keys no other one needs. The caller holds the account's lock, if it has a row.
 pub(crate) async fn forget_unowed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     let owed: Vec<String> = owed(tx, user_id, None).await?.into_iter().collect();
     sqlx::query(
@@ -285,13 +321,15 @@ pub(crate) async fn forget_unowed(tx: &mut PgConnection, user_id: Uuid) -> AppRe
     forget_unused(tx, user_id).await
 }
 
-/// An `Update` or a farewell is owed anew to the servers that were not told of the account's key: the key they know
-/// is kept for it.
-pub(crate) async fn owe_again(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+/// An `Update` or a farewell is owed anew to the servers that were not told of the account's key (of `hosts`, if
+/// given): the key they know is kept for it.
+async fn owe_again(tx: &mut PgConnection, user_id: Uuid, hosts: Option<&[String]>) -> AppResult<()> {
     sqlx::query(
-        "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
+        "UPDATE federation_key_handovers SET owed_since = now()
+         WHERE user_id = $1 AND former_key_id IS NOT NULL AND ($2::text[] IS NULL OR host = ANY($2))",
     )
     .bind(user_id)
+    .bind(hosts)
     .execute(&mut *tx)
     .await?;
     Ok(())
@@ -348,7 +386,8 @@ pub(crate) async fn settle(
     forget_unused(tx, user_id).await
 }
 
-/// The servers an `Update` of the account's actor or its farewell is still to reach, by another delivery than `but`.
+/// The servers an `Update` of the account's actor or its farewell is still to reach, by another delivery than `but`,
+/// or an `Update` once something can be sent there again.
 async fn owed(tx: &mut PgConnection, user_id: Uuid, but: Option<Uuid>) -> AppResult<HashSet<String>> {
     let inboxes: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT inbox FROM federation_deliveries
@@ -359,7 +398,9 @@ async fn owed(tx: &mut PgConnection, user_id: Uuid, but: Option<Uuid>) -> AppRes
     .bind(but)
     .fetch_all(&mut *tx)
     .await?;
-    Ok(inboxes.iter().filter_map(|inbox| host_of(inbox)).collect())
+    let mut owed = known_to::missing(tx, user_id).await?;
+    owed.extend(inboxes.iter().filter_map(|inbox| host_of(inbox)));
+    Ok(owed)
 }
 
 /// Deletes the account's replaced keys that no server took last, nor is being told of just now.

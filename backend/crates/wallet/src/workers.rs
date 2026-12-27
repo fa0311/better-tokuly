@@ -27,7 +27,8 @@ const DESTINATION_RETENTION_DAYS: i32 = 90;
 /// Days a "notification sent" marker is kept; far longer than any event redelivery.
 const NOTICE_RETENTION_DAYS: i32 = 30;
 
-/// Closes overdue purchases and voids their checkouts, every minute.
+/// Finds unanswered checkouts, closes overdue purchases and voids their
+/// checkouts, every minute.
 struct Checkouts;
 
 impl Kind for Checkouts {
@@ -47,7 +48,7 @@ impl Wallet {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let wallet = self.clone();
-        // Again after success: a purchase is closed once, a voided checkout is marked.
+        // Again after success: a purchase is closed once, and what is known of its checkout is marked.
         self.core.jobs.every(Checkouts, Schedule::EveryMinutes(1, 0), move || {
             let wallet = wallet.clone();
             async move { wallet.close_checkouts().await }
@@ -91,17 +92,14 @@ impl Wallet {
         }
     }
 
-    /// Closes the purchases nobody paid in time and voids their checkouts at
-    /// the payment provider. Every one has its turn, whichever fails; the first
-    /// failure is returned at the end.
+    /// Finds the checkouts the payment providers never answered about, closes the
+    /// purchases nobody paid in time and voids their checkouts. Every one has its
+    /// turn, whichever fails; a failure is returned at the end.
     pub async fn close_checkouts(&self) -> AppResult<()> {
-        let mut turns = Turns::new("closing a purchase nobody paid");
-        let closed = self.expire_due_purchases(&mut turns).await;
-        let closed = turns.took("looking for overdue purchases", closed).unwrap_or(0);
-        let voided = self.void_closed_checkouts(&mut turns).await;
-        let voided = turns.took("looking for checkouts to void", voided).unwrap_or(0);
-        if closed > 0 || voided > 0 {
-            tracing::info!(closed, voided, "closed overdue purchases and voided unpaid checkouts");
+        let mut turns = Turns::new("settling the purchases that wait for a payment provider");
+        let settled = self.settle_waiting_purchases(&mut turns).await?;
+        if settled > 0 {
+            tracing::info!(settled, "settled purchases that waited for the provider");
         }
         turns.end()
     }
@@ -190,9 +188,15 @@ impl Wallet {
                 };
                 // One event, one push: a transfer is another domain's (a gift, a sale), which tells the
                 // recipient's devices of it and knows when not to. This is the inbox's line about the money.
-                let notice = NotificationRequest::new(user_id, "wallet.received", title, body, "/wallet/earnings")
-                    .collapse(collapse)
-                    .inbox_only();
+                let notice = NotificationRequest::new(
+                    user_id,
+                    "wallet.received",
+                    title,
+                    body,
+                    tokuly_core::pages::WALLET_EARNINGS,
+                )
+                .collapse(collapse)
+                .inbox_only();
                 match from {
                     Some(from) => notice.actor(from),
                     None => notice,
@@ -208,15 +212,15 @@ impl Wallet {
                         format!("+{amount}コインがウォレットに戻ったよ。"),
                         format!("{amount} coins are back in your wallet."),
                     ),
-                    "/wallet",
+                    tokuly_core::pages::WALLET,
                 )
             }
             Received::Adjustment { coins, earnings } => {
                 let amount = format_coins(coins);
                 let (ja_balance, en_balance, path) = if earnings {
-                    ("売上", "earnings", "/wallet/earnings")
+                    ("売上", "earnings", tokuly_core::pages::WALLET_EARNINGS)
                 } else {
-                    ("ウォレット", "wallet", "/wallet")
+                    ("ウォレット", "wallet", tokuly_core::pages::WALLET)
                 };
                 NotificationRequest::new(
                     user_id,

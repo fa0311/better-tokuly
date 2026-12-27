@@ -1,6 +1,12 @@
-import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { chromeArgs } from "./machine-gate";
+import { keepAsIs } from "./media";
+import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
 import {
   type Account,
+  adminAccount,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -15,17 +21,17 @@ import {
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 
+// Voice messages: Chrome's fake microphone (a tone) stands in for a real one.
+test.use({
+  permissions: ["geolocation", "notifications", "microphone"],
+  launchOptions: {
+    args: [...chromeArgs(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  },
+});
+
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 
-test.beforeEach(async ({ request, me }) => {
-  const { capabilities } = await rpc<{ capabilities: { secretTalkEnabled?: boolean } }>(
-    request,
-    `${CONVERSATIONS}/GetCapabilities`,
-    {},
-    me,
-  );
-  test.skip(!capabilities.secretTalkEnabled, "secret talks are switched off on this server");
-});
+test.beforeEach(({ request, me }) => skipWithoutSecretTalks(request, me));
 
 /** A secret talk both accepted, between `me` and a new friend. */
 async function secretTalk(request: APIRequestContext, me: Account) {
@@ -48,41 +54,9 @@ async function secretTalk(request: APIRequestContext, me: Account) {
 
 const DAY_MS = 24 * 3600 * 1000;
 
-/** Another browser of `account`, with a storage of its own, at the size of the running project; `at` starts a clock the test moves. */
-async function browserOf(browser: Browser, account: Account, at?: number): Promise<Page> {
-  const { baseURL, viewport, hasTouch } = test.info().project.use;
-  const context = await browser.newContext({
-    baseURL,
-    viewport,
-    hasTouch,
-    locale: "ja-JP",
-    timezoneId: "Asia/Tokyo",
-  });
-  const page = await context.newPage();
-  if (at !== undefined) await page.clock.install({ time: at });
-  await signInAs(page, account);
-  return page;
-}
-
-async function openTalk(page: Page, conversationId: string) {
-  await page.goto(`/chat/${conversationId}`);
-  // This browser is in the group. The banner's words are the same before its keys start to load.
-  const banner = page.getByTestId("secret-banner");
-  await expect(banner).toHaveAttribute("data-status", "ready");
-  await expect(banner).toContainText("つながる前のメッセージは読めないよ");
-}
-
 async function openActions(page: Page, text: string) {
   await page.getByTestId("message").getByText(text).first().click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
-}
-
-async function say(page: Page, text: string) {
-  const composer = page.getByTestId("composer").getByRole("textbox");
-  await expect(composer).toBeEnabled();
-  await composer.fill(text);
-  await page.getByRole("button", { name: "送信", exact: true }).click();
-  await expect(page.getByTestId("message-list").getByText(text, { exact: true })).toBeVisible();
 }
 
 /** Everything the browser keeps of its secret talks, as text. */
@@ -150,6 +124,50 @@ test("an unsent message leaves the other browser, also when it was away meanwhil
   await page.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
   await expect.poll(() => keptBy(theirs)).not.toContain("もうひとつの秘密");
+  await theirs.context().close();
+});
+
+test("a message shows once it is decrypted, and says that it is there when that takes long", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await say(page, "ひとつめ");
+  await expect(theirs.getByText("ひとつめ")).toBeVisible();
+
+  // Everything the list showed from here on, however short.
+  await theirs.getByTestId("message-list").evaluate((list) => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      seen.add(list.textContent ?? "");
+    }).observe(list, { childList: true, subtree: true, characterData: true });
+  });
+  const seen = () =>
+    theirs.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen].join("\n"));
+  const reading = async (ms: number) => {
+    await theirs.route("**/tokuly.chat.v1.MessageService/ListMessages", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.continue();
+    });
+  };
+  await reading(500);
+  await say(page, "ふたつめ");
+  await expect(theirs.getByText("ふたつめ")).toBeVisible();
+  expect(await seen()).not.toContain("復号中");
+
+  await theirs.unrouteAll({ behavior: "wait" });
+  await reading(4000);
+  await say(page, "みっつめ");
+  await expect(theirs.getByText("復号中")).toBeVisible();
+  await expect(theirs.getByText("みっつめ")).toBeVisible();
+  await expect(theirs.getByText("復号中")).toHaveCount(0);
+  await theirs.unrouteAll({ behavior: "wait" });
   await theirs.context().close();
 });
 
@@ -257,3 +275,467 @@ test("weeks of new keys pass unseen, and a device that was away reads everything
   await expect(away.getByText(/端末が(増えた|外れた)よ/)).toHaveCount(0);
   for (const device of [mine, theirs, away]) await device.context().close();
 });
+
+const PLACE = "35.0116N,135.7681E";
+
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+
+/** A photo whose file says where it was taken (a JPEG comment, as some cameras write). */
+function photo(): { name: string; mimeType: string; buffer: Buffer } {
+  const jpeg = fixture("remote-photo.jpg");
+  const comment = Buffer.from([0xff, 0xfe, 0, PLACE.length + 2]);
+  return {
+    name: "IMG_kyoto.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.concat([jpeg.subarray(0, 2), comment, Buffer.from(PLACE), jpeg.subarray(2)]),
+  };
+}
+
+const clip = () => ({
+  name: "clip.mp4",
+  mimeType: "video/mp4",
+  buffer: fixture("remote-clip.mp4"),
+});
+declare global {
+  interface Window {
+    /** What stands at each `blob:` address of the page, which its policy lets nobody fetch. */
+    blobsShown?: Map<string, Blob>;
+  }
+}
+function noteBlobs(): void {
+  const shown = new Map<string, Blob>();
+  window.blobsShown = shown;
+  const create = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (blob: Blob) => {
+    const address = create(blob);
+    shown.set(address, blob);
+    return address;
+  };
+}
+
+const PLAN = "the plan for the surprise party";
+const plan = () => ({ name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from(PLAN) });
+
+/** What the server stores of the talk's files, asked for as `account`. */
+async function storedFiles(
+  request: APIRequestContext,
+  account: Account,
+  conversationId: string,
+): Promise<Buffer[]> {
+  const { messages = [] } = await rpc<{ messages?: Array<{ id: string }> }>(
+    request,
+    "tokuly.chat.v1.MessageService/ListMessages",
+    { conversationId },
+    account,
+  );
+  const places = await Promise.all(
+    messages.map(({ id }) =>
+      rpc<{ attachments?: Array<{ url: string }> }>(
+        request,
+        "tokuly.chat.v1.SecretTalkService/GetEncryptedAttachments",
+        { messageId: id },
+        account,
+      ),
+    ),
+  );
+  return Promise.all(
+    places
+      .flatMap(({ attachments = [] }) => attachments)
+      .map(async ({ url }) => (await request.get(url)).body()),
+  );
+}
+
+/** `text` as it is, in an address, in hexadecimal, and in Base64 wherever in the encoded bytes it begins. */
+function spellings(text: string): string[] {
+  const base64 = [0, 1, 2].map((before) => {
+    const bytes = Buffer.concat([Buffer.alloc(before), Buffer.from(text)]);
+    // Only the characters that `text` alone decides.
+    const from = Math.ceil((before * 8) / 6);
+    return bytes.toString("base64").slice(from, Math.floor((bytes.length * 8) / 6));
+  });
+  const url = base64.map((it) => it.replaceAll("+", "-").replaceAll("/", "_"));
+  return [text, encodeURIComponent(text), Buffer.from(text).toString("hex"), ...base64, ...url];
+}
+
+const sent = (message: ReturnType<Page["getByTestId"]>) =>
+  expect(message).not.toHaveAttribute("data-pending", /.+/, { timeout: 60_000 });
+
+test("photos, videos, voice messages and files are read by the two and by nobody else", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(240_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  const told: string[] = [];
+  page.on("request", (asked) => {
+    told.push(asked.url(), asked.postDataBuffer()?.toString("latin1") ?? "");
+    void asked.allHeaders().then((headers) => told.push(JSON.stringify(headers)));
+  });
+  const theirs = await browserOf(browser, friend);
+  for (const reader of [page, theirs]) await reader.addInitScript(noteBlobs);
+  await openTalk(page, conversationId);
+  await openTalk(theirs, conversationId);
+  const attach = page.getByTestId("composer").getByRole("button", { name: "写真・ファイル" });
+  await expect(attach).toBeVisible();
+  // Nothing else is offered here: no place, no mini app, and nothing to open one time.
+  await expect(page.getByRole("button", { name: "追加する" })).toHaveCount(0);
+
+  const messages = page.getByTestId("message");
+  const input = page.getByTestId("photo-input");
+  await input.setInputFiles(photo());
+  await keepAsIs(page);
+  await expect(page.getByTestId("once-choice")).toHaveCount(0);
+  await page.getByTestId("composer").getByRole("textbox").fill("京都だよ");
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await sent(messages.last());
+  await input.setInputFiles(clip());
+  await keepAsIs(page);
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(messages).toHaveCount(2);
+  await sent(messages.last());
+  await input.setInputFiles(plan());
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(messages).toHaveCount(3);
+  await sent(messages.last());
+  await page.getByRole("button", { name: "ボイスメッセージを録音" }).click();
+  await expect(page.getByTestId("voice-recording")).toBeVisible();
+  await page.waitForTimeout(1600);
+  await page.getByRole("button", { name: "ボイスメッセージを送信" }).click();
+  await expect(messages).toHaveCount(4);
+  await sent(messages.last());
+
+  for (const reader of [theirs, page]) {
+    // The photo: its preview in the bubble, itself when it is opened, without where it was taken.
+    await expect(reader.getByText("京都だよ")).toBeVisible();
+    const tile = reader.getByRole("button", { name: "写真をひらく" });
+    await expect(tile.locator("img[src^='blob:']")).toBeVisible();
+    await tile.click();
+    const viewer = reader.getByRole("dialog", { name: "写真・動画ビューア" });
+    const large = viewer.locator("img.yarl__slide_image[src^='blob:']");
+    await expect(large).toBeVisible();
+    const shown = await large.evaluate(async (img: HTMLImageElement) =>
+      new TextDecoder("latin1").decode(await window.blobsShown?.get(img.src)?.arrayBuffer()),
+    );
+    expect(shown).toContain("JFIF");
+    expect(shown).not.toContain(PLACE);
+    // Kept as the server has it: what opens it is in the message.
+    const kept = await keptFiles(reader);
+    expect(kept).not.toEqual([]);
+    expect(kept.filter((text) => text.includes("JFIF"))).toEqual([]);
+    await viewer.getByRole("button", { name: "閉じる" }).click();
+    await expect(viewer).toHaveCount(0);
+
+    // The video plays by itself.
+    const poster = reader.getByRole("button", { name: "動画を再生" });
+    await expect(poster.locator("img[src^='blob:']")).toBeVisible();
+    await poster.click();
+    await expect
+      .poll(() =>
+        viewer
+          .locator("video")
+          .evaluate((video: HTMLVideoElement) => video.readyState >= 2 && !video.paused),
+      )
+      .toBe(true);
+    await viewer.getByRole("button", { name: "閉じる" }).click();
+    await expect(viewer).toHaveCount(0);
+
+    // The file is the one that was sent, by its name.
+    const [download] = await Promise.all([
+      reader.waitForEvent("download"),
+      reader.getByTestId("secret-file").click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("plan.txt");
+    expect(readFileSync(await download.path(), "utf8")).toBe(PLAN);
+
+    // The voice message plays.
+    const voice = reader.getByTestId("voice-message");
+    await voice.getByRole("button", { name: "再生", exact: true }).click();
+    await expect
+      .poll(() =>
+        voice.locator("audio").evaluate((audio: HTMLAudioElement) => audio.played.length > 0),
+      )
+      .toBe(true);
+  }
+
+  // What the server has of them says nothing, and nothing it was told does.
+  const stored = await storedFiles(request, friend, conversationId);
+  // Two with a preview, and two without.
+  expect(stored).toHaveLength(6);
+  const known = [...stored.map((bytes) => bytes.toString("latin1")), ...told];
+  for (const secret of [PLAN, "plan.txt", "IMG_kyoto", "JFIF", "ftyp", "text/plain", PLACE])
+    for (const written of spellings(secret))
+      expect(known.filter((text) => text.includes(written))).toEqual([]);
+
+  // A reload reads them from what the browser keeps: nothing is asked for again.
+  let asked = 0;
+  theirs.on("request", (request) => {
+    if (request.url().includes("GetEncryptedAttachments")) asked += 1;
+  });
+  await theirs.reload();
+  await expect(
+    theirs.getByRole("button", { name: "写真をひらく" }).locator("img[src^='blob:']"),
+  ).toBeVisible();
+  expect(asked).toBe(0);
+  await theirs.context().close();
+});
+
+test("a report brings the files of a message to the moderators, unless the reporter leaves them out", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(240_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await signInAs(page, me);
+  await openTalk(page, conversationId);
+  const messages = page.getByTestId("message");
+  await page.getByTestId("photo-input").setInputFiles([photo(), clip()]);
+  await keepAsIs(page, { several: true });
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await sent(messages.last());
+  await page.getByTestId("photo-input").setInputFiles(plan());
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(messages).toHaveCount(2);
+  await sent(messages.last());
+
+  /** Opens the report of a message there, with a reason picked; the choice about its files. */
+  const report = async (shown: Locator) => {
+    await shown.click({ button: "right" });
+    await theirs.getByRole("menuitem", { name: "通報する" }).click();
+    const dialog = theirs.getByRole("dialog", { name: "通報する" });
+    await dialog.getByText("いやがらせ・悪口").click();
+    const files = dialog.getByRole("checkbox", { name: /ファイルをそえる/ });
+    // On from the start, and it says before anything is sent who will see them.
+    await expect(files).toBeChecked();
+    await expect(dialog).toContainText("運営チームが中身を見られるようになるよ");
+    return { dialog, files };
+  };
+  const uploads: string[] = [];
+  theirs.on("request", (asked) => {
+    if (asked.url().includes("CreateUpload")) uploads.push(asked.url());
+  });
+  const file = async ({ dialog }: Awaited<ReturnType<typeof report>>) => {
+    await dialog.getByRole("button", { name: "通報する" }).click();
+    await expect(theirs.getByText("通報を受け付けたよ").first()).toBeVisible({ timeout: 60_000 });
+    await expect(dialog).toHaveCount(0);
+  };
+  const withFiles = await report(theirs.getByRole("button", { name: "写真をひらく" }));
+  await file(withFiles);
+  expect(uploads).toHaveLength(2);
+  const without = await report(theirs.getByTestId("secret-file"));
+  await without.files.uncheck();
+  await file(without);
+  expect(uploads).toHaveLength(2);
+
+  const admin = await adminAccount(request);
+  /** The case about each message, once the report has arrived. */
+  const cases = async () => {
+    const { cases = [] } = await rpc<{ cases?: { id: string; reportCount?: number }[] }>(
+      request,
+      "tokuly.admin.v1.ModerationService/ListCases",
+      { ownerId: me.userId },
+      admin,
+    );
+    return cases.map(({ id }) => id);
+  };
+  await expect.poll(async () => (await cases()).length, { timeout: 60_000 }).toBe(2);
+  const console = await browserOf(browser, admin);
+  const seen: number[] = [];
+  for (const id of await cases()) {
+    await console.goto(`/admin/moderation/${id}`);
+    await expect(console.getByRole("region", { name: /^通報/ })).toBeVisible();
+    const items = console.getByTestId("case-upload");
+    seen.push(await items.count());
+    if ((await items.count()) === 0) continue;
+    for (const item of await items.all()) {
+      await expect(item).toContainText("通報した人が送ったファイル");
+      await expect(item).toContainText("サーバーは確かめられないよ");
+      await item.getByRole("button", { name: "表示する" }).click();
+    }
+    await expect
+      .poll(() =>
+        items.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth > 0),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        items.locator("video").evaluate((video: HTMLVideoElement) => video.readyState >= 1),
+      )
+      .toBe(true);
+    await expect(items.getByRole("link", { name: "保存する" })).toHaveCount(2);
+  }
+  expect(seen.sort()).toEqual([0, 2]);
+  await console.context().close();
+  await theirs.context().close();
+});
+
+test("a file that cannot be had keeps its room, and one that did not go out is sent again", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(180_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  const theirs = await browserOf(browser, friend);
+  const LOCATE = "**/tokuly.chat.v1.SecretTalkService/GetEncryptedAttachments";
+  await openTalk(theirs, conversationId);
+
+  // The upload fails; the bubble stays with its photo, and goes out when it is asked to.
+  const message = page.getByTestId("message").last();
+  await page.route(
+    (url) => url.search.includes("X-Amz-Signature"),
+    (route) => route.abort(),
+  );
+  await page.getByTestId("photo-input").setInputFiles(photo());
+  await keepAsIs(page);
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(message).toHaveAttribute("data-pending", "failed", { timeout: 60_000 });
+  const size = async (at: Page) => {
+    const box = await at
+      .getByRole("button", { name: /写真をひらく|読み込め|表示でき/ })
+      .boundingBox();
+    return [Math.round(box?.width ?? 0), Math.round(box?.height ?? 0)];
+  };
+  const before = await size(page);
+  await page.unrouteAll();
+  await theirs.route(LOCATE, (route) => route.abort());
+  await page.getByRole("button", { name: "もう一度送る" }).click();
+  await sent(message);
+  expect(await size(page)).toEqual(before);
+
+  // No connection to where it is: it can be tried again.
+  const failed = theirs.getByRole("button", { name: "読み込めなかったよ" });
+  await expect(failed).toBeVisible();
+  expect(await size(theirs)).toEqual(before);
+  await theirs.unroute(LOCATE);
+  // It is gone from the server: that is said, and there is nothing to try.
+  await theirs.route(LOCATE, (route) =>
+    route.fulfill({ contentType: "application/proto", body: "" }),
+  );
+  await failed.click();
+  const gone = theirs.getByRole("button", { name: "表示できないよ" });
+  await expect(gone).toBeDisabled();
+  expect(await size(theirs)).toEqual(before);
+  await theirs.unroute(LOCATE);
+  await theirs.reload();
+  await expect(
+    theirs.getByRole("button", { name: "写真をひらく" }).locator("img[src^='blob:']"),
+  ).toBeVisible();
+  expect(await size(theirs)).toEqual(before);
+
+  // Unsent while they look at it: it leaves the other browser with everything it kept of it, and is
+  // said to be gone.
+  expect(await keptFiles(theirs)).not.toEqual([]);
+  await theirs.getByRole("button", { name: "写真をひらく" }).click();
+  const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
+  await expect(viewer.locator("img.yarl__slide_image[src^='blob:']")).toBeVisible();
+  await message.getByRole("button", { name: "写真をひらく" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "送信取消" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
+  await expect(viewer.getByTestId("media-waiting")).toHaveText("表示できないよ");
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(theirs.getByRole("button", { name: "写真をひらく" })).toHaveCount(0);
+  await expect.poll(() => keptFiles(theirs)).toEqual([]);
+  await expect.poll(() => keptFiles(page)).toEqual([]);
+  await theirs.context().close();
+});
+
+test("a file of many records goes in parts and comes out the same, and a damaged one is said to be so", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(180_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+
+  // More than one part of the upload, and more than a file could have when it was encrypted as a whole.
+  const large = randomBytes(40 * 1024 * 1024 + 123);
+  let parts = 0;
+  let broken = false;
+  await page.route(
+    (url) => url.search.includes("partNumber="),
+    (route) => {
+      parts += 1;
+      // The last one does not arrive the first time.
+      if (parts !== 3 || broken) return route.continue();
+      broken = true;
+      return route.abort();
+    },
+  );
+  await page
+    .getByTestId("photo-input")
+    .setInputFiles({ name: "large.bin", mimeType: "application/octet-stream", buffer: large });
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  const message = page.getByTestId("message").last();
+  await expect(message).toHaveAttribute("data-pending", "failed", { timeout: 60_000 });
+  await page.getByRole("button", { name: "もう一度送る" }).click();
+  await sent(message);
+
+  const file = theirs.getByTestId("secret-file");
+  const save = async () => {
+    const [download] = await Promise.all([theirs.waitForEvent("download"), file.click()]);
+    return readFileSync(await download.path());
+  };
+  // What comes is not what was sent: two records are the other way round, then the last one is missing.
+  const isStored = (url: URL) => url.searchParams.get("x-id") === "GetObject";
+  const RECORD = 1024 * 1024;
+  const wrong: Array<(bytes: Buffer) => Buffer> = [
+    (bytes) =>
+      Buffer.concat([
+        bytes.subarray(0, 21),
+        bytes.subarray(21 + RECORD, 21 + 2 * RECORD),
+        bytes.subarray(21, 21 + RECORD),
+        bytes.subarray(21 + 2 * RECORD),
+      ]),
+    (bytes) => bytes.subarray(0, 21 + 40 * RECORD),
+  ];
+  for (const change of wrong) {
+    await theirs.route(isStored, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: change(await response.body()) });
+    });
+    await file.click();
+    await expect(theirs.getByText("ファイルがこわれているよ")).toBeVisible();
+    expect(await keptFiles(theirs)).toEqual([]);
+    await theirs.unroute(isStored);
+    await theirs.reload();
+  }
+  expect(large.equals(await save())).toBe(true);
+  await theirs.context().close();
+});
+
+/** The files of secret talks the browser keeps, as Latin-1 text. */
+const keptFiles = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    const files: string[] = [];
+    for (const { name } of await indexedDB.databases()) {
+      if (!name?.startsWith("tokuly-secret-")) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const request = db
+        .transaction("kv")
+        .objectStore("kv")
+        .getAll(IDBKeyRange.bound("file/", "file0"));
+      await new Promise((resolve) => {
+        request.onsuccess = resolve;
+      });
+      for (const file of request.result as Blob[])
+        files.push(new TextDecoder("latin1").decode(await file.arrayBuffer()));
+      db.close();
+    }
+    return files;
+  });

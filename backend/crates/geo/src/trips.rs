@@ -12,15 +12,20 @@
 //! ([`TripRow::viewers`]). A trip towards a friend also says where that
 //! friend is (the distance left, the arrival): besides the friend, only
 //! people who see both of them precisely get it, and only while the
-//! traveller sees the friend precisely too.
+//! traveller sees the friend precisely too. A trip to a plan is shared with
+//! the traveller's friends in the plan ([`Geo::follow_plan`]).
+//!
+//! A trip remembers whose map it was put on (`seen_by`): whatever takes it from
+//! somebody, they are told ([`Geo::tell_trip`]), and only they.
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
+    outings::Outing,
     prelude::*,
 };
 use tokuly_proto::geo::{destination::Target, geo_event::Event, *};
@@ -31,6 +36,7 @@ use crate::{
     ctx::{OwnerCtx, TripCtx},
     geocode::Gazetteer,
     math::{self, Point},
+    owed::{self, Owed},
     places::{self, PRIVATE, PUBLIC},
     routing,
     sight::{self, Onlookers},
@@ -55,6 +61,8 @@ pub(crate) struct TripRow {
     pub user_id: Uuid,
     pub dest_user_id: Option<Uuid>,
     pub dest_place_id: Option<Uuid>,
+    /// The plan it leads to, for whose people it is.
+    pub plan_id: Option<Uuid>,
     /// As the traveller reads it; others read [`TripRow::told_name`].
     pub dest_name: String,
     /// What others read instead, where that differs.
@@ -71,10 +79,41 @@ pub(crate) struct TripRow {
     pub route_polyline: String,
     pub shared_with: Vec<Uuid>,
     pub notify_on_arrival: bool,
+    /// One more with every change: every `UPDATE` of what a trip says raises it.
+    pub revision: i64,
+    /// Whose map it was put on and not taken off since; never the traveller.
+    pub seen_by: Vec<Uuid>,
 }
 
-const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
-                            distance_remaining_m, route_polyline, shared_with, notify_on_arrival";
+/// What a trip is told for ([`Geo::tell_trip`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    /// It says something new, to everybody who sees it.
+    News,
+    /// Who sees it may have changed: only they hear of it.
+    Sight,
+}
+
+const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, plan_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
+                            distance_remaining_m, route_polyline, shared_with, notify_on_arrival, revision, seen_by";
+
+/// A trip under way, or that ended within the day: what a plan shows of who is coming and who is there.
+const OF_THE_DAY: &str = "(status = 1 OR ended_at > now() - interval '24 hours')";
+
+/// A trip that was deleted, and whose map it was on ([`Geo::delete_trips`]).
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct DeletedTrip {
+    id: Uuid,
+    pub user_id: Uuid,
+    revision: i64,
+    seen_by: Vec<Uuid>,
+}
+
+/// The trip is not the recipient's to see any more.
+fn trip_gone(row: &TripRow) -> Event {
+    let gone = TripGone { trip_id: row.id.to_string(), revision: row.revision, ..Default::default() };
+    Event::TripGone(Box::new(gone))
+}
 
 fn trip_not_found() -> AppError {
     AppError::not_found("TRIP_NOT_FOUND", "trip not found")
@@ -84,6 +123,7 @@ fn trip_not_found() -> AppError {
 struct Resolved {
     user_id: Option<Uuid>,
     place_id: Option<Uuid>,
+    plan_id: Option<Uuid>,
     point: Point,
     name: String,
     /// What others are told instead of `name`.
@@ -110,6 +150,11 @@ impl TripRow {
         self.dest_told_name.as_deref().unwrap_or(&self.dest_name)
     }
 
+    /// Whether maps still show it: under way, or in the list of its plan.
+    fn on_maps(&self) -> bool {
+        self.status == ACTIVE || self.plan_id.is_some()
+    }
+
     /// Whom the trip says something about: the traveller, and the friend they
     /// are heading to.
     fn people(&self) -> Vec<Uuid> {
@@ -134,10 +179,11 @@ impl TripRow {
     /// a private place, only the traveller gets coordinates and the route.
     fn message(&self, user: tokuly_proto::common::UserSummary, viewer: Uuid) -> Trip {
         let reveal = viewer == self.user_id || !self.dest_hidden || self.dest_user_id == Some(viewer);
-        let target = match (self.dest_user_id, self.dest_place_id) {
-            (Some(user_id), _) => Some(Target::UserId(user_id.to_string())),
-            (None, Some(place_id)) if reveal => Some(Target::PlaceId(place_id.to_string())),
-            (None, None) => Some(Target::Position(Box::new(math::lat_lng(self.dest_lat, self.dest_lng)))),
+        let target = match (self.dest_user_id, self.dest_place_id, self.plan_id) {
+            (Some(user_id), _, _) => Some(Target::UserId(user_id.to_string())),
+            (None, _, Some(plan_id)) => Some(Target::PlanId(plan_id.to_string())),
+            (None, Some(place_id), None) if reveal => Some(Target::PlaceId(place_id.to_string())),
+            (None, None, None) => Some(Target::Position(Box::new(math::lat_lng(self.dest_lat, self.dest_lng)))),
             _ => None,
         };
         Trip {
@@ -163,6 +209,7 @@ impl TripRow {
                 Vec::new()
             },
             notify_on_arrival: self.notify_on_arrival,
+            revision: self.revision,
             ..Default::default()
         }
     }
@@ -178,6 +225,42 @@ impl Geo {
 
     async fn trip_message(&self, row: &TripRow, viewer: Uuid) -> AppResult<Trip> {
         Ok(row.message(tokuly_identity::summary(&self.core, row.user_id).await?, viewer))
+    }
+
+    /// A trip that `viewer` asks for, if it is theirs to see. If so it is
+    /// written down first that they have it, and read again after that: a loss
+    /// or an end from then on finds them there and is told, and one from before
+    /// is in what they get.
+    async fn readable(&self, row: TripRow, viewer: Uuid) -> AppResult<Option<TripRow>> {
+        if row.user_id == viewer {
+            return Ok(Some(row));
+        }
+        let sees = self.trip_viewers(&row).await?.contains(&viewer);
+        if !sees || !row.on_maps() || row.seen_by.contains(&viewer) {
+            return Ok(sees.then_some(row));
+        }
+        // Not on one that ended meanwhile, which is on nobody's map any more ([`TripRow::on_maps`]).
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE geo_trips SET seen_by = array_append(seen_by, $2)
+             WHERE id = $1 AND $2 <> ALL(seen_by) AND (status = {ACTIVE} OR plan_id IS NOT NULL)"
+        )))
+        .bind(row.id)
+        .bind(viewer)
+        .execute(&self.core.db)
+        .await?;
+        let Some(row) = self.trip_row(row.id).await? else { return Ok(None) };
+        Ok(self.trip_viewers(&row).await?.contains(&viewer).then_some(row))
+    }
+
+    /// Those of these trips that `viewer` may see right now, as they see them.
+    async fn trips_seen_by(&self, rows: Vec<TripRow>, viewer: Uuid) -> AppResult<Vec<Trip>> {
+        let mut visible = Vec::with_capacity(rows.len());
+        for row in rows {
+            visible.extend(self.readable(row, viewer).await?);
+        }
+        let users =
+            tokuly_identity::summaries(&self.core, &visible.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+        Ok(visible.iter().map(|row| row.message(tokuly_identity::users::pick(&users, row.user_id), viewer)).collect())
     }
 
     /// The friends who may see a trip right now.
@@ -200,7 +283,7 @@ impl Geo {
                 kind,
                 title.clone(),
                 Localized::default(),
-                format!("/map?friend={}", row.user_id),
+                tokuly_core::pages::map_friend(row.user_id),
             )
             .actor(row.user_id)
             .collapse(format!("geo.trip:{}", row.id))
@@ -210,13 +293,120 @@ impl Geo {
         Ok(())
     }
 
-    /// Pushes the trip to its traveller and the friends who may see it, each in their own view.
-    async fn push_trip(&self, row: &TripRow) -> AppResult<()> {
-        let user = tokuly_identity::summary(&self.core, row.user_id).await?;
-        for viewer in self.trip_viewers(row).await?.into_iter().chain([row.user_id]) {
-            self.push(viewer, Event::TripUpdated(Box::new(row.message(user.clone(), viewer)))).await;
+    /// Tells of a trip as it is now, each in their own view, and takes it off
+    /// the maps of those who saw it and may not any more. The only place that
+    /// pushes a trip.
+    ///
+    /// Who sees it is read from the rows, with the people it is about held and
+    /// the trip locked, so what is delivered goes by the rules of its delivery.
+    /// Two of these about one trip come one after the other. A push of the
+    /// first that arrives after the second took the trip away carries no higher
+    /// revision than that did, and an app leaves it out. Gives the trip as it was told.
+    async fn tell_trip(&self, trip_id: Uuid, told: Told) -> AppResult<Option<TripRow>> {
+        let Some(about) = self.trip_row(trip_id).await? else { return Ok(None) };
+        // Asked outside: the transaction uses its own connection only.
+        let user = tokuly_identity::summary(&self.core, about.user_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &about.people()).await?;
+        let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {TRIP_COLUMNS} FROM geo_trips WHERE id = $1 FOR UPDATE"
+        )))
+        .bind(trip_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        // Deleted meanwhile: whoever did told of it.
+        let Some(mut row) = row else { return Ok(None) };
+        let viewers = row.viewers(&self.onlookers_in(&mut tx, &held).await?);
+        let lost: Vec<Uuid> = row.seen_by.iter().copied().filter(|viewer| !viewers.contains(viewer)).collect();
+        let gained: Vec<Uuid> = viewers.iter().copied().filter(|viewer| !row.seen_by.contains(viewer)).collect();
+        let hearing: Vec<Uuid> = match told {
+            Told::News if row.status == ACTIVE => viewers.iter().copied().chain([row.user_id]).collect(),
+            // One that is over is no news for whoever could see it from now on.
+            Told::News => {
+                viewers.iter().copied().filter(|viewer| row.seen_by.contains(viewer)).chain([row.user_id]).collect()
+            }
+            Told::Sight if row.status == ACTIVE => gained.clone(),
+            Told::Sight => Vec::new(),
+        };
+        // Said before it is written down: should this end here, it is said again.
+        self.push_many(lost.iter().copied(), trip_gone(&row)).await;
+        let over = row.status != ACTIVE;
+        if over {
+            // Neither does its revision change below.
+            self.push_trip(&row, &user, &hearing).await;
+        }
+        let on_maps: Vec<Uuid> = if row.on_maps() {
+            let kept = row.seen_by.iter().filter(|viewer| !lost.contains(viewer));
+            kept.chain(hearing.iter().filter(|viewer| gained.contains(viewer))).copied().collect()
+        } else {
+            // Over, and on nobody's map any more.
+            Vec::new()
+        };
+        if on_maps != row.seen_by {
+            // Whoever has it again after it was taken away must not take it for one that was late.
+            let back = row.status == ACTIVE && !gained.is_empty();
+            row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "UPDATE geo_trips SET seen_by = $2, revision = revision + $3 WHERE id = $1 RETURNING {TRIP_COLUMNS}"
+            )))
+            .bind(trip_id)
+            .bind(&on_maps)
+            .bind(i64::from(back))
+            .fetch_one(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        if !over {
+            self.push_trip(&row, &user, &hearing).await;
+        }
+        Ok(Some(row))
+    }
+
+    /// Part of [`Self::tell_trip`]: the trip as each of these sees it.
+    async fn push_trip(&self, row: &TripRow, user: &tokuly_proto::common::UserSummary, hearing: &[Uuid]) {
+        for viewer in hearing {
+            self.push(*viewer, Event::TripUpdated(Box::new(row.message(user.clone(), *viewer)))).await;
+        }
+    }
+
+    /// Tells that a trip is over, and shows the traveller's pin without it.
+    pub(crate) async fn tell_trip_ended(&self, trip_id: Uuid) -> AppResult<()> {
+        let Some(row) = self.tell_trip(trip_id, Told::News).await? else { return Ok(()) };
+        // Whoever stored it may have ended before the cached context was dropped.
+        self.invalidate_ctx(&[row.user_id]).await;
+        self.refresh_friends_live(row.user_id).await
+    }
+
+    /// Who sees `person` has changed: so may have who sees the trips that say
+    /// where they are, their own and those towards them.
+    pub(crate) async fn settle_trips(&self, person: Uuid) -> AppResult<()> {
+        let trips: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM geo_trips WHERE status = {ACTIVE} AND (user_id = $1 OR dest_user_id = $1)
+             UNION SELECT id FROM geo_trips WHERE user_id = $1 AND plan_id IS NOT NULL AND {OF_THE_DAY}"
+        )))
+        .bind(person)
+        .fetch_all(&self.core.db)
+        .await?;
+        for trip_id in trips {
+            self.tell_trip(trip_id, Told::Sight).await?;
         }
         Ok(())
+    }
+
+    /// Deletes trips on the transaction of whoever deletes what they come from.
+    /// Once that is committed, [`Self::tell_deleted_trips`] takes them off maps.
+    pub(crate) async fn delete_trips(&self, conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<DeletedTrip>> {
+        Ok(sqlx::query_as("DELETE FROM geo_trips WHERE id = ANY($1) RETURNING id, user_id, revision, seen_by")
+            .bind(ids)
+            .fetch_all(conn)
+            .await?)
+    }
+
+    /// Takes deleted trips off the maps they were on, and off their traveller's.
+    pub(crate) async fn tell_deleted_trips(&self, trips: Vec<DeletedTrip>) {
+        for DeletedTrip { id, user_id, revision, seen_by } in trips {
+            let gone = TripGone { trip_id: id.to_string(), revision, ..Default::default() };
+            self.push_many(seen_by.into_iter().chain([user_id]), Event::TripGone(Box::new(gone))).await;
+        }
     }
 
     async fn resolve_destination(
@@ -256,6 +446,7 @@ impl Geo {
                 Ok(Resolved {
                     user_id: Some(friend),
                     place_id: None,
+                    plan_id: None,
                     point,
                     name: named(name),
                     told_name: None,
@@ -276,11 +467,29 @@ impl Geo {
                 Ok(Resolved {
                     user_id: None,
                     place_id: Some(place.id),
+                    plan_id: None,
                     point: place.center(),
                     name: named(place.name.clone()),
                     told_name,
                     arrive_radius_m: place.radius_m,
                     hidden: anothers || place.visibility == PRIVATE,
+                })
+            }
+            Target::PlanId(plan_id) => {
+                let plan_id = parse_id(plan_id)?;
+                let plan = self.outing_of(plan_id, caller).await?;
+                ensure!(plan.ahead, precondition, "PLAN_OVER", "the plan is over");
+                let (point, name) =
+                    plan.place.ok_or_else(|| AppError::precondition("PLAN_WITHOUT_PLACE", "the plan has no place"))?;
+                Ok(Resolved {
+                    user_id: None,
+                    place_id: None,
+                    plan_id: Some(plan_id),
+                    point,
+                    name: named(name),
+                    told_name: None,
+                    arrive_radius_m: POINT_RADIUS_M,
+                    hidden: false,
                 })
             }
             Target::Position(position) => {
@@ -292,6 +501,7 @@ impl Geo {
                 Ok(Resolved {
                     user_id: None,
                     place_id: None,
+                    plan_id: None,
                     point,
                     name: named(locality),
                     told_name: None,
@@ -300,6 +510,91 @@ impl Geo {
                 })
             }
         }
+    }
+
+    /// A plan `person` is in and has not declined, or `PLAN_NOT_FOUND`.
+    async fn outing_of(&self, plan_id: Uuid, person: Uuid) -> AppResult<Outing> {
+        self.core
+            .outings
+            .get(plan_id)
+            .await?
+            .filter(|plan| plan.people.contains(&person))
+            .or_not_found("PLAN_NOT_FOUND", "plan not found")
+    }
+
+    /// Whom a trip of `traveller` to a plan is shared with: their friends in
+    /// it, and themselves, so that the list is never the empty one of a trip
+    /// for all friends.
+    async fn company(&self, traveller: Uuid, plan: Option<&Outing>) -> AppResult<Vec<Uuid>> {
+        let mut company = match plan.filter(|plan| plan.people.contains(&traveller)) {
+            Some(plan) => graph::friend_ids(&self.core, traveller)
+                .await?
+                .into_iter()
+                .filter(|friend| plan.people.contains(friend))
+                .collect(),
+            None => Vec::new(),
+        };
+        company.push(traveller);
+        company.sort();
+        Ok(company)
+    }
+
+    /// Brings the trips to a plan in line with who is in it now. Two of these
+    /// may cross; whoever wrote looks again, so what stands in the end is what
+    /// was last true.
+    pub(crate) async fn follow_plan(&self, plan_id: Uuid) -> AppResult<()> {
+        loop {
+            let trips: Vec<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT {TRIP_COLUMNS} FROM geo_trips WHERE plan_id = $1 AND {OF_THE_DAY}"
+            )))
+            .bind(plan_id)
+            .fetch_all(&self.core.db)
+            .await?;
+            if trips.is_empty() {
+                return Ok(());
+            }
+            let plan = self.core.outings.get(plan_id).await?;
+            let mut settled = true;
+            for before in trips {
+                let traveller = before.user_id;
+                let company = self.company(traveller, plan.as_ref()).await?;
+                let changed = company != before.shared_with;
+                if changed {
+                    settled = false;
+                    sqlx::query("UPDATE geo_trips SET shared_with = $2, revision = revision + 1 WHERE id = $1")
+                        .bind(before.id)
+                        .bind(&company)
+                        .execute(&self.core.db)
+                        .await?;
+                }
+                // Also with nothing left to write: the event comes again when its handling
+                // failed, and it may have written the company and told nobody.
+                self.invalidate_ctx(&[traveller]).await;
+                self.tell_trip(before.id, Told::Sight).await?;
+                if changed && before.status == ACTIVE {
+                    self.refresh_friends_live(traveller).await?;
+                }
+            }
+            if settled {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Two people became friends: each is in the company of the other's trip
+    /// to a plan both are in.
+    pub(crate) async fn follow_plans_of(&self, a: Uuid, b: Uuid) -> AppResult<()> {
+        let plans: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT plan_id FROM geo_trips WHERE user_id IN ($1, $2) AND plan_id IS NOT NULL AND {OF_THE_DAY}"
+        )))
+        .bind(a)
+        .bind(b)
+        .fetch_all(&self.core.db)
+        .await?;
+        for plan_id in plans {
+            self.follow_plan(plan_id).await?;
+        }
+        Ok(())
     }
 
     /// The caller's last known position, or `LOCATION_UNKNOWN`.
@@ -311,9 +606,10 @@ impl Geo {
             .ok_or_else(|| AppError::precondition("LOCATION_UNKNOWN", "your location is not known yet"))
     }
 
-    /// Ends a trip with `status` and tells everyone watching it. An arrival
-    /// is announced (when asked for) in the same transaction, so it happens
-    /// exactly once however often the arrival is detected.
+    /// Ends a trip with `status`. Everyone watching it is told ([`Owed::TripEnded`]).
+    /// Both this and the announcement of an arrival (when asked for) are requested in
+    /// the same transaction: nobody finds the end again, and an arrival is announced
+    /// exactly once however often it is detected.
     ///
     /// `completed`: the traveller arrived or ended it themselves, so it gets
     /// its recap ([`crate::wheres`]); one that was abandoned, replaced or cut
@@ -325,7 +621,7 @@ impl Geo {
         let mut tx = self.core.db.begin().await?;
         let held = sight::hold(&mut tx, &before.people()).await?;
         let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE geo_trips SET status = $2, ended_at = now(),
+            "UPDATE geo_trips SET status = $2, ended_at = now(), revision = revision + 1,
                     distance_remaining_m = CASE WHEN $2 = {ARRIVED} THEN 0 ELSE distance_remaining_m END
              WHERE id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
         )))
@@ -350,9 +646,9 @@ impl Geo {
         let recap =
             completed && onlookers.ctx(row.user_id).is_some_and(|ctx| ctx.active && ctx.privacy.share_posts_on_map);
         self.close_trail(&mut tx, &row, recap).await?;
+        owed::owe(&mut tx, &Owed::TripEnded { trip_id }).await?;
         tx.commit().await?;
         self.invalidate_ctx(&[row.user_id]).await;
-        self.push_trip(&row).await?;
         Ok(Some(row))
     }
 
@@ -380,7 +676,7 @@ impl Geo {
             return Ok(());
         }
         let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE geo_trips SET eta = $2, distance_remaining_m = $3, dest_lat = $4, dest_lng = $5, updated_at = now()
+            "UPDATE geo_trips SET eta = $2, distance_remaining_m = $3, dest_lat = $4, dest_lng = $5, updated_at = now(), revision = revision + 1
              WHERE id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
         )))
         .bind(trip.id)
@@ -396,7 +692,7 @@ impl Geo {
             if destination != (trip.dest_lat, trip.dest_lng) {
                 self.invalidate_ctx(&[user_id]).await;
             }
-            self.push_trip(&row).await?;
+            self.tell_trip(row.id, Told::News).await?;
         }
         Ok(())
     }
@@ -446,7 +742,7 @@ impl Geo {
             self.finish_trip(trip_id, CANCELLED, false).await?;
         }
         let unshared = sqlx::query(
-            "UPDATE geo_trips SET shared_with = array_remove(array_remove(shared_with, $1), $2)
+            "UPDATE geo_trips SET shared_with = array_remove(array_remove(shared_with, $1), $2), revision = revision + 1
              WHERE status = 1 AND ((user_id = $1 AND $2 = ANY(shared_with)) OR (user_id = $2 AND $1 = ANY(shared_with)))",
         )
         .bind(a)
@@ -481,6 +777,10 @@ impl TripService for Geo {
                 ensure!(sharees.iter().all(|id| friends.contains(id)), precondition, "NOT_FRIENDS", "a trip can only be shared with friends");
             }
             let destination = self.resolve_destination(user_id, req.destination.as_option(), ja).await?;
+            if let Some(plan_id) = destination.plan_id {
+                ensure!(sharees.is_empty(), invalid, "PLAN_TRIP_SHARED", "a trip to a plan is for the people in it");
+                sharees = self.company(user_id, Some(&self.outing_of(plan_id, user_id).await?)).await?;
+            }
             let origin = self.position_of(user_id).await?;
             self.core.cache.rate_limit(&format!("geo-trip:{user_id}"), 30, Duration::from_secs(3600)).await?;
 
@@ -491,19 +791,20 @@ impl TripService for Geo {
             let people: Vec<Uuid> = std::iter::once(user_id).chain(destination.user_id).collect();
             let held = sight::hold(&mut tx, &people).await?;
             let replaced: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE geo_trips SET status = {CANCELLED}, ended_at = now() WHERE user_id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
+                "UPDATE geo_trips SET status = {CANCELLED}, ended_at = now(), revision = revision + 1 WHERE user_id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
             )))
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
             if let Some(replaced) = &replaced {
                 self.close_trail(&mut tx, replaced, false).await?;
+                owed::owe(&mut tx, &Owed::TripEnded { trip_id: replaced.id }).await?;
             }
-            let row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let mut row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_trips
                      (user_id, dest_user_id, dest_place_id, dest_name, dest_lat, dest_lng, arrive_radius_m, dest_hidden, mode, eta,
-                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival, dest_told_name)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16, $17)
+                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival, dest_told_name, plan_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16, $17, $18)
                  RETURNING {TRIP_COLUMNS}"
             )))
             .bind(user_id)
@@ -523,6 +824,7 @@ impl TripService for Geo {
             .bind(&sharees)
             .bind(req.notify_on_arrival)
             .bind(&destination.told_name)
+            .bind(destination.plan_id)
             .fetch_one(&mut *tx)
             .await?;
             // People picked by name are told — those who may see the trip;
@@ -539,10 +841,13 @@ impl TripService for Geo {
             }
             tx.commit().await?;
             self.invalidate_ctx(&[user_id]).await;
-            if let Some(replaced) = &replaced {
-                self.push_trip(replaced).await?;
+            if let Some(plan_id) = row.plan_id {
+                // Whoever came or left since the plan was asked: that event found no trip yet.
+                self.follow_plan(plan_id).await?;
             }
-            self.push_trip(&row).await?;
+            if let Some(told) = self.tell_trip(row.id, Told::News).await? {
+                row = told;
+            }
             // The pin now carries the trip.
             self.refresh_friends_live(user_id).await?;
             ok(StartTripResponse { trip: self.trip_message(&row, user_id).await?.into(), ..Default::default() })
@@ -561,10 +866,7 @@ impl TripService for Geo {
             let existing =
                 self.trip_row(trip_id).await?.filter(|row| row.user_id == user_id).ok_or_else(trip_not_found)?;
             let row = match self.finish_trip(trip_id, CANCELLED, true).await? {
-                Some(row) => {
-                    self.refresh_friends_live(user_id).await?;
-                    row
-                }
+                Some(row) => row,
                 // Already over: return it as it ended.
                 None => self.trip_row(trip_id).await?.unwrap_or(existing),
             };
@@ -581,14 +883,7 @@ impl TripService for Geo {
         handle(async {
             let viewer = ctx.user_id()?;
             let row = self.trip_row(parse_id(request.trip_id)?).await?.ok_or_else(trip_not_found)?;
-            if row.user_id != viewer {
-                ensure!(
-                    self.trip_viewers(&row).await?.contains(&viewer),
-                    not_found,
-                    "TRIP_NOT_FOUND",
-                    "trip not found"
-                );
-            }
+            let row = self.readable(row, viewer).await?.ok_or_else(trip_not_found)?;
             ok(GetTripResponse { trip: self.trip_message(&row, viewer).await?.into(), ..Default::default() })
         })
         .await
@@ -611,15 +906,36 @@ impl TripService for Geo {
             .bind(&friends)
             .fetch_all(&self.core.db)
             .await?;
-            let mut visible = Vec::with_capacity(rows.len());
-            for row in rows {
-                if row.user_id == viewer || self.trip_viewers(&row).await?.contains(&viewer) {
-                    visible.push(row);
-                }
-            }
-            let users = tokuly_identity::summaries(&self.core, &visible.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
-            let trips = visible.iter().map(|row| row.message(tokuly_identity::users::pick(&users, row.user_id), viewer)).collect();
+            let mut trips = self.trips_seen_by(rows, viewer).await?;
+            // One may have ended while it was read.
+            trips.retain(|trip| trip.status == TripStatus::TRIP_STATUS_ACTIVE);
             ok(ListActiveTripsResponse { trips, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_plan_trips(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListPlanTripsRequest>,
+    ) -> ServiceResult<ListPlanTripsResponse> {
+        handle(async {
+            let viewer = ctx.user_id()?;
+            let plan_id = parse_id(request.plan_id)?;
+            self.outing_of(plan_id, viewer).await?;
+            let rows: Vec<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT DISTINCT ON (user_id) {TRIP_COLUMNS} FROM geo_trips
+                 WHERE plan_id = $1 AND $2 = ANY(shared_with) AND status <> {CANCELLED} AND {OF_THE_DAY}
+                 ORDER BY user_id, started_at DESC"
+            )))
+            .bind(plan_id)
+            .bind(viewer)
+            .fetch_all(&self.core.db)
+            .await?;
+            let mut trips = self.trips_seen_by(rows, viewer).await?;
+            // As above: called off while it was read.
+            trips.retain(|trip| trip.status != TripStatus::TRIP_STATUS_CANCELLED);
+            ok(ListPlanTripsResponse { trips, ..Default::default() })
         })
         .await
     }
@@ -696,6 +1012,7 @@ mod tests {
             user_id: Uuid::now_v7(),
             dest_user_id: dest_user,
             dest_place_id: dest_place,
+            plan_id: None,
             dest_name: "自宅".into(),
             dest_told_name: None,
             dest_lat: 35.68,
@@ -710,6 +1027,8 @@ mod tests {
             route_polyline: "abc".into(),
             shared_with: vec![Uuid::now_v7()],
             notify_on_arrival: true,
+            revision: 1,
+            seen_by: Vec::new(),
         }
     }
 

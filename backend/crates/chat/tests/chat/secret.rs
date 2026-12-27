@@ -4,13 +4,40 @@
 use chrono::Duration;
 use tokuly_chat::ChatConfig;
 use tokuly_core::prelude::*;
-use tokuly_proto::chat::{chat_event::Event as Push, *};
+use tokuly_proto::{
+    chat::{chat_event::Event as Push, *},
+    media::{AssetKind, AssetPurpose},
+};
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
 
-fn enabled() -> ChatConfig {
+pub(crate) fn enabled() -> ChatConfig {
     ChatConfig { e2ee_enabled: true, e2ee_max_devices: 3, ..test_config() }
+}
+
+/// A commit that leaves `devices` in the group.
+pub(crate) fn commit(
+    conversation_id: &str,
+    device_id: &str,
+    epoch: i64,
+    devices: &[&str],
+    welcomed: Vec<Welcomed>,
+) -> CommitRequest {
+    CommitRequest {
+        conversation_id: conversation_id.to_owned(),
+        device_id: device_id.to_owned(),
+        epoch,
+        commit: format!("commit {epoch} from {device_id}").into_bytes(),
+        device_ids: devices.iter().map(|id| (*id).to_owned()).collect(),
+        welcome: if welcomed.is_empty() { vec![] } else { b"welcome".to_vec() },
+        welcomed,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn added(device_id: &str, key_package_id: &str) -> Welcomed {
+    Welcomed { device_id: device_id.to_owned(), key_package_id: key_package_id.to_owned(), ..Default::default() }
 }
 
 impl Ctx {
@@ -44,14 +71,14 @@ impl Ctx {
     }
 
     /// An open secret talk of two friends.
-    async fn open_secret(&self) -> (TestUser, TestUser, String) {
+    pub(crate) async fn open_secret(&self) -> (TestUser, TestUser, String) {
         let (a, b) = self.friends("hana", "sora").await;
         let conversation = self.secret(&a, &b).await;
         self.accept(&b, &conversation.id).await;
         (a, b, conversation.id)
     }
 
-    async fn device(&self, user: &TestUser) -> String {
+    pub(crate) async fn device(&self, user: &TestUser) -> String {
         let response: RegisterDeviceResponse = self
             .call(
                 "SecretTalk",
@@ -64,7 +91,12 @@ impl Ctx {
         response.device.as_option().expect("device").id.clone()
     }
 
-    async fn upload_packages(&self, user: &TestUser, device_id: &str, count: usize) -> Result<Vec<String>, String> {
+    pub(crate) async fn upload_packages(
+        &self,
+        user: &TestUser,
+        device_id: &str,
+        count: usize,
+    ) -> Result<Vec<String>, String> {
         self.publish_packages(user, device_id, count, false, Duration::days(90)).await
     }
 
@@ -98,7 +130,7 @@ impl Ctx {
         .map_err(|error| error.reason)
     }
 
-    async fn mls_group(&self, user: &TestUser, conversation_id: &str) -> GetGroupResponse {
+    pub(crate) async fn mls_group(&self, user: &TestUser, conversation_id: &str) -> GetGroupResponse {
         self.call(
             "SecretTalk",
             "GetGroup",
@@ -109,7 +141,7 @@ impl Ctx {
         .expect("get group")
     }
 
-    async fn claim(
+    pub(crate) async fn claim(
         &self,
         user: &TestUser,
         conversation_id: &str,
@@ -132,39 +164,45 @@ impl Ctx {
         .map_err(|error| error.reason)
     }
 
-    async fn mls_commit(
+    /// A commit after which the group has the device that makes it and those it adds.
+    pub(crate) async fn mls_commit(
         &self,
         user: &TestUser,
         conversation_id: &str,
         device_id: &str,
         epoch: i64,
-        welcomes: Vec<WelcomeFor>,
+        welcomed: Vec<Welcomed>,
     ) -> Result<i64, String> {
-        self.call::<_, CommitResponse>(
-            "SecretTalk",
-            "Commit",
-            user,
-            &CommitRequest {
-                conversation_id: conversation_id.to_owned(),
-                device_id: device_id.to_owned(),
-                epoch,
-                commit: format!("commit {epoch} from {device_id}").into_bytes(),
-                welcomes,
-                ..Default::default()
-            },
-        )
-        .await
-        .map(|response| response.epoch)
-        .map_err(|error| error.reason)
+        let devices: Vec<&str> =
+            std::iter::once(device_id).chain(welcomed.iter().map(|added| added.device_id.as_str())).collect();
+        self.commit_with(user, commit(conversation_id, device_id, epoch, &devices, welcomed.clone())).await
     }
 
-    async fn send_encrypted(
+    pub(crate) async fn commit_with(&self, user: &TestUser, request: CommitRequest) -> Result<i64, String> {
+        self.call::<_, CommitResponse>("SecretTalk", "Commit", user, &request)
+            .await
+            .map(|response| response.epoch)
+            .map_err(|error| error.reason)
+    }
+
+    pub(crate) async fn send_encrypted(
         &self,
         user: &TestUser,
         conversation_id: &str,
         device_id: &str,
         epoch: i64,
         control: bool,
+    ) -> Result<Message, String> {
+        self.send_encrypted_with(user, conversation_id, device_id, (epoch, control), &[]).await
+    }
+
+    async fn send_encrypted_with(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        (epoch, control): (i64, bool),
+        attachments: &[String],
     ) -> Result<Message, String> {
         self.call::<_, SendEncryptedResponse>(
             "SecretTalk",
@@ -177,12 +215,31 @@ impl Ctx {
                 epoch,
                 ciphertext: b"opaque ciphertext".to_vec(),
                 control,
+                attachment_asset_ids: attachments.to_vec(),
                 ..Default::default()
             },
         )
         .await
         .map(|response| response.message.as_option().expect("message").clone())
         .map_err(|error| error.reason)
+    }
+
+    /// An upload as a secret talk's device makes it: bytes the server cannot read.
+    async fn secret_file(&self, owner: &TestUser) -> String {
+        self.upload(owner, AssetPurpose::ASSET_PURPOSE_CHAT_SECRET, AssetKind::ASSET_KIND_FILE).await
+    }
+
+    /// The uploads of a message as `user` is told where they are.
+    async fn addresses(&self, user: &TestUser, message_id: &str) -> Result<Vec<EncryptedAttachment>, String> {
+        let request = GetEncryptedAttachmentsRequest { message_id: message_id.to_owned(), ..Default::default() };
+        self.call::<_, GetEncryptedAttachmentsResponse>("SecretTalk", "GetEncryptedAttachments", user, &request)
+            .await
+            .map(|response| response.attachments)
+            .map_err(|error| error.reason)
+    }
+
+    async fn is_held(&self, asset_id: &str) -> bool {
+        tokuly_media::assets::is_attached(&self.app.core, asset_id.parse().unwrap()).await.unwrap()
     }
 }
 
@@ -320,6 +377,7 @@ async fn key_packages_cannot_be_drained() {
     // Somebody outside the talk gets nothing.
     let outsider = ctx.app.user("outsider").await;
     let outsider_device = ctx.device(&outsider).await;
+    ctx.commit_with(&a, commit(&conversation_id, &a_device, 0, &[&a_device, &b_device], vec![])).await.unwrap();
     assert_eq!(
         ctx.claim(&outsider, &conversation_id, &outsider_device, &b_device).await,
         Err("CONVERSATION_NOT_FOUND".into())
@@ -335,8 +393,8 @@ async fn key_packages_cannot_be_drained() {
     assert_eq!(claimed, vec![ids[0].clone(), ids[1].clone(), ids[2].clone(), ids[2].clone(), ids[2].clone()]);
     assert_eq!(ctx.upload_packages(&b, &b_device, 0).await.unwrap(), vec![ids[2].clone()]);
     // A device cannot claim its own, nor one outside the group.
-    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &a_device).await, Err("DEVICE_NOT_FOUND".into()));
-    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &outsider_device).await, Err("DEVICE_NOT_FOUND".into()));
+    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &a_device).await, Err("GROUP_CHANGED".into()));
+    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &outsider_device).await, Err("GROUP_CHANGED".into()));
     // And claims are limited per hour.
     let mut refused = None;
     for _ in 0..40 {
@@ -425,7 +483,7 @@ async fn a_device_replaces_its_key_packages_in_one_step() {
 }
 
 impl Ctx {
-    async fn device_keys(
+    pub(crate) async fn device_keys(
         &self,
         user: &TestUser,
         conversation_id: &str,
@@ -458,6 +516,8 @@ async fn whose_a_device_was_is_known_after_it_is_gone_to_the_two_people_only() {
     let b_device = ctx.device(&b).await;
     let outsider = ctx.app.user("outsider").await;
     let outsider_device = ctx.device(&outsider).await;
+    let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![added(&b_device, &key_package_id)]).await.unwrap();
     sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = ANY($1)")
         .bind([b.session_id, outsider.session_id])
         .execute(&ctx.app.core.db)
@@ -474,7 +534,7 @@ async fn whose_a_device_was_is_known_after_it_is_gone_to_the_two_people_only() {
     let other = ctx.app.user("other").await;
     assert_eq!(ctx.device_keys(&other, &conversation_id, &asked).await, Err("CONVERSATION_NOT_FOUND".into()));
 
-    // The one who is in no secret talk leaves no key behind.
+    // A device no commit names leaves no key behind.
     let query = "SELECT user_id FROM chat_mls_device_keys WHERE user_id = ANY($1) ORDER BY created_at";
     let kept: Vec<Uuid> =
         sqlx::query_scalar(query).bind([a.id, b.id, outsider.id]).fetch_all(&ctx.app.core.db).await.unwrap();
@@ -493,18 +553,7 @@ async fn commits_are_accepted_one_epoch_at_a_time() {
     let laptop = ctx.app.sign_in(a.id).await;
     let laptop_device = ctx.device(&laptop).await;
     let (first, second) = tokio::join!(
-        ctx.mls_commit(
-            &a,
-            &conversation_id,
-            &a_device,
-            0,
-            vec![WelcomeFor {
-                device_id: b_device.clone(),
-                key_package_id: key_package_id.clone(),
-                welcome: b"welcome".to_vec(),
-                ..Default::default()
-            }]
-        ),
+        ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![added(&b_device, &key_package_id)]),
         ctx.mls_commit(&laptop, &conversation_id, &laptop_device, 0, vec![]),
     );
     let mut outcomes = [first.clone(), second.clone()];
@@ -606,7 +655,7 @@ async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
 }
 
 impl Ctx {
-    async fn report_epoch(&self, user: &TestUser, conversation_id: &str, device_id: &str, epoch: i64) {
+    pub(crate) async fn report_epoch(&self, user: &TestUser, conversation_id: &str, device_id: &str, epoch: i64) {
         let _: ReportEpochResponse = self
             .call(
                 "SecretTalk",
@@ -624,7 +673,7 @@ impl Ctx {
     }
 
     /// The epochs whose commits the server still has.
-    async fn kept_commits(&self, conversation_id: &str) -> Vec<i64> {
+    pub(crate) async fn kept_commits(&self, conversation_id: &str) -> Vec<i64> {
         sqlx::query_scalar("SELECT epoch FROM chat_mls_commits WHERE conversation_id = $1::uuid ORDER BY epoch")
             .bind(conversation_id)
             .fetch_all(&self.app.core.db)
@@ -640,15 +689,18 @@ async fn a_commit_is_kept_until_every_signed_in_device_is_past_it() {
     let a_device = ctx.device(&a).await;
     let b_device = ctx.device(&b).await;
     let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
-    let welcome =
-        WelcomeFor { device_id: b_device.clone(), key_package_id, welcome: b"welcome".to_vec(), ..Default::default() };
+    let welcome = added(&b_device, &key_package_id);
     ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![welcome]).await.unwrap();
     for epoch in 1..5 {
         ctx.mls_commit(&a, &conversation_id, &a_device, epoch, vec![]).await.unwrap();
     }
     assert_eq!(ctx.kept_commits(&conversation_id).await, [0, 1, 2, 3, 4], "nobody said where they are");
     ctx.report_epoch(&a, &conversation_id, &a_device, 5).await;
-    assert_eq!(ctx.kept_commits(&conversation_id).await, [1, 2, 3, 4], "the added device joined at 1");
+    assert_eq!(
+        ctx.kept_commits(&conversation_id).await,
+        [0, 1, 2, 3, 4],
+        "the commit that added a device names the devices it finds when it joins"
+    );
     ctx.report_epoch(&b, &conversation_id, &b_device, 3).await;
     assert_eq!(ctx.kept_commits(&conversation_id).await, [3, 4]);
     // More than the group's epoch is not believed, and the newest commit stays.
@@ -696,6 +748,7 @@ async fn a_talks_commits_stay_under_the_ceiling_whatever_a_device_sends() {
             device_id: a_device.clone(),
             epoch,
             commit: vec![1; 262_144],
+            device_ids: vec![a_device.clone()],
             ..Default::default()
         };
         let _: CommitResponse = ctx.call("SecretTalk", "Commit", &a, &request).await.unwrap();
@@ -767,4 +820,136 @@ async fn a_block_makes_the_secret_talk_read_only() {
     // A new one cannot be started either.
     let request = StartSecretTalkRequest { user_id: b.id.to_string(), ..Default::default() };
     assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "USER_NOT_FOUND");
+}
+
+fn ids(attachments: &[EncryptedAttachment]) -> Vec<&str> {
+    attachments.iter().map(|attachment| attachment.asset_id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn only_the_two_people_are_told_where_an_encrypted_upload_is() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let stranger = ctx.app.user("stranger").await;
+    let device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &device, 0, vec![]).await.unwrap();
+    let files = [ctx.secret_file(&a).await, ctx.secret_file(&a).await];
+    let mut b_events = ctx.listen(&b).await;
+    let message = ctx.send_encrypted_with(&a, &conversation_id, &device, (1, false), &files).await.unwrap();
+
+    for person in [&a, &b] {
+        let found = ctx.addresses(person, &message.id).await.unwrap();
+        assert_eq!(ids(&found), files, "in the order they were sent in");
+        assert!(found.iter().all(|file| file.url.contains("X-Amz-Signature") && file.size_bytes > 0));
+    }
+    assert_eq!(ctx.addresses(&stranger, &message.id).await, Err("MESSAGE_NOT_FOUND".into()));
+    let request = GetEncryptedAttachmentsRequest { message_id: message.id.clone(), ..Default::default() };
+    assert_eq!(ctx.anonymous_reason("SecretTalk", "GetEncryptedAttachments", &request).await, "SIGN_IN_REQUIRED");
+
+    // Nobody finds them by another way: not in the message, what is pushed of it, or the media of the talk.
+    assert!(message.attachments.is_empty());
+    let events = ctx.events(&mut b_events).await;
+    let pushed = created_messages(&events);
+    assert!(pushed.len() == 1 && pushed[0].attachments.is_empty());
+    let request = ListSharedMediaRequest { conversation_id: conversation_id.clone(), ..Default::default() };
+    let media: ListSharedMediaResponse = ctx.call("Message", "ListSharedMedia", &b, &request).await.unwrap();
+    assert!(media.items.is_empty());
+
+    // A message of an ordinary conversation is none of a secret talk's.
+    let direct = ctx.direct(&a, &b).await;
+    let plain = ctx.text(&a, &direct.id, "やっほー").await;
+    assert_eq!(ctx.addresses(&b, &plain.id).await, Err("NOT_A_SECRET_TALK".into()));
+
+    // A block makes the talk read-only, as it does a direct conversation: what was sent stays, nothing is added.
+    ctx.block(&b, &a).await;
+    assert_eq!(ids(&ctx.addresses(&a, &message.id).await.unwrap()), files);
+    let file = ctx.secret_file(&a).await;
+    assert_eq!(
+        ctx.send_encrypted_with(&a, &conversation_id, &device, (1, false), std::slice::from_ref(&file)).await.err(),
+        Some("CONVERSATION_READ_ONLY".into())
+    );
+    assert!(!ctx.is_held(&file).await);
+}
+
+#[tokio::test]
+async fn a_secret_message_takes_only_its_senders_encrypted_uploads() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    let send = async |files: &[String], control: bool| {
+        ctx.send_encrypted_with(&a, &conversation_id, &device, (0, control), files).await.err()
+    };
+    let readable =
+        [ctx.photo(&a).await, ctx.upload(&a, AssetPurpose::ASSET_PURPOSE_CHAT_FILE, AssetKind::ASSET_KIND_FILE).await];
+    for file in readable {
+        assert_eq!(send(&[file], false).await, Some("ASSET_WRONG_PURPOSE".into()), "nothing the server can read");
+    }
+    assert_eq!(send(&[ctx.secret_file(&b).await], false).await, Some("ASSET_NOT_FOUND".into()));
+    assert_eq!(send(&[ctx.secret_file(&a).await], true).await, Some("ATTACHMENTS_NOT_ALLOWED".into()));
+    let mut many = Vec::new();
+    for _ in 0..11 {
+        many.push(ctx.secret_file(&a).await);
+    }
+    assert_eq!(send(&many, false).await, Some("TOO_MANY_ATTACHMENTS".into()));
+
+    // And an encrypted upload goes nowhere else.
+    let direct = ctx.direct(&a, &b).await;
+    let elsewhere = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        attachment_asset_ids: many[..1].to_vec(),
+        ..Default::default()
+    };
+    let refused = ctx.send(&a, &elsewhere).await.unwrap_err();
+    assert_eq!(refused.reason, "ASSET_WRONG_PURPOSE");
+
+    // A send that failed for the epoch keeps the upload free for the next try.
+    ctx.mls_commit(&a, &conversation_id, &device, 0, vec![]).await.unwrap();
+    assert_eq!(send(&many[..1], false).await, Some("STALE_EPOCH".into()));
+    assert!(!ctx.is_held(&many[0]).await);
+    ctx.send_encrypted_with(&a, &conversation_id, &device, (1, false), &many[..1]).await.unwrap();
+    assert!(ctx.is_held(&many[0]).await);
+
+    let capabilities: GetCapabilitiesResponse =
+        ctx.call("Conversation", "GetCapabilities", &a, &GetCapabilitiesRequest::default()).await.unwrap();
+    assert_eq!(capabilities.capabilities.max_secret_attachment_bytes, 1024 * 1024 * 1024);
+}
+
+#[tokio::test]
+async fn encrypted_uploads_go_with_the_message_and_with_the_talk() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &device, 0, vec![]).await.unwrap();
+    let (unsent, kept) = (ctx.secret_file(&a).await, ctx.secret_file(&a).await);
+    let first = ctx
+        .send_encrypted_with(&a, &conversation_id, &device, (1, false), std::slice::from_ref(&unsent))
+        .await
+        .unwrap();
+    ctx.send_encrypted_with(&a, &conversation_id, &device, (1, false), std::slice::from_ref(&kept)).await.unwrap();
+
+    let request = DeleteMessageRequest { message_id: first.id.clone(), ..Default::default() };
+    let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &a, &request).await.unwrap();
+    assert!(!ctx.is_held(&unsent).await, "media's sweep deletes what nothing holds");
+    for person in [&a, &b] {
+        assert_eq!(ctx.addresses(person, &first.id).await, Err("MESSAGE_NOT_FOUND".into()));
+    }
+
+    // One account erased: the other person still reads the talk. Both: nothing is left.
+    for (user, held) in [(&a, true), (&b, false)] {
+        sqlx::query("UPDATE users SET deleted_at = now(), display_name = '' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let erased = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: now(),
+            data: serde_json::json!({ "user_id": user.id }),
+        };
+        ctx.chat.handle_event(&erased).await.unwrap();
+        assert_eq!(ctx.is_held(&kept).await, held);
+    }
 }

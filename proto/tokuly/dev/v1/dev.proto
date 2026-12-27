@@ -11,9 +11,11 @@ syntax = "proto3";
 // - a webhook: Tokuly calls your server when something happens to you.
 //
 // Every token is sent as `Authorization: Bearer <token>` and limited to its
-// scopes. A scope is `<domain>:read` or `<domain>:write` (writing includes
-// reading), where the domain is the package of the RPC (`tokuly.geo.v1` →
-// `geo`). What each RPC needs is written down per RPC and listed by
+// scopes. A scope is `<domain>:<power>`, where the domain is the package of
+// the RPC (`tokuly.geo.v1` → `geo`) and the power is `read`, `write` (which
+// includes `read`) or a name of its own for what writing leaves out
+// (`live:broadcast`), which includes nothing and nothing includes. What each
+// RPC needs is written down per RPC and listed by
 // `ReferenceService`: usually reading or writing its own domain, sometimes
 // a second scope as well (what carries location also needs `geo:read`, the
 // notification inbox also `chat:read` and `geo:read`). An RPC that has not
@@ -22,7 +24,9 @@ syntax = "proto3";
 // with reason INSUFFICIENT_SCOPE (and the scope in `x-tokuly-scope`).
 // Some RPCs can never be called with a token (signing in, changing
 // credentials, deleting the account, everything that mints tokens): reason
-// SESSION_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
+// SESSION_REQUIRED. A few take only a token the person made for themselves or
+// their bot, not one of an application they allowed: reason
+// OWN_TOKEN_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
 // with `x-ratelimit-limit` / `-remaining` / `-reset` on every response).
 //
 // Conventions of this package:
@@ -71,18 +75,27 @@ service TokenService {
 
 // One scope, as shown on the token form and the consent screen.
 message ScopeInfo {
-  // `<domain>:read` or `<domain>:write`; for mini apps also `profile`,
-  // `friends` and `account`, which open no API.
+  reserved 3;
+  reserved "write";
+  // `<domain>:<power>`; for mini apps also `profile`, `friends` and
+  // `account`, which open no API.
   string scope = 1;
   // Empty for those three.
   string domain = 2;
-  // True for `:write` (which includes `:read`).
-  bool write = 3;
+  // What it allows in the domain: `read`, `write`, or a power with a name of
+  // its own (`broadcast`). Empty for those three.
+  string power = 6;
+  // The other scopes it includes (`<domain>:read` for `<domain>:write`).
+  // Asking for one of them beside it is asking for nothing more.
+  repeated string includes = 7;
   // What the scope lets a program do, in plain words.
   tokuly.common.v1.LocalizedText description = 4;
   // Scopes over location, private messages, money and the account itself;
   // clients set them apart on the consent screen.
   bool sensitive = 5;
+  // A bot's token may hold it (`BotService.CreateBotToken` refuses others
+  // with SCOPE_NOT_FOR_BOTS).
+  bool for_bots = 8;
 }
 
 message ListScopesRequest {}
@@ -120,6 +133,8 @@ message AccessToken {
   // Address of the last request made with it.
   string last_used_ip = 8;
   bool expired = 9;
+  // The webhooks made with it, which end with it. Set where tokens are listed.
+  repeated HeldWebhook webhooks = 10;
 }
 
 message CreateTokenRequest {
@@ -209,6 +224,48 @@ service AppService {
   rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
   // The people who authorized the application, most recently active first.
   rpc ListAppUsers(ListAppUsersRequest) returns (ListAppUsersResponse);
+  // The hosts the application's webhooks go to, whoever they are about, newest
+  // first. Errors: APP_NOT_FOUND.
+  rpc ListAppWebhookHosts(ListAppWebhookHostsRequest) returns (ListAppWebhookHostsResponse);
+  // Challenges one of the application's webhooks to a host, as
+  // `WebhookService.ProveWebhookHost` does: proved once, it is proved for
+  // everybody who allows the application. If the owner has a webhook of the
+  // application to the host, it is that one. Also with a personal token of the
+  // owner that has `dev:write`; no application's token can call it. Errors:
+  // APP_NOT_FOUND, APP_DISABLED, WEBHOOK_NOT_FOUND (none goes there).
+  rpc ProveAppWebhookHost(ProveAppWebhookHostRequest) returns (ProveAppWebhookHostResponse);
+}
+
+// A host that webhooks of an application go to.
+message AppWebhookHost {
+  // In ASCII (`xn--…`).
+  string host = 1;
+  // Unset while the host has not proved that it wants webhooks.
+  google.protobuf.Timestamp proved_at = 2;
+  int32 webhook_count = 3;
+}
+
+message ListAppWebhookHostsRequest {
+  string app_id = 1;
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListAppWebhookHostsResponse {
+  repeated AppWebhookHost hosts = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ProveAppWebhookHostRequest {
+  string app_id = 1;
+  string host = 2;
+}
+
+message ProveAppWebhookHostResponse {
+  WebhookChallengeResult result = 1;
+  DeliveryAttempt attempt = 2;
+  AppWebhookHost host = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 enum AppClientType {
@@ -537,6 +594,9 @@ message AuthorizedApp {
   repeated ScopeInfo scopes = 2;
   google.protobuf.Timestamp authorized_at = 3;
   google.protobuf.Timestamp last_used_at = 4;
+  // The webhooks the application set up for this person, which end at the
+  // latest when the person takes the access back.
+  repeated HeldWebhook webhooks = 5;
 }
 
 message ListAuthorizedAppsResponse {
@@ -575,7 +635,7 @@ service BotService {
   rpc DeleteBot(DeleteBotRequest) returns (DeleteBotResponse);
   // Creates a token that acts as the bot (`tkl_bot_…`, shown once). A bot
   // token holds no wallet scope and cannot write `geo`, `school` or
-  // `federation`; it writes everywhere else a person does. The bot answers
+  // `federation`; it holds every other scope (`ScopeInfo.for_bots`). The bot answers
   // to its owner: whoever is in a block with the owner is in one with the bot.
   // Errors: as `TokenService.CreateToken`, SCOPE_NOT_FOR_BOTS.
   rpc CreateBotToken(CreateBotTokenRequest) returns (CreateBotTokenResponse);
@@ -754,35 +814,71 @@ message RevokeBotTokenResponse {}
 
 // ───────────────────────────── webhooks ─────────────────────────────
 
-// Webhooks: Tokuly posts the events of an account to a URL of its owner.
+// Webhooks: Tokuly posts the events of an account to a URL, as Standard
+// Webhooks (standardwebhooks.com).
 //
 // A delivery is `POST <url>` with a JSON body
-// `{ "id", "type", "time", "data" }` and the headers `Tokuly-Event` (the
-// type), `Tokuly-Delivery` (delivery ID) and
-// `Tokuly-Signature: t=<unix seconds>,v1=<hex>` where `v1` is
-// HMAC-SHA256(secret, "<t>.<body>"). Check the signature and refuse old
-// timestamps. Any 2xx answer within the timeout counts as delivered;
-// redirects are not followed. Failed deliveries are retried with growing
-// pauses, and an endpoint that keeps failing is disabled. Deliveries are not
-// in order (go by `time`), and one may arrive twice (go by `id`). One person's
-// webhooks (their bots' included) send a limited number of events per
-// minute to the same host; events beyond that are dropped, not queued.
+// `{ "id", "type", "timestamp", "data" }` and the headers `webhook-id` (the
+// message: the same for every attempt and when it is sent again),
+// `webhook-timestamp` (unix seconds of the attempt) and `webhook-signature`:
+// space separated `v1,<base64>`, each the HMAC-SHA256 of
+// "<webhook-id>.<webhook-timestamp>.<body>" under the key in the secret (what
+// follows `whsec_`, in base64). Check the signature and refuse old timestamps;
+// the libraries of the standard do both. Any 2xx answer within the timeout
+// counts as delivered; redirects are not followed. Failed deliveries are
+// retried with growing pauses, or after what `Retry-After` asks (up to a day);
+// an endpoint that keeps failing is disabled, and one that answers 410 at
+// once. Deliveries are not in order (go by `timestamp`), and one may arrive
+// twice (go by `webhook-id`).
 //
-// Creating, changing, deleting, pinging and replaying take a signed-in
-// session: a token cannot point a person's events somewhere new. A token
-// with `dev:read` may list webhooks and read the delivery log, but sees
-// only deliveries of event types whose scopes it holds itself.
+// How much is sent to one host in a minute is limited, all names under a
+// registered one (`example.com`) taken together: for each person (their bots
+// and the applications they use included), and, for a host that has not proved
+// that it wants webhooks, for everybody on this server together. Every request
+// counts: deliveries, retries, repeated ones and pings. What is beyond is not
+// lost: the delivery says so in its log (`DeliveryAttempt.over_budget`) and is
+// tried again like a failed one, but does not count as a failure of the
+// endpoint.
 //
-// The account is the caller, or a bot the caller owns (`bot_id`). Every RPC
-// naming a webhook or delivery fails
-// with WEBHOOK_NOT_FOUND / DELIVERY_NOT_FOUND for other people's.
+// A host proves itself once for an application, whoever allows that, or once
+// for a person (their bots and tokens included), by the endpoint verification
+// of Standard Webhooks (`ProveWebhookHost`): Tokuly sends a signed `POST` with
+// the header `webhook-challenge`, which is no delivery, and the endpoint answers
+// 2xx with the header `webhook-challenge-response`. That is `v1,` and the base64
+// of the HMAC-SHA256 of the challenge as received, under the HMAC-SHA256 of
+// "wev-v1" under the key in the secret; the libraries of the standard have a
+// function for it. The proof is of the exact host, whatever the path and port
+// of the URL, and lasts while the application or person has a webhook to it.
+// Challenges count in none of the limits above and have two of their own, for
+// all names under a registered one: for each person who asks, and for
+// everybody on this server together.
+//
+// A webhook belongs to whoever made it. With a signed-in session that is the
+// caller, or a bot the caller owns (`bot_id`), and it hears every event type.
+// With a token (`dev:write`; `dev:read` to look) it is what the token stands
+// for: what the person allowed the application, or the personal or bot token
+// itself. Then
+// - each sees and changes only its own: the webhooks of the account, of
+//   another application or of another token do not exist for it;
+// - the webhook is told only of events whose scopes are allowed at that
+//   moment: one that was taken away stops its events, those waiting too;
+// - it ends when the person takes the access back or the application is
+//   deleted, or when the token is revoked or expires;
+// - an application's also ends when it no longer asks for `dev:write`, and
+//   when one of its refresh tokens is used a second time (somebody else has
+//   it). The application may set it up again once it has the access.
+//
+// Every RPC naming a webhook or delivery fails with WEBHOOK_NOT_FOUND /
+// DELIVERY_NOT_FOUND for one that is not the caller's.
 service WebhookService {
   // The catalogue of event types.
   rpc ListEventTypes(ListEventTypesRequest) returns (ListEventTypesResponse);
   // Subscribes a URL. The signing secret is in the response, once.
   // Errors: WEBHOOK_URL_INVALID (not https, credentials in it, or a
   // host that is not public), EVENT_TYPES_REQUIRED, EVENT_TYPE_UNKNOWN,
-  // DESCRIPTION_TOO_LONG, TOO_MANY_WEBHOOKS, BOT_NOT_FOUND.
+  // DESCRIPTION_TOO_LONG, TOO_MANY_WEBHOOKS, BOT_NOT_FOUND, SESSION_REQUIRED
+  // (`bot_id` with a token), INSUFFICIENT_SCOPE (a token without the scopes
+  // of one of the event types).
   rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse);
   // Replaces URL, description and event types, and pauses or resumes.
   // Resuming a disabled webhook gives it a fresh start. Errors: as
@@ -791,23 +887,28 @@ service WebhookService {
   // One webhook with its delivery state.
   rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse);
   // The webhooks of the caller, or of a bot they own (`bot_id`), oldest
-  // first.
+  // first. With a token, those made with it.
   rpc ListWebhooks(ListWebhooksRequest) returns (ListWebhooksResponse);
   // Deletes a webhook with its delivery log.
   rpc DeleteWebhook(DeleteWebhookRequest) returns (DeleteWebhookResponse);
   // Issues a new signing secret. For a day, deliveries are signed with
-  // both (two `v1=` values) so the receiver can switch over.
+  // both (two `v1,` values) so the receiver can switch over.
   rpc RotateWebhookSecret(RotateWebhookSecretRequest) returns (RotateWebhookSecretResponse);
   // Sends a `ping` event now and returns how the endpoint answered. Works
   // on paused and disabled webhooks too.
   rpc PingWebhook(PingWebhookRequest) returns (PingWebhookResponse);
+  // Challenges the endpoint to prove that its host wants webhooks (above). What
+  // came of it is in the answer, also when it failed; a proof there was stays.
+  // For the caller's own webhooks: no application's token can call it, the
+  // application's owner has `AppService.ProveAppWebhookHost`.
+  rpc ProveWebhookHost(ProveWebhookHostRequest) returns (ProveWebhookHostResponse);
   // The delivery log of a webhook, newest first.
   rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
   // One delivery with its payload and every attempt. Errors:
   // INSUFFICIENT_SCOPE (a token without the event type's scopes).
   rpc GetDelivery(GetDeliveryRequest) returns (GetDeliveryResponse);
   // Sends the same event again as a new delivery. Errors:
-  // DELIVERY_NOT_FOUND, WEBHOOK_NOT_ACTIVE.
+  // DELIVERY_NOT_FOUND, WEBHOOK_NOT_ACTIVE, INSUFFICIENT_SCOPE.
   rpc ReplayDelivery(ReplayDeliveryRequest) returns (ReplayDeliveryResponse);
 }
 
@@ -816,7 +917,8 @@ message WebhookEventType {
   // E.g. `friend.request_received`.
   string type = 1;
   tokuly.common.v1.LocalizedText description = 2;
-  // The scopes (space separated) a token needs to read deliveries of it.
+  // The scopes (space separated) a token needs to be told of it and to read
+  // deliveries of it.
   string scope = 3;
   // What `data` holds: the name of the domain event whose payload it is
   // (listed in `docs/domains/<domain>.md#events`), or `notification` for a
@@ -842,7 +944,7 @@ enum WebhookStatus {
 // A webhook subscription, without its secret.
 message Webhook {
   string id = 1;
-  // The account whose events it receives: the owner or one of their bots.
+  // The account whose events it receives: the caller or one of their bots.
   string account_id = 2;
   string url = 3;
   string description = 4;
@@ -860,6 +962,24 @@ message Webhook {
   int32 consecutive_failures = 13;
   // Until when deliveries also carry a signature of the previous secret.
   google.protobuf.Timestamp previous_secret_expires_at = 14;
+  // Since when its host is proved to want webhooks, for its application or
+  // person; unset while it is not.
+  google.protobuf.Timestamp host_proved_at = 15;
+}
+
+// A webhook that an application or a token made, as the person sees it: where
+// what goes. Only its maker changes it; it ends with the access.
+message HeldWebhook {
+  string id = 1;
+  // The host it sends to, as people read it.
+  string host = 2;
+  // What it is told of now: of the event types it asks for, those its maker
+  // may see.
+  repeated WebhookEventType event_types = 3;
+  WebhookStatus status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset until something was delivered.
+  google.protobuf.Timestamp last_success_at = 6;
 }
 
 message CreateWebhookRequest {
@@ -868,13 +988,13 @@ message CreateWebhookRequest {
   // Up to 200 characters.
   string description = 2;
   repeated string event_types = 3;
-  // Receive a bot's events instead of the caller's own.
+  // Receive a bot's events instead of the caller's own. Session only.
   string bot_id = 4;
 }
 
 message CreateWebhookResponse {
   Webhook webhook = 1;
-  // `tkl_whs_…`; shown once.
+  // `whsec_…`; shown once.
   string secret = 2;
 }
 
@@ -899,7 +1019,7 @@ message GetWebhookResponse {
 }
 
 message ListWebhooksRequest {
-  // List a bot's webhooks instead of the caller's own.
+  // List a bot's webhooks instead of the caller's own. Session only.
   string bot_id = 1;
 }
 
@@ -930,6 +1050,48 @@ message PingWebhookResponse {
   Delivery delivery = 1;
 }
 
+message ProveWebhookHostRequest {
+  string webhook_id = 1;
+}
+
+message ProveWebhookHostResponse {
+  WebhookChallengeResult result = 1;
+  // The request that was made and how it was answered.
+  DeliveryAttempt attempt = 2;
+  Webhook webhook = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
+}
+
+// What a challenge to an endpoint came to.
+enum WebhookChallengeResult {
+  WEBHOOK_CHALLENGE_RESULT_UNSPECIFIED = 0;
+  // The host is proved.
+  WEBHOOK_CHALLENGE_RESULT_PASSED = 1;
+  // There was no answer (`attempt.error`).
+  WEBHOOK_CHALLENGE_RESULT_NO_ANSWER = 2;
+  // The answer was not a 2xx.
+  WEBHOOK_CHALLENGE_RESULT_STATUS_NOT_OK = 3;
+  // The answer has no `webhook-challenge-response`, or several.
+  WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING = 4;
+  // The value is not the one the signing secret of this webhook gives.
+  WEBHOOK_CHALLENGE_RESULT_HEADER_WRONG = 5;
+  // Nothing was sent: too many were asked for in an hour, by this person or by
+  // everybody (`attempt.over_budget`). Try again at `retry_at`.
+  WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET = 6;
+}
+
+// A budget of requests to one host: of deliveries per minute, or of challenges
+// per hour.
+enum WebhookBudget {
+  WEBHOOK_BUDGET_UNSPECIFIED = 0;
+  // That of one person.
+  WEBHOOK_BUDGET_PERSON = 1;
+  // That of everybody on this server; of deliveries only while the host has not
+  // proved itself.
+  WEBHOOK_BUDGET_HOST = 2;
+}
+
 enum DeliveryStatus {
   DELIVERY_STATUS_UNSPECIFIED = 0;
   // Waiting for its first attempt.
@@ -952,6 +1114,8 @@ message DeliveryAttempt {
   // Why it failed when there was no answer (`timeout`, `connection failed`,
   // `address not allowed`…).
   string error = 5;
+  // Set when nothing was sent because this budget was used up.
+  WebhookBudget over_budget = 6;
 }
 
 // An event sent (or being sent) to a webhook.
@@ -1027,6 +1191,9 @@ enum ApiAccess {
   API_ACCESS_ANY_TOKEN = 2;
   // Tokens cannot call it: it takes a signed-in session.
   API_ACCESS_SESSION_ONLY = 3;
+  // Needs the scope in `ApiMethod.scope`, in a token the person made for
+  // themselves or their bot: not in one of an application they allowed.
+  API_ACCESS_OWN_TOKEN = 4;
 }
 
 message ApiMethod {
@@ -1043,8 +1210,8 @@ message ApiMethod {
   bool client_streaming = 7;
   bool server_streaming = 8;
   ApiAccess access = 9;
-  // The scopes needed when `access` is SCOPE, space separated: usually one
-  // (`<domain>:read` or `<domain>:write`), more where an RPC of one domain
+  // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
+  // (`<domain>:<power>`, see `ScopeInfo`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;
   // JSON Schema (2020-12) of the request and response in their JSON form,
@@ -1148,7 +1315,10 @@ message GetUsageResponse {
 // (`MiniAppPerson.app_user_id`). A token with an API scope sees what that
 // scope shows any application.
 //
-// Session only, except `ListMiniAppScopes`.
+// Session only, except `ListMiniAppScopes`, `GetMiniApp` and `ListMiniApps`,
+// which any token may call. The latter two answer every token the same, whoever
+// it acts for: approved mini apps that are not for adults only, and nothing of
+// what the person allowed or opened.
 service MiniAppService {
   // The scopes a manifest may ask for, in the words people agree to: the
   // API's (`ListScopes`), `profile`, `friends` and `account`.
@@ -1186,7 +1356,8 @@ service MiniAppService {
   // MINI_APP_NOT_FOUND (never approved, deleted, its application is
   // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF,
   // ADULTS_ONLY (it is for adults only, and the caller is under 18
-  // or has no birthdate; every call that opens one says so).
+  // or has no birthdate; every call that opens one says so). To a token a
+  // draft and a mini app for adults only are MINI_APP_NOT_FOUND.
   rpc GetMiniApp(GetMiniAppRequest) returns (GetMiniAppResponse);
   // The approved mini apps people can open, most recently approved first:
   // the store and the chat's picker. `query` keeps those whose name contains
@@ -1422,9 +1593,9 @@ message GetMiniAppRequest {
 
 message GetMiniAppResponse {
   MiniApp mini_app = 1;
-  // The scopes of `mini_app` the caller granted.
+  // The scopes of `mini_app` the caller granted. Empty for a token.
   repeated string granted_scopes = 2;
-  // Whether it is among the caller's own (`ListMyMiniApps`).
+  // Whether it is among the caller's own (`ListMyMiniApps`). Unset for a token.
   bool mine = 3;
 }
 
@@ -1678,7 +1849,9 @@ message AppPayment {
 message RequestAppPaymentRequest {
   // The application. With an OAuth token: empty, or the token's own.
   string app_id = 1;
-  // At most what the server takes for one payment (`max_app_payment`).
+  // At most what the server takes for one payment (`max_app_payment`), and at
+  // least so many that a coin is left for the owner after the fee, which is
+  // rounded up (2, at a fee of 30 %).
   int64 amount = 2 [
     (buf.validate.field).int64 = {
       gte: 1

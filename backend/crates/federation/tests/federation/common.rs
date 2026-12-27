@@ -58,6 +58,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -139,7 +140,7 @@ fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
 fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
-        author: author(&post.author),
+        author_uri: post.author_uri.clone(),
         uri: post.uri.clone(),
         url: post.url.clone(),
         paragraphs: post
@@ -187,6 +188,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
         poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
+        said: tokuly_notes::remote::Said { updated: post.said.updated, sent: post.said.sent },
     }
 }
 
@@ -332,6 +334,48 @@ pub struct Ctx {
     pub routes: Router,
     /// Whose following timeline `timeline_len` counts.
     reader: Mutex<Option<TestUser>>,
+}
+
+/// The hourly pass goes over every account of the database the tests share, and waits for a row that one of them
+/// holds. A test that counts who waits for its row keeps the pass out for that time ([`no_pass`]).
+static PASS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+/// The hourly pass, alone.
+pub async fn hourly_pass(fed: &Federation) -> tokuly_core::error::AppResult<()> {
+    let _alone = PASS.write().await;
+    fed.purge().await
+}
+
+/// The part of the hourly pass that tells servers what they missed ([`Federation::tell_missed`]), alone and again until
+/// nothing `user` has to say can be sent: the tests share its limit.
+pub async fn tell_missed(ctx: &Ctx, user: &TestUser) {
+    for _ in 0..50 {
+        let _alone = PASS.write().await;
+        ctx.fed.tell_missed().await.unwrap();
+        if missed(ctx, user).await == 0 {
+            return;
+        }
+    }
+    panic!("something is still to be told");
+}
+
+/// At how many addresses something of `user` was missed.
+pub async fn missed(ctx: &Ctx, user: &TestUser) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM federation_known_to WHERE user_id = $1 AND missed_since IS NOT NULL")
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// No other hourly pass runs while this is held.
+pub async fn only_pass() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+    PASS.write().await
+}
+
+/// No hourly pass runs while this is held.
+pub async fn no_pass() -> tokio::sync::RwLockReadGuard<'static, ()> {
+    PASS.read().await
 }
 
 /// Federation on, loopback allowed (the fake server lives there).
@@ -544,10 +588,25 @@ impl Ctx {
         }
     }
 
-    /// Makes every pending delivery of `user`; the kinds sent.
+    /// The hourly pass.
+    pub async fn purge(&self) {
+        hourly_pass(&self.fed).await.unwrap();
+    }
+
+    /// The other servers are done with everything they took.
+    pub async fn all_is_worked_through(&self, user: &TestUser) {
+        sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '3 minutes' WHERE user_id = $1")
+            .bind(user.id)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// Makes every pending delivery of `user`, each when the other servers are done with those before; the kinds.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
         for (id, kind, _) in self.pending(user).await {
+            self.all_is_worked_through(user).await;
             self.fed.deliver(id).await.unwrap();
             kinds.push(kind);
         }
@@ -647,6 +706,12 @@ struct RemoteState {
     asked: Mutex<Vec<String>>,
     /// Its inboxes answer 503.
     away: AtomicBool,
+    /// Its accounts share no inbox.
+    apart: AtomicBool,
+    /// The accounts that share another inbox than its own: the path of it.
+    sharing: Mutex<HashMap<String, String>>,
+    /// The accounts whose own inboxes answer 403.
+    refusing: Mutex<Vec<String>>,
     /// How long its inboxes take to answer.
     takes: Mutex<Duration>,
     /// Its inboxes answer 401 to what this key did not sign.
@@ -693,6 +758,9 @@ impl Remote {
             busy: Mutex::default(),
             asked: Mutex::default(),
             away: AtomicBool::default(),
+            apart: AtomicBool::default(),
+            sharing: Mutex::default(),
+            refusing: Mutex::default(),
             takes: Mutex::default(),
             believes: Mutex::default(),
             received: Mutex::default(),
@@ -702,6 +770,7 @@ impl Remote {
             .route("/.well-known/webfinger", get(remote_webfinger))
             .route("/users/{name}/inbox", post(remote_inbox))
             .route("/inbox", post(remote_inbox_shared))
+            .route("/sites/{site}/inbox", post(remote_inbox_of_site))
             .with_state(state.clone());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self { state }
@@ -796,6 +865,25 @@ impl Remote {
     /// The server does not answer, or (`away` false) is there again.
     pub fn away(&self, away: bool) {
         self.state.away.store(away, Ordering::Relaxed);
+    }
+
+    /// Each of its accounts has an inbox of its own and names no shared one, as on GoToSocial.
+    pub fn apart(&self) {
+        self.state.apart.store(true, Ordering::Relaxed);
+    }
+
+    /// `name` names the inbox at `path` as the one it shares: that of its site (`/sites/{site}/inbox`) on a host that
+    /// has several, or its own on a server that has one for everything.
+    pub fn shares(&self, name: &str, path: &str) {
+        self.state.sharing.lock().unwrap().insert(name.to_owned(), path.to_owned());
+    }
+
+    /// The inbox of `name` refuses everything, as GoToSocial does with what comes from an account `name` blocked, or
+    /// (`refuses` false) no longer.
+    pub fn refuse(&self, name: &str, refuses: bool) {
+        let mut state = self.state.refusing.lock().unwrap();
+        state.retain(|other| other != name);
+        state.extend(refuses.then(|| name.to_owned()));
     }
 
     /// From now on it takes this long to answer what it is sent.
@@ -997,6 +1085,12 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
         ],
         "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
     });
+    if let Some(path) = remote.state.sharing.lock().unwrap().get(name) {
+        document["endpoints"]["sharedInbox"] = json!(format!("{}{path}", remote.state.base));
+    }
+    if remote.state.apart.load(Ordering::Relaxed) {
+        document.as_object_mut().unwrap().remove("endpoints");
+    }
     if let Some((property, actor)) = remote.state.successors.lock().unwrap().get(name) {
         document[*property] = json!(actor);
     }
@@ -1046,11 +1140,23 @@ async fn remote_inbox(
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
+    if state.refusing.lock().unwrap().contains(&name) {
+        return StatusCode::FORBIDDEN;
+    }
     Remote { state }.take(Received { path: format!("/users/{name}/inbox"), headers, body }).await
 }
 
 async fn remote_inbox_shared(State(state): State<Arc<RemoteState>>, headers: HeaderMap, body: Bytes) -> StatusCode {
     Remote { state }.take(Received { path: "/inbox".into(), headers, body }).await
+}
+
+async fn remote_inbox_of_site(
+    State(state): State<Arc<RemoteState>>,
+    Path(site): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    Remote { state }.take(Received { path: format!("/sites/{site}/inbox"), headers, body }).await
 }
 
 /// `name` follows `user`, accepted and told so.

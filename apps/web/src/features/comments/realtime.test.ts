@@ -8,16 +8,20 @@ const server = {
   lists: [] as ((comments: engagement.Comment[]) => void)[],
   replies: [] as ((replies: engagement.Comment[]) => void)[],
   comments: [] as ((comment: engagement.Comment | undefined) => void)[],
+  /** How the last list was asked for, and the numbers the next answers have. */
+  asked: undefined as { page?: { limit?: number } } | undefined,
+  total: { totalCount: 0n, totalCountApart: 0n },
 };
 vi.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
-      listComments: () =>
-        new Promise((resolve) =>
+      listComments: (request: typeof server.asked) =>
+        new Promise((resolve) => {
+          server.asked = request;
           server.lists.push((comments) =>
-            resolve(create(engagement.ListCommentsResponseSchema, { comments })),
-          ),
-        ),
+            resolve(create(engagement.ListCommentsResponseSchema, { comments, ...server.total })),
+          );
+        }),
       listReplies: () =>
         new Promise((resolve) =>
           server.replies.push((replies) =>
@@ -104,6 +108,49 @@ describe("a comment fetched after commentAdded", () => {
     server.comments[0]?.(comment("late"));
     await adding;
     expect(listedIds(queryClient)).toEqual(["a"]);
+  });
+});
+
+describe("the number of comments", () => {
+  it("is read alone when it moved otherwise for the viewer", async () => {
+    server.lists.length = 0;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<ThreadPages>(threadKey, {
+      pages: [
+        create(engagement.ListCommentsResponseSchema, {
+          comments: [comment("a"), comment("b")],
+          totalCount: 2n,
+        }),
+      ],
+      pageParams: [""],
+    });
+    const total = () => queryClient.getQueryData<ThreadPages>(threadKey)?.pages[0]?.totalCount;
+    const outdated = applyThreadEvent(queryClient, subject, false, {
+      case: "countersOutdated",
+      value: create(engagement.CountersOutdatedSchema, {}),
+    });
+    await vi.waitFor(() => expect(server.lists).toHaveLength(1));
+    expect(server.asked?.page?.limit).toBe(1);
+    // Pushed meanwhile: not shown with a distance that is out of date, and read after this answer.
+    await applyThreadEvent(queryClient, subject, false, {
+      case: "countersChanged",
+      value: create(engagement.CountersChangedSchema, { commentCount: 9n }),
+    });
+    expect(total()).toBe(2n);
+    server.total = { totalCount: 1n, totalCountApart: -1n };
+    server.lists[0]?.([comment("b")]);
+    await vi.waitFor(() => expect(server.lists).toHaveLength(2));
+    expect(total()).toBe(1n);
+    server.total = { totalCount: 2n, totalCountApart: -1n };
+    server.lists[1]?.([comment("b")]);
+    await outdated;
+    // The comments on screen stay as they are.
+    expect([total(), listedIds(queryClient)]).toEqual([2n, ["a", "b"]]);
+    await applyThreadEvent(queryClient, subject, false, {
+      case: "countersChanged",
+      value: create(engagement.CountersChangedSchema, { commentCount: 4n }),
+    });
+    expect(total()).toBe(3n);
   });
 });
 

@@ -50,7 +50,7 @@ async fn a_burst_from_one_account_does_not_stall_the_api() {
         promptly(join_all((0..BURST).map(|_| ctx.call("Space", "JoinSpace", &friend, &enter_room)))).await;
     assert_eq!(succeeded(&joins), BURST, "{:?}", joins.iter().filter_map(|r| r.as_ref().err()).collect::<Vec<_>>());
     assert_eq!(ctx.get(&host, &room.id).await.listener_count, 2, "counted once");
-    assert_eq!(ctx.app.events_by("spaces.room.joined", friend.id).await.len(), 1);
+    assert_eq!(ctx.get(&host, &room.id).await.total_listeners, 2);
 
     // The host bans someone who is not inside, many times at once (the ban
     // needs to know that the account exists).
@@ -119,7 +119,6 @@ async fn a_burst_from_one_account_does_not_stall_the_api() {
     assert_eq!(succeeded(&entries), BURST);
     let hangout = ctx.get_hangout(&host, &hangout_id).await;
     assert_eq!((hangout.member_count, hangout.inside_count), (2, 1));
-    assert_eq!(ctx.app.events_by("spaces.hangout.joined", friend.id).await.len(), 1, "entered once");
     assert_eq!(ctx.notifications(&host).await.iter().filter(|n| n.kind == "spaces.hangout_joined").count(), 1);
 }
 
@@ -283,17 +282,12 @@ async fn a_hangout_opens_once_however_many_arrive() {
         promptly(join_all(everyone.iter().map(|user| ctx.call("Hangout", "JoinHangout", user, &enter)))).await;
     assert_eq!(succeeded(&entries), 4);
     assert_eq!(ctx.get_hangout(&owner, &hangout.id).await.inside_count, 4);
-    let mut firsts = 0;
+    let mut openers = std::collections::HashSet::new();
     for user in &everyone {
-        firsts += ctx
-            .app
-            .events_by("spaces.hangout.joined", user.id)
-            .await
-            .iter()
-            .filter(|event| event.data["hangout_id"] == hangout.id && event.data["first"] == true)
-            .count();
+        let told = ctx.notifications(user).await.into_iter().filter(|notice| notice.kind == "spaces.hangout_joined");
+        openers.extend(told.map(|notice| notice.actor_id));
     }
-    assert_eq!(firsts, 1);
+    assert_eq!(openers.len(), 1, "{openers:?}");
 
     // One person creating hangouts in a burst gets as many as they may own.
     let create = CreateHangoutRequest { name: "もうひとつ".into(), ..Default::default() };

@@ -60,7 +60,6 @@ async fn moderation_takes_rooms_and_hangouts_down() {
     assert_eq!(ended.end_reason, SpaceEndReason::SPACE_END_REASON_MODERATION);
     assert!(ctx.events(&mut friend_events).await.iter().any(|event| matches!(event, Push::ParticipantLeft(_))));
     assert!(ctx.livekit().list_rooms(std::slice::from_ref(&credentials.room)).await.unwrap().is_empty());
-    assert_eq!(ctx.app.events_by("spaces.room.ended", host.id).await.pop().unwrap().data["reason"].as_i64(), Some(4));
 
     ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_SPACE, &upcoming.id)).await.unwrap();
     let cancelled = ctx.get(&host, &upcoming.id).await;
@@ -183,7 +182,6 @@ async fn an_erased_account_leaves_nothing_behind() {
     for room in [&past, &live] {
         assert_eq!(ctx.reason("Space", "GetSpace", &friend, &space_request(&room.id)).await, "SPACE_NOT_FOUND");
     }
-    assert_eq!(ctx.app.events_by("spaces.room.ended", erased.id).await.pop().unwrap().data["reason"].as_i64(), Some(5));
     // Its reminder no longer counts.
     assert_eq!(ctx.get(&friend, &friends_upcoming.id).await.reminder_count, 0);
 

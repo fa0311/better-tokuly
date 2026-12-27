@@ -31,8 +31,8 @@ media_url() { echo "$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_
 DEV_HOST=$(node -p 'new URL(`http://${process.argv[1]}`).hostname' "${TOKULY_DEV_HOST:-localhost}")
 # The addresses the API at port $1 hands browsers, for the web server's Content-Security-Policy.
 browser_addresses() {
-  eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS|PLAYBACK)_URL)=')"
-  export TOKULY_S3_PUBLIC_ENDPOINT TOKULY_LIVEKIT_PUBLIC_URL TOKULY_LIVE_WHIP_URL TOKULY_LIVE_WHEP_URL TOKULY_LIVE_HLS_URL TOKULY_LIVE_PLAYBACK_URL
+  eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS)_URL)=')"
+  export TOKULY_S3_PUBLIC_ENDPOINT TOKULY_LIVEKIT_PUBLIC_URL TOKULY_LIVE_WHIP_URL TOKULY_LIVE_WHEP_URL TOKULY_LIVE_HLS_URL
   if [ "$1" = 58081 ]; then
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
     # The shared API links media on its public URL, the shared web's origin (which answers with
@@ -52,7 +52,7 @@ browser_addresses() {
 pair_media_urls() {
   export TOKULY_LIVE_HLS_URL="http://127.0.0.1:$(($1 + 3))" TOKULY_LIVE_WHIP_URL="http://127.0.0.1:$(($1 + 4))"
   export TOKULY_LIVE_WHEP_URL="$TOKULY_LIVE_WHIP_URL" TOKULY_MEDIAMTX_API_URL="http://127.0.0.1:$(($1 + 6))"
-  export TOKULY_LIVE_PLAYBACK_URL="http://127.0.0.1:$(($1 + 7))" TOKULY_LIVE_RTMP_URL="rtmp://127.0.0.1:$(($1 + 8))"
+  export TOKULY_LIVE_RTMP_URL="rtmp://127.0.0.1:$(($1 + 8))"
   export TOKULY_LIVE_SRT_URL="srt://127.0.0.1:$(($1 + 9))"
 }
 pair_mediamtx() { # name port
@@ -63,7 +63,7 @@ pair_mediamtx() { # name port
     MTX_HLSCDNSECRET="$TOKULY_LIVE_HOOK_SECRET" \
     MTX_HLSADDRESS="127.0.0.1:$(($2 + 3))" MTX_WEBRTCADDRESS="127.0.0.1:$(($2 + 4))" \
     MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$(($2 + 5))" MTX_APIADDRESS="127.0.0.1:$(($2 + 6))" \
-    MTX_PLAYBACKADDRESS="127.0.0.1:$(($2 + 7))" MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \
+    MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \
     MTX_SRTADDRESS="127.0.0.1:$(($2 + 9))" MTX_PATHDEFAULTS_RECORDPATH="$recordings/%path/%s-%f" \
     "$DETACHED" "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
     >"$LOGS/mediamtx-$1.log" 2>&1 & record_pid "mediamtx-$1"

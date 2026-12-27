@@ -1,10 +1,14 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, common, create } from "@tokuly/api";
 import { accountPerson } from "@tokuly/core/chat";
-import type { SafetyComparison, TalkDevices } from "@tokuly/secret-talk/state";
+import type { Compared, SafetyComparison, TalkDevices } from "@tokuly/secret-talk/state";
 import { router } from "expo-router";
+import type { ReactElement } from "react";
 import { VisionCamera } from "react-native-vision-camera";
 import { said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { SecretDevicesSheet } from "../secret/devices";
 import { SafetySection } from "../secret/safety";
 import { SafetyScanScreen } from "../secret/safety-scan-screen";
 import { useSecret } from "../secret/talk";
@@ -43,6 +47,18 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
 }));
 
+// What the server says of the devices and the viewer's sessions.
+jest.mock("#/lib/api", () => ({
+  ...jest.requireActual("#/lib/api"),
+  api: () => ({
+    service: () => ({
+      getGroup: async () => ({ devices: [] }),
+      listDevices: async () => ({ devices: [] }),
+      listSessions: async () => ({ sessions: [] }),
+    }),
+  }),
+}));
+
 /** The camera's reader: the test is what it reads. */
 let mockRead: (value: string) => void = () => {};
 jest.mock("#/platform/code-scanner", () => ({
@@ -52,25 +68,37 @@ jest.mock("#/platform/code-scanner", () => ({
   },
 }));
 
-const conversation = create(chat.ConversationSchema, {
-  id: TALK,
-  kind: chat.ConversationKind.DIRECT,
-  members: ["me", "aoi"].map((id) =>
-    accountPerson(create(common.UserSummarySchema, { id, displayName: id })),
-  ),
-});
-const devices = (compared?: TalkDevices["compared"], ...ids: string[]): TalkDevices => ({
+const aoi = create(common.UserSummarySchema, { id: "aoi", displayName: "aoi" });
+const devices = (compared?: Compared, ...ids: string[]): TalkDevices => ({
   now: ["1", "2", ...ids].map((deviceId) => ({ deviceId, userId: "aoi" })),
   changes: [],
-  compared,
+  // What was compared with somebody else of a group says nothing of this person.
+  compared: { riku: { at: 5, current: true }, ...(compared && { aoi: compared }) },
 });
 const put = (value: TalkDevices) => useSecret.setState({ devices: { [TALK]: value } });
-const section = () => render(<SafetySection conversation={conversation} myId="me" />);
+/** What the scan's screen has of the talk; a group brings its members. */
+let mockConversation: chat.Conversation | undefined;
+const group = create(chat.ConversationSchema, {
+  id: TALK,
+  kind: chat.ConversationKind.SECRET_GROUP,
+  memberCount: 3,
+  members: ["me", "aoi", "riku"].map((id) =>
+    accountPerson(create(common.UserSummarySchema, { id, handle: id, displayName: id })),
+  ),
+});
+jest.mock("../data", () => ({
+  ...jest.requireActual("../data"),
+  useConversation: () => ({ data: mockConversation }),
+}));
+const show = (page: ReactElement) =>
+  render(<QueryClientProvider client={testQueryClient()}>{page}</QueryClientProvider>);
+const section = () => show(<SafetySection conversationId={TALK} myId="me" person={aoi} />);
 const camera = VisionCamera as { cameraPermissionStatus: string };
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockActive = true;
+  mockConversation = undefined;
   camera.cameraPermissionStatus = "authorized";
   mockSafety.mockResolvedValue(NUMBER);
   put(devices());
@@ -134,10 +162,11 @@ describe("the number in the sheet of devices", () => {
   });
 
   it("notes digits that were read out and equal, but not once the devices changed meanwhile", async () => {
-    mockCompare.mockResolvedValueOnce("same");
+    mockCompare.mockResolvedValueOnce({ same: "aoi" });
     await section();
     await screen.findByTestId("safety-digits");
     await fireEvent.press(screen.getByTestId("safety-same"));
+    expect(mockSafety).toHaveBeenCalledWith(TALK, "me", "aoi");
     expect(mockCompare).toHaveBeenCalledWith(TALK, "me", NUMBER.code);
     await waitFor(() => expect(said).toHaveBeenCalledWith("おなじだったね！"));
     mockCompare.mockResolvedValueOnce("different");
@@ -151,12 +180,12 @@ describe("the number in the sheet of devices", () => {
 describe("scanning the other phone", () => {
   const scan = (value: string) => act(async () => mockRead(value));
   const open = async () => {
-    await render(<SafetyScanScreen conversationId={TALK} />);
+    await show(<SafetyScanScreen conversationId={TALK} />);
     await screen.findByTestId("safety-scan-screen");
   };
 
   it("says the same, once, and goes back", async () => {
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await open();
     await scan("theirs");
     await scan("theirs");
@@ -168,6 +197,14 @@ describe("scanning the other phone", () => {
     expect(router.back).toHaveBeenCalled();
   });
 
+  it("says whose number it was in a group", async () => {
+    mockConversation = group;
+    mockCompare.mockResolvedValue({ same: "riku" });
+    await open();
+    await scan("theirs");
+    expect(screen.getByText("rikuとおなじだったよ！")).toBeOnTheScreen();
+  });
+
   it("says not the same with what that means, and scans the same code again when asked", async () => {
     mockCompare.mockResolvedValue("different");
     await open();
@@ -176,17 +213,17 @@ describe("scanning the other phone", () => {
     expect(screen.getByText(/端末のリストをくらべてみてね/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("safety-again"));
     await screen.findByTestId("safety-scan-screen");
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await scan("theirs");
     expect(screen.getByTestId("safety-same")).toBeOnTheScreen();
   });
 
   it.each<[SafetyComparison, string]>([
     ["unknown", "これはシークレットトークの番号じゃないみたい！"],
-    ["otherTalk", "ほかのトークの番号だよ。ふたりのシークレットトークをひらいてね！"],
+    ["otherTalk", "ほかのトークの番号だよ。ふたりともおなじシークレットトークをひらいてね！"],
     ["version", "アプリのバージョンがちがうみたい。ふたりともアップデートしてね！"],
   ])("refuses a code that is %s under the frame and goes on reading", async (result, words) => {
-    mockCompare.mockResolvedValueOnce(result).mockResolvedValueOnce("same");
+    mockCompare.mockResolvedValueOnce(result).mockResolvedValueOnce({ same: "aoi" });
     await open();
     await scan("something else");
     expect(screen.getByTestId("scan-refused")).toHaveTextContent(words);
@@ -212,7 +249,7 @@ describe("scanning the other phone", () => {
   });
 
   it("says nothing to another account that took over", async () => {
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await open();
     mockActive = false;
     await scan("theirs");
@@ -221,8 +258,36 @@ describe("scanning the other phone", () => {
 
   it("explains the camera first, and what works without it", async () => {
     camera.cameraPermissionStatus = "denied";
-    await render(<SafetyScanScreen conversationId={TALK} />);
+    await show(<SafetyScanScreen conversationId={TALK} />);
     expect(await screen.findByTestId("scan-permission")).toBeOnTheScreen();
     expect(screen.getByText(/数字を読みあげてくらべられるよ/)).toBeOnTheScreen();
+  });
+});
+
+describe("the devices of a group's talk", () => {
+  it("are listed by person, each with a number to compare a step away", async () => {
+    put({
+      now: [
+        { deviceId: "m1", userId: "me" },
+        { deviceId: "a1", userId: "aoi" },
+        { deviceId: "a2", userId: "aoi" },
+      ],
+      changes: [],
+    });
+    await show(<SecretDevicesSheet visible conversation={group} myId="me" onClose={() => {}} />);
+    expect(await screen.findByText("aoiの端末")).toBeOnTheScreen();
+    expect(screen.getAllByText(/^端末 [12]$/)).toHaveLength(2);
+    // Nobody can compare with who has no device in the talk yet.
+    expect(screen.getByText("rikuの端末")).toBeOnTheScreen();
+    expect(screen.queryByTestId("safety-open-riku")).toBeNull();
+    expect(screen.queryByTestId("safety")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("safety-open-aoi"));
+    await screen.findByTestId("safety-digits");
+    expect(mockSafety).toHaveBeenCalledWith(TALK, "me", "aoi");
+    expect(screen.getByText("aoiとくらべる")).toBeOnTheScreen();
+    expect(screen.queryByText("rikuの端末")).toBeNull();
+    await fireEvent.press(screen.getByTestId("safety-back"));
+    expect(await screen.findByText("rikuの端末")).toBeOnTheScreen();
   });
 });

@@ -126,6 +126,8 @@ webauthn-rs = { version = "0.6.2", features = ["danger-allow-state-serialisation
 totp-rs = { version = "6", features = ["otpauth", "gen_secret"] }
 hkdf = "0.13"
 hmac = "0.13"
+# What a webhook delivery is signed with (standardwebhooks.com), by the people who keep the standard.
+standardwebhooks = "1.4"
 sha2 = "0.11"
 rand = "0.10"
 # Value-stable generators: the demo and the news shuffle depend on their exact sequence.
@@ -157,6 +159,7 @@ ipnet = "2.12"
 # The IANA special-purpose address registries (egress guard).
 iprfc = "1.0"
 percent-encoding = "2.3"
+iri-string = "0.7"
 crc32fast = "1.5"
 regex = "1.13"
 # Sentry's protocol, which the operator's error tracker takes (GlitchTip, Sentry): types only, no client.

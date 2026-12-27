@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1809_ask_moderated_put_right.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1815_ask_erased_senders_hidden.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -57,28 +57,34 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
 - **Moderators see the sender** through `AskModerationService.Inspect*`, except for items sent to or by themselves
   (`CONFLICT_OF_INTEREST`); each look is in the audit log, about the sender, whom the log names to nobody
   (`ask.sender_revealed`, [admin](admin.md#behaviour)).
-- **A case about something sent without a name is about its sender, whom it hides.** The subject resolver names nobody
-  as the owner of a question or a response that is not on its recipient's page, to staff as to the recipient. Site
-  moderation asks `sender_for_moderation` instead ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden
-  owner of the case and of a takedown without one, so a moderator who is not involved can warn or suspend from the
-  case, and the one who was asked, or who sent it, is shown no account, decides nothing (`CONFLICT_OF_INTEREST`) and is
-  told nothing of the day on which a colleague did (`is_party_for_moderation`; every item of this domain is asked
-  about as `SUBJECT_TYPE_QUESTION`, a 🔥 included, about which no case is). Between whom the item was sent is written
-  down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item may be gone
-  while the case and the log's entry stay; an erased account is taken out, also when it is erased during the look
-  (`moderated.rs`: whoever writes the people down holds the item, and the erasure comes to them after the items). A
-  case opened while the item was off the page stays the sender's when the recipient publishes it. What is on the
-  recipient's page is theirs, and a case about it is about them; taken down from there, it does not become the
-  sender's by a second takedown.
-  An answer given to its sender alone is the recipient's to that sender, as any post is its author's to who can read it:
-  the sender reports it as theirs, and a sender on the staff takes it down as theirs, on their record and by name.
-  Nothing is hidden from that moderator, who sent the question to them.
+- **What was asked and what was answered are two subjects.** A question and its answer have one ID and two authors, and
+  a response is its sender's until the prompt's owner puts it on the page. To reports, cases, takedowns and the log the
+  type says which is meant, so whose it is never depends on who looks or on what became of the item: as
+  `SUBJECT_TYPE_RECEIVED_QUESTION` it is what somebody was sent, its sender's; as `SUBJECT_TYPE_QUESTION` it is what the
+  recipient answered or shows, theirs by name, also when only the asker can read it. Each has cases of its own: a report
+  of an answer never joins the case about the question, and a decision about the one is none about the other. The recipient
+  can report what they got after answering it on their page too. Taking down either takes down both: the page shows
+  them together.
+- **A case about something received is about its sender, whom it hides**, signed or not. The subject resolver names nobody
+  as its owner, to staff as to the recipient. Site moderation asks `authorship_for_moderation` instead
+  ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden owner of the case and of a takedown without one,
+  so a moderator who is not involved can warn or suspend from the case, and the one who was asked, or who sent it, is
+  shown no account, decides nothing (`CONFLICT_OF_INTEREST`) and is told nothing of the day on which a colleague did
+  (`is_party_for_moderation`; the log hides a look at a 🔥 the same way, about which no case is). Between whom the item was
+  sent is written down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item
+  may be gone while the case and the log's entry stay, and the item hides a sender also when they are erased and nobody
+  can be named; an erased account is taken out, also when it is erased during the
+  look (`moderated.rs`: whoever writes the people down holds the item, and the erasure comes to them after the items).
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
-  that could not be paid when it ended is paid by the next `GetRound`, and the purge keeps the round until then; a
-  bot's round ends with no reward.
-- **Hints** are paid once however often a purchase repeats or races; a purchase interrupted after the charge is
-  completed by the next attempt.
+  that could not be paid when it ended is paid by the timer `ask.rewards`, whether or not the player comes back, or by
+  their next `GetRound` if that is sooner; the purge keeps the round until then. A bot's round, and one of an account
+  that was erased meanwhile, ends with no reward.
+- **Hints** are sold as the buyer was shown them: a purchase names the hint (`position`) and its price
+  (`expected_price`). One they have already, from
+  an earlier tap, another device or a migration, is given again for nothing; the next one is charged; any other is
+  refused (`HINT_NOT_NEXT`), and so is one whose price is another now (`PRICE_CHANGED`). A hint is paid once however many purchases race, and the coins are taken in the transaction
+  that stores it: nobody pays for one they do not have.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
   recipient's FILTERED folder.
 - **Numbers.** How many answers a Q&A page has (`ask_answer_counts`, per audience) and how many responses a prompt's
@@ -103,8 +109,10 @@ Emitted:
   upload). Actor: the owner or nobody.
 - `ask.prompt.opened` — a prompt was posted to the owner's friends.
 - `ask.round.completed` — a user finished a poll round; says nothing about who was picked.
-- `subject.deleted` — a question, prompt or prompt response was purged (`SUBJECT_TYPE_QUESTION`); only the periodic
-  purge emits it.
+- `subject.emptied` — with `ask.answer.deleted`, when the owner deleted the answer or its only content was a deleted
+  upload: likes, comments, saves and shares of the answer go, and the next answer to the question starts with nothing.
+- `subject.deleted` — a question, prompt or prompt response was purged (a question and a response as both of their
+  types); only the periodic purge emits it.
 - Delivery queue `ask.question.stored`, `ask.response.stored`, `ask.flame.stored` — an ID only, no actor, fired
   for held items too. Never consume them.
 
@@ -133,8 +141,8 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
   friendship here. Anonymous items stay on purpose.
 - `social.friend.removed` — forgets how often the two were shown to each other in polls. Friendship age and mutes
   come from `tokuly_social::graph` (`friends_since`, `muted_friend_ids`, `muted_by`).
-- `admin.content.removed` — `SUBJECT_TYPE_QUESTION`: the question, prompt or response with that ID is removed for
-  everyone, its sender included.
+- `admin.content.removed` — `SUBJECT_TYPE_QUESTION` or `SUBJECT_TYPE_RECEIVED_QUESTION`: the question, prompt or
+  response with that ID is removed for everyone, its sender included.
 - `media.asset.deleted` — the image leaves the question, response or answer; an answer that was only that image
   goes with it.
 
@@ -164,37 +172,38 @@ mute (it would reveal the sender).
 
 ## Background work
 
-`Ask::spawn_workers` starts the event consumer and the timer `ask.purge`, every 10 minutes
-(erases removed items past the retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
-loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
+Two timers: `ask.purge`, every 10 minutes (erases removed items past the retention, deleted prompts with what is left
+on them, rounds older than 30 days; releases their uploads), and `ask.rewards`, every minute (pays the rewards of rounds
+that ended more than a minute ago and are still owed; one that fails keeps no other from its turn, and the run fails).
+`Ask::spawn_workers` starts the event consumer and a bank loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
 `ask_poll_questions`: new ones enabled, known ones keep the `enabled` staff set, removed ones switched off; also
 runs before the first poll of a process).
 
 ## Registrations
 
-- **Subject resolver** `SUBJECT_TYPE_QUESTION` resolves a question (with its answer), a prompt and a prompt
-  response by ID; there is no type for the last two and everything anonymous must be reportable. The owner it
-  reports depends on the viewer, because engagement hides a subject from anyone in a block with its owner:
+- **Subject resolvers**, both by the ID of the item. Neither ever names a sender: engagement hides a subject from anyone in a
+  block with its owner, which would tell.
 
-  | Subject, as seen by | Resolves | `owner_id` | Likes / comments |
-  |---|---|---|---|
-  | public or friends answer: anyone the audience includes, asker, owner, staff | yes | box owner | yes |
-  | unpublished question: its recipient (if ever delivered) | yes | nil | no |
-  | privately answered question: its asker | yes | box owner | no |
-  | unpublished question: staff not party to it | yes | the sender, recorded in the audit log | no |
-  | unpublished question: anyone else; taken down by moderation | no | | |
-  | prompt: owner, friends, staff | yes | prompt owner | no |
-  | response: prompt owner (if ever delivered) / friends (published) / staff | yes | nil or the prompt owner / the sender while unpublished (recorded) | no |
+  | `SUBJECT_TYPE_QUESTION`, owned by the owner of the box or the prompt | Resolves for | Likes / comments |
+  |---|---|---|
+  | an answer in public or for friends | anyone its audience includes, the asker, the owner, staff | yes |
+  | a private answer | the asker, the owner, staff | no |
+  | a prompt; a response on its page | the owner, their friends, staff | no |
+  | a question without an answer, a response that is not on the page, anything taken down | nobody | |
 
-  For [admin](admin.md#for-other-domains): a report filed by the recipient of an anonymous question arrives with
-  `subject_owner_id: null`; REMOVE_CONTENT works as is, and to sanction the sender a moderator looks them up with
-  `InspectQuestion` and acts on that account directly.
+  | `SUBJECT_TYPE_RECEIVED_QUESTION`, `owner_id` nil | Resolves for | Likes / comments |
+  |---|---|---|
+  | a question or a response, whatever became of it | its recipient once it was delivered, staff | no |
+  | one that was taken down, a prompt | nobody | |
+
+  What is not public is a look of staff in the audit log ([admin](admin.md#behaviour)). Staff find all there is of both types
+  (`open_to_staff`), so a takedown of an answer to a question nobody answered is refused (`SUBJECT_NOT_FOUND`).
 - **Profile card** `ask.box` on profiles of users whose box is open (order 40).
 - **Data exporter** `ask`: settings, questions received (sender only if signed) and sent, sender blocks, prompts
   with responses, responses sent, flames received with bought hints, votes, rounds.
-- **Coins** through `tokuly_wallet::ledger`, memos carry only the user's own IDs: `ask.round` grants
+- **Coins** through `tokuly_wallet`, memos carry only the user's own IDs: `ask.round` grants
   `round_reward_coins × votes / polls` once per round (key `ask.round:<round id>`; a skipped-only round pays
-  nothing); `ask.hint` spends the price of the next hint about a flame's sender (key
+  nothing); `ask.hint` spends the price of a hint about a flame's sender (key
   `ask.hint:<flame id>:<position>`).
 - **Roles:** `moderator` — `InspectQuestion`, `InspectPromptResponse`, `InspectFlame`, `ListPollQuestions`;
   `admin` — those plus `AddPollQuestion`, `SetPollQuestionEnabled`.

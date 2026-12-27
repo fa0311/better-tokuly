@@ -58,6 +58,21 @@ pub enum Source {
     NamedPlace = 2,
 }
 
+/// Which reading of what is on people's maps something comes from: a later one
+/// has a higher number ([`Wheres::read_number`]). A reading that gives a
+/// [`Where`] draws its number before it reads anything the answer goes by (who
+/// is blocked, who is a friend, the thing itself); one that finds something
+/// gone draws it when it has read everything. So a `Where` with the higher
+/// number was read when the other reading was over, and holds against it
+/// (`docs/domains/geo.md`).
+///
+/// It is the moment it was drawn and not a count: readings are numbered across
+/// all people, and a count would tell each of them how much the others read.
+///
+/// The default, 0, is no reading: whatever is said to be gone holds against it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct ReadNumber(pub i64);
+
 /// The way someone went, simplified: at least two points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Route {
@@ -90,7 +105,8 @@ pub struct Where {
 }
 
 impl Where {
-    pub fn to_proto(&self) -> pb::Where {
+    /// `read`: the reading that gave it, begun before anything it goes by was read.
+    pub fn to_proto(&self, read: ReadNumber) -> pb::Where {
         let lat_lng = |(lat, lng): (f64, f64)| pb::LatLng { lat, lng, ..Default::default() };
         pb::Where {
             id: self.id.to_string(),
@@ -114,6 +130,7 @@ impl Where {
                 .into(),
             trip_id: self.trip_id.map(|id| id.to_string()).unwrap_or_default(),
             at: ts(self.at),
+            read_number: read.0,
             ..Default::default()
         }
     }
@@ -148,6 +165,9 @@ impl Spot {
 /// the caller's transaction and touch nothing else.
 #[async_trait]
 pub trait Whereabouts: Send + Sync + 'static {
+    /// Draws a [`ReadNumber`], higher than all before.
+    async fn read_number(&self) -> AppResult<ReadNumber>;
+
     /// Where `owner` was when they did something at `acted_at`; `None` when
     /// it may not be recorded (setting off, no live position) or can no longer
     /// be told.
@@ -193,11 +213,12 @@ pub trait Whereabouts: Send + Sync + 'static {
 #[async_trait]
 pub trait MapLayer: Send + Sync + 'static {
     /// Those of these posts that `viewer`'s map shows right now, with the ID
-    /// of the [`Where`] they stand at. Never the place: only the map's own
+    /// of the [`Where`] they stand at and the reading that found it. Never the place: only the map's own
     /// list tells it. It decides everything
     /// itself, so the caller need not know who may see the posts. What is no
     /// post (a place, a plan: many things happen at one) is not in the answer.
-    async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>>;
+    async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey])
+    -> AppResult<HashMap<SubjectKey, (Uuid, ReadNumber)>>;
 }
 
 /// The slots in [`crate::Core`]; see the module documentation.
@@ -221,11 +242,23 @@ impl Wheres {
     }
 
     /// Those of these posts that `viewer`'s map shows right now, with the ID
-    /// of the `Where` to ask the map for.
-    pub async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>> {
+    /// of the `Where` to ask the map for and the reading that found it.
+    pub async fn on_map(
+        &self,
+        viewer: Uuid,
+        subjects: &[SubjectKey],
+    ) -> AppResult<HashMap<SubjectKey, (Uuid, ReadNumber)>> {
         match self.map_layer.get() {
             Some(layer) if !subjects.is_empty() => layer.on_map(viewer, subjects).await,
             _ => Ok(HashMap::new()),
+        }
+    }
+
+    /// Draws the number of a reading that begins now.
+    pub async fn read_number(&self) -> AppResult<ReadNumber> {
+        match self.whereabouts.get() {
+            Some(whereabouts) => whereabouts.read_number().await,
+            None => Ok(ReadNumber::default()),
         }
     }
 

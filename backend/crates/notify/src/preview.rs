@@ -10,7 +10,7 @@ use tokuly_proto::notify::PushPreview;
 use crate::{categories, push::PushMessage};
 
 /// Where a push that shows nothing leads: the inbox, which has the details.
-pub const INBOX_PATH: &str = "/notifications";
+pub const INBOX_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::NOTIFICATIONS;
 /// The title of a push that shows nothing.
 const APP_NAME: &str = "Tokuly";
 /// What a push that shows nothing says it is: not which feature (its kind
@@ -41,7 +41,7 @@ pub fn apply(message: &mut PushMessage, preview: PushPreview, actor_name: Option
             message.body = server_locale::catalog(&message.locale).text("notify.preview.hidden").to_owned();
             strip_content(message);
             // The path can name a person or a conversation (`/@aoi`, `/chat/42`).
-            message.path = INBOX_PATH.to_owned();
+            message.path = INBOX_PATH;
             message.url = inbox_url.to_owned();
             message.kind = HIDDEN_KIND.to_owned();
             message.category = HIDDEN_CATEGORY.to_owned();
@@ -115,7 +115,7 @@ mod tests {
     fn hidden_says_nothing_about_who_or_what() {
         let message = shown(PushPreview::PUSH_PREVIEW_HIDDEN, Some("あおい"), "ja");
         assert_eq!((message.title.as_str(), message.body.as_str()), ("Tokuly", "新しいお知らせがあるよ"));
-        assert_eq!((message.path.as_str(), message.url.as_str()), (INBOX_PATH, "https://tokuly.example/notifications"));
+        assert_eq!((message.path, message.url.as_str()), (INBOX_PATH, "https://tokuly.example/notifications"));
         assert_eq!((message.image_url, message.data), (None, serde_json::Value::Null));
         assert_eq!(shown(PushPreview::PUSH_PREVIEW_HIDDEN, None, "en").body, "You have a new notification");
         // Not even which feature, nor anything with an ID in it.

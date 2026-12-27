@@ -125,7 +125,7 @@ describe("chat events", () => {
     });
     applyChatEvent(queryClient, read("aoi", 2n), context);
     applyChatEvent(queryClient, read("aoi", 1n), context);
-    expect(useLive.getState().cursors.c1?.aoi).toBe(2n);
+    expect(useLive.getState().cursors.c1?.aoi?.readSeq).toBe(2n);
   });
 
   it("keeps the viewer's own state when only the shared part of a conversation changed", () => {

@@ -43,8 +43,7 @@ parking_lot.workspace = true
 rand.workspace = true
 base64.workspace = true
 hex.workspace = true
-hmac.workspace = true
-sha2.workspace = true
+standardwebhooks.workspace = true
 clickhouse.workspace = true
 base62.workspace = true
 # The OAuth 2.1 authorization server; `oauth_store.rs` keeps its records.
@@ -87,5 +86,6 @@ oauth-as = { version = "1.1", features = ["test-util"] }
 # Blocks: an offer and its acceptance are refused across one.
 tokuly-social.workspace = true
 tower.workspace = true
+sha2.workspace = true
 bytes.workspace = true
 http-body-util.workspace = true

@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     api_access::{Caller, caller_for},
+    api_tokens::own_token_required,
     auth::{AuthContext, AuthState, ClientMeta},
     error::{AppError, AppResult},
 };
@@ -34,10 +35,16 @@ pub trait CtxExt {
     /// in [`crate::api_tokens`]; use this where a handler decides by itself.
     fn require_session(&self) -> AppResult<&AuthContext> {
         let auth = self.auth()?;
-        if auth.is_session() {
-            Ok(auth)
-        } else {
-            Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
+        auth.ensure_session()?;
+        Ok(auth)
+    }
+    /// The caller, acting for themselves: with a session, or with a token they
+    /// made. Not an application they allowed something.
+    fn require_own_credential(&self) -> AppResult<&AuthContext> {
+        let auth = self.auth()?;
+        match &auth.api_token {
+            Some(token) if !token.kind.is_own() => Err(own_token_required()),
+            _ => Ok(auth),
         }
     }
     /// Fails in an RPC that is not listed as one of staff: whether it shows
@@ -110,6 +117,7 @@ mod tests {
         let token = ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(["identity:write"]),

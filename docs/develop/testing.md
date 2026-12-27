@@ -68,8 +68,16 @@ RPC is called in-process through the real authentication middleware.
 - Each module has an environment of its own (database, streams, buckets, indexes), and the tests of
   one module share it: create fresh users per test. So a test that reaches everything there is (a
   migration over every account, a worker that takes every job, a table it locks or drops) is a file
-  with that one test, and its header says so. Only Valkey is shared by all modules: a test that
+  with that one test, and its header says so. So is one that hands every event to the domains
+  (`app.events("")`) and says that nobody is told of something that was so before: a test beside it
+  hands out the same events, and what it read a moment ago arrives late. Only Valkey is shared by all modules: a test that
   empties keys there names its own.
+- No test passes or fails by how fast the machine is. What must happen in an order is ordered by what is waited
+  for: `app.once_it_waits` and `app.once_blocked` return when a query waits for a lock, not after a sleep. A test
+  of a limit per minute calls `core.cache.hold_minute()`: its counts stay in one minute, and Valkey is waited for.
+- No test picks a port. It binds port 0 and keeps the listener; `nobody_listens()` is an address that refuses
+  connections. A program that takes only a port number (MediaMTX, LiveKit) gets an `OwnHost`, a loopback
+  address of its own, where every port is free.
 - A test about the end of the process starts its own program again for one test by name
   (`testkit/tests/testkit/at_exit.rs`).
 - A file directly in `tests/`, or one that `main.rs` does not list, fails `tools/ci/test-modules.sh`,
@@ -238,10 +246,10 @@ tools/dev/fediverse.sh down --images
   exit code is the number that failed.
 - It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
 - What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
-  45 seconds for the next, about 50 minutes for a walk with one server. Most of it is waiting: `keys` and `known` twelve
+  45 seconds for the next, about an hour for a walk with one server. Most of it is waiting: `keys` and `known` twelve
   minutes each (a note after a replaced key waits ten, [Federation](../domains/federation.md)), `polls` about fifteen (a
-  poll runs for five at least, its counts go out every three), `moves` four with Misskey and eleven with Mastodon (which
-  serves an account as it last was for three). The binary has to run on Ubuntu 26.04. Where there is no
+  poll runs for five at least, its counts go out every three), `moves` 13 with Misskey and 21 with Mastodon (a move
+  after a replaced key waits those ten as well, and Mastodon serves an account as it last was for three). The binary has to run on Ubuntu 26.04. Where there is no
   Docker, it runs in a VM ([linux.md](../agents/environments/linux.md#emulator-vm-gpu)).
 - What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
 
@@ -287,16 +295,20 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   spinner in view, fonts and the pictures in view loaded; a map is `aria-busy` until it has drawn the place it opens
   at, the live map until it has named it, and again while it moves) and records where the screen
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
-  or never settled is photographed and marked, never skipped.
+  or never settled is photographed and marked, never skipped. The summary counts the pictures that exist; the
+  command fails when one it set out to take is missing (the app's half too, and it names them).
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
   screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
   script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),
   the app installed on it and able to reach the world's server, and Maestro; a development build also needs
   `DEV_CLIENT_URL`, as the flows do. It clears the app's data, signs in as the main person, opens each screen by
-  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor, and
+  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor (the
+  system's status bar is not looked at), and
   no skeleton or spinner is in view. A screen that never settles, ends elsewhere, throws or logs an error is
   photographed and marked. A run without a world gets one through the web's command (`TOKULY_WEB_URL` names the
-  server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture.
+  server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture, and none is
+  missing. What is on a screen is read only once it rests, so one that moves for ever cannot be photographed as settled: the
+  map rests by itself ([geo.md](../domains/geo.md)), and when the app does not come to rest on it nothing is taken.
 - **`--still` measures instead of photographing** (`apps/web/screens/still.spec.ts`): each screen of the
   catalogue is opened with every API answer held back by 0.3 to 1.5 s, always the same for one method, and the
   browser's `layout-shift` entries are summed; `--answers fast`, `reversed` (the slowest first) or `failed` (half of

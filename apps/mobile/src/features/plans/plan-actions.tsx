@@ -1,5 +1,6 @@
 import { common, type plans } from "@tokuly/api";
 import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
+import { wayToPlan } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,8 +23,7 @@ export const planOffers = (plan: plans.Plan, surface: Surface): Offers =>
 export function usePlanRuns(plan: plans.Plan): { runs: ActionRuns; sheets: ReactNode } {
   const { t } = useTranslation("plans");
   const respond = useRespond(plan);
-  const at = plan.place?.location;
-  const wayThere = useWayThere(at && { lat: at.lat, lng: at.lng, name: plan.place?.name ?? "" });
+  const wayThere = useWayThere(wayToPlan(plan));
   const share = useShareSheet(
     { type: common.SubjectType.PLAN, id: plan.id },
     { title: plan.title },

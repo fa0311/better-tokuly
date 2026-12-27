@@ -18,6 +18,8 @@
 //! post has its own looked at when it is stored. A post is read-only here: no
 //! likes, renotes, replies or quotes, but its poll takes votes ([`crate::remote_polls`]); it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
+use std::cmp::Ordering;
+
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
 use tokuly_media::remote::{self as files, Kind};
@@ -158,10 +160,33 @@ pub enum RemoteInline {
     },
 }
 
+/// When its server said something, by that server's own clock: what orders two versions of a post, and nothing that is
+/// shown. Mastodon leaves both out for a poll's counts, Misskey never says `updated`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Said {
+    /// `updated` of the post.
+    pub updated: Option<Time>,
+    /// `published` of the activity that brought it.
+    pub sent: Option<Time>,
+}
+
+impl Said {
+    /// Whether this was said after `other` (`Greater`) or before it; `Equal` when nothing tells.
+    fn compared_to(self, other: Self) -> Ordering {
+        let both =
+            |ours: Option<Time>, theirs: Option<Time>| ours.zip(theirs).map_or(Ordering::Equal, |(a, b)| a.cmp(&b));
+        // A post without `updated` was not edited yet.
+        both(self.updated, other.updated)
+            .then_with(|| both(self.sent, other.sent))
+            .then_with(|| self.updated.is_some().cmp(&other.updated.is_some()))
+    }
+}
+
 /// A post from another server, sanitised.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemotePost {
-    pub author: RemoteAuthor,
+    /// Its author's actor.
+    pub author_uri: String,
     /// Its ActivityPub object ID.
     pub uri: String,
     /// The post on its own server.
@@ -180,6 +205,7 @@ pub struct RemotePost {
     pub poll: Polled,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+    pub said: Said,
 }
 
 /// What [`store`] took.
@@ -257,26 +283,6 @@ fn rich_text(paragraphs: &[Vec<RemoteInline>]) -> RichText {
     }
 }
 
-/// The author's row, made or brought up to date. That their server suspended them, or no longer does, is
-/// [`author_changed`]'s alone: a post handled at the same time was read before and knows the older state.
-async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uuid> {
-    Ok(sqlx::query_scalar(
-        "INSERT INTO note_remote_authors (actor_uri, address, display_name, profile_url, avatar_url, emojis, suspended)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6
-         RETURNING id",
-    )
-    .bind(&author.actor_uri)
-    .bind(&author.address)
-    .bind(&author.display_name)
-    .bind(&author.profile_url)
-    .bind(&author.avatar_url)
-    .bind(to_json(&author.emojis)?)
-    .bind(author.suspended)
-    .fetch_one(&mut *tx)
-    .await?)
-}
-
 /// An author reads otherwise now: nothing for one nobody reads. Posts show
 /// their author's row, so all of theirs do.
 pub async fn author_changed(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()> {
@@ -298,9 +304,24 @@ pub async fn author_changed(tx: &mut PgConnection, author: &RemoteAuthor) -> App
     Ok(())
 }
 
-/// `user_id` reads `author` from now on (their follow was accepted).
+/// `user_id` reads `author`, as it is kept now, from now on (their follow was accepted).
 pub async fn add_reader(tx: &mut PgConnection, user_id: Uuid, author: &RemoteAuthor) -> AppResult<()> {
-    let author_id = author_id(tx, author).await?;
+    let author_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO note_remote_authors (actor_uri, address, display_name, profile_url, avatar_url, emojis, suspended)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (actor_uri) DO UPDATE SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6,
+                suspended = $7
+         RETURNING id",
+    )
+    .bind(&author.actor_uri)
+    .bind(&author.address)
+    .bind(&author.display_name)
+    .bind(&author.profile_url)
+    .bind(&author.avatar_url)
+    .bind(to_json(&author.emojis)?)
+    .bind(author.suspended)
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query("INSERT INTO note_remote_readers (user_id, author_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
         .bind(user_id)
         .bind(author_id)
@@ -354,22 +375,22 @@ pub async fn forget_voter(tx: &mut PgConnection, actor_uri: &str) -> AppResult<(
 
 /// Takes a new post (`edit` false) or a new version of one already taken
 /// (`edit` true). Nothing happens when nobody reads its author, when an
-/// edit names a post not taken, or when a moderator took it down.
+/// edit names a post not taken, when a moderator took it down, or when its
+/// server said it before what is stored ([`Said`]).
 ///
 /// Servers send a poll's new counts as an edit of the post. Whether it is one is told by what the post says: Mastodon
-/// leaves `updated` out for counts, FEP-9967 asks for it.
+/// leaves `updated` out for counts, FEP-9967 asks for it. Of two edits nothing orders, the last to arrive stands.
 pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<Taken> {
-    let read: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM note_remote_readers r JOIN note_remote_authors a ON a.id = r.author_id
-                        WHERE a.actor_uri = $1)",
+    // What the author is like is not the post's to say: `author_changed` does.
+    let author: Option<Uuid> = sqlx::query_scalar(
+        "SELECT a.id FROM note_remote_authors a
+         WHERE a.actor_uri = $1 AND EXISTS (SELECT 1 FROM note_remote_readers r WHERE r.author_id = a.id)
+         FOR KEY SHARE OF a",
     )
-    .bind(&post.author.actor_uri)
-    .fetch_one(&mut **tx)
+    .bind(&post.author_uri)
+    .fetch_optional(&mut **tx)
     .await?;
-    if !read {
-        return Ok(Taken::Nothing);
-    }
-    let author_id = author_id(tx, &post.author).await?;
+    let Some(author_id) = author else { return Ok(Taken::Nothing) };
     let body = to_json(&rich_text(&post.paragraphs))?;
     let (warned, warning) = match &post.content_warning {
         Some(line) => (true, line.as_str()),
@@ -379,7 +400,7 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
     let mut before: Vec<StoredFiles> = Vec::new();
     if edit {
         let stored: Option<StoredPost> = sqlx::query_as(
-            "SELECT id, images, media,
+            "SELECT id, images, media, said_updated_at, said_sent_at,
                     (url, text, body, content_warning, content_warning_text, language, has_media, images, media, poll_elsewhere)
                     = ($3::text, $4::text, $5::jsonb, $6::boolean, $7::text, $8::text, $9::boolean, $10::jsonb, $11::jsonb, $12::boolean) AS same
              FROM note_remote_notes WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL FOR UPDATE",
@@ -399,12 +420,29 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
         .fetch_optional(&mut **tx)
         .await?;
         let Some(stored) = stored else { return Ok(Taken::Nothing) };
+        let order = post.said.compared_to(stored.said());
+        if order == Ordering::Less {
+            return Ok(Taken::Nothing);
+        }
         // Other choices are an edit like another text. A post taken before polls were kept gets its poll silently.
         if stored.same
             && let Polled::Poll(poll) = &post.poll
             && remote_polls::asks_the_same(tx, stored.id, poll).await? != Some(false)
         {
+            if order == Ordering::Equal && remote_polls::has_counted_further(tx, stored.id, poll).await? {
+                return Ok(Taken::Nothing);
+            }
             remote_polls::store(tx, stored.id, &post.poll).await?;
+            sqlx::query(
+                "UPDATE note_remote_notes SET said_updated_at = COALESCE($2, said_updated_at),
+                        said_sent_at = COALESCE($3, said_sent_at)
+                 WHERE id = $1",
+            )
+            .bind(stored.id)
+            .bind(post.said.updated)
+            .bind(post.said.sent)
+            .execute(&mut **tx)
+            .await?;
             return Ok(Taken::Poll);
         }
         before.push((stored.images, stored.media));
@@ -413,14 +451,16 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
     let taken: Option<Uuid> = if edit {
         sqlx::query_scalar(
             "UPDATE note_remote_notes SET url = $3, text = $4, body = $5, content_warning = $6, content_warning_text = $7,
-                    language = $8, has_media = $9, edited_at = $10, images = $12, media = $13, poll_elsewhere = $14
+                    language = $8, has_media = $9, edited_at = $10, images = $12, media = $13, poll_elsewhere = $14,
+                    said_updated_at = COALESCE($15, said_updated_at), said_sent_at = COALESCE($16, said_sent_at)
              WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL RETURNING id",
         )
     } else {
         sqlx::query_scalar(
             "INSERT INTO note_remote_notes (uri, author_id, url, text, body, content_warning, content_warning_text,
-                                            language, has_media, edited_at, published_at, images, media, poll_elsewhere)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                                            language, has_media, edited_at, published_at, images, media, poll_elsewhere,
+                                            said_updated_at, said_sent_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
              ON CONFLICT (author_id, uri) DO NOTHING RETURNING id",
         )
     }
@@ -438,6 +478,8 @@ pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: 
     .bind(to_json(&post.images)?)
     .bind(to_json(&post.media)?)
     .bind(elsewhere)
+    .bind(post.said.updated)
+    .bind(post.said.sent)
     .fetch_optional(&mut **tx)
     .await?;
     let Some(note_id) = taken else { return Ok(Taken::Nothing) };
@@ -456,7 +498,15 @@ struct StoredPost {
     id: Uuid,
     images: sqlx::types::Json<Vec<RemoteImage>>,
     media: sqlx::types::Json<Vec<RemoteMedia>>,
+    said_updated_at: Option<Time>,
+    said_sent_at: Option<Time>,
     same: bool,
+}
+
+impl StoredPost {
+    fn said(&self) -> Said {
+        Said { updated: self.said_updated_at, sent: self.said_sent_at }
+    }
 }
 
 /// What accounts on other servers did to a note of ours, as the federation

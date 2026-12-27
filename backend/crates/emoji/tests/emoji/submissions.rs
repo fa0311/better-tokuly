@@ -80,11 +80,9 @@ async fn anyone_signed_in_submits_an_emoji_and_waits_for_review() {
     assert!(submitted.can_edit);
     assert_eq!(ctx.holders(&asset_id).await, 1, "the emoji keeps its upload in use");
 
-    // It is nowhere yet: not in the catalogue, not for other domains.
+    // It is nowhere yet: not in the catalogue, not in search.
     assert!(named(&ctx.catalog().await.emojis, &name).is_none());
     assert!(!catalog::exists(&ctx.app.core, &name).await.unwrap());
-    assert_eq!(ctx.emoji_events("emoji.emoji.submitted", &submitted.emoji.id).await.len(), 1);
-    assert!(ctx.emoji_events("emoji.emoji.added", &submitted.emoji.id).await.is_empty());
     assert!(ctx.search_changes(&submitted.emoji.id).await.is_empty());
 
     // The author follows it.
@@ -252,10 +250,6 @@ async fn trusted_submitters_and_moderators_skip_the_review() {
     ctx.trust(&moderator, &author, true).await;
     ctx.trust(&moderator, &author, true).await;
     assert_eq!(ctx.notification_kinds(&author).await, ["emoji.trusted"], "told once, however often the flag is set");
-    let changes = ctx.app.events_by("emoji.submitter.trust_changed", moderator.id).await;
-    assert_eq!(changes.len(), 1);
-    assert_eq!(changes[0].data["user_id"], serde_json::json!(author.id));
-    assert_eq!(changes[0].data["trusted"], true);
     assert!(profile(&ctx, &author).await.trusted);
 
     // No queue for them: the emoji is usable at once.
@@ -264,10 +258,6 @@ async fn trusted_submitters_and_moderators_skip_the_review() {
     assert_eq!(emoji.state, EmojiState::EMOJI_STATE_APPROVED);
     assert!(emoji.emoji.added_at.is_set() && !emoji.can_edit);
     assert!(catalog::exists(&ctx.app.core, &name).await.unwrap());
-    let added = ctx.emoji_events("emoji.emoji.added", &emoji.emoji.id).await;
-    assert_eq!(added.len(), 1);
-    assert_eq!(added[0]["via"], "trusted");
-    assert!(ctx.emoji_events("emoji.emoji.submitted", &emoji.emoji.id).await.is_empty());
     assert_eq!(ctx.notification_kinds(&author).await, ["emoji.trusted"], "nobody approved it, so nobody says so");
     let history = ctx.get(Some(&moderator), &emoji.emoji.id).await.unwrap().history;
     let actions: Vec<_> = history.iter().map(|record| record.action.as_known().unwrap()).collect();
@@ -312,7 +302,6 @@ async fn trusted_submitters_and_moderators_skip_the_review() {
         .await
         .unwrap();
     assert!(listed.submitters.iter().all(|s| s.user.id != author.id.to_string()));
-    assert_eq!(ctx.app.events_by("emoji.submitter.trust_changed", moderator.id).await.len(), 2);
 }
 
 #[tokio::test]
@@ -480,8 +469,6 @@ async fn moderators_work_through_the_review_queue() {
     assert!(notice["body"]["en"].as_str().unwrap().contains(&format!(":{}:", older.emoji.name)));
     assert_eq!(notice["subject"][1], serde_json::json!(older.emoji.id));
 
-    let added = ctx.emoji_events("emoji.emoji.added", &older.emoji.id).await;
-    assert_eq!((added.len(), added[0]["via"].as_str()), (1, Some("review")));
     let indexed = ctx.search_changes(&older.emoji.id).await;
     let doc = indexed.last().unwrap().as_ref().expect("an approved emoji is searchable");
     assert_eq!(
@@ -548,10 +535,6 @@ async fn a_rejected_emoji_gives_its_name_back_and_can_be_submitted_again() {
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0]["kind"], "emoji.rejected");
     assert!(notices[0]["body"]["ja"].as_str().unwrap().contains("権利がわからないよ"));
-    let decisions = ctx.emoji_events("emoji.emoji.rejected", &id).await;
-    assert_eq!(decisions.len(), 1);
-    assert_eq!(decisions[0]["reason"], "権利がわからないよ");
-    assert_eq!(decisions[0]["moderator_id"], serde_json::json!(moderator.id));
 
     // The name is free: somebody else takes it.
     assert!(check_name(&ctx, &rival, &name).await.available);
@@ -576,7 +559,6 @@ async fn a_rejected_emoji_gives_its_name_back_and_can_be_submitted_again() {
     .await
     .unwrap();
     assert_eq!((again.state, again.review_note.as_str()), (EmojiState::EMOJI_STATE_PENDING.into(), ""));
-    assert_eq!(ctx.emoji_events("emoji.emoji.submitted", &id).await.len(), 2);
     let history = ctx.get(Some(&moderator), &id).await.unwrap().history;
     let actions: Vec<_> = history.iter().map(|record| record.action.as_known().unwrap()).collect();
     assert_eq!(

@@ -533,6 +533,85 @@ async fn multipart_upload_resumes_where_it_stopped() {
     );
 }
 
+/// What a secret talk carries is ciphertext: nobody but the two people learns more than that it is there.
+#[tokio::test]
+async fn an_encrypted_upload_is_stored_unread() {
+    let h = start().await;
+    let (alice, bob) = (h.app.user("alice").await, h.app.user("bob").await);
+    let secret = AssetPurpose::ASSET_PURPOSE_CHAT_SECRET;
+    let declare = |content_type: &str, size_bytes: i64| CreateUploadRequest {
+        purpose: secret.into(),
+        file_name: "旅行.jpg".into(),
+        content_type: content_type.into(),
+        size_bytes,
+        ..Default::default()
+    };
+    for (content_type, size, expected) in [
+        ("image/jpeg", 1000, "UNSUPPORTED_CONTENT_TYPE"),
+        ("application/pdf", 1000, "UNSUPPORTED_CONTENT_TYPE"),
+        ("application/octet-stream", 1024 * 1024 * 1024 + 1, "FILE_TOO_LARGE"),
+    ] {
+        let refused =
+            h.rpc::<_, CreateUploadResponse>("CreateUpload", Some(&alice), &declare(content_type, size)).await;
+        assert_eq!(reason(refused), expected);
+    }
+
+    // Ciphertext that happens to begin like a picture is not taken for one: it is not looked at.
+    let bytes = [png(40, 40), noise(5000)].concat();
+    let asset = h.upload(&alice, secret, "旅行.jpg", "application/octet-stream", bytes.clone()).await;
+    assert_eq!((asset.status, asset.kind), (AssetStatus::ASSET_STATUS_READY.into(), AssetKind::ASSET_KIND_FILE.into()));
+    assert_eq!((asset.content_type.as_str(), asset.file_name.as_str()), ("application/octet-stream", ""));
+    assert_eq!(h.http.get(&asset.url).send().await.unwrap().bytes().await.unwrap(), bytes);
+    let looked_at: i64 = sqlx::query_scalar("SELECT count(*) FROM media_screenings WHERE asset_id = $1")
+        .bind(asset_id(&asset))
+        .fetch_one(&h.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(looked_at, 0);
+    assert_eq!(reason(h.get_asset(&bob, &asset.id).await), "ASSET_NOT_FOUND");
+}
+
+/// What is meant for a report is nobody's to fetch, its uploader's neither: they have it already.
+#[tokio::test]
+async fn an_upload_for_a_report_has_no_address() {
+    let h = start().await;
+    let (alice, bob) = (h.app.user("alice").await, h.app.user("bob").await);
+    let evidence = AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE;
+    let asset = h.upload_and_process(&alice, evidence, "写真.png", "image/png", png(40, 40)).await;
+    assert_eq!((asset.status, asset.kind), (AssetStatus::ASSET_STATUS_READY.into(), AssetKind::ASSET_KIND_FILE.into()));
+    assert_eq!((asset.content_type.as_str(), asset.file_name.as_str()), ("image/png", "写真.png"));
+    assert!(asset.url.is_empty() && asset.image.is_unset());
+    assert_eq!(reason(h.get_asset(&bob, &asset.id).await), "ASSET_NOT_FOUND");
+
+    let mut tx = h.app.core.db.begin().await.unwrap();
+    assets::hand_in(&mut tx, asset_id(&asset), "engagement:report:1").await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(reason(h.get_asset(&alice, &asset.id).await), "ASSET_NOT_FOUND");
+    h.media.sweep().await.unwrap();
+    assert!(h.original_exists(asset_id(&asset)).await);
+}
+
+/// The ciphertext of a message is older than what its report brings: left out after the list was cut, it would take
+/// the evidence's places.
+#[tokio::test]
+async fn what_a_secret_talk_stored_takes_no_place_among_the_evidence() {
+    let h = start().await;
+    let alice = h.app.user("alice").await;
+    let case = "admin:case:0197a000-0000-7000-8000-000000000001";
+    let mut conn = h.app.core.db.acquire().await.unwrap();
+    for _ in 0..20 {
+        let secret = AssetPurpose::ASSET_PURPOSE_CHAT_SECRET;
+        let sealed =
+            h.upload_and_process(&alice, secret, "x", "application/octet-stream", b"nothing to read".to_vec()).await;
+        assets::keep(&mut *conn, asset_id(&sealed), case).await.unwrap();
+    }
+    let evidence = AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE;
+    let file = h.upload_and_process(&alice, evidence, "a.png", "image/png", png(40, 40)).await;
+    assets::hand_in(&mut conn, asset_id(&file), case).await.unwrap();
+    let listed = assets::evidence(&h.app.core, &[case.to_owned()]).await.unwrap();
+    assert_eq!(listed.iter().map(|found| found.asset.id).collect::<Vec<_>>(), [asset_id(&file)]);
+}
+
 #[tokio::test]
 async fn files_stay_private() {
     let h = start().await;

@@ -50,10 +50,10 @@ use crate::{
     html,
     instances::Policy,
     interactions::{Incoming, Kind, MAX_MENTIONS, MENTIONS_READ, Quoted},
-    notes::Taken,
+    notes::{Said, Taken},
     polls,
     remote::{self, FetchError, RemoteActor, authority},
-    signatures::{SignedRequest, Verified},
+    signatures::{MAX_SKEW, SignedRequest, Verified},
 };
 
 /// The largest activity accepted.
@@ -153,6 +153,18 @@ fn content_warning(object: &Value) -> Option<String> {
 /// When a post was last edited (`updated`), never later than now.
 fn edited_at(object: &Value) -> Option<Time> {
     time_of(&object["updated"]).map(|time| time.min(chrono::Utc::now()))
+}
+
+/// When its server says it said something, for the order of what it says: by its own clock, which may be ahead of ours as
+/// far as a signature's may. Further ahead it would stand in the way of everything said after it, and is as good as now.
+fn said_at(value: &Value) -> Option<Time> {
+    let now = chrono::Utc::now();
+    time_of(value).map(|time| if time > now + MAX_SKEW { now } else { time })
+}
+
+/// When the `object` of `activity` was said.
+fn said(activity: &Value, object: &Value) -> Said {
+    Said { updated: said_at(&object["updated"]), sent: said_at(&activity["published"]) }
 }
 
 /// What an account may do while its own server has it suspended, as Mastodon takes it.
@@ -272,7 +284,11 @@ impl Federation {
     ) -> Result<(RemoteActor, Verified), Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
-            (StatusCode::UNAUTHORIZED, "key")
+            match e {
+                // It may be had in a moment. Misskey, and a Tokuly, send nothing again after a 401.
+                FetchError::Failed(_) | FetchError::Limited => (StatusCode::SERVICE_UNAVAILABLE, "try again"),
+                FetchError::Refused(_) | FetchError::Gone | FetchError::Invalid(_) => (StatusCode::UNAUTHORIZED, "key"),
+            }
         };
         let actor = match self.actor_for_key(&signed.key_id, false, requester).await {
             Err(FetchError::Gone) if leaving => {
@@ -354,14 +370,14 @@ impl Federation {
             Some("Accept") => self.follow_answered(signer, activity, true).await,
             Some("Reject") => self.follow_answered(signer, activity, false).await,
             Some("Block") => self.blocked_by(signer, id_of(object), true).await,
-            Some("Create") => self.posted(signer, object, false).await,
-            Some("Update") if as2::type_among(object, ACTORS).is_none() => self.posted(signer, object, true).await,
+            Some("Create") => self.posted(signer, activity, false).await,
+            Some("Update") if as2::type_among(object, ACTORS).is_none() => self.posted(signer, activity, true).await,
             // The account itself reads otherwise now. Nobody writes another's.
             Some("Update") if id_of(object) == Some(signer.uri.as_str()) => {
                 let taken = if object.is_string() {
                     self.actor_now(&signer.uri, Some(&signer.host)).await.map(|_| ())
                 } else {
-                    self.actor_updated(signer, object).await
+                    self.actor_updated(signer, object, said_at(&activity["published"])).await
                 };
                 match taken {
                     Ok(()) => Ok((StatusCode::ACCEPTED, "updated")),
@@ -404,7 +420,9 @@ impl Federation {
 
     /// `Create` (or, `edit`, `Update`) of a post: taken when it is the
     /// signer's own, public, not a reply, and someone here follows the signer.
-    async fn posted(&self, signer: &RemoteActor, object: &Value, edit: bool) -> AppResult<Answer> {
+    async fn posted(&self, signer: &RemoteActor, activity: &Value, edit: bool) -> AppResult<Answer> {
+        let object = &activity["object"];
+        let said = said(activity, object);
         if as2::type_among(object, &["Note", "Question"]).is_none() {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         }
@@ -445,14 +463,13 @@ impl Federation {
         // A reply to a note of ours, mentions of accounts here: told to
         // them; an edit of one is quoted as it reads now.
         if edit {
-            let (text, warning) = self.quoted_text(signer, object);
-            let post = Quoted {
-                text: &text,
-                warning: warning.as_deref(),
-                emojis: &self.post_emojis(object),
-                edited_at: edited_at(object),
-            };
-            self.post_edited(signer, uri, post).await?;
+            // One that says no time at all is of a post that was never edited (Mastodon's counts of a poll).
+            if let Some(edited_at) = said.updated.or(said.sent) {
+                let (text, warning) = self.quoted_text(signer, object);
+                let emojis = self.post_emojis(object);
+                let post = Quoted { text: &text, warning: warning.as_deref(), emojis: &emojis, edited_at };
+                self.post_edited(signer, uri, post).await?;
+            }
         } else {
             self.replied_or_mentioned(signer, uri, object).await?;
         }
@@ -469,10 +486,10 @@ impl Federation {
         if !followed {
             return Ok((StatusCode::ACCEPTED, "nobody follows"));
         }
-        let post = self.post_of(signer, uri, object);
+        let post = self.post_of(signer, uri, object, said);
         let mut tx = self.core.db.begin().await?;
         // Only what is really stored counts towards the account's cap: a
-        // repeat (one delivery per inbox), or an edit of a post never taken, does not. Nor do a poll's
+        // repeat (one delivery per inbox), an older version, or an edit of a post never taken, does not. Nor do a poll's
         // new counts, which Misskey sends with every vote: they are no post of its author's.
         match self.timeline().store(&mut tx, &post, edit).await? {
             Taken::Nothing => return Ok((StatusCode::ACCEPTED, "ignored")),
@@ -498,7 +515,7 @@ impl Federation {
     async fn replied_or_mentioned(&self, signer: &RemoteActor, uri: &str, object: &Value) -> AppResult<()> {
         let (text, warning) = self.quoted_text(signer, object);
         let emojis = self.post_emojis(object);
-        let edited_at = edited_at(object);
+        let edited_at = said_at(&object["updated"]);
         let url = self.original_url(signer, uri, object);
         let reply_to = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent));
         let mut told = Vec::new();
@@ -601,7 +618,7 @@ impl Federation {
     }
 
     /// A post as the following timelines show it.
-    fn post_of(&self, signer: &RemoteActor, uri: &str, object: &Value) -> RemotePost {
+    fn post_of(&self, signer: &RemoteActor, uri: &str, object: &Value, said: Said) -> RemotePost {
         let now = chrono::Utc::now();
         // Mastodon puts the content warning's line in `summary`.
         let content_warning = content_warning(object);
@@ -618,7 +635,7 @@ impl Federation {
         let attachments =
             attachments_of(&object["attachment"], |url| self.check_remote_url(url).ok().map(|url| url.to_string()));
         RemotePost {
-            author: signer.author(),
+            author_uri: signer.uri.clone(),
             uri: uri.to_owned(),
             url,
             paragraphs: text.paragraphs,
@@ -632,6 +649,7 @@ impl Federation {
             // A server's clock is not ours: never in the future.
             published_at: time_of(&object["published"]).map_or(now, |time| time.min(now)),
             edited_at: edited_at(object),
+            said,
         }
     }
 

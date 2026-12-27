@@ -22,8 +22,9 @@ impl VlogService for Moments {
     ) -> ServiceResult<PostVlogResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
+            let read = self.core.wheres.read_number().await?;
             let vlog = Moments::post_vlog(self, user_id, request.to_owned_message()).await?;
-            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog)).await?.pop();
+            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog), read).await?.pop();
             ok(PostVlogResponse { vlog: shown.into(), ..Default::default() })
         })
         .await
@@ -49,8 +50,9 @@ impl VlogService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_vlog_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let vlog = self.require_visible_vlog(user_id, parse_id(request.vlog_id)?).await?;
-            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog)).await?.pop();
+            let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog), read).await?.pop();
             ok(GetVlogResponse { vlog: shown.into(), ..Default::default() })
         })
         .await
@@ -64,12 +66,13 @@ impl VlogService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_vlog_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<VlogCursor> = page.decode()?;
             let mut rows = self.friend_vlogs(user_id, after, page.fetch()).await?;
             let info = page.finish(&mut rows, |vlog| VlogCursor { posted_at: vlog.posted_at, id: vlog.id });
             ok(ListFriendVlogsResponse {
-                vlogs: self.render_vlogs(user_id, &rows).await?,
+                vlogs: self.render_vlogs(user_id, &rows, read).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -98,12 +101,13 @@ impl VlogService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_vlog_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<VlogCursor> = page.decode()?;
             let mut rows = self.group_vlogs(user_id, parse_id(request.conversation_id)?, after, page.fetch()).await?;
             let info = page.finish(&mut rows, |vlog| VlogCursor { posted_at: vlog.posted_at, id: vlog.id });
             ok(ListGroupVlogsResponse {
-                vlogs: self.render_vlogs(user_id, &rows).await?,
+                vlogs: self.render_vlogs(user_id, &rows, read).await?,
                 page: info.into(),
                 ..Default::default()
             })
@@ -119,8 +123,9 @@ impl VlogService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_vlog_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let rows = self.my_vlogs(user_id, request.date).await?;
-            ok(ListMyVlogsResponse { vlogs: self.render_vlogs(user_id, &rows).await?, ..Default::default() })
+            ok(ListMyVlogsResponse { vlogs: self.render_vlogs(user_id, &rows, read).await?, ..Default::default() })
         })
         .await
     }

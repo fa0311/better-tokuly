@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { admin, common } from "@tokuly/api";
+import { isDeletedAccount } from "@tokuly/core/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import {
   actionKey,
@@ -70,6 +71,7 @@ export function useCaseTitle(): (
   const { t } = useTranslation("admin");
   return ({ subjectTitle, subject }) => {
     if (subjectTitle) return subjectTitle;
+    if (isDeletedAccount(subject)) return t("common.deletedUser");
     if (subject?.type === common.SubjectType.BIRTHDATE_REQUEST)
       return t("moderation.birthdate.untitled");
     return subject?.type === common.SubjectType.UPLOAD

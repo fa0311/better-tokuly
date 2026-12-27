@@ -5,6 +5,7 @@ import {
   classifyAttachment as classify,
   needsConversion,
 } from "@tokuly/core/chat";
+import type { SealedFile } from "@tokuly/secret-talk/client";
 import { JPEG_QUALITY } from "#/lib/picture";
 
 export {
@@ -30,6 +31,8 @@ export interface OutgoingFile {
   waveform?: Uint8Array;
   /** Set once the bytes are on the server. */
   assetId?: string;
+  /** In a secret talk instead: the file as it is on the server, encrypted. */
+  sealed?: SealedFile<Blob>;
 }
 
 /** A photo this browser cannot decode (e.g. HEIC outside Safari), so it cannot be sent. */

@@ -2,8 +2,9 @@
 //!
 //! Its owner names the new account and confirms with their password. That one must name this one as its own
 //! (`alsoKnownAs`), read from its server at that moment, so that nobody sends their followers to someone who did not
-//! ask for them. Then the account says where it went (`movedTo`, with an `Update`), which every domain reads in one
-//! place (`tokuly_identity::moves`), and the job [`SendMove`] does the rest:
+//! ask for them. Then the account says where it went (`movedTo`, with an `Update` to every server it is known to,
+//! [`Audience::KnownTo`]), which every domain reads in one place (`tokuly_identity::moves`), and the job [`SendMove`]
+//! does the rest:
 //!
 //! 1. It asks the new account again. What no longer confirms the move, or a suspension meanwhile, takes the move back;
 //!    a server that does not answer is asked for [`ASK_FOR`].
@@ -12,6 +13,10 @@
 //! 3. The followers here go along ([`CarryFollowers`]), a page at a time, as a receiving server would have them: by the
 //!    rules of any follow, the old one ended after the new one began. Where the new one is refused (a block, no
 //!    federation) the old follow stays and the person is told with a push.
+//!
+//! Undone or taken back, it says `movedTo` no more, to the same servers and in the transaction that ends the move. What
+//! they were last told is kept (`federation_accounts.told_moved_to`), so an end nobody could be told of is told later
+//! ([`crate::standing`]).
 //!
 //! Undone, the account is as before but for the followers that went along; the next move waits for the operator's
 //! `move_cooldown_days` from the last one either way.
@@ -91,7 +96,7 @@ fn taken_back(user_id: Uuid, moved: &Move) -> NotificationRequest {
             format!("{shown} がこのアカウントを確認できなかったから、引っ越しを取り消したよ"),
             format!("{shown} no longer confirmed your account, so the move was taken back"),
         ),
-        "/settings/move",
+        tokuly_core::pages::SETTINGS_MOVE,
     )
     .collapse(format!("federation.move_failed:{}", moved.id))
 }
@@ -167,7 +172,7 @@ impl Federation {
         password: &str,
         requester: Option<&str>,
     ) -> AppResult<Successor> {
-        let mut me = self.require_federating(user_id).await?;
+        let me = self.require_federating(user_id).await?;
         self.core
             .cache
             .rate_limit(&format!("federation:moves:{user_id}"), MOVES_PER_DAY, Duration::from_secs(24 * 3600))
@@ -175,46 +180,75 @@ impl Federation {
         self.identity.confirm_owner(user_id, password).await?;
         let target = self.move_target(&me, typed, requester).await?;
         let to = MoveTarget { uri: self.uri_of(&target), address: self.address_of(&target), user_id: target.user_id() };
-        // The actor as it reads from now on.
-        let (mut tx, me, person) = loop {
-            me.moved = Some(MovedTo { uri: to.uri.clone(), at: now() });
-            let person = self.actor_document(&me).await?;
-            let mut tx = self.core.db.begin().await?;
-            // With a key replaced since, its `Update` would not be sent.
-            if handover::lock(&mut tx, user_id).await?.is_none_or(|key| key == me.public_key_pem) {
-                break (tx, me, person);
-            }
-            drop(tx);
-            me = self.require_federating(user_id).await?;
-        };
-        let federates = sqlx::query(
-            "UPDATE federation_accounts SET announced = $2, carried_to = NULL
-             WHERE user_id = $1 AND enabled AND NOT told_suspended",
-        )
-        .bind(user_id)
-        .bind(digest_of(&person))
-        .execute(&mut *tx)
-        .await?;
-        ensure!(federates.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
+        let (mut tx, me) = self.lives_at(user_id, Some(MovedTo { uri: to.uri.clone(), at: now() })).await?;
+        let Some((me, person)) = me else { return Err(federates_not()) };
         // Of two requests at once one is too soon.
         let moved = moves::record(&mut tx, user_id, &to, self.move_cooldown()).await?.ok_or_else(too_soon)?;
-        self.tell_followers(&mut tx, &me, person).await?;
+        if !self.tell_where(&mut tx, &me, person).await? {
+            return Err(federates_not());
+        }
+        sqlx::query("UPDATE federation_accounts SET carried_to = NULL WHERE user_id = $1")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
         let job = MoveJob { user_id, move_id: moved.id };
         jobs::enqueue(&mut tx, SendMove, &job, EnqueueOptions::default()).await?;
         tx.commit().await?;
         Ok(target)
     }
 
-    async fn tell_followers(
+    /// The account's row, locked, and the actor as it reads once the account lives at `moved` (`None`: here), if it
+    /// federates. The caller changes where it lives and tells of it ([`Self::tell_where`]) in this one transaction:
+    /// apart, the `Update` before would be sent no more and this one not be owed yet, and the hourly pass lets go of
+    /// a server nothing is owed to ([`handover`]).
+    async fn lives_at(
+        &self,
+        user_id: Uuid,
+        moved: Option<MovedTo>,
+    ) -> AppResult<(Transaction<'static, Postgres>, Option<(LocalActor, serde_json::Value)>)> {
+        loop {
+            let me = match self.federating(user_id).await? {
+                Some(me) => {
+                    let me = LocalActor { moved: moved.clone(), ..me };
+                    let person = self.actor_document(&me).await?;
+                    Some((me, person))
+                }
+                None => None,
+            };
+            let mut tx = self.core.db.begin().await?;
+            let key = handover::lock(&mut tx, user_id).await?;
+            // With a key replaced since, its `Update` would not be sent.
+            if me.as_ref().is_none_or(|(me, _)| key.as_ref() == Some(&me.public_key_pem)) {
+                return Ok((tx, me));
+            }
+        }
+    }
+
+    /// Tells every server the account is known to where it lives now, as `me` and its document `person` say
+    /// ([`Self::lives_at`]). Not only the followers' servers: whoever had only followers that went along has none left,
+    /// and would show the account as moved for ever. False: the account does not federate any more, or is suspended,
+    /// and nobody is told; [`Federation::sync_standing`] does when it is back.
+    async fn tell_where(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         me: &LocalActor,
         person: serde_json::Value,
-    ) -> AppResult<()> {
+    ) -> AppResult<bool> {
+        let federates = sqlx::query(
+            "UPDATE federation_accounts SET announced = $2, told_moved_to = $3
+             WHERE user_id = $1 AND enabled AND NOT told_suspended",
+        )
+        .bind(me.id)
+        .bind(digest_of(&person))
+        .bind(me.moved_to())
+        .execute(&mut **tx)
+        .await?;
+        if federates.rows_affected() == 0 {
+            return Ok(false);
+        }
         let update = documents::update_actor(&self.urls, me.actor_id, person, new_id());
-        let inboxes = delivery::inboxes(tx, me.id, Audience::Profile).await?;
-        let out = Outgoing { user_id: me.id, kind: "update_actor", activity: &update, note: None };
-        delivery::queue(tx, &out, &inboxes).await
+        handover::tell_everyone(tx, me.id, &update).await?;
+        Ok(true)
     }
 
     /// `UndoAccountMove`. Whether the account had moved. Also for one that federates no longer.
@@ -224,9 +258,11 @@ impl Federation {
             .rate_limit(&format!("federation:undo-move:{user_id}"), UNDONE_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
         self.identity.confirm_owner(user_id, password).await?;
-        let mut tx = self.core.db.begin().await?;
+        let (mut tx, me) = self.lives_at(user_id, None).await?;
         let undone = moves::undo(&mut tx, user_id).await?;
-        self.announce_soon(&mut tx, user_id).await?;
+        if let Some((me, person)) = me.filter(|_| undone) {
+            self.tell_where(&mut tx, &me, person).await?;
+        }
         tx.commit().await?;
         Ok(undone)
     }
@@ -257,15 +293,18 @@ impl Federation {
                 Err(_) => Err(()),
             },
         };
-        let mut tx = self.core.db.begin().await?;
         let (Some(me), Ok(())) = (me, confirmed) else {
+            let (mut tx, me) = self.lives_at(user_id, None).await?;
             if moves::take_back(&mut tx, user_id, move_id).await? {
-                self.announce_soon(&mut tx, user_id).await?;
+                if let Some((me, person)) = me {
+                    self.tell_where(&mut tx, &me, person).await?;
+                }
                 outbound::notify(&mut *tx, &taken_back(user_id, &moved)).await?;
             }
             tx.commit().await?;
             return Ok(());
         };
+        let mut tx = self.core.db.begin().await?;
         if !moves::stands_locked(&mut tx, user_id, move_id).await? {
             return Ok(());
         }
@@ -372,6 +411,10 @@ impl Federation {
         }
         Ok(())
     }
+}
+
+fn federates_not() -> AppError {
+    AppError::precondition("FEDERATION_OFF", "the account does not federate")
 }
 
 fn too_soon() -> AppError {

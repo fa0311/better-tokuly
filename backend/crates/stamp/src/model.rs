@@ -1,5 +1,5 @@
 //! Database rows of the stamp domain and how they turn into API messages.
-use tokuly_core::prelude::*;
+use tokuly_core::{comment_counts::CommentsApart, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
     common::{StampRef, UserSummary},
@@ -83,13 +83,13 @@ impl PackRow {
     }
 
     /// Path of the pack page in the app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::STAMP_PACK.path(&self.short_id)
     }
 
     /// Path of the pack in the creator studio.
-    pub fn studio_path(&self) -> String {
-        format!("/stamps/studio/{}", self.short_id)
+    pub fn studio_path(&self) -> tokuly_core::pages::PagePath {
+        tokuly_core::pages::stamps_studio(&self.short_id)
     }
 
     pub fn cover_url(&self) -> Option<String> {
@@ -108,6 +108,7 @@ impl PackRow {
         holding: Holding,
         creator: Option<UserSummary>,
         previews: Vec<StampRef>,
+        comments: &CommentsApart,
     ) -> pb::PackSummary {
         let facts = self.facts();
         let viewer_state = viewer.user_id.map(|_| pb::PackViewerState {
@@ -134,7 +135,7 @@ impl PackRow {
             install_count: self.install_count,
             send_count: self.send_count,
             like_count: self.like_count,
-            comment_count: self.comment_count,
+            comment_count: comments.of(self.id, self.comment_count),
             published_at: opt_ts(self.published_at),
             previews,
             viewer: viewer_state.into(),

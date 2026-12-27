@@ -366,6 +366,8 @@ const PLACE: readonly Action<"place">[] = [
   { id: "happened", path: ({ id }) => address("/map", { place: id }) },
   // `PlaceService/CheckIn`
   { id: "checkIn", allowed: located },
+  // `DropService/CreateDrop`
+  { id: "drop", allowed: mayName },
   // `NoteService/CreateNote`; the composer says where a public note takes no place.
   { id: "note", allowed: mayName },
   { id: "plan", path: ({ id }) => address("/plans/new", { place: id }), allowed: mayName },
@@ -378,6 +380,7 @@ const PLACE: readonly Action<"place">[] = [
 ];
 
 const POINT: readonly Action<"point">[] = [
+  { id: "drop" },
   { id: "note" },
   {
     id: "plan",
@@ -403,7 +406,7 @@ const momentNow = ({ today }: Said["me"]): Answer => {
 
 /**
  * Everything one can make, for everyone: no account is without one of these for good (a missing
- * channel is made on the way). Only a note, a plan and a check-in take a place of their choosing.
+ * channel is made on the way). Only a note, a plan, a drop and a check-in take a place of their choosing.
  */
 const ME: readonly Action<"me">[] = [
   // `NoteService/CreateNote`
@@ -416,6 +419,8 @@ const ME: readonly Action<"me">[] = [
   { id: "vlog", path: () => "/vlog/new" },
   // `PlaceService/CheckIn`, where the person is, whatever the map looks at.
   { id: "checkIn" },
+  // `DropService/CreateDrop`: from the map alone, at what it looks at.
+  { id: "drop", fits: ({ here }) => Boolean(here) },
   {
     id: "plan",
     path: ({ here, friend, group, community }) =>

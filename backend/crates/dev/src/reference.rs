@@ -381,6 +381,7 @@ impl Reference {
         let path = format!("/{}/{}", service.name, method.name);
         let (access, scope) = match access_for(&path) {
             Some(Access::Scopes(scopes)) => (ApiAccess::API_ACCESS_SCOPE, scopes.join(" ")),
+            Some(Access::OwnToken(scopes)) => (ApiAccess::API_ACCESS_OWN_TOKEN, scopes.join(" ")),
             Some(Access::AnyToken) => (ApiAccess::API_ACCESS_ANY_TOKEN, String::new()),
             Some(Access::SessionOnly) | None => (ApiAccess::API_ACCESS_SESSION_ONLY, String::new()),
         };
@@ -590,7 +591,7 @@ mod tests {
         assert_eq!(current.access.as_known(), Some(ApiAccess::API_ACCESS_ANY_TOKEN));
         let webhooks = dev.iter().find(|s| s.name.ends_with("WebhookService")).unwrap();
         let scopes: Vec<(&str, &str)> = webhooks.methods.iter().map(|m| (m.name.as_str(), m.scope.as_str())).collect();
-        assert!(scopes.contains(&("CreateWebhook", "")) && scopes.contains(&("ListWebhooks", "dev:read")));
+        assert!(scopes.contains(&("CreateWebhook", "dev:write")) && scopes.contains(&("ListWebhooks", "dev:read")));
         // An RPC of one domain that carries another's data names both scopes.
         assert_eq!(
             reference.method("/tokuly.feed.v1.MapStoryService/ListMapStories").unwrap().scope,

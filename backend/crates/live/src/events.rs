@@ -5,11 +5,10 @@
 //! | `live.stream.started` | [`StreamEvent`] | a stream went on air |
 //! | `live.stream.deleted` | [`StreamEvent`] | a stream is gone |
 //! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
-//! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
 //! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
 //! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
-//! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
+//! | `live.stream_key.ended` | [`StreamKeyEnded`] | the access a stream key belonged to ended while somebody published with it; consumed here, to disconnect them |
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -22,11 +21,10 @@ use uuid::Uuid;
 pub const STREAM_STARTED: &str = "live.stream.started";
 pub const STREAM_DELETED: &str = "live.stream.deleted";
 pub const STREAM_VIEWED: &str = "live.stream.viewed";
-pub const STREAM_ARCHIVED: &str = "live.stream.archived";
 pub const OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const GIFT_SENT: &str = "live.gift.sent";
-pub const CLIP_READY: &str = "live.clip.ready";
 pub const CLIP_DELETED: &str = "live.clip.deleted";
+pub const STREAM_KEY_ENDED: &str = "live.stream_key.ended";
 
 // Consumed from other domains.
 pub const USER_DELETED: &str = "identity.user.deleted";
@@ -111,14 +109,6 @@ pub struct StreamVisibilityChanged {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamArchived {
-    pub stream_id: Uuid,
-    pub video_id: Uuid,
-    pub channel_id: Uuid,
-    pub owner_id: Uuid,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GiftSent {
     pub gift_id: Uuid,
     /// `None` when the stream was gone by the time the gift settled.
@@ -180,6 +170,12 @@ pub struct ContentRemoved {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OwnerSuspended {
     pub user_id: Uuid,
+}
+
+/// Payload of `live.stream_key.ended`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamKeyEnded {
+    pub stream_id: Uuid,
 }
 
 /// Payload of the `identity.user.*` events consumed here.

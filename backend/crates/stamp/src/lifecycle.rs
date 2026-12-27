@@ -25,7 +25,7 @@ use tokuly_core::{
 use tokuly_proto::{common::SubjectType, stamp::ReviewDecision};
 
 use crate::{
-    events::{PACK_PUBLISHED, PACK_REJECTED, PACK_REMOVED, PACK_SUBMITTED, PACK_UNPUBLISHED, PackDecision, PackEvent},
+    events::{PACK_PUBLISHED, PACK_REMOVED, PACK_UNPUBLISHED, PackDecision, PackEvent},
     model::{PackRow, status},
     packs,
 };
@@ -69,7 +69,7 @@ fn creator_notice(
     kind: &str,
     title: Localized,
     body: Localized,
-    path: String,
+    path: tokuly_core::pages::PagePath,
 ) -> NotificationRequest {
     let notice = NotificationRequest::new(creator_id, kind, title, body, path)
         .subject(SubjectType::SUBJECT_TYPE_STAMP_PACK, pack.id);
@@ -80,13 +80,13 @@ fn creator_notice(
 }
 
 /// Puts the pack in the review queue.
-pub async fn send_to_review(tx: &mut Transaction<'_, Postgres>, pack: &PackRow, actor_id: Uuid) -> AppResult<()> {
+pub async fn send_to_review(tx: &mut Transaction<'_, Postgres>, pack: &PackRow) -> AppResult<()> {
     sqlx::query("UPDATE stamp_packs SET status = $2, submitted_at = now() WHERE id = $1")
         .bind(pack.id)
         .bind(status::IN_REVIEW)
         .execute(&mut **tx)
         .await?;
-    events::emit(&mut **tx, PACK_SUBMITTED, Key::of("stamp_pack", pack.id), Some(actor_id), &pack_event(pack)).await
+    Ok(())
 }
 
 /// Publishes the pack: every stamp it has counts as reviewed from now on,
@@ -176,13 +176,6 @@ pub async fn reject(
     .execute(&mut **tx)
     .await?;
     record_decision(tx, pack.id, Some(moderator_id), ReviewDecision::REVIEW_DECISION_REJECTED, reason).await?;
-    let decision = PackDecision {
-        pack_id: pack.id,
-        creator_id: pack.creator_id,
-        moderator_id: Some(moderator_id),
-        reason: reason.to_owned(),
-    };
-    events::emit(&mut **tx, PACK_REJECTED, Key::of("stamp_pack", pack.id), Some(moderator_id), &decision).await?;
     if let Some(creator_id) = pack.creator_id {
         let notice = creator_notice(
             pack,

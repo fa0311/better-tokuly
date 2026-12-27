@@ -91,7 +91,7 @@ async fn an_instant_room_goes_live_with_the_host_inside() {
     assert_eq!(started.data["title"], "放課後トーク");
     let activity = ctx.activities(&host).await.pop().unwrap();
     assert_eq!(activity.kind, "spaces.started");
-    assert_eq!(activity.path, format!("/spaces/{}", space.id));
+    assert_eq!(activity.path, Some(tokuly_core::pages::SPACE.path(&space.id)));
     let indexed = ctx.search_changes(&space.id).await.pop().unwrap();
     let doc = indexed.doc.expect("a public room is searchable");
     assert_eq!((doc.kind.as_str(), doc.title.as_str(), doc.public), ("space", "放課後トーク", true));
@@ -442,12 +442,6 @@ async fn a_room_is_cancelled_ended_and_deleted() {
     );
     assert_eq!(ctx.reason("Space", "JoinSpace", &friend, &id_request(&live.id)).await, "SPACE_NOT_LIVE");
 
-    // The other domains hear how it went.
-    let event = ctx.app.events_by("spaces.room.ended", host.id).await.pop().unwrap();
-    assert_eq!(event.data["space_id"], live.id);
-    assert_eq!((event.data["peak_listeners"].as_i64(), event.data["total_listeners"].as_i64()), (Some(2), Some(2)));
-    assert_eq!(event.data["reason"].as_i64(), Some(1));
-    assert!(event.data["minutes"].as_i64().unwrap() <= 1, "a started minute counts as one");
     assert!(ctx.search_changes(&live.id).await.pop().unwrap().doc.is_none());
 
     // Past rooms stay in the host's history until deleted.

@@ -112,6 +112,7 @@ and [redeems the code](#authorising) itself.
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `OWN_TOKEN_REQUIRED` | No application's token may do this, only a session or a token the person made themselves. |
 | `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
@@ -149,7 +150,8 @@ await fetch(`https://shop.example/orders/${order.id}/paid`, { method: "POST", bo
   answer.
 
 Hand over once per payment `id`: both can tell you of the same one. What reaches your earnings is the amount minus the
-platform's fee. The payments of an application are listed on its page under `/developers/apps`, where you also give one
+platform's fee, which is rounded up; at least one coin has to be left of it (`AMOUNT_INVALID`), so the smallest amount is 2
+coins at a fee of 30 %. The payments of an application are listed on its page under `/developers/apps`, where you also give one
 back, whole; `app_payment.refunded` tells your server. A payment names the payer by their ID for your mini app. How the
 server keeps all this: [payments](../domains/dev.md#payments).
 
@@ -254,6 +256,11 @@ leaves out an application that is taken down or whose owner cannot use Tokuly. T
 - **The picker** of a chat's 「＋」→「ミニアプリ」: the one picked is sent as its link alone
   (`miniAppMessage`).
 
+Any token reads the store too (`ListMiniApps`, and `GetMiniApp` for one of them), for a directory or a launcher. Every
+token gets the same answer, whoever it acts for: no mini app for adults only (`MINI_APP_NOT_FOUND`, its owner's token
+included), no draft, no regard to blocks, and nothing of what the person allowed or opened. `ListMyMiniApps` and
+everything that opens or allows one take a session.
+
 A mini app's page, `/miniapps/<id>/about`, says what it is, who made it, the site it opens and, in
 words, what it may be given: the scopes of the approved copy, and whether the person allowed them.
 From there it is opened, sent to a chat or removed.
@@ -278,7 +285,8 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   screens say it in one line, without the name.
 - Its owner always has it. Marking it (staff, or an approved update) ends what people under 18 and without a
   birthdate allowed it, and the tokens it holds for them, at once: a token given out before does not go on
-  working. The mini app is told nothing about anybody's age.
+  working. The mini app is told nothing about anybody's age, and no token can tell it from the store
+  ([above](#cards-and-the-store)).
 
 ## Security model
 
@@ -361,6 +369,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
+| `<domain>:<name>` (`live:broadcast`) | what the domain's `write` leaves out; includes neither of the two |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
@@ -373,13 +382,15 @@ have, and three of the mini app's own.
   screen for what it registered, and in its mini app for what the manifest names.
 - **One place to end it.** An application is listed once under `/developers/authorized`, with all it may do. Withdrawing
   there, in the mini app's menu or by removing it from the person's list ends every consent they gave the application.
+- **Webhooks.** A token with `dev:write` sets up webhooks of its own consent, told only of what that consent covers;
+  they end with it, and with the scope ([the developer platform](../domains/dev.md#webhooks)).
 
 | What happens | What ends |
 | --- | --- |
-| the person withdraws the application | everything they allowed it, and every token and code |
+| the person withdraws the application | everything they allowed it, and every token, code and webhook |
 | the mini app is taken down or deleted, or an approved update moves it to another origin (another party) | what people allowed the mini app, and what was issued from that; the website stays signed in |
 | it is [marked adults only](#adults-only) | the same, for people under 18 and without a birthdate |
-| an approved update no longer asks for a scope | that scope, in every consent for the mini app, and the tokens and codes that carry it (reading stays when only writing went); a consent with nothing left |
+| an approved update no longer asks for a scope | that scope, in every consent for the mini app, and the tokens and codes that carry it (reading stays when only writing went); with `dev:write`, the webhooks; a consent with nothing left |
 | an approved update asks for another scope | nothing: the person is asked for it when the mini app first needs it |
 | developer mode is turned off | what the owner allowed the draft |
 

@@ -1,18 +1,22 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { media } from "@tokuly/api";
 import {
   afterPosting,
+  capabilitiesOf,
+  capabilitiesQuery,
   isSecret,
   type OutgoingMessage,
   placeOf,
   SendQueue,
   sendChangesViewer,
 } from "@tokuly/core/chat";
+import type { SealedFile } from "@tokuly/secret-talk/client";
 import { create as createStore } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { holdPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
-import { messageClient, povClient } from "./api";
+import { conversationClient, messageClient, povClient } from "./api";
 import { type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
 import { fetchConversation, patchConversation, readConversation } from "./conversations";
 import { errorMessage } from "./errors";
@@ -88,25 +92,38 @@ export function settle(conversationId: string, clientId: string): void {
 
 const queue = new SendQueue();
 
-async function upload(item: Outgoing): Promise<string[]> {
+/** Keeps what became of an upload with its file, so that a retry does not send the bytes again. */
+function keep(item: Outgoing, file: OutgoingFile, done: Partial<OutgoingFile>): void {
+  const current = find(item.conversationId, item.clientId);
+  if (current)
+    patch(item.conversationId, item.clientId, {
+      files: current.files.map((held) => (held.id === file.id ? { ...held, ...done } : held)),
+    });
+}
+
+/** Tells how far a message's files are, each by how much of its bytes went up. */
+function progressOf(item: Outgoing): (file: OutgoingFile, fraction: number) => void {
   const total = item.files.reduce((sum, file) => sum + file.file.size, 0) || 1;
   const loaded = new Map<string, number>();
-  const report = () =>
+  return (file, fraction) => {
+    loaded.set(file.id, fraction * file.file.size);
     patch(item.conversationId, item.clientId, {
       progress: Math.min(1, [...loaded.values()].reduce((sum, bytes) => sum + bytes, 0) / total),
     });
+  };
+}
+
+async function upload(item: Outgoing): Promise<string[]> {
+  const report = progressOf(item);
   return Promise.all(
     item.files.map(async (file) => {
       if (file.assetId) {
-        loaded.set(file.id, file.file.size);
+        report(file, 1);
         return file.assetId;
       }
       const options = {
         purpose: PURPOSE[file.kind],
-        onProgress: (fraction: number) => {
-          loaded.set(file.id, fraction * file.file.size);
-          report();
-        },
+        onProgress: (fraction: number) => report(file, fraction),
       };
       // A recording is a nameless blob; the upload wants a file name.
       const named =
@@ -118,17 +135,54 @@ async function upload(item: Outgoing): Promise<string[]> {
         file.kind === "video"
           ? await uploadFile(named, options)
           : await uploadAndProcess(named, options);
-      // Remember the upload, so a retry does not send the bytes again.
-      const current = find(item.conversationId, item.clientId);
-      if (current)
-        patch(item.conversationId, item.clientId, {
-          files: current.files.map((held) =>
-            held.id === file.id ? { ...held, assetId: asset.id } : held,
-          ),
-        });
+      keep(item, file, { assetId: asset.id });
       return asset.id;
     }),
   );
+}
+
+/**
+ * The files of a secret talk's message, one after the other: each is cleaned, encrypted and uploaded,
+ * so the server never has what opens it. A retry goes on from what is there: an encrypted file is not
+ * encrypted again, and what was uploaded is not uploaded again.
+ */
+async function uploadSealed(
+  queryClient: QueryClient,
+  talk: typeof import("./secret/talk"),
+  item: Outgoing,
+  myId: string,
+): Promise<SealedFile<Blob>[]> {
+  if (item.files.length === 0) return [];
+  const [{ prepareFile }, capabilities] = await Promise.all([
+    loadNow(() => import("./secret/prepare")),
+    queryClient.fetchQuery(capabilitiesQuery(conversationClient)),
+  ]);
+  const report = progressOf(item);
+  const done: SealedFile<Blob>[] = [];
+  for (const file of item.files) {
+    // Discarded meanwhile.
+    if (!find(item.conversationId, item.clientId)) break;
+    const sealed =
+      file.sealed ??
+      (await talk.secretTalks.sealFile(
+        myId,
+        await prepareFile(file),
+        capabilitiesOf(capabilities).maxSecretFileBytes,
+      ));
+    keep(item, file, { sealed });
+    for (const upload of talk.uploadsOf(sealed)) {
+      if (upload.assetId) continue;
+      const asset = await uploadAndProcess(upload.bytes, {
+        purpose: media.AssetPurpose.CHAT_SECRET,
+        // The preview goes first and is small: the bar is the file's.
+        onProgress: (fraction) => upload === sealed.file && report(file, fraction),
+      });
+      upload.assetId = asset.id;
+    }
+    report(file, 1);
+    done.push(sealed);
+  }
+  return done;
 }
 
 /**
@@ -151,11 +205,15 @@ function deliver(
         const talk = await loadNow(() => import("./secret/talk"));
         const myId = talk.currentUserId();
         if (!myId) throw new Error("signed out");
+        const sealed = await uploadSealed(queryClient, talk, item, myId);
+        // Discarded while its files were uploading.
+        if (!find(conversationId, clientId)) return;
         const message = await talk.secretTalks.send(
           conversation,
           myId,
           clientId,
-          talk.payloadOf(item),
+          talk.payloadOf(item, sealed),
+          sealed,
         );
         storeCreated(queryClient, message);
         settle(conversationId, clientId);

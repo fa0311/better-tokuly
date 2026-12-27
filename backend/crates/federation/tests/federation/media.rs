@@ -127,7 +127,7 @@ async fn an_account_elsewhere_is_reported_and_taken_down() {
     .execute(db)
     .await
     .unwrap();
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     let kept: Vec<String> = sqlx::query_scalar(
         "SELECT uri FROM federation_remote_actors WHERE uri IN ($1, 'https://idle.example/users/z') AND (uri <> $1 OR suspended_at IS NOT NULL)",
     )
@@ -347,6 +347,6 @@ async fn an_avatar_goes_with_its_account() {
     .unwrap();
     take(&mut tx, &[(Kind::Icon, idle.to_owned())]).await.unwrap();
     tx.commit().await.unwrap();
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert!(!known(idle).await);
 }

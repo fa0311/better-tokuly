@@ -15,7 +15,7 @@ use chrono::NaiveDate;
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    calendar, events as bus,
+    calendar,
     jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
@@ -26,11 +26,7 @@ use tokuly_proto::{
 };
 use tokuly_social::graph;
 
-use crate::{
-    Plans, copy, dates,
-    events::{ANNIVERSARY_STARTED, AnniversaryStarted},
-    input, milestones, people,
-};
+use crate::{Plans, copy, dates, input, milestones, people};
 
 const MAX_TITLE: usize = 40;
 /// Counters started with, and couple invitations sent to, the same friend in
@@ -41,8 +37,8 @@ const COUNTERS_PER_FRIEND_PER_DAY: u32 = 5;
 /// Milestones listed ahead on a counter.
 const UPCOMING_MILESTONES: usize = 3;
 
-pub(crate) fn anniversary_path(id: Uuid) -> String {
-    format!("/plans/anniversaries/{id}")
+pub(crate) fn anniversary_path(id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::plans_anniversary(id)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -294,17 +290,15 @@ impl Plans {
     }
 
     /// Marks a counter as existing for real: schedules its first milestone
-    /// notice and announces it to other domains.
-    async fn start_counting(&self, conn: &mut PgConnection, row: &AnniversaryRow, actor: Uuid) -> AppResult<()> {
+    /// notice.
+    async fn start_counting(&self, conn: &mut PgConnection, row: &AnniversaryRow) -> AppResult<()> {
         let due = self.notice_due_on(conn, row).await?;
         sqlx::query("UPDATE plan_anniversaries SET notice_due_at = $2 WHERE id = $1")
             .bind(row.id)
             .bind(due)
             .execute(&mut *conn)
             .await?;
-        let started =
-            AnniversaryStarted { anniversary_id: row.id, kind: row.kind as i32, user_ids: [row.user_lo, row.user_hi] };
-        bus::emit(&mut *conn, ANNIVERSARY_STARTED, Key::of("anniversary", row.id), Some(actor), &started).await
+        Ok(())
     }
 
     /// Starts a "days since we became friends" counter with a friend.
@@ -353,7 +347,7 @@ impl Plans {
                 start,
             )
             .await?;
-        self.start_counting(&mut tx, &row, user_id).await?;
+        self.start_counting(&mut tx, &row).await?;
         let by = people::name_on(&mut tx, user_id).await?;
         let text = copy::counter_started(&by);
         let request =
@@ -481,7 +475,7 @@ impl Plans {
         .bind(anniversary_id)
         .fetch_one(&mut *tx)
         .await?;
-        self.start_counting(&mut tx, &row, user_id).await?;
+        self.start_counting(&mut tx, &row).await?;
         // The two are a couple now: whatever invitations either of them still
         // had out are withdrawn, as if they had taken them back themselves.
         let withdrawn: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(

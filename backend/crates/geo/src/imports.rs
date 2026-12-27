@@ -243,10 +243,8 @@ async fn resync(geo: &Geo, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, user_
         return Ok(false);
     }
     // The totals live in `geo_users`, which an account without live footprints may not have yet.
-    let audience = geo.ctx_of(user_id).await?.privacy.footprints_audience;
-    sqlx::query("INSERT INTO geo_users (user_id, footprints_audience) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+    sqlx::query("INSERT INTO geo_users (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(user_id)
-        .bind(audience as i16)
         .execute(&mut **tx)
         .await?;
     geo.rebuild_footprints(tx, user_id).await?;
@@ -950,7 +948,7 @@ impl Geo {
                 }
                 // To the owner alone: an import is never news for friends.
                 let (title, body) = completed_copy(&row);
-                let notification = NotificationRequest::new(user_id, "geo.import_completed", title, body, "/footprints")
+                let notification = NotificationRequest::new(user_id, "geo.import_completed", title, body, tokuly_core::pages::FOOTPRINTS)
                     .collapse(format!("geo.import_completed:{}", row.id))
                     .data(serde_json::json!({ "import_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;

@@ -2,7 +2,7 @@
 //! so packs can be liked, commented on and reported and single stamps
 //! reported, the number of packs on their maker's profile, and the personal
 //! data export.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -10,7 +10,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{Seen, SubjectInfo, SubjectResolver},
+    subject::{Numbers, Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::{Identity, ProfileExtension};
 use tokuly_proto::{common::SubjectType, identity::Profile};
@@ -97,6 +97,14 @@ impl SubjectResolver for PackSubjects {
         Ok(packs.into_iter().map(|pack| (pack.id, pack.creator_id.unwrap_or(NO_OWNER))).collect())
     }
 
+    /// How many stamps a pack has for the viewer: its maker has those that wait for review too.
+    async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let packs = packs::find_many(&self.core, ids).await?;
+        let viewer = viewer_of(viewer);
+        let of = |pack: &PackRow| ("stamp_count".to_owned(), pack.visible_stamp_count(&viewer).into());
+        Ok(packs.iter().map(|pack| (pack.id, Numbers::from_iter([of(pack)]))).collect())
+    }
+
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
         let sql = match counter {
             "like_count" => "UPDATE stamp_packs SET like_count = GREATEST(like_count + $2, 0) WHERE id = $1",
@@ -144,7 +152,7 @@ impl StampSubjects {
             id: view.id,
             owner_id: view.responsible_user().unwrap_or(NO_OWNER),
             title: if view.name.is_empty() { "スタンプ".to_owned() } else { view.name.clone() },
-            path: path.unwrap_or_else(|| "/stamps".to_owned()),
+            path: path.unwrap_or(tokuly_core::pages::STAMPS),
             image_url: Some(view.image_url.clone()).filter(|url| !url.is_empty()),
             // A single stamp can be reported, not liked or commented on.
             interactions_enabled: false,

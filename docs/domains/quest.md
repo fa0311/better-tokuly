@@ -29,7 +29,7 @@ friend also records the doer's part of the streak day with that friend.
   hides who did it, or from whom, is not counted: private notes, close-friends stories, answers only the asker may
   read, comments written as a channel, non-public videos, messages and stamps in anonymous groups, and activity entries recorded as private (a check-in in
   ghost mode, a new region while footprints are hidden). Study counts only through the activity entry school records
-  for players who show it, never through `school.study.session_ended`.
+  for players who show it.
 - A number is about the player and the same for every reader, a friend since yesterday included: it says how much they
   did, never which check-in or where ([geo](geo.md#check-ins)). It is not recounted by what the reader may see.
 - Asking a question and spending coins earn nothing, on purpose: questions are anonymous, and anything a rule gave the
@@ -73,7 +73,8 @@ complete dates.
 - A running streak is declared lost only a grace period after that midnight (events arrive a moment after they
   happen); read through the API, a streak past its deadline is already lost.
 - A lost streak can be restored for 24 hours by either friend, for coins, once per player and calendar month; it
-  forgives every date up to yesterday and gives both until tonight. A restore is an order stored, with the loss it is
+  forgives every date up to yesterday and gives both until tonight. It is ordered at the price the player was shown
+  (`expected_price`) or not at all (`PRICE_CHANGED`), and paid at that price whenever it is settled. A restore is an order stored, with the loss it is
   for, before any coins move; one transaction then charges the wallet (idempotent on the order) and restores the
   streak, or withdraws the order when there is nothing left to restore or it cannot be paid, which also gives the
   month's restore back. An order left unsettled is finished from wherever it is seen next (`RestoreStreak`,
@@ -89,13 +90,17 @@ A season is a calendar month on each player's own calendar, finalized when it is
 snapshot of XP and rank among friends who took part; the top third of each group wins the month's badge, first place
 in a group of three or more is a champion, groups of one have no contest.
 
+A mission's reward is claimed by the person, never by an application's token
+([why](dev.md#coins-a-token-brings-in)).
+
 Coins settle exactly once and are never lost: grants follow the change they reward, which records that they are owed
 (`paid_at` on a claimed mission, `bonus_paid_at`, `rewarded_level`); what is still owed is granted from every later
-entry point and by the `payouts` worker.
+entry point and by the `payouts` worker. The coins of a level and the record that they were paid (`rewarded_level`) are
+one transaction, since their amount is a setting and is stored nowhere before it is paid.
 
 Concurrency: no transaction of this domain asks the pool for a second connection (what it needs from another domain or
-the pool is read before it opens; wallet movements happen after it committed, but for a streak restore, whose charge
-is part of it: `ledger_tx`, the wallet's rows locked last). Everything that changes a player's
+the pool is read before it opens; wallet movements happen after it committed, but for a streak restore and the coins
+of a level, which are part of it: `ledger_tx`, the wallet's rows locked last). Everything that changes a player's
 numbers locks their `quest_profiles` row first; a streak locks its pair's row, then the two profiles (lower user ID
 first), then a restore order. Decisions that must hold under concurrency (who claims a mission, uses the day's
 reroll, places a month's restore, sends a reminder, settles a season result) are made by the database through a

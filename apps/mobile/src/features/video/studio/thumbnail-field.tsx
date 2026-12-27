@@ -14,13 +14,14 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { JPEG_QUALITY } from "#/features/media/prepare";
+import { uploadPicked } from "#/features/media/upload";
 import { useUploadState } from "#/features/media/upload-stage";
 import { currentAccount, isActive } from "#/features/session/account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useOwnPicture } from "#/lib/withheld";
 
 /**
@@ -54,13 +55,7 @@ export function ThumbnailField({
     setBusy(true);
     try {
       const assetId = image
-        ? (
-            await uploadAndProcess(image, {
-              purpose: media.AssetPurpose.THUMBNAIL,
-              api: account.api,
-              ...upload.begin(),
-            })
-          ).id
+        ? (await uploadPicked(account, media.AssetPurpose.THUMBNAIL, image, upload.begin())).id
         : "";
       const updated = (
         await account.api
@@ -170,7 +165,9 @@ function FramePicker({
   const [capturing, setCapturing] = useState(false);
   // The MP4 when there is one: a frame cannot be read out of every stream.
   const uri = mediaUrl(playback.mp4Url || playback.hlsUrl);
-  const player = useVideoPlayer(uri ? { uri } : null);
+  const player = useVideoPlayer(uri ? { uri } : null, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
+  });
 
   const capture = async () => {
     setCapturing(true);

@@ -12,7 +12,6 @@ use connectrpc::ErrorCode;
 
 use sqlx::PgConnection;
 use tokuly_core::{
-    events as bus,
     outbound::{self, NotificationRequest},
     prelude::*,
 };
@@ -23,9 +22,7 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy,
-    events::{PLAN_RSVP_CHANGED, PlanRsvpChanged as RsvpChangedEvent},
-    input, people,
+    Plans, copy, input, outing, people,
     plan::{
         Access, ParticipantRow, PlanRow, counts_of, load_access, participant_columns, participant_ids, plan_changed,
         plan_path,
@@ -162,6 +159,9 @@ impl Plans {
             self.cfg.max_participants
         );
         self.invite(&mut tx, &access.plan, user_id, &invitees).await?;
+        if !invitees.is_empty() {
+            outing::people_changed(&mut tx, plan_id).await?;
+        }
         tx.commit().await?;
 
         self.push(invitees.iter().copied(), plan_changed(plan_id, PlanChange::PLAN_CHANGE_INVITED)).await;
@@ -225,10 +225,6 @@ impl Plans {
         .execute(&mut *tx)
         .await?;
 
-        if outcome != previous {
-            let changed = RsvpChangedEvent { plan_id, user_id, rsvp: outcome as i32, previous: previous as i32 };
-            bus::emit(&mut *tx, PLAN_RSVP_CHANGED, Key::of("plan", plan_id), Some(user_id), &changed).await?;
-        }
         let news = outcome != previous || comment != access.me.comment;
         // (If the plan was handed over in the meantime, the new host simply sees the answer in the plan.)
         if news && host_hears && access.plan.host_id == host {
@@ -240,6 +236,9 @@ impl Plans {
                     .subject(SubjectType::SUBJECT_TYPE_PLAN, plan_id)
                     .collapse(format!("plans.rsvp:{plan_id}"));
             outbound::notify(&mut *tx, &request).await?;
+        }
+        if (outcome == Rsvp::RSVP_DECLINED) != (previous == Rsvp::RSVP_DECLINED) {
+            outing::people_changed(&mut tx, plan_id).await?;
         }
         // Giving up a place lets the next person in.
         let promoted = if previous == Rsvp::RSVP_GOING && outcome != Rsvp::RSVP_GOING {
@@ -297,13 +296,6 @@ impl Plans {
         .await?;
         let text = copy::promoted(&plan.name());
         for user_id in &promoted {
-            let changed = RsvpChangedEvent {
-                plan_id: plan.id,
-                user_id: *user_id,
-                rsvp: Rsvp::RSVP_GOING as i32,
-                previous: Rsvp::RSVP_WAITLISTED as i32,
-            };
-            bus::emit(&mut *conn, PLAN_RSVP_CHANGED, Key::of("plan", plan.id), Some(*user_id), &changed).await?;
             let request = NotificationRequest::new(
                 *user_id,
                 "plans.promoted",
@@ -370,6 +362,7 @@ impl Plans {
             .bind(target.user_id)
             .execute(&mut *conn)
             .await?;
+        outing::people_changed(conn, plan.id).await?;
         // They keep the right to report what they were shown (see `subject`).
         sqlx::query(
             "INSERT INTO plan_past_participants (plan_id, user_id, invited_by, title, left_by_choice) VALUES ($1, $2, $3, $4, $5)
@@ -483,6 +476,8 @@ impl Plans {
                 .bind(target)
                 .execute(&mut *tx)
                 .await?;
+            // Somebody who had declined is in it again.
+            outing::people_changed(&mut tx, plan_id).await?;
             access.plan.host_id = target;
         } else {
             sqlx::query("UPDATE plan_participants SET role = $3 WHERE plan_id = $1 AND user_id = $2")

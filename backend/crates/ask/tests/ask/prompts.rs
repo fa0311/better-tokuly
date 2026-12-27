@@ -4,6 +4,7 @@ use crate::common;
 use buffa::EnumValue;
 use common::*;
 use tokuly_core::staff_looks::{Look, LookKind};
+use tokuly_core::subject::Authorship;
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -567,15 +568,18 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
         "RESPONSE_NOT_FOUND"
     );
 
-    // Prompts and responses are reported as questions.
+    // What was sent to the prompt is reported as that, the prompt as its owner's.
     let subjects = &ctx.app.core.subjects;
-    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    let (kind, shown) = (SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION, SubjectType::SUBJECT_TYPE_QUESTION);
     let for_owner = subjects.resolve(kind, &response.id, Some(owner.id)).await.unwrap();
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
     let role = ctx.app.site_role(&moderator);
     let for_staff = subjects.resolve_asked_for(kind, &response.id, Some(moderator.id), &role).await.unwrap();
     assert!(for_staff.owner_id.is_nil(), "nobody's to staff as well");
-    assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(responder.id));
+    assert_eq!(
+        tokuly_ask::authorship_for_moderation(&ctx.app.core, id).await.unwrap(),
+        Authorship::hidden(Some(responder.id))
+    );
     for (user, party) in [(&owner, true), (&responder, true), (&moderator, false), (&friend, false)] {
         let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
         assert_eq!(involved, party, "{}", user.handle);
@@ -583,9 +587,14 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     assert_eq!(
         subjects.resolve(kind, &response.id, Some(friend.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND",
-        "not on the page yet"
+        "it was not sent to them"
     );
-    let the_prompt = subjects.resolve(kind, &prompt.id, Some(friend.id)).await.unwrap();
+    for viewer in [&owner, &friend] {
+        let on_page = subjects.resolve(shown, &response.id, Some(viewer.id)).await;
+        assert_eq!(on_page.unwrap_err().reason, "SUBJECT_NOT_FOUND", "not on the page yet");
+    }
+    assert_eq!(subjects.resolve(kind, &prompt.id, Some(owner.id)).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
+    let the_prompt = subjects.resolve(shown, &prompt.id, Some(friend.id)).await.unwrap();
     assert_eq!((the_prompt.owner_id, the_prompt.interactions_enabled), (owner.id, false));
 
     // A takedown removes the response for everyone, its writer included.
@@ -595,7 +604,7 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     assert!(left.iter().all(|r| r.id != response.id), "the response that was taken down is gone");
     assert!(page_of(&ctx, &responder, &prompt.id).await.unwrap().my_response.is_unset());
     // And a prompt goes with everything on it.
-    ctx.announce("admin.content.removed", serde_json::json!({ "subject_type": kind as i32, "subject_id": prompt.id, "reason": "bullying", "moderator_id": moderator.id })).await;
+    ctx.announce("admin.content.removed", serde_json::json!({ "subject_type": shown as i32, "subject_id": prompt.id, "reason": "bullying", "moderator_id": moderator.id })).await;
     assert_eq!(page_of(&ctx, &owner, &prompt.id).await.unwrap_err().reason, "PROMPT_NOT_FOUND");
 }
 

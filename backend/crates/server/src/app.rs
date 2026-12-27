@@ -270,6 +270,7 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     tokuly_core::db::migrate(&core.db, &MIGRATOR).await?;
     tracing::info!("database migrations applied");
     domains.dev.read_earlier_oauth_records().await.map_err(|e| anyhow::anyhow!("OAuth records: {e}"))?;
+    domains.dev.place_webhooks().await.map_err(|e| anyhow::anyhow!("destinations of webhooks: {e}"))?;
     core.bus.ensure_streams().await?;
     core.storage.ensure_buckets().await?;
     tracing::info!("object storage buckets ready");
@@ -320,7 +321,7 @@ pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
 
 /// Starts the outbox relay and every event consumer and timer: what the
 /// worker role does besides its jobs.
-fn spawn_workers(core: &Core, domains: &Domains) {
+pub(crate) fn spawn_workers(core: &Core, domains: &Domains) {
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     tokio::spawn(tokuly_core::backlog::report(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     let bus = core.bus.clone();
@@ -409,7 +410,7 @@ async fn healthz() -> &'static str {
 /// Readiness: can this instance reach its dependencies?
 async fn readyz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
     let postgres = tokuly_core::db::ping(&core.db).await;
-    let valkey = core.cache.ping().await.is_ok();
+    let valkey = core.cache.answers().await;
     let nats = core.bus.client.connection_state() == tokuly_core::bus::ConnectionState::Connected;
     let ready = postgres && valkey && nats;
     let status = if ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
@@ -525,6 +526,8 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         // Live streams in several qualities: several requests a second from every viewer, each with a
         // playback session of its own, so nothing here asks who is signed in.
         .nest("/live/hls", domains.live.playback_routes())
+        // Their recordings, for rewinding, likewise.
+        .nest("/live/dvr", domains.live.dvr_routes())
         // Our own infrastructure calling in. Both prove who they are in
         // `Authorization` with something that is not a token of ours, so they
         // stay outside the auth middleware; the edge does not pass them on.
@@ -649,11 +652,7 @@ mod tests {
         };
         let limit = core.cfg.rate_limit_address_per_minute;
         assert!(limit > 0, "on by default");
-        // The calls must fall into one window of a minute.
-        let into_minute = chrono::Utc::now().timestamp().rem_euclid(60);
-        if into_minute > 50 {
-            tokio::time::sleep(Duration::from_secs((61 - into_minute) as u64)).await;
-        }
+        core.cache.hold_minute();
         for _ in 0..limit {
             assert_ne!(call().await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
         }
@@ -832,7 +831,8 @@ mod tests {
         let target = format!("http://169.254.169.254/{}.png", uuid::Uuid::now_v7());
         let proxied = proxy_url(&core, Kind::Image, &target);
         let path = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
-        let peer = std::net::IpAddr::from([198, 51, 100, (uuid::Uuid::now_v7().as_u128() % 250) as u8 + 1]);
+        // Of 240.0.0.0/4, which is reserved: no other run uses up its limit.
+        let peer = std::net::IpAddr::V4((0xf000_0000 | (uuid::Uuid::now_v7().as_u128() as u32 >> 4)).into());
         assert_eq!(get(path.clone(), peer).await, (404, Some("public, max-age=1800".to_owned())));
 
         // The client's address reaches the per-client limit: once it is used
@@ -1040,18 +1040,20 @@ mod tests {
                     continue;
                 }
                 Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
-                Access::Scopes(scopes) => {
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
                         let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };
                         kept.chain([other.to_owned()]).collect::<Vec<_>>()
                     };
                     let mut too_little: Vec<_> = scopes.iter().map(without).collect();
-                    // Reading a domain does not write it.
-                    if let [scope] = scopes.as_slice()
-                        && let Some(domain) = scope.strip_suffix(":write")
-                    {
-                        too_little.push(vec![format!("{domain}:read")]);
+                    // Reading a domain does not write it, and neither gives a power with a name of its own.
+                    if let [scope] = scopes.as_slice() {
+                        match scope.split_once(':').expect("a domain and a power") {
+                            (_, "read") => {}
+                            (domain, "write") => too_little.push(vec![format!("{domain}:read")]),
+                            (domain, _) => too_little.push(vec![format!("{domain}:write")]),
+                        }
                     }
                     (scopes, too_little)
                 }
@@ -1515,9 +1517,6 @@ mod tests {
         (id.as_u128() % 10_000) as f64 / 100_000.0
     }
 
-    /// A bot writes where people write (here: a short), answers to its
-    /// owner's blocks wherever blocks are checked, carries its new owner's
-    /// blocks once handed over, and never earns or spends coins.
     /// An application plans a room with its host's friends invited, and opens none: a room that is live comes with
     /// the audio credentials of whoever opened it.
     #[tokio::test]
@@ -1536,13 +1535,13 @@ mod tests {
             let created = call(&host, "dev.v1.TokenService/CreateToken", request).await.expect("a token");
             TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..host.clone() }
         };
-        let (writer, reader) = (token("spaces:write").await, token("spaces:read").await);
+        let (planner, writer) = (token("spaces:schedule").await, token("spaces:write").await);
         let schedule = "spaces.v1.SpaceService/ScheduleSpace";
         let at = tokuly_core::time::now() + chrono::Duration::hours(1);
         let plan =
             serde_json::json!({ "title": "作戦会議", "scheduledAt": at.to_rfc3339(), "inviteeIds": [friend.id] });
 
-        let planned = call(&writer, schedule, plan.clone()).await.expect("planned");
+        let planned = call(&planner, schedule, plan.clone()).await.expect("planned");
         assert_eq!(planned["space"]["state"], "SPACE_STATE_SCHEDULED");
         assert_eq!(planned["space"]["host"]["id"], host.id.to_string());
         assert_eq!(planned.as_object().unwrap().keys().collect::<Vec<_>>(), ["space"], "no way into the audio");
@@ -1550,14 +1549,20 @@ mod tests {
         let seen = call(&friend, "spaces.v1.SpaceService/GetSpace", id.clone()).await.expect("invited");
         assert_eq!(seen["space"]["viewer"]["invited"], true);
 
-        assert_eq!(call(&reader, schedule, plan).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        // Allowed to change rooms, it was not asked about announcing them; and the other way round.
+        assert_eq!(call(&writer, schedule, plan).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        let cancel = "spaces.v1.SpaceService/CancelSpace";
+        assert_eq!(call(&planner, cancel, id.clone()).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
         let now = serde_json::json!({ "title": "いますぐ" });
         for (method, request) in [("CreateSpace", now), ("StartSpace", id.clone()), ("JoinSpace", id)] {
-            let refused = call(&writer, &format!("spaces.v1.SpaceService/{method}"), request).await.unwrap_err();
+            let refused = call(&planner, &format!("spaces.v1.SpaceService/{method}"), request).await.unwrap_err();
             assert_eq!(refused.reason, "SESSION_REQUIRED", "{method}");
         }
     }
 
+    /// A bot writes where people write (here: a short), answers to its
+    /// owner's blocks wherever blocks are checked, carries its new owner's
+    /// blocks once handed over, and never earns or spends coins.
     #[tokio::test]
     async fn a_bot_posts_like_a_person_but_never_past_its_owners_blocks_or_for_money() {
         use tokuly_proto::dev::{

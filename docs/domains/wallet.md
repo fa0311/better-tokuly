@@ -23,7 +23,7 @@ bundled: purchases go through a pluggable provider interface with a built-in
   (a sale, a gift, a reward, an adjustment) is refused when its account is
   locked, `NOT_FOR_BOTS` (`ledger::NOT_FOR_BOTS`), before anything moves.
   Domains that pay on their own (quest, ask rounds, monetization) settle it as
-  nothing owed.
+  nothing owed, and the refusal of an erased account too (`ledger::has_no_wallet`).
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
   `transfer` (coins to earnings, plus the platform fee), `refund`, `payout`,
   `payout_settlement`, `adjustment` (staff) and `closure` (account deletion).
@@ -39,8 +39,11 @@ lower limit of their own (a minor's cannot clear the ceiling); it stays when
 they turn 18, and the lower one is in force. Spending is the price of coin
 purchases paid that month or still waiting for payment, plus the `transfer`
 entries paid that month and not refunded; one coin counts as ¥1. A purchase
-that failed, was cancelled or expired counts until the provider has voided its
-checkout, since until then it may still be paid. Grants, spends and
+that failed, was cancelled or expired counts while it may be paid all the same:
+until its provider voided its checkout, or said that there is none. No unpaid
+purchase counts for longer than its lifetime and a day, whatever its provider
+leaves unsaid; one that turns out to be paid later counts in the month that is
+found out. Grants, spends and
 everything received are not spending. `StartPurchase` and every transfer check
 the limit under the payer's account row lock; a purchase is checked when it
 starts, never when it completes, so money that was taken always becomes coins.
@@ -96,18 +99,22 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
 `grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
 impression rewards) and `balance`. `Wallet` adds `transfer_with_fee` and
-`platform_fee_percent`: take the fee from these rather than hard-coding it.
+`platform_fee_percent`: take the fee from these rather than hard-coding it. Every fee, whoever's percentage it is, is
+`ledger_tx::fee_of`: rounded up, so no amount is too small to carry one.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
 same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
 `refund_by_key`) when what is paid for is a row of its own that must change with
-the coins, as a streak restore or a live gift; it locks its own rows first and
+the coins, as a streak restore, a live gift or a hint about a flame; it locks its own rows first and
 holds nothing slow while the account is locked. A transfer needs the payer's
 `ledger_tx::spending_ceiling`, read before the transaction opens, and a
 transaction that may queue at an account starts with `ledger_tx::bound`.
 
 Rules for callers:
 
+- **All or nothing.** A movement on the caller's transaction is a savepoint of its own: refused, or made before
+  under its key, it leaves nothing, not even an empty account of who had none or was erased. The caller may go on and
+  commit, without a savepoint around it.
 - **Idempotency.** A key names one movement: its kind, payer, recipient and
   amount. Repeating the call returns the original entry (`applied: false`).
   Using the key for anything else fails with `IDEMPOTENCY_KEY_REUSED` and moves
@@ -148,9 +155,28 @@ Rules for callers:
   limited.
 
 Payment providers: implement `tokuly_wallet::PaymentProvider`
-(`create_checkout`, `confirm`, `cancel_checkout`), register with
-`Wallet::add_payment_provider` (the first is the default) and report webhook
-results with `Wallet::settle_purchase(provider, reference, state)`.
+(`create_checkout`, `find_checkout`, `confirm`, `cancel_checkout`), register with
+`Wallet::add_payment_provider` (the first is the default) and report verified webhook
+results with `Wallet::settle_purchase(provider, reference, purchase_id, state)`.
+
+- Every call has a time limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the implementation does.
+- An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
+  provider that refuses answers `PaymentState::Failed`.
+- `create_checkout` sends the purchase ID as the provider's idempotency key: asked twice, it charges once.
+- `find_checkout` only looks. It answers "none" only when that is sure, otherwise with an error (a search that lags
+  behind).
+- A purchase with no reference whose provider never said "none" is one the wallet **does not know about**, in every
+  status but completed, however it got there (also by an earlier release). The provider is asked before a checkout may be
+  opened again: by the buyer's next try, by `ConfirmPurchase` and by `wallet.checkouts`. "None" settles it.
+- "None" is final for the job and for the spending limit, never for the buyer or the provider, which may have charged after
+  it said so. `ConfirmPurchase` asks about every purchase of the buyer's that has no reference and is not completed,
+  whatever its status and however long ago "none" was said. A payment found completes it and counts in the month it is
+  found.
+- A webhook names the purchase by the ID the wallet gave with the order. It finds a purchase that has no reference: the
+  provider is asked (`confirm`), its answer counts and not the webhook's, and the reference is stored with a payment or a
+  refusal. When neither the reference nor the purchase is known for this provider, or the purchase has another reference, it
+  fails with `PURCHASE_NOT_FOUND`. Answer the provider with an error whenever `settle_purchase` fails, so that it sends
+  the webhook again.
 
 ## Events
 
@@ -196,11 +222,18 @@ produce no `wallet.received`.
 
 `Wallet::spawn_workers` runs the consumer and two timers.
 
-- `wallet.checkouts`, every minute — purchases past their expiry: ask the provider one last time,
-  then complete, fail or expire them (an unreachable provider is retried for a
-  day first); then void the checkouts of unpaid purchases the provider could not
-  void when they closed. Every purchase has its turn each round, whichever fails; a round in which the provider failed
-  for one of them ends in an error, so a checkout that can never be voided is seen, and no other waits behind it.
+- `wallet.checkouts`, every minute — takes its turn with every purchase that waits for its provider:
+  - one the wallet does not know about: look for its checkout and take it over, paid or not (the job never opens one).
+    Purchases older than 90 days are left out, since a provider need not know them any more; a buyer's
+    `ConfirmPurchase` still asks about them;
+  - one past its expiry: ask one last time, then complete, fail or expire it. An unreachable provider is waited for for
+    a day; after that the purchase is closed and still asked about;
+  - a closed one whose checkout is not known to be void: ask whether it was paid after all, and void it if not.
+
+  The one looked at longest ago comes first. Each provider has turns of its own, eight at a time, so one that hangs
+  keeps no other waiting. A round begins nothing new after a minute; the next one starts with what was left. A purchase
+  the provider said nothing about is left alone for two minutes, then four, up to an hour. A round in which a provider
+  failed ends in an error, with one line for each provider: how many of its purchases, and the first one's ID.
 - `wallet.housekeeping`, hourly — erase the encrypted destination of payout requests closed long ago;
   prune the notice markers.
 
@@ -214,5 +247,5 @@ produce no `wallet.received`.
 
 `TOKULY_WALLET_*`: the development provider switch (default on unless
 `TOKULY_ENV=production`), platform fee percent, the daily bonus ladder, payout
-minimum, age, currency and rate, purchase lifetime and the minors' monthly limit
+minimum, age, currency and rate, purchase lifetime, the time limit of the payment provider and the minors' monthly limit
 (only the purchase lifetime is console-editable). Defaults are in `tokuly.example.toml`.

@@ -1,9 +1,19 @@
 import { onlineManager } from "@tanstack/react-query";
 import { Code, ConnectError, media } from "@tokuly/api";
-import { uploadAndProcess, uploadFile } from "#/lib/upload";
+import { AssetFailedError, TransferError } from "@tokuly/core/errors";
+import { uploadFile } from "#/features/media/upload";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
-import { clearOutbox, discard, previewMessage, resendWaiting, send, useOutbox } from "../outbox";
+import {
+  clearOutbox,
+  discard,
+  type Outgoing,
+  previewMessage,
+  resendWaiting,
+  retry,
+  send,
+  useOutbox,
+} from "../outbox";
 
 const mockSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
 const mockOtherSend = jest.fn(async (_request: Record<string, unknown>) => ({}));
@@ -17,7 +27,15 @@ let mockActive = true;
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn(), uploadFile: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({
+  newUpload: ({ uri, name, type }: { uri: string; name: string; type: string }) => ({
+    uri,
+    name,
+    contentType: type,
+    size: 3,
+  }),
+  uploadFile: jest.fn(),
+}));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "client-1" }));
 jest.mock("../data", () => ({
   // Whoever is signed in now: never the one an outgoing message is sent through.
@@ -45,7 +63,6 @@ beforeEach(() => {
   mockActive = true;
   let id = 0;
   const stored = async () => ({ id: `asset-${++id}` }) as media.Asset;
-  jest.mocked(uploadAndProcess).mockImplementation(stored);
   jest.mocked(uploadFile).mockImplementation(stored);
 });
 
@@ -55,19 +72,20 @@ test("each file goes up for what it is; a video is not waited for", async () => 
     files: [file("image", "a.jpg"), file("video", "b.mp4"), file("file", "c.pdf")],
   });
   await settled();
-  expect(uploadAndProcess).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "a.jpg" }),
-    expect.objectContaining({ purpose: media.AssetPurpose.CHAT_IMAGE, api: mockAccount.api }),
-  );
-  expect(uploadAndProcess).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "c.pdf" }),
-    expect.objectContaining({ purpose: media.AssetPurpose.CHAT_FILE }),
-  );
-  // The server goes on transcoding after the message is there.
-  expect(uploadFile).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "b.mp4" }),
-    expect.objectContaining({ purpose: media.AssetPurpose.CHAT_VIDEO }),
-  );
+  const purposes = jest
+    .mocked(uploadFile)
+    .mock.calls.map(([account, purpose, { name }, { until }]) => [
+      account === (mockAccount as unknown),
+      name,
+      purpose,
+      until,
+    ]);
+  // The server goes on transcoding a video after the message is there.
+  expect(purposes).toEqual([
+    [true, "a.jpg", media.AssetPurpose.CHAT_IMAGE, "ready"],
+    [true, "b.mp4", media.AssetPurpose.CHAT_VIDEO, "stored"],
+    [true, "c.pdf", media.AssetPurpose.CHAT_FILE, "ready"],
+  ]);
   expect(mockSend).toHaveBeenCalledWith(
     expect.objectContaining({
       conversationId: "c1",
@@ -111,7 +129,7 @@ test("a place goes out as the message's location", async () => {
 // it, and not through the one signed in now.
 test("nothing is sent once another account took over while the files went up", async () => {
   let finish: (asset: media.Asset) => void = () => {};
-  jest.mocked(uploadAndProcess).mockImplementationOnce(
+  jest.mocked(uploadFile).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         finish = resolve;
@@ -124,6 +142,38 @@ test("nothing is sent once another account took over while the files went up", a
   await settled();
   expect(mockSend).not.toHaveBeenCalled();
   expect(mockOtherSend).not.toHaveBeenCalled();
+  expect(useOutbox.getState().items.c1).toEqual([]);
+});
+
+test("a retry goes on where the upload stopped, but sends anew what the server could not use", async () => {
+  const failing = (error: Error) =>
+    jest.mocked(uploadFile).mockImplementationOnce(async (_account, _purpose, start, options) => {
+      options.save({ ...start, uploadId: "u1" });
+      throw error;
+    });
+  const queryClient = testQueryClient();
+  failing(new TransferError(500));
+  send(queryClient, "c1", { text: "", files: [file("file", "big.bin")] });
+  await settled();
+  const outgoing = () => useOutbox.getState().items.c1?.[0] as Outgoing;
+  expect(outgoing()).toMatchObject({ status: "failed" });
+  failing(new AssetFailedError("PROCESSING_FAILED"));
+  retry(queryClient, outgoing());
+  await settled();
+  retry(queryClient, outgoing());
+  await settled();
+  const starts = jest.mocked(uploadFile).mock.calls.map(([, , start]) => start.uploadId);
+  expect(starts).toEqual([undefined, "u1", undefined]);
+  expect(mockSend).toHaveBeenCalledTimes(1);
+});
+
+test("what an account left behind under way is nobody's", async () => {
+  jest.mocked(uploadFile).mockImplementationOnce(async () => {
+    mockActive = false;
+    throw new Error("the account changed");
+  });
+  send(testQueryClient(), "c1", { text: "ひみつ", files: [file("image", "a.jpg")] });
+  await settled();
   expect(useOutbox.getState().items.c1).toEqual([]);
 });
 

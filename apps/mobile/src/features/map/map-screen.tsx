@@ -69,6 +69,7 @@ import {
   useGatherings,
   useGhostSettings,
 } from "./data";
+import { DropPanel, useDropHead } from "./drops/panel";
 import { FlagCard } from "./flag-card";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
@@ -158,6 +159,8 @@ type Panel =
   | { kind: "point"; point: MapPoint }
   /** Something posted, where it happened. */
   | { kind: "post"; thing: Happening; post: PostRef }
+  /** Something left at a place for friends. */
+  | { kind: "drop"; id: string }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
   /** Who knows a cell of turf. */
@@ -201,6 +204,7 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "place",
   "point",
   "post",
+  "drop",
   "flag",
   "recap",
   "reel",
@@ -211,6 +215,7 @@ const TALL: ReadonlySet<Panel["kind"]> = new Set([
   "meet",
   "place",
   "point",
+  "drop",
   "me",
   "trips",
   "safety",
@@ -516,6 +521,10 @@ export function MapScreen() {
         setPanel({ kind: "post", thing: found.thing, post: found.post });
         focus(found.point.lng, found.point.lat, true);
         return;
+      case "drop":
+        setPanel({ kind: "drop", id: found.drop.id });
+        focus(found.point.lng, found.point.lat, true);
+        return;
       case "at":
         setPanel({ kind: "point", point: found.point });
         focus(found.point.lng, found.point.lat, true);
@@ -558,6 +567,11 @@ export function MapScreen() {
     open({ kind: "flag", flag, title, emoji });
     if (at !== "pin") focus(at.lng, at.lat, true);
   };
+  const openDrop = ({ drop, at }: Happening, open: typeof setPanel) => {
+    if (!drop) return;
+    open({ kind: "drop", id: drop.id });
+    if (at !== "pin") focus(at.lng, at.lat, true);
+  };
   const openRecap = (thing: Happening, open: typeof setPanel) => {
     if (!thing.way) return;
     open({ kind: "recap", thing });
@@ -566,6 +580,7 @@ export function MapScreen() {
   const opening = (open: typeof setPanel): OpensOnMap => ({
     onPost: (thing) => thing.post && open({ kind: "post", thing, post: thing.post }),
     onFlag: (thing) => openFlag(thing, open),
+    onDrop: (thing) => openDrop(thing, open),
     onRecap: (thing) => openRecap(thing, open),
     onReel: (userId) => setPanel({ kind: "reel", userId }),
   });
@@ -661,7 +676,9 @@ export function MapScreen() {
       : undefined;
   const gathering =
     panel?.kind === "gathering" ? gatherings.find(({ id }) => id === panel.id) : undefined;
+  const dropHead = useDropHead(panel?.kind === "drop" ? panel.id : undefined);
   const panelTitle = {
+    drop: dropHead.title,
     gathering: gathering
       ? t("gathering.count", { count: gathering.members.length })
       : t("gathering.over"),
@@ -692,6 +709,7 @@ export function MapScreen() {
   const panelUser = panelFriend?.user;
   const subtitles: Partial<Record<Panel["kind"], string>> = {
     friend: panelUser && handleOf({ user: panelUser }),
+    drop: dropHead.subtitle,
     list:
       !listMemberIds && Object.keys(friends).length > 0
         ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
@@ -1103,6 +1121,8 @@ export function MapScreen() {
                   <Text allowFontScaling={false} className="text-3xl">
                     🎯
                   </Text>
+                ) : panel.kind === "drop" ? (
+                  <UserFace link={false} user={dropHead.author} size="md" outlined />
                 ) : panel.kind === "recap" ? (
                   <UserFace link={false} user={panel.thing.user} size="md" outlined />
                 ) : panel.kind === "flag" ? (
@@ -1237,6 +1257,13 @@ export function MapScreen() {
                   key={panel.post.id}
                   thing={panel.thing}
                   post={panel.post}
+                  onGone={closePanel}
+                />
+              ) : panel.kind === "drop" ? (
+                <DropPanel
+                  key={panel.id}
+                  id={panel.id}
+                  onSharing={() => pushPanel({ kind: "sharing" })}
                   onGone={closePanel}
                 />
               ) : panel.kind === "ghost" ? (

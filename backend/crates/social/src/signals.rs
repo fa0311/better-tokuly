@@ -45,7 +45,7 @@ impl Social {
                 "social.buzz",
                 text.title,
                 text.body,
-                format!("/map?friend={user_id}"),
+                tokuly_core::pages::map_friend(user_id),
             )
             .actor(user_id)
             .collapse(format!("social.buzz:{user_id}"))
@@ -78,7 +78,7 @@ impl Social {
                 "social.knock",
                 text.title,
                 text.body,
-                format!("/map?friend={user_id}"),
+                tokuly_core::pages::map_friend(user_id),
             )
             .actor(user_id)
             .collapse(format!("social.knock:{user_id}"))

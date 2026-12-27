@@ -432,6 +432,8 @@ export function MessageBubble({
                 attachments={message.attachments}
                 mine={mine}
                 passing={isPassing(message)}
+                onLongPress={menu}
+                secretIn={message.encrypted && message}
               />
             )
           )}

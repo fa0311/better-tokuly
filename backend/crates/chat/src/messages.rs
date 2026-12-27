@@ -587,7 +587,7 @@ impl Chat {
             older.extend(newer);
             AppResult::Ok(MessageWindow::new(older, has_older, has_newer, (centre, centre.saturating_sub(1))))
         };
-        let first_unread = access.me.read_seq.max(access.me.history_from_seq) + 1;
+        let first_unread = access.me.reads.read_seq.max(access.me.history_from_seq) + 1;
         match position {
             Some(Position::Before(cursor)) => {
                 let before: i64 = page::decode_cursor(cursor)?;
@@ -655,7 +655,8 @@ impl Chat {
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
         query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.floor());
-        query.push(" AND x.kind <> ").push_bind(msg::VIEW_ONCE);
+        // Neither names its uploads: one opens once, of the other the server knows no more than that there are some.
+        query.push(" AND x.kind <> ALL(").push_bind(vec![msg::VIEW_ONCE, msg::ENCRYPTED]).push(")");
         if !kinds.is_empty() {
             query
                 .push(" AND a.kind = ANY(")

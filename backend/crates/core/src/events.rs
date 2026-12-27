@@ -31,7 +31,7 @@
 //! `social.friend.accepted`. The payload is JSON; the producing crate exposes
 //! the payload struct in its `events` module. See `docs/develop/backend/cross-domain.md`.
 mod consumer;
-mod relay;
+pub(crate) mod relay;
 mod signal;
 
 use chrono::{DateTime, Utc};
@@ -43,7 +43,7 @@ use uuid::Uuid;
 pub(crate) use self::{consumer::parse_name as parse_consumer_name, signal::Written};
 pub use self::{
     consumer::{ConsumeOptions, consume},
-    relay::{relay_running, run_outbox_relay},
+    relay::run_outbox_relay,
 };
 use crate::{
     bus::Bus,
@@ -70,7 +70,7 @@ pub const PARTITIONS: u8 = 16;
 /// transaction locks or updates, so that what it reports is still so when it
 /// commits. The kind
 /// names that entity (`"note"`, `"user"`): every producer of a topic uses the
-/// same one, which `crates/server/tests/server/event_keys.rs` checks against the table in
+/// same one, which `crates/server/src/event_keys.rs` checks against the table in
 /// `docs/develop/backend/cross-domain.md`. Only the ID is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key {

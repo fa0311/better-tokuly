@@ -15,9 +15,13 @@ use tokuly_core::{
     outbound::{self, ActivityAudience, ActivityEntry, Localized, SearchDoc},
     prelude::*,
     text::excerpt,
+    text_tables::TextTable,
     wheres::SubjectKey,
 };
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_media::{
+    assets::{self, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     ask::{AnswerAudience, UpdateAnswerRequest},
     common::SubjectType,
@@ -106,6 +110,18 @@ impl Draft {
     }
 }
 
+/// The answers among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "ask_questions",
+    key: "id",
+    rows: "ask_questions",
+    text: "answer_text",
+    author: "owner_id",
+    live: "removed_at IS NULL",
+    walked: true,
+    changed: None,
+};
+
 impl Ask {
     async fn limit_answers(&self, owner: Uuid) -> AppResult<()> {
         self.core.cache.rate_limit(&format!("ask:answer:{owner}"), ANSWERS_PER_HOUR, Duration::from_secs(3600)).await
@@ -177,9 +193,10 @@ impl Ask {
         .fetch_optional(&mut *tx)
         .await?;
         // Someone else (another device) answered between the check and here.
-        let answered = answered.ok_or_else(|| {
+        let mut answered = answered.ok_or_else(|| {
             AppError::precondition("QUESTION_ALREADY_ANSWERED", "this question already has an answer; edit it instead")
         })?;
+        answered.link = text_links::posted(&mut tx, &TEXTS, question_id, &answered.answer_text).await?;
         if let Some((asset_id, _)) = &draft.image {
             assets::attach(&mut *tx, *asset_id, &answer_holder(question_id), shown).await?;
         }
@@ -265,8 +282,9 @@ impl Ask {
         .bind(content_changed)
         .fetch_optional(&mut *tx)
         .await?;
-        let updated = updated
+        let mut updated = updated
             .ok_or_else(|| AppError::precondition("QUESTION_NOT_ANSWERED", "this question has no answer yet"))?;
+        updated.link = text_links::edited(&mut tx, &TEXTS, question_id, &updated.answer_text).await?;
         if new_image_id != current.answer_image_asset_id {
             assets::replace(&mut tx, &holder, new_image_id.as_slice(), shown).await?;
         }
@@ -281,7 +299,8 @@ impl Ask {
         Ok(updated)
     }
 
-    /// Removes the answer; the question goes back to the inbox.
+    /// Removes the answer; the question goes back to the inbox. What people
+    /// gave the answer goes with it: another one starts with nothing.
     pub(crate) async fn clear_answer(&self, owner: Uuid, question_id: Uuid) -> AppResult<QuestionRow> {
         let current = self.owned_question(owner, question_id).await?;
         ensure!(current.folder == ANSWERED, precondition, "QUESTION_NOT_ANSWERED", "this question has no answer");
@@ -289,7 +308,7 @@ impl Ask {
         let cleared: Option<QuestionRow> = sqlx::query_as(concat!(
             "UPDATE ask_questions q
              SET folder = 1, answer_text = '', answer_image = NULL, answer_image_asset_id = NULL, answer_stamp_id = NULL,
-                 answer_audience = 0, answered_at = NULL, answer_edited_at = NULL
+                 answer_audience = 0, answered_at = NULL, answer_edited_at = NULL, like_count = 0, comment_count = 0
              WHERE q.owner_id = $1 AND q.id = $2 AND q.folder = 2 AND ",
             in_box!(),
             " RETURNING ",
@@ -299,9 +318,11 @@ impl Ask {
         .bind(question_id)
         .fetch_optional(&mut *tx)
         .await?;
-        let cleared =
+        let mut cleared =
             cleared.ok_or_else(|| AppError::precondition("QUESTION_NOT_ANSWERED", "this question has no answer"))?;
+        cleared.link = text_links::edited(&mut tx, &TEXTS, question_id, "").await?;
         self.retract_answer(&mut tx, &current, Some(owner)).await?;
+        outbound::subject_emptied(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, question_id).await?;
         tx.commit().await?;
         Ok(cleared)
     }
@@ -438,10 +459,10 @@ pub(crate) fn search_doc(answer: &QuestionRow) -> SearchDoc {
         owner_id: Some(answer.owner_id),
         public: answer.is_public(),
         image_url: answer_image_url(answer),
-        path: question_path(answer.id),
+        path: Some(question_path(answer.id)),
         created_at: answer.answered_at.unwrap_or(answer.created_at).timestamp(),
         score: f64::from(answer.like_count),
-        extra: serde_json::json!({ "anonymous": !answer.signed, "comment_count": answer.comment_count }),
+        extra: serde_json::json!({ "anonymous": !answer.signed }),
     }
 }
 

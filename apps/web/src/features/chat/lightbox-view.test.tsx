@@ -4,6 +4,7 @@ import { media } from "@tokuly/api";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachVideo } from "#/lib/hls";
 import { LightboxVideo } from "./lightbox-view";
 
 vi.mock("#/lib/hls", async (original) => ({
@@ -59,8 +60,17 @@ describe("LightboxVideo", () => {
     expect(host.querySelector("video")?.autoplay).toBe(false);
     show(true, heard);
     expect(play).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("video")?.autoplay).toBe(true);
     show(false, heard);
     expect(pause).toHaveBeenCalled();
+  });
+
+  it("is played once it has its address, which would end a play from before", () => {
+    vi.mocked(attachVideo).mockClear();
+    show(true, { pointer: 0, keys: [] });
+    const [attached] = vi.mocked(attachVideo).mock.invocationCallOrder;
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play.mock.invocationCallOrder[0]).toBeGreaterThan(attached ?? Number.POSITIVE_INFINITY);
   });
 
   it("keeps a drag on its control bar and its own keys from the lightbox, but not Escape", () => {

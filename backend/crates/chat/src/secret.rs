@@ -1,5 +1,5 @@
 //! Secret talks (シークレットトーク): end-to-end encrypted conversations of two
-//! friends on MLS (RFC 9420).
+//! friends, or of a group of them, on MLS (RFC 9420).
 //!
 //! This server is MLS's delivery and authentication service and nothing
 //! more. It never sees a key that decrypts anything:
@@ -9,8 +9,8 @@
 //!   long as its session: signing out, a revocation or the expiry takes it
 //!   out of every listing at once, and [`Chat::sweep_secret_devices`] deletes
 //!   the rows. An account has at most `e2ee_max_devices` live devices. Its
-//!   public key stays ([`Chat::list_device_keys`]): commits still to be read
-//!   name the device after it is gone.
+//!   public key stays as long as a commit that is kept names the device
+//!   ([`Chat::list_device_keys`]).
 //! - **KeyPackages.** A device publishes up to [`MAX_KEY_PACKAGES`]
 //!   KeyPackages. Only a member device of an open secret talk the two share
 //!   can take one, a limited number of times per hour, and a device's last
@@ -22,9 +22,20 @@
 //!   refused (`STALE_EPOCH`), so every member device sees the same sequence.
 //!   Messages are accepted only in the current epoch, so a message log reads
 //!   in epoch order.
+//! - **Who is gone is out before anything more is said.** A commit says which
+//!   devices the group then has. One that keeps a device that no longer
+//!   belongs there is refused, and so is every message while the group holds
+//!   one (`GROUP_CHANGED`): the sender's device commits its removal first.
+//!   This is RFC 9420's rule for a pending proposal (section 12.4), with the
+//!   server's list of devices in the place of proposals.
+//! - **What a group is called** is in the group, for its devices alone. A
+//!   commit says a digest of it, by which only the owner and admins change it.
 //! - **Delivery.** Commits are kept for the devices that have not applied
 //!   them yet ([`prune_commits`]), welcomes wait for the device they add, messages are ordinary rows of the
 //!   conversation whose content is ciphertext (`MESSAGE_KIND_ENCRYPTED`).
+//! - **Attachments.** Files are uploads the sender's device encrypted
+//!   (`ASSET_PURPOSE_CHAT_SECRET`); the message names them beside its
+//!   ciphertext, which holds their keys. Only the members are told where they are ([`Chat::encrypted_attachments`]).
 //!
 //! Which devices belong in a group is the server's answer
 //! ([`Chat::secret_group`]); the members' clients add the missing ones and
@@ -35,17 +46,23 @@ use std::time::Duration;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
 use tokuly_identity::users;
-use tokuly_proto::chat as pb;
+use tokuly_media::assets;
+use tokuly_proto::{chat as pb, media::AssetPurpose};
 use tokuly_social::graph;
 
 use crate::{
     Chat,
-    access::{self, Access, conversation_not_found},
+    access::{self, Access, conversation_not_found, message_not_found},
+    content,
+    conversations::not_allowed,
     events::{CONVERSATION_CREATED, ConversationCreated},
-    model::{CONV, ConversationRow, MessageRow, kind, msg, request},
+    model::{CONV, ConversationRow, MessageRow, SystemPayload, kind, msg, request},
     notices,
     send::{Draft, MlsContent, Notify},
 };
+
+/// What a secret message may carry: files its sender's device encrypted.
+const SECRET_PURPOSES: &[AssetPurpose] = &[AssetPurpose::ASSET_PURPOSE_CHAT_SECRET];
 
 /// KeyPackages one device may have on the server.
 pub const MAX_KEY_PACKAGES: i64 = 20;
@@ -56,6 +73,10 @@ const COMMIT_PAGE: i64 = 100;
 /// Bytes of commits kept per secret talk, whatever its devices send. A commit
 /// is a few KiB, so this is far more than a device that comes back needs.
 pub const MAX_COMMIT_BYTES: i64 = 4 * 1024 * 1024;
+/// Devices a group may have: what one request of `SecretTalkService` names.
+pub const MAX_GROUP_DEVICES: i64 = 500;
+/// The digest of a group's name is a SHA-256.
+const NAME_DIGEST_BYTES: usize = 32;
 /// Unsent messages named per `ListUnsent` page.
 pub const UNSENT_PAGE: usize = 500;
 
@@ -80,6 +101,14 @@ pub(crate) fn stale_epoch() -> AppError {
         connectrpc::ErrorCode::Aborted,
         "STALE_EPOCH",
         "the group has moved on to a later epoch: catch up and try again",
+    )
+}
+
+pub(crate) fn group_changed() -> AppError {
+    AppError::new(
+        connectrpc::ErrorCode::Aborted,
+        "GROUP_CHANGED",
+        "a device does not belong in the group (any more): read the group, bring it in line and try again",
     )
 }
 
@@ -140,6 +169,8 @@ pub(crate) struct GroupView {
     pub epoch: i64,
     pub devices: Vec<GroupDeviceRow>,
     pub open: bool,
+    /// Of the name it was last given (see [`CommitIn::name_digest`]).
+    pub name_digest: Option<Vec<u8>>,
 }
 
 /// A claimed KeyPackage.
@@ -150,12 +181,34 @@ pub(crate) struct Claimed {
     pub data: Vec<u8>,
 }
 
-/// A welcome handed in with a commit.
+/// A commit as its device hands it in.
 #[derive(Debug, Clone)]
-pub(crate) struct WelcomeIn {
-    pub device_id: Uuid,
-    pub key_package_id: Uuid,
+pub(crate) struct CommitIn {
+    /// The epoch it was made in.
+    pub epoch: i64,
+    /// Empty when the group starts over.
     pub data: Vec<u8>,
+    pub restart: bool,
+    /// The devices the group then has.
+    pub device_ids: Vec<Uuid>,
+    /// For every device it adds; empty when there is none.
+    pub welcome: Vec<u8>,
+    /// The devices it adds, each with the KeyPackage it was added by.
+    pub welcomed: Vec<(Uuid, Uuid)>,
+    /// A digest of the name the group then has, which says nothing about it;
+    /// `None` when it has none.
+    pub name_digest: Option<Vec<u8>>,
+}
+
+/// An accepted commit.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct CommitRow {
+    pub epoch: i64,
+    pub device_id: Option<Uuid>,
+    pub data: Vec<u8>,
+    pub device_ids: Vec<Uuid>,
+    pub restart: bool,
+    pub name_digest: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -240,10 +293,7 @@ impl Chat {
         .bind(request::PENDING)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("INSERT INTO chat_mls_groups (conversation_id) VALUES ($1)")
-            .bind(conversation_id)
-            .execute(&mut *tx)
-            .await?;
+        create_mls_group(&mut tx, conversation_id).await?;
         let created =
             ConversationCreated { conversation_id, kind: i32::from(kind::SECRET), member_ids: vec![me, other] };
         events::emit(&mut *tx, CONVERSATION_CREATED, Key::of("conversation", conversation_id), Some(me), &created)
@@ -265,13 +315,17 @@ impl Chat {
         Ok(access)
     }
 
-    /// Both members accepted: devices may be added and messages sent.
+    /// Whether devices may be added and messages sent: once both people of a
+    /// talk of two accepted.
     async fn secret_open(&self, access: &Access) -> AppResult<bool> {
+        if access.conv.is_group() {
+            return Ok(access.me.is_accepted());
+        }
         let Some(other) = access.other_user() else { return Ok(false) };
         Ok(access.me.is_accepted() && self.request_state_of(access.conv.id, other).await? == Some(request::ACCEPTED))
     }
 
-    /// Tells every device of both members that the group changed.
+    /// Tells every device of the members that the group changed.
     pub(crate) async fn push_secret_changed(&self, conversation_id: Uuid) {
         let epoch: AppResult<Option<i64>> =
             sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1")
@@ -294,10 +348,10 @@ impl Chat {
     async fn push_secret_talks_of(&self, user_id: Uuid) {
         let talks: AppResult<Vec<Uuid>> = sqlx::query_scalar(
             "SELECT m.conversation_id FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
-             WHERE m.user_id = $1 AND c.kind = $2",
+             WHERE m.user_id = $1 AND c.kind = ANY($2)",
         )
         .bind(user_id)
-        .bind(kind::SECRET)
+        .bind([kind::SECRET, kind::SECRET_GROUP])
         .fetch_all(&self.core.db)
         .await
         .map_err(Into::into);
@@ -384,8 +438,8 @@ impl Chat {
     /// Deletes devices whose session ended (sign-out, revocation, expiry);
     /// listings left them out already. The commits only they still needed go
     /// too, and the other devices are told to take them out of their groups.
-    /// The keys of devices that are gone go with the last secret talk that
-    /// could name them. Returns how many devices went.
+    /// The keys of devices that are gone go with the last commit that names
+    /// them. Returns how many devices went.
     pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
         let mut tx = self.core.db.begin().await?;
         let (devices, talks): (i64, Vec<Uuid>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -396,13 +450,18 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         prune_commits(&mut tx, &talks).await?;
-        sqlx::query(sqlx::AssertSqlSafe(format!(
+        sqlx::query(
             "DELETE FROM chat_mls_device_keys k
              WHERE NOT EXISTS (SELECT 1 FROM chat_mls_devices d WHERE d.id = k.device_id)
-               AND NOT EXISTS (SELECT 1 FROM chat_conversations c WHERE c.kind = {secret} AND c.user_lo = k.user_id)
-               AND NOT EXISTS (SELECT 1 FROM chat_conversations c WHERE c.kind = {secret} AND c.user_hi = k.user_id)",
-            secret = kind::SECRET
-        )))
+               AND NOT EXISTS (SELECT 1 FROM chat_mls_commits c WHERE c.device_ids @> ARRAY[k.device_id])",
+        )
+        .execute(&mut *tx)
+        .await?;
+        // Welcomes whose last device joined, or is gone.
+        sqlx::query(
+            "DELETE FROM chat_mls_welcome_messages g WHERE NOT EXISTS (
+                 SELECT 1 FROM chat_mls_welcomes w WHERE w.conversation_id = g.conversation_id AND w.epoch = g.epoch)",
+        )
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -485,16 +544,15 @@ impl Chat {
     // ───────────────────────────── the group ─────────────────────────────
 
     async fn group_devices(&self, conv: &ConversationRow) -> AppResult<Vec<GroupDeviceRow>> {
-        let Some((lo, hi)) = conv.pair() else { return Ok(Vec::new()) };
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT d.id, d.user_id, k.signature_key, d.created_at,
                     EXISTS (SELECT 1 FROM chat_mls_key_packages p WHERE p.device_id = d.id AND p.expires_at > now()) AS addable
-             FROM chat_mls_devices d JOIN chat_mls_device_keys k ON k.device_id = d.id
-             WHERE d.user_id = ANY($1) AND {LIVE}
-               AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = d.user_id)
+             FROM chat_members m
+             JOIN chat_mls_devices d ON d.user_id = m.user_id
+             JOIN chat_mls_device_keys k ON k.device_id = d.id
+             WHERE m.conversation_id = $1 AND {LIVE}
              ORDER BY d.created_at, d.id"
         )))
-        .bind([lo, hi])
         .bind(conv.id)
         .fetch_all(&self.core.db)
         .await?)
@@ -502,30 +560,35 @@ impl Chat {
 
     pub(crate) async fn secret_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<GroupView> {
         let access = self.secret_access(user_id, conversation_id).await?;
-        let epoch: i64 = sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1")
-            .bind(conversation_id)
-            .fetch_one(&self.core.db)
-            .await?;
+        let (epoch, name_digest): (i64, Option<Vec<u8>>) =
+            sqlx::query_as("SELECT epoch, name_digest FROM chat_mls_groups WHERE conversation_id = $1")
+                .bind(conversation_id)
+                .fetch_one(&self.core.db)
+                .await?;
         let devices = self.group_devices(&access.conv).await?;
         let open = self.secret_open(&access).await?;
-        Ok(GroupView { epoch, devices, open })
+        Ok(GroupView { epoch, devices, open, name_digest })
     }
 
-    /// The keys of those of `devices` that are or were devices of the secret
-    /// talk's two people.
+    /// The keys of those of `devices` that are or were a member's, or are named
+    /// by a commit that is kept: a device that was away reads there of members
+    /// who left meanwhile.
     pub(crate) async fn list_device_keys(
         &self,
         user_id: Uuid,
         conversation_id: Uuid,
         devices: &[Uuid],
     ) -> AppResult<Vec<DeviceKeyRow>> {
-        let access = self.secret_access(user_id, conversation_id).await?;
-        let Some((lo, hi)) = access.conv.pair() else { return Ok(Vec::new()) };
+        self.secret_access(user_id, conversation_id).await?;
         Ok(sqlx::query_as(
-            "SELECT device_id, user_id, signature_key FROM chat_mls_device_keys WHERE device_id = ANY($1) AND user_id = ANY($2)",
+            "SELECT k.device_id, k.user_id, k.signature_key FROM chat_mls_device_keys k
+             WHERE k.device_id = ANY($1)
+               AND (EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = k.user_id)
+                    OR EXISTS (SELECT 1 FROM chat_mls_commits c
+                               WHERE c.conversation_id = $2 AND c.device_ids @> ARRAY[k.device_id]))",
         )
         .bind(devices)
-        .bind([lo, hi])
+        .bind(conversation_id)
         .fetch_all(&self.core.db)
         .await?)
     }
@@ -567,12 +630,10 @@ impl Chat {
             )
             .await?;
         let allowed: Vec<Uuid> = self.group_devices(&access.conv).await?.into_iter().map(|device| device.id).collect();
-        ensure!(
-            targets.iter().all(|target| allowed.contains(target) && *target != device_id),
-            not_found,
-            "DEVICE_NOT_FOUND",
-            "device not found"
-        );
+        // Its person left, or it signed out, since the caller read the group.
+        if !targets.iter().all(|target| allowed.contains(target) && *target != device_id) {
+            return Err(group_changed());
+        }
         let mut claimed = Vec::with_capacity(targets.len());
         for &target in targets {
             let mut tx = core.db.begin().await?;
@@ -601,18 +662,30 @@ impl Chat {
         Ok(claimed)
     }
 
-    /// Accepts a commit made in `epoch` when that is still the group's
-    /// epoch, stores it with its welcomes and tells both members.
+    /// Accepts a commit made in the group's current epoch that leaves only
+    /// devices in it that belong there, stores it with its welcome and tells
+    /// the members.
     pub(crate) async fn secret_commit(
         &self,
         auth: &AuthContext,
         conversation_id: Uuid,
         device_id: Uuid,
-        epoch: i64,
-        commit: &[u8],
-        welcomes: &[WelcomeIn],
+        new: &CommitIn,
     ) -> AppResult<i64> {
-        let access = self.group_member_device(auth, conversation_id, device_id).await?;
+        self.group_member_device(auth, conversation_id, device_id).await?;
+        ensure!(
+            new.restart == new.data.is_empty() && new.device_ids.contains(&device_id),
+            invalid,
+            "COMMIT_INVALID",
+            "a commit has its bytes, or starts the group over, and keeps the device that makes it"
+        );
+        ensure!(
+            new.welcome.is_empty() == new.welcomed.is_empty()
+                && new.welcomed.iter().all(|(id, _)| *id != device_id && new.device_ids.contains(id)),
+            invalid,
+            "WELCOME_INVALID",
+            "a welcome is for devices the commit adds"
+        );
         let core = &self.core;
         core.cache
             .rate_limit(
@@ -621,14 +694,10 @@ impl Chat {
                 Duration::from_secs(3600),
             )
             .await?;
-        let allowed: Vec<Uuid> = self.group_devices(&access.conv).await?.into_iter().map(|device| device.id).collect();
-        ensure!(
-            welcomes.iter().all(|welcome| allowed.contains(&welcome.device_id)),
-            not_found,
-            "DEVICE_NOT_FOUND",
-            "device not found"
-        );
         let mut tx = core.db.begin().await?;
+        // Members come and go under this lock, and messages are posted under it.
+        let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
+        let epoch = new.epoch;
         let moved = sqlx::query(
             "UPDATE chat_mls_groups SET epoch = epoch + 1, updated_at = now() WHERE conversation_id = $1 AND epoch = $2",
         )
@@ -639,21 +708,42 @@ impl Chat {
         if moved.rows_affected() == 0 {
             return Err(stale_epoch());
         }
-        sqlx::query("INSERT INTO chat_mls_commits (conversation_id, epoch, device_id, data) VALUES ($1, $2, $3, $4)")
-            .bind(conversation_id)
-            .bind(epoch)
-            .bind(device_id)
-            .bind(commit)
-            .execute(&mut *tx)
-            .await?;
-        // The committer may still have to read its own commit back.
+        ensure_all_belong(&mut tx, conversation_id, &new.device_ids).await?;
+        let named = note_name(&mut tx, &conv, auth.user_id, new).await?;
+        sqlx::query(
+            "INSERT INTO chat_mls_commits (conversation_id, epoch, device_id, data, device_ids, restart, name_digest)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(conversation_id)
+        .bind(epoch)
+        .bind(device_id)
+        .bind(&new.data)
+        .bind(&new.device_ids)
+        .bind(new.restart)
+        .bind(&new.name_digest)
+        .execute(&mut *tx)
+        .await?;
+        // The committer may still have to read its own commit back, and whoever
+        // is added asks whose the devices are that the commit names.
         note_position(&mut tx, conversation_id, device_id, epoch).await?;
-        for welcome in welcomes {
-            store_welcome(&mut tx, conversation_id, epoch + 1, welcome).await?;
-            note_position(&mut tx, conversation_id, welcome.device_id, epoch + 1).await?;
+        if !new.welcomed.is_empty() {
+            store_welcome(&mut tx, conversation_id, epoch + 1, new).await?;
+            for (added, _) in &new.welcomed {
+                note_position(&mut tx, conversation_id, *added, epoch).await?;
+            }
         }
         prune_commits(&mut tx, &[conversation_id]).await?;
+        // That it has another name, and by whom: what it is only its devices can read.
+        let line = if named {
+            let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_GROUP_RENAMED, Some(auth.user_id));
+            Some(self.post(&mut tx, &mut conv, Draft::system(payload)).await?)
+        } else {
+            None
+        };
         tx.commit().await?;
+        if let Some(line) = &line {
+            self.announce(line).await;
+        }
         self.push_secret_changed(conversation_id).await;
         Ok(epoch + 1)
     }
@@ -697,10 +787,10 @@ impl Chat {
         user_id: Uuid,
         conversation_id: Uuid,
         from_epoch: i64,
-    ) -> AppResult<Vec<(i64, Vec<u8>)>> {
+    ) -> AppResult<Vec<CommitRow>> {
         self.secret_access(user_id, conversation_id).await?;
         Ok(sqlx::query_as(
-            "SELECT epoch, data FROM chat_mls_commits WHERE conversation_id = $1 AND epoch >= $2 ORDER BY epoch LIMIT $3",
+            "SELECT epoch, device_id, data, device_ids, restart, name_digest FROM chat_mls_commits WHERE conversation_id = $1 AND epoch >= $2 ORDER BY epoch LIMIT $3",
         )
         .bind(conversation_id)
         .bind(from_epoch)
@@ -714,7 +804,8 @@ impl Chat {
         self.own_device(auth, device_id).await?;
         // Only of secret talks the caller is still in.
         Ok(sqlx::query_as(
-            "SELECT w.conversation_id, w.epoch, w.key_package_id, w.data FROM chat_mls_welcomes w
+            "SELECT w.conversation_id, w.epoch, w.key_package_id, g.data FROM chat_mls_welcomes w
+             JOIN chat_mls_welcome_messages g ON g.conversation_id = w.conversation_id AND g.epoch = w.epoch
              WHERE w.device_id = $1
                AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = w.conversation_id AND m.user_id = $2)
              ORDER BY w.created_at",
@@ -743,6 +834,38 @@ impl Chat {
 
     // ───────────────────────────── messages ─────────────────────────────
 
+    /// The uploads of an encrypted message, with their addresses, for a member. What was unsent has none.
+    pub(crate) async fn encrypted_attachments(
+        &self,
+        user_id: Uuid,
+        message_id: Uuid,
+    ) -> AppResult<Vec<pb::EncryptedAttachment>> {
+        self.ensure_secret_enabled()?;
+        let (access, row) = self.message_access(user_id, message_id).await?;
+        if !access.conv.is_secret() {
+            return Err(not_a_secret_talk());
+        }
+        if row.is_deleted() || row.is_expired() {
+            return Err(message_not_found());
+        }
+        let asset_ids: Vec<Uuid> =
+            sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1 ORDER BY position")
+                .bind(message_id)
+                .fetch_all(&self.core.db)
+                .await?;
+        let found = assets::find_many(&self.core, &asset_ids).await?;
+        Ok(found
+            .into_iter()
+            .filter(|asset| !asset.url.is_empty())
+            .map(|asset| pb::EncryptedAttachment {
+                asset_id: asset.id.to_string(),
+                url: asset.url,
+                size_bytes: asset.size_bytes,
+                ..Default::default()
+            })
+            .collect())
+    }
+
     /// Stores an encrypted message made in the group's current epoch.
     pub(crate) async fn send_encrypted(
         &self,
@@ -759,8 +882,18 @@ impl Chat {
         }
         self.ensure_can_send(&access, access::Content::Plain).await?;
         self.limit_sending(user_id).await?;
+        ensure!(
+            !req.control || req.attachment_asset_ids.is_empty(),
+            invalid,
+            "ATTACHMENTS_NOT_ALLOWED",
+            "an edit or a reaction carries no uploads"
+        );
+        let attachments = self
+            .resolve_attachments(user_id, &req.attachment_asset_ids, SECRET_PURPOSES, content::MAX_ATTACHMENTS)
+            .await?;
         let mut draft = Draft {
             client_id: Some(req.client_id.clone()),
+            attachments,
             mls: Some(MlsContent {
                 epoch: req.epoch,
                 device_id,
@@ -785,6 +918,7 @@ impl Chat {
         if epoch != req.epoch {
             return Err(stale_epoch());
         }
+        ensure_group_is_current(&mut tx, conversation_id, epoch).await?;
         let posted = self.post(&mut tx, &mut conv, draft).await?;
         tx.commit().await?;
         self.announce(&posted).await;
@@ -834,22 +968,152 @@ pub(crate) async fn note_unsent(
     Ok(())
 }
 
+/// The MLS group of a secret talk that was just made, before its first commit.
+pub(crate) async fn create_mls_group(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
+    sqlx::query("INSERT INTO chat_mls_groups (conversation_id) VALUES ($1)")
+        .bind(conversation_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Fails with `GROUP_CHANGED` unless every one of these devices is a live one
+/// of a member. The caller holds the conversation's row lock.
+async fn ensure_all_belong(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    device_ids: &[Uuid],
+) -> AppResult<()> {
+    let belong: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM chat_mls_devices d
+         JOIN chat_members m ON m.conversation_id = $1 AND m.user_id = d.user_id
+         WHERE d.id = ANY($2) AND {LIVE}"
+    )))
+    .bind(conversation_id)
+    .bind(device_ids)
+    .fetch_one(&mut **tx)
+    .await?;
+    if belong == device_ids.len() as i64 { Ok(()) } else { Err(group_changed()) }
+}
+
+/// [`ensure_all_belong`] of the devices the group has at `epoch`, by the
+/// commit that led there.
+async fn ensure_group_is_current(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    epoch: i64,
+) -> AppResult<()> {
+    let device_ids: Option<Vec<Uuid>> =
+        sqlx::query_scalar("SELECT device_ids FROM chat_mls_commits WHERE conversation_id = $1 AND epoch = $2 - 1")
+            .bind(conversation_id)
+            .bind(epoch)
+            .fetch_optional(&mut **tx)
+            .await?;
+    match device_ids {
+        Some(device_ids) => ensure_all_belong(tx, conversation_id, &device_ids).await,
+        // There is no group yet for anything to be encrypted to.
+        None => Err(stale_epoch()),
+    }
+}
+
+/// What a commit does to the group's name; whether the group is given another
+/// one. The server cannot read it and goes by its digest: another one than the
+/// group was last given is the owner's and the admins' to give, and the same
+/// one may be put back by anybody (the group had started over on a device that
+/// did not know it). The other devices compare the digest with the group they
+/// get. The caller holds the conversation's row lock.
+async fn note_name(
+    tx: &mut Transaction<'_, Postgres>,
+    conv: &ConversationRow,
+    user_id: Uuid,
+    new: &CommitIn,
+) -> AppResult<bool> {
+    let Some(digest) = &new.name_digest else { return Ok(false) };
+    ensure!(
+        conv.kind == kind::SECRET_GROUP && digest.len() == NAME_DIGEST_BYTES,
+        invalid,
+        "COMMIT_INVALID",
+        "only a group has a name, told by a digest of it"
+    );
+    if !new.restart {
+        let before: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT name_digest FROM chat_mls_commits WHERE conversation_id = $1 AND epoch = $2 - 1",
+        )
+        .bind(conv.id)
+        .bind(new.epoch)
+        .fetch_optional(&mut **tx)
+        .await?
+        .flatten();
+        if before.as_ref() != Some(digest) {
+            // It carries the name, for every device of the epoch it was made in.
+            ensure_group_is_current(tx, conv.id, new.epoch).await?;
+        }
+    }
+    let known: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT name_digest FROM chat_mls_groups WHERE conversation_id = $1")
+            .bind(conv.id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if known.as_ref() == Some(digest) {
+        return Ok(false);
+    }
+    let me = access::member_in_tx(tx, conv.id, user_id).await?.ok_or_else(conversation_not_found)?;
+    if !me.manages() {
+        return Err(not_allowed());
+    }
+    sqlx::query("UPDATE chat_mls_groups SET name_digest = $2 WHERE conversation_id = $1")
+        .bind(conv.id)
+        .bind(digest)
+        .execute(&mut **tx)
+        .await?;
+    Ok(true)
+}
+
+/// What a member who left still had to fetch: nobody keeps commits for their
+/// devices any more, and no welcome waits for them.
+pub(crate) async fn forget_member_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    for table in ["chat_mls_positions", "chat_mls_welcomes"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} t USING chat_mls_devices d
+             WHERE t.conversation_id = $1 AND d.id = t.device_id AND d.user_id = $2"
+        )))
+        .bind(conversation_id)
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Keeps a commit's welcome for the devices it adds; one that waited for a
+/// device before is of no use to it any more.
 async fn store_welcome(
     tx: &mut Transaction<'_, Postgres>,
     conversation_id: Uuid,
     epoch: i64,
-    welcome: &WelcomeIn,
+    new: &CommitIn,
 ) -> AppResult<()> {
+    sqlx::query("INSERT INTO chat_mls_welcome_messages (conversation_id, epoch, data) VALUES ($1, $2, $3)")
+        .bind(conversation_id)
+        .bind(epoch)
+        .bind(&new.welcome)
+        .execute(&mut **tx)
+        .await?;
+    let (devices, key_packages): (Vec<Uuid>, Vec<Uuid>) = new.welcomed.iter().copied().unzip();
     sqlx::query(
-        "INSERT INTO chat_mls_welcomes (device_id, conversation_id, epoch, key_package_id, data) VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO chat_mls_welcomes (device_id, conversation_id, epoch, key_package_id)
+         SELECT device_id, $1, $2, key_package_id FROM unnest($3::uuid[], $4::uuid[]) AS added (device_id, key_package_id)
          ON CONFLICT (device_id, conversation_id)
-         DO UPDATE SET epoch = EXCLUDED.epoch, key_package_id = EXCLUDED.key_package_id, data = EXCLUDED.data, created_at = now()",
+         DO UPDATE SET epoch = EXCLUDED.epoch, key_package_id = EXCLUDED.key_package_id, created_at = now()",
     )
-    .bind(welcome.device_id)
     .bind(conversation_id)
     .bind(epoch)
-    .bind(welcome.key_package_id)
-    .bind(&welcome.data)
+    .bind(&devices)
+    .bind(&key_packages)
     .execute(&mut **tx)
     .await?;
     Ok(())

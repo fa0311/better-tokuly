@@ -24,7 +24,6 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     adults_only_shown,
     analytics::AnalyticsEvent,
-    events,
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -36,7 +35,6 @@ use tokuly_wallet::ledger;
 use crate::{
     Stamp,
     access::{Holding, Viewer},
-    events::{PACK_PURCHASED, PackPurchase},
     installs,
     model::{PackRow, pack_columns, status},
     packs, stats,
@@ -318,7 +316,7 @@ impl Stamp {
                     self.end_order(order).await?;
                     // The creator's account was erased a moment ago: their
                     // packs leave the store as soon as the stamp domain hears of it.
-                    return Err(Unsettled::Failed(if e.reason == "ACCOUNT_CLOSED" { not_for_sale() } else { e }));
+                    return Err(Unsettled::Failed(if e.reason == ledger::ACCOUNT_CLOSED { not_for_sale() } else { e }));
                 }
                 // Perhaps after the payment committed: the order stays held.
                 Err(e) => return Err(Unsettled::Unclear(e)),
@@ -480,7 +478,7 @@ impl Stamp {
             .await?;
         // A concurrent retry may have recorded it already; count the sale once.
         if recorded {
-            self.announce_sale(&mut tx, user_id, pack, payment, price).await?;
+            self.announce_sale(&mut tx, user_id, pack, payment).await?;
         }
         installs::install(&mut tx, user_id, pack, true).await?;
         tx.commit().await?;
@@ -493,22 +491,12 @@ impl Stamp {
         buyer_id: Uuid,
         pack: &PackRow,
         payment: &Payment,
-        price: i32,
     ) -> AppResult<()> {
         sqlx::query("UPDATE stamp_packs SET purchase_count = purchase_count + 1 WHERE id = $1")
             .bind(pack.id)
             .execute(&mut **tx)
             .await?;
         stats::bump_daily(tx, pack.id, 0, 1, payment.net).await?;
-        let purchase = PackPurchase {
-            pack_id: pack.id,
-            buyer_id,
-            creator_id: pack.creator_id,
-            price: price as i64,
-            net: payment.net,
-            entry_id: payment.entry_id,
-        };
-        events::emit(&mut **tx, PACK_PURCHASED, Key::of("stamp_pack", pack.id), Some(buyer_id), &purchase).await?;
         let Some(creator_id) = pack.creator_id else { return Ok(()) };
         let notice = NotificationRequest::new(
             creator_id,
