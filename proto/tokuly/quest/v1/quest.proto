@@ -246,6 +246,7 @@ service MissionService {
   // Collects the reward of a completed mission. Repeating the call returns
   // the same result without granting twice. Claiming the last of a day's
   // three daily missions also grants that day's bonus.
+  // The person collects it themselves: no API token can (SESSION_REQUIRED).
   // Errors: MISSION_NOT_FOUND, MISSION_NOT_COMPLETED, RATE_LIMITED.
   rpc ClaimMission(ClaimMissionRequest) returns (ClaimMissionResponse);
   // Swaps a mission of the current day or week that is not completed yet

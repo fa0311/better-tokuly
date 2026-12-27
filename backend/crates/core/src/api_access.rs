@@ -259,7 +259,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.ask.v1.ComplimentService", &[
         ("GetRound", Read, SignedIn),
         // Deliberately without the wallet scope: finishing a round pays its small
-        // reward into the caller's own account, and nothing can be spent here.
+        // reward into the caller's own account, and nothing can be spent here. The
+        // server owes it for the votes, which the scope's words name; no call collects it.
         ("Vote", Write, SignedIn),
         ("SkipPoll", Write, SignedIn),
         ("ShufflePoll", Write, SignedIn),
@@ -1596,8 +1597,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.quest.v1.MissionService", &[
         // Draws today's missions and pays claims already made, if needed.
         ("ListMissions", Read, SignedIn),
-        // Puts the reward's coins into the wallet.
-        ("ClaimMission", With(&["quest:write", "wallet:write"]), SignedIn),
+        // Collects coins for the person, which no scope's words name (docs/domains/dev.md).
+        ("ClaimMission", Session, SignedIn),
         ("RerollMission", Write, SignedIn),
     ]),
     ("tokuly.quest.v1.BadgeService", &[
@@ -1817,7 +1818,6 @@ mod tests {
     #[test]
     fn quest_spaces_and_shorts_follow_the_same_rules() {
         // Coins move only with the wallet scope.
-        assert_eq!(scopes("/tokuly.quest.v1.MissionService/ClaimMission"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.StreakService/RestoreStreak"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.MissionService/RerollMission"), ["quest:write"]);
         // Staff.
@@ -2010,6 +2010,7 @@ mod tests {
             ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
+            ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
             ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
             ("spaces.v1.HangoutService", "JoinHangout"),

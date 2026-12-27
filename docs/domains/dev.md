@@ -33,9 +33,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
   or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
-  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
-  talks, location history from before Tokuly, running applications and bots (webhooks a token
-  sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, a mission's
+  reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history from before Tokuly,
+  running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
   public card, the scope catalogues, the reference. It also reads the mini app store, which takes an account and is
@@ -70,6 +70,23 @@ the person allowed it: a mini app's `profile` gives the name and picture, and a 
 account it is (`GetCurrentToken`: Tokuly's ID, name and handle;
 [mini apps](../develop/miniapps.md#security-model)), which the consent screen, the device page and the mini app's sheet
 say in one sentence. An application without a mini app meets the ID of its own only in its payments.
+
+### Coins a token brings in
+
+Spending takes `wallet:write`; collecting coins for the person takes a scope whose words name those coins, or the call
+is session only. Every way a call ends in more coins for the token's account:
+
+- `ClaimDailyBonus`: `wallet:write` names it.
+- `ClaimMission`: no scope names it, so it is session only. An application shows what is claimable (`ListMissions`) and
+  leaves the button to Tokuly.
+- The reward of a round of compliment polls (`Vote`) and the coins of a new level: nothing collects them. The server owes
+  them for what the person's scopes do name (voting, posting, a chat) and pays them by itself, now or from a worker.
+  `ListMissions`, `GetProgress` and `GetRound` pay what was owed before and decide nothing.
+- A refund (`RefundAppPayment` to who paid; a pack, a streak or a live gift that could not be delivered) returns coins that
+  were spent.
+- Impression earnings ([monetization](monetization.md), off by default): a timer pays them for what other people viewed. No
+  call collects them.
+- Buying coins, and taking back a payout request: session only.
 
 ### Webhooks
 
@@ -218,7 +235,7 @@ milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage`
 A person pays an application's owner in coins (`AppPaymentService`, `payments.rs`, `dev_app_payments`).
 
 - **What is sold is the developer's business.** A payment is a title the person reads (1 to 80 characters), an
-  amount (1 to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
+  amount (the least of which a coin is left after the fee, 2 at 30 %, to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
   record of what was bought. This is the shape of
   [Telegram's payments for digital goods](https://core.telegram.org/bots/payments-stars) (an invoice with a
   payload, delivered on `successful_payment`), not a catalogue of products with entitlements as

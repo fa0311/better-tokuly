@@ -207,7 +207,7 @@ after the source would, and take up to 3.6 Mbps between `media` and `mediamtx`.
 - **A recording whose picture is ahead of the sound, or missing for a while at the start**, comes from a program that
   sends over WHIP and whose sound left before its picture: a fault of MediaMTX
   ([issue 6701](https://github.com/bluenviron/mediamtx/issues/6701), open with 1.23.0; `received too late, discarding`
-  in the log of `mediamtx` when the picture was more than five seconds late). Tokuly's own pages and apps wait for the picture.
+  in the log of `mediamtx` when the picture was more than five seconds late). Tokuly's own pages and apps wait up to eight seconds for the picture.
   Sending over RTMP instead did not show it; else end the connection of the program and start it again.
 
 ### Encoding quality

@@ -672,10 +672,11 @@ async fn a_device_code_dies_when_its_application_gives_the_device_flow_up() {
 }
 
 #[tokio::test]
-async fn linked_services_and_sos_take_a_session() {
+async fn linked_services_sos_and_a_mission_s_reward_take_a_session() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
-    let (_, secret) = personal_token(&ctx, &alice, &["identity:write", "geo:write", "wallet:write"]).await;
+    let (_, secret) =
+        personal_token(&ctx, &alice, &["identity:write", "geo:write", "quest:write", "wallet:write"]).await;
     for procedure in [
         "tokuly.identity.v1.AccountService/BeginConnection",
         "tokuly.identity.v1.AccountService/FinishConnection",
@@ -685,6 +686,7 @@ async fn linked_services_and_sos_take_a_session() {
         "tokuly.geo.v1.SafetyService/ResolveSos",
         "tokuly.wallet.v1.WalletService/StartPurchase",
         "tokuly.wallet.v1.EarningsService/RequestPayout",
+        "tokuly.quest.v1.MissionService/ClaimMission",
     ] {
         let refused = ctx
             .app

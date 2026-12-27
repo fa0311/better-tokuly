@@ -82,7 +82,7 @@ behind the picture in the recording for good by as much as the picture was late;
 begins anew and drops the picture (`received too late`) until it has caught up. After ten seconds the stream goes on
 without a picture. Upstream: [bluenviron/mediamtx#6701](https://github.com/bluenviron/mediamtx/issues/6701), open with
 1.23.0. So `publishOverWhip` (`packages/webrtc`, the one publisher of the web, the app and the Studio) sends the sound
-once the first picture has gone out, at once where there is no picture, and after three seconds without one, which it logs:
+once the first picture has gone out, at once where there is no picture, and after eight seconds without one, which it logs:
 such a recording can still be out of step. Other WHIP senders (OBS and the like) do as they do; what an operator can do
 is in [`hardware.md`](../operate/hardware.md#live-streams).
 

@@ -172,8 +172,12 @@ function preferH264(transceiver: RTCRtpTransceiver): void {
   }
 }
 
-/** How long the sound waits for the first picture: a camera that gives none must not make a silent stream. */
-const PICTURE_TIMEOUT_MS = 3000;
+/**
+ * How long the sound waits for the first picture: a camera that gives none must not make a silent
+ * stream. An encoder in hardware can take seconds for its first one, and the media server waits ten
+ * for every track.
+ */
+const PICTURE_TIMEOUT_MS = 8000;
 const PICTURE_CHECK_MS = 100;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -200,16 +204,16 @@ async function soundAfterPicture(
 ): Promise<void> {
   const over = () =>
     connection.connectionState === "closed" || connection.connectionState === "failed";
-  let waited = 0;
-  while (!over() && waited < PICTURE_TIMEOUT_MS) {
+  let deadline = Number.POSITIVE_INFINITY;
+  while (!over() && Date.now() < deadline) {
     if (connection.connectionState === "connected") {
       if (await pictureSent(connection)) break;
-      waited += PICTURE_CHECK_MS;
+      deadline = Math.min(deadline, Date.now() + PICTURE_TIMEOUT_MS);
     }
     await wait(PICTURE_CHECK_MS);
   }
   if (over()) return;
-  if (waited >= PICTURE_TIMEOUT_MS)
+  if (Date.now() >= deadline)
     console.warn("No picture went out in time; the sound goes without it, and may be out of step.");
   for (const { sender, track } of sound) await sender.replaceTrack(track);
 }

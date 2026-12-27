@@ -113,7 +113,7 @@ describe("publishOverWhip", () => {
 
   it("sends the sound once the first picture has gone out", async () => {
     await publish(capture("audio", "video"));
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(7500);
     expect(Peer.last.sending).toEqual(["video", null]);
     Peer.last.framesSent = 1;
     await vi.advanceTimersByTimeAsync(200);
@@ -121,9 +121,9 @@ describe("publishOverWhip", () => {
     expect(warned).not.toHaveBeenCalled();
   });
 
-  it("sends the sound without a picture after three seconds, and says so once", async () => {
+  it("sends the sound without a picture after eight seconds, and says so once", async () => {
     await publish(capture("audio", "video"));
-    await vi.advanceTimersByTimeAsync(2800);
+    await vi.advanceTimersByTimeAsync(7800);
     expect(Peer.last.sending).toEqual(["video", null]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(Peer.last.sending).toEqual(["video", "audio"]);
@@ -133,7 +133,7 @@ describe("publishOverWhip", () => {
   it("counts the wait from when the connection is up", async () => {
     const signal = new AbortController().signal;
     await publishOverWhip("https://media.test/whip", "key", capture("audio", "video"), signal);
-    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(Peer.last.sending).toEqual(["video", null]);
     Peer.last.become("connected");
     Peer.last.framesSent = 1;

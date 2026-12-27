@@ -1838,7 +1838,9 @@ message AppPayment {
 message RequestAppPaymentRequest {
   // The application. With an OAuth token: empty, or the token's own.
   string app_id = 1;
-  // At most what the server takes for one payment (`max_app_payment`).
+  // At most what the server takes for one payment (`max_app_payment`), and at
+  // least so many that a coin is left for the owner after the fee, which is
+  // rounded up (2, at a fee of 30 %).
   int64 amount = 2 [
     (buf.validate.field).int64 = {
       gte: 1

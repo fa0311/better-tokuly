@@ -9,7 +9,7 @@ export {
   holdNewest,
   type Versioned,
 } from "./held-once";
-export { readInTurn } from "./in-turn";
+export { pushInTurn, readInTurn } from "./in-turn";
 export {
   journal,
   lookAtAll,
