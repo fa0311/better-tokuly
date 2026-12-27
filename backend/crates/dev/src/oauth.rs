@@ -196,8 +196,8 @@ pub(crate) struct TokulyStore {
     family_ends: FamilyEnds,
 }
 
-/// Why the library ends a family of tokens: it says only that it does, and
-/// each endpoint has one reason to.
+/// Why the library ends a family of tokens, or an access token that has none:
+/// it says only that it does, and each endpoint has one reason to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FamilyEnds {
     /// At the token endpoint: a refresh token or a code came a second time
@@ -238,7 +238,10 @@ impl Storage for TokulyStore {
     }
 
     async fn delete_token(&self, access_token: &str) -> Result<(), StorageError> {
-        self.store.delete_token(access_token).await?;
+        match self.family_ends {
+            FamilyEnds::Replayed => self.store.end_replayed_token(access_token).await?,
+            FamilyEnds::GivenBack => self.store.delete_token(access_token).await?,
+        }
         let hashes = self.dev()?.core.keys.token_hashes(access_token);
         self.forget(&Removed { access_tokens: hashes, ..Default::default() }).await
     }
@@ -756,7 +759,7 @@ impl Dev {
         Ok(())
     }
 
-    /// Revokes every token family whose grant was made by `made_before`
+    /// Revokes every token whose grant was made by `made_before`
     /// (`tokuly sessions revoke-all`), and then every webhook an application
     /// made; returns how many records of tokens went. The applications ask
     /// again.

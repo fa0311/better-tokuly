@@ -478,6 +478,22 @@ async fn end_family(tx: &mut PgConnection, family_id: &str, window: RevocationWi
     remove_issued(tx, Issued { family_id: Some(family_id), ..Issued::default() }).await
 }
 
+/// Ends the webhooks of the consents that `tokens` (over `$1`) came from, on
+/// `tx`, before those tokens go: the consent is locked before them, as in
+/// every removal. A webhook being made holds both (`Dev::hold_webhooks`): it
+/// is there to be ended here, or finds its token gone.
+async fn end_webhooks_behind(tx: &mut PgConnection, tokens: &str, of: &[String]) -> Result<(), StorageError> {
+    let consents: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT listed_id FROM dev_oauth_consents WHERE (client_id, subject, kind) IN ({tokens})
+         ORDER BY consent_id FOR UPDATE"
+    )))
+    .bind(of)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    end_consent_webhooks(tx, &consents).await.map_err(db)
+}
+
 /// Which of the consents for the mini apps of applications
 /// ([`OAuthStore::end_mini_app_consents`]).
 pub struct MiniAppConsents<'a> {
@@ -520,22 +536,29 @@ impl OAuthStore {
         reject_empty("family_id", family_id)?;
         let mut tx = self.begin().await?;
         lock_exclusive(&mut tx, &scope_key("family", family_id, "")).await?;
-        // The consent before the tokens, as every removal locks them. A webhook being made holds
-        // both (`Dev::hold_webhooks`): it is there to be ended here, or finds its token gone.
-        let consents: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT listed_id FROM dev_oauth_consents WHERE (client_id, subject, kind) IN (
-                 SELECT client_id, subject, consent_kind FROM dev_oauth_access_tokens WHERE family_id = $1
-                 UNION SELECT client_id, subject, consent_kind FROM dev_oauth_refresh_tokens WHERE family_id = $1)
-             ORDER BY consent_id FOR UPDATE",
-        )
-        .bind(family_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(db)?;
-        end_consent_webhooks(&mut tx, &consents).await.map_err(db)?;
+        let of_family = "SELECT client_id, subject, consent_kind FROM dev_oauth_access_tokens WHERE family_id = ANY($1)
+             UNION SELECT client_id, subject, consent_kind FROM dev_oauth_refresh_tokens WHERE family_id = ANY($1)";
+        end_webhooks_behind(&mut tx, of_family, &[family_id.to_owned()]).await?;
         let removed = end_family(&mut tx, family_id, window).await?;
         tx.commit().await.map_err(db)?;
         Ok(removed)
+    }
+
+    /// [`Self::revoke_replayed_family`] for a token of no family (the page of
+    /// a public mini app gets no refresh token): its code came a second time.
+    /// One of a family only goes: its family is what a replay ends.
+    pub async fn end_replayed_token(&self, access_token: &str) -> Result<(), StorageError> {
+        let hashes = self.hashes(access_token);
+        let mut tx = self.begin().await?;
+        let of_token = "SELECT client_id, subject, consent_kind FROM dev_oauth_access_tokens
+             WHERE token_hash = ANY($1) AND family_id IS NULL";
+        end_webhooks_behind(&mut tx, of_token, &hashes).await?;
+        sqlx::query("DELETE FROM dev_oauth_access_tokens WHERE token_hash = ANY($1)")
+            .bind(&hashes)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        tx.commit().await.map_err(db)
     }
 
     /// [`Storage::delete_client`], telling which access tokens went.
@@ -858,7 +881,7 @@ impl OAuthStore {
 
     /// Revokes every refresh family with a token granted at or before
     /// `granted_before` (`tokuly sessions revoke-all`), a few hundred
-    /// families at a time.
+    /// families at a time, and the access tokens of no family.
     pub async fn revoke_granted_before(
         &self,
         granted_before: SystemTime,
@@ -877,11 +900,28 @@ impl OAuthStore {
             .await
             .map_err(db)?;
             if families.is_empty() {
-                return Ok(removed);
+                break;
             }
             for family in families {
                 removed.add(self.revoke_family(&family, window).await?);
             }
+        }
+        loop {
+            let access_tokens: Vec<String> = sqlx::query_scalar(
+                "DELETE FROM dev_oauth_access_tokens WHERE token_hash IN (
+                     SELECT token_hash FROM dev_oauth_access_tokens WHERE family_id IS NULL AND granted_at_ns <= $1
+                     ORDER BY token_hash LIMIT $2 FOR UPDATE)
+                 RETURNING token_hash",
+            )
+            .bind(nanos(granted_before))
+            .bind(SWEEP_BATCH)
+            .fetch_all(&self.db)
+            .await
+            .map_err(db)?;
+            if access_tokens.is_empty() {
+                return Ok(removed);
+            }
+            removed.add(Removed { records: access_tokens.len() as u64, access_tokens, existed: false });
         }
     }
 

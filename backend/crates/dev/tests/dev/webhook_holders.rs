@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::{
     common::*,
-    mini_app_authorization::{PUBLIC, access, world},
+    mini_app_authorization::{PUBLIC, access, redeem_public, world},
     mini_apps::{LAUNCH_URL, authorize_it, developer_mode, grant_draft, manifest, redeem, set},
 };
 
@@ -767,4 +767,49 @@ async fn a_mini_app_is_told_what_its_manifest_and_the_person_allow() {
     assert_eq!(authorized(&w.ctx, &w.eve).await[0].webhooks[0].id, webhook.id);
     withdraw(&w.ctx, &w.eve, &app).await.unwrap();
     assert_eq!(webhooks_about(&w.ctx, w.eve.id).await, 0);
+}
+
+/// The page of a public mini app gets no refresh token, so its access token is of no family: a code sent again
+/// ends that token by itself.
+#[tokio::test]
+async fn a_replayed_code_of_a_mini_apps_page_takes_the_webhooks_too() {
+    let w = world().await;
+    let app = w.mini_app(MAY_HOOK, PUBLIC).await;
+    crate::mini_apps::grant(&w.ctx, &w.eve, &app.id, MAY_HOOK).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let code = authorize_it(&w.ctx, &w.eve, &app.id, MAY_HOOK, &challenge).await.unwrap().code;
+    let hooks = with_token(&w.eve, &access(&redeem_public(&w.ctx, &app, &code, &verifier).await));
+    create_webhook(&w.ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+    create_webhook(&w.ctx, &w.eve, "http://127.0.0.1:9/hook", FRIENDS).await;
+    assert_eq!(redeem_public(&w.ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+    assert_eq!(whoami(&w.ctx, &hooks).await.unwrap_err().reason, "TOKEN_INVALID");
+    assert_eq!(webhooks_about(&w.ctx, w.eve.id).await, 1, "the one eve made herself");
+    assert_eq!(authorized(&w.ctx, &w.eve).await.len(), 1, "the consent stays");
+}
+
+/// A suspension is silence, not an end: nobody sets anything up again, and what happened meanwhile is not told late.
+#[tokio::test]
+async fn a_suspension_that_ends_brings_the_webhooks_back_without_what_happened_meanwhile() {
+    let ctx = start().await;
+    let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let receiver = Receiver::start().await;
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let hooks = as_app(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+    let (webhook, _) = create_webhook(&ctx, &hooks, &receiver.url, FRIENDS).await;
+    let suspended = async |yes: bool| {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(dana.id)
+            .bind(yes)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    suspended(true).await;
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 0);
+    ctx.dev.purge_ended_webhooks().await.unwrap();
+    suspended(false).await;
+    assert!(delivery_ids(&ctx, &webhook.id).await.is_empty(), "nothing waits from the time of the suspension");
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 1);
+    ctx.dev.deliver(delivery_ids(&ctx, &webhook.id).await[0]).await.unwrap();
+    assert_eq!(receiver.hits().len(), 1);
 }

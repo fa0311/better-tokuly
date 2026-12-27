@@ -96,7 +96,7 @@ A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever ma
   keeps the scopes it was made with. What a credential loses by a rule of Tokuly's own the hourly housekeeping
   removes. An account's own webhook needs no scope.
 - **A refresh token or a code used a second time** is in two hands, so the consent's webhooks go with the family of
-  tokens, in one transaction. The consent stays: with a new token the application sets them up again. A token the
+  tokens, in one transaction (the page of a public mini app holds a token of no family: with that token). The consent stays: with a new token the application sets them up again. A token the
   application itself gives back (`/oauth/revoke`) leaves them.
 - **A webhook is made while its credential is held** (the application, the consent and the access token, or the
   token; `Dev::hold_webhooks`): whatever ends or narrows it at the same moment finds the webhook, or the request is

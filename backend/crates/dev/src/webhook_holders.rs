@@ -8,7 +8,7 @@
 //! ([`Dev::end_token_webhooks`]; the consent's row by its foreign key), in the
 //! transaction that ends them. So does the loss of `dev:write`
 //! ([`may_have_webhooks`]), and a token of the application that somebody else
-//! turns out to hold (`OAuthStore::revoke_replayed_family`).
+//! turns out to hold (`OAuthStore::revoke_replayed_family`, `end_replayed_token`).
 //!
 //! What the webhook of a credential may hear is what the credential could
 //! read through the API at that moment ([`Dev::hears`]), asked when an event

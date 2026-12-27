@@ -59,7 +59,7 @@ impl World {
 }
 
 /// A page redeems its code itself: it says which client it is and proves nothing but the verifier.
-async fn redeem_public(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) -> HttpReply {
+pub(crate) async fn redeem_public(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) -> HttpReply {
     let params =
         [("grant_type", "authorization_code"), ("client_id", &*app.id), ("code", code), ("code_verifier", verifier)];
     ctx.form("/oauth/token", None, &params).await

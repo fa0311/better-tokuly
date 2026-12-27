@@ -1,7 +1,10 @@
 //! `tokuly sessions revoke-all` (docs/operate/configuration.md, a leaked secret):
 //! every API and OAuth token stops working at once. A module of its
 //! own: it revokes every token of the database.
-use crate::common::*;
+use crate::{
+    common::*,
+    mini_app_authorization::{PUBLIC, World},
+};
 use chrono::Utc;
 use tokuly_proto::dev::{ApproveDeviceRequest, ApproveDeviceResponse};
 use uuid::Uuid;
@@ -53,6 +56,12 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
     .execute(&ctx.app.core.db)
     .await
     .unwrap();
+    // The page of a public mini app holds an access token alone, of no refresh family.
+    let w =
+        World { mod_: ctx.app.user_with_roles("mod", &["moderator"]).await, eve: ctx.app.user("eve").await, dana, ctx };
+    let page_app = w.mini_app(&["dev:write", "social:read"], PUBLIC).await;
+    let page = with_token(&w.eve, &w.token(&w.eve, &page_app, &["dev:write", "social:read"]).await);
+    let World { ctx, .. } = w;
     for secret in [&personal, &access] {
         assert!(whoami(&elsewhere, &with_token(&alice, secret)).await.is_ok(), "the answer is cached");
     }
@@ -80,6 +89,8 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
     .await
     .unwrap();
     assert_eq!(left.iter().map(Uuid::to_string).collect::<Vec<_>>(), [hers.id], "what a token had set up is gone");
+    let after = try_create_webhook(&ctx, &page, url, &["friend.added"]).await;
+    assert_eq!(after.expect_err("a page's token from before sets up nothing any more").reason, "TOKEN_INVALID");
     assert_eq!(whoami(&elsewhere, &with_token(&alice, &personal)).await.unwrap_err().reason, "TOKEN_REVOKED");
     // OAuth tokens are removed from their store: strings nobody issued.
     for secret in [&access, &renewed_access] {
