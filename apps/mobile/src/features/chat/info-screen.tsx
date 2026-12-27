@@ -7,9 +7,11 @@ import {
   isAnonymous,
   isGroup,
   isMuted,
+  isNamedGroup,
   isSecret,
   isSilenced,
   manages,
+  memberLimitOf,
   mentionNameOf,
   peerOf,
   personId,
@@ -89,6 +91,7 @@ import { conversationClient, inviteClient, useCapabilities, useConversation, use
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
+import { afterMembersChanged } from "./secret/talk";
 import { useTitleOf } from "./text";
 
 /**
@@ -299,7 +302,7 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const canEdit = manages(conversation.viewer?.role);
+  const canEdit = isNamedGroup(conversation) && manages(conversation.viewer?.role);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
@@ -515,7 +518,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
-  const room = capabilities.maxGroupMembers - conversation.memberCount;
+  const room = memberLimitOf(conversation, capabilities) - conversation.memberCount;
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
@@ -541,13 +544,12 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       done,
     );
   const remove = (userId: string) =>
-    run(
-      () =>
-        putAnswer(queryClient, conversation.id, () =>
-          conversationClient().removeMember({ conversationId: conversation.id, userId }),
-        ),
-      t("toast.memberRemoved"),
-    );
+    run(async () => {
+      await putAnswer(queryClient, conversation.id, () =>
+        conversationClient().removeMember({ conversationId: conversation.id, userId }),
+      );
+      afterMembersChanged(conversation, me.id);
+    }, t("toast.memberRemoved"));
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
@@ -640,11 +642,14 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         </Text>
         {room > 0 && !isAnonymous(conversation) && (
           <>
-            <InviteBotButton
-              conversationId={conversation.id}
-              memberIds={memberIds}
-              onAdded={() => void refresh()}
-            />
+            {/* It would send what is said to an AI. */}
+            {!isSecret(conversation) && (
+              <InviteBotButton
+                conversationId={conversation.id}
+                memberIds={memberIds}
+                onAdded={() => void refresh()}
+              />
+            )}
             <Button
               testID="members-add"
               size="sm"

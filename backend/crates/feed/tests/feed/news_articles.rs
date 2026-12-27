@@ -36,7 +36,8 @@ async fn articles_carry_what_the_info_sheet_needs() {
     let ctx = start().await;
     let core = &ctx.app.core;
     let row = row();
-    let marks = ReaderMarks { clicked: HashSet::from([row.id]), feedback: HashMap::from([(row.id, 2)]) };
+    let marks =
+        ReaderMarks { clicked: HashSet::from([row.id]), feedback: HashMap::from([(row.id, 2)]), ..Default::default() };
     let article = row.to_proto(core, &marks, true);
     assert_eq!(article.tags, vec!["ゲーム", "tech"]);
     let source = article.source.as_option().unwrap();

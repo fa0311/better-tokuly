@@ -5,6 +5,7 @@ import { make } from "../testing/make";
 import { account } from "../testing/person";
 import { whoIs } from "./person";
 import { chatSentences, type Reader } from "./preview";
+import { groupTitle } from "./title";
 
 const { callText, miniAppLink, previewText, replyText, systemText } = chatSentences(testI18n());
 
@@ -102,6 +103,28 @@ describe("list previews", () => {
   });
 });
 
+describe("what a group is called", () => {
+  const group = (extra: MessageInitShape<typeof chat.ConversationSchema>) =>
+    make(chat.ConversationSchema, { kind: chat.ConversationKind.SECRET_GROUP }, extra);
+  const title = (conversation: chat.Conversation) =>
+    groupTitle(testI18n(), conversation, ME, ({ displayName }) => displayName);
+
+  it("is its name, or the others in it with how many more there are", () => {
+    const members = [account("aoi", "あおい"), account(ME, "わたし"), account("ren", "れん")];
+    expect(title(group({ name: "放課後", members, memberCount: 3 }))).toBe("放課後");
+    expect(title(group({ members, memberCount: 3 }))).toBe("あおい、れん");
+    expect(title(group({ members, memberCount: 6 }))).toBe("あおい、れん ほか3人");
+  });
+
+  it("is what it is once nobody else is in it", () => {
+    const members = [account(ME, "わたし")];
+    expect(title(group({ members, memberCount: 1 }))).toBe("シークレットグループ");
+    expect(title(group({ kind: chat.ConversationKind.GROUP, members, memberCount: 1 }))).toBe(
+      "グループ",
+    );
+  });
+});
+
 describe("system notices", () => {
   const event = (
     type: chat.SystemEventType,
@@ -109,6 +132,9 @@ describe("system notices", () => {
   ) => make(chat.SystemEventSchema, { type, actor: account("aoi", "あおい") }, extra);
 
   it("builds the sentence from who did what to whom", () => {
+    expect(systemText(event(chat.SystemEventType.GROUP_CREATED), TO)).toMatch(
+      /がシークレットグループをつくったよ$/,
+    );
     expect(systemText(event(chat.SystemEventType.GROUP_CREATED, { text: "放課後" }), TO)).toBe(
       "あおいがグループ「放課後」をつくったよ",
     );

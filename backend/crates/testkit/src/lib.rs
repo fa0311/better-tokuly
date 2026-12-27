@@ -91,10 +91,27 @@ pub use warned::Warned;
 pub use warnings::warnings;
 
 /// The ID of an event whose transaction committed at `at`: what a consumer
-/// tells the later of two events by (`Event::committed_at`).
+/// tells the later of two events by (`Event::committed_at`), to the
+/// microsecond, as PostgreSQL's `uuidv7()` writes it.
 pub fn event_id_at(at: chrono::DateTime<chrono::Utc>) -> Uuid {
     let seconds = u64::try_from(at.timestamp()).expect("testkit: a time after 1970");
-    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()))
+    let id = Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()));
+    // The 12 bits after the version: `uuid` fills them at random, PostgreSQL with the fraction of the millisecond.
+    let fraction = (u128::from(at.timestamp_subsec_micros() % 1_000) * 4_096).div_ceil(1_000);
+    Uuid::from_u128(id.as_u128() & !(0xfff << 64) | fraction << 64)
+}
+
+#[cfg(test)]
+mod event_ids {
+    #[test]
+    fn an_events_id_says_exactly_when_it_was_committed() {
+        for micros in [0, 1, 499, 500, 998, 999, 123_456, 999_999] {
+            let at = chrono::DateTime::from_timestamp(1_790_000_000, micros * 1_000).unwrap();
+            let id = super::event_id_at(at);
+            assert_eq!(id.get_version_num(), 7);
+            assert_eq!(tokuly_core::events::committed_at(id, chrono::DateTime::UNIX_EPOCH), at);
+        }
+    }
 }
 
 /// A private prefix for resources owned by the calling test's module

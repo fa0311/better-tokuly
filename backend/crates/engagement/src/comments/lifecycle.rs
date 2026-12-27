@@ -17,7 +17,9 @@ use tokuly_core::{events, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, engagement::HoldReason};
 
-use super::{CommentRow, image_holder, lock_thread, lock_threads_of, status, write::comment_event};
+use super::{
+    CommentRow, counts, counts::Repliers, image_holder, lock_thread, lock_threads_of, status, write::comment_event,
+};
 use crate::{
     cleanup,
     effects::{Effects, Push},
@@ -26,11 +28,52 @@ use crate::{
     subjects::SubjectKey,
 };
 
-/// The comments in public view on the comment's subject changed by `delta`.
-async fn count_comments(conn: &mut PgConnection, effects: &mut Effects, row: &CommentRow, delta: i64) -> AppResult<()> {
+/// The comments in public view on the comment's subject changed by `delta`:
+/// the comment itself, and the replies of `under` with it. Who does not see
+/// `above`, the comment it answers, never counted it either.
+async fn count_comments(
+    conn: &mut PgConnection,
+    effects: &mut Effects,
+    row: &CommentRow,
+    above: Option<&CommentRow>,
+    under: &Repliers,
+    delta: i64,
+) -> AppResult<()> {
     stats::add(conn, row.key(), Some(row.subject_owner_id), Counter::Comment, delta).await?;
     effects.count(row.key(), Counter::Comment, delta);
+    effects.moved_by(
+        row.key(),
+        [row].into_iter().chain(above).map(|comment| comment.author_id).chain(under.published.iter().copied()),
+    );
+    for replier in &under.unseen {
+        effects.outdated_for(row.key(), *replier);
+    }
+    if under.too_many {
+        effects.moved_by_anyone(row.key());
+    }
     Ok(())
+}
+
+/// What only its author sees of a comment out of public view changed: it
+/// came, went, or is seen by everybody now. Their own number of comments, and
+/// of the replies around it, is another distance from everybody's.
+fn own_changed(effects: &mut Effects, row: &CommentRow, parent: Option<&CommentRow>) {
+    match parent {
+        None => effects.outdated_for(row.key(), row.author_id),
+        Some(parent) => {
+            if parent.is_published() || parent.author_id == row.author_id {
+                effects.outdated_for(row.key(), row.author_id);
+                effects.push(Push::Outdated { key: row.key(), comment_id: parent.id, person: row.author_id });
+            }
+        }
+    }
+}
+
+/// A published reply came or went under a comment that only its author sees:
+/// theirs is the one list it is in.
+fn own_thread_changed(effects: &mut Effects, parent: &CommentRow) {
+    effects.outdated_for(parent.key(), parent.author_id);
+    effects.push(Push::Outdated { key: parent.key(), comment_id: parent.id, person: parent.author_id });
 }
 
 async fn add_replies(conn: &mut PgConnection, parent: &mut CommentRow, delta: i32) -> AppResult<()> {
@@ -56,6 +99,8 @@ pub(crate) async fn inserted(
     }
     if row.is_published() {
         entered(conn, effects, row, parent).await?;
+    } else {
+        own_changed(effects, row, parent.as_deref());
     }
     Ok(())
 }
@@ -70,16 +115,23 @@ async fn entered(
 ) -> AppResult<()> {
     match parent {
         None => {
-            count_comments(conn, effects, row, 1 + i64::from(row.reply_count)).await?;
-            effects.push(Push::Added { key: row.key(), comment_id: row.id });
+            let under = counts::repliers(conn, row).await?;
+            count_comments(conn, effects, row, None, &under, 1 + i64::from(row.reply_count)).await?;
+            effects.push(Push::Added { key: row.key(), comment_id: row.id, under });
         }
         Some(parent) => {
             add_replies(conn, parent, 1).await?;
             if parent.is_published() {
-                count_comments(conn, effects, row, 1).await?;
-                effects.push(Push::Added { key: row.key(), comment_id: row.id });
+                count_comments(conn, effects, row, Some(&*parent), &Repliers::default(), 1).await?;
+                effects.push(Push::Added { key: row.key(), comment_id: row.id, under: Repliers::default() });
                 // The thread's reply count changed for everyone watching.
-                effects.push(Push::Updated { key: row.key(), comment_id: parent.id });
+                effects.push(Push::Updated {
+                    key: row.key(),
+                    comment_id: parent.id,
+                    under: Repliers::one(row.author_id),
+                });
+            } else {
+                own_thread_changed(effects, parent);
             }
         }
     }
@@ -98,30 +150,45 @@ pub(crate) async fn put_back(
 }
 
 /// `row` stopped being published (or is being deleted while published):
-/// counts and announces what left public view with it.
+/// counts and announces what left public view with it, `under` being who
+/// wrote the replies.
 async fn left(
     conn: &mut PgConnection,
     effects: &mut Effects,
     row: &CommentRow,
+    under: &Repliers,
     parent: Option<&mut CommentRow>,
 ) -> AppResult<()> {
     match parent {
         None => {
             let gone = 1 + row.reply_count;
-            count_comments(conn, effects, row, -i64::from(gone)).await?;
-            effects.push(Push::Removed { key: row.key(), comment_id: row.id, parent_id: None, removed_count: gone });
+            count_comments(conn, effects, row, None, under, -i64::from(gone)).await?;
+            effects.push(Push::Removed {
+                key: row.key(),
+                comment_id: row.id,
+                parent_id: None,
+                removed_count: gone,
+                authors: vec![row.author_id],
+            });
         }
         Some(parent) => {
             add_replies(conn, parent, -1).await?;
             if parent.is_published() {
-                count_comments(conn, effects, row, -1).await?;
+                count_comments(conn, effects, row, Some(&*parent), &Repliers::default(), -1).await?;
                 effects.push(Push::Removed {
                     key: row.key(),
                     comment_id: row.id,
                     parent_id: Some(parent.id),
                     removed_count: 1,
+                    authors: vec![row.author_id, parent.author_id],
                 });
-                effects.push(Push::Updated { key: row.key(), comment_id: parent.id });
+                effects.push(Push::Updated {
+                    key: row.key(),
+                    comment_id: parent.id,
+                    under: Repliers::one(row.author_id),
+                });
+            } else {
+                own_thread_changed(effects, parent);
             }
         }
     }
@@ -165,12 +232,14 @@ pub(crate) async fn set_status(
     if was_published == row.is_published() {
         return Ok(());
     }
+    own_changed(effects, row, parent.as_deref());
     if row.is_published() {
         entered(conn, effects, row, parent).await
     } else {
         row.pinned_at = None;
         // `left` reads the reply count of the row as it was in public view.
-        left(conn, effects, row, parent).await
+        let under = counts::repliers(conn, row).await?;
+        left(conn, effects, row, &under, parent).await
     }
 }
 
@@ -225,11 +294,14 @@ pub(crate) async fn delete(
     if held {
         effects.review_queue(row.subject_owner_id);
     }
+    let under = if row.is_published() { counts::repliers(conn, row).await? } else { Repliers::default() };
     release(conn, &comment_ids).await?;
     // Replies go with their thread (ON DELETE CASCADE).
     sqlx::query("DELETE FROM comments WHERE id = $1").bind(row.id).execute(&mut *conn).await?;
     if row.is_published() {
-        left(conn, effects, row, parent).await?;
+        left(conn, effects, row, &under, parent).await?;
+    } else {
+        own_changed(effects, row, parent.as_deref());
     }
     Ok(comment_ids.len() as i32)
 }
@@ -264,18 +336,18 @@ pub(crate) async fn lock_pin(conn: &mut PgConnection, key: SubjectKey) -> AppRes
 /// Pins a published top-level comment, replacing the subject's current pin.
 /// The caller holds [`lock_pin`].
 pub(crate) async fn pin(conn: &mut PgConnection, effects: &mut Effects, row: &mut CommentRow) -> AppResult<()> {
-    let unpinned: Vec<Uuid> = sqlx::query_scalar(
+    let unpinned: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "UPDATE comments SET pinned_at = NULL
          WHERE subject_type = $1 AND subject_id = $2 AND pinned_at IS NOT NULL AND id <> $3
-         RETURNING id",
+         RETURNING id, author_id",
     )
     .bind(row.subject_type)
     .bind(row.subject_id)
     .bind(row.id)
     .fetch_all(&mut *conn)
     .await?;
-    for comment_id in unpinned {
-        effects.push(Push::Pinned { key: row.key(), comment_id, pinned: false });
+    for (comment_id, author) in unpinned {
+        effects.push(Push::Pinned { key: row.key(), comment_id, author, pinned: false });
     }
     if row.pinned_at.is_none() {
         let pinned_at: Time =
@@ -284,7 +356,7 @@ pub(crate) async fn pin(conn: &mut PgConnection, effects: &mut Effects, row: &mu
                 .fetch_one(conn)
                 .await?;
         row.pinned_at = Some(pinned_at);
-        effects.push(Push::Pinned { key: row.key(), comment_id: row.id, pinned: true });
+        effects.push(Push::Pinned { key: row.key(), comment_id: row.id, author: row.author_id, pinned: true });
     }
     Ok(())
 }
@@ -293,7 +365,7 @@ pub(crate) async fn unpin(conn: &mut PgConnection, effects: &mut Effects, row: &
     if row.pinned_at.is_some() {
         sqlx::query("UPDATE comments SET pinned_at = NULL WHERE id = $1").bind(row.id).execute(conn).await?;
         row.pinned_at = None;
-        effects.push(Push::Pinned { key: row.key(), comment_id: row.id, pinned: false });
+        effects.push(Push::Pinned { key: row.key(), comment_id: row.id, author: row.author_id, pinned: false });
     }
     Ok(())
 }
@@ -319,7 +391,7 @@ pub(crate) async fn set_heart(
     .await?;
     row.hearted_at = hearted_at;
     if row.in_public_view(parent) {
-        effects.push(Push::Updated { key: row.key(), comment_id: row.id });
+        effects.push(Push::Updated { key: row.key(), comment_id: row.id, under: Repliers::default() });
     }
     Ok(hearted)
 }

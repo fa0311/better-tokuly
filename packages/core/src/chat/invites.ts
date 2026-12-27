@@ -1,7 +1,7 @@
 import { type chat, common, type groupInvites } from "@tokuly/api";
 import type { ClientSource } from "../query";
 import { chatKeys } from "./keys";
-import { isGroup, manages } from "./model";
+import { isNamedGroup, manages } from "./model";
 
 /** Invites to a group chat: a link and its QR code that let whoever holds them join. */
 
@@ -40,7 +40,8 @@ export function groupInviteExpiryKey(seconds: (typeof GROUP_INVITE_EXPIRIES)[num
 /** Whether the viewer may make invites here: a manager, or any member where the group says so. */
 export function canInvite(conversation: chat.Conversation): boolean {
   return (
-    isGroup(conversation) && (manages(conversation.viewer?.role) || conversation.membersCanInvite)
+    isNamedGroup(conversation) &&
+    (manages(conversation.viewer?.role) || conversation.membersCanInvite)
   );
 }
 

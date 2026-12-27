@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
-import { isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
+import { groupTitle, isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
 import { useCallback, useMemo } from "react";
 import { useNameOf, useNewest } from "#/components/identity";
@@ -50,13 +50,13 @@ export function useWho(conversationId: string): Who {
   return useMemo(() => whoIs(data, newest), [data, newest]);
 }
 
-/** What a conversation is called: the group's name, or the other person. */
+/** What a conversation is called: the group's name or its members', or the other person. */
 export function useTitleOf() {
   const nameOf = useNameOf();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       isGroup(conversation)
-        ? conversation.name || i18n.t("group.unnamed", { ns: "chat" })
+        ? groupTitle(i18n, conversation, myId, (user) => nameOf({ user }))
         : nameOf({ user: peerOf(conversation, myId) }),
     [nameOf],
   );

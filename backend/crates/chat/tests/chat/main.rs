@@ -26,6 +26,8 @@ mod reach;
 mod search;
 mod search_time_limit;
 mod secret;
+mod secret_groups;
+mod secret_groups_migration;
 mod secret_keys_migration;
 mod signals_pov;
 mod view_once;

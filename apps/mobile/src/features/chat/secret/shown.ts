@@ -1,12 +1,13 @@
 import { chat, type common } from "@tokuly/api";
 import { accountOf, isSecret, personId, signed, type Timeline } from "@tokuly/core/chat";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { showSecret } from "@tokuly/secret-talk/view";
 import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
 import { SERVER_URL } from "#/lib/config";
 import { useTimeline } from "../data";
+import { useSecretPeople } from "../members";
 import { useOutgoing } from "../outbox";
 import { attachmentsText } from "../text";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus, useWaitedFor } from "./talk";
@@ -35,10 +36,10 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
   const status = useTalkStatus(id);
   const devices = useTalkDevices(id);
   const outgoing = useOutgoing(id);
-  const members = membersOf(conversation).join();
+  const pair = peopleOf(conversation)?.join();
   useEffect(() => {
-    if (secret && accepted) secretTalks.sync(id, members.split(","), me.id);
-  }, [secret, accepted, id, members, me.id]);
+    if (secret && accepted) secretTalks.sync(id, pair?.split(","), me.id);
+  }, [secret, accepted, id, pair, me.id]);
 
   // One's own message that the server has and this phone did not read back yet: the bubble that
   // is on its way stands for it, so it does not turn into a placeholder in between.
@@ -59,7 +60,8 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
     hasNewer: held?.hasNewer ?? false,
   });
 
-  const { members: people, name, icon } = conversation;
+  const people = useSecretPeople(conversation);
+  const { name, icon } = conversation;
   const words = useMemo(
     () => ({
       unreadable: t("secret.unreadable"),
@@ -69,7 +71,9 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
       device: (change: "joined" | "left", person: chat.Person | undefined) =>
         personId(person) === me.id
           ? t(`secret.devices.${change}You`)
-          : t(`secret.devices.${change}`, { name: nameOf({ user: accountOf(person) }) }),
+          : t(`secret.devices.${change}`, {
+              name: nameOf({ user: accountOf(person) }) || t("people.someone"),
+            }),
     }),
     [t, me.id],
   );
