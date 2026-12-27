@@ -49,7 +49,7 @@ pub(crate) const PROMPT_RESPONSE_KIND: &str = "ask.prompt_response";
 pub(crate) const FLAME_KIND: &str = "ask.flame";
 
 /// Where the owner reads new questions and flames.
-const INBOX_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::ASK_INBOX;
+pub(crate) const INBOX_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::ASK_INBOX;
 const FLAMES_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::ASK_FLAMES;
 /// Characters of someone's text quoted in a notification.
 const QUOTE_CHARS: usize = 60;

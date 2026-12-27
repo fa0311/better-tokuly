@@ -185,7 +185,10 @@ impl Admin {
             texts: !party,
         };
         let mut appeal = Self::appeal_to_proto(&row, &people, action, shown.next(), &view);
-        appeal.content_can_return = tokuly_core::takedown::is_kept(&self.core.db, decided.id).await?;
+        appeal.content_can_return = {
+            let mut conn = self.core.db.acquire().await?;
+            tokuly_core::takedown::comes_back(&self.core.takedowns, &mut conn, decided.id).await?
+        };
         appeal.suspension_in_force = Self::suspension_in_force(&self.core.db, &decided).await?;
         Ok(appeal)
     }

@@ -120,6 +120,12 @@ pub const AUDIENCE_RULES: &[AudienceRule] = &[
     AudienceRule { topic: "live.stream.visibility_changed", id_field: "stream_id", owner_field: "owner_id" },
 ];
 
+/// What was sent to a question box or a prompt, and what is shown of it (an
+/// answer) have one ID. A takedown of what is shown leaves what was sent where
+/// it is: its recipient keeps the entry about it, and may answer again, which is
+/// told again.
+const RECEIVED_KINDS: &[&str] = &["ask.question", "ask.prompt_response"];
+
 /// The category whose entries are never withdrawn.
 pub(crate) const UNWITHDRAWABLE_CATEGORY: &str = "system";
 
@@ -150,6 +156,8 @@ pub struct Withdrawal {
     pub ref_id: Uuid,
     /// Only entries of these kinds; empty = every kind.
     pub kinds: &'static [&'static str],
+    /// Not entries of these kinds.
+    pub except_kinds: &'static [&'static str],
     /// These users keep their entries: the owner of hidden content, and
     /// whoever may still see it.
     pub except_users: Vec<Uuid>,
@@ -191,11 +199,13 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
         if removed.subject_type == SubjectType::SUBJECT_TYPE_USER as i32 {
             return Ok(None);
         }
+        let shown_only = removed.subject_type == SubjectType::SUBJECT_TYPE_QUESTION as i32;
         return Ok(Some(Withdrawal {
             ref_id: removed.subject_id,
             kinds: &[],
+            except_kinds: if shown_only { RECEIVED_KINDS } else { &[] },
             except_users: Vec::new(),
-            remember: true,
+            remember: !shown_only,
             whole: false,
             audience: None,
         }));
@@ -212,6 +222,7 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
     Ok(Some(Withdrawal {
         ref_id,
         kinds: rule.kinds,
+        except_kinds: &[],
         except_users: rule.hidden_except.and_then(|field| uuid_field(event, field)).into_iter().collect(),
         remember: rule.hidden_except.is_none() && rule.kinds.is_empty(),
         whole: rule.whole,
@@ -244,6 +255,7 @@ fn audience_change(event: &Event, rule: &AudienceRule) -> Option<Withdrawal> {
     Some(Withdrawal {
         ref_id,
         kinds: &[],
+        except_kinds: &[],
         except_users,
         remember: false,
         whole: false,
@@ -400,7 +412,7 @@ impl Notify {
                      FROM notifications
                      WHERE refs @> ARRAY[$1]::uuid[] AND category <> $2
                        AND NOT user_id = ANY($3)
-                       AND (cardinality($4::text[]) = 0 OR kind = ANY($4))
+                       AND (cardinality($4::text[]) = 0 OR kind = ANY($4)) AND NOT kind = ANY($8)
                        AND ($6::timestamptz IS NULL OR occurred_at <= $6)
                        AND group_count > 1 AND subject_id IS DISTINCT FROM $1
                        AND NOT ($7 AND ",
@@ -417,6 +429,7 @@ impl Notify {
             .bind(BATCH)
             .bind(until)
             .bind(withdrawal.whole)
+            .bind(withdrawal.except_kinds)
             .execute(&mut *tx)
             .await?
             .rows_affected();
@@ -425,7 +438,7 @@ impl Notify {
                      SELECT id FROM notifications
                      WHERE refs @> ARRAY[$1]::uuid[] AND category <> $2
                        AND NOT user_id = ANY($3)
-                       AND (cardinality($4::text[]) = 0 OR kind = ANY($4))
+                       AND (cardinality($4::text[]) = 0 OR kind = ANY($4)) AND NOT kind = ANY($8)
                        AND ($6::timestamptz IS NULL OR occurred_at <= $6)
                        AND (group_count <= 1 OR subject_id = $1 OR ($7 AND ",
                 shows!(),
@@ -441,6 +454,7 @@ impl Notify {
             .bind(BATCH)
             .bind(until)
             .bind(withdrawal.whole)
+            .bind(withdrawal.except_kinds)
             .fetch_all(&mut *tx)
             .await?;
             tx.commit().await?;

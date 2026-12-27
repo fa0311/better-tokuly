@@ -40,6 +40,7 @@ use tokuly_core::{
     prelude::*,
     staff_looks::{Look, LookKind, SiteRole},
     subject::{Seen, SubjectInfo, SubjectResolver},
+    takedown,
     text::excerpt,
 };
 use tokuly_media::assets::image_from_json;
@@ -188,6 +189,7 @@ struct QuestionSubject {
     id: Uuid,
     owner_id: Uuid,
     text: String,
+    answer_text: String,
     answer_image: Option<serde_json::Value>,
     in_box: bool,
     taken_down: bool,
@@ -197,6 +199,15 @@ struct QuestionSubject {
 }
 
 impl QuestionSubject {
+    /// The answer in a line: the subject is what the recipient wrote, and a
+    /// case or a notice must not give the question for it.
+    fn title(&self) -> String {
+        match self.answer_text.is_empty() {
+            true => excerpt(&format!("Re: {}", self.text), TITLE_CHARS),
+            false => excerpt(&self.answer_text, TITLE_CHARS),
+        }
+    }
+
     fn facts(&self) -> QuestionFacts {
         QuestionFacts {
             in_box: self.in_box,
@@ -262,7 +273,7 @@ impl Items {
     async fn questions(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Vec<QuestionSubject>> {
         // "In the box" is the same condition the inbox itself uses.
         Ok(sqlx::query_as(concat!(
-            "SELECT q.id, q.owner_id, q.text, q.answer_image, (",
+            "SELECT q.id, q.owner_id, q.text, q.answer_text, q.answer_image, (",
             in_box!(),
             ") AS in_box,
                     (q.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
@@ -314,7 +325,7 @@ impl Shown {
         Ok(Some(SubjectInfo {
             id,
             owner_id: row.owner_id,
-            title: excerpt(&row.text, TITLE_CHARS),
+            title: row.title(),
             path: question_path(id),
             image_url: image_from_json(row.answer_image.as_ref())
                 .map(|image| image.url)
@@ -486,6 +497,11 @@ impl SubjectResolver for Shown {
             }
             _ => return Ok(()),
         };
+        // The answer is on its way back from a takedown: its numbers are with it.
+        let subject = (SubjectType::SUBJECT_TYPE_QUESTION, id);
+        if takedown::move_kept_count(&self.0.core.db, "ask_questions", subject, counter, delta).await? {
+            return Ok(());
+        }
         sqlx::query(sql).bind(id).bind(delta).execute(&self.0.core.db).await?;
         Ok(())
     }

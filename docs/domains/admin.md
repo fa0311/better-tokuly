@@ -77,7 +77,14 @@ no appeal is open, or an answer upheld it, the copies are deleted and `admin.con
 uploads. An erased account takes its copies with it, and who deletes their location
 history deletes the kept positions too.
 
-It covers notes, stories, comments, shorts, videos, community threads and replies, and uploads. Everything else that
+What cannot stand without the content is a **part** of its takedown (`Takedowns::register_part`): the answer to a question.
+It is kept under an ID of its own (`content_takedowns.part_of`), removed and restored by events of its own type, and is no
+decision about anybody. Two takedowns can take the same thing, each on its own or as a part. It comes back when the last of
+them is reversed: the one reversed first hands its copies and uploads to the one that stands, and once either is final it is
+gone for both.
+
+It covers notes, stories, comments, shorts, videos, community threads and replies, questions, answers, prompts and
+responses to them, and uploads. Everything else that
 can be taken down (a community, a channel, a playlist, a stream, an event, a plan, a place, a chat message, a stamp pack
 and so on) does not come back: the moderator reads that before answering (`content_can_return`), the person with the answer
 (`content_lost`), and the mark on their record goes all the same. The same holds for what was removed before this
@@ -396,8 +403,9 @@ Payload structs are in `tokuly_admin::events`.
 Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
-  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
-- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
+  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`. One for the content and one for each part of it.
+- `admin.content.restored` — something taken down is given back, one event for the content and for each part of it that
+  comes back: `action_id` (whose copies it is made of), `subject_type`, `subject_id`; the domains put back
   what they had. Actor: the moderator who answered.
 - `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.

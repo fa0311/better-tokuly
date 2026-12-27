@@ -32,7 +32,8 @@
 //! | [`friends`] | the two facts about friendships this domain keeps its own copy of (mutes, since when) |
 //! | [`settings`], [`filter`], [`text`], [`config`] | per-user settings, the word filter, text validation, deployment settings |
 //! | [`delivery`] | the worker that lets what was sent through to its recipient and tells them, after the sender's request is over |
-//! | [`cleanup`] | reactions to deleted and banned accounts, blocks, takedowns and deleted uploads; the purge |
+//! | [`cleanup`] | reactions to deleted and banned accounts, blocks and deleted uploads; the purge |
+//! | [`takedowns`] | what a moderator's takedown removes, and what comes back when it is reversed |
 //! | [`workers`] | the event consumer and the purge timer |
 //! | [`subjects`], [`profile`], [`export`] | what this domain plugs into comments / likes / reports, profiles, and the personal data export |
 //! | [`events`] | the events this domain emits and consumes |
@@ -73,6 +74,7 @@ mod questions;
 mod senders;
 mod settings;
 mod subjects;
+mod takedowns;
 mod text;
 mod unnamed_uploads;
 mod workers;
@@ -123,6 +125,7 @@ impl Ask {
             bank_ready: tokio::sync::OnceCell::new(),
         }));
         subjects::register(&core);
+        takedowns::register(&core);
         core.text_tables.register(answers::TEXTS);
         core.copies.register(&[
             Copied::json("ask_questions", "ask:question:", &["image"]),

@@ -34,8 +34,7 @@ pub const SOON: Duration = Duration::from_secs(5);
 pub const QUIET: Duration = Duration::from_millis(300);
 
 /// Topics the `ask` consumer subscribes to; `Ctx::deliver` replays them.
-const CONSUMED_PREFIXES: &[&str] =
-    &["ask.", "identity.user.", "social.", "admin.content.removed", "media.asset.deleted"];
+const CONSUMED_PREFIXES: &[&str] = &["ask.", "identity.user.", "social.", "admin.content.", "media.asset.deleted"];
 
 /// The tests of one binary share a database and its outbox, and `deliver`
 /// replays whatever is in it. Running them one at a time keeps one test's

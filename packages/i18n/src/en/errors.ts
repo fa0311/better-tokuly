@@ -203,6 +203,7 @@ export default {
   QUESTION_NOT_ANSWERED: "That question has no answer yet",
   QUESTION_NOT_FOUND: "That question can't be found",
   QUESTION_TEXT_INVALID: "A question is 1 to 300 characters",
+  RESPONSE_KEPT_OFF_PAGE: "We took that response off the page, so it can't be put back",
   RESPONSE_NOT_FOUND: "That response can't be found",
   RESPONSE_TEXT_INVALID: "A response is 1 to 300 characters",
   ROUND_NOT_ACTIVE: "No round is running right now",

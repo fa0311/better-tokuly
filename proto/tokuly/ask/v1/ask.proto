@@ -529,8 +529,9 @@ service PromptService {
   // Errors: PROMPT_NOT_FOUND, INVALID_CURSOR.
   rpc ListPublishedResponses(ListPublishedResponsesRequest) returns (ListPublishedResponsesResponse);
   // Publishes a response on the prompt's page, or takes it back. A response
-  // the word filter held has to be released first.
-  // Errors: RESPONSE_NOT_FOUND.
+  // the word filter held has to be released first; one that a moderator took
+  // off the page stays off it.
+  // Errors: RESPONSE_NOT_FOUND, RESPONSE_KEPT_OFF_PAGE.
   rpc SetResponsePublished(SetResponsePublishedRequest) returns (SetResponsePublishedResponse);
   // Releases a response the word filter held.
   // Errors: RESPONSE_NOT_FOUND.

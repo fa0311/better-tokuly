@@ -152,6 +152,39 @@ async fn withheld_by(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Optio
         .flatten())
 }
 
+/// The takedown `from` was reversed while `to` keeps the same content
+/// (`tokuly_core::takedown`): the holders `from` marked are `to`'s, which
+/// withholds the uploads from now on. Nobody sees them in between.
+pub async fn hand_over(conn: &mut PgConnection, from: Uuid, to: Uuid) -> AppResult<()> {
+    let assets: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM media_assets WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = $1)
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holder(from))
+    .fetch_all(&mut *conn)
+    .await?;
+    for asset_id in assets {
+        holders::keep(&mut *conn, asset_id, &holder(to)).await?;
+        sqlx::query(
+            "UPDATE media_asset_holders h SET taken_down_by = $3
+             WHERE h.asset_id = $1
+               AND (h.taken_down_by = $2 AND h.holder <> $4
+                    OR h.holder = $5 AND EXISTS (SELECT 1 FROM media_asset_holders f
+                                                 WHERE f.asset_id = $1 AND f.holder = $4 AND f.taken_down_by IS NOT NULL))",
+        )
+        .bind(asset_id)
+        .bind(from)
+        .bind(to)
+        .bind(holder(from))
+        .bind(holder(to))
+        .execute(&mut *conn)
+        .await?;
+        forget(&mut *conn, asset_id, from).await?;
+        settle(&mut *conn, asset_id).await?;
+    }
+    Ok(())
+}
+
 async fn kept_by(core: &Core, action_id: Uuid) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar("SELECT asset_id FROM media_asset_holders WHERE holder = $1 ORDER BY asset_id")
         .bind(holder(action_id))

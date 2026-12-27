@@ -459,20 +459,28 @@ impl Admin {
         // Nobody can appeal for content without an owner: nothing is kept of it.
         if removal.owner_id.is_some() {
             let subject = (removal.subject_type, removal.subject_id);
-            let holders =
-                takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await?;
-            if let Some(holders) = holders {
-                self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
+            for taken in takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await? {
+                self.keep_uploads(&mut *conn, &taken).await?;
             }
         }
-        let event = ContentRemoved {
-            subject_type: removal.subject_type,
-            subject_id: removal.subject_id,
-            reason: removal.reason.to_owned(),
-            moderator_id: staff.id,
-        };
-        core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
+        // What cannot stand without it goes with it, and is told of like any other content.
+        let parts = self.core.takedowns.parts_of(removal.subject_type);
+        for subject_type in std::iter::once(removal.subject_type).chain(parts) {
+            let event = ContentRemoved {
+                subject_type,
+                subject_id: removal.subject_id,
+                reason: removal.reason.to_owned(),
+                moderator_id: staff.id,
+            };
+            core_events::emit(
+                &mut *conn,
+                CONTENT_REMOVED,
+                Key::of("subject", removal.subject_id),
+                Some(staff.id),
+                &event,
+            )
             .await?;
+        }
         if let Some(owner_id) = removal.owner_id {
             let notice = notices::content_removed(
                 owner_id,

@@ -815,27 +815,40 @@ impl TestApp {
         let (action_id, subject_id) = (Uuid::now_v7(), id.parse::<Uuid>().expect("testkit: a subject ID"));
         let mut tx = self.core.db.begin().await.expect("testkit: begin");
         let subject = (subject_type as i32, subject_id);
-        let holders = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
+        let taken = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
             .await
-            .expect("testkit: keep what a takedown takes")
-            .expect("testkit: content of this type that is there");
+            .expect("testkit: keep what a takedown takes");
         tx.commit().await.expect("testkit: commit");
-        Takedown {
-            action_id,
-            holders,
+        let mut taken = taken.into_iter().map(|taken| Takedown {
+            action_id: taken.id,
+            holders: taken.holders,
             removed: serde_json::json!({
-                "subject_type": subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
+                "subject_type": taken.subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
             }),
             restored: serde_json::json!({
-                "action_id": action_id, "subject_type": subject.0, "subject_id": subject_id,
+                "action_id": taken.id, "subject_type": taken.subject.0, "subject_id": subject_id,
             }),
-        }
+            parts: Vec::new(),
+        });
+        let mut itself = taken.next().expect("testkit: content of this type that is there");
+        itself.parts = taken.collect();
+        itself
     }
 
     /// Reverses the takedown, as answering an appeal does.
     pub async fn reverse_takedown(&self, takedown: &Takedown) {
-        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
-        assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
+        let reversal = self.end_takedown(takedown).await;
+        assert!(reversal.gives_back(takedown.action_id), "testkit: the content comes back");
+    }
+
+    /// Reverses the takedown and says what that comes to, which may be nothing.
+    pub async fn end_takedown(&self, takedown: &Takedown) -> tokuly_core::takedown::Reversal {
+        let mut tx = self.core.db.begin().await.expect("testkit: begin");
+        let reversal = tokuly_core::takedown::reverse(&self.core.takedowns, &mut tx, takedown.action_id)
+            .await
+            .expect("testkit: reverse");
+        tx.commit().await.expect("testkit: commit");
+        reversal
     }
 
     /// Takes an erased account out of what takedowns keep, as the admin domain
@@ -886,4 +899,6 @@ pub struct Takedown {
     pub removed: serde_json::Value,
     /// The data of `admin.content.restored`.
     pub restored: serde_json::Value,
+    /// What went with the content, each with an ID, events and holders of its own.
+    pub parts: Vec<Takedown>,
 }

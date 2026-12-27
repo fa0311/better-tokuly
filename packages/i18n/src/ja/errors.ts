@@ -203,6 +203,7 @@ export default {
   QUESTION_NOT_ANSWERED: "この質問にはまだ回答してないよ",
   QUESTION_NOT_FOUND: "この質問は見つからないよ",
   QUESTION_TEXT_INVALID: "質問は1〜300文字で書いてね",
+  RESPONSE_KEPT_OFF_PAGE: "運営がこの回答をページから外したから、もうのせられないよ",
   RESPONSE_NOT_FOUND: "この回答は見つからないよ",
   RESPONSE_TEXT_INVALID: "回答は1〜300文字で書いてね",
   ROUND_NOT_ACTIVE: "いまはラウンドがお休み中だよ",

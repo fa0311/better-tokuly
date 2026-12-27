@@ -23,7 +23,10 @@ use tokuly_core::{
     staff_looks::{Look, LookKind},
 };
 use tokuly_media::assets::image_from_json;
-use tokuly_proto::{ask::*, common::UserSummary};
+use tokuly_proto::{
+    ask::*,
+    common::{SubjectType, UserSummary},
+};
 
 use crate::{Ask, moderated, polls::bank::poll_question, questions::MAX_PAGE};
 
@@ -147,15 +150,33 @@ impl AskModerationService for Ask {
             let staff = ctx.require_role(MODERATOR)?.user_id;
             let question_id = parse_id(request.question_id)?;
             // Removed questions are found too: a report may be
-            // about something its recipient has since deleted.
+            // about something its recipient has since deleted. So is an
+            // answer that was taken down, for whoever looks at the appeal.
             let row: Option<InspectedQuestion> = sqlx::query_as(concat!(
                 "SELECT q.sender_id, q.owner_id, q.signed, ",
                 sender_banned!("q"),
-                ", q.created_at, q.text, q.image, q.folder, q.removed_at, q.answer_text, q.answer_image, q.answer_stamp_id,
-                   q.answer_audience, q.answered_at, q.answer_edited_at
-                 FROM ask_questions q WHERE q.id = $1"
+                ", q.created_at, q.text, q.image, q.folder, q.removed_at, a.answer_text, a.answer_image, a.answer_stamp_id,
+                   a.answer_audience, a.answered_at, a.answer_edited_at
+                 FROM ask_questions q
+                 CROSS JOIN LATERAL (
+                     SELECT k.answer_text, k.answer_image, k.answer_stamp_id, k.answer_audience, k.answered_at,
+                            k.answer_edited_at, true AS now
+                     FROM ask_questions k WHERE k.id = q.id AND k.folder = 2
+                     UNION ALL
+                     (SELECT k.answer_text, k.answer_image, k.answer_stamp_id, k.answer_audience, k.answered_at,
+                             k.answer_edited_at, false
+                      FROM content_takedowns t JOIN content_takedown_rows r ON r.action_id = t.action_id,
+                           LATERAL jsonb_populate_record(NULL::ask_questions, r.data) k
+                      WHERE t.subject_type = $2 AND t.subject_id = q.id AND r.table_name = 'ask_questions'
+                      ORDER BY t.taken_at DESC LIMIT 1)
+                     UNION ALL
+                     SELECT '', NULL, NULL, 0::smallint, NULL, NULL, NULL
+                     ORDER BY now DESC NULLS LAST LIMIT 1
+                 ) a
+                 WHERE q.id = $1"
             ))
             .bind(question_id)
+            .bind(SubjectType::SUBJECT_TYPE_QUESTION as i32)
             .fetch_optional(&self.core.db)
             .await?;
             let row = row.or_not_found("QUESTION_NOT_FOUND", "question not found")?;

@@ -50,7 +50,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   taken out.
 - **Reportable whatever became of it.** `BlockSender` and the subject resolver work on anything that was
   delivered, also after the recipient deleted it or the sender withdrew it. Removed, withdrawn and taken-down
-  items are kept for moderators until the retention passes (counted from removal), then
+  items are kept for moderators until the retention passes (counted from removal) and no takedown of them can be reversed
+  any more, then
   the periodic purge erases them. The picture of a question its sender withdrew is off its public address at once
   ([withdrawn](media.md#withdrawn-assets)). That of one the recipient deleted is not, while the sender still finds the
   question in their list: a picture that went would tell them.
@@ -63,8 +64,24 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   `SUBJECT_TYPE_RECEIVED_QUESTION` it is what somebody was sent, its sender's; as `SUBJECT_TYPE_QUESTION` it is what the
   recipient answered or shows, theirs by name, also when only the asker can read it. Each has cases of its own: a report
   of an answer never joins the case about the question, and a decision about the one is none about the other. The recipient
-  can report what they got after answering it on their page too. Taking down either takes down both: the page shows
-  them together.
+  can report what they got after answering it on their page too.
+- **A takedown removes what was decided about, and what cannot stand without it**
+  ([`takedowns.rs`](../../backend/crates/ask/src/takedowns.rs)), whatever the age of anybody in it:
+
+  | Taken down | Goes | Stays | Told by this domain |
+  |---|---|---|---|
+  | an answer (`QUESTION`) | the answer, with its likes and comments | the question, waiting in the inbox of its recipient and for nobody else | nobody. Its author has the notice of the decision; the asker is told nothing and finds it waiting |
+  | a question (`RECEIVED_QUESTION`) | the question for everyone, and an answer to it | | its recipient, that it was the question and not their answer (`ask.question_removed`) |
+  | a response on its page (`QUESTION`) | its place on the page, for good (`RESPONSE_KEPT_OFF_PAGE`): the words are somebody else's and cannot be changed | the response, with the prompt's owner | nobody |
+  | a response (`RECEIVED_QUESTION`) | the response for everyone, and its place on the page | | the prompt's owner (`ask.response_removed`) |
+  | a prompt (`QUESTION`) | the prompt with its page | | nobody |
+
+  The decision is about the author of what was decided about alone: no case, strike or sanction falls on a recipient for a
+  question. The recipient may answer again after their answer was taken down. A reversal undoes exactly what that takedown
+  did ([admin](admin.md#behaviour)): an answer taken down on its own stays down when its question comes back, and one that
+  was given back while its question is down comes with the question. An answer in whose place a newer one stands, or whose
+  question the recipient deleted meanwhile, does not come back, and the appeal says so. A signed question that waits does
+  not come back past a block between the two. The recipient is told nothing of a return.
 - **A case about something received is about its sender, whom it hides**, signed or not. The subject resolver names nobody
   as its owner, to staff as to the recipient. Site moderation asks `sender_for_moderation` instead
   ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden owner of the case and of a takedown without one,
@@ -101,8 +118,8 @@ Emitted:
 
 - `ask.answer.published` — the owner answered (`first: true`), or an edit changed the audience. Actor: the owner;
   says nothing about the asker.
-- `ask.answer.deleted` — an answer went away (owner, its question, takedown, or its only content was a deleted
-  upload). Actor: the owner or nobody.
+- `ask.answer.deleted` — an answer went away (owner, its question, or its only content was a deleted
+  upload). Not on a takedown, which `admin.content.removed` tells and which can be reversed. Actor: the owner or nobody.
 - `ask.prompt.opened` — a prompt was posted to the owner's friends.
 - `ask.round.completed` — a user finished a poll round; says nothing about who was picked.
 - `subject.deleted` — a question, prompt or prompt response was purged (a question and a response as both of their
@@ -135,8 +152,9 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
   friendship here. Anonymous items stay on purpose.
 - `social.friend.removed` — forgets how often the two were shown to each other in polls. Friendship age and mutes
   come from `tokuly_social::graph` (`friends_since`, `muted_friend_ids`, `muted_by`).
-- `admin.content.removed` — `SUBJECT_TYPE_QUESTION` or `SUBJECT_TYPE_RECEIVED_QUESTION`: the question, prompt or
-  response with that ID is removed for everyone, its sender included.
+- `admin.content.removed` / `admin.content.restored` — `SUBJECT_TYPE_QUESTION` or `SUBJECT_TYPE_RECEIVED_QUESTION`:
+  removes the answer, question, prompt or response with that ID as described under [Behaviour](#behaviour) / puts it back.
+  Of a question both types are told, for the answer goes with it.
 - `media.asset.deleted` — the image leaves the question, response or answer; an answer that was only that image
   goes with it.
 
@@ -163,6 +181,8 @@ mute (it would reveal the sender).
 | `ask.prompt` | each friend of the owner who did not mute them | the owner | `/ask/prompts/<prompt>` |
 | `ask.prompt_response` | prompt owner | the responder if signed | `/ask/prompts/<prompt>` |
 | `ask.flame` | the picked friend | none | `/ask/flames` |
+| `ask.question_removed` | box owner, if they had it in front of them | none; it names no question either | `/ask/inbox` |
+| `ask.response_removed` | prompt owner, the same | none | `/ask/prompts/<prompt>` |
 
 ## Background work
 

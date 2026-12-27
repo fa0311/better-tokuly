@@ -23,7 +23,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
-    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
+    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC},
     text::clean,
 };
 use tokuly_identity::session_source::AccountChanged;
@@ -602,15 +602,25 @@ impl Admin {
         Ok(done)
     }
 
-    /// Gives back what a removal took. `false` when it was not kept.
+    /// Gives back what a removal took. `false` when that does not come back: it
+    /// was not kept, its place is taken, or another removal of it stands.
     async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<bool> {
         let Some((subject_type, subject_id)) = decision.subject() else { return Ok(false) };
-        if !takedown::reverse(conn, decision.id).await? {
+        let reversal = takedown::reverse(&self.core.takedowns, &mut *conn, decision.id).await?;
+        for (from, to) in &reversal.handed_over {
+            self.hand_uploads_over(&mut *conn, *from, *to).await?;
+        }
+        for content in &reversal.given_back {
+            let id = content.subject_id;
+            core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
+        }
+        for content in &reversal.lost {
+            let id = content.subject_id;
+            core_events::emit(&mut *conn, EXPUNGED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
+        }
+        if !reversal.gives_back(decision.id) {
             return Ok(false);
         }
-        let restored = Restored { action_id: decision.id, subject_type, subject_id };
-        core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", subject_id), Some(staff.id), &restored)
-            .await?;
         Audit::by(staff, "content.restored")
             .subject(subject_type, subject_id, decision.target_user_id, decision.target_hidden)
             .after(serde_json::json!({ "action_id": decision.id }))
@@ -722,9 +732,12 @@ impl Admin {
         action_id: Uuid,
         actor: Option<Uuid>,
     ) -> AppResult<bool> {
-        let Some(gone) = takedown::forget(conn, action_id).await? else { return Ok(false) };
-        core_events::emit(conn, EXPUNGED_TOPIC, Key::of("subject", gone.subject_id), actor, &gone).await?;
-        Ok(true)
+        let gone = takedown::forget(&mut *conn, action_id).await?;
+        for content in &gone {
+            core_events::emit(&mut *conn, EXPUNGED_TOPIC, Key::of("subject", content.subject_id), actor, content)
+                .await?;
+        }
+        Ok(!gone.is_empty())
     }
 
     /// Lets go of what was removed once nobody can appeal for it any more: the
@@ -735,7 +748,7 @@ impl Admin {
         turns.took("takedowns given back", takedown::forget_restored(&self.core.db, RESTORED_DAYS).await);
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT t.action_id FROM content_takedowns t LEFT JOIN moderation_actions a ON a.id = t.action_id
-             WHERE t.restored_at IS NULL AND (a.appeal_days IS NULL OR a.created_at + make_interval(days => a.appeal_days) <= now())
+             WHERE t.part_of IS NULL AND t.restored_at IS NULL AND (a.appeal_days IS NULL OR a.created_at + make_interval(days => a.appeal_days) <= now())
                AND NOT EXISTS (SELECT 1 FROM moderation_appeals p WHERE p.action_id = t.action_id AND p.answered_at IS NULL)
              ORDER BY t.taken_at",
         )
