@@ -813,3 +813,29 @@ async fn a_suspension_that_ends_brings_the_webhooks_back_without_what_happened_m
     ctx.dev.deliver(delivery_ids(&ctx, &webhook.id).await[0]).await.unwrap();
     assert_eq!(receiver.hits().len(), 1);
 }
+
+/// Suspended or gone, the person has nothing sent by anybody: silent from that moment, removed when the event comes.
+#[tokio::test]
+async fn an_applications_webhooks_end_with_the_person_they_are_about() {
+    let ctx = start().await;
+    let (bob, dana) = (ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    for column in ["banned_at", "deleted_at"] {
+        let alice = ctx.app.user("alice").await;
+        let hooks = as_app(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+        create_webhook(&ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+        assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 1);
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {column} = now() WHERE id = $1")))
+            .bind(alice.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 0, "{column}");
+        if column == "banned_at" {
+            ctx.dev.on_user_banned(alice.id, chrono::Utc::now()).await.unwrap();
+        } else {
+            ctx.dev.on_user_deleted(alice.id).await.unwrap();
+        }
+        assert_eq!(webhooks_about(&ctx, alice.id).await, 0, "{column}");
+    }
+}
