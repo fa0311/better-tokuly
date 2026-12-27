@@ -238,6 +238,9 @@ async fn a_note_from_before_the_opt_in_is_never_sent() {
     scene.lock(true).await;
     scene.lock(false).await;
     assert!(scene.hear().await.is_empty());
+    // One that waited for its video all the while, as its job does.
+    scene.ctx.fed.note_posted(while_off, scene.yui.id).await.unwrap();
+    assert!(scene.sent().await.is_empty());
     assert_eq!(scene.told(since), ["Create"]);
     scene.write(json!({})).await;
     assert_eq!(scene.hear().await, ["create"]);
@@ -311,6 +314,68 @@ async fn a_note_opened_during_a_suspension_goes_out_after_it() {
     // As its job does.
     scene.ctx.fed.note_reach_changed(note, scene.yui.id, changed()).await.unwrap();
     assert_eq!(scene.sent().await, ["create"]);
+}
+
+/// What waits is decided from the note as it is when the wait ends, not as it was when it was opened.
+#[tokio::test]
+async fn what_waited_and_is_not_everyones_any_more_is_not_sent() {
+    let mut scene = Scene::start().await;
+    let db = scene.ctx.app.core.db.clone();
+    let mut opened = Vec::new();
+    for _ in 0..4 {
+        opened.push(scene.write(json!({ "visibility": "VISIBILITY_FRIENDS" })).await);
+    }
+    scene.hear().await;
+    for &note in &opened {
+        scene.show(note, "VISIBILITY_PUBLIC").await;
+    }
+    scene.ctx.set_banned(&scene.yui, true).await;
+    scene.ctx.account_event(&scene.yui, "banned").await;
+    assert_eq!(scene.hear().await, ["update_actor"]);
+    let held = "SELECT count(*) FROM federation_held_notes WHERE author_id = $1";
+    let waiting: i64 = sqlx::query_scalar(held).bind(scene.yui.id).fetch_one(&db).await.unwrap();
+    assert_eq!(waiting, 4);
+    // Nobody tells this domain of what happens to the first three: the wait alone has to find it.
+    let [narrowed, marked, gone, kept] = opened[..] else { panic!("four notes") };
+    for (note, sql) in [
+        (narrowed, "UPDATE notes SET visibility = 4, listed = false WHERE id = $1"),
+        (marked, "UPDATE notes SET adults_only = true WHERE id = $1"),
+        (gone, "DELETE FROM notes WHERE id = $1"),
+    ] {
+        sqlx::query(sql).bind(note).execute(&db).await.unwrap();
+    }
+    scene.ctx.set_banned(&scene.yui, false).await;
+    scene.ctx.notes_domain.sync_author(scene.yui.id).await.unwrap();
+    scene.ctx.account_event(&scene.yui, "unbanned").await;
+    for &note in &opened {
+        scene.ctx.fed.note_reach_changed(note, scene.yui.id, changed()).await.unwrap();
+    }
+    scene.sent().await;
+    for note in [narrowed, marked, gone] {
+        assert!(scene.told(note).is_empty());
+    }
+    assert_eq!(scene.told(kept), ["Create"]);
+}
+
+/// Turned off and on again before the farewell was taken: that server still has the notes from before.
+#[tokio::test]
+#[ignore = "fails: `withdraw_note` takes a note that went with a farewell nobody took for gone (review of #2942)"]
+async fn a_server_that_missed_the_farewell_hears_what_becomes_of_the_notes_it_has() {
+    let mut scene = Scene::start().await;
+    let (gone, narrowed) = (scene.write(json!({})).await, scene.write(json!({})).await);
+    assert_eq!(scene.hear().await, ["create", "create"]);
+    for enabled in [false, true] {
+        let settings = json!({ "enabled": enabled });
+        scene.ctx.rpc("UpdateFederationSettings", Some(&scene.yui), settings).await.unwrap();
+    }
+    assert_eq!(scene.sent().await, ["update_actor"]);
+    scene.ctx.notes("DeleteNote", &scene.yui, json!({ "noteId": gone })).await;
+    scene.ctx.fed.note_deleted(gone, scene.yui.id).await.unwrap();
+    scene.show(narrowed, "VISIBILITY_FRIENDS").await;
+    scene.hear().await;
+    for note in [gone, narrowed] {
+        assert_eq!(scene.told(note).last().unwrap(), "Delete");
+    }
 }
 
 /// Narrowed, widened, marked, locked and edited in any order, heard of late and out of order: what the other server
