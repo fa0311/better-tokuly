@@ -25,6 +25,7 @@ export default {
     later: "あとで公開するものにはつかないよ",
     looking: "いまの場所をさがしてるよ…",
     noPosition: "いまの場所がとどいてないよ",
+    mocked: "ほかのアプリが場所を決めてるみたい",
     hidden: "ゴーストモード中だから、オフにしてあるよ",
   },
   adultsOnly: {

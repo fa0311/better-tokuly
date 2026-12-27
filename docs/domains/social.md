@@ -92,7 +92,8 @@ client sends. The geo domain checks it first (`claims::PositionCheck`, plugged
 in by `Geo::new`; see [geo](geo.md)). The verdict is about the caller's own
 claim, never a position or distance, so social holds nothing derived from a
 true position. A failing claim is refused with `LOCATION_NOT_VERIFIED`
-(`LOCATION_TOO_COARSE` while the device gives only approximate locations);
+(`LOCATION_TOO_COARSE` while the device gives only approximate locations,
+`LOCATION_MOCKED` while another app makes its location up);
 without a check plugged in every claim is refused.
 
 ## Blocks and bots
