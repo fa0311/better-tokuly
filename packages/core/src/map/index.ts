@@ -188,6 +188,7 @@ export {
   tripArrival,
   tripGone,
   tripPlacesQuery,
+  tripPushed,
   tripsOf,
   tripTo,
   tripTold,

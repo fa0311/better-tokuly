@@ -172,7 +172,7 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     let _turn = TURN.lock().await;
     let own = OwnHost::new();
     let host = own.ip();
-    let [rtmp, hls, webrtc, api, playback] = own.tcp_ports();
+    let [rtmp, hls, webrtc, api] = own.tcp_ports();
     let [srt, ice] = own.udp_ports();
     let recordings = tempfile::tempdir().unwrap();
     let ctx = start_with(LiveConfig {
@@ -184,7 +184,6 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
         whip_url: format!("http://{host}:{webrtc}"),
         whep_url: format!("http://{host}:{webrtc}"),
         hls_url: format!("http://{host}:{hls}"),
-        playback_url: format!("http://{host}:{playback}"),
         recordings_dir: recordings.path().to_string_lossy().into_owned(),
         ladder: ladder.iter().map(|quality| (*quality).to_owned()).collect(),
         ..test_config()
@@ -195,8 +194,10 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     // The hook and playback, served the way the server mounts them.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let http = listener.local_addr().unwrap().port();
-    let app =
-        axum::Router::new().nest("/hooks/live", ctx.live.http_routes()).nest("/live/hls", ctx.live.playback_routes());
+    let app = axum::Router::new()
+        .nest("/hooks/live", ctx.live.http_routes())
+        .nest("/live/hls", ctx.live.playback_routes())
+        .nest("/live/dvr", ctx.live.dvr_routes());
     tokio::spawn(async move { axum::serve(listener, app).await });
 
     // MediaMTX with the configuration the stack ships, moved onto the ports picked above.
@@ -208,7 +209,6 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
             .env("MTX_AUTHHTTPADDRESS", format!("http://mediamtx:{SECRET}@127.0.0.1:{http}/hooks/live/auth"))
             .env("MTX_HLSCDNSECRET", SECRET)
             .env("MTX_APIADDRESS", format!("{host}:{api}"))
-            .env("MTX_PLAYBACKADDRESS", format!("{host}:{playback}"))
             .env("MTX_RTMPADDRESS", format!("{host}:{rtmp}"))
             .env("MTX_SRTADDRESS", format!("{host}:{srt}"))
             .env("MTX_HLSADDRESS", format!("{host}:{hls}"))
@@ -233,7 +233,8 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
 /// Without lower qualities players read the media server itself.
 #[tokio::test]
 async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
-    let Some(Stack { ctx, host, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else {
+    let Some(Stack { ctx, http, host, api, rtmp, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await
+    else {
         return;
     };
     let unauthenticated = reqwest::get(format!("http://{host}:{api}/v3/paths/list")).await.unwrap();
@@ -340,11 +341,23 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     .await;
     assert!(counted, "the HLS reader was not counted as a viewer");
     assert!(ctx.row(&stream).await.peak_viewer_count >= 1);
-    // The recording is being written, and the DVR lists it.
+    // The recording is being written, and a viewer can rewind in it.
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert!(!tokuly_live::recordings::segments(&ctx.live.cfg, &row.short_id).await.is_empty(), "nothing was recorded");
-    let listed = client.get(&playback.dvr_list_url).send().await.unwrap();
-    assert!(listed.status().is_success(), "the DVR list answered {}", listed.status());
+    let start = row.started_at.unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let rewound = format!("http://127.0.0.1:{http}/live/dvr/{}/index.m3u8?start={start}&duration=30", row.short_id);
+    let played = tokio::process::Command::new("ffprobe")
+        .args(["-v", "error", "-count_frames", "-show_entries", "stream=codec_type,nb_read_frames", "-of", "csv=p=0"])
+        .arg(&rewound)
+        .output()
+        .await
+        .unwrap();
+    assert!(played.stderr.is_empty(), "{}", String::from_utf8_lossy(&played.stderr));
+    let played = String::from_utf8(played.stdout).unwrap();
+    for (kind, least) in [("video", 60), ("audio", 80)] {
+        let frames = played.lines().find_map(|line| line.strip_prefix(kind)?.strip_prefix(',')?.parse::<u32>().ok());
+        assert!(frames.is_some_and(|frames| frames >= least), "{kind}: {played}");
+    }
 
     // Friends only, with two friends watching over HLS. What MediaMTX does (observed with 1.21):
     // it asks the hook once per HLS session, when the multivariant playlist is requested, and

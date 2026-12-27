@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { geo } from "@tokuly/api";
-import { friendsTold, mapKeys } from "@tokuly/core/map";
+import { friendsTold, mapKeys, tripPushed } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { realtime } from "#/lib/realtime";
@@ -15,7 +15,9 @@ import { useMe } from "#/stores/session";
  *   `./forget-user.ts`);
  * - the store is emptied when the account signs out or another one signs in,
  *   so the next account never sees the previous one's friends.
- * It also takes the pushes of where friends are and who is online (`friendsTold`, as the phone does).
+ * It also takes the pushes of where friends are and who is online (`friendsTold`, as the phone does),
+ * and those of their trips: a plan's page says who is on their way, and one that is not mine to see any
+ * more goes from there as from the map.
  */
 export function useFriendPositionsHousekeeping(): void {
   const queryClient = useQueryClient();
@@ -31,10 +33,15 @@ export function useFriendPositionsHousekeeping(): void {
       if (state.friends !== before.friends)
         queryClient.setQueryData(mapKeys.lastPins, Object.values(state.friends));
     });
-    const offFrame = client.onFrame((frame) =>
-      friendsTold(queryClient, useLocations.getState(), frame),
-    );
-    const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.positions]);
+    const offFrame = client.onFrame((frame) => {
+      friendsTold(queryClient, useLocations.getState(), frame);
+      if (!frame.topic && frame.body.case === "geo") tripPushed(queryClient, frame.body.value);
+    });
+    const offWelcome = rereadOnWelcome(queryClient, client, [
+      mapKeys.positions,
+      mapKeys.trips,
+      mapKeys.plansTrips,
+    ]);
     client.start();
     return () => {
       // Before the store is emptied: an empty map is not what was last seen.

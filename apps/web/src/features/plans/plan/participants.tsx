@@ -183,6 +183,8 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                             #{participant.waitlistPosition}
                           </Chip>
                         )}
+                        {/* In the name's line, which gives way: beside the comment it would wrap that anew. */}
+                        {trip && <OnTheWay trip={trip} />}
                       </p>
                       {participant.comment && (
                         <p className="text-sm break-words text-ink-soft">
@@ -190,7 +192,6 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                         </p>
                       )}
                     </div>
-                    {trip && <OnTheWay trip={trip} />}
                     {actions.length > 0 && (
                       <Menu
                         title={nameOf({ user: participant.user })}

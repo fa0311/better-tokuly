@@ -13,6 +13,7 @@ import {
   startTrip,
   type TripTarget,
   tripArrival,
+  tripGone,
   tripsOf,
   tripTo,
   tripTold,
@@ -188,6 +189,62 @@ describe("who is on their way to a plan", () => {
     expect(held(queryClient)).toEqual([]);
     // They joined it again.
     tripTold(queryClient, trip("a", "aoi", to, ACTIVE, 4));
+    expect(there(queryClient)).toEqual(["a"]);
+  });
+
+  it("ends without a trip that is gone, whichever of its last arrival time and that comes first", async () => {
+    // "Gone" raises nothing: both carry the revision of the last arrival time.
+    const last = trip("a", "aoi", to, ACTIVE, 2);
+    const gone = { tripId: "a", revision: 2n };
+    for (const order of [
+      [() => last, () => gone],
+      [() => gone, () => last],
+    ]) {
+      const queryClient = await opened([trip("a", "aoi", to, ACTIVE, 1)]);
+      for (const next of order) {
+        const told = next();
+        if ("tripId" in told) tripGone(queryClient, told);
+        else tripTold(queryClient, told);
+      }
+      expect(there(queryClient)).toEqual([]);
+      expect(held(queryClient)).toEqual([]);
+    }
+  });
+
+  it("does not get it back from the read after a reconnect that was answered before it was gone", async () => {
+    const seen = trip("a", "aoi", to, ACTIVE, 2);
+    const queryClient = await opened([seen]);
+    let answer = (_trips: geo.Trip[]) => {};
+    const trips = new Promise<geo.Trip[]>((resolve) => {
+      answer = resolve;
+    });
+    const client = () =>
+      ({
+        listPlanTrips: async () => create(geo.ListPlanTripsResponseSchema, { trips: await trips }),
+        listActiveTrips: async () =>
+          create(geo.ListActiveTripsResponseSchema, { trips: await trips }),
+      }) as never;
+    const reads = [
+      queryClient.fetchQuery({ ...planTripsQuery(client, "karaoke"), staleTime: 0 }),
+      queryClient.fetchQuery({ ...activeTripsQuery(client), staleTime: 0 }),
+    ];
+    tripGone(queryClient, { tripId: "a", revision: 2n });
+    answer([seen]);
+    await Promise.all(reads);
+    expect(there(queryClient)).toEqual([]);
+    expect(held(queryClient)).toEqual([]);
+  });
+
+  it("has who is there again when a later read gives them, though nothing about the trip changed", async () => {
+    const arrived = trip("a", "aoi", to, ARRIVED, 3);
+    const queryClient = await opened([arrived]);
+    tripGone(queryClient, { tripId: "a", revision: 3n });
+    expect(there(queryClient)).toEqual([]);
+    const listPlanTrips = async () => create(geo.ListPlanTripsResponseSchema, { trips: [arrived] });
+    await queryClient.fetchQuery({
+      ...planTripsQuery(() => ({ listPlanTrips }) as never, "karaoke"),
+      staleTime: 0,
+    });
     expect(there(queryClient)).toEqual(["a"]);
   });
 

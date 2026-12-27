@@ -47,7 +47,7 @@ function serve({ dvr = true, refuse = false } = {}) {
             status: live.StreamStatus.LIVE,
             startedAt: { seconds: BigInt(Math.floor(Date.now() / 1000) - 600) },
           },
-          playback: { dvrGetUrl: dvr ? "/dvr/get?path=s1" : "" },
+          playback: { dvrUrl: dvr ? "/live/dvr/s1/index.m3u8" : "" },
         }),
       }),
       createClip: async (request: unknown) => {
@@ -129,7 +129,10 @@ describe("making a clip", () => {
     expect(screen.getByTestId("clip-preview-range")).toBeDisabled();
     await fireEvent.press(screen.getByTestId("clip-start-earlier"));
     expect(screen.getByTestId("clip-preview-range")).toBeEnabled();
-    expect(JSON.stringify(mockSources.at(-1))).toContain("duration=30.0");
+    expect(mockSources.at(-1)).toEqual({
+      uri: expect.stringMatching(/\/live\/dvr\/s1\/index\.m3u8\?start=.+&duration=30$/),
+      contentType: "hls",
+    });
     await fireEvent.press(screen.getByTestId("clip-preview-range"));
     expect(JSON.stringify(mockSources.at(-1))).toContain("duration=30.5");
     await fireEvent.press(screen.getByTestId("clip-publish"));
