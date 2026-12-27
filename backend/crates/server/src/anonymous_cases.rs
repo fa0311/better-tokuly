@@ -23,6 +23,9 @@ const MODERATION: &str = "admin.v1.ModerationService";
 /// test in the database.
 static CARRYING_OVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// A purge goes through the deleted communities of every test: two at once could wait for each other.
+static PURGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn ask(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -> Result<Value, String> {
     app.call::<_, Value>(&format!("tokuly.{procedure}"), Some(user), &request).await.map_err(|error| error.reason)
 }
@@ -720,6 +723,7 @@ impl Board {
             );
             sqlx::query(sqlx::AssertSqlSafe(past)).bind(&self.community).execute(&self.app.core.db).await.unwrap();
         }
+        let _alone = PURGING.lock().await;
         self.domains.community.purge_removed().await.unwrap();
     }
 }
@@ -3010,6 +3014,15 @@ async fn cases_that_named_the_owner_of_a_picture_from_before_screening_are_carri
         assert!(record.iter().all(|(_, hidden, right)| !hidden && *right), "{record:?}");
     }
     assert!(hiding(app, anonymous[0]).await.len() >= 8, "{:?}", hiding(app, anonymous[0]).await);
+    // A case holds what it is about for a while after its end; only then can an anonymous post show it.
+    let dismiss = json!({ "caseId": cases[3], "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+    done(app, &board.outside, &format!("{MODERATION}/ResolveCase"), dismiss).await;
+    sqlx::query("UPDATE moderation_cases SET resolved_at = now() - interval '1 year' WHERE id = $1::uuid")
+        .bind(&cases[3])
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    board.domains.admin.release_due_evidence().await.unwrap();
     let channel: Uuid = sqlx::query_scalar("SELECT channel_id FROM community_threads WHERE id = $1")
         .bind(board.thread)
         .fetch_one(&app.core.db)
