@@ -22,13 +22,14 @@
 //! word may be a prefix, and longer words may be misspelt).
 use std::collections::{HashMap, HashSet};
 
+use futures::future::try_join_all;
 use meilisearch_sdk::{
     errors::{Error as EngineError, ErrorCode},
     indexes::Index,
     search::{FederationOptions, MatchingStrategies, SearchQuery, SearchResult, Selectors},
 };
 use serde::{Deserialize, Serialize};
-use tokuly_core::{prelude::*, subject::ShownNow, time::from_unix};
+use tokuly_core::{prelude::*, subject::Numbers, time::from_unix};
 use tokuly_proto::{
     common::SubjectType,
     search::{KindCount, SearchHit},
@@ -41,10 +42,19 @@ use crate::{
     text::{CROP_MARKER, Excerpt, HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments, with_labels},
 };
 
-/// Kinds that show something of a third person inside: their picture and some
-/// of their `extra` are not in the document, their domain is asked for each
-/// page (`SubjectResolver::shown_now`).
-const SHOWS_A_SOURCE: &[(&str, SubjectType)] = &[("playlist", SubjectType::SUBJECT_TYPE_PLAYLIST)];
+/// Kinds whose picture is content of a third person. It is not in the document:
+/// their domain is asked for each page (`SubjectResolver::pictures_now`).
+const PICTURE_OF_OTHERS: &[&str] = &["playlist"];
+
+/// The numbers of a hit that are another for each reader. The index has one
+/// document for all of them, so their domain is asked for each page
+/// (`SubjectResolver::numbers_now`), and what an older document says is not shown.
+const READERS_NUMBERS: &[(&str, &str)] = &[
+    ("playlist", "item_count"),
+    ("thread", "reply_count"),
+    ("answer", "comment_count"),
+    ("stamp_pack", "stamp_count"),
+];
 
 /// Document fields returned with a hit.
 const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
@@ -509,7 +519,8 @@ impl Search {
         // The words of a document are matched, but not shown, while a content
         // warning is over them.
         let warned = self.core.subjects.behind_warning(warnable(&hits), caller).await?;
-        let mut shown = self.shown_by_source(&hits, caller).await?;
+        let (mut pictures, mut numbers) =
+            tokio::try_join!(self.pictures_now(&hits, caller), self.numbers_now(&hits, caller))?;
         let mut presented = Vec::with_capacity(hits.len());
         // The bodies of `presented`, one each.
         let mut bodies: Vec<String> = Vec::with_capacity(hits.len());
@@ -534,13 +545,14 @@ impl Search {
                 Some(formatted) => parse_highlight(formatted),
                 None => plain_segments(&hit.doc.title),
             };
-            if SHOWS_A_SOURCE.iter().any(|(name, _)| *name == kind.name) {
-                // Whatever an older document still says is not shown.
-                let now = shown.remove(&hit.doc.id).unwrap_or_default();
-                hit.doc.image_url = now.image_url;
-                if let Some(extra) = hit.doc.extra.as_object_mut() {
-                    extra.extend(now.extra);
+            if PICTURE_OF_OTHERS.contains(&kind.name) {
+                hit.doc.image_url = pictures.remove(&hit.doc.id);
+            }
+            if let Some(extra) = hit.doc.extra.as_object_mut() {
+                for (_, number) in READERS_NUMBERS.iter().filter(|(name, _)| *name == kind.name) {
+                    extra.remove(*number);
                 }
+                extra.extend(numbers.remove(&hit.doc.id).unwrap_or_default());
             }
             let extra_json = if hit.doc.extra.is_object() { hit.doc.extra.to_string() } else { "{}".to_owned() };
             bodies.push(hit.doc.text);
@@ -579,19 +591,26 @@ impl Search {
         }
     }
 
-    /// What the hits of [`SHOWS_A_SOURCE`] show of others' content, as the
-    /// caller gets it right now.
-    async fn shown_by_source(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
-        let mut shown = HashMap::new();
-        for (kind, subject_type) in SHOWS_A_SOURCE {
-            let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == *kind).map(|hit| hit.doc.id).collect();
-            // Not registered: this process does not serve that domain.
-            if ids.is_empty() || !self.core.subjects.is_registered(*subject_type) {
-                continue;
-            }
-            shown.extend(self.core.subjects.shown_now(*subject_type, &ids, caller).await?);
-        }
-        Ok(shown)
+    /// The pictures of the hits of [`PICTURE_OF_OTHERS`], as the caller gets them right now.
+    async fn pictures_now(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
+        let asked = PICTURE_OF_OTHERS.iter().filter_map(|kind| self.hits_of(hits, kind));
+        let found = asked.map(|(kind, ids)| async move { self.core.subjects.pictures_now(kind, &ids, caller).await });
+        Ok(try_join_all(found).await?.into_iter().flatten().collect())
+    }
+
+    /// The numbers of the hits of [`READERS_NUMBERS`], as the caller reads them right now.
+    async fn numbers_now(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let asked = READERS_NUMBERS.iter().filter_map(|(kind, _)| self.hits_of(hits, kind));
+        let found = asked.map(|(kind, ids)| async move { self.core.subjects.numbers_now(kind, &ids, caller).await });
+        Ok(try_join_all(found).await?.into_iter().flatten().collect())
+    }
+
+    /// The hits of `kind` as its domain knows them; `None` without any, and
+    /// where this process does not serve that domain.
+    fn hits_of(&self, hits: &[RawHit], kind: &str) -> Option<(SubjectType, Vec<Uuid>)> {
+        let ids: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kind).map(|hit| hit.doc.id).collect();
+        let subject_type = kinds::subject_type(kind)?;
+        (!ids.is_empty() && self.core.subjects.is_registered(subject_type)).then_some((subject_type, ids))
     }
 }
 

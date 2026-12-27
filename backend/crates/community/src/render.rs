@@ -105,7 +105,10 @@ impl Community {
             tokuly_stamp::stamp_refs(core, view.and_then(|view| view.user_id()).as_slice(), &stamp_ids).await?;
         let polls = self.load_polls(&ids, viewer_id).await?;
         let (viewers, replies) = match view {
-            Some(view) => (self.thread_viewers(view, rows).await?, self.replies_apart(view, &ids).await?),
+            Some(view) => {
+                let threads: Vec<_> = ids.iter().map(|id| (*id, view.access)).collect();
+                (self.thread_viewers(view, rows).await?, self.replies_apart(viewer_id, view.blocked, &threads).await?)
+            }
             None => Default::default(),
         };
         let comments = core.comment_counts.apart(viewer_id, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &ids).await?;
