@@ -113,6 +113,26 @@ async fn transfer_takes_fee_and_refund_reverses_everything() {
     assert_eq!(postings_sum(&app).await, 0, "the ledger always balances");
 }
 
+/// Of one coin the fee is all: nothing reaches the recipient, and giving it back gives back the coin.
+#[tokio::test]
+async fn a_fee_that_is_the_whole_amount_moves_and_comes_back() {
+    let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;
+    let (fan, streamer) = (app.user("fan").await, app.user("streamer").await);
+    ledger::grant(&app.core, fan.id, 10, "purchase", &key("grant"), serde_json::json!({})).await.unwrap();
+    for (amount, percent, net) in [(1, 30, 0), (5, 100, 0), (5, 0, 5), (3, 30, 2)] {
+        let (memo, hides) = (serde_json::json!({}), ledger::Hides::Nobody);
+        let paid = ledger::transfer(&app.core, fan.id, streamer.id, amount, percent, "x", &key("t"), memo, hides)
+            .await
+            .unwrap();
+        assert_eq!((paid.fee, paid.net), (amount - net, net), "{amount} at {percent}");
+        let has = ledger::balance(&app.core, streamer.id).await.unwrap();
+        assert_eq!(has, Balance { coins: 0, earnings: net });
+        ledger::refund(&app.core, paid.entry_id, "x.returned").await.unwrap();
+        assert_eq!(ledger::balance(&app.core, fan.id).await.unwrap(), Balance { coins: 10, earnings: 0 });
+        assert_eq!(postings_sum(&app).await, 0);
+    }
+}
+
 #[tokio::test]
 async fn concurrent_spends_never_overdraw() {
     let app = TestApp::start(MIGRATIONS, |_, _, router| router).await;

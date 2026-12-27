@@ -7,7 +7,7 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 pub const MAX_STAMPS_PER_PACK: usize = 120;
-/// Lowest price of a paid pack. Below this the platform fee rounds to nothing.
+/// Lowest price of a paid pack, that of a live gift.
 pub const MIN_PAID_PRICE: i32 = 10;
 pub const MAX_PRICE: i32 = 10_000;
 pub const MAX_TAGS: usize = 10;
