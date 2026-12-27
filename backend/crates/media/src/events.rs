@@ -50,6 +50,10 @@ pub struct AssetFlagged {
     /// Showing it openly was refused, and is until the case is decided; the
     /// chosen people who saw it before still do.
     pub refused: bool,
+    /// It was handed in with a report ([`crate::assets::hand_in`]): it is the
+    /// case of that report that this is about, not one about the upload.
+    #[serde(default)]
+    pub evidence: bool,
     /// The classifier and its scores, when it was asked.
     pub model: String,
     pub sexual: Option<f32>,

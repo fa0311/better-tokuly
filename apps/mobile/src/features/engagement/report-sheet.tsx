@@ -1,9 +1,12 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { reportText } from "@tokuly/core/engagement/rules";
+import type { Evidence } from "@tokuly/secret-talk/evidence";
 import * as WebBrowser from "expo-web-browser";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
+import { SwitchRow } from "#/components/form-rows";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { WEB_URL } from "#/lib/config";
@@ -32,28 +35,49 @@ const REPORT_CATEGORIES = [
 export function ReportSheet({
   subject,
   attached,
+  files,
   onClose,
 }: {
   /** What is reported; `null` closes the sheet. */
   subject: Subject | null;
   /** Content the server cannot see (a secret talk's message, as this phone reads it): it goes along, and the sheet says so. */
   attached?: string;
+  /** The files of such a message, decrypted on this phone: they go along when the person leaves the switch on. */
+  files?: Evidence;
   onClose(): void;
 }) {
   const { t } = useTranslation("engagement");
+  const [withFiles, setWithFiles] = useState(true);
+  // Every report starts with them.
+  const [of, setOf] = useState(files);
+  if (files && of !== files) {
+    setOf(files);
+    setWithFiles(true);
+  }
   const send = async (category: engagement.ReportCategory) => {
     if (!subject) return;
+    const evidence = withFiles ? files : undefined;
+    // The sheet is closed by now, and a video takes its time.
+    const waiting = evidence && toast.loading(t("report.sendingFiles"));
+    let ready = !evidence;
     try {
-      const sent = await asAccount((account) =>
-        account.api.service(engagement.ReportService).createReport({
+      const sent = await asAccount(async (account) => {
+        const evidenceAssetIds = await evidence?.upload();
+        ready = true;
+        return account.api.service(engagement.ReportService).createReport({
           subject,
           category,
           text: reportText("", attached),
-        }),
-      );
+          evidenceAssetIds,
+        });
+      });
       if (sent) toast.success(t("report.sent"));
     } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
+      toast.error(
+        ready ? errorMessage(error, { namespace: "engagement" }) : t("report.filesFailed"),
+      );
+    } finally {
+      if (waiting !== undefined) toast.dismiss(waiting);
     }
   };
   return (
@@ -75,6 +99,16 @@ export function ReportSheet({
           onPress: () => void WebBrowser.openBrowserAsync(`${WEB_URL}/rules`),
         },
       ]}
-    />
+    >
+      {files && (
+        <SwitchRow
+          testID="report-files"
+          label={t("report.files", { count: files.count })}
+          hint={t("report.filesHint")}
+          value={withFiles}
+          onChange={setWithFiles}
+        />
+      )}
+    </ActionSheet>
   );
 }
