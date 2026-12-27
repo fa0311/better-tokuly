@@ -85,8 +85,8 @@ struct NotesForBot {
 
 #[async_trait]
 impl NoteQuestions for NotesForBot {
-    async fn question(&self, note_id: Uuid, version: i32) -> AppResult<Option<NoteQuestion>> {
-        Ok(self.notes.question_of(note_id, version).await?.map(|question| NoteQuestion {
+    async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>> {
+        Ok(self.notes.question_of(note_id, asking).await?.map(|question| NoteQuestion {
             asker: question.author_id,
             text: question.text,
             pictures: question.pictures,
@@ -106,7 +106,7 @@ impl NoteQuestions for NotesForBot {
         }))
     }
 
-    async fn answered(&self, note_id: Uuid, version: i32, answer: NoteAnswered) -> AppResult<()> {
+    async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()> {
         use tokuly_notes::answers::Outcome;
         use tokuly_proto::notes::NoteAnswerFailure::{
             NOTE_ANSWER_FAILURE_LIMITED, NOTE_ANSWER_FAILURE_NOT_ALLOWED, NOTE_ANSWER_FAILURE_REFUSED,
@@ -121,7 +121,7 @@ impl NoteQuestions for NotesForBot {
                 NoteUnanswered::NotAllowed => NOTE_ANSWER_FAILURE_NOT_ALLOWED,
             }),
         };
-        self.notes.keep_answer(note_id, version, outcome).await.map(drop)
+        self.notes.keep_answer(note_id, asking, outcome).await.map(drop)
     }
 }
 

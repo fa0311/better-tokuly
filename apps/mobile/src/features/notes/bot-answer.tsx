@@ -1,5 +1,5 @@
 import type { notes } from "@tokuly/api";
-import { botAnswerSays } from "@tokuly/core/notes";
+import { botAnswerSays, isAskedAgain } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +9,17 @@ import { UserFace, UserName } from "#/components/identity";
 /** The card's words, in lines of their own height: what is folded away ends between two of them. */
 const LINE = 22;
 const LINES = 3;
+
+/** Where its author changes who sees a note Tokuly Bot answered: that it is asked again when more people do. */
+export function BotAskedAgain({ note }: { note: notes.Note }) {
+  const { t } = useTranslation("notes");
+  if (!isAskedAgain(note)) return null;
+  return (
+    <Text testID="bot-asked-again" className="text-center text-xs text-ink-soft">
+      {t("bot.askedAgain")}
+    </Text>
+  );
+}
 
 /**
  * What Tokuly Bot answers to a note, on the note's card, as on the web. It has its height from the first time the

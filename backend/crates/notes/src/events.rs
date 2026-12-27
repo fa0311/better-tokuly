@@ -100,14 +100,16 @@ pub struct NoteEditedEvent {
     pub content_warning: bool,
 }
 
-/// `notes.note.asked`: the note asks Tokuly Bot something, with the words it
-/// has at `version` (its edit count). Emitted as it is posted, and again when
-/// its text was changed (see [`crate::answers`]).
+/// `notes.note.asked`: the note asks Tokuly Bot something. Emitted as it is
+/// posted, and again when its text was changed, when it came to reach others,
+/// and when a note its answer was read from did not reach the same people any
+/// more (see [`crate::answers`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteAsked {
     pub note_id: Uuid,
     pub author_id: Uuid,
-    pub version: i32,
+    /// The number of this asking, higher than those of the note before it.
+    pub asking: i64,
 }
 
 /// `notes.story.created`: a story was posted.

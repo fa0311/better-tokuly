@@ -101,6 +101,22 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     await expect(answer(short).getByRole("button")).toBeHidden();
     await expect(answer(short).getByTestId("bot-badge")).toBeVisible();
 
+    // Shown to more people it is asked again, in the same place, which its author is told where they change that.
+    await card(short).getByRole("button", { name: "メニュー" }).click();
+    await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
+    const audiences = page.getByRole("dialog", { name: "公開範囲を変える" });
+    await expect(audiences.getByTestId("bot-asked-again")).toBeVisible();
+    await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
+    await shot("audience");
+    const height = (await box(short))?.height;
+    await audiences.getByRole("button", { name: "変更する" }).click();
+    await expect(audiences).toBeHidden();
+    await expect(answer(short)).toContainText("答えを考えてるよ");
+    expect((await box(short))?.height).toBe(height);
+    await expect.poll(() => stub.requests.length).toBe(++asks);
+    give();
+    await expect(answer(short)).toContainText(SHORT);
+
     const broken = await ask("@tokuly_bot こわれてみて");
     await settled(broken, "failed", "答えられなかったよ");
     await expect(answer(broken)).toContainText("AIサービスから答えがこなかったよ");
@@ -132,7 +148,7 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     await expect(asked.getByTestId("note-bot-answer")).toContainText("答えを考えてるよ");
     await asked.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(page.getByText("返信したよ！")).toBeHidden();
-    await expect.poll(() => stub.requests.length).toBe(4);
+    await expect.poll(() => stub.requests.length).toBe(++asks);
     await shot("thread-asked");
     give();
     await expect(asked.getByTestId("note-bot-answer")).toContainText(SHORT);

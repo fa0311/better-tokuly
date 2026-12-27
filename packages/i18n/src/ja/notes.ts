@@ -59,6 +59,8 @@ export default {
     leftOut: "見てないノートがあるよ",
     leftOutLong:
       "見せられないノートは、見ないで答えてるよ（AIに見せるのをOKしてない人のや、このノートを見られる人みんなには見えないもの。あなたにだけ見えてるよ）",
+    // Where one changes who sees a note it answered.
+    askedAgain: "見られる人がふえると、Tokuly Bot に聞きなおすよ",
     more: "もっと見る",
     less: "とじる",
   },

@@ -185,10 +185,10 @@ impl From<Fixed> for Answer {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Taken {
     Message(Uuid),
-    /// A note, with the words it has at `version` ([`super::notes`]).
+    /// One asking of a note ([`super::notes`]).
     Note {
         id: Uuid,
-        version: i32,
+        asking: i64,
     },
 }
 
@@ -341,14 +341,14 @@ impl Chat {
     pub(super) async fn take_up(&self, question: Taken) -> AppResult<bool> {
         let (message, note) = match question {
             Taken::Message(id) => (Some(id), None),
-            Taken::Note { id, version } => (None, Some((id, version))),
+            Taken::Note { id, asking } => (None, Some((id, asking))),
         };
         let taken = sqlx::query(
-            "INSERT INTO chat_bot_replies (message_id, note_id, note_version) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            "INSERT INTO chat_bot_replies (message_id, note_id, note_asking) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
         .bind(message)
         .bind(note.map(|(id, _)| id))
-        .bind(note.map(|(_, version)| version))
+        .bind(note.map(|(_, asking)| asking))
         .execute(&self.core.db)
         .await?;
         Ok(taken.rows_affected() == 1)

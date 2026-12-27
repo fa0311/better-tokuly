@@ -30,15 +30,15 @@ impl AskedBot for Answers {
     }
 }
 
-struct Bot {
-    user: TestUser,
+pub struct Bot {
+    pub user: TestUser,
     answers: Arc<Answers>,
     /// `@handle` and a space.
-    at: String,
+    pub at: String,
 }
 
 impl Bot {
-    async fn of(ctx: &Ctx) -> Self {
+    pub async fn of(ctx: &Ctx) -> Self {
         let user = ctx.app.user("robot").await;
         sqlx::query("UPDATE users SET bot = true WHERE id = $1").bind(user.id).execute(&ctx.app.core.db).await.unwrap();
         let answers = Arc::new(Answers { bot: user.id, on: Mutex::default() });
@@ -46,40 +46,50 @@ impl Bot {
         Self { at: format!("@{} ", user.handle), user, answers }
     }
 
-    fn on_for(&self, user: &TestUser) {
+    pub fn on_for(&self, user: &TestUser) {
         self.answers.on.lock().unwrap().insert(user.id);
     }
 }
 
-fn said(text: &str) -> Outcome {
+pub fn said(text: &str) -> Outcome {
     Outcome::Answered { text: text.to_owned(), left_out: false }
 }
 
 impl Ctx {
-    async fn answered(&self, note: &Note, version: i32, outcome: Outcome) -> bool {
-        self.notes.keep_answer(id(&note.id), version, outcome).await.unwrap()
+    /// The number of the note's latest asking.
+    pub async fn asking(&self, note: &Note) -> i64 {
+        *self.askings(note).await.last().expect("it asks")
     }
 
-    async fn question(&self, note: &Note, version: i32) -> Option<Question> {
-        self.notes.question_of(id(&note.id), version).await.unwrap()
+    pub async fn answered(&self, note: &Note, outcome: Outcome) -> bool {
+        self.answered_at(note, self.asking(note).await, outcome).await
+    }
+
+    pub async fn answered_at(&self, note: &Note, asking: i64, outcome: Outcome) -> bool {
+        self.notes.keep_answer(id(&note.id), asking, outcome).await.unwrap()
+    }
+
+    pub async fn question(&self, note: &Note) -> Option<Question> {
+        self.notes.question_of(id(&note.id), self.asking(note).await).await.unwrap()
     }
 
     /// The answer as `viewer` is shown it with the note.
-    async fn answer_for(&self, viewer: Option<&TestUser>, note: &Note) -> Option<NoteBotAnswer> {
+    pub async fn answer_for(&self, viewer: Option<&TestUser>, note: &Note) -> Option<NoteBotAnswer> {
         self.get_note(viewer, &note.id).await.unwrap().bot_answer.as_option().cloned()
     }
 
-    async fn asked_versions(&self, note: &Note) -> Vec<i64> {
+    /// Every asking of the note, as chat is told of it.
+    pub async fn askings(&self, note: &Note) -> Vec<i64> {
         self.app
             .events("notes.note.asked")
             .await
             .into_iter()
             .filter(|event| event.data["note_id"] == note.id)
-            .map(|event| event.data["version"].as_i64().unwrap())
+            .map(|event| event.data["asking"].as_i64().unwrap())
             .collect()
     }
 
-    async fn edited(&self, user: &TestUser, note: &Note, change: impl FnOnce(&mut EditNoteRequest)) -> Note {
+    pub async fn edited(&self, user: &TestUser, note: &Note, change: impl FnOnce(&mut EditNoteRequest)) -> Note {
         let mut request = EditNoteRequest { note_id: note.id.clone(), text: note.text.clone(), ..Default::default() };
         change(&mut request);
         let response: EditNoteResponse = self.note("EditNote", Some(user), &request).await.unwrap();
@@ -99,12 +109,12 @@ async fn a_note_that_asks_is_born_with_the_place_of_its_answer_and_one_that_does
     assert_eq!((place.state.as_known(), place.text.as_str()), (Some(NOTE_ANSWER_STATE_ASKED), ""));
     assert_eq!(place.bot.id, bot.user.id.to_string());
     assert!(place.bot.bot, "with the mark of a bot");
-    assert_eq!(ctx.asked_versions(&note).await, [0]);
+    assert_eq!(ctx.askings(&note).await.len(), 1);
 
     // The bot does not answer him: nothing says so to anybody.
     let quiet = ctx.post(&bob, &format!("{}おすすめは？", bot.at)).await;
     assert!(quiet.bot_answer.is_unset());
-    assert!(ctx.asked_versions(&quiet).await.is_empty());
+    assert!(ctx.askings(&quiet).await.is_empty());
     // To quote a question or to pass it on asks nothing.
     let quote = ctx.quote(&alice, &note, "これ気になる").await;
     assert!(quote.bot_answer.is_unset());
@@ -113,8 +123,8 @@ async fn a_note_that_asks_is_born_with_the_place_of_its_answer_and_one_that_does
 
     // Whoever looks at it reads it again, once, and everybody has the answer with the note.
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", note.id)).await;
-    assert!(ctx.answered(&note, 0, said("カフェがいいよ")).await);
-    assert!(!ctx.answered(&note, 0, said("もうひとつ")).await, "a question is answered once");
+    assert!(ctx.answered(&note, said("カフェがいいよ")).await);
+    assert!(!ctx.answered(&note, said("もうひとつ")).await, "a question is answered once");
     let pushed = pushes(&mut watching, QUIET).await;
     assert!(matches!(&pushed[..], [Push::BotAnswerChangedId(changed)] if *changed == note.id), "{pushed:?}");
     for viewer in [None, Some(&alice), Some(&bob)] {
@@ -141,7 +151,7 @@ async fn exactly_the_people_who_see_the_note_see_its_answer() {
 
     let text = format!("{}ひみつのはなし", bot.at);
     let note = ctx.post_visible_to(&alice, &text, Visibility::VISIBILITY_FOLLOWERS).await;
-    ctx.answered(&note, 0, said("ひみつだね")).await;
+    ctx.answered(&note, said("ひみつだね")).await;
     for viewer in [&alice, &friend, &fan] {
         assert_eq!(ctx.answer_for(Some(viewer), &note).await.unwrap().text, "ひみつだね");
     }
@@ -166,9 +176,9 @@ async fn why_it_failed_and_what_was_left_out_the_asker_alone_is_told() {
     bot.on_for(&alice);
 
     let failed = ctx.post(&alice, &format!("{}ひとつめ", bot.at)).await;
-    ctx.answered(&failed, 0, Outcome::Failed(NOTE_ANSWER_FAILURE_LIMITED)).await;
+    ctx.answered(&failed, Outcome::Failed(NOTE_ANSWER_FAILURE_LIMITED)).await;
     let partial = ctx.post(&alice, &format!("{}ふたつめ", bot.at)).await;
-    ctx.answered(&partial, 0, Outcome::Answered { text: "うん".into(), left_out: true }).await;
+    ctx.answered(&partial, Outcome::Answered { text: "うん".into(), left_out: true }).await;
 
     let mine = ctx.answer_for(Some(&alice), &failed).await.unwrap();
     assert_eq!(
@@ -196,7 +206,7 @@ async fn why_it_failed_and_what_was_left_out_the_asker_alone_is_told() {
         .unwrap();
     ctx.notes.close_answers().await.unwrap();
     assert_eq!(ctx.answer_for(None, &lost).await.unwrap().state.as_known(), Some(NOTE_ANSWER_STATE_FAILED));
-    assert!(!ctx.answered(&lost, 0, said("おそかった")).await);
+    assert!(!ctx.answered(&lost, said("おそかった")).await);
 }
 
 #[tokio::test]
@@ -211,7 +221,7 @@ async fn an_edit_of_the_words_asks_anew_and_one_of_anything_else_leaves_the_answ
             request.content_warning_text = "映画のはなし".into();
         })
         .await;
-    ctx.answered(&note, 0, said("最初の答え")).await;
+    ctx.answered(&note, said("最初の答え")).await;
 
     let note = ctx
         .edited(&alice, &note, |request| {
@@ -223,11 +233,15 @@ async fn an_edit_of_the_words_asks_anew_and_one_of_anything_else_leaves_the_answ
 
     let note = ctx.edited(&alice, &note, |request| request.text = format!("{}べつのこと", bot.at)).await;
     assert_eq!((note.bot_answer.state.as_known(), note.bot_answer.text.as_str()), (Some(NOTE_ANSWER_STATE_ASKED), ""));
-    assert_eq!(ctx.asked_versions(&note).await, [0, 2]);
-    assert!(ctx.question(&note, 0).await.is_none());
-    assert_eq!(ctx.question(&note, 2).await.unwrap().text, note.text);
-    assert!(!ctx.answered(&note, 0, said("まえの言葉への答え")).await, "a late one is to words that are gone");
-    ctx.answered(&note, 2, said("つぎの答え")).await;
+    let askings = ctx.askings(&note).await;
+    assert!(askings.len() == 2 && askings[0] < askings[1], "{askings:?}");
+    assert!(ctx.notes.question_of(id(&note.id), askings[0]).await.unwrap().is_none());
+    assert_eq!(ctx.question(&note).await.unwrap().text, note.text);
+    assert!(
+        !ctx.answered_at(&note, askings[0], said("まえの言葉への答え")).await,
+        "a late one is to words that are gone"
+    );
+    ctx.answered(&note, said("つぎの答え")).await;
 
     let note = ctx.edited(&alice, &note, |request| request.text = "ひとりごと".into()).await;
     assert!(note.bot_answer.is_unset(), "it asks nobody any more");
@@ -244,7 +258,7 @@ async fn the_bot_reads_of_the_notes_above_what_everybody_who_sees_the_question_s
     let ask = format!("{}どう思う？", bot.at);
     let friends = Visibility::VISIBILITY_FRIENDS;
     let read = async |note: &Note| {
-        let question = ctx.question(note, 0).await.unwrap();
+        let question = ctx.question(note).await.unwrap();
         (question.above.into_iter().map(|one| one.text).collect::<Vec<_>>(), question.left_out)
     };
 
@@ -257,14 +271,17 @@ async fn the_bot_reads_of_the_notes_above_what_everybody_who_sees_the_question_s
             request.asset_ids = vec![image.clone()];
         })
         .await;
-    assert_eq!(ctx.question(&second, 0).await.unwrap().pictures, [id(&image)]);
-    ctx.answered(&second, 0, said("さっきの答え")).await;
+    assert_eq!(ctx.question(&second).await.unwrap().pictures, [id(&image)]);
+    ctx.answered(&second, said("さっきの答え")).await;
     let third = ctx.reply(&alice, &second, &ask).await;
-    let question = ctx.question(&third, 0).await.unwrap();
+    let question = ctx.question(&third).await.unwrap();
     assert_eq!(question.author_id, alice.id);
     assert!(!question.left_out && question.pictures.is_empty());
     let above: Vec<_> = question.above.iter().map(|one| (one.author_id, one.pictured, one.answer.clone())).collect();
-    assert_eq!(above, [(friend.id, false, None), (alice.id, true, Some((0, "さっきの答え".into())))]);
+    assert_eq!(
+        above,
+        [(friend.id, false, None), (alice.id, true, Some((ctx.asking(&second).await, "さっきの答え".into())))]
+    );
 
     // A note for fewer than see the question stays out, and the asker is told that something did.
     let narrow = ctx.post_visible_to(&friend, "ともだちだけのノート", friends).await;
@@ -321,7 +338,7 @@ async fn the_answer_goes_and_comes_back_with_its_note() {
         sqlx::query_scalar::<_, i64>(hers).bind(bot.user.id).fetch_one(&ctx.app.core.db).await.unwrap()
     };
     let note = ctx.post(&alice, &ask).await;
-    ctx.answered(&note, 0, Outcome::Answered { text: format!("長い答え{}", "あ".repeat(300)), left_out: true }).await;
+    ctx.answered(&note, Outcome::Answered { text: format!("長い答え{}", "あ".repeat(300)), left_out: true }).await;
 
     // A report says all of what stands there.
     let subjects = &ctx.app.core.subjects;
@@ -344,7 +361,7 @@ async fn the_answer_goes_and_comes_back_with_its_note() {
     ctx.delete_note(&alice, &note).await;
     assert_eq!(rows().await, 0);
     let last = ctx.post(&alice, &ask).await;
-    ctx.answered(&last, 0, said("さいごの答え")).await;
+    ctx.answered(&last, said("さいごの答え")).await;
     let erased = Event {
         id: Uuid::now_v7(),
         topic: "identity.user.deleted".into(),

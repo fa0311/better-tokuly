@@ -59,6 +59,8 @@ export default {
     leftOut: "Some notes weren't read",
     leftOutLong:
       "It answered without some notes above: those of people who didn't allow AI use, and those not everyone who sees this note can see (only you see this)",
+    // Where one changes who sees a note it answered.
+    askedAgain: "If more people can see it, Tokuly Bot is asked again",
     more: "Show more",
     less: "Show less",
   },

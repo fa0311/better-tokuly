@@ -48,6 +48,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useDeleteNote, useLike, usePin, useRenote, useSetVisibility } from "./actions";
 import { noteClient } from "./api";
+import { BotAskedAgain } from "./bot-answer";
 import { AddToClipSheet } from "./clips-sheet";
 import { openCompose } from "./compose-store";
 import {
@@ -319,7 +320,10 @@ function VisibilityDialog({ note, onClose }: { note: notes.Note; onClose(): void
         </>
       }
     >
-      <VisibilityChoices value={value} onChange={setValue} disabled={saving} />
+      <div className="flex flex-col gap-3">
+        <BotAskedAgain note={note} />
+        <VisibilityChoices value={value} onChange={setValue} disabled={saving} />
+      </div>
     </Dialog>
   );
 }

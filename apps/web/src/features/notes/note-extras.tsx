@@ -18,6 +18,7 @@ import { BotMentionHint } from "#/features/chat/bot";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { markNoteDeleted, muteClient, noteClient } from "./api";
+import { BotAskedAgain } from "./bot-answer";
 import { NoteRichText } from "./rich-text";
 import { noteDateTime } from "./time";
 
@@ -91,6 +92,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
             </field.Control>
           )}
         </form.AppField>
+        {note.adultsOnly && <BotAskedAgain note={note} />}
       </FormDialog>
     </form.AppForm>
   );

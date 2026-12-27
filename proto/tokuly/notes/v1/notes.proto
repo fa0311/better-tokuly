@@ -297,7 +297,10 @@ message Note {
 
 // The answer of Tokuly Bot to a note whose author mentions it (`@tokuly_bot`)
 // and may be answered. The note has it from the moment it is posted, as ASKED,
-// so clients keep its place. Editing the note's text drops it and asks anew.
+// so clients keep its place. It is ASKED anew, and the answer gone, when the
+// note's text is edited, when the note comes to reach somebody it did not (a
+// wider audience, its mark for adults taken off), and when a note of its author
+// the answer was read from is gone or for fewer people.
 message NoteBotAnswer {
   NoteAnswerState state = 1;
   // The bot's account, for its name, picture, badge and profile.
@@ -2472,8 +2475,8 @@ message NotesEvent {
     // the note are from everybody's may have changed. The value is the note's
     // ID: read its counters again, with `counters_apart`.
     string counters_outdated_id = 10;
-    // Topic: Tokuly Bot answered the note, or will not. The value is the
-    // note's ID: read it again (`Note.bot_answer`).
+    // Topic: Tokuly Bot answered the note, will not, or was asked anew. The
+    // value is the note's ID: read it again (`Note.bot_answer`).
     string bot_answer_changed_id = 11;
   }
 }

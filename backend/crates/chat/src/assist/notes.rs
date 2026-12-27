@@ -18,8 +18,9 @@
 //! reads the answer, so nothing is looked up or remembered for it, as in a group.
 //!
 //! It counts for the hourly limit of the asker's questions, wherever they ask.
-//! A question is taken up once (`Chat::take_up`), for the words it has at one
-//! version of the note; an edit of the text asks anew.
+//! Each asking of a note is taken up once (`Chat::take_up`): the notes domain
+//! numbers them, and asks anew when the text changes or the note comes to reach
+//! others.
 use std::{collections::HashMap, pin::pin, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
@@ -50,7 +51,7 @@ impl Kind for BotNote {
     const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
 
     fn key(job: &BotNoteJob) -> Option<String> {
-        Some(format!("{}:{}", job.note_id, job.version))
+        Some(format!("{}:{}", job.note_id, job.asking))
     }
 }
 
@@ -58,8 +59,8 @@ impl Kind for BotNote {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct BotNoteJob {
     pub note_id: Uuid,
-    /// Which of the note's texts asks: how often it had been edited.
-    pub version: i32,
+    /// Which of the note's askings this is.
+    pub asking: i64,
 }
 
 /// `notes.note.deleted`, as far as it is read here.
@@ -86,8 +87,8 @@ pub struct NoteAbove {
     pub author_id: Uuid,
     pub text: String,
     pub pictured: bool,
-    /// What the bot answered to it, and to which version of its text.
-    pub answer: Option<(i32, String)>,
+    /// What the bot answered to it, and at which asking.
+    pub answer: Option<(i64, String)>,
 }
 
 /// Why a note gets no answer, for its author.
@@ -118,9 +119,9 @@ pub enum NoteAnswered {
 #[async_trait]
 pub trait NoteQuestions: Send + Sync {
     /// The question of a note while it waits for its answer.
-    async fn question(&self, note_id: Uuid, version: i32) -> AppResult<Option<NoteQuestion>>;
+    async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>>;
     /// Keeps the answer. One that is waited for no more is dropped.
-    async fn answered(&self, note_id: Uuid, version: i32, answer: NoteAnswered) -> AppResult<()>;
+    async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()>;
 }
 
 /// Added to [`BOT_SYSTEM`] under a note: one text for everybody, as in a group.
@@ -165,17 +166,17 @@ impl Chat {
     /// question is taken up.
     pub async fn answer_note(&self, job: BotNoteJob) -> AppResult<()> {
         let Some(notes) = self.bot_notes.get() else { return Ok(()) };
-        let BotNoteJob { note_id, version } = job;
-        let Some(mut question) = notes.question(note_id, version).await? else { return Ok(()) };
+        let BotNoteJob { note_id, asking } = job;
+        let Some(mut question) = notes.question(note_id, asking).await? else { return Ok(()) };
         if !question.pictures.is_empty() {
             self.wait_until_screened(&question.pictures).await?;
             // What was read before the wait is old by now.
-            match notes.question(note_id, version).await? {
+            match notes.question(note_id, asking).await? {
                 Some(now) => question = now,
                 None => return Ok(()),
             }
         }
-        let taken = Taken::Note { id: note_id, version };
+        let taken = Taken::Note { id: note_id, asking };
         if !self.take_up(taken).await? {
             return Ok(());
         }
@@ -186,7 +187,7 @@ impl Chat {
                 NoteAnswered::Not(NoteUnanswered::Unavailable)
             }
         };
-        notes.answered(note_id, version, answer).await
+        notes.answered(note_id, asking, answer).await
     }
 
     async fn answer_to_note(
@@ -268,7 +269,7 @@ impl Chat {
         if self.run_for(bot, asker).await?.is_none() {
             return Ok(NoteAnswered::Not(NotAllowed));
         }
-        if notes.question(job.note_id, job.version).await?.is_none() {
+        if notes.question(job.note_id, job.asking).await?.is_none() {
             return Ok(NoteAnswered::Not(Unavailable));
         }
         let left_out = question.left_out || above.left_out || answers.left_out;
@@ -281,10 +282,10 @@ impl Chat {
     async fn keep_note_origin(&self, job: BotNoteJob, origin: &Origin, left_out: bool) -> AppResult<()> {
         sqlx::query(
             "UPDATE chat_bot_replies SET source_user_ids = $3, looked_up = '[]', left_out = $4
-             WHERE note_id = $1 AND note_version = $2",
+             WHERE note_id = $1 AND note_asking = $2",
         )
         .bind(job.note_id)
-        .bind(job.version)
+        .bind(job.asking)
         .bind(&origin.people)
         .bind(left_out)
         .execute(&self.core.db)
@@ -295,17 +296,17 @@ impl Chat {
     /// What the bot's answers under `notes` were made from, by note. One of which that is not known is missing, and
     /// goes nowhere.
     async fn origins_of_answers(&self, notes: &[NoteAbove]) -> AppResult<HashMap<Uuid, Origin>> {
-        let (ids, versions): (Vec<Uuid>, Vec<i32>) =
+        let (ids, askings): (Vec<Uuid>, Vec<i64>) =
             notes.iter().filter_map(|note| Some((note.id, note.answer.as_ref()?.0))).unzip();
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
         let known: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
             "SELECT note_id, source_user_ids FROM chat_bot_replies
-             WHERE (note_id, note_version) IN (SELECT * FROM unnest($1::uuid[], $2::int[])) AND source_user_ids IS NOT NULL",
+             WHERE (note_id, note_asking) IN (SELECT * FROM unnest($1::uuid[], $2::bigint[])) AND source_user_ids IS NOT NULL",
         )
         .bind(&ids)
-        .bind(&versions)
+        .bind(&askings)
         .fetch_all(&self.core.db)
         .await?;
         Ok(known.into_iter().map(|(id, people)| (id, people.into())).collect())

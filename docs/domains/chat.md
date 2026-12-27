@@ -259,8 +259,8 @@ writing assistant and Tokuly Bot.
     out; their authors are not asked, for there is no conversation to ask them in.
   - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
     instructions of a conversation.
-  - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or a note with the
-    words it has at one version. A note's row goes when the note is deleted.
+  - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
+    asking of a note (notes numbers them, and says when it asks anew). A note's row goes when the note is deleted.
   - It counts for the asker's hourly limit together with what they ask in chats. The whole answer is handed over at its
     end; one that was cut off is a failure, not a part of an answer.
 

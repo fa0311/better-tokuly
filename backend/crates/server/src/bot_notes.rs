@@ -318,3 +318,35 @@ async fn a_question_that_fails_says_so_and_all_of_ones_questions_count_together(
     let (answer, prompt) = bot.answered(&aoi, &note).await;
     assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
 }
+
+#[tokio::test]
+async fn a_note_shown_to_more_people_is_asked_again_and_that_counts() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
+    let aoi = bot.asker("aoi").await;
+    bot.allows(&aoi, true).await;
+    let private = async |text: &str, to: &str| {
+        bot.post(&aoi, text, |request| {
+            request.visibility = Visibility::VISIBILITY_FOLLOWERS.into();
+            request.reply_to_id = to.into();
+        })
+        .await
+    };
+    let above = private("フォロワーだけのはなし", "").await;
+    let note = private("@tokuly_bot これは？", &above.id).await;
+    let (_, prompt) = bot.answered(&aoi, &note).await;
+    assert!(prompt.contains("フォロワーだけのはなし"), "{prompt}");
+
+    let delete = DeleteNoteRequest { note_id: above.id.clone(), ..Default::default() };
+    let _: Value = bot.call(&aoi, "notes.v1.NoteService/DeleteNote", &delete).await;
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert!(answer.text == "カフェがいいよ" && !prompt.contains("フォロワーだけのはなし"), "{prompt}");
+    let share = SetNoteVisibilityRequest {
+        note_id: note.id.clone(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    let _: Value = bot.call(&aoi, "notes.v1.NoteService/SetNoteVisibility", &share).await;
+    assert_eq!(bot.questions(&note).await.len(), 3);
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""), "the third of the hour");
+}

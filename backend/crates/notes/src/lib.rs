@@ -22,6 +22,7 @@
 //! |---|---|
 //! | [`visibility`] | who may see a note or a story — the one place that decides it |
 //! | `authors` | locked accounts: this domain's copy, and listing their public notes |
+//! | `audience` | the one place where who a note reaches changes, and what goes with that |
 //! | [`text`] | what is read out of note text: length, hashtags, mentions, links |
 //! | [`rules`] | the posting rules and who agreed to them |
 //! | [`model`] | database rows, paths, topics, holder names |
@@ -54,6 +55,7 @@ use tokuly_proto::notes::{NotesEvent, notes_event::Event as Push};
 pub mod answers;
 mod antenna_svc;
 pub mod antennas;
+mod audience;
 mod authors;
 mod channel_svc;
 pub mod channels;
@@ -84,6 +86,7 @@ mod note_counts;
 mod note_svc;
 mod polls;
 pub mod posting;
+
 pub mod reactions;
 pub mod remote;
 pub mod remote_polls;

@@ -166,6 +166,8 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
           circleId: applied.circleId,
           directRecipients: applied.directRecipients,
           viewer: applied.viewer,
+          // Asked anew when more people see it.
+          botAnswer: applied.botAnswer,
         }));
       toast.success(i18n.t("notes:toast.visibilityChanged"));
       return true;

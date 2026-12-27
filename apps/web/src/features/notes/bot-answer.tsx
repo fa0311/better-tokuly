@@ -1,10 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
-import { botAnswerSays } from "@tokuly/core/notes";
+import { botAnswerSays, isAskedAgain } from "@tokuly/core/notes";
 import { useEffect, useRef, useState } from "react";
 import { UserFace, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+
+/** Where its author changes who sees a note Tokuly Bot answered: that it is asked again when more people do. */
+export function BotAskedAgain({ note }: { note: notes.Note }) {
+  const { t } = useTranslation("notes");
+  if (!isAskedAgain(note)) return null;
+  return (
+    <p data-testid="bot-asked-again" className="text-xs text-ink-soft">
+      {t("bot.askedAgain")}
+    </p>
+  );
+}
 
 /**
  * What Tokuly Bot answers to a note, on the note's card. It has its height from the first time the note is

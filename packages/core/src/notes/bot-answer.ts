@@ -15,6 +15,14 @@ export function botAnswerSays(answer: notes.NoteBotAnswer) {
   }
 }
 
+/**
+ * Whether Tokuly Bot is asked again when more people come to see the note, which its author is told where they
+ * change that: it answered, or is about to. One that failed stays as it is.
+ */
+export function isAskedAgain({ botAnswer }: Pick<notes.Note, "botAnswer">): boolean {
+  return botAnswer !== undefined && botAnswer.state !== notes.NoteAnswerState.FAILED;
+}
+
 const WHY: Partial<
   Record<
     notes.NoteAnswerFailure,

@@ -31,7 +31,7 @@ export {
   visibilityOption,
 } from "./audience";
 export { type NoteLoader, noteLoader, readNoteAgain } from "./batch";
-export { botAnswerSays } from "./bot-answer";
+export { botAnswerSays, isAskedAgain } from "./bot-answer";
 export {
   addPostedNote,
   bumpCounter,

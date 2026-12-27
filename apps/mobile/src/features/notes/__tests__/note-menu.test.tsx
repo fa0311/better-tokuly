@@ -73,6 +73,16 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
+it("says beside the audiences that more readers mean asking Tokuly Bot again, of a note it answered", async () => {
+  const answered = { botAnswer: { state: notes.NoteAnswerState.ANSWERED, text: "うん" } };
+  serverOf();
+  const { rerender } = await show(<VisibilitySheet note={note(answered)} onClose={jest.fn()} />);
+  expect(screen.getByTestId("bot-asked-again")).toBeTruthy();
+  await rerender(<></>);
+  await show(<VisibilitySheet note={note()} onClose={jest.fn()} />);
+  expect(screen.queryByTestId("bot-asked-again")).toBeNull();
+});
+
 describe("a note's menu", () => {
   it("opens from the head of the note: its row of actions has six buttons, what 320 px have room for", async () => {
     serverOf();
