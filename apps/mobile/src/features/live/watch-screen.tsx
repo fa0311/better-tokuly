@@ -33,6 +33,7 @@ import { webScreenHref } from "#/features/web/handoff";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
@@ -275,7 +276,9 @@ function EndedStage({
 
 /** Resolve the archived video's playback URL and play it on the live screen. */
 function useArchivePlayback(videoId: string) {
-  const player = useVideoPlayer(null);
+  const player = useVideoPlayer(null, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
+  });
   const [source, setSource] = useState<string>();
   const [loading, setLoading] = useState(false);
   useEffect(() => {

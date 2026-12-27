@@ -4,7 +4,10 @@
 //! `wallet_adjustments` saying who did it and why, written in one
 //! transaction: there is no adjustment without its audit record. The log is
 //! append-only; a mistake is corrected with another adjustment.
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 use tokuly_proto::{
     common::PageInfo,
     wallet::{Adjustment, LedgerAccount},
@@ -110,11 +113,14 @@ fn key_reused() -> AppError {
 impl Wallet {
     /// Carries out an adjustment by `admin_id` and logs it.
     /// See `WalletAdminService.AdjustBalance`.
-    pub(crate) async fn apply_adjustment(&self, admin_id: Uuid, input: &AdjustmentInput) -> AppResult<AdjustmentRow> {
+    pub(crate) async fn apply_adjustment(&self, admin: &Changer, input: &AdjustmentInput) -> AppResult<AdjustmentRow> {
+        let admin_id = admin.id;
         // Staff powers are not for one's own wallet: credited earnings can be paid out as money.
         ensure!(input.user_id != admin_id, denied, "SELF_ADJUSTMENT", "you cannot adjust your own balance");
         if let Some(existing) = self.adjustment_by_key(&self.core.db, admin_id, &input.idempotency_key).await? {
-            return existing.answer_retry(input);
+            let done = existing.answer_retry(input)?;
+            admin.nothing_changed();
+            return Ok(done);
         }
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)")
@@ -129,7 +135,9 @@ impl Wallet {
         // either committed (and is found here) or has not started posting.
         lock_account(&mut tx, input.user_id).await?;
         if let Some(existing) = self.adjustment_by_key(&mut *tx, admin_id, &input.idempotency_key).await? {
-            return existing.answer_retry(input);
+            let done = existing.answer_retry(input)?;
+            admin.nothing_changed();
+            return Ok(done);
         }
         let memo = serde_json::json!({ "adjustment_id": adjustment_id });
         let posted = ledger_tx::adjust(
@@ -162,6 +170,10 @@ impl Wallet {
             Err(e) if e.is_already_exists() => return Err(key_reused()),
             Err(e) => return Err(e),
         };
+        let change = Change::to_person(ChangeKind::BalanceAdjusted, input.user_id)
+            .reason(&input.reason)
+            .after(serde_json::json!({ "adjustment_id": adjustment.id, "account": input.account.name(), "delta": input.delta }));
+        admin.record(&mut tx, change).await?;
         tx.commit().await?;
         tracing::info!(adjustment_id = %adjustment.id, %admin_id, user_id = %input.user_id, account = input.account.name(), delta = input.delta, "balance adjusted");
         Ok(adjustment)

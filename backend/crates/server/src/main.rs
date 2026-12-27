@@ -65,6 +65,8 @@ mod one_tokuly;
 mod person_reach;
 mod settings;
 #[cfg(test)]
+mod staff_changes;
+#[cfg(test)]
 mod stories_of_things;
 #[cfg(test)]
 mod testing;

@@ -1,11 +1,12 @@
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
-import type { SqlDatabase, SqlStoreOptions } from "@tokuly/secret-talk/sql";
-import { getRandomBytesAsync } from "expo-crypto";
-import { Directory, Paths } from "expo-file-system";
+import type { FileShelf, SqlDatabase, SqlStoreOptions } from "@tokuly/secret-talk/sql";
+import { getRandomBytesAsync, randomUUID } from "expo-crypto";
+import { Directory, File, Paths } from "expo-file-system";
 import * as v from "valibot";
 import { type Account, ensureActive } from "#/features/session/account";
 import { SERVER_URL, serverScope } from "#/lib/config";
 import { readJson, readSecure, writeJson, writeSecure } from "#/platform/secure-storage";
+import { DiskFile } from "./disk-file";
 
 /**
  * Where this phone keeps the secret talks of its accounts, the one in use and those set aside: a store
@@ -15,6 +16,8 @@ import { readJson, readSecure, writeJson, writeSecure } from "#/platform/secure-
  * - In the app's own storage an SQLite database, encrypted as a whole with that key by SQLCipher
  *   (`expo-sqlite` is built with it, `app.config.ts`): group states, KeyPackages' private parts,
  *   what was read.
+ * - Beside it the files that were read, as the server had them: encrypted, each with the key that its
+ *   message has.
  *
  * Only the account in use opens its store, and no other one's. When a store goes is decided in
  * `./talk` (`forgetSecretTalks`).
@@ -108,6 +111,25 @@ async function openDatabase(name: string, key: string): Promise<SqlDatabase> {
   };
 }
 
+function shelfOf(name: string): FileShelf {
+  const folder = new Directory(folderOf(name), "files");
+  return {
+    add(file) {
+      if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
+      const id = randomUUID();
+      // The object that moves a file follows it, and what is on its way keeps its own place.
+      new File((file as DiskFile).uri).moveSync(new File(folder, id));
+      return id;
+    },
+    get: (id) => new DiskFile(new File(folder, id).uri),
+    remove(id) {
+      const file = new File(folder, id);
+      if (file.exists) file.delete();
+    },
+    names: () => (folder.exists ? folder.list().map((file) => file.name) : []),
+  };
+}
+
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -129,7 +151,11 @@ export function storageOf(account: Account): SqlStoreOptions {
           await writeSecure(entryOf(name), toKeptText(keys));
         }
         ensureActive(account);
-        return { db: await openDatabase(name, keys.database), device: keys.device };
+        return {
+          db: await openDatabase(name, keys.database),
+          shelf: shelfOf(name),
+          device: keys.device,
+        };
       }),
     saveDevice: (device) =>
       inTurn(async () => {

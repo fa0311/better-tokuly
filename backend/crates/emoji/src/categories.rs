@@ -103,14 +103,20 @@ pub async fn ensure(tx: &mut Tx<'_>, fx: &mut Effects, name: &str) -> AppResult<
     }
 }
 
-/// Renames a category; its emoji follow (the foreign key cascades).
+/// Renames a category; its emoji follow (the foreign key cascades). Returns the name before and after,
+/// `None` when it is the same.
 /// Errors: `CATEGORY_NOT_FOUND`, `CATEGORY_NAME_INVALID`, `CATEGORY_EXISTS`.
-pub async fn rename(tx: &mut Tx<'_>, fx: &mut Effects, name: &str, new_name: &str) -> AppResult<()> {
+pub async fn rename(
+    tx: &mut Tx<'_>,
+    fx: &mut Effects,
+    name: &str,
+    new_name: &str,
+) -> AppResult<Option<(String, String)>> {
     let new_name = validate::category_name(new_name)?;
     serialize(tx).await?;
     let current = find(tx, name).await?.ok_or_else(not_found)?;
     if current == new_name {
-        return Ok(());
+        return Ok(None);
     }
     // Changing only the case of a name is a rename of the same category.
     if current.to_lowercase() != new_name.to_lowercase() {
@@ -129,7 +135,7 @@ pub async fn rename(tx: &mut Tx<'_>, fx: &mut Effects, name: &str, new_name: &st
     let affected = approved_in(tx, &new_name).await?;
     touch_emoji(tx, fx, &affected).await?;
     fx.catalog.categories_changed();
-    Ok(())
+    Ok(Some((current, new_name)))
 }
 
 /// Sets the display order. `names` must be exactly the existing categories
@@ -166,8 +172,13 @@ pub async fn reorder(tx: &mut Tx<'_>, fx: &mut Effects, names: &[String]) -> App
 
 /// Deletes a category. Its emoji move to `move_to`, or lose their category
 /// when that is empty. Errors: `CATEGORY_NOT_FOUND` (also for `move_to`,
-/// and when it names the category being deleted).
-pub async fn delete(tx: &mut Tx<'_>, fx: &mut Effects, name: &str, move_to: &str) -> AppResult<()> {
+/// and when it names the category being deleted). Returns its name and that of where they went.
+pub async fn delete(
+    tx: &mut Tx<'_>,
+    fx: &mut Effects,
+    name: &str,
+    move_to: &str,
+) -> AppResult<(String, Option<String>)> {
     serialize(tx).await?;
     let current = find(tx, name).await?.ok_or_else(not_found)?;
     let target = resolve(tx, move_to).await?;
@@ -186,5 +197,5 @@ pub async fn delete(tx: &mut Tx<'_>, fx: &mut Effects, name: &str, move_to: &str
     sqlx::query("DELETE FROM emoji_categories WHERE name = $1").bind(&current).execute(&mut **tx).await?;
     touch_emoji(tx, fx, &affected).await?;
     fx.catalog.categories_changed();
-    Ok(())
+    Ok((current, target))
 }

@@ -304,9 +304,11 @@ function TripCard({
       {onEnd && (
         <View className="flex-row items-center justify-between gap-2">
           <Text className="min-w-0 flex-1 text-xs font-bold text-ink-soft">
-            {trip.sharedWithUserIds.length
-              ? t("trips.sharedWithSome", { count: trip.sharedWithUserIds.length })
-              : t("trips.sharedWithAll")}
+            {trip.destination?.target.case === "planId"
+              ? t("trips.sharedWithPlan")
+              : trip.sharedWithUserIds.length
+                ? t("trips.sharedWithSome", { count: trip.sharedWithUserIds.length })
+                : t("trips.sharedWithAll")}
           </Text>
           <Button testID="trip-card-end" variant="secondary" onPress={onEnd}>
             {t("trips.end")}
