@@ -159,6 +159,10 @@ message Channel {
   // Short ID of the video featured at the top of the page; empty when none.
   string trailer_video_id = 8;
   ChannelViewerState viewer = 9;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 10;
 }
 
 message CreateChannelRequest {
@@ -622,6 +626,10 @@ message Video {
   // playlist, for players that show only those. It answers with the tracks as
   // they are at each request. Empty when there are no subtitles or no streams.
   string captioned_hls_url = 14;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 15;
 }
 
 // A file waiting to replace the one a video plays.

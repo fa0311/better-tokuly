@@ -123,6 +123,7 @@ impl Live {
         Ok(Stream {
             summary: Some(summary).into(),
             description: row.description.clone(),
+            link_preview: row.link.shown(core).into(),
             tags: row.tags.clone(),
             dvr_enabled: row.dvr_enabled,
             auto_archive: row.auto_archive,

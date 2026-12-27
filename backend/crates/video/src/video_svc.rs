@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{adults_only, ids::Ref, prelude::*};
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     media::AssetPurpose,
@@ -190,6 +190,9 @@ impl VideoService for Video {
             .bind(circle_id.flatten())
             .execute(&mut *tx)
             .await?;
+            if let Some(description) = &description {
+                text_links::edited(&mut tx, &videos::TEXTS, video.id, description).await?;
+            }
             let kind = SubjectType::SUBJECT_TYPE_VIDEO;
             adults_only::mark_by_owner(&mut tx, MARKS, kind, video.id, req.adults_only).await?;
             let viewers = videos::shown_to(video.status, visibility.unwrap_or(video.visibility));
