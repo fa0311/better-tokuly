@@ -542,7 +542,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     a video or recording that cannot is refused (`SECRET_FILE_UNSUPPORTED`). What is sent as a file keeps its bytes.
     Nothing is converted: a video plays where the other device knows its codec.
   - *What the server knows*: that a message has uploads, how many, how large each is, who sent them and when. Not
-    their kind, name, dimensions or which one is a preview. It checks that the uploads are the sender's own and meant for
+    their kind, name or dimensions. Nothing is padded, so a size is that of the file to the byte: whoever knows a file
+    can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
     this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the two people only
     (`GetEncryptedAttachments`). Unsending, erasing both accounts and an upload no message named remove the bytes.
   - *Reading.* A device fetches a file when something shows it: a preview with its bubble, the rest when it is opened (a
@@ -581,7 +582,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   memory: they are lost on a switch and when the app is closed, never written down in the clear.
   Files read are in the database too. Players, pictures and the share sheet read from the disk, so a file that is shown
   is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when
-  the app goes to the background; what an app that was ended still showed goes at its next start. Android gives an app as
+  the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB for the copies a file passes through, which is what bounds `max_secret_file_mb`.
 - **Later phases.** Groups and mini-app cards; MLS groups take more members without a new design.
 

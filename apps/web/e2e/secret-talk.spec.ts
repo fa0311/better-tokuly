@@ -321,6 +321,18 @@ async function storedFiles(
   );
 }
 
+/** `text` as it is, in an address, in hexadecimal, and in Base64 wherever in the encoded bytes it begins. */
+function spellings(text: string): string[] {
+  const base64 = [0, 1, 2].map((before) => {
+    const bytes = Buffer.concat([Buffer.alloc(before), Buffer.from(text)]);
+    // Only the characters that `text` alone decides.
+    const from = Math.ceil((before * 8) / 6);
+    return bytes.toString("base64").slice(from, Math.floor((bytes.length * 8) / 6));
+  });
+  const url = base64.map((it) => it.replaceAll("+", "-").replaceAll("/", "_"));
+  return [text, encodeURIComponent(text), Buffer.from(text).toString("hex"), ...base64, ...url];
+}
+
 const sent = (message: ReturnType<Page["getByTestId"]>) =>
   expect(message).not.toHaveAttribute("data-pending", /.+/, { timeout: 60_000 });
 
@@ -333,7 +345,10 @@ test("photos, videos, voice messages and files are read by the two and by nobody
   test.setTimeout(240_000);
   const { friend, conversationId } = await secretTalk(request, me);
   const told: string[] = [];
-  page.on("request", (asked) => told.push(asked.postDataBuffer()?.toString("latin1") ?? ""));
+  page.on("request", (asked) => {
+    told.push(asked.url(), asked.postDataBuffer()?.toString("latin1") ?? "");
+    void asked.allHeaders().then((headers) => told.push(JSON.stringify(headers)));
+  });
   await openTalk(page, conversationId);
   const theirs = await browserOf(browser, friend);
   await openTalk(theirs, conversationId);
@@ -417,7 +432,8 @@ test("photos, videos, voice messages and files are read by the two and by nobody
   expect(stored).toHaveLength(6);
   const known = [...stored.map((bytes) => bytes.toString("latin1")), ...told];
   for (const secret of [PLAN, "plan.txt", "IMG_kyoto", "JFIF", "ftyp", "text/plain", PLACE])
-    expect(known.filter((text) => text.includes(secret))).toEqual([]);
+    for (const written of spellings(secret))
+      expect(known.filter((text) => text.includes(written))).toEqual([]);
 
   // A reload reads them from what the browser keeps: nothing is asked for again.
   let asked = 0;
@@ -488,11 +504,17 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   ).toBeVisible();
   expect(await size(theirs)).toEqual(before);
 
-  // Unsent: it leaves the other browser with everything it kept of it.
+  // Unsent while they look at it: it leaves the other browser with everything it kept of it, and is
+  // said to be gone.
   expect(await keptFiles(theirs)).not.toEqual([]);
+  await theirs.getByRole("button", { name: "写真をひらく" }).click();
+  const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
+  await expect(viewer.locator("img.yarl__slide_image[src^='blob:']")).toBeVisible();
   await message.getByRole("button", { name: "写真をひらく" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "送信取消" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "送信取消" }).click();
+  await expect(viewer.getByTestId("media-waiting")).toHaveText("表示できないよ");
+  await viewer.getByRole("button", { name: "閉じる" }).click();
   await expect(theirs.getByRole("button", { name: "写真をひらく" })).toHaveCount(0);
   await expect.poll(() => keptFiles(theirs)).toEqual([]);
   await expect.poll(() => keptFiles(page)).toEqual([]);

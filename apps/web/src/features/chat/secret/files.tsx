@@ -170,12 +170,15 @@ function save(address: string, name: string): void {
 
 /** The photos and videos of a secret talk's message, full screen; the one looked at is opened. */
 export function SecretLightbox({ message, ...box }: { message: chat.Message } & LightboxProps) {
+  const { t } = useTranslation("chat");
   const { items, index } = box;
   const shown = index === null ? undefined : items[index]?.attachment;
   const file = useSecretFile(message, shown?.assetId);
   const files = useSecret((state) => state.files);
   const said = useSecret((state) => state.plain[message.conversationId]?.[message.id]);
   const parts = said?.kind === "message" && said.payload.t === "media" ? said.payload.items : [];
+  // Unsent while it is looked at: nothing brings it any more.
+  const problem = said ? file.problem : t("secret.cannotShow");
   const addressOf = (assetId: string | undefined) => {
     const held = files[`${message.id}/${assetId}`];
     return held?.state === "shown" ? held.address : "";
@@ -196,7 +199,7 @@ export function SecretLightbox({ message, ...box }: { message: chat.Message } & 
             url: addressOf(attachment.assetId),
           },
           waiting: addressOf(attachment.assetId) ? undefined : (
-            <Waiting preview={preview} problem={current ? file.problem : undefined}>
+            <Waiting preview={preview} problem={current ? problem : undefined}>
               {current && file.retry && (
                 <button type="button" className="underline" onClick={file.retry}>
                   {file.problem}

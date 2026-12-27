@@ -21,9 +21,10 @@ async function download(url: string): Promise<Uint8Array> {
 
 /**
  * What a file may be at an address of this page. The sender says what it is, and an address is of
- * this site: a page or an SVG picture opened there would run its scripts as Tokuly.
+ * this site: a page, an SVG picture or anything else that is XML (`video/x+xml`) opened there would
+ * run its scripts as Tokuly.
  */
-const SHOWN = /^(image\/(jpeg|png|gif|webp)|(video|audio)\/[\w.+-]+)$/;
+const SHOWN = /^(image\/(jpeg|png|gif|webp)|(video|audio)\/[\w.-]+)$/;
 
 export function openTalks(userId: string): SecretTalks {
   return new SecretTalks({

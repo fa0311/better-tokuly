@@ -73,8 +73,8 @@ function containerFor({ mimeType }: InputFormat): OutputFormat {
 }
 
 /**
- * A video or a recording in a container of its own, with its pictures and sound and nothing else:
- * no title, no place, no track of positions. Rejects with `CannotClean` when they cannot be copied.
+ * A video or a recording in a container of its own, with its pictures and sound: no title, no place,
+ * no track of positions. What a track is called ("Core Media Video") stays, Mediabunny copies it. Rejects with `CannotClean` when they cannot be copied.
  */
 export async function cleanMedia(content: Uint8Array, kind: "video" | "audio"): Promise<Cleaned> {
   const input = new Input({ source: new BufferSource(content), formats: ALL_FORMATS });
