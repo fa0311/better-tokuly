@@ -358,6 +358,7 @@ test.describe("buying coins", () => {
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
       await expect(dialog.getByText("この購入はキャンセルされたよ")).toBeVisible();
+      await expect(page.getByText("購入をやめたよ")).toBeVisible();
       await expect(dialog.getByText("コインは増えていないよ。")).toBeVisible();
       // Trying again starts over at the confirmation.
       await dialog.getByRole("button", { name: "もう一度ためす" }).click();
@@ -386,8 +387,7 @@ test.describe("buying coins", () => {
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
       await expect(dialog.getByText("コインが届いたよ！")).toBeVisible();
-      // Neither the toast nor the dialog says that it was cancelled.
-      await expect(page.getByText(/キャンセル/)).toHaveCount(0);
+      await expect(page.getByText("購入をやめたよ")).toHaveCount(0);
     });
   });
 });
