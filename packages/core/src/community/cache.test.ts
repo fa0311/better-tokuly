@@ -122,10 +122,11 @@ describe("the number of replies", () => {
 
   it("that moved otherwise for the viewer is read, wherever the thread is shown", async () => {
     const { queryClient, shown } = apart();
-    let answer: (thread: community.Thread) => void = () => {};
+    const answers: ((thread: community.Thread) => void)[] = [];
     const boards = () =>
       ({
-        getThread: () => new Promise((resolve) => (answer = (read) => resolve({ thread: read }))),
+        getThread: () =>
+          new Promise((resolve) => answers.push((read) => resolve({ thread: read }))),
       }) as never;
     applyCommunityEvent(
       queryClient,
@@ -136,7 +137,7 @@ describe("the number of replies", () => {
       boards,
     );
     expect(shown()).toEqual([1, 1]);
-    // Pushed while it is read: applied to the answer with the distance it brings.
+    // Pushed while it is read: not shown, since the distance is out of date, and read after it.
     applyCommunityEvent(
       queryClient,
       {
@@ -145,7 +146,11 @@ describe("the number of replies", () => {
       },
       noBoards,
     );
-    answer({ ...thread, replyCount: 2, replyCountApart: -3 });
+    expect(shown()).toEqual([1, 1]);
+    answers[0]?.({ ...thread, replyCount: 2, replyCountApart: -3 });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(shown()).toEqual([2, 2]);
+    answers[1]?.({ ...thread, replyCount: 3, replyCountApart: -3 });
     await vi.waitFor(() => expect(shown()).toEqual([3, 3]));
   });
 
