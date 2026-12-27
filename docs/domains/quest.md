@@ -89,6 +89,9 @@ A season is a calendar month on each player's own calendar, finalized when it is
 snapshot of XP and rank among friends who took part; the top third of each group wins the month's badge, first place
 in a group of three or more is a champion, groups of one have no contest.
 
+A mission's reward is claimed by the person, never by an application's token
+([why](dev.md#coins-a-token-brings-in)).
+
 Coins settle exactly once and are never lost: grants follow the change they reward, which records that they are owed
 (`paid_at` on a claimed mission, `bonus_paid_at`, `rewarded_level`); what is still owed is granted from every later
 entry point and by the `payouts` worker.
