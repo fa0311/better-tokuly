@@ -34,6 +34,7 @@ import { emitEffect } from "./effects";
 
 export {
   conversationClient,
+  dropClient,
   friendClient,
   interactionClient,
   locationClient,
@@ -187,7 +188,7 @@ export const useFriendPositions = (enabled: boolean) =>
  * Keeps everything the map shows in step with the server: one snapshot when
  * the connection (re)establishes, then the events pushed over the realtime
  * connection — gatherings, trips, alerts, SOS, and the things friends throw at
- * each other (friends' pins: `./friend-positions.ts`, on every page).
+ * each other (friends' pins, and the trips themselves: `./friend-positions.ts`, on every page).
  */
 export function useMapSync(): void {
   const queryClient = useQueryClient();
@@ -204,7 +205,6 @@ export function useMapSync(): void {
     const offWelcome = rereadOnWelcome(queryClient, client, [
       mapKeys.ghost,
       mapKeys.gatherings,
-      mapKeys.trips,
       mapKeys.sos,
       mapKeys.alerts,
     ]);

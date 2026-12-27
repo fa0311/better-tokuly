@@ -10,7 +10,7 @@ use tokuly_proto::engagement::{EngagementEvent, Reaction, ReactionAdded};
 use tokuly_social::graph;
 
 use super::{DISLIKE, EMOJI, KIND_LIKE, LIKE, Stored, rules::Rules};
-use crate::{Engagement, stats, subjects::Subject};
+use crate::{Engagement, subjects::Subject};
 
 /// Pops one subject's topic carries per second at most. A burst beyond
 /// that is still counted; only the animation is skipped.
@@ -69,7 +69,7 @@ impl Engagement {
         let kinds: &[i32] = if key.is_comment() { &[LIKE] } else { &[LIKE, EMOJI] };
         if !rules.multiple {
             // One reaction per person: every applause row is a person.
-            let row = stats::load(&self.core, &[key], self.cfg.reaction_emoji_per_subject).await?.of(key);
+            let row = self.stats_for(None, &[key]).await?.of(key);
             let total = row.like_count + if key.is_comment() { 0 } else { row.emoji_count };
             let theirs: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM reactions
@@ -151,7 +151,7 @@ pub(super) fn applause(
         KIND_LIKE,
         title,
         Localized::same(excerpt(&subject.info.title, 100)),
-        &subject.info.path,
+        subject.info.path.clone(),
     )
     .actor(actor_id)
     .subject(subject.key.subject_type(), subject.key.id)
@@ -176,10 +176,11 @@ fn people(others: Others) -> &'static str {
 
 impl Engagement {
     /// Shows a new like or emoji on the screens following the subject: a
-    /// `reaction_added` event without who it was from. At most
+    /// `reaction_added` event without who it was from, and not to those whose
+    /// lists leave them out. At most
     /// [`POPS_PER_SECOND`] per subject; beyond that nothing is sent (the
     /// counters follow anyway). Best effort.
-    pub(super) async fn pop(&self, subject: &Subject, reaction: Reaction) {
+    pub(super) async fn pop(&self, actor_id: Uuid, subject: &Subject, reaction: Reaction) {
         let second = chrono::Utc::now().timestamp();
         let key = format!("engagement:pop:{}:{}:{second}", subject.key.kind, subject.key.id);
         let mut conn = self.core.cache.conn();
@@ -204,7 +205,12 @@ impl Engagement {
             event: Some(ReactionAdded { reaction: reaction.into(), ..Default::default() }.into()),
             ..Default::default()
         };
-        self.core.rt.notify_topic(&subject.key.topic(), &event).await;
+        match self.apart_from([actor_id].into(), true).await {
+            Ok(Some(apart)) => self.core.rt.notify_topic_except(&subject.key.topic(), &event, &apart).await,
+            // More than a push can leave out: nobody sees it pop, and the numbers follow.
+            Ok(None) => {}
+            Err(error) => tracing::warn!(%error, "whom a reaction does not concern could not be read"),
+        }
     }
 }
 
@@ -225,7 +231,7 @@ mod tests {
                 id: Uuid::now_v7(),
                 owner_id: owner,
                 title: "今日のランチ".into(),
-                path: "/notes/abc".into(),
+                path: tokuly_core::pages::NOTE.path("abc"),
                 image_url: Some("https://media.test/a.webp".into()),
                 interactions_enabled: true,
                 own_replies: false,

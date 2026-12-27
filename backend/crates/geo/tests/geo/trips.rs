@@ -4,7 +4,10 @@ use crate::common;
 
 use chrono::Utc;
 use common::*;
-use tokuly_core::time::from_ts;
+use tokuly_core::{
+    outings::{Outing, OutingSource},
+    time::from_ts,
+};
 use tokuly_geo::math;
 use tokuly_proto::{
     common::Visibility,
@@ -249,6 +252,11 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert_eq!(told[0].data["title"]["ja"].as_str().unwrap(), "aoiさんがカフェに到着したよ！");
     assert_eq!(told[0].data["path"], format!("/map?friend={}", aoi.id));
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
+    // Each change has a higher revision than the one before, so an app keeps the later of two. Read again it is the same.
+    let read_again = get_trip(&ctx, &ren, &trip.id).await.unwrap();
+    let first = trip.revision;
+    let revisions = [&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision - first);
+    assert_eq!(revisions, [0, 1, 2, 2]);
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);
     assert!(ctx.seen_by(&ren, &aoi).await.unwrap().trip_id.is_empty());
@@ -295,7 +303,8 @@ async fn trips_shared_with_everyone_can_be_cancelled_and_replaced() {
     .unwrap();
     assert_eq!(second.mode, TravelMode::TRAVEL_MODE_WALK, "no mode means walking");
     let updates = trip_updates(pushes(&mut rens, QUIET).await);
-    assert!(updates.iter().any(|t| t.id == first.id && t.status == TripStatus::TRIP_STATUS_CANCELLED));
+    let replaced = updates.iter().find(|t| t.id == first.id && t.status == TripStatus::TRIP_STATUS_CANCELLED);
+    assert_eq!(replaced.map(|t| t.revision), Some(first.revision + 1), "later than all said of it before");
     assert!(updates.iter().any(|t| t.id == second.id && t.status == TripStatus::TRIP_STATUS_ACTIVE));
     assert_eq!(
         active_trips(&ctx, &aoi).await.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
@@ -513,4 +522,198 @@ async fn abandoned_trips_are_cancelled_by_the_sweeper() {
         .unwrap();
     assert!(ctx.geo.expire_trips().await.unwrap() >= 1);
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_CANCELLED);
+}
+
+/// The plans domain, as far as a trip asks it.
+#[derive(Clone)]
+struct Plan {
+    id: Uuid,
+    now: std::sync::Arc<std::sync::Mutex<Option<Outing>>>,
+}
+
+#[async_trait::async_trait]
+impl OutingSource for Plan {
+    async fn outing(&self, plan_id: Uuid) -> tokuly_core::error::AppResult<Option<Outing>> {
+        Ok(self.now.lock().unwrap().clone().filter(|_| plan_id == self.id))
+    }
+}
+
+impl Plan {
+    fn of(ctx: &Ctx, place: Point, people: &[&TestUser]) -> Self {
+        let people = people.iter().map(|user| user.id).collect();
+        let outing = Outing { place: Some((place, "渋谷".into())), ahead: true, people };
+        let plan = Self { id: Uuid::now_v7(), now: std::sync::Arc::new(std::sync::Mutex::new(Some(outing))) };
+        ctx.app.core.outings.plug_in(std::sync::Arc::new(plan.clone()));
+        plan
+    }
+
+    /// "On my way" to it.
+    fn trip(&self) -> StartTripRequest {
+        let target = Some(Target::PlanId(self.id.to_string()));
+        StartTripRequest { destination: Destination { target, ..Default::default() }.into(), ..Default::default() }
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Outing)) {
+        change(self.now.lock().unwrap().as_mut().unwrap());
+    }
+
+    async fn people(&self, ctx: &Ctx, people: &[&TestUser]) {
+        self.change(|plan| plan.people = people.iter().map(|user| user.id).collect());
+        ctx.deliver("plans.plan.people_changed", people[0].id, serde_json::json!({ "plan_id": self.id })).await;
+    }
+}
+
+async fn plan_trips(ctx: &Ctx, viewer: &TestUser, plan: &Plan) -> Result<Vec<Trip>, RpcError> {
+    let request = ListPlanTripsRequest { plan_id: plan.id.to_string(), ..Default::default() };
+    let response: ListPlanTripsResponse = ctx.trips("ListPlanTrips", viewer, &request).await?;
+    Ok(response.trips)
+}
+
+/// Whether `viewer` learns of aoi's trip, wherever a trip is told: it is the same everywhere.
+async fn sees_trip(ctx: &Ctx, viewer: &TestUser, plan: &Plan, trip: &Trip) -> bool {
+    let read = get_trip(ctx, viewer, &trip.id).await.is_ok();
+    let active = active_trips(ctx, viewer).await.iter().any(|listed| listed.id == trip.id);
+    let on_pin = ctx.friend_locations(viewer).await.iter().any(|pin| pin.trip_id == trip.id);
+    let on_plan =
+        plan_trips(ctx, viewer, plan).await.is_ok_and(|trips| trips.iter().any(|listed| listed.id == trip.id));
+    assert_eq!((active, on_pin), (read, read), "read, listed and on the pin alike");
+    assert!(!on_plan || read, "a plan shows nothing more");
+    read
+}
+
+#[tokio::test]
+async fn a_trip_to_a_plan_is_for_the_friends_who_are_in_it() {
+    let ctx = start().await;
+    let (aoi, ren, kai, mio) =
+        (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await, ctx.app.user("mio").await);
+    for friend in [&ren, &kai] {
+        ctx.befriend(&aoi, friend).await;
+    }
+    let home = somewhere();
+    let venue = offset(home, 90.0, 6_000.0);
+    ctx.at(&aoi, home).await;
+    // Mio is in the plan and no friend of aoi's; Kai is a friend and not in the plan.
+    let plan = Plan::of(&ctx, venue, &[&aoi, &ren, &mio]);
+
+    let trip = start_trip(&ctx, &aoi, plan.trip()).await.unwrap();
+    assert_eq!(trip.destination.name, "渋谷");
+    assert!(matches!(&trip.destination.target, Some(Target::PlanId(id)) if *id == plan.id.to_string()));
+    assert!(sees_trip(&ctx, &ren, &plan, &trip).await);
+    assert!(!sees_trip(&ctx, &kai, &plan, &trip).await, "a friend who is not in the plan");
+    assert!(!sees_trip(&ctx, &mio, &plan, &trip).await, "in the plan, but no friend");
+    assert!(plan_trips(&ctx, &mio, &plan).await.unwrap().is_empty(), "nothing says that somebody is missing");
+    assert_eq!(plan_trips(&ctx, &kai, &plan).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let told: Vec<_> = ctx.app.events("notify.requested").await;
+    let told: Vec<_> = told
+        .iter()
+        .filter(|event| event.data["kind"] == "geo.trip_started" && event.data["actor_id"] == serde_json::json!(aoi.id))
+        .collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["user_id"], serde_json::json!(ren.id));
+
+    // Who may see the pin precisely decides as for any trip.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
+    // Leaving the plan under it tells nothing, or it would say that there is a trip.
+    let mut blurreds = ctx.open_app(&ren).await;
+    plan.people(&ctx, &[&aoi, &mio]).await;
+    let news = pushes(&mut blurreds, QUIET).await;
+    assert!(!news.iter().any(|push| matches!(push, Push::TripGone(_) | Push::TripUpdated(_))), "{news:?}");
+    plan.people(&ctx, &[&aoi, &ren, &mio]).await;
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+
+    // Ren leaves the plan, Kai joins it. Ren saw the trip and is told that it is gone.
+    let (mut rens, mut kais) = (ctx.open_app(&ren).await, ctx.open_app(&kai).await);
+    let seen = get_trip(&ctx, &ren, &trip.id).await.unwrap();
+    plan.people(&ctx, &[&aoi, &kai, &mio]).await;
+    let gone = pushes(&mut rens, QUIET).await.into_iter().find_map(|push| match push {
+        Push::TripGone(gone) => Some((gone.trip_id, gone.revision)),
+        _ => None,
+    });
+    assert_eq!(gone, Some((trip.id.clone(), seen.revision + 1)));
+    let kais_news = trip_updates(pushes(&mut kais, QUIET).await);
+    assert!(kais_news.iter().any(|told| told.id == trip.id), "who joins gets it at once");
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await, "no longer in the plan");
+    assert!(sees_trip(&ctx, &kai, &plan, &trip).await);
+    // Mio becomes a friend.
+    ctx.befriend(&aoi, &mio).await;
+    let accepted = serde_json::json!({ "user_id": mio.id, "friend_id": aoi.id, "source": 1 });
+    ctx.deliver("social.friend.accepted", mio.id, accepted).await;
+    assert!(sees_trip(&ctx, &mio, &plan, &trip).await);
+
+    // There: the plan still says so, to the same people.
+    ctx.at(&aoi, venue).await;
+    let there = plan_trips(&ctx, &kai, &plan).await.unwrap();
+    assert_eq!(there.len(), 1);
+    assert_eq!(there[0].status, TripStatus::TRIP_STATUS_ARRIVED);
+    plan.people(&ctx, &[&aoi, &ren]).await;
+    assert!(plan_trips(&ctx, &ren, &plan).await.unwrap().len() == 1, "whoever joins sees who is there");
+}
+
+/// An empty share list means all friends: a trip to a plan never has one.
+#[tokio::test]
+async fn a_trip_to_a_plan_nobody_else_is_in_is_nobodys_to_see() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let plan = Plan::of(&ctx, offset(home, 90.0, 6_000.0), &[&aoi]);
+    let trip = start_trip(&ctx, &aoi, plan.trip()).await.unwrap();
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
+
+    // The traveller leaves the plan, or it is gone: nobody sees it, and it goes on for them.
+    plan.people(&ctx, &[&aoi, &ren]).await;
+    assert!(sees_trip(&ctx, &ren, &plan, &trip).await);
+    plan.people(&ctx, &[&ren]).await;
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
+    assert!(get_trip(&ctx, &aoi, &trip.id).await.is_ok());
+    plan.people(&ctx, &[&aoi, &ren]).await;
+    *plan.now.lock().unwrap() = None;
+    ctx.deliver("plans.plan.people_changed", aoi.id, serde_json::json!({ "plan_id": plan.id })).await;
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
+}
+
+#[tokio::test]
+async fn setting_out_for_a_plan_is_refused_in_words() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    ctx.at(&ren, home).await;
+    let plan = Plan::of(&ctx, home, &[&aoi]);
+    assert_eq!(start_trip(&ctx, &ren, plan.trip()).await.unwrap_err().reason, "PLAN_NOT_FOUND");
+    let shared = StartTripRequest { share_with_user_ids: vec![ren.id.to_string()], ..plan.trip() };
+    assert_eq!(start_trip(&ctx, &aoi, shared).await.unwrap_err().reason, "PLAN_TRIP_SHARED");
+    plan.change(|plan| plan.place = None);
+    assert_eq!(start_trip(&ctx, &aoi, plan.trip()).await.unwrap_err().reason, "PLAN_WITHOUT_PLACE");
+    plan.change(|plan| plan.ahead = false);
+    assert_eq!(start_trip(&ctx, &aoi, plan.trip()).await.unwrap_err().reason, "PLAN_OVER");
+}
+
+/// The process died, or the database failed, after the new company was written and before anybody was told.
+/// The event comes again, and finds the company as it should be.
+#[tokio::test]
+async fn a_change_of_a_plan_that_was_interrupted_is_told_when_its_event_comes_again() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let plan = Plan::of(&ctx, offset(home, 90.0, 6_000.0), &[&aoi, &ren]);
+    let trip = start_trip(&ctx, &aoi, plan.trip()).await.unwrap();
+    assert!(sees_trip(&ctx, &ren, &plan, &trip).await);
+    let mut rens = ctx.open_app(&ren).await;
+    plan.change(|plan| plan.people = vec![aoi.id]);
+    sqlx::query("UPDATE geo_trips SET shared_with = ARRAY[$2]::uuid[], revision = revision + 1 WHERE id = $1")
+        .bind(Uuid::parse_str(&trip.id).unwrap())
+        .bind(aoi.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    plan.people(&ctx, &[&aoi]).await;
+    let news = pushes(&mut rens, QUIET).await;
+    assert!(news.iter().any(|push| matches!(push, Push::TripGone(gone) if gone.trip_id == trip.id)), "{news:?}");
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
 }

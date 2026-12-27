@@ -84,7 +84,7 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     }
     let as_reply = subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, Some(author.id)).await.unwrap();
     assert_eq!((as_reply.owner_id, as_reply.title.as_str()), (owner.id, "了解です、ありがとう"));
-    assert!(as_reply.path.ends_with(&format!("?reply={}", reply.id)));
+    assert!(as_reply.path.as_str().ends_with(&format!("?reply={}", reply.id)));
     // Site moderation reads everything when it asks (`site_moderation.rs`);
     // whatever else resolves a subject for one of them does not.
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, Some(site_moderator.id)).await.is_err());
@@ -193,12 +193,12 @@ async fn likes_and_comments_are_counted_on_the_posts() {
         .await
         .into_iter()
         .filter_map(|push| match push {
-            Pushed::ThreadCountsChanged(counts) => Some((counts.like_count, counts.comment_count, counts.reply_count)),
+            Pushed::ThreadCountsChanged(counts) => Some((counts.like_count, counts.reply_count)),
             _ => None,
         })
         .collect();
-    assert_eq!(counts.first(), Some(&(3, 0, 1)));
-    assert_eq!(counts.last(), Some(&(2, 2, 1)));
+    assert_eq!(counts.first(), Some(&(3, 1)));
+    assert_eq!(counts.last(), Some(&(2, 1)));
     assert!(counts.len() <= 3);
 
     subjects.counter_changed(SUBJECT_TYPE_COMMUNITY_REPLY, id_of(&reply.id), "like_count", 4).await.unwrap();
@@ -698,14 +698,13 @@ async fn a_private_communitys_topic_carries_no_content() {
     assert!(pushed.iter().any(|push| matches!(push, Pushed::ReplyCreated(created)
         if created.reply_id == reply.id && created.reply.as_option().is_none())));
     assert!(pushed.iter().any(|push| matches!(push, Pushed::CalendarEventChanged(changed)
-        if changed.event_id == event.id && changed.event.as_option().is_none())));
+        if changed.event_id == event.id)));
     for push in &pushed {
         match push {
             Pushed::ThreadCreated(created) => assert!(created.thread.as_option().is_none()),
             Pushed::ThreadUpdated(updated) => assert!(updated.thread.as_option().is_none()),
             Pushed::ReplyCreated(created) => assert!(created.reply.as_option().is_none()),
             Pushed::ReplyUpdated(updated) => assert!(updated.reply.as_option().is_none()),
-            Pushed::CalendarEventChanged(changed) => assert!(changed.event.as_option().is_none()),
             _ => {}
         }
     }

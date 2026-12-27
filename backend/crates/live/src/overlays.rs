@@ -38,8 +38,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Live,
     access::{self, Viewer},
-    streams::{self, Tx},
-    tiers,
+    streams, tiers,
 };
 
 pub const MAX_OVERLAYS: i64 = 20;
@@ -102,7 +101,7 @@ impl OverlayRow {
     pub fn to_proto(&self, core: &Core, with_secret: bool) -> AppResult<Overlay> {
         let (token, url) = if with_secret {
             let token = self.token(core)?;
-            let url = core.web_url(&format!("/overlay/{token}"));
+            let url = core.web_url(&tokuly_core::pages::overlay(&token));
             (token, url)
         } else {
             Default::default()
@@ -135,7 +134,7 @@ impl OverlayRow {
     }
 }
 
-pub(crate) fn not_found() -> AppError {
+fn not_found() -> AppError {
     AppError::not_found("OVERLAY_NOT_FOUND", "overlay not found")
 }
 
@@ -484,16 +483,6 @@ pub async fn find_owned(core: &Core, owner_id: Uuid, overlay_id: &str) -> AppRes
     .ok_or_else(not_found)
 }
 
-/// Locks widgets, in one order whoever asks.
-pub(crate) async fn lock_all(tx: &mut Tx<'_>, ids: &[Uuid]) -> AppResult<Vec<OverlayRow>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {OVERLAY_COLUMNS} FROM live_overlays WHERE id = ANY($1) ORDER BY id FOR UPDATE"
-    )))
-    .bind(ids)
-    .fetch_all(&mut **tx)
-    .await?)
-}
-
 pub async fn find_by_token(core: &Core, token: &str) -> AppResult<Option<OverlayRow>> {
     if token.is_empty() || token.len() > 128 {
         return Ok(None);
@@ -722,39 +711,23 @@ impl Live {
         Ok(())
     }
 
-    /// Gives a widget a new token; the page behind the old one is told to
-    /// stop. With `known_to`, only if one of these credentials was told the
-    /// present one: another run, or the streamer, may have replaced it.
-    /// `false` when there was nothing to replace.
-    pub async fn renew_overlay_token(&self, id: Uuid, known_to: Option<&[Uuid]>) -> AppResult<bool> {
+    /// Gives a widget a new token; the page behind the old one is told to stop.
+    pub async fn renew_overlay_token(&self, row: &OverlayRow) -> AppResult<OverlayRow> {
         let core = &self.core;
-        let mut tx = core.db.begin().await?;
-        let Some(row) = lock_all(&mut tx, &[id]).await?.pop() else { return Ok(false) };
-        if let Some(credentials) = known_to {
-            let known: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM live_overlay_token_holders WHERE overlay_id = $1 AND access_id = ANY($2))",
-            )
-            .bind(id)
-            .bind(credentials)
-            .fetch_one(&mut *tx)
-            .await?;
-            if !known {
-                return Ok(false);
-            }
-        }
-        sqlx::query("DELETE FROM live_overlay_token_holders WHERE overlay_id = $1").bind(id).execute(&mut *tx).await?;
         let (sealed, hash, topic_key) = new_token(core);
-        sqlx::query("UPDATE live_overlays SET token_hash = $2, token_sealed = $3, topic_key = $4 WHERE id = $1")
-            .bind(id)
-            .bind(&hash)
-            .bind(&sealed)
-            .bind(&topic_key)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
+        let updated: OverlayRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE live_overlays SET token_hash = $2, token_sealed = $3, topic_key = $4 WHERE id = $1 RETURNING {OVERLAY_COLUMNS}"
+        )))
+        .bind(row.id)
+        .bind(&hash)
+        .bind(&sealed)
+        .bind(&topic_key)
+        .fetch_optional(&core.db)
+        .await?
+        .ok_or_else(not_found)?;
         forget_topics(self, row.channel_id);
-        self.push_overlay_changed(&row, true).await;
-        Ok(true)
+        self.push_overlay_changed(row, true).await;
+        Ok(updated)
     }
 
     /// Plays a sample alert on the channel's alert boxes. Returns how many

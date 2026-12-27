@@ -161,13 +161,12 @@ pub async fn wait_for<T>(listener: &mut FrameListener, mut pick: impl FnMut(Push
 }
 
 /// A path as the media server would report it for a stream with an encoder.
-pub fn online_path(short_id: &str, readers: i64) -> MediaPath {
+pub fn online_path(short_id: &str, readers: usize) -> MediaPath {
     MediaPath {
         name: format!("live/{short_id}"),
         online: true,
         source_type: "rtmpConn".to_owned(),
         source_id: Uuid::now_v7().to_string(),
-        readers,
         reader_ids: (0..readers).map(|i| ("hlsSession".to_owned(), format!("reader-{i}"))).collect(),
         size: Some((1920, 1080)),
     }

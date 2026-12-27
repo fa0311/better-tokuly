@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0642`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0650`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -41,11 +41,15 @@ writing assistant and Tokuly Bot.
   - Who joins sees the history from that moment, as anyone added to a group.
   - The tags of the page for other products (Open Graph, oEmbed) name nothing of the group, and search engines are told
     not to list it.
-  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk is
-    between two people and has no invites.
+  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk
+    has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, search. Members who cannot see an answered message get no quote of it.
+- Who has read a message (`Reads` in `model.rs`, `hasRead` in `@tokuly/core/chat`): whoever was there when it was said
+  (`chat_members.joined_seq`) and has read up to it. Who came later is neither a reader nor somebody who still has it to
+  read. Where their history begins (`history_from_seq`) does not decide it: clearing the history moves that, and the others
+  are not to see from a "read" that goes away that somebody did.
 - Search (`search.rs`) finds a message by a part of its text, whatever its case, in one conversation
   (`SearchMessages`) or in all of the caller's at once (`SearchAllMessages`: conversations by their newest hit, each
   with its three newest and a count up to "more than nine").
@@ -180,8 +184,9 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 5 names the pictures one sent that somebody shows Tokuly Bot, besides messages and all else others can ask it
-    about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    Wording 6 names the notes one wrote that somebody asks Tokuly Bot below, besides messages, the pictures one sent that
+    somebody shows it, and all else others can ask it about (the timetable and the pin on the map one shows them, with
+    what one is doing and one's name, and the places one
     made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
@@ -246,6 +251,26 @@ writing assistant and Tokuly Bot.
     gets none. Until then it cannot be forwarded or translated, and it goes along with no question.
   - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
     written, and never one that is being written over one that ended.
+
+- Asked in a note (`assist/notes.rs`): the bot answers a note that mentions it. The answer is a part of that note, which
+  the [notes](notes.md#behaviour) domain keeps and shows; here is who is answered, what is sent and how often.
+  - **Whether a note asks** (`Chat::asked_in_note`, asked as it is posted): what holds for a mention in a group. The bot
+    works here, the author has it and their AI assistant on, agreed to who receives it, may use the app, is in no block
+    with it and is no bot. All of it is asked again before anything is sent, and before the answer is handed over.
+  - **What is sent**: the question with its pictures, and the notes above it that everybody who sees the question sees
+    (notes says which), each only with the yes of its author and across no block (`Chat::ai_message_use_allowed`, as for
+    messages), labelled `asker`, `member1`, never by name. An earlier answer of the bot goes with its note while all
+    whose words it may repeat still say yes. A picture above is only named. The asker alone is told that notes were left
+    out; their authors are not asked, for there is no conversation to ask them in. Which notes go is told to notes before
+    they do (`NoteQuestions::reads`), so that the answer goes when one of them changes.
+  - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
+    instructions of a conversation.
+  - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
+    asking of a note (notes numbers them; it asks again only when the asker does). A note's row goes when the note is
+    deleted.
+  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is one, with its pictures,
+    counted right before the AI service is asked: one refused before that counts for nothing.
+    The whole answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
   the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.
@@ -431,7 +456,8 @@ disappearing messages, moderation.
   without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
   themselves and sent there. `chat_moderated` keeps what a case needs (the author, and who has been there) after the
   message and the group are gone, for as long as the case, which has no end; no RPC shows it, and an erased account is taken
-  out of it. A message is written down when it is reported or taken down; an upload, the group's picture and a
+  out of it and not written down again by a case opened later, which hides its author all the same: `src/moderated.rs` says
+  apart that the message hides its author and who that is. A message is written down when it is reported or taken down; an upload, the group's picture and a
   self-made stamp when they are sent, since they can be unsent before screening or a report asks. One that no case was
   asked about (`chat_moderated_asked`) is forgotten once the upload or the stamp is gone.
   Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to
@@ -445,7 +471,7 @@ disappearing messages, moderation.
 
 ## Secret talk
 
-A secret talk (シークレットトーク) is a conversation of its own kind between two friends, end-to-end encrypted on
+A secret talk (シークレットトーク) is a conversation of friends, two or a group of them, end-to-end encrypted on
 MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), so the product decisions still open
 (minors, reports, key backup) can be made before anyone uses it.
 
@@ -453,32 +479,79 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   or all ciphertext. One friend starts it (`StartSecretTalk`, friends only, blocks as for direct conversations);
   the other gets it as a request (`chat.secret`) and accepts with `RespondToRequest`. Nothing is sent before.
   A block makes it read-only like a direct conversation, and it goes when both accounts are erased.
+- **Of a group** (`StartSecretGroup`, `CONVERSATION_KIND_SECRET_GROUP`) it is the same secret talk with more members, in
+  everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
+  add again somebody who was removed are the ordinary group's. An ordinary group is never turned into one, or back.
+  - *Members*: at most `e2ee_max_group_members` (20 by default, 2 to 50), so that a phone stays quick (see **Size**).
+  - *Blocks* keep nobody out, as in an ordinary group: a refusal would tell whoever makes the group that two of their friends
+    are in a block. The two hear nothing of each other there by the same code: no notification of a message, no typing, no
+    presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
+    does not exist in a secret talk: the server refuses it to everybody.
+  - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
+  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
+    a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.
+  - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
+    devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
+- **A group's name is read by its members' devices only** (`packages/secret-talk/src/name.ts`). It is an extension of the
+  MLS group's `GroupContext` (RFC 9420, section 13; type `0xF7A1`, of those for private use), changed by a
+  `GroupContextExtensions` proposal in a commit, so who joins gets it with the group. Our commits are private messages and
+  the group info of a welcome is encrypted, so it needs no key of its own. A group may have none; then, and on a device
+  that does not know it (a list before the keys are there, a notification), it is called by its members' names.
+  A device that was away when the name changed shows the one it knows until the group is opened there or changes again:
+  nothing is decrypted before.
+  - *What the server knows*: that there is a name, when it changed and by whom, which is a line in the timeline
+    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same
+    number of bytes. A commit says a digest of the name it leads to (`CommitRequest.name_digest`): SHA-256 over it and 32
+    random bytes, so names cannot be tried against it.
+  - *Who changes it*: the owner and admins, as in an ordinary group. The server takes another digest from nobody else, by
+    the role at that moment, which a device that reads the commit later could not know; and each device compares the digest
+    with the group it gets, and follows no commit that says something else, as with `device_ids`.
+  - *A group that starts over* keeps it, from a device that knows it. When one started it over that does not, any that does
+    puts it back: the server has the digest of the last one, so an old name does not come back.
+  - *Who is gone does not learn it*: a commit is encrypted for the epoch it is made in, so one that names the group is
+    refused (`GROUP_CHANGED`) while a device is in it that does not belong there.
+  - *Apps from before there were names* say so in their leaf and KeyPackages. The standard lets such a device be in no
+    group with the extension: while one is in the group it takes no name (`SECRET_NAME_NOT_YET`), and into a group that
+    has one it comes once its app is updated. Until then each of the others asks for its KeyPackage every ten minutes at
+    most (`NAMELESS_MS`): claims are limited per hour, and somebody else may need them.
+- **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
+  that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
+  (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
+  that waits (section 12.4), with the server's list of devices as what waits. What the person read before stays on
+  their device; the keys go from it when it hears that they are in the talk no more.
 - **The server is MLS's delivery and authentication service only.** It stores each device's public signature
   key, KeyPackages, the group's commits and welcomes, and messages as ciphertext (`MESSAGE_KIND_ENCRYPTED`); it
   never holds a key that decrypts. What it vouches for is which devices belong to whom.
 - **Whose a leaf is** (RFC 9420, section 5.3.1). A client accepts a leaf, in a KeyPackage it adds a device by, in a
-  commit or in the group it joins, only when it names one of the two people and a device the server lists for that
+  commit or in the group it joins, only when it names a member and a device the server lists for that
   person (`GetGroup`) or listed once (`ListDeviceKeys`), with that device's signature key. So nobody can put a leaf
-  under the other person's name. The first key learnt for a device stays: another one under the same id is refused.
-  The server keeps the public keys of devices that are gone (`chat_mls_device_keys`) as long as their person has a
-  secret talk, since a device that was away still reads commits that name them. A device whose KeyPackage fails the
+  under another person's name. In a talk of two the member is one of those two, whatever the server lists; who is in a
+  group is the server's answer, and everybody sees it. The first key learnt for a device stays: another one under the same id is refused.
+  The server keeps the public keys of devices that are gone (`chat_mls_device_keys`) as long as a commit it keeps names
+  them, since a device that was away still reads those. A device whose KeyPackage fails the
   check is not added; a commit that brings in such a leaf is not followed, and the group starts over without it.
+  Neither is a commit that leads to other devices than it told the server (`CommitRequest.device_ids`), by which
+  the server lets messages through.
 - **Who reads a talk is on the screen.** 端末 in the bar over the talk lists the devices the group is encrypted to,
   from the group's own state and not from the server's list: one's own by the name of their session, each with a
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
   person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
   on every device that was in the talk, kept there.
 - **Two phones can compare a safety number**, which finds a server that lies about keys: it is the same on both exactly
-  when both encrypt to the same devices with the same keys. The app has it under the list of 端末, as 60 digits to read
+  when both see the same devices of the two people, with the same keys. The app has it under the list of 端末, as 60 digits to read
   to each other and as a QR code to scan (`packages/secret-talk/src/safety.ts`).
-  - It is a SHA-512 fingerprint of every leaf in the group's own tree (whose device it is, its signature key), the
+  - It is a SHA-512 fingerprint of every leaf of the two in the group's own tree (whose device it is, its signature key), the
     talk's ID and the format's version, never of the server's list. So it stays through refreshed keys and a group that
     started over, and changes when a device joins, leaves or is replaced. MLS's `epoch_authenticator` (RFC 9420,
     section 8.7) changes with every commit: a comparison would be void within a week, and people would learn to ignore
     that. The code to scan carries the version, a hash that tells this talk from another, and the digits; one of another
     version is refused, not compared.
-  - Found the same, the phone notes when, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
-    and tells nobody. The note ends for good with any change of the devices, also when the number is the old one again
+  - *In a group it is pairwise*: one number for each two people, as Signal has it. One number for everybody would be void
+    with every device of anybody, and proves something only when all of them stood together. What two people compared
+    stays while their own devices do. A phone that scans any member's number for it says whose it was;
+    the app shows each number beside that person's devices.
+  - Found the same, the phone notes when and with whom, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
+    and tells nobody. The note ends for good with any change of the two people's devices, also when the number is the old one again
     later, and the sheet then says that nothing was compared since. "Not the same" marks nothing and stops nothing: it
     says that the two phones do not see the same devices.
   - The number is worked out when it is shown and stays in that screen's memory: no cache, log, report or request has it.
@@ -500,7 +573,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   stays away leaves the group when its session expires (by default after 60 days unused), which is the eviction the
   RFC asks for.
 - **KeyPackages cannot be drained.** A device keeps at most 20 on the server. Only a member device of an open
-  secret talk the two share claims one, a limited number of times per hour, and a device's last KeyPackage is
+  secret talk they share claims one, a limited number of times per hour, and a device's last KeyPackage is
   handed out without being used up (a last-resort package).
 - **KeyPackages end** (RFC 9420, sections 7.2, 7.3 and 10.1). One lasts 90 days, longer than an unused session. The
   device says the end when it uploads it, and the server hands none out after that, the last one included. A device
@@ -513,7 +586,21 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **Ordering.** The server accepts a commit only in the group's current epoch (`STALE_EPOCH` otherwise; the
   device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
   of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes
-  the ones that are gone; when two race, the server's order picks one.
+  the ones that are gone; when two race, the server's order picks one, and the other does what is left to do.
+  All devices hear of a change at the same moment, so they take turns a second apart (`turnOf`), beginning with another
+  one in every epoch: otherwise each would spend a KeyPackage of a newcomer. Whose person made the change, opened the
+  talk or has something to send does not wait.
+- **Size.** A commit and a welcome grow with the devices, not the people: `e2ee_max_group_members` × `e2ee_max_devices`
+  may be 500 at most. With ts-mls on a development machine (a phone takes several times as long):
+
+  | Devices | Making the group | Joining | Welcome | A commit | State kept |
+  | --- | --- | --- | --- | --- | --- |
+  | 20 | 41 ms | 27 ms | 9 KB | 2 KB | 16 KB |
+  | 100 | 162 ms | 187 ms | 45 KB | 9 KB | 70 KB |
+  | 200 | 232 ms | 830 ms | 90 KB | 17 KB | 138 KB |
+  | 400 | 565 ms | 4.5 s | 179 KB | 33 KB | 274 KB |
+
+  The server keeps one welcome per commit (`chat_mls_welcome_messages`), however many devices join by it.
 - **How long a commit is kept.** Until every signed-in device of the talk is past it: a device says which epoch its
   stored state is at (`ReportEpoch`, `chat_mls_positions`), and a welcome says it for the device it adds. Commits
   before the lowest epoch are deleted on the next report or commit, and by the hourly housekeeping when a session
@@ -529,11 +616,21 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   search, link previews, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
   (`NOT_IN_SECRET_TALK`).
 - **Files** are photos, videos, voice messages and any other file, up to `max_secret_file_mb` each and five in a message.
-  - *Format.* The device encrypts each file as a whole with a key and a nonce of its own (AES-128-GCM) and uploads the
-    ciphertext; the message carries where it is, its size, the key, the nonce and the ciphertext's SHA-256. The fields are
-    those of `ExternalPart` in MIMI content (`draft-ietf-mimi-content-10`), with its names and numbers; they travel as
-    JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the asset's ID.
-    What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not ignored.
+  - *Format.* The device encrypts each file with a key of its own in the `aes128gcm` content coding of RFC 8188
+    (`@apeleghq/rfc8188`), in records of 1 MiB, and uploads the ciphertext. A record's nonce is its number and the
+    last one is marked, so a file that is cut off, or whose records are swapped or left out, does not open. The message
+    carries where the file is, its size, its key, `contentEncoding: "aes128gcm"` and the ciphertext's SHA-256, which ties
+    it to this one ciphertext. The other fields are those of `ExternalPart` in MIMI content
+    (`draft-ietf-mimi-content-10`); that draft encrypts a file in one AEAD call, which needs all of it in memory. They
+    travel as JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the
+    asset's ID. What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not
+    ignored. Files sent before were encrypted whole, with the draft's `encAlg` and `nonce`: they are read, and none is written.
+    Such a file is opened in memory, and a preview is fetched without being asked for, so a message that names one of
+    either over 32 MiB is not read.
+  - *In pieces.* No step holds a file in memory: cleaning, encrypting, uploading, downloading and decrypting each go from
+    the disk to the disk a piece at a time (in a browser, from `Blob` to `Blob`, which it keeps on the disk; a private
+    window has no disk, so there the memory bounds the size). An upload that broke off goes on with the file as it was
+    encrypted: the app asks the server which parts it has, a browser sends the parts of that file again.
   - *Beside the file* the message says what a screen needs before it has it: kind, content type, width and height, length
     and waveform, a file's name. A photo and a video bring a small preview, a second upload encrypted the same way; a GIF
     has none and moves in its bubble. Every upload counts toward `max_attachments`, so half of that is the files in a message.
@@ -542,30 +639,36 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     a video or recording that cannot is refused (`SECRET_FILE_UNSUPPORTED`). What is sent as a file keeps its bytes.
     Nothing is converted: a video plays where the other device knows its codec.
   - *What the server knows*: that a message has uploads, how many, how large each is, who sent them and when. Not
-    their kind, name or dimensions. Nothing is padded, so a size is that of the file to the byte: whoever knows a file
-    can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
-    this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the two people only
-    (`GetEncryptedAttachments`). Unsending, erasing both accounts and an upload no message named remove the bytes.
+    their kind, name or dimensions. Nothing is padded, and what the encryption adds follows from the size, so the size of the
+    file is known to the byte: whoever knows a file can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
+    this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the members only
+    (`GetEncryptedAttachments`). Unsending, erasing all their accounts and an upload no message named remove the bytes.
   - *Reading.* A device fetches a file when something shows it: a preview with its bubble, the rest when it is opened (a
-    browser loads a voice message with its bubble). It checks the hash, decrypts it and keeps it with what the message
-    said, so it stays readable there after the server's copy is gone and leaves when the message is unsent. One that is gone,
-    or is not what the message says, is said to be so in the room it takes; a failed download can be tried again.
+    browser loads a voice message with its bubble). It decrypts it, checks the hash, and keeps it, encrypted as it came,
+    with what the message said, so it stays readable there after the server's copy is gone and leaves when the message is
+    unsent. Nothing is shown before the last record and the hash are right. One that is gone, and one that is damaged,
+    are each said to be so in the room they take; a failed download can be tried again.
     A device that joined later reads the files of no message from before.
 - **Arriving.** A message that arrives while the talk is open shows once it is decrypted, so that what is above it moves
   once. After 1.5 seconds (`HELD_BACK_MS`), or when it cannot be read, a one-line placeholder stands for it; it counts as
   read only once either is on the screen.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
-- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
-  the report dialog says so; the server cannot check it against the ciphertext. Of files it names kind, name and size:
-  a report has no place for a file itself.
+- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it (of files:
+  kind, name and size), and the report dialog says so. The files themselves go along unless the reporter says no: the dialog has
+  a choice for it, on from the start, that says that they leave the encrypted talk and that the moderation team will see
+  them. The device then decrypts one after the other to where it keeps files, uploads it
+  ([evidence](media.md#behaviour)) and removes that copy; a file that is gone or is not what
+  the message says stays out, and when none can be sent the dialog says so before anything is reported. Only the
+  moderation team sees them, through the case, for as long as it keeps its evidence ([admin](admin.md#behaviour)). The server
+  cannot check any of it against the ciphertext (there is no message franking), and the console says so beside each file.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
   account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
   sign-out. A device reads the messages in order, applying the commits between them, and keeps what each said (MLS
-  spends a key on reading; a device cannot read its own messages, so it keeps what it sent). A commit is stored in a
-  small envelope that names who made it and the devices the group then holds: a device without state waits for a
+  spends a key on reading; a device cannot read its own messages, so it keeps what it sent). Beside a commit the
+  server keeps who made it and the devices the group then holds: a device without state waits for a
   welcome, or starts the group over (a new group with every live device, joined from welcomes) when none of the
   group's devices is left to add it. Messages already read stay readable.
   A connection that comes back (a phone's app returning from the background) syncs the talks opened before: what came
@@ -583,11 +686,13 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
   the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in
   memory: they are lost on a switch and when the app is closed, never written down in the clear.
-  Files read are in the database too. Players, pictures and the share sheet read from the disk, so a file that is shown
+  Files read stay encrypted on the disk beside the database, which holds their names and, in the messages, their keys; one
+  that no row names goes when the store opens. Players, pictures and the share sheet read from the disk, so a file that is shown
   is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
-  little as 192 MB for the copies a file passes through, which is what bounds `max_secret_file_mb`.
-- **Later phases.** Groups and mini-app cards; MLS groups take more members without a new design.
+  little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
+  player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
+- **Later phases.** Mini-app cards.
 
 ## For other domains
 
@@ -653,6 +758,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
   tombstone; a group using it as icon loses it.
+- `notes.note.asked` — queues the answer of Tokuly Bot to the note; `notes.note.deleted` — what is kept about having
+  answered it goes.
 - `admin.content.removed` — `SUBJECT_TYPE_CHAT_MESSAGE`: the message is deleted for everyone (`moderated`); other
   subject types are ignored.
 
@@ -679,7 +786,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `conversation_removed` — the member left, was removed, hid the conversation or declined the request.
 - `call` — a call started ringing, was answered, gained or lost a participant, or ended.
 - `secret_talk` — a secret talk's group moved to a new epoch or the devices that belong in it changed, to every
-  device of both members.
+  device of the members.
 
 Bus subjects other crates depend on: typing arrives on `sys.typing` and co-presence on `sys.conversation_presence`,
 both forwarded by the realtime gateway (`tokuly_core::presence`); signals from non-members and unwritable
@@ -713,6 +820,7 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
   that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
   three seconds to end by itself, then ends it as interrupted.
+- Job `chat.bot_note` — queued by `notes.note.asked`, and answers that note; claims it first in the same way.
 - Job `chat.bot_answers` (every 10 seconds) — ends as interrupted the answers nobody has written on for 15 seconds: their
   process was killed.
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.
@@ -752,7 +860,7 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 
 Groups: LiveKit (`TOKULY_LIVEKIT_*`: all four or none, a partial set is a startup error), call ringing time,
 AI providers and limits, group size, edit window, message-request allowance, POV windows, message rate, and secret
-talks (on/off, devices per account). `disappear_test_seconds` makes every time that short to try disappearing messages
+talks (on/off, devices per account, members of a group). `disappear_test_seconds` makes every time that short to try disappearing messages
 out; a production server refuses to start with it. Values
 and defaults are in `tokuly.example.toml`. AI provider settings are initial values: once a provider is saved in the
 staff console (`AssistAdminService`) the saved values win; operator keys are sealed and shown only as set plus last

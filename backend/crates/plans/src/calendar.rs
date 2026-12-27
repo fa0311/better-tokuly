@@ -25,7 +25,7 @@ struct Entry {
     user: Option<Uuid>,
     /// Builds the server-written label from that user's name.
     label: Option<Box<dyn Fn(&str) -> Localized + Send>>,
-    path: String,
+    path: Option<tokuly_core::pages::PagePath>,
     rsvp: Rsvp,
 }
 
@@ -40,7 +40,7 @@ impl Entry {
             ref_id: None,
             user: None,
             label: None,
-            path: String::new(),
+            path: None,
             rsvp: Rsvp::RSVP_UNSPECIFIED,
         }
     }
@@ -89,7 +89,7 @@ impl Plans {
                 title,
                 emoji,
                 ref_id: Some(id),
-                path: plan_path(id),
+                path: Some(plan_path(id)),
                 rsvp: Rsvp::from_i32(rsvp as i32).unwrap_or(Rsvp::RSVP_UNSPECIFIED),
                 ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_PLAN, date)
             });
@@ -112,7 +112,7 @@ impl Plans {
                 title,
                 ref_id: Some(id),
                 label: constant(copy::POLL_DEADLINE_LABEL),
-                path: format!("/plans/polls/{short_id}"),
+                path: Some(tokuly_core::pages::plans_poll(short_id)),
                 ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_POLL_DEADLINE, calendar::day_of(deadline, zone))
             });
         }
@@ -125,7 +125,7 @@ impl Plans {
                 emoji: countdown.emoji.clone(),
                 ref_id: Some(countdown.id),
                 user: (countdown.user_id != user_id).then_some(countdown.user_id),
-                path: countdown_path(countdown.id),
+                path: Some(countdown_path(countdown.id)),
                 ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_COUNTDOWN, date)
             });
         }
@@ -141,7 +141,7 @@ impl Plans {
                     ref_id: Some(counter.id),
                     user: Some(counter.partner_of(user_id)),
                     label: Some(Box::new(move |partner| copy::milestone_label(partner, milestone.mark))),
-                    path: anniversary_path(counter.id),
+                    path: Some(anniversary_path(counter.id)),
                     ..Entry::new(CalendarEntryKind::CALENDAR_ENTRY_KIND_ANNIVERSARY, milestone.date)
                 });
             }
@@ -188,7 +188,7 @@ impl Plans {
                     emoji: entry.emoji,
                     ref_id: entry.ref_id.map(|id| id.to_string()).unwrap_or_default(),
                     user: user.into(),
-                    path: entry.path,
+                    path: entry.path.map(String::from).unwrap_or_default(),
                     rsvp: entry.rsvp.into(),
                     ..Default::default()
                 }

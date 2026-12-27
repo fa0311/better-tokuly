@@ -253,7 +253,7 @@ impl VideoRow {
     }
 
     /// Path of the watch page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::VIDEO.path(&self.short_id)
     }
 
@@ -438,10 +438,11 @@ async fn summaries_of(
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channels = channels::summaries(core, &channel_ids).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let comments = core.comment_counts.apart(viewer.user_id, SubjectType::SUBJECT_TYPE_VIDEO, &ids).await?;
     let progress: HashMap<Uuid, (f64, bool)> = match viewer.user_id {
         None => HashMap::new(),
         Some(user_id) => {
-            let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
             let seen: Vec<(Uuid, f64, bool)> =
                 sqlx::query_as("SELECT video_id, position_seconds, completed FROM watch_history WHERE user_id = $1 AND video_id = ANY($2)")
                     .bind(user_id)
@@ -464,7 +465,7 @@ async fn summaries_of(
                 channel: channels.get(&row.channel_id).cloned().into(),
                 view_count: row.view_count,
                 like_count: row.like_count,
-                comment_count: row.comment_count,
+                comment_count: comments.of(row.id, row.comment_count),
                 published_at: opt_ts(row.published_at),
                 visibility: access::shown_visibility(row.visibility, viewer.is(row.owner_id)).into(),
                 status: row.status.into(),
@@ -1204,7 +1205,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         "video.processing_done",
         outbound::Localized::new("動画の準備ができたよ！", "Your video is ready"),
         outbound::Localized::new(ja, en),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))
@@ -1252,7 +1253,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
             format!("{}を処理できなかったよ。別のファイルで試してみてね！", named.ja),
             format!("{} could not be processed. Try uploading another file.", named.en),
         ),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))

@@ -80,7 +80,7 @@ impl Cache {
             let lock = Lock { key, token: random_base62(16), ttl };
             let deadline = tokio::time::Instant::now() + wait;
             let (mut pause, longest) = LOCK_POLL;
-            while !cache.set_nx(&lock.key, &lock.token, ttl).await? {
+            while !cache.take(&lock.key, &lock.token, ttl).await? {
                 if tokio::time::Instant::now() >= deadline {
                     return Ok(None);
                 }
@@ -108,7 +108,7 @@ impl Cache {
     ) -> AppResult<Option<T>> {
         let cache = self.clone();
         to_end(async move {
-            if !cache.set_nx(&key, &value, ttl).await? {
+            if !cache.take(&key, &value, ttl).await? {
                 return Ok(None);
             }
             let result = work.await;
@@ -118,6 +118,19 @@ impl Cache {
             result.map(Some)
         })
         .await
+    }
+
+    /// Whether the key is the caller's now. Without an answer nobody knows
+    /// whether Valkey gave it: it is given back, so that it does not stay
+    /// taken by nobody until it expires.
+    async fn take(&self, key: &str, value: &str, ttl: Duration) -> AppResult<bool> {
+        let taken = self.set_nx(key, value, ttl).await;
+        if taken.is_err() {
+            // Not waited for: whoever asked has waited long enough.
+            let (cache, key, value) = (self.clone(), key.to_owned(), value.to_owned());
+            tokio::spawn(async move { cache.release(&key, &value).await });
+        }
+        taken
     }
 
     async fn release(&self, key: &str, value: &str) {

@@ -10,6 +10,7 @@ use tokuly_core::{
     api_access,
     events::Event,
     presence::{ConversationPresenceSignal, TypingSignal},
+    subject::Authorship,
 };
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
@@ -315,6 +316,7 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("AssistAdmin", "UpdateAssistProvider", json!({})),
         ("AssistAdmin", "SetDefaultAssistProvider", json!({})),
         ("SecretTalk", "StartSecretTalk", json!({ "userId": persona })),
+        ("SecretTalk", "StartSecretGroup", json!({ "memberIds": [persona, nobody] })),
         ("SecretTalk", "RegisterDevice", json!({})),
         ("SecretTalk", "ListDevices", json!({})),
         ("SecretTalk", "UploadKeyPackages", json!({})),
@@ -652,7 +654,10 @@ async fn a_block_changes_nothing_there() {
     assert!(card.owner_id.is_nil());
     let report = subjects.resolve_for_report(kind, &line.id, Some(blocker.id)).await.unwrap();
     assert!(report.owner_id.is_nil());
-    assert_eq!(ctx.chat.author_for_moderation(line.id.parse().unwrap()).await.unwrap(), Some(blocked.id));
+    assert_eq!(
+        ctx.chat.authorship_for_moderation(line.id.parse().unwrap()).await.unwrap(),
+        Authorship::hidden(Some(blocked.id))
+    );
     let own = subjects.resolve_for_report(kind, &line.id, Some(blocked.id)).await.unwrap();
     assert_eq!(own.owner_id, blocked.id, "nobody reports themselves");
 }
@@ -1216,7 +1221,10 @@ async fn what_the_group_says_is_nobodys() {
     let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
     let report = ctx.app.core.subjects.resolve_for_report(kind, &id, Some(member.id)).await.unwrap();
     assert!(report.owner_id.is_nil());
-    assert_eq!(ctx.chat.author_for_moderation(id.parse().unwrap()).await.unwrap(), Some(owner.id));
+    assert_eq!(
+        ctx.chat.authorship_for_moderation(id.parse().unwrap()).await.unwrap(),
+        Authorship::hidden(Some(owner.id))
+    );
     let edited = ctx.json("Message", "EditMessage", &owner, edit).await;
     assert_eq!(edited["message"]["asGroup"], json!(true));
     // Every manager takes it back, the owner's too; its place says as little.

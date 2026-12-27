@@ -25,7 +25,8 @@
 //! - One module per feature with its RPC handlers: `location_svc`,
 //!   `place_svc` (+ `places`), `history_svc` (+ `history`, `visits`),
 //!   `footprints` (+ `regions`), `trips`, `safety`, plus `ghost`, `shares`
-//!   and `gatherings`; `wheres` keeps where things happened.
+//!   and `gatherings`; `drops`: what friends leave for each other at a place;
+//!   `wheres` keeps where things happened.
 //! - `consumers` reacts to other domains' events, `workers` runs the
 //!   background loops, `hooks` plugs into profiles, subjects and exports.
 //!
@@ -58,6 +59,7 @@ pub mod config;
 mod consumers;
 mod ctx;
 pub mod detect;
+pub mod drops;
 mod fanout;
 mod footprints;
 mod gatherings;
@@ -72,6 +74,7 @@ mod imports;
 mod location_svc;
 pub mod math;
 pub mod odometer;
+mod owed;
 mod pipeline;
 mod place_svc;
 mod places;
@@ -144,10 +147,14 @@ impl Geo {
         // out too (as `GetLiveShare` and `WatchLiveShare` are `Anyone`).
         core.topic_guards.open_to_anyone("share");
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
-        core.content_tables.register(&[("places", "geo_places"), ("visits", "geo_visits")]);
+        core.subjects.register(SubjectType::SUBJECT_TYPE_DROP, Arc::new(drops::DropSubjects(geo.clone())));
+        core.content_tables.register(&[("places", "geo_places"), ("visits", "geo_visits"), ("drops", "geo_drops")]);
         core.takedowns.register(&[Kept::hanging("geo", "geo_wheres")]);
+        // A takedown ends a drop and keeps the row (`Geo::restore_drop`).
+        core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_DROP);
         core.copies.register(&[
             Copied::json("geo_places", "geo:place:", &["photo"]),
+            Copied::json("geo_drops", drops::HOLDER, &["pictures"]),
             Copied {
                 table: "geo_day_memos",
                 rows: Rows::HeldAsPart {
@@ -174,8 +181,8 @@ impl Geo {
     /// Registers this domain's RPC services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
         use tokuly_proto::geo::{
-            FootprintServiceExt, HistoryServiceExt, ImportServiceExt, LocationServiceExt, PlaceServiceExt,
-            SafetyServiceExt, TripServiceExt, WhereServiceExt,
+            DropServiceExt, FootprintServiceExt, HistoryServiceExt, ImportServiceExt, LocationServiceExt,
+            PlaceServiceExt, SafetyServiceExt, TripServiceExt, WhereServiceExt,
         };
         let me = Arc::new(self.clone());
         let router = LocationServiceExt::register(me.clone(), router);
@@ -185,6 +192,7 @@ impl Geo {
         let router = TripServiceExt::register(me.clone(), router);
         let router = ImportServiceExt::register(me.clone(), router);
         let router = WhereServiceExt::register(me.clone(), router);
+        let router = DropServiceExt::register(me.clone(), router);
         SafetyServiceExt::register(me, router)
     }
 }

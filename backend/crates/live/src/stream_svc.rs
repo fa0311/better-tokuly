@@ -517,12 +517,11 @@ impl LiveStreamService for Live {
         request: ServiceRequest<'_, GetIngestInfoRequest>,
     ) -> ServiceResult<GetIngestInfoResponse> {
         handle(async {
-            let auth = ctx.auth()?;
-            let stream = streams::find_owned(&self.core, auth.user_id, request.stream_id).await?;
+            let stream = streams::find_owned(&self.core, ctx.user_id()?, request.stream_id).await?;
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
             self.require_media_server()?;
-            let stream = self.give_key(auth, stream.id).await?;
-            ok(GetIngestInfoResponse { ingest: Some(self.ingest_info(&stream)?).into(), ..Default::default() })
+            let (stream, key) = self.give_key(&ctx, stream.id, false).await?;
+            ok(GetIngestInfoResponse { ingest: Some(self.ingest_info(&stream, &key)?).into(), ..Default::default() })
         })
         .await
     }
@@ -534,13 +533,14 @@ impl LiveStreamService for Live {
     ) -> ServiceResult<RotateStreamKeyResponse> {
         handle(async {
             let core = &self.core;
-            let auth = ctx.auth()?;
-            let user_id = auth.user_id;
+            let user_id = ctx.user_id()?;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
-            core.cache.rate_limit(&format!("live-key:{user_id}"), 10, Duration::from_secs(3600)).await?;
-            let rotated = self.replace_key(auth, stream.id).await?;
-            ok(RotateStreamKeyResponse { ingest: Some(self.ingest_info(&rotated)?).into(), ..Default::default() })
+            // Counted for whose key it is, as each replaces its own only.
+            let whose = ctx.auth()?.api_token.as_ref().map_or(user_id, |token| token.id);
+            core.cache.rate_limit(&format!("live-key:{whose}"), 10, Duration::from_secs(3600)).await?;
+            let (stream, key) = self.give_key(&ctx, stream.id, true).await?;
+            ok(RotateStreamKeyResponse { ingest: Some(self.ingest_info(&stream, &key)?).into(), ..Default::default() })
         })
         .await
     }

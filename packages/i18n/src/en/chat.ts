@@ -292,6 +292,7 @@ export default {
       "Accept to start an encrypted talk only the two of you can read! If you delete it, they won't be told.",
     waitingAccept: "Waiting for {{name}} to accept. You can send messages once they do!",
     banner: "🔒 This talk is end-to-end encrypted: only your devices and theirs can read it.",
+    bannerGroup: "🔒 This talk is end-to-end encrypted: only its members' devices can read it.",
     newDevice: "This device can't read messages from before it joined.",
     preparing: "Preparing keys…",
     waitingKeys:
@@ -304,11 +305,19 @@ export default {
     fileTooLarge: "Files in secret talks can be up to {{size}}",
     leaves: "Saved or shared, it leaves the encrypted talk.",
     cannotShow: "Can't be shown",
+    damaged: "This file is damaged",
     fileFailed: "Couldn't load. Tap to try again",
+    group: {
+      title: "Secret group",
+      createTitle: "New secret group",
+      createLead: "Encrypted, for its members' eyes only!",
+      notice: "It's encrypted: only its members' devices can read it, and its name too.",
+      name: "Group name (optional)",
+    },
     devices: {
       open: "Devices",
       title: "Devices that can read this talk",
-      lead: "Every device you two sign in with is added here. If you don't recognise one of yours, sign it out and change your password.",
+      lead: "Every device its members sign in with is added here. If you don't recognise one of yours, sign it out and change your password.",
       yours: "Your devices",
       theirs: "{{name}}'s devices",
       theirsNone: "None yet",
@@ -383,9 +392,11 @@ export default {
   },
   system: {
     groupCreated: "{{actor}} created the group “{{name}}”",
+    secretGroupCreated: "{{actor}} started a secret group",
     membersAdded: "{{actor}} added {{targets}}",
     memberLeft: "{{actor}} left",
     memberRemoved: "{{actor}} removed {{targets}}",
+    secretGroupRenamed: "{{actor}} changed the group's name",
     renamed: "{{actor}} renamed the group to “{{name}}”",
     iconChanged: "{{actor}} changed the group icon",
     ownerHanded: "{{actor}} handed the group over to {{targets}}",
@@ -741,8 +752,8 @@ export default {
     label: "AI may use my messages and more",
     // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
     question:
-      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages and bot instructions in those conversations, and what you wrote into plans you share? When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
-    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages and bot instructions in those conversations, and what you wrote into plans you share, are sent to it. When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
+      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages and bot instructions in those conversations, and what you wrote into plans you share? When someone asks Tokuly Bot below your note, that note is sent too, if everyone who can see the question can see it. When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages or notes.",
+    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages and bot instructions in those conversations, and what you wrote into plans you share, are sent to it. When someone asks Tokuly Bot below your note, that note is sent too, if everyone who can see the question can see it. When someone shows Tokuly Bot a picture you sent and asks about it, that picture is sent too, without where it was taken. When a friend asks Tokuly Bot, the timetable you show them and what their map shows of you now (the area, the place, being at home or school, since when, being on the move or asleep, never coordinates) are sent too, with your name. The name and address of places you made on the map are sent when someone who can see them asks. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages or notes.",
     unanswered: "Nothing of yours is sent until you answer",
     leftOutShort: "An AI wasn't shown your messages",
     leftOut: "An AI was used in this chat. It was not shown your messages",
@@ -754,7 +765,7 @@ export default {
     talk: "Talk to Tokuly Bot",
     talkLead: "Ask anything! An AI answers 🤖",
     title: "Tokuly Bot",
-    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group. Your message and the conversation before it (only from people who allow it) go to your AI assistant's recipient. Ask with a picture, or reply to one, and it looks at it: pictures you show it go to the same recipient, without where they were taken. When you missed a lot in a group, “Sum up” at “Unread from here” sums it up for you alone.",
+    lead: "An AI that answers when you message it, or mention @tokuly_bot in a group or a note. Your message or note, and the conversation or the notes before it (only from people who allow it), go to your AI assistant's recipient. Ask with a picture, or reply to one, and it looks at it: pictures you show it go to the same recipient, without where they were taken. When you missed a lot in a group, “Sum up” at “Unread from here” sums it up for you alone.",
     enabled: "Talk with Tokuly Bot",
     enabledHint: "When off, it won't answer you",
     plansTool: "Let it see my plans",
@@ -853,6 +864,8 @@ export default {
       lead: "What you ask Tokuly Bot is sent to the AI service “{{recipient}}”, never with names or IDs.",
       conversation:
         "Your message, the conversation before it and the chat's instructions for the bot (from other people, only those who allow it)",
+      notes:
+        "When you ask in a note: that note and the ones it replies to (from other people, only those who allow it). Everyone who can see your note sees the answer",
       summary:
         "If you tap “Sum up” in a group, the messages you haven't read there (other people's only if they said yes)",
       pictures:
@@ -945,6 +958,8 @@ export default {
     UNUSED_QUOTA_EXCEEDED:
       "Too many files waiting to be sent. Wait a bit or discard drafts you don't need",
     SECRET_TALK_NOT_READY: "The keys aren't ready yet. Wait a moment and send again!",
+    SECRET_NAME_NOT_YET:
+      "Someone's app is too old to show a group name. Try again once everyone has updated!",
     SECRET_FILE_TOO_LARGE: "That file is too large for a secret talk",
     SECRET_FILE_UNSUPPORTED:
       "Secret talks can't send this format. Try a JPEG photo or an MP4 video",

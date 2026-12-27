@@ -229,9 +229,15 @@ async fn what_an_entry_quotes_goes_behind_the_warning_it_has_today() {
     ctx.register(&alice, &device.request()).await;
     let (note, open) = (Uuid::now_v7(), Uuid::now_v7());
     let quoting = |kind: &str, note: Uuid, words: &str| {
-        NotificationRequest::new(alice.id, kind, Localized::same("だれか"), Localized::same(words), "/notes/1")
-            .data(serde_json::json!({ "note_id": note }))
-            .image("https://media.example/cover.webp")
+        NotificationRequest::new(
+            alice.id,
+            kind,
+            Localized::same("だれか"),
+            Localized::same(words),
+            tokuly_core::pages::NOTE.path("1"),
+        )
+        .data(serde_json::json!({ "note_id": note }))
+        .image("https://media.example/cover.webp")
     };
     ctx.deliver_to_inbox(&quoting("notes.reply", note, "犯人はヤス")).await;
     ctx.deliver_to_inbox(&quoting("notes.post", open, "ふつうのノート")).await;
@@ -243,7 +249,7 @@ async fn what_an_entry_quotes_goes_behind_the_warning_it_has_today() {
             "engagement.comment",
             Localized::same("「犯人はヤス」にコメントがついたよ！"),
             Localized::same("ほんと？"),
-            "/notes/1",
+            tokuly_core::pages::NOTE.path("1"),
         )
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note),
     )

@@ -270,6 +270,7 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     tokuly_core::db::migrate(&core.db, &MIGRATOR).await?;
     tracing::info!("database migrations applied");
     domains.dev.read_earlier_oauth_records().await.map_err(|e| anyhow::anyhow!("OAuth records: {e}"))?;
+    domains.dev.place_webhooks().await.map_err(|e| anyhow::anyhow!("destinations of webhooks: {e}"))?;
     core.bus.ensure_streams().await?;
     core.storage.ensure_buckets().await?;
     tracing::info!("object storage buckets ready");
@@ -409,7 +410,7 @@ async fn healthz() -> &'static str {
 /// Readiness: can this instance reach its dependencies?
 async fn readyz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
     let postgres = tokuly_core::db::ping(&core.db).await;
-    let valkey = core.cache.ping().await.is_ok();
+    let valkey = core.cache.answers().await;
     let nats = core.bus.client.connection_state() == tokuly_core::bus::ConnectionState::Connected;
     let ready = postgres && valkey && nats;
     let status = if ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
@@ -525,6 +526,8 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         // Live streams in several qualities: several requests a second from every viewer, each with a
         // playback session of its own, so nothing here asks who is signed in.
         .nest("/live/hls", domains.live.playback_routes())
+        // Their recordings, for rewinding, likewise.
+        .nest("/live/dvr", domains.live.dvr_routes())
         // Our own infrastructure calling in. Both prove who they are in
         // `Authorization` with something that is not a token of ours, so they
         // stay outside the auth middleware; the edge does not pass them on.
@@ -649,11 +652,7 @@ mod tests {
         };
         let limit = core.cfg.rate_limit_address_per_minute;
         assert!(limit > 0, "on by default");
-        // The calls must fall into one window of a minute.
-        let into_minute = chrono::Utc::now().timestamp().rem_euclid(60);
-        if into_minute > 50 {
-            tokio::time::sleep(Duration::from_secs((61 - into_minute) as u64)).await;
-        }
+        core.cache.hold_minute();
         for _ in 0..limit {
             assert_ne!(call().await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
         }
@@ -832,7 +831,8 @@ mod tests {
         let target = format!("http://169.254.169.254/{}.png", uuid::Uuid::now_v7());
         let proxied = proxy_url(&core, Kind::Image, &target);
         let path = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
-        let peer = std::net::IpAddr::from([198, 51, 100, (uuid::Uuid::now_v7().as_u128() % 250) as u8 + 1]);
+        // Of 240.0.0.0/4, which is reserved: no other run uses up its limit.
+        let peer = std::net::IpAddr::V4((0xf000_0000 | (uuid::Uuid::now_v7().as_u128() as u32 >> 4)).into());
         assert_eq!(get(path.clone(), peer).await, (404, Some("public, max-age=1800".to_owned())));
 
         // The client's address reaches the per-client limit: once it is used
@@ -1040,7 +1040,7 @@ mod tests {
                     continue;
                 }
                 Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
-                Access::Scopes(scopes) => {
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
                         let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };

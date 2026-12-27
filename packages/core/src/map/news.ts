@@ -4,7 +4,7 @@ import { alertPlace, alertsChanged, PLACE_LABEL_KEYS } from "./alerts";
 import { gatheringEnded, gatheringTold } from "./gatherings";
 import { mapKeys } from "./keys";
 import { sosTold } from "./sos";
-import { tripTold } from "./trips";
+import { tripGone, tripTold } from "./trips";
 
 /** What an app's words need: `t` over the `map` strings, and what a person is called. */
 export interface MapWords {
@@ -62,6 +62,9 @@ export function geoEventTold(
         arrivedAt: trip.destination?.resolved,
       };
     }
+    case "tripGone":
+      tripGone(queryClient, event.value);
+      return;
     case "placeAlertUpdated":
       alertsChanged(queryClient);
       return;
@@ -81,8 +84,7 @@ export function geoEventTold(
     }
     case "sosUpdated": {
       const sos = event.value;
-      sosTold(queryClient, sos, viewerId);
-      if (sos.user?.id === viewerId) return;
+      if (!sosTold(queryClient, sos, viewerId) || sos.user?.id === viewerId) return;
       const name = nameOf(sos.user);
       return sos.resolvedAt
         ? { tone: "plain", icon: "💚", text: t("sos.friendResolved", { name }) }

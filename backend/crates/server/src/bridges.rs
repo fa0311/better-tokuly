@@ -12,9 +12,14 @@ use std::{
 use async_trait::async_trait;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
-use tokuly_chat::Chat;
+use tokuly_chat::{Chat, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 use tokuly_community::Community;
-use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
+use tokuly_core::{
+    outbound::Localized,
+    prelude::*,
+    staff_looks::SiteRole,
+    subject::{Authorship, SubjectInfo},
+};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{
@@ -29,7 +34,7 @@ use tokuly_notes::remote_polls::RemoteVotes;
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
-    media::{AssetKind, AssetPurpose},
+    media::{Asset, AssetKind, AssetPurpose},
 };
 use tokuly_quest::DirectChats;
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
@@ -58,9 +63,76 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.shorts.set_clip_directory(Arc::new(ClipsForShorts { core: core.clone() }));
     domains.federation.set_public_notes(Arc::new(NotesForFederation { notes: domains.notes.clone() }));
     crate::bot_lookups::connect(core, domains);
+    domains.notes.set_bot(Arc::new(BotForNotes { chat: domains.chat.clone() }));
+    domains.chat.set_note_questions(Arc::new(NotesForBot { notes: domains.notes.clone() }));
     domains.federation.set_remote_timeline(Arc::new(PostsFromOtherServers { core: core.clone() }));
     domains.notes.set_remote_votes(Arc::new(VotesElsewhere { federation: domains.federation.clone() }));
     domains.federation.set_people(Arc::new(PeopleWhoGoAlong { social: domains.social.clone() }));
+}
+
+/// Whether a note asks Tokuly Bot: notes asks as it is posted, the chat domain knows whom the bot answers.
+struct BotForNotes {
+    chat: Chat,
+}
+
+#[async_trait]
+impl tokuly_notes::answers::AskedBot for BotForNotes {
+    async fn asked_by(&self, author: Uuid, mentioned: &[Uuid]) -> AppResult<Option<Uuid>> {
+        self.chat.asked_in_note(author, mentioned).await
+    }
+}
+
+/// Tokuly Bot's answers in notes: the notes domain says what may be read with a question and keeps the answer as a
+/// part of the note, the chat domain asks the AI service.
+struct NotesForBot {
+    notes: tokuly_notes::Notes,
+}
+
+#[async_trait]
+impl NoteQuestions for NotesForBot {
+    async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>> {
+        Ok(self.notes.question_of(note_id, asking).await?.map(|question| NoteQuestion {
+            asker: question.author_id,
+            text: question.text,
+            pictures: question.pictures,
+            videos: question.videos,
+            left_out: question.left_out,
+            above: question
+                .above
+                .into_iter()
+                .map(|note| NoteAbove {
+                    id: note.id,
+                    author_id: note.author_id,
+                    text: note.text,
+                    pictured: note.pictured,
+                    answer: note.answer,
+                    answer_from: note.answer_from,
+                })
+                .collect(),
+        }))
+    }
+
+    async fn reads(&self, note_id: Uuid, asking: i64, read: &[Uuid]) -> AppResult<bool> {
+        self.notes.reads(note_id, asking, read).await
+    }
+
+    async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()> {
+        use tokuly_notes::answers::Outcome;
+        use tokuly_proto::notes::NoteAnswerFailure::{
+            NOTE_ANSWER_FAILURE_LIMITED, NOTE_ANSWER_FAILURE_NOT_ALLOWED, NOTE_ANSWER_FAILURE_REFUSED,
+            NOTE_ANSWER_FAILURE_UNAVAILABLE,
+        };
+        let outcome = match answer {
+            NoteAnswered::With { text, left_out } => Outcome::Answered { text, left_out },
+            NoteAnswered::Not(why) => Outcome::Failed(match why {
+                NoteUnanswered::Limited => NOTE_ANSWER_FAILURE_LIMITED,
+                NoteUnanswered::Unavailable => NOTE_ANSWER_FAILURE_UNAVAILABLE,
+                NoteUnanswered::Refused => NOTE_ANSWER_FAILURE_REFUSED,
+                NoteUnanswered::NotAllowed => NOTE_ANSWER_FAILURE_NOT_ALLOWED,
+            }),
+        };
+        self.notes.keep_answer(note_id, asking, outcome).await.map(drop)
+    }
 }
 
 /// Taking follows and blocks along with an account that moved: federation decides, the social domain does it.
@@ -114,6 +186,7 @@ fn public_note(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -197,7 +270,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_federation::html::Inline;
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
-        author: remote_author(&post.author),
+        author_uri: post.author_uri.clone(),
         uri: post.uri.clone(),
         url: post.url.clone(),
         paragraphs: post
@@ -245,6 +318,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
         poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
+        said: tokuly_notes::remote::Said { updated: post.said.updated, sent: post.said.sent },
     }
 }
 
@@ -485,26 +559,29 @@ struct AnonymousAuthors {
 
 #[async_trait]
 impl HiddenOwners for AnonymousAuthors {
-    async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
+    async fn authorship(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Authorship> {
         // Asked when a case is opened, which outlives what it is about.
         match subject_type {
             SubjectType::SUBJECT_TYPE_UPLOAD => {
                 self.chat.asked_for_moderation(subject_type, subject_id).await?;
                 self.community.asked_for_moderation(subject_type, subject_id).await?;
                 tokuly_ask::asked_for_moderation(&self.core, subject_id).await?;
-                assets::owner_of(&self.core, subject_id).await
+                assets::authorship_of(&self.core, subject_id).await
             }
-            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.author_for_moderation(subject_id).await,
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.authorship_for_moderation(subject_id).await,
             SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
-                tokuly_ask::sender_for_moderation(&self.core, subject_id).await
+                tokuly_ask::authorship_for_moderation(&self.core, subject_id).await
             }
             SubjectType::SUBJECT_TYPE_STAMP => {
                 self.chat.asked_for_moderation(subject_type, subject_id).await?;
-                tokuly_stamp::personal::owner_of(&self.core, subject_id).await
+                let made = tokuly_stamp::personal::authorship_of(&self.core, subject_id).await?;
+                // One that is gone is known by the groups it was sent to.
+                let hidden = made.hidden || self.chat.was_shown_unnamed(subject_type, subject_id).await?;
+                Ok(Authorship { hidden, ..made })
             }
             _ => {
                 self.community.asked_for_moderation(subject_type, subject_id).await?;
-                self.community.author_for_moderation(subject_type, subject_id).await
+                self.community.authorship_for_moderation(subject_type, subject_id).await
             }
         }
     }
@@ -541,10 +618,17 @@ fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str, 
     holders
 }
 
-/// Whether the asset is a picture sent as a file: it has no renditions and is
-/// shown from the file itself.
-fn is_picture_file(asset: &assets::AssetRow) -> bool {
-    asset.has_kind(AssetKind::ASSET_KIND_FILE) && asset.content_type.starts_with("image/")
+/// A file has no renditions: it is shown or played from itself where a browser
+/// can, and can be saved in any case.
+fn kept_as_uploaded(asset: Asset) -> ViewCaseUploadResponse {
+    let mut shown = ViewCaseUploadResponse { file_url: asset.url.clone(), ..Default::default() };
+    match asset.content_type.split('/').next() {
+        Some("image") => shown.image = Image { asset_id: asset.id, url: asset.url, ..Default::default() }.into(),
+        Some("video") => shown.video_url = asset.url,
+        Some("audio") => shown.audio_url = asset.url,
+        _ => {}
+    }
+    shown
 }
 
 #[async_trait]
@@ -572,6 +656,14 @@ impl ReportEvidence for EvidenceOfReports {
         assets::hand_over(conn, &tokuly_engagement::reports::report_holder(report_id), holder).await
     }
 
+    async fn known_handed_in(&self, conn: &mut PgConnection, holder: &str) -> AppResult<bool> {
+        assets::known_handed_in(conn, holder).await
+    }
+
+    async fn cases_keeping(&self, conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Vec<Uuid>> {
+        assets::cases_keeping(conn, asset_id).await
+    }
+
     async fn keep_taken_down(
         &self,
         conn: &mut PgConnection,
@@ -580,6 +672,16 @@ impl ReportEvidence for EvidenceOfReports {
         upload: Option<Uuid>,
     ) -> AppResult<()> {
         tokuly_media::takedown::keep(conn, action_id, used_by, upload).await
+    }
+
+    async fn hand_taken_down_over(
+        &self,
+        conn: &mut PgConnection,
+        from: Uuid,
+        to: Uuid,
+        holders: &[String],
+    ) -> AppResult<()> {
+        tokuly_media::takedown::hand_over(conn, from, to, holders).await
     }
 
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
@@ -606,9 +708,11 @@ impl ReportEvidence for EvidenceOfReports {
             if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
                 for (kind, id) in found.used_by.iter().filter_map(|holder| shown_by(holder)) {
                     match core.subjects.resolve_asked_for(kind, &id.to_string(), Some(staff_id), role).await {
-                        Ok(info) => {
-                            shown_in.push(CaseSubject { title: info.title, path: info.path, ..Default::default() })
-                        }
+                        Ok(info) => shown_in.push(CaseSubject {
+                            title: info.title,
+                            path: info.path.into(),
+                            ..Default::default()
+                        }),
                         Err(error) if error.is_not_found() => {}
                         Err(error) => return Err(error),
                     }
@@ -618,7 +722,11 @@ impl ReportEvidence for EvidenceOfReports {
             let screening = found.screening;
             uploads.push(CaseUpload {
                 asset_id: asset.id.to_string(),
-                viewable: asset.image.is_some() || asset.video().is_some() || is_picture_file(asset),
+                viewable: asset.image.is_some() || asset.video().is_some() || asset.is_private_file(),
+                from_reporter: asset.is_evidence(),
+                content_type: asset.content_type.clone(),
+                size_bytes: asset.size_bytes,
+                file_name: if asset.is_private_file() { asset.file_name.clone() } else { String::new() },
                 held: found.held,
                 refused: screening.as_ref().is_some_and(|s| s.refused),
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
@@ -644,10 +752,15 @@ impl ReportEvidence for EvidenceOfReports {
     ) -> AppResult<Option<ViewCaseUploadResponse>> {
         let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
+        if row.is_sealed() {
+            return Ok(None);
+        }
         let asset = row.to_proto();
-        if is_picture_file(&row) {
-            let image = Image { asset_id: asset.id, url: asset.url, ..Default::default() };
-            return Ok(Some(ViewCaseUploadResponse { image: image.into(), ..Default::default() }));
+        if row.is_private_file() {
+            return Ok(Some(kept_as_uploaded(asset)));
+        }
+        if row.has_kind(AssetKind::ASSET_KIND_AUDIO) {
+            return Ok(Some(ViewCaseUploadResponse { audio_url: asset.url, ..Default::default() }));
         }
         let video = asset.video.as_option();
         // A long video has no MP4: its playlist, or the uploaded file while it is held.

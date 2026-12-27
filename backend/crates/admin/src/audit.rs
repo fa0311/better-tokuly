@@ -6,16 +6,18 @@
 //! meaningful) the state before and after as JSON.
 //!
 //! Looks of staff at one person come from every domain through
-//! `tokuly_core::staff_looks`, for which this is the log ([`Looks`]).
+//! `tokuly_core::staff_looks`, and changes of staff outside this domain through
+//! `tokuly_core::staff_changes`: this is the log of both ([`Looks`], [`Changes`]).
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 use tokuly_core::{
     db,
     prelude::*,
+    staff_changes::{Change, ChangeLog, Mark},
     staff_looks::{Look, LookLog, Looker},
 };
 use tokuly_proto::admin::AuditEntry;
@@ -48,12 +50,14 @@ pub(crate) struct Audit {
     after: Option<Value>,
     /// The log says the day, not the moment (`logs.rs`); always so of a hidden subject.
     untimed: bool,
+    /// Of the request that does it: its change is on record once this is written.
+    change: Mark,
 }
 
 impl Audit {
     /// An action performed by a staff member.
     pub fn by(staff: &Staff, action: &'static str) -> Self {
-        Self::new(Some(staff.id), staff.ip.clone(), action)
+        Self { change: staff.change.clone(), ..Self::new(Some(staff.id), staff.ip.clone(), action) }
     }
 
     /// An action the system performed on its own (expired suspensions,
@@ -75,6 +79,7 @@ impl Audit {
             before: None,
             after: None,
             untimed: false,
+            change: Mark::default(),
         }
     }
 
@@ -113,7 +118,7 @@ impl Audit {
     /// author, the entry is marked as being about them.
     pub fn for_case(mut self, case: Option<&CaseRow>) -> Self {
         if let Some(case) = case.filter(|case| case.owner_hidden) {
-            self.hidden_subject = Some((case.subject_type, case.subject_id));
+            self.hidden_subject = case.subject();
         }
         self
     }
@@ -196,10 +201,12 @@ impl Audit {
     }
 
     /// Writes the entry. Pass the open transaction of the change it describes.
+    /// An affected account that is erased is not named, and its ID is not written.
     pub async fn record<'e, E: PgExecutor<'e>>(self, executor: E) -> AppResult<()> {
         sqlx::query(
             "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id, untimed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+             SELECT $1, $2, $3, CASE WHEN $3 = 'user' AND person.id IS NULL THEN '' ELSE $4 END, person.id, $6, $7, $8, $9, $10, $11, $12, $13
+             FROM (SELECT existing_account($5) AS id) person",
         )
         .bind(self.actor_id)
         .bind(self.action)
@@ -216,7 +223,27 @@ impl Audit {
         .bind(self.untimed)
         .execute(executor)
         .await?;
+        self.change.set();
         Ok(())
+    }
+}
+
+/// The audit log as the place where changes of staff in other domains are kept.
+pub(crate) struct Changes;
+
+#[async_trait]
+impl ChangeLog for Changes {
+    async fn record(&self, tx: &mut PgConnection, by: &Looker, change: Change) -> AppResult<()> {
+        let entry = Audit {
+            target_type: change.target_type,
+            target_id: change.target_id,
+            target_user_id: change.person,
+            reason: change.reason,
+            before: change.before,
+            after: change.after,
+            ..Audit::new(Some(by.staff_id), by.ip.clone(), change.kind.action())
+        };
+        entry.record(tx).await
     }
 }
 
@@ -228,10 +255,16 @@ pub(crate) struct Looks {
 /// One entry for the calls of an hour: the unique index `admin_audit_log_one_look` decides which are one look,
 /// also when they come at once. One at somebody hidden is never one with a look that names whose the thing is: a
 /// question has one ID as what its recipient answered and as what its hidden sender asked.
-/// A filter may name an account that never was; the target still says which.
+///
+/// Where there is no such account any more, the entry says that an account was
+/// opened that is erased, and not which: the log does not take back an ID that the
+/// erasure took out (`cleanup.rs`). Nothing tells two such looks for one, so each
+/// is an entry of its own.
 const LOOK: &str = "INSERT INTO admin_audit_log
         (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id, look_hour)
-     VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10, date_trunc('hour', now()))
+     SELECT $1, $2, $3, CASE WHEN person.unnamed THEN '' ELSE $4 END, person.id, $6, $7, $8, $9, $10,
+            CASE WHEN NOT person.unnamed THEN date_trunc('hour', now()) END
+     FROM (SELECT id, $3 = 'user' AND id IS NULL AS unnamed FROM (SELECT existing_account($5) AS id) account) person
      ON CONFLICT (target_type, target_id, actor_id, action, look_hour, ip, target_hidden, COALESCE(after, 'null'::jsonb))
         WHERE look_hour IS NOT NULL
      DO UPDATE SET times = admin_audit_log.times + 1, last_at = now()";
@@ -469,7 +502,7 @@ mod tests {
 
     #[test]
     fn targets_fill_the_right_columns() {
-        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: "203.0.113.9".into() };
+        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: "203.0.113.9".into(), change: Mark::default() };
         let user = Uuid::now_v7();
         let entry = Audit::by(&staff, "user.suspended").user(user).reason("spam");
         assert_eq!((entry.target_type, entry.target_user_id, entry.actor_id), ("user", Some(user), Some(staff.id)));

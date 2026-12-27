@@ -10,17 +10,14 @@ use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
-    api_tokens::{ApiTokenKind, Scopes},
-    events,
+    api_tokens::{AccessEnd, ApiTokenKind, Left, Scopes},
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_proto::dev::*;
 
 use crate::{
-    Dev, clean_name,
-    events::AccessEnded,
-    lock_limit, scopes,
+    Dev, clean_name, lock_limit, scopes,
     secrets::{self, SecretKind},
 };
 
@@ -29,7 +26,6 @@ const MAX_PAGE_SIZE: i64 = 100;
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct TokenRow {
     pub id: Uuid,
-    pub user_id: Uuid,
     pub name: String,
     pub hint: String,
     pub scopes: Vec<String>,
@@ -41,7 +37,7 @@ pub(crate) struct TokenRow {
 
 macro_rules! token_columns {
     () => {
-        "id, user_id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
+        "id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
     };
 }
 
@@ -151,38 +147,35 @@ impl Dev {
     /// Revokes the live tokens matched by `filter` (a condition on
     /// `dev_tokens` taking `$1`), at once. `made_before` limits it to tokens
     /// that existed at that moment: an event that arrives late must not
-    /// revoke what was created after the thing it reports.
+    /// revoke what was created after the thing it reports. `by`: who ends them
+    /// (`AccessEnd::by`).
     async fn revoke_tokens_where(
         &self,
         filter: &'static str,
         id: Uuid,
         reason: &str,
         made_before: Option<Time>,
+        by: Option<Uuid>,
     ) -> AppResult<Vec<TokenRow>> {
         let mut tx = self.core.db.begin().await?;
-        let rows = Self::revoke_tokens_in(&mut tx, filter, id, reason, made_before).await?;
+        let rows = self.revoke_tokens_in(&mut tx, filter, id, reason, made_before, by).await?;
         tx.commit().await?;
         let (hashes, tokens): (Vec<String>, Vec<TokenRow>) = rows.into_iter().unzip();
         self.forget_tokens(&hashes).await;
         Ok(tokens)
     }
 
-    /// Says that a token ended, in the transaction that ends it.
-    async fn tell_token_revoked(tx: &mut PgConnection, token: &TokenRow) -> AppResult<()> {
-        let event = AccessEnded { user_id: token.user_id };
-        events::emit(&mut *tx, "dev.token.revoked", Key::of("token", token.id), None, &event).await?;
-        Ok(())
-    }
-
     /// The revocation of [`Self::revoke_tokens_where`] on a transaction of
-    /// the caller's, with its events; returns each token's hash and row. The
+    /// the caller's; returns each token's hash and row. The
     /// caller forgets the hashes ([`Self::forget_tokens`]) after the commit.
     pub(crate) async fn revoke_tokens_in(
+        &self,
         tx: &mut sqlx::PgConnection,
         filter: &'static str,
         id: Uuid,
         reason: &str,
         made_before: Option<Time>,
+        by: Option<Uuid>,
     ) -> AppResult<Vec<(String, TokenRow)>> {
         let rows: Vec<(String, TokenRow)> = sqlx::query_as::<_, RevokedRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE dev_tokens SET revoked_at = now(), revoked_reason = $2
@@ -197,10 +190,18 @@ impl Dev {
         .into_iter()
         .map(|row| (row.token_hash, row.token))
         .collect();
-        for (_, token) in &rows {
-            Self::tell_token_revoked(tx, token).await?;
-        }
+        let ids: Vec<Uuid> = rows.iter().map(|(_, token)| token.id).collect();
+        self.core.api_tokens.end_access(&mut *tx, &AccessEnd { ids: &ids, left: Left::Nothing, by }).await?;
         Ok(rows)
+    }
+
+    /// The tokens of a list, each with the webhooks made with it.
+    pub(crate) async fn listed_tokens(&self, rows: &[TokenRow]) -> AppResult<Vec<AccessToken>> {
+        let mut held = self.held_webhooks(&rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
+        Ok(rows
+            .iter()
+            .map(|row| AccessToken { webhooks: held.remove(&row.id).unwrap_or_default(), ..row.to_proto() })
+            .collect())
     }
 
     /// Revokes every live token that existed at `made_before`, a few
@@ -211,26 +212,28 @@ impl Dev {
              ORDER BY id LIMIT 500)";
         let (mut after, mut revoked) = (Uuid::nil(), 0);
         loop {
-            let batch = self.revoke_tokens_where(NEXT_BATCH, after, "operator", Some(made_before)).await?;
+            let batch = self.revoke_tokens_where(NEXT_BATCH, after, "operator", Some(made_before), None).await?;
             let Some(last) = batch.iter().map(|token| token.id).max() else { return Ok(revoked) };
             (after, revoked) = (last, revoked + batch.len() as u64);
         }
     }
 
-    /// Revokes one token on its owner's say-so.
-    pub(crate) async fn revoke_token(&self, token_id: Uuid) -> AppResult<Option<TokenRow>> {
-        Ok(self.revoke_tokens_where("id = $1", token_id, "owner", None).await?.pop())
+    /// Revokes one token on the say-so of its `owner`.
+    pub(crate) async fn revoke_token(&self, token_id: Uuid, owner: Uuid) -> AppResult<Option<TokenRow>> {
+        Ok(self.revoke_tokens_where("id = $1", token_id, "owner", None, Some(owner)).await?.pop())
     }
 
-    /// Revokes every token `user_id` created — their own and their bots' —
-    /// that existed at `made_before` (all of them when `None`).
-    pub(crate) async fn revoke_tokens_created_by(
+    /// Revokes every token `user_id` created or that acts as them — their own
+    /// and their bots' — that existed at `made_before` (all of them when `None`).
+    pub(crate) async fn revoke_account_tokens(
         &self,
         user_id: Uuid,
         reason: &str,
         made_before: Option<Time>,
+        by: Option<Uuid>,
     ) -> AppResult<usize> {
-        Ok(self.revoke_tokens_where("created_by = $1", user_id, reason, made_before).await?.len())
+        let which = "(created_by = $1 OR user_id = $1)";
+        Ok(self.revoke_tokens_where(which, user_id, reason, made_before, by).await?.len())
     }
 
     /// Revokes the tokens `creator` made under another password than the one
@@ -257,23 +260,13 @@ impl Dev {
         .bind(self.password_marks(password.as_deref()))
         .fetch_all(&mut *tx)
         .await?;
-        for row in &rows {
-            Self::tell_token_revoked(&mut tx, &row.token).await?;
-        }
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.token.id).collect();
+        let end = AccessEnd { ids: &ids, left: Left::Nothing, by: Some(creator) };
+        self.core.api_tokens.end_access(&mut tx, &end).await?;
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();
         self.forget_tokens(&hashes).await;
         Ok(hashes.len())
-    }
-
-    /// Revokes every token that acts as `user_id`.
-    pub(crate) async fn revoke_tokens_of(
-        &self,
-        user_id: Uuid,
-        reason: &str,
-        made_before: Option<Time>,
-    ) -> AppResult<usize> {
-        Ok(self.revoke_tokens_where("user_id = $1", user_id, reason, made_before).await?.len())
     }
 
     /// The live tokens of `kind` acting as `user_id`, newest first.
@@ -329,7 +322,7 @@ fn token_created_notice(user_id: Uuid, token: &TokenRow) -> NotificationRequest 
             ),
             format!("\"{}\" can now access your account. If this was not you, revoke it right away.", token.name),
         ),
-        "/developers/tokens",
+        tokuly_core::pages::DEVELOPERS_TOKENS,
     )
     .data(serde_json::json!({ "token_id": token.id, "scopes": token.scopes }))
 }
@@ -383,11 +376,7 @@ impl TokenService for Dev {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let mut rows = self.list_tokens(user_id, "pat", &page).await?;
             let info = page.finish(&mut rows, |row| row.id);
-            ok(ListTokensResponse {
-                tokens: rows.iter().map(TokenRow::to_proto).collect(),
-                page: info.into(),
-                ..Default::default()
-            })
+            ok(ListTokensResponse { tokens: self.listed_tokens(&rows).await?, page: info.into(), ..Default::default() })
         })
         .await
     }
@@ -400,7 +389,7 @@ impl TokenService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let token = self.owned_token(parse_id(request.token_id)?, user_id, "pat").await?;
-            self.revoke_token(token.id).await?;
+            self.revoke_token(token.id, user_id).await?;
             let attrs = serde_json::json!({ "token_id": token.id, "name": token.name });
             self.identity.log_security_event(user_id, "API_TOKEN_REVOKED", &ctx.client(), "", attrs).await;
             ok(RevokeTokenResponse::default())

@@ -524,10 +524,10 @@
 # (TOKULY_MEDIA_MAX_FILE_MB; console; applies at once)
 # max_file_mb = 100
 
-# Largest encrypted file in secret talks. The devices encrypt and decrypt a file as a whole, in
-# memory, and an app on Android has as little as 192 MB of it: 60 MB did not fit there.
+# Largest encrypted file in secret talks, of any kind: as large as a video of an ordinary chat. A
+# device has room for it on its disk two or three times while it is sent or opened.
 # (TOKULY_MEDIA_MAX_SECRET_FILE_MB; console; applies at once)
-# max_secret_file_mb = 32
+# max_secret_file_mb = 1024
 
 # Largest location history to import (a Takeout ZIP, a Timeline JSON or a GPX file; geo reads it
 # once and deletes it).
@@ -826,6 +826,22 @@
 # (TOKULY_GEO_SOS_MAX_HOURS; console; restart: api, worker)
 # sos_max_hours = 24
 
+# A drop ends by itself after this many days, at most 31 (what the map lists).
+# (TOKULY_GEO_DROP_DAYS; console; restart: api, worker)
+# drop_days = 30
+
+# Drops one person may have out at a time...
+# (TOKULY_GEO_DROPS_AT_ONCE; console; restart: api, worker)
+# drops_at_once = 20
+
+# ...and may leave within 24 hours.
+# (TOKULY_GEO_DROPS_PER_DAY; console; restart: api, worker)
+# drops_per_day = 10
+
+# Days a drop that ended stays on record for reports, shown to nobody.
+# (TOKULY_GEO_DROP_EVIDENCE_DAYS; console; restart: api, worker)
+# drop_evidence_days = 30
+
 # Most cells `GetCells` returns for one viewport.
 # (TOKULY_GEO_MAX_CELLS; console; restart: api, worker)
 # max_cells = 20000
@@ -903,6 +919,11 @@
 # Minutes a purchase may stay unpaid before it expires.
 # (TOKULY_WALLET_PURCHASE_TTL_MINUTES; console; restart: api, worker)
 # purchase_ttl_minutes = 60
+
+# Seconds the payment provider has for each answer (1-50). After that the outcome is not known, and
+# it is asked about again before anything else is tried.
+# (TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS; restart: api, worker)
+# payment_provider_timeout_seconds = 30
 
 # Most an account under 18 may spend in a calendar month (Japan time), in yen: coin purchases plus
 # coins sent to other people (one coin counts as ¥1). A protection: not changed from the console.
@@ -1337,14 +1358,19 @@
 # (TOKULY_CHAT_POV_REPLY_SECONDS; console; restart: api, worker)
 # pov_reply_seconds = 86400
 
-# Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the remaining
-# product decisions (minors, reports, key backup) are made.
+# Secret talks: end-to-end encrypted conversations of friends, two or a group, on MLS. Off until the
+# remaining product decisions (minors, reports, key backup) are made.
 # (TOKULY_CHAT_E2EE_ENABLED; restart: api, worker)
 # e2ee_enabled = false
 
 # Devices one account may have in secret talks at once (each signed-in session is one).
 # (TOKULY_CHAT_E2EE_MAX_DEVICES; restart: api, worker)
 # e2ee_max_devices = 10
+
+# Members a secret talk of a group may have, 2 to 50. Every device of a member is one more to
+# encrypt to: with 200 devices a phone needs a good second or more to join.
+# (TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS; console; restart: api, worker)
+# e2ee_max_group_members = 20
 
 [notes]
 
@@ -1755,10 +1781,6 @@
 # (TOKULY_LIVE_HLS_URL; restart: api, worker, media)
 # hls_url = "http://localhost:8888"
 
-# The media server's playback server (rewinding a stream on air).
-# (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker, media)
-# playback_url = "http://localhost:9996"
-
 # Where this server reaches the media server's RTMP and HLS itself, to make and pass on lower
 # qualities, e.g. `rtmp://mediamtx:1935` and `http://mediamtx:8888`. Empty: where encoders and
 # players do.
@@ -2127,13 +2149,14 @@
 
 # Seconds a webhook endpoint has to answer.
 # (TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS; console; restart: api, worker)
-# webhook_timeout_seconds = 10
+# webhook_timeout_seconds = 15
 
 # Attempts per delivery before giving up.
 # (TOKULY_DEV_WEBHOOK_MAX_ATTEMPTS; console; restart: api, worker)
 # webhook_max_attempts = 8
 
-# Pause before the first retry, in seconds; each further one waits four times longer, up to a day.
+# Pause before the first retry, in seconds; each further one waits four times longer, up to a day,
+# and each up to a tenth more, by chance.
 # (TOKULY_DEV_WEBHOOK_RETRY_SECONDS; console; restart: api, worker)
 # webhook_retry_seconds = 60
 
@@ -2145,11 +2168,18 @@
 # (TOKULY_DEV_WEBHOOK_DISABLE_AFTER_HOURS; console; restart: api, worker)
 # webhook_disable_after_hours = 48
 
-# Deliveries per minute that one person's webhooks (their bots' included) may send to one host;
-# events beyond that are dropped. Bounds what a webhook can be made to throw at somebody else's
-# server. 0 = unlimited.
+# Requests per minute that one person's webhooks (their bots' and those of the applications they use
+# included) may send to one host, all names under a registered one together. What is beyond is sent
+# later. 0 = unlimited.
 # (TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE; console; restart: api, worker)
 # webhook_rate_per_minute = 120
+
+# Deliveries per minute that all webhooks of this server together may send to one host that has not
+# proved that it wants them, all names under a registered one together. Bounds what webhooks can be
+# made to throw at somebody else's server. What is beyond is sent later. The requests by which a
+# host proves itself have limits of their own. 0 = unlimited.
+# (TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE; console; restart: api, worker)
+# webhook_host_rate_per_minute = 120
 
 # Days the record of who owned a deleted bot is kept, counted from the deletion.
 # (TOKULY_DEV_BOT_RECORD_DAYS; console; restart: api, worker)

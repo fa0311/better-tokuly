@@ -66,6 +66,10 @@ pub struct AssetFlagged {
     /// the chosen people who see it.
     #[serde(default)]
     pub refused: bool,
+    /// A file that came with a report: about the case that keeps it, not one
+    /// of its own.
+    #[serde(default)]
+    pub evidence: bool,
     pub sexual: Option<f32>,
     pub violence: Option<f32>,
 }
@@ -107,6 +111,9 @@ pub struct ReportCreated {
     /// `subject_title` is what the reporter could still see.
     #[serde(default)]
     pub reported_content: String,
+    /// Content of another server: its address there.
+    #[serde(default)]
+    pub original_url: Option<String>,
     /// What the members of the reported message's chat ask of the AI account there.
     #[serde(default)]
     pub chat_instructions: Option<ChatInstructions>,

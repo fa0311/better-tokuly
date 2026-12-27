@@ -19,6 +19,7 @@ import { planClient } from "#/features/plans/api";
 import { planTimeZone } from "#/features/plans/dates";
 import { AvatarStack, PlanEmoji } from "#/features/plans/parts";
 import { planOffers, usePlanRuns } from "#/features/plans/plan/actions";
+import { OnTheWay, usePlanTrips } from "#/features/plans/plan/on-the-way";
 import { RsvpChip } from "#/features/plans/plan/plan-card";
 import { useTranslation } from "#/lib/use-translation";
 import { MapSheet } from "./sheet";
@@ -59,10 +60,25 @@ function PlanSheet({ id }: { id: string }) {
       going={
         <>
           <AvatarStack users={people} total={plan.counts?.going ?? people.length} />
-          <span>{t("plan.goingCount", { count: plan.counts?.going ?? 0 })}</span>
+          <span className="shrink-0">
+            {t("plan.goingCount", { count: plan.counts?.going ?? 0 })}
+          </span>
+          <PlanTrips plan={plan} />
         </>
       }
     />
+  );
+}
+
+/** In the line that is there anyway, so nothing moves when the first of them sets off. */
+function PlanTrips({ plan }: { plan: plans.Plan }) {
+  const trips = usePlanTrips(plan);
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain">
+      {trips.map((trip) => (
+        <OnTheWay key={trip.id} trip={trip} face />
+      ))}
+    </span>
   );
 }
 
@@ -106,13 +122,7 @@ function EventCardSheet({ event }: { event: community.CalendarEvent }) {
           <MyAnswerChip event={event} />
         )
       }
-      going={
-        <span>
-          {event.capacity > 0
-            ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-            : t("event.going", { count: event.goingCount })}
-        </span>
-      }
+      going={<span>{t("event.going", { count: event.goingCount })}</span>}
     />
   );
 }
@@ -211,7 +221,7 @@ function CardSheet({
       ) : (
         <p className={`${look} text-ink-soft`}>{line}</p>
       )}
-      <p className="flex h-9 items-center gap-3 text-xs font-bold text-ink-soft">{going}</p>
+      <div className="flex h-11 items-center gap-3 text-xs font-bold text-ink-soft">{going}</div>
     </MapSheet>
   );
 }

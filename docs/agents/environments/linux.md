@@ -208,6 +208,10 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 - **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
   refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
   server waits for minutes.
+  It also breaks about one new IPv4 loopback connection in 5000, by a reset or by never delivering what was sent, in
+  any program; none in a network namespace of its own (`unshare -rn`), and none over `::1`. A test whose fake server is
+  on `127.x.y.z` then fails with "Connection reset by peer" or a timeout: in the federation tests that reads
+  `REMOTE_ACCOUNT_NOT_FOUND`, which is what the app says of a server that gives no usable answer.
 - **An NVIDIA card under WSL**: the Windows driver is all it needs; install no Linux driver. There is no `/dev/nvidia0`:
   the card is behind `/dev/dxg`, and its libraries and `nvidia-smi` are in `/usr/lib/wsl/lib`, which WSL puts on the
   loader's path, though not on every shell's `PATH`. CUDA (screening, the cut-out) and NVENC (H.264, HEVC and, from the
@@ -288,7 +292,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 - **The app's debug build** is a development client built for the local stack
   (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`; Metro puts its own address into the bundle, so the same APK serves another `P_WEB`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
   JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by process-compose, serving the main checkout). Install and open it:
-  `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 9996 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
+  `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
   The screenshot gallery of the app ([`testing.md`](../../develop/testing.md#screenshot-gallery)) runs against the same client,

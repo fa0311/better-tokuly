@@ -8,7 +8,7 @@ use std::sync::{
 
 use image::{Rgb, RgbImage};
 use parking_lot::Mutex;
-use tokuly_core::{error::AppResult, events::Event, jobs::JobKind, storage::Bucket};
+use tokuly_core::{error::AppResult, events::Event, jobs::JobKind, storage::Bucket, subject::Authorship};
 use tokuly_media::{
     MediaConfig,
     assets::{self, Audience, Shown},
@@ -16,7 +16,7 @@ use tokuly_media::{
     events::{ASSET_FLAGGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
     remote::{self, Kind, proxy_url},
     screening::{self, Classifier, Scores, hashes},
-    testing::{claim_next_transcode, process_step, release_claim, remote_job as remote_job_now},
+    testing::{claim_next_transcode, move_objects, process_step, release_claim, remote_job as remote_job_now},
 };
 use tokuly_proto::{common::SubjectType, media::*};
 use tokuly_testkit::TestUser;
@@ -444,7 +444,7 @@ async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
         let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, if over { 21.0 } else { 13.0 }).await;
         let message = format!("chat:message:{}", Uuid::now_v7());
         assets::attach_until(&core.db, asset_id(&photo), &message, Shown::CHOSEN, Some(ends_at)).await.unwrap();
-        assets::settle_files(core, &[asset_id(&photo)]).await;
+        settle_files(core, asset_id(&photo)).await;
         let action_id = take_down(&s, &[&message], None).await;
         // Its domain deletes the message.
         assets::detach_holder(&mut core.db.acquire().await.unwrap(), &message).await.unwrap();
@@ -482,7 +482,7 @@ async fn a_photo_that_opens_once_is_never_public_however_it_comes_back() {
         let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, patch).await;
         let holder = format!("chat:message:{}", Uuid::now_v7());
         assets::attach_addressed(&core.db, asset_id(&photo), &holder, Shown::CHOSEN, None).await.unwrap();
-        assets::settle_files(core, &[asset_id(&photo)]).await;
+        settle_files(core, asset_id(&photo)).await;
         (photo, holder)
     };
     let public = async |photo: &Asset| {
@@ -535,7 +535,7 @@ async fn a_photo_that_opens_once_is_never_public_however_it_comes_back() {
     let (photo, holder) = message(40.0).await;
     s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
     s.attach(&photo, "notes:note:once", Shown::as_admitted(Audience::OPEN)).await;
-    assets::settle_files(core, &[asset_id(&photo)]).await;
+    settle_files(core, asset_id(&photo)).await;
     assert!(public(&photo).await);
     assets::detach_holder(&mut core.db.acquire().await.unwrap(), "notes:note:once").await.unwrap();
     assert!(shows(&holder).await && !public(&photo).await, "narrowed");
@@ -1166,6 +1166,11 @@ async fn showing_openly_what_the_score_forbids_is_refused_and_one_case() {
     let readers = Audience::OPEN.unnamed_if(true);
     assert!(assets::admit(core, &[asset_id(&anonymous)], readers).await.is_err());
     assert_eq!(s.flagged(&anonymous).await[0].owner_id, None);
+    for (asset, about) in
+        [(&anonymous, Authorship::hidden(Some(s.owner.id))), (&asset, Authorship::named(Some(s.owner.id)))]
+    {
+        assert_eq!(assets::authorship_of(core, asset_id(asset)).await.unwrap(), about);
+    }
 }
 
 /// The message is unsent, or the group has another picture, before screening looks: what showed the upload hid whose it
@@ -1811,10 +1816,89 @@ async fn a_picture_leaves_the_server_without_its_metadata_and_only_when_nothing_
 #[tokio::test]
 async fn without_screening_a_picture_waits_for_nothing() {
     let h = start_with(MediaConfig { screening_device: ScreeningDevice::Off, ..MediaConfig::default() }).await;
+    let _turn = alone(&h).await;
     let owner = h.app.user("owner").await;
     let chat = AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE;
     let sent = h.upload_and_process(&owner, chat, "photo.png", "image/png", png_with_alpha(300, 200)).await;
     let jpeg = h.media.picture_for_outside(asset_id(&sent), 1000).await.unwrap().expect("shown like everywhere");
     let seen = image::load_from_memory(&jpeg).unwrap();
     assert_eq!((seen.width(), seen.height()), (300, 200), "never made larger");
+}
+
+/// What a reporter hands in is looked at like any upload, but who handed it in is not who a finding is about.
+#[tokio::test]
+async fn a_known_hash_in_what_came_with_a_report_is_told_to_its_case_and_holds_nothing() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let known = hex::encode(hashes::hash(&shapes(40.0)).unwrap());
+    hashes::replace(core, &hashes::parse(&known).unwrap()).await.unwrap();
+    s.say(0.99, 0.99);
+    for (seed, matched) in [(40.0, true), (13.0, false)] {
+        let file = s.upload(AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE, seed).await;
+        assert_eq!(file.status, AssetStatus::ASSET_STATUS_READY, "the report does not wait for its screening");
+        let mut tx = core.db.begin().await.unwrap();
+        assets::hand_in(&mut tx, asset_id(&file), "admin:case:0197a000-0000-7000-8000-000000000001").await.unwrap();
+        tx.commit().await.unwrap();
+        move_objects(core, asset_id(&file)).await.unwrap();
+        s.h.media.screen_waiting(asset_id(&file)).await.unwrap();
+
+        let flagged = s.flagged(&file).await;
+        assert_eq!(
+            flagged.iter().map(|f| (f.matched, f.evidence, f.held)).collect::<Vec<_>>(),
+            if matched { vec![(true, true, false)] } else { vec![] }
+        );
+        let mut conn = core.db.acquire().await.unwrap();
+        let holder = "admin:case:0197a000-0000-7000-8000-000000000001";
+        assert_eq!(assets::known_handed_in(&mut conn, holder).await.unwrap(), matched);
+        let keeping = assets::cases_keeping(&mut conn, asset_id(&file)).await.unwrap();
+        assert_eq!(keeping, [Uuid::parse_str("0197a000-0000-7000-8000-000000000001").unwrap()]);
+        let held: bool = sqlx::query_scalar("SELECT held_at IS NOT NULL FROM media_assets WHERE id = $1")
+            .bind(asset_id(&file))
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+        assert!(!held);
+        assets::detach_holder(&mut conn, holder).await.unwrap();
+    }
+}
+
+/// It may be as large as a video: one that only says it is a picture is not read into memory.
+#[tokio::test]
+async fn a_picture_as_large_as_a_video_that_came_with_a_report_is_not_read() {
+    let s = start_screening().await;
+    for (size, looked_at) in [(128 * 1024 * 1024_i64, true), (1024 * 1024 * 1024, false)] {
+        *s.told.asked.lock() = 0;
+        let file = s.upload(AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE, 40.0).await;
+        sqlx::query("UPDATE media_assets SET size_bytes = $2 WHERE id = $1")
+            .bind(asset_id(&file))
+            .bind(size)
+            .execute(&s.h.app.core.db)
+            .await
+            .unwrap();
+        s.h.media.screen_waiting(asset_id(&file)).await.unwrap();
+        assert_eq!(*s.told.asked.lock() > 0, looked_at, "{size} bytes");
+    }
+}
+
+/// A video of a secret talk comes as the file it is: its frames are looked at all the same.
+#[tokio::test]
+async fn frames_of_a_video_that_came_with_a_report_are_looked_at() {
+    let s = start_screening().await;
+    let dir = tempfile::tempdir().unwrap();
+    let clip = video(dir.path(), "clip.mp4", VideoSpec::default()).await;
+    let bytes = std::fs::read(clip).unwrap();
+    for (purpose, looked_at) in
+        [(AssetPurpose::ASSET_PURPOSE_CHAT_FILE, false), (AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE, true)]
+    {
+        *s.told.asked.lock() = 0;
+        let file = s.h.upload_and_process(&s.owner, purpose, "clip.mp4", "video/mp4", bytes.clone()).await;
+        s.h.media.screen_waiting(asset_id(&file)).await.unwrap();
+        assert_eq!(*s.told.asked.lock() > 1, looked_at, "{purpose:?}");
+    }
+    // Broken, it stops nothing.
+    let broken = [&bytes[..200], &[0; 4000]].concat();
+    let evidence = AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE;
+    let file = s.h.upload_and_process(&s.owner, evidence, "clip.mp4", "video/mp4", broken).await;
+    s.h.media.screen_waiting(asset_id(&file)).await.unwrap();
+    assert_eq!(file.status, AssetStatus::ASSET_STATUS_READY);
 }

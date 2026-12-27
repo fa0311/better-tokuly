@@ -17,7 +17,9 @@
 //! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]). A note's Update goes out after its Create, and a Move after the account's Update.
+//! ends ([`crate::standing`]). What is said of a note goes to a server one after the other, and a Move after the
+//! account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
+//! server may not have been done with the note ([`until_done_with`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
@@ -48,7 +50,9 @@ use crate::{
     Federation, documents,
     handover::{self, LastWords, Signer},
     keys::SigningKey,
-    known_to, signatures,
+    known_to,
+    missed::{self, SERVER_SUSPENDED, SWITCHED_OFF},
+    signatures,
 };
 
 /// How much of an inbox's answer is read.
@@ -183,6 +187,9 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
 /// Stores the deliveries of `out` to `inboxes` with the jobs that make them;
 /// once per activity and inbox, whatever happens twice.
 pub(crate) async fn queue(tx: &mut Transaction<'_, Postgres>, out: &Outgoing<'_>, inboxes: &[String]) -> AppResult<()> {
+    if matches!(out.kind, "update_actor" | "delete_actor") {
+        known_to::telling(tx, out.user_id, inboxes).await?;
+    }
     let to: Vec<(i32, &str)> = inboxes.iter().map(|inbox| (1, inbox.as_str())).collect();
     store(tx, Some(out.user_id), out.kind, out.note, &[out.activity], &to).await
 }
@@ -269,6 +276,25 @@ async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResul
     Ok(())
 }
 
+/// When the server the Delete `delivery` just went to is done with what it may have taken of the note, or is being sent:
+/// then the Delete goes once more, since a server that does not have the note yet may forget the first one. `None`:
+/// nothing went there lately. A second one does no harm: Mastodon and Misskey find no note, and leave it at that.
+async fn until_done_with(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
+    Ok(sqlx::query_scalar(
+        "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() ELSE sent_at END) + $5
+         FROM federation_deliveries
+         WHERE user_id = $1 AND inbox = $2 AND note_id = $3 AND id < $4 AND kind IN ('create', 'update')
+           AND (sent_at > now() - $5 OR claimed_at > now() - interval '5 minutes')",
+    )
+    .bind(delivery.user_id)
+    .bind(&delivery.inbox)
+    .bind(delivery.note_id)
+    .bind(delivery.id)
+    .bind(DONE_WITH_A_NOTE)
+    .fetch_one(&mut *tx)
+    .await?)
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct DeliveryRow {
     pub id: Uuid,
@@ -280,11 +306,22 @@ pub(crate) struct DeliveryRow {
     pub inbox: String,
     pub activity: Value,
     pub attempt_count: i32,
+    /// A Delete that was taken, and goes a second time.
+    pub once_more: bool,
 }
 
-/// How long after the next attempt at what comes first the activity that waits for it looks again: other servers
-/// answer before they are done with what they took.
+/// How long after what comes first was taken, or after the next attempt at it, the activity that waits for it goes or
+/// looks again: other servers answer before they are done with what they took.
 const AFTER_THE_FIRST: chrono::Duration = chrono::Duration::minutes(1);
+
+/// How long after a server may have taken a note it can still be at it, so that a `Delete` which came first is lost on
+/// it. Misskey (2026.12.0) forgets a `Delete` of a note it does not have, and tries a `Create` that failed for a passing
+/// reason again after 60 to 72 seconds (`httpRelatedBackoff`), which it may spend fetching files, behind what else is in its queue.
+/// Nobody waits for this but the second `Delete`, hence the margin.
+const DONE_WITH_A_NOTE: chrono::Duration = chrono::Duration::minutes(3);
+
+/// When it looks again while what comes first is being sent: how that ends says how long it waits.
+const WHILE_ONE_IS_SENT: chrono::Duration = chrono::Duration::seconds(5);
 
 /// How an inbox that does not believe a signature answers.
 const UNAUTHORIZED: &str = "HTTP 401";
@@ -316,8 +353,10 @@ impl Signed {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Delivered,
-    /// Worth trying again later (network, 5xx, 408, 429).
+    /// Not taken, and worth trying again later (nobody there, 408, 429).
     Retry(String),
+    /// Worth trying again later too, but it may have been taken: no answer came, or one that does not say (5xx).
+    Unclear(String),
     /// Never going to work (another 4xx, a refused address).
     Failed(String),
     /// Not to be sent any more.
@@ -345,21 +384,26 @@ impl Wanted {
 }
 
 impl Federation {
+    /// Whether staff suspended the server of `inbox`.
+    async fn is_suspended_there(&self, inbox: &str) -> AppResult<bool> {
+        match host_of(inbox) {
+            Some(host) => Ok(self.policy_of(&host).await? == crate::instances::Policy::Suspend),
+            None => Ok(false),
+        }
+    }
+
     /// Whether the delivery may still go. Asked right before it is
     /// sent: a note's inbox counts as holding the note from here on.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Wanted> {
         // Nothing goes to a suspended server but that something it holds is
         // gone: that gives it nothing, and it is the only way to take it back.
         let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
-        if !takes_back
-            && let Some(host) = host_of(&delivery.inbox)
-            && self.policy_of(&host).await? == crate::instances::Policy::Suspend
-        {
-            return Ok(Wanted::No("the server is suspended"));
+        if !takes_back && self.is_suspended_there(&delivery.inbox).await? {
+            return Ok(Wanted::No(SERVER_SUSPENDED));
         }
         // This server's own: wanted while it federates.
         let Some(user_id) = delivery.user_id else {
-            return Ok(Wanted::unless(!self.cfg.enabled, "the server does not federate"));
+            return Ok(Wanted::unless(!self.cfg.enabled, SWITCHED_OFF));
         };
         let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM federation_accounts WHERE user_id = $1")
             .bind(user_id)
@@ -372,6 +416,10 @@ impl Federation {
             "delete_actor" => return Ok(Wanted::unless(enabled == Some(true), "the account federates again")),
             _ if enabled.is_none() => return Ok(Wanted::No("the account is gone")),
             "delete" => {
+                // The Create of a note that came back waits for it.
+                if delivery.once_more {
+                    return Ok(Wanted::Yes);
+                }
                 // Everyone's again meanwhile: its Create may be there already.
                 let again: bool = sqlx::query_scalar(
                     "SELECT EXISTS (SELECT 1 FROM federation_notes WHERE note_id = $1 AND state = 'published')",
@@ -385,7 +433,7 @@ impl Federation {
             _ => {}
         }
         if !self.cfg.enabled {
-            return Ok(Wanted::No("the server does not federate"));
+            return Ok(Wanted::No(SWITCHED_OFF));
         }
         let Some(account) = self.presented(user_id).await? else {
             return Ok(Wanted::No("the account does not federate"));
@@ -486,7 +534,9 @@ impl Federation {
         if let Some(ready_at) = ready_at.filter(|ready_at| *ready_at > Utc::now()) {
             return Ok(Outcome::Waits(ready_at));
         }
-        if let Some(replaced) = replaced {
+        // The withdrawal of a note does not wait for an `Update` that will not go ([`crate::missed`]).
+        let is_told = delivery.kind != "delete" || !self.is_suspended_there(&delivery.inbox).await?;
+        if let Some(replaced) = replaced.filter(|_| is_told) {
             let actor = self.urls.actor(account.actor_id);
             let told_of = account.enabled.then_some(account.public_key_pem.as_str());
             let Some(words) = LastWords::of(&delivery.activity, &actor, told_of) else {
@@ -505,31 +555,49 @@ impl Federation {
         self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
     }
 
-    /// Until when an activity waits because one that has to be there before it is still to reach the same inbox:
+    /// Until when an activity waits because one that has to be there before it is still to reach the same inbox, or was
+    /// taken there so lately that the server may not be done with it:
     ///
-    /// - A `Move` waits for every `Update` of the account, which says first that it moved.
-    /// - An `Update` of a note waits for its `Create`. Misskey drops the `Update` of a poll it does not have (and answers
-    ///   202), and would keep the counts of the `Create` that comes later.
+    /// - A `Create` or `Update` of a note waits for what was said of it before: what is being sent, what may have been
+    ///   taken in the last [`AFTER_THE_FIRST`], and a `Delete` that goes once more. Misskey answers 202, works on many at
+    ///   once and drops what is about a note it does not have: the counts of a poll, or a `Delete` that the note then
+    ///   outlives. An `Update` waits for a `Create` that failed until now as well; of the others what is not sent yet is
+    ///   not wanted any more once there is something newer ([`Self::still_wanted`]).
+    /// - A `Delete` waits for none of it: until it is there people read what was taken back. See [`until_done_with`].
+    /// - A `Move` waits for every `Update` of the account, which says first that it moved. No longer: Mastodon and
+    ///   Misskey do not need the one to be done with the other.
     ///
-    /// The two are apart when the first was tried again, or waited for a new key ([`crate::handover`]).
+    /// Only for older ones, so that no two wait for each other.
     async fn after_what_comes_first(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
-        let (first, note_id) = match delivery.kind.as_str() {
-            "move" => ("update_actor", None),
-            "update" => ("create", delivery.note_id),
+        let waits = match (delivery.kind.as_str(), delivery.note_id) {
+            ("move", _) => sqlx::query_scalar(
+                "SELECT max(GREATEST(retry_at, now())) + $3 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND kind = 'update_actor' AND status IN ('pending', 'retrying')",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST),
+            ("create" | "update", Some(note_id)) => sqlx::query_scalar(
+                "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() + $4
+                                 WHEN status IN ('pending', 'retrying') AND (once_more OR ($7 AND kind = 'create'))
+                                 THEN GREATEST(retry_at, now()) + $3
+                                 ELSE sent_at + $3 END)
+                 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND note_id = $5 AND id < $6
+                   AND (sent_at > now() - $3
+                     OR (status IN ('pending', 'retrying')
+                         AND (claimed_at > now() - interval '5 minutes' OR once_more OR ($7 AND kind = 'create'))))",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST)
+            .bind(WHILE_ONE_IS_SENT)
+            .bind(note_id)
+            .bind(delivery.id)
+            .bind(delivery.kind == "update"),
             _ => return Ok(None),
         };
-        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT max(COALESCE(retry_at, now())) FROM federation_deliveries
-             WHERE user_id = $1 AND inbox = $2 AND kind = $3 AND ($4::uuid IS NULL OR note_id = $4)
-               AND status IN ('pending', 'retrying')",
-        )
-        .bind(user_id)
-        .bind(&delivery.inbox)
-        .bind(first)
-        .bind(note_id)
-        .fetch_one(&self.core.db)
-        .await?;
-        Ok(next.map(|next| next.max(Utc::now()) + AFTER_THE_FIRST))
+        Ok(waits.fetch_one(&self.core.db).await?)
     }
 
     /// One request to an inbox.
@@ -543,8 +611,9 @@ impl Federation {
             Err(e) if egress::refusal_of(&e).is_some() => {
                 return Ok(Outcome::Failed("address not allowed".into()));
             }
-            Err(e) if e.is_timeout() => return Ok(Outcome::Retry("timeout".into())),
-            Err(_) => return Ok(Outcome::Retry("connection failed".into())),
+            Err(e) if e.is_connect() => return Ok(Outcome::Retry("connection failed".into())),
+            Err(e) if e.is_timeout() => return Ok(Outcome::Unclear("timeout".into())),
+            Err(_) => return Ok(Outcome::Unclear("connection lost".into())),
         };
         if egress::check_peer(&response, self.cfg.policy()).is_err() {
             return Ok(Outcome::Failed("address not allowed".into()));
@@ -554,7 +623,8 @@ impl Federation {
         let _ = egress::read_capped(&mut response, MAX_ANSWER_BYTES).await;
         Ok(match status {
             200..=299 => Outcome::Delivered,
-            408 | 429 | 500..=599 => Outcome::Retry(format!("HTTP {status}")),
+            408 | 429 => Outcome::Retry(format!("HTTP {status}")),
+            500..=599 => Outcome::Unclear(format!("HTTP {status}")),
             _ => Outcome::Failed(format!("HTTP {status}")),
         })
     }
@@ -611,7 +681,7 @@ impl Federation {
             "UPDATE federation_deliveries SET claimed_at = now()
              WHERE id = $1 AND status IN ('pending', 'retrying') AND (retry_at IS NULL OR retry_at <= $2)
                AND (claimed_at IS NULL OR claimed_at < now() - interval '5 minutes')
-             RETURNING id, user_id, kind, note_id, generation, inbox, activity, attempt_count",
+             RETURNING id, user_id, kind, note_id, generation, inbox, activity, attempt_count, once_more",
         )
         .bind(delivery_id)
         .bind(began)
@@ -638,10 +708,21 @@ impl Federation {
             Outcome::Held => return Ok(()),
             Outcome::Waits(until) => return self.postpone(delivery, *until).await,
             Outcome::Failed(why) => ("failed", why.clone(), None),
-            Outcome::Retry(why) if attempts >= self.cfg.max_attempts => ("failed", why.clone(), None),
-            Outcome::Retry(why) => ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts))),
+            Outcome::Retry(why) | Outcome::Unclear(why) if attempts >= self.cfg.max_attempts => {
+                ("failed", why.clone(), None)
+            }
+            Outcome::Retry(why) | Outcome::Unclear(why) => {
+                ("retrying", why.clone(), Some(began + self.cfg.retry_delay(attempts)))
+            }
         };
         let mut tx = self.core.db.begin().await?;
+        let again = match outcome {
+            Outcome::Delivered if delivery.kind == "delete" && !delivery.once_more => {
+                until_done_with(&mut tx, delivery).await?
+            }
+            _ => None,
+        };
+        let (status, next) = if again.is_some() { ("retrying", again) } else { (status, next) };
         // Locked before the delivery, as a replacement of the key does.
         let key = match delivery.user_id {
             Some(user_id) if matches!(delivery.kind.as_str(), "update_actor" | "delete_actor") => {
@@ -653,6 +734,7 @@ impl Federation {
         // Nor is what somebody voted.
         sqlx::query(
             "UPDATE federation_deliveries SET status = $2, last_error = $3, attempt_count = $4, retry_at = $5, claimed_at = NULL,
+                    sent_at = CASE WHEN $6 THEN now() ELSE sent_at END, once_more = once_more OR $7,
                     completed_at = CASE WHEN $5::timestamptz IS NULL THEN now() END,
                     activity = CASE WHEN $5::timestamptz IS NULL AND kind IN ('update_actor', 'vote')
                                     THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
@@ -663,6 +745,8 @@ impl Federation {
         .bind(error)
         .bind(attempts)
         .bind(next)
+        .bind(matches!(outcome, Outcome::Delivered | Outcome::Unclear(_)))
+        .bind(again.is_some())
         .execute(&mut *tx)
         .await?;
         // Taken back there, or it never will be. Not sent, the server still holds it.
@@ -672,6 +756,11 @@ impl Federation {
         if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
         {
             known_to::gone_from(&mut tx, user_id, &delivery.inbox, delivery.id).await?;
+        }
+        if let (Outcome::Cancelled(why), Some(user_id)) = (outcome, delivery.user_id)
+            && missed::is_missed(&delivery.kind, why)
+        {
+            known_to::missed(&mut tx, &[(user_id, delivery.inbox.clone())]).await?;
         }
         if delivery.kind == VOTE && next.is_none() && *outcome != Outcome::Delivered {
             self.vote_failed(&mut tx, &delivery.activity).await?;

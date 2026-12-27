@@ -58,6 +58,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -139,7 +140,7 @@ fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
 fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
-        author: author(&post.author),
+        author_uri: post.author_uri.clone(),
         uri: post.uri.clone(),
         url: post.url.clone(),
         paragraphs: post
@@ -187,6 +188,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
         poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
+        said: tokuly_notes::remote::Said { updated: post.said.updated, sent: post.said.sent },
     }
 }
 
@@ -342,6 +344,33 @@ static PASS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 pub async fn hourly_pass(fed: &Federation) -> tokuly_core::error::AppResult<()> {
     let _alone = PASS.write().await;
     fed.purge().await
+}
+
+/// The part of the hourly pass that tells servers what they missed ([`Federation::tell_missed`]), alone and again until
+/// nothing `user` has to say can be sent: the tests share its limit.
+pub async fn tell_missed(ctx: &Ctx, user: &TestUser) {
+    for _ in 0..50 {
+        let _alone = PASS.write().await;
+        ctx.fed.tell_missed().await.unwrap();
+        if missed(ctx, user).await == 0 {
+            return;
+        }
+    }
+    panic!("something is still to be told");
+}
+
+/// At how many addresses something of `user` was missed.
+pub async fn missed(ctx: &Ctx, user: &TestUser) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM federation_known_to WHERE user_id = $1 AND missed_since IS NOT NULL")
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// No other hourly pass runs while this is held.
+pub async fn only_pass() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+    PASS.write().await
 }
 
 /// No hourly pass runs while this is held.
@@ -564,10 +593,20 @@ impl Ctx {
         hourly_pass(&self.fed).await.unwrap();
     }
 
-    /// Makes every pending delivery of `user`; the kinds sent.
+    /// The other servers are done with everything they took.
+    pub async fn all_is_worked_through(&self, user: &TestUser) {
+        sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '3 minutes' WHERE user_id = $1")
+            .bind(user.id)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// Makes every pending delivery of `user`, each when the other servers are done with those before; the kinds.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
         for (id, kind, _) in self.pending(user).await {
+            self.all_is_worked_through(user).await;
             self.fed.deliver(id).await.unwrap();
             kinds.push(kind);
         }

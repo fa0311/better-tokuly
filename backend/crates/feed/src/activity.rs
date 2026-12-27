@@ -247,7 +247,7 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         subject: entry.subject.filter(|(subject_type, id)| *subject_type > 0 && !id.is_nil()),
         with_user_ids,
         summary: Localized::new(ja, en),
-        path: clean_path(&entry.path),
+        path: entry.path.as_ref().map(|path| clean_path(path.as_str())).unwrap_or_default(),
         image_url: entry.image_url.as_deref().and_then(clean_image_url),
         where_id: entry.where_id,
         needs_where,
@@ -705,7 +705,7 @@ mod tests {
         let original = entry("note.posted")
             .subject(SubjectType::SUBJECT_TYPE_NOTE, subject)
             .with([friend])
-            .path("/notes/abc")
+            .path(tokuly_core::pages::NOTE.path("abc"))
             .image("https://cdn.example/a.webp")
             .happened_at(Some(place))
             .data(serde_json::json!({ "likes": 3 }));
@@ -770,6 +770,13 @@ mod tests {
         assert!(stored.summary.en.ends_with('…'));
     }
 
+    /// An entry with a path as an event brings it.
+    fn as_sent(path: &str) -> ActivityEntry {
+        let mut sent = serde_json::to_value(entry("video.published")).unwrap();
+        sent["path"] = path.into();
+        serde_json::from_value(sent).unwrap()
+    }
+
     #[test]
     fn only_in_app_paths_and_loadable_images_are_kept() {
         for (path, kept) in [
@@ -780,7 +787,7 @@ mod tests {
             ("/a b", ""),
             ("", ""),
         ] {
-            assert_eq!(clean(entry("video.published").path(path)).path, kept, "{path:?}");
+            assert_eq!(clean(as_sent(path)).path, kept, "{path:?}");
         }
         for (url, kept) in [
             ("https://cdn.example/a.png", true),
@@ -840,8 +847,8 @@ mod tests {
         assert_eq!(entry.kind, kinds::ACCOUNT_JOINED);
         assert_eq!(entry.audience, EntryAudience::Public);
         assert_eq!(entry.summary.ja, "Tokulyに参加したよ！");
-        assert_eq!(entry.path, "/u/sakura");
-        assert_eq!(joined_entry(user, "").path, "");
+        assert_eq!(entry.path, Some(tokuly_core::pages::USER.path("sakura")));
+        assert_eq!(joined_entry(user, "").path, None);
     }
 
     fn row(kind: &str) -> ActivityRow {

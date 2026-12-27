@@ -9,12 +9,12 @@ use uuid::Uuid;
 use crate::common::*;
 
 /// The key in the account's document.
-async fn key_of(ctx: &Ctx, user: &TestUser) -> String {
+pub async fn key_of(ctx: &Ctx, user: &TestUser) -> String {
     let actor = ctx.get(&ctx.actor_path(user).await).await.body;
     actor["publicKey"]["publicKeyPem"].as_str().unwrap().to_owned()
 }
 
-async fn replace_key(ctx: &Ctx, user: &TestUser) -> String {
+pub async fn replace_key(ctx: &Ctx, user: &TestUser) -> String {
     ctx.rpc("RotateFederationKey", Some(user), json!({})).await.unwrap();
     key_of(ctx, user).await
 }
@@ -30,7 +30,7 @@ async fn followed_from(ctx: &Ctx, remotes: &[&Remote]) -> (TestUser, String) {
 }
 
 /// How many replaced keys of the account are kept.
-async fn kept(ctx: &Ctx, user: &TestUser) -> i64 {
+pub async fn kept(ctx: &Ctx, user: &TestUser) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM federation_former_keys WHERE user_id = $1")
         .bind(user.id)
         .fetch_one(&ctx.app.core.db)
@@ -141,7 +141,7 @@ async fn an_update_that_is_given_up_on_lets_the_rest_go_with_the_new_key() {
     let update = ctx.pending(&yui).await[0].0;
     let note = post(&ctx, &yui).await[0];
     remote.away(true);
-    assert!(matches!(deliver(&ctx, update).await, Outcome::Retry(_)));
+    assert!(matches!(deliver(&ctx, update).await, Outcome::Unclear(_)));
     assert!(waits(&deliver(&ctx, note).await));
     // It looks again after the next attempt at the `Update`.
     let looks_after: bool = sqlx::query_scalar(
@@ -586,7 +586,7 @@ async fn an_erased_account_keeps_a_replaced_key_until_its_farewell_is_taken() {
 
     let farewell = pending_to(&ctx, &yui, &away, "delete_actor").await[0];
     away.away(true);
-    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Unclear(_)));
     // Neither the event come twice nor the hourly pass takes it from the farewell; the other server needs it no more.
     ctx.account_event(&yui, "deleted").await;
     ctx.purge().await;
@@ -619,7 +619,7 @@ async fn an_erased_account_keeps_no_replaced_key_past_the_last_attempt_or_the_ti
         remote.away(true);
         ctx.account_event(&yui, "deleted").await;
         let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
-        assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+        assert!(matches!(deliver(&ctx, farewell).await, Outcome::Unclear(_)));
         assert_eq!(kept(&ctx, &yui).await, 1);
         if by_time {
             owed_for(&ctx, &yui, 46 * 60 + 56).await;
@@ -729,7 +729,7 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
 }
 
 /// The servers the account is known to.
-async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+pub async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
     let known = known_by(&mut ctx.app.core.db.acquire().await.unwrap(), user).await;
     let mut hosts: Vec<String> = known.into_iter().map(|(host, _)| host).collect();
     hosts.dedup();
@@ -828,7 +828,7 @@ async fn a_server_that_did_not_take_the_farewell_stays_known() {
     let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
     last_attempt(&ctx, farewell).await;
     remote.away(true);
-    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Unclear(_)));
     assert!(pending_to(&ctx, &yui, &remote, "delete_actor").await.is_empty(), "given up on");
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
@@ -1012,7 +1012,7 @@ async fn stored(ctx: &Ctx, host: &str, name: &str, shared: bool, days: i32) {
     .unwrap();
 }
 
-async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
+pub async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
     for inbox in inboxes {
         sqlx::query("INSERT INTO federation_known_to (user_id, inbox) VALUES ($1, $2)")
             .bind(user.id)
@@ -1114,7 +1114,7 @@ async fn the_known_servers_go_with_the_federation_of_the_account() {
     let farewell = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
     last_attempt(&ctx, farewell).await;
     remote.away(true);
-    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Unclear(_)));
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()], "the farewell was not taken");
     sqlx::query("UPDATE federation_accounts SET disabled_at = now() - interval '2 days' WHERE user_id = $1")
         .bind(yui.id)
@@ -1378,7 +1378,7 @@ async fn two_sites_of_one_host_each_hear_of_the_key_and_the_farewell() {
     let farewell = pending_there(&ctx, &yui, &remote, "/sites/b/inbox", "delete_actor").await;
     last_attempt(&ctx, farewell).await;
     remote.away(true);
-    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Retry(_)));
+    assert!(matches!(deliver(&ctx, farewell).await, Outcome::Unclear(_)));
     let left = known_inboxes(&ctx, &yui).await;
     assert!(!left.is_empty() && left.iter().all(|inbox| inbox.contains("/b")), "it never took it: {left:?}");
 }

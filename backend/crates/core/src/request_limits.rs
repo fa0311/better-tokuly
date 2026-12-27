@@ -72,12 +72,20 @@ impl RateStatus {
     }
 }
 
-/// Counts one request against `limit` per minute for `key` (fixed one-minute windows).
+/// Counts one request against `limit` per minute for `key` (fixed one-minute
+/// windows). Fails when Valkey does not count in time: the request then goes
+/// ahead, uncounted.
 pub(crate) async fn count_per_minute(cache: &Cache, key: &str, limit: u32) -> AppResult<RateStatus> {
-    let now = Utc::now().timestamp();
+    let now = cache.held_second().unwrap_or_else(|| Utc::now().timestamp());
     let key = format!("rl:{key}:{}", now / 60);
-    let (count,): (i64,) =
-        redis::pipe().atomic().incr(&key, 1).expire(&key, 120).ignore().query_async(&mut cache.conn()).await?;
+    let mut count = redis::pipe();
+    count.atomic().incr(&key, 1).expire(&key, 120).ignore();
+    let mut conn = cache.conn();
+    let counted = count.query_async(&mut conn);
+    let (count,): (i64,) = match cache.held_second() {
+        Some(_) => counted.await?,
+        None => tokio::time::timeout(COUNT_TIMEOUT, counted).await.map_err(AppError::internal)??,
+    };
     Ok(RateStatus {
         limit,
         remaining: (limit as i64 - count).clamp(0, limit as i64) as u32,
@@ -190,14 +198,11 @@ impl RequestGate {
             if limit == 0 {
                 continue;
             }
-            let status = match tokio::time::timeout(COUNT_TIMEOUT, count_per_minute(cache, &count.key(), limit)).await {
-                Ok(Ok(status)) => status,
-                Ok(Err(e)) => {
+            let key = count.key();
+            let status = match count_per_minute(cache, &key, limit).await {
+                Ok(status) => status,
+                Err(e) => {
                     tracing::debug!(error = %e, "overall request limit not counted; request allowed");
-                    return None;
-                }
-                Err(_) => {
-                    tracing::debug!("overall request limit not counted in time; request allowed");
                     return None;
                 }
             };
@@ -260,6 +265,7 @@ mod tests {
         let token = ApiToken {
             kind: crate::api_tokens::ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: user,
             app_id: None,
             scopes: crate::api_tokens::Scopes::default(),

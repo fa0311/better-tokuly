@@ -3,7 +3,12 @@ use std::time::Duration;
 
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{api_tokens::Scopes, events, outbound, prelude::*};
+use sqlx::PgConnection;
+use tokuly_core::{
+    api_tokens::{AccessEnd, Left, Scopes},
+    outbound,
+    prelude::*,
+};
 use tokuly_identity::Identity;
 use tokuly_proto::{
     common::{Image, SubjectType},
@@ -12,11 +17,11 @@ use tokuly_proto::{
 
 use crate::{
     Dev, clean_name, clean_text,
-    events::AppEnded,
     images::{ImageChange, app_icon_holder},
     lock_limit,
     oauth::allowed_scopes,
-    scopes,
+    oauth_store::ConsentKind,
+    scopes::{self, with_implied},
     secrets::{self, SecretKind},
 };
 
@@ -263,10 +268,39 @@ impl Dev {
             .collect())
     }
 
+    /// What people allowed an application on the consent screen gives `left`
+    /// at most from now on, in the transaction that changed its row: whoever
+    /// hands something out to one holds that row (`ApiTokens::hold`). Its mini
+    /// app asks by its manifest (`OAuthStore::narrow_mini_app_consents`) and
+    /// is suspended with it.
+    pub(crate) async fn end_access_of_app(
+        &self,
+        tx: &mut PgConnection,
+        app_id: Uuid,
+        left: Left<'_>,
+        by: Option<Uuid>,
+    ) -> AppResult<()> {
+        let kept = match left {
+            Left::Scopes(scopes) => with_implied(scopes.as_slice()),
+            Left::Nothing | Left::Suspended => Vec::new(),
+        };
+        let consents: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT listed_id FROM dev_oauth_consents
+             WHERE client_id = $1 AND (kind = $2 OR NOT $3) AND NOT string_to_array(record->>'scope', ' ') <@ $4",
+        )
+        .bind(app_id.to_string())
+        .bind(ConsentKind::Screen.as_str())
+        .bind(matches!(left, Left::Scopes(_)))
+        .bind(kept)
+        .fetch_all(&mut *tx)
+        .await?;
+        self.core.api_tokens.end_access(tx, &AccessEnd { ids: &consents, left, by }).await
+    }
+
     /// Removes an application with everything issued under it.
     pub(crate) async fn delete_app(&self, app: &AppRow) -> AppResult<()> {
         // Its tokens and codes, with a barrier against any issuance in flight.
-        self.revoke_app_grants(app.id).await?;
+        self.revoke_app_grants(app.id, app.owner_id).await?;
         let mut tx = self.core.db.begin().await?;
         if let Ok(images) = self.images() {
             images.release(&mut tx, &app_icon_holder(app.id)).await?;
@@ -274,8 +308,6 @@ impl Dev {
         self.release_mini_app_icons(&mut tx, app.id).await?;
         // Authorizations, tokens and the mini app go with the row.
         sqlx::query("DELETE FROM dev_apps WHERE id = $1").bind(app.id).execute(&mut *tx).await?;
-        let event = AppEnded { app_id: app.id };
-        events::emit(&mut *tx, "dev.app.deleted", Key::of("app", app.id), None, &event).await?;
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_APP, app.id).await?;
         tx.commit().await?;
         Ok(())
@@ -357,10 +389,13 @@ impl AppService for Dev {
                 .bind(req.device_flow)
                 .execute(&mut *tx)
                 .await?;
+            self.end_access_of_app(&mut tx, app.id, Left::Scopes(&fields.scopes), Some(owner)).await?;
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app.id)).await? {
                 sqlx::query("UPDATE dev_apps SET icon = $2 WHERE id = $1").bind(app.id).bind(icon).execute(&mut *tx).await?;
             }
             tx.commit().await?;
+            // They hold what it asks for from now on.
+            self.forget_app_tokens(app.id).await?;
             ok(UpdateAppResponse { app: self.owned_app(app.id, owner).await?.to_proto().into(), ..Default::default() })
         })
         .await
@@ -454,6 +489,43 @@ impl AppService for Dev {
             let attrs = serde_json::json!({ "app_id": app.id, "name": app.name });
             self.identity.log_security_event(owner, "APP_SECRET_ROTATED", &ctx.client(), "", attrs).await;
             ok(RotateClientSecretResponse { app: self.owned_app(app.id, owner).await?.to_proto().into(), client_secret: secret, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_app_webhook_hosts(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListAppWebhookHostsRequest>,
+    ) -> ServiceResult<ListAppWebhookHostsResponse> {
+        handle(async {
+            let app = self.owned_app(parse_id(request.app_id)?, ctx.require_session()?.user_id).await?;
+            let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
+            let mut rows = self.app_webhook_hosts(app.id, None, page.decode()?, page.fetch()).await?;
+            let info = page.finish(&mut rows, |row| row.id);
+            let hosts = rows.iter().map(|row| row.to_proto()).collect();
+            ok(ListAppWebhookHostsResponse { hosts, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn prove_app_webhook_host(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ProveAppWebhookHostRequest>,
+    ) -> ServiceResult<ProveAppWebhookHostResponse> {
+        handle(async {
+            let owner = ctx.require_own_credential()?.user_id;
+            let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
+            ensure!(app.is_active(), precondition, "APP_DISABLED", "nothing is sent for a disabled application");
+            let (host, challenged) = self.challenge_app_host(app.id, owner, request.host).await?;
+            ok(ProveAppWebhookHostResponse {
+                result: challenged.result.into(),
+                attempt: challenged.attempt.to_proto().into(),
+                host: host.to_proto().into(),
+                retry_at: opt_ts(challenged.retry_at()),
+                ..Default::default()
+            })
         })
         .await
     }

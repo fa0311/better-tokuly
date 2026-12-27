@@ -33,7 +33,7 @@ export function linkCardTopic(card: LinkCard | undefined): string | undefined {
   if (card?.status !== "available" || !card.subject.id) return undefined;
   if (card.state !== "upcoming" && card.state !== "onAir") return undefined;
   // A hangout is a space by its kind; what goes on in it is told to its members one by one.
-  if (card.path.startsWith("/hangouts/")) return undefined;
+  if (card.path.startsWith("/spaces/hangouts/")) return undefined;
   const name = TOPICS[card.subject.type];
   return name && `${name}:${card.subject.id}`;
 }

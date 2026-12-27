@@ -455,7 +455,7 @@ export default {
     },
     recordHistory: {
       label: "あしあとを記録する",
-      hint: "行った場所がマップに残り、訪れた場所の記録がたまるよ",
+      hint: "行った場所がマップに残り、訪れた場所の記録がたまるよ。ほかのアプリが決めた位置は、あしあとにならないよ",
     },
     locationHistoryDays: {
       label: "位置情報の履歴を残す期間",
@@ -664,6 +664,8 @@ export default {
       everywhereTitle: "すべてのデバイスからログアウトする？",
       everywhereBody: "このデバイスをふくむ、すべてのデバイスでログインしなおす必要があるよ。",
       everywhereConfirm: "すべてログアウト",
+      everywherePending:
+        "サーバーにつながらなかったので、ほかのデバイスのログアウトは、このブラウザがつながったときにやるよ！",
     },
   },
 

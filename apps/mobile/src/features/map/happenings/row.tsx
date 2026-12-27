@@ -1,3 +1,4 @@
+import { foundWords } from "@tokuly/core/drops";
 import { compactAge } from "@tokuly/core/format";
 import { type Happening, mayTakeOff } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
@@ -90,8 +91,13 @@ function useAbout(thing: Happening): (string | undefined)[] {
   const { t, i18n } = useTranslation("map");
   const until = useUntil();
   const now = useNow();
+  // Of a drop two have found, the two are who did it.
+  const found = foundWords(thing.drop?.foundBy.map((user) => nameOf({ user })) ?? []);
   return thing.user
-    ? [nameOf({ user: thing.user }), compactAge(i18n, thing.startedAt, now)]
+    ? [
+        found ? t(found.key, found) : nameOf({ user: thing.user }),
+        compactAge(i18n, thing.startedAt, now),
+      ]
     : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)];
 }
 

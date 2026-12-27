@@ -156,8 +156,14 @@ message Comment {
   CommentStatus status = 10;
   int64 like_count = 11;
   int64 dislike_count = 12;
-  // Published replies; always 0 for replies.
+  // Replies, as many as CommentService.ListReplies has for the caller;
+  // always 0 for replies. `like_count` and `dislike_count` have no list and
+  // count everybody.
   int32 reply_count = 13;
+  // How far `reply_count` is from everybody's: what a client adds to the
+  // number of a comment that arrives in a realtime event (never below 0).
+  // 0 for guests and in events.
+  int32 reply_count_apart = 23;
   // Pinned to the top of the subject's comments by its owner.
   bool pinned = 14;
   // The subject owner gave it a heart.
@@ -292,8 +298,12 @@ message ListCommentsRequest {
 message ListCommentsResponse {
   repeated Comment comments = 1;
   tokuly.common.v1.PageInfo page = 2;
-  // Published comments on the subject, replies included.
+  // Comments on the subject, replies included: as many as the lists have for
+  // the caller, who does not see those of people in a block with them and
+  // sees their own that nobody else does.
   int64 total_count = 3;
+  // As `SubjectEngagement.comment_count_apart`.
+  int64 total_count_apart = 6;
   // Whether the subject accepts new comments right now.
   bool comments_enabled = 4;
   // The caller owns the subject and may moderate its comments.
@@ -662,16 +672,27 @@ message ReactionRules {
 }
 
 // Reaction counts of a subject, plus the caller's own reactions.
+//
+// The caller gets as many as ReactionService.ListReactions has for them: people
+// in a block with them and people they muted are in neither.
 message ReactionSummary {
+  // Everybody's, except for the owner of the subject, who alone has a list of likes.
   int64 like_count = 1;
   int64 dislike_count = 2;
+  // How far `like_count` and each emoji's number are from everybody's: what a
+  // client adds to the numbers of a `counters_changed` event (never below 0;
+  // an emoji that comes to 0 is not listed; their sum goes on `emoji_total`).
+  // Emoji without a difference are left out. Empty in realtime events.
+  int64 like_count_apart = 9;
+  repeated EmojiCount emoji_counts_apart = 10;
   // The most used emoji first; at most 20, or every one of them once the
   // subject carries as many distinct emoji as it may (`rules.max_distinct_emoji`),
   // so that a client can offer exactly those.
   repeated EmojiCount emoji_counts = 3;
   // Total emoji reactions, including emoji beyond the listed ones.
   int64 emoji_total = 4;
-  // How many distinct emoji the subject carries.
+  // How many distinct emoji the subject carries, whoever they are from: what
+  // `rules.max_distinct_emoji` limits.
   int32 distinct_emoji = 8;
   // The caller's reaction. On a subject that takes several: their like or
   // dislike if they gave one, otherwise their newest emoji. Unset for
@@ -1003,8 +1024,11 @@ message SubjectEngagement {
   // results with what was asked.
   string requested_id = 2;
   ReactionSummary reactions = 3;
-  // Published comments, replies included.
+  // Comments, replies included: as many as CommentService's lists have for the caller.
   int64 comment_count = 4;
+  // How far `comment_count` is from everybody's: what a client adds to the
+  // number of a `counters_changed` event (never below 0). 0 for guests.
+  int64 comment_count_apart = 11;
   // Users who saved it.
   int64 bookmark_count = 5;
   int64 share_count = 6;
@@ -1181,12 +1205,16 @@ enum ReportStatus {
   REPORT_STATUS_NO_ACTION = 3;
   // Replaced by a newer report of the same user about the same subject.
   REPORT_STATUS_SUPERSEDED = 4;
+  // The reported account was deleted before the moderation team decided: there
+  // is nothing left to decide, and nobody did.
+  REPORT_STATUS_ACCOUNT_DELETED = 5;
 }
 
 // A report the caller filed.
 message Report {
   string id = 1;
-  // What was reported (`id` is the subject's UUID).
+  // What was reported (`id` is the subject's UUID; empty for an account that
+  // was deleted since, as are `subject_title` and `subject_path` then).
   tokuly.common.v1.SubjectRef subject = 2;
   // Title and path of the subject when it was reported, as the reporter
   // could see it then; it may be gone by now. Content withdrawn or hidden
@@ -1218,7 +1246,11 @@ service ReportService {
   //
   // Errors: SUBJECT_NOT_FOUND, UNSUPPORTED_SUBJECT, REPORT_CATEGORY_INVALID,
   // REPORT_TEXT_TOO_LONG (more than 1000 characters), CANNOT_REPORT_OWN
-  // (failed precondition), ALREADY_REPORTED (already exists), RATE_LIMITED.
+  // (failed precondition), ALREADY_REPORTED (already exists), RATE_LIMITED;
+  // for `evidence_asset_ids` TOO_MANY_ATTACHMENTS (more than 10),
+  // EVIDENCE_NOT_TAKEN (failed precondition: the server can read the subject
+  // itself) and those of using an upload
+  // (ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY, ASSET_FAILED).
   rpc CreateReport(CreateReportRequest) returns (CreateReportResponse);
 
   // The caller's reports, newest first, with their status.
@@ -1236,6 +1268,25 @@ message CreateReportRequest {
   // moderators (`Flag`, sent by this server, never naming the reporter, with
   // `text`). Ignored for anything of this server.
   bool forward_to_remote = 4;
+  // For a message of a secret talk: its files as the reporter's device
+  // decrypted them, uploaded with ASSET_PURPOSE_REPORT_EVIDENCE. Only the
+  // moderation team sees them, for as long as it keeps what the report is
+  // about; it is told that nobody could check them against what was sent. The
+  // reporter is asked first: with this the file leaves the encrypted talk.
+  repeated string evidence_asset_ids = 5 [
+    (buf.validate.field).repeated = {
+      max_items: 10
+      unique: true
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "TOO_MANY_ATTACHMENTS",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.uuid"
+      reason: "INVALID_ID"
+    }
+  ];
 }
 
 message CreateReportResponse {
@@ -1269,26 +1320,30 @@ message EngagementEvent {
     CountersChanged counters_changed = 6;
     ReviewQueueChanged review_queue_changed = 7;
     ReactionAdded reaction_added = 8;
+    CountersOutdated counters_outdated = 9;
   }
 }
 
+// Nobody hears of a comment of someone in a block with them.
+//
 // A comment was published: newly written, or approved by the owner.
 message CommentAdded {
   string comment_id = 1;
   // Empty for a top-level comment.
   string parent_id = 2;
-  // The comment, without viewer state. Unset when its author has blocks in
-  // place: fetch it with CommentService.GetComment, which answers
-  // COMMENT_NOT_FOUND for subscribers who must not see it.
+  // The comment, without viewer state and with everybody's numbers. Unset
+  // when it is another for this subscriber, or when there are too many to tell
+  // apart: fetch it with CommentService.GetComment, which answers
+  // COMMENT_NOT_FOUND for those who must not see it.
   Comment comment = 3;
 }
 
-// A published comment changed: its text was edited, or it gained or lost
-// the creator's heart.
+// A comment changed: its text was edited, it gained or lost the creator's
+// heart or a reply.
 message CommentUpdated {
   string comment_id = 1;
   string parent_id = 2;
-  // As in CommentAdded: unset when the author has blocks in place.
+  // As in CommentAdded.
   Comment comment = 3;
 }
 
@@ -1308,7 +1363,8 @@ message CommentPinned {
 }
 
 // The subject's numbers changed. Sent at most about once a second per
-// subject, with the totals at that moment.
+// subject, with everybody's totals at that moment: a client adds how far
+// theirs were apart when they read them.
 message CountersChanged {
   // Without the viewer's reactions and without `rules`.
   ReactionSummary reactions = 1;
@@ -1316,6 +1372,11 @@ message CountersChanged {
   int64 bookmark_count = 3;
   int64 share_count = 4;
 }
+
+// The subject's numbers changed for this subscriber in a way that
+// `counters_changed` cannot say: read them again (EngagementService,
+// CommentService.ListComments).
+message CountersOutdated {}
 
 // Someone reacted with an emoji or a like, for an animation on the screens
 // showing the subject. Who reacted is not said, and not every reaction is

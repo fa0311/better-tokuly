@@ -32,9 +32,12 @@ type Phase = "idle" | "connecting" | "publishing";
 export function PublishPanel({
   streamId,
   onPublishingChange,
+  onUseEncoder,
 }: {
   streamId: string;
   onPublishingChange(publishing: boolean): void;
+  /** Turns to the stream key: the way on when the camera or the screen cannot be had. */
+  onUseEncoder(): void;
 }) {
   const { t } = useTranslation("live");
   const studio = useTranslation("studio").t;
@@ -230,6 +233,11 @@ export function PublishPanel({
                     onClick={() => setScreenAsked((value) => value + 1)}
                   >
                     {t("publish.chooseScreen")}
+                  </Button>
+                )}
+                {problem && (
+                  <Button variant="secondary" size="sm" onClick={onUseEncoder}>
+                    {t("control.method.encoder")}
                   </Button>
                 )}
               </div>

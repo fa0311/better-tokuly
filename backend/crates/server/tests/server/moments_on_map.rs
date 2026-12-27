@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::{
     api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
-    error::AppResult,
     jobs::Kind,
 };
 use tokuly_feed::{Feed, FeedConfig};
@@ -247,16 +246,13 @@ impl ApiTokenVerifier for TokensOf {
         Ok(ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: self.0,
             app_id: None,
             scopes: Scopes::new(scopes.split(',')),
             expires_at: None,
             rate: RateTier { name: "test".into(), per_minute: 0 },
         })
-    }
-
-    async fn standing(&self, _ids: &[Uuid], _scope: &str) -> AppResult<HashSet<Uuid>> {
-        Ok(HashSet::new())
     }
 }
 

@@ -80,6 +80,49 @@ export async function createAccount(request: APIRequestContext, name: string): P
   return account;
 }
 
+/** The refresh token of one more session of `as`, as the studio of another computer has one. */
+export async function sessionOf(request: APIRequestContext, as: Account): Promise<string> {
+  const signedIn = await rpc<{ refreshToken: string }>(
+    request,
+    "tokuly.identity.v1.AuthService/SignIn",
+    { identifier: as.handle, password: PASSWORD },
+  );
+  return signedIn.refreshToken;
+}
+
+/** What the server answers to a refresh with `refreshToken`. */
+export async function refreshStatus(
+  request: APIRequestContext,
+  refreshToken: string,
+): Promise<number> {
+  const answer = await request.post(`${API}/tokuly.identity.v1.AuthService/RefreshToken`, {
+    data: { refreshToken },
+  });
+  return answer.status();
+}
+
+/** How many devices `as` is signed in on, as their list of sessions has it. */
+export async function sessionsOf(request: APIRequestContext, as: Account): Promise<number> {
+  const { sessions } = await rpc<{ sessions: unknown[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSessions",
+    {},
+    as,
+  );
+  return sessions.length;
+}
+
+/** The kinds of what the security log of `as` says. */
+export async function securityLogOf(request: APIRequestContext, as: Account): Promise<string[]> {
+  const { events } = await rpc<{ events: { type: string }[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSecurityEvents",
+    {},
+    as,
+  );
+  return events.map((event) => event.type);
+}
+
 /** Makes `as` a channel called `name`; returns its ID. */
 export async function createChannel(
   request: APIRequestContext,

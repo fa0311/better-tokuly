@@ -7,10 +7,14 @@
   "license": "MIT",
   "sideEffects": false,
   "exports": {
+    "./blobs": "./src/blobs.ts",
     "./clean": "./src/clean.ts",
     "./client": "./src/client.ts",
+    "./evidence": "./src/evidence.ts",
     "./devices": "./src/devices.ts",
     "./files": "./src/files.ts",
+    "./name": "./src/name.ts",
+    "./names": "./src/names.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
     "./safety": "./src/safety.ts",
@@ -24,6 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@apeleghq/rfc8188": "1.0.9",
     "@bufbuild/protobuf": "catalog:",
     "@noble/curves": "2.5.1",
     "@noble/hashes": "2.5.1",
@@ -31,12 +36,13 @@
     "@tokuly/core": "workspace:*",
     "mediabunny": "catalog:",
     "picscrub": "1.2.0",
-    "ts-mls": "2.0.0",
+    "ts-mls": "2.0.1",
     "valibot": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "fake-indexeddb": "6.2.9",
+    "http_ece": "1.2.3",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -13,6 +13,9 @@ export const mapKeys = {
   postingFix: ["geo", "postingFix"] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
+  /** Who is on their way to a plan, for every plan that was read. */
+  plansTrips: ["geo", "planTrips"] as const,
+  planTrips: (planId: string) => ["geo", "planTrips", planId] as const,
   sos: ["geo", "sos"] as const,
   alerts: ["geo", "alerts"] as const,
   shares: ["geo", "shares"] as const,
@@ -26,6 +29,10 @@ export const mapKeys = {
   happeningsIn: (where: string) => ["feed", "happenings", where] as const,
   /** What happened on one day, for its replay on the map. */
   happeningDays: ["feed", "happeningDays"] as const,
+  /** What was read of drops, one by one (`@tokuly/core/drops`). */
+  drops: ["geo", "drops"] as const,
+  drop: (dropId: string) => ["geo", "drops", dropId] as const,
+  dropOpenings: (dropId: string) => ["geo", "drops", dropId, "openings"] as const,
   happeningDay: (date: string, zone: string) => ["feed", "happeningDays", date, zone] as const,
   storyReels: ["feed", "mapStories", "reel"] as const,
   storyReel: (userId: string) => ["feed", "mapStories", "reel", userId] as const,

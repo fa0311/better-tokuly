@@ -102,6 +102,15 @@ impl AuthContext {
         self.api_token.is_none()
     }
 
+    /// Fails with `SESSION_REQUIRED` for an API token.
+    pub fn ensure_session(&self) -> AppResult<()> {
+        if self.is_session() {
+            Ok(())
+        } else {
+            Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
+        }
+    }
+
     pub fn has_role(&self, role: &str) -> bool {
         self.roles.iter().any(|r| r == role || r == "admin")
     }
@@ -377,6 +386,14 @@ enum Bearer {
     /// A header that is not `Bearer <token>` (the scheme in any case, RFC 9110 §11.1).
     Malformed,
     Token(String),
+}
+
+/// The bearer token a request was made with, as the middleware reads it.
+pub fn presented_token(headers: &http::HeaderMap) -> Option<String> {
+    match bearer_token(headers.get(http::header::AUTHORIZATION)) {
+        Bearer::Token(token) => Some(token),
+        Bearer::Absent | Bearer::Malformed => None,
+    }
 }
 
 fn bearer_token(header: Option<&http::HeaderValue>) -> Bearer {
@@ -920,14 +937,6 @@ mod tests {
             self.known.get(token).cloned().unwrap_or(Err(TokenRejection::Invalid))
         }
 
-        async fn standing(
-            &self,
-            _ids: &[Uuid],
-            _scope: &str,
-        ) -> crate::error::AppResult<std::collections::HashSet<Uuid>> {
-            Ok(Default::default())
-        }
-
         async fn record(&self, token: &ApiToken, call: ApiCall) {
             self.calls.lock().push((token.id, call));
         }
@@ -950,6 +959,7 @@ mod tests {
         ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(scopes.iter().copied()),

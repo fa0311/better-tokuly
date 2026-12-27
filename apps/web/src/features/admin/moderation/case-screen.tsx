@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link } from "@tanstack/react-router";
 import { admin, common, toMillis } from "@tokuly/api";
 import { STAFF_NOTE_MAX, staffNoteRule } from "@tokuly/core/admin/rules";
+import { isDeletedAccount } from "@tokuly/core/engagement";
 import { ExternalLink, Hand, RotateCcw, ShieldAlert, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -365,10 +366,30 @@ function SubjectCard({
             </span>
           </a>
         )}
+        {moderationCase.originalUrl && (
+          <p className="text-sm text-ink-soft">
+            {t("moderation.case.original")}{" "}
+            <a
+              data-testid="case-original"
+              href={moderationCase.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="font-mono text-xs break-all text-brand hover:underline"
+            >
+              {moderationCase.originalUrl}
+            </a>
+          </p>
+        )}
       </div>
       <dl className="divide-y divide-line border-t-2 border-line">
         <Fact label={t("moderation.case.subjectId")}>
-          {moderationCase.subject?.id ? <CopyableId value={moderationCase.subject.id} /> : "—"}
+          {moderationCase.subject?.id ? (
+            <CopyableId value={moderationCase.subject.id} />
+          ) : isDeletedAccount(moderationCase.subject) ? (
+            t("common.deletedUser")
+          ) : (
+            "—"
+          )}
         </Fact>
         <Fact label={t("moderation.columns.owner")}>
           {moderationCase.ownerWithheld ? (
@@ -499,6 +520,8 @@ function ResolutionCard({
   const [reopening, setReopening] = useState(false);
   // A change of a birthdate holds no content, and once decided it is not opened again (the server refuses).
   const decided = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
+  // Nor is a case about an account that is deleted: it ended with the account.
+  const ended = isDeletedAccount(moderationCase.subject);
   const reopen = useMutation({
     mutationFn: (note: string) =>
       moderationClient().reopenCase({ caseId: moderationCase.id, note }),
@@ -535,7 +558,12 @@ function ResolutionCard({
           {formatDateTime(moderationCase.resolvedAt)}
         </Fact>
       </dl>
-      {!decided && (
+      {ended && (
+        <p className="border-t-2 border-line p-4 text-xs text-ink-soft" data-testid="case-ended">
+          {t("errors:CASE_ACCOUNT_DELETED")}
+        </p>
+      )}
+      {!decided && !ended && (
         <div className="border-t-2 border-line p-4">
           <Button
             size="sm"

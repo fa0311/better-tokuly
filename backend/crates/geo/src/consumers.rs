@@ -11,12 +11,12 @@ use tokuly_core::{
 };
 use tokuly_identity::maintenance::UserRef;
 use tokuly_media::assets;
-use tokuly_proto::{common::SubjectType, geo::geo_event::Event as Push, media::AssetPurpose};
+use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRemoved};
 
 use crate::{
     Geo,
-    fanout::{PinNews, Recipients},
+    fanout::PinNews,
     geocode::Gazetteer,
     places::{PLACE_COLUMNS, PlaceRow},
 };
@@ -35,6 +35,7 @@ pub(crate) const BUMP_CREATED: &str = tokuly_social::events::BUMP_CREATED;
 pub(crate) const CONTENT_REMOVED: &str = "admin.content.removed";
 pub(crate) const ASSET_DELETED: &str = "media.asset.deleted";
 pub(crate) const SUBJECT_DELETED: &str = tokuly_core::outbound::SUBJECT_DELETED_TOPIC;
+pub(crate) const PLAN_PEOPLE_CHANGED: &str = tokuly_core::outings::PEOPLE_CHANGED;
 pub(crate) const REINDEX_REQUESTED: &str = "search.reindex.requested";
 /// The kind of our search documents (`SearchDoc::kind`).
 const SEARCH_KIND: &str = "place";
@@ -56,6 +57,7 @@ pub(crate) const TOPICS: &[&str] = &[
     ASSET_DELETED,
     SUBJECT_DELETED,
     RESTORED_TOPIC,
+    PLAN_PEOPLE_CHANGED,
     REINDEX_REQUESTED,
 ];
 
@@ -113,6 +115,8 @@ impl Geo {
                 let removed: ContentRemoved = event.data()?;
                 if removed.subject_type == SubjectType::SUBJECT_TYPE_PLACE as i32 {
                     self.take_down_place(removed.subject_id).await
+                } else if removed.subject_type == SubjectType::SUBJECT_TYPE_DROP as i32 {
+                    self.take_down_drop(removed.subject_id).await
                 } else {
                     Ok(())
                 }
@@ -134,9 +138,13 @@ impl Geo {
                 let restored: Restored = event.data()?;
                 let mut tx = self.core.db.begin().await?;
                 takedown::put_back(&mut tx, restored.action_id, "geo", &[]).await?;
+                if restored.subject_type == SubjectType::SUBJECT_TYPE_DROP as i32 {
+                    self.restore_drop(&mut tx, &restored).await?;
+                }
                 tx.commit().await?;
                 Ok(())
             }
+            PLAN_PEOPLE_CHANGED => self.follow_plan(event.data::<tokuly_core::outings::PeopleChanged>()?.plan_id).await,
             REINDEX_REQUESTED => {
                 if event.data::<ReindexRequested>()?.kind == SEARCH_KIND {
                     let published = self.reindex_places().await?;
@@ -150,8 +158,9 @@ impl Geo {
 
     /// Two users became friends: each sees the other's pin at once.
     async fn became_friends(&self, a: Uuid, b: Uuid) -> AppResult<()> {
-        self.show_appeared(a, Recipients::Only(&[b])).await?;
-        self.show_appeared(b, Recipients::Only(&[a])).await
+        self.follow_plans_of(a, b).await?;
+        self.refresh_viewers(a, &[b]).await?;
+        self.refresh_viewers(b, &[a]).await
     }
 
     /// A friendship ended (unfriended or blocked): the two disappear from
@@ -195,7 +204,7 @@ impl Geo {
     /// A lifted ban: the account is back on its friends' maps.
     async fn unhide_user(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
-        self.show_appeared(user_id, Recipients::Friends).await
+        self.refresh_friends(user_id).await
     }
 
     /// A banned account disappears from its friends' maps.
@@ -205,10 +214,32 @@ impl Geo {
         if self.ctx_of(user_id).await?.active {
             return Ok(());
         }
-        let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
-        self.update_maps(user_id, PinNews::Removed(&friends)).await?;
-        geoindex::remove(&self.core.cache, user_id).await?;
-        self.leave_gathering(user_id).await
+        // Off the maps at once, after whatever was still being told by the rules before.
+        self.told_before(user_id).await?;
+        self.update_maps(user_id, PinNews::OnNoMap).await?;
+        // A gathering shows where its members are too: it goes by who sees them now.
+        self.refresh_gathering_of(user_id).await?;
+        // The rest under the account's pipeline lock: a position that was
+        // being recorded has been written by then, and is taken out again.
+        let changes = self
+            .with_state(user_id, move |geo, state| {
+                Box::pin(async move {
+                    // Back already, and perhaps with a new position.
+                    if geo.ctx_of(user_id).await?.active {
+                        return Ok(None);
+                    }
+                    geoindex::remove(&geo.core.cache, user_id).await?;
+                    // With nobody any more: once back, they are found anew.
+                    state.near = Default::default();
+                    state.gathering_with.clear();
+                    geo.sync_gathering(user_id, &[], (0.0, 0.0), Utc::now()).await.map(Some)
+                })
+            })
+            .await?;
+        match changes {
+            Some(changes) => self.publish_gathering_changes(changes).await,
+            None => Ok(()),
+        }
     }
 
     /// Privacy settings changed: what friends see follows at once, and a user
@@ -277,7 +308,7 @@ impl Geo {
         self.places_changed(place.owner_id).await
     }
 
-    /// A photo used by a place or a day memo was deleted (moderation, or the
+    /// A photo used by a place, a day memo or a drop was deleted (moderation, or the
     /// media domain cleaning up): drop the references to it.
     async fn asset_deleted(&self, asset: AssetDeleted) -> AppResult<()> {
         if asset.purpose == AssetPurpose::ASSET_PURPOSE_PLACE_PHOTO as i32 {
@@ -285,6 +316,8 @@ impl Geo {
                 .bind(asset.asset_id)
                 .execute(&self.core.db)
                 .await?;
+        } else if asset.purpose == AssetPurpose::ASSET_PURPOSE_DROP as i32 {
+            self.drop_picture_deleted(asset.asset_id).await?;
         } else if asset.purpose == AssetPurpose::ASSET_PURPOSE_DAY_MEMO as i32 {
             let memos: Vec<(Uuid, chrono::NaiveDate, String, serde_json::Value, Vec<Uuid>)> =
                 sqlx::query_as("SELECT user_id, day, text, photos, photo_asset_ids FROM geo_day_memos WHERE photo_asset_ids @> ARRAY[$1]::uuid[]")
@@ -337,21 +370,8 @@ impl Geo {
         let db = &self.core.db;
         // Out of the live picture first.
         self.leave_gathering(user_id).await?;
-        let shares: Vec<Vec<u8>> =
-            sqlx::query_scalar("SELECT token_sealed FROM geo_live_shares WHERE user_id = $1 AND ended_at IS NULL")
-                .bind(user_id)
-                .fetch_all(db)
-                .await?;
-        for token in shares.iter().filter_map(|sealed| self.open_share_token(sealed)) {
-            self.core
-                .rt
-                .notify_topic(
-                    &crate::shares::topic(&token),
-                    &crate::fanout::frame(Push::LocationRemovedUserId(user_id.to_string())),
-                )
-                .await;
-            self.core.rt.close_topic(&crate::shares::topic(&token)).await;
-        }
+        // (Friends are told by the end of each friendship, `social.friend.removed`.)
+        self.end_shares_of(user_id).await?;
         // People whose cached context mentions this user: alert subjects, SOS senders.
         let mut affected: Vec<Uuid> = sqlx::query_scalar("SELECT subject_id FROM geo_place_alerts WHERE owner_id = $1")
             .bind(user_id)
@@ -392,7 +412,12 @@ impl Geo {
             .fetch_all(&mut *tx)
             .await?;
         self.forget_recaps(&mut tx, &towards).await?;
+        let trips: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_trips WHERE user_id = $1 OR dest_user_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
         self.forget_all_wheres(&mut tx, user_id).await?;
+        self.forget_drops(&mut tx, user_id).await?;
         // Each statement removes the rows in which the user is either party.
         const DELETES: &[&str] = &[
             "DELETE FROM geo_ghost_rules WHERE owner_id = $1 OR viewer_id = $1",
@@ -403,7 +428,7 @@ impl Geo {
             "DELETE FROM geo_day_memos WHERE user_id = $1",
             "DELETE FROM geo_cells WHERE user_id = $1",
             "DELETE FROM geo_region_stats WHERE user_id = $1",
-            "DELETE FROM geo_trips WHERE user_id = $1 OR dest_user_id = $1",
+            "UPDATE geo_trips SET seen_by = array_remove(seen_by, $1) WHERE $1 = ANY(seen_by)",
             "DELETE FROM geo_place_alerts WHERE owner_id = $1 OR subject_id = $1",
             "DELETE FROM geo_sos WHERE user_id = $1",
             "DELETE FROM geo_live_shares WHERE user_id = $1",
@@ -414,15 +439,19 @@ impl Geo {
         for delete in DELETES {
             sqlx::query(*delete).bind(user_id).execute(&mut *tx).await?;
         }
+        let trips = self.delete_trips(&mut tx, &trips).await?;
         tx.commit().await?;
+        // Now, not at the end: what fails below is done again, and then nothing names these people any more.
+        affected.extend(trips.iter().map(|trip| trip.user_id));
+        affected.push(user_id);
+        self.invalidate_ctx(&affected).await;
+        self.tell_deleted_trips(trips).await;
 
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
-        affected.push(user_id);
-        self.invalidate_ctx(&affected).await;
         Ok(())
     }
 }

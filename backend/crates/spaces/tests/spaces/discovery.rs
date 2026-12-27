@@ -275,7 +275,7 @@ async fn profiles_show_friends_where_someone_is() {
     let shown = cards(&ctx, &friend, &host).await;
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].title.ja, "たまり場にいるよ！");
-    assert_eq!(shown[0].path, format!("/hangouts/{}", hangout.id));
+    assert_eq!(shown[0].path, format!("/spaces/hangouts/{}", hangout.id));
     assert_eq!(shown[0].data.get("hangout_id"), Some(&hangout.id));
     assert!(cards(&ctx, &outsider_friend, &host).await.is_empty(), "a friend, but not of this hangout");
 }
@@ -355,7 +355,7 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
     let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
     let subject = core.subjects.resolve(space, &hangout.id, Some(friend.id)).await.unwrap();
     assert_eq!((subject.owner_id, subject.title.as_str()), (host.id, "いつメン"));
-    assert_eq!(subject.path, format!("/hangouts/{}", hangout.id));
+    assert_eq!(subject.path, format!("/spaces/hangouts/{}", hangout.id));
     assert!(core.subjects.resolve(space, &hangout.id, Some(stranger.id)).await.is_err());
 
     // The realtime topic of a room follows who may see it.

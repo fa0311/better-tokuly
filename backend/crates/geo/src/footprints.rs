@@ -278,7 +278,7 @@ impl Geo {
                             )
                             .await?;
                         let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
-                            .path("/footprints")
+                            .path(tokuly_core::pages::FOOTPRINTS)
                             .happened_at(Some(where_id))
                             .needing_where()
                             // `region_code` and `region_name` are what the feed's recaps read.
@@ -290,10 +290,15 @@ impl Geo {
                                 "country_code": region.country_code,
                             }));
                         outbound::activity(&mut *tx, &entry).await?;
-                        let notification =
-                            NotificationRequest::new(user_id, "geo.new_region", title, body, "/footprints")
-                                .collapse(format!("geo.new_region:{}", region.id))
-                                .data(serde_json::json!({ "region_id": region.id }));
+                        let notification = NotificationRequest::new(
+                            user_id,
+                            "geo.new_region",
+                            title,
+                            body,
+                            tokuly_core::pages::FOOTPRINTS,
+                        )
+                        .collapse(format!("geo.new_region:{}", region.id))
+                        .data(serde_json::json!({ "region_id": region.id }));
                         outbound::notify(&mut *tx, &notification).await?;
                     }
                     out.new_regions.push((region.clone(), news));
@@ -862,6 +867,8 @@ impl FootprintService for Geo {
     ) -> ServiceResult<GetLeaderboardResponse> {
         handle(async {
             let viewer = ctx.user_id()?;
+            // Half of what turf may ask: one tap reads one ranking, and that of everyone goes over whoever is open.
+            self.core.cache.rate_limit(&format!("geo-leaderboard:{viewer}"), 60, std::time::Duration::from_secs(60)).await?;
             let limit = if request.limit <= 0 { 20 } else { request.limit.min(100) } as i64;
             let global = request.scope.as_known() == Some(LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL);
             let ja = self.speaks_japanese(viewer).await?;

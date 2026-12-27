@@ -1,7 +1,10 @@
 //! The outbox relay: moves rows from the outbox to the bus, in order.
 use std::{
     collections::HashMap,
-    sync::atomic::{AtomicI64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+    },
     time::Duration,
 };
 
@@ -45,17 +48,21 @@ pub(super) const DEFAULT_MAX_PAYLOAD: usize = 1024 * 1024;
 /// Room left for the headers that go with a message.
 const HEADER_ROOM: usize = 4096;
 
-/// When this process's relay last got through a round (Unix milliseconds;
-/// 0 before the first): a round that finds nothing to move counts, and one
-/// that finds another relay at work; one that fails does not.
-static RELAY_ROUND_AT: AtomicI64 = AtomicI64::new(0);
+/// When the relay that publishes to a [`Bus`] last got through a round (Unix
+/// milliseconds; 0 before the first): a round that finds nothing to move
+/// counts, and one that finds another relay at work; one that fails does not.
+#[derive(Clone, Default)]
+pub(crate) struct LastRound(Arc<AtomicI64>);
 
-/// Whether the outbox relay of this process got through a round within
-/// `within` (the worker's health check). One that stands by goes round every
-/// two seconds, the one at work far more often.
-pub fn relay_running(within: Duration) -> bool {
-    let at = RELAY_ROUND_AT.load(Ordering::Relaxed);
-    at > 0 && Utc::now().timestamp_millis() - at <= within.as_millis() as i64
+impl LastRound {
+    fn is(&self, at: i64) {
+        self.0.store(at, Ordering::Relaxed);
+    }
+
+    pub(crate) fn within(&self, within: Duration) -> bool {
+        let at = self.0.load(Ordering::Relaxed);
+        at > 0 && Utc::now().timestamp_millis() - at <= within.as_millis() as i64
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -99,6 +106,7 @@ pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
         }),
     };
     tracing::info!("outbox relay started");
+    let last_round = bus.last_round.clone();
     let mut relay = Relay { db, bus, conn: None, holds_lock: false };
     loop {
         let round = tokio::select! {
@@ -107,7 +115,7 @@ pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
         };
         let pause = match round {
             Ok(round) => {
-                RELAY_ROUND_AT.store(Utc::now().timestamp_millis(), Ordering::Relaxed);
+                last_round.is(Utc::now().timestamp_millis());
                 match round {
                     Round::Moved(count) if count >= BATCH => continue, // more waiting
                     Round::Moved(_) => {
@@ -314,10 +322,12 @@ mod tests {
     #[test]
     fn the_relay_runs_while_its_rounds_are_recent() {
         let now = Utc::now().timestamp_millis();
-        RELAY_ROUND_AT.store(now - 5_000, Ordering::Relaxed);
-        assert!(relay_running(Duration::from_secs(30)));
-        RELAY_ROUND_AT.store(now - 60_000, Ordering::Relaxed);
-        assert!(!relay_running(Duration::from_secs(30)), "stuck or failing for a minute");
+        let (last_round, limit) = (LastRound::default(), Duration::from_secs(30));
+        assert!(!last_round.within(limit), "it never went round");
+        last_round.is(now - 5_000);
+        assert!(last_round.within(limit));
+        last_round.is(now - 60_000);
+        assert!(!last_round.within(limit), "stuck or failing for a minute");
     }
 
     #[test]

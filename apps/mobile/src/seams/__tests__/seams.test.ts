@@ -174,6 +174,7 @@ describe("the features on the seams", () => {
       "new-chat",
       "new-community",
       "new-group",
+      "new-secret-group",
       "news/[id]",
       "news/index",
       "news/interests",

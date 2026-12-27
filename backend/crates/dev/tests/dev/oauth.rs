@@ -554,7 +554,7 @@ async fn an_access_token_expires_but_its_refresh_token_renews_it() {
     let (dana, user) = (ctx.app.user("dana").await, ctx.app.user("user").await);
     let app = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;
     let (access, refresh_token) = obtain_tokens(&ctx, &user, &app, "identity:read").await;
-    let store = OAuthStore::new(ctx.app.core.db.clone(), ctx.app.core.keys.clone());
+    let store = OAuthStore::new(ctx.app.core.db.clone(), ctx.app.core.keys.clone(), ctx.app.core.api_tokens.clone());
     let past = SystemTime::now() - Duration::from_secs(1);
     // The access token's hour passes.
     let credential = secrets::unwrap(secrets::SecretKind::Access, &access).unwrap();
@@ -694,8 +694,8 @@ async fn a_deleted_or_disabled_application_stops_working_everywhere() {
         .await
         .unwrap();
     assert_eq!(
-        (subject.owner_id, subject.title.as_str(), subject.path),
-        (dana.id, "Test App", "/developers/authorized".to_owned()),
+        (subject.owner_id, subject.title.as_str(), subject.path.as_str()),
+        (dana.id, "Test App", "/developers/authorized"),
         "no mini app: the list of applications one gave access"
     );
     let removed = serde_json::json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP as i32, "subject_id": app.id, "reason": "phishing", "moderator_id": dana.id });

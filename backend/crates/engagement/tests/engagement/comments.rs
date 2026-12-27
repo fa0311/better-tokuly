@@ -290,7 +290,7 @@ async fn replies_form_one_level_threads() {
     let fetched = ctx.get_comment(None, &second.id).await.unwrap();
     assert_eq!((fetched.comment.id.as_str(), fetched.parent.id.as_str()), (second.id.as_str(), top.id.as_str()));
     assert_eq!((fetched.subject.title.as_str(), fetched.subject.available), ("v", true));
-    assert_eq!(fetched.subject.path, video.path);
+    assert_eq!(fetched.subject.path, video.path.as_str());
 }
 
 #[tokio::test]
@@ -711,19 +711,24 @@ async fn blocked_users_neither_reach_nor_see_each_other() {
     assert!(mention.mentions.is_empty());
     assert!(ctx.notifications(alice.id, "engagement.mention").await.is_empty());
 
-    // On a topic everyone listens to, a comment of someone with blocks in
-    // place travels as an ID only: subscribers fetch it, and the blocked
-    // ones are refused.
+    // On a topic everyone listens to, those in a block with its author hear
+    // nothing of a comment, and everyone else gets it.
     let mut topic = ctx.app.listen_topic(&video.topic()).await;
     let quiet = ctx.comment(&bob, &video, "これは誰に届く？").await;
-    let events = drain(&mut topic).await;
-    let added = events.iter().find_map(|event| match event {
-        Pushed::CommentAdded(added) => Some(added),
-        _ => None,
-    });
-    let added = added.expect("a CommentAdded push");
-    assert_eq!(added.comment_id, quiet.id);
-    assert!(added.comment.as_option().is_none());
+    let theirs = topic
+        .events_for::<EngagementEvent>(&[None, Some(carol.id), Some(alice.id)], std::time::Duration::from_secs(2))
+        .await;
+    let added = |events: &[EngagementEvent]| {
+        events.iter().find_map(|event| match &event.event {
+            Some(Pushed::CommentAdded(added)) => Some((added.comment_id.clone(), added.comment.text.clone())),
+            _ => None,
+        })
+    };
+    for events in &theirs[..2] {
+        assert_eq!(added(events), Some((quiet.id.clone(), "これは誰に届く？".into())));
+    }
+    assert!(!theirs[2].is_empty(), "to read the numbers again");
+    assert!(theirs[2].iter().all(|event| matches!(event.event, Some(Pushed::CountersOutdated(_)))));
 }
 
 #[tokio::test]

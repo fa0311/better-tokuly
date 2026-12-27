@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1813_ask_received_questions.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1815_ask_erased_senders_hidden.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -66,21 +66,25 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   can report what they got after answering it on their page too. Taking down either takes down both: the page shows
   them together.
 - **A case about something received is about its sender, whom it hides**, signed or not. The subject resolver names nobody
-  as its owner, to staff as to the recipient. Site moderation asks `sender_for_moderation` instead
+  as its owner, to staff as to the recipient. Site moderation asks `authorship_for_moderation` instead
   ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden owner of the case and of a takedown without one,
   so a moderator who is not involved can warn or suspend from the case, and the one who was asked, or who sent it, is
   shown no account, decides nothing (`CONFLICT_OF_INTEREST`) and is told nothing of the day on which a colleague did
   (`is_party_for_moderation`; the log hides a look at a 🔥 the same way, about which no case is). Between whom the item was
   sent is written down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item
-  may be gone while the case and the log's entry stay; an erased account is taken out, also when it is erased during the
+  may be gone while the case and the log's entry stay, and the item hides a sender also when they are erased and nobody
+  can be named; an erased account is taken out, also when it is erased during the
   look (`moderated.rs`: whoever writes the people down holds the item, and the erasure comes to them after the items).
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
   that could not be paid when it ended is paid by the timer `ask.rewards`, whether or not the player comes back, or by
   their next `GetRound` if that is sooner; the purge keeps the round until then. A bot's round, and one of an account
   that was erased meanwhile, ends with no reward.
-- **Hints** are paid once however often a purchase repeats or races; a purchase interrupted after the charge is
-  completed by the next attempt.
+- **Hints** are sold as the buyer was shown them: a purchase names the hint (`position`) and its price
+  (`expected_price`). One they have already, from
+  an earlier tap, another device or a migration, is given again for nothing; the next one is charged; any other is
+  refused (`HINT_NOT_NEXT`), and so is one whose price is another now (`PRICE_CHANGED`). A hint is paid once however many purchases race, and the coins are taken in the transaction
+  that stores it: nobody pays for one they do not have.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
   recipient's FILTERED folder.
 - **Numbers.** How many answers a Q&A page has (`ask_answer_counts`, per audience) and how many responses a prompt's
@@ -105,6 +109,8 @@ Emitted:
   upload). Actor: the owner or nobody.
 - `ask.prompt.opened` — a prompt was posted to the owner's friends.
 - `ask.round.completed` — a user finished a poll round; says nothing about who was picked.
+- `subject.emptied` — with `ask.answer.deleted`, when the owner deleted the answer or its only content was a deleted
+  upload: likes, comments, saves and shares of the answer go, and the next answer to the question starts with nothing.
 - `subject.deleted` — a question, prompt or prompt response was purged (a question and a response as both of their
   types); only the periodic purge emits it.
 - Delivery queue `ask.question.stored`, `ask.response.stored`, `ask.flame.stored` — an ID only, no actor, fired
@@ -195,9 +201,9 @@ runs before the first poll of a process).
 - **Profile card** `ask.box` on profiles of users whose box is open (order 40).
 - **Data exporter** `ask`: settings, questions received (sender only if signed) and sent, sender blocks, prompts
   with responses, responses sent, flames received with bought hints, votes, rounds.
-- **Coins** through `tokuly_wallet::ledger`, memos carry only the user's own IDs: `ask.round` grants
+- **Coins** through `tokuly_wallet`, memos carry only the user's own IDs: `ask.round` grants
   `round_reward_coins × votes / polls` once per round (key `ask.round:<round id>`; a skipped-only round pays
-  nothing); `ask.hint` spends the price of the next hint about a flame's sender (key
+  nothing); `ask.hint` spends the price of a hint about a flame's sender (key
   `ask.hint:<flame id>:<position>`).
 - **Roles:** `moderator` — `InspectQuestion`, `InspectPromptResponse`, `InspectFlame`, `ListPollQuestions`;
   `admin` — those plus `AddPollQuestion`, `SetPollQuestionEnabled`.

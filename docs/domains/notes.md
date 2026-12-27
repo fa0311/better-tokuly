@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0732`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0739`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -27,6 +27,39 @@ Posts and stories:
   (`choices_version`, a digest of them); one for others than the poll has is refused (`POLL_CHANGED`), whoever's poll it is.
   Accounts of other servers vote in public ones by the same rules, naming the choice itself
   ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
+- Tokuly Bot (`tokuly_notes::answers`): a note that mentions `@tokuly_bot` and whose author the bot answers has the
+  answer on it (`Note.bot_answer`). **It is a part of the note, as a poll is, and no note of the bot's**: exactly the
+  people who see the note see it, no count moves, and nobody who follows the bot is shown anything. It has no likes and
+  no replies; what is said about it answers the note, and a reply that mentions the bot is the next question.
+  - Whether a note asks is decided before its transaction (`AskedBot`, which the [chat](chat.md) domain answers through a
+    bridge: only it knows who switched the bot on and agreed to what) and written in it, so the note is born with the
+    place of its answer. A mention that asks nothing says so to nobody: it would tell about the author's settings. Their
+    own composer tells them.
+  - `note_answers` holds one row a note: asked, answered, failed or removed, at one `asking`, a number every asking gets
+    anew. An answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
+  - **An answer stands on the notes that were read for it, and any change to one of them removes it at once**, whoever
+    makes it; one being made is not taken. These notes are the question and those above it that went to the AI service
+    (`note_answers.made_from`, with what an earlier answer among them was read from). A change is an edit (words,
+    warning, descriptions), another audience, the mark for adults, a picture taken away, the author's lock or
+    suspension or the end of it, and a deletion: by the author, by a takedown or with the account. A question back from a
+    takedown has lost its answer. What leaves the note as it was (an edit with the same words, the same audience again)
+    removes nothing, and neither do its numbers, a pin, a channel it is taken out of, or a list it is for that grows
+    (another follower or friend, somebody new in a circle): whoever comes in that way sees the question and all it was
+    answered from alike. The database does it, in the transaction of the change (`note_answers_take_back`, called by the
+    triggers of migration 0739 on `notes`), whatever writes the note. A question edited to mention the bot no more loses
+    the place of the answer too.
+  - **Nothing is asked by itself.** A question is asked as the note is posted, or edited to be one, and again only when
+    its author says so on the card (`AskBotAgain`), which they can wherever there is no answer: removed or failed. That
+    counts for their hourly limit like the first time. So nobody else can use it up, and what they do to a note above
+    costs nothing. Of two at once one asks.
+  - That an answer failed or was removed everybody sees; why, that one can ask again, and that notes above were not read
+    for it, the author alone.
+  - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
+    sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only
+    with a question marked so. Whether its author lets an AI service read it is the chat domain's to ask.
+  - It goes where the note goes and nowhere else: deleted, taken down, erased and exported with it, and a
+    report quotes it with the note's words. The search, hashtags, trends, antennas, the activity log, echoes on the map,
+    link cards, notifications and other servers have the note without it: they read the note's own text.
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
 - An item of a story is an upload or a thing of this instance (a note, a video, a place), and a story may be things
@@ -141,6 +174,11 @@ Emitted:
 - `notes.note.created` — a note, reply or quote note was posted.
 - `notes.note.deleted` — gone for good; `reason` is `author`, `moderation`, `account_deleted` or `media_deleted`.
 - `notes.note.edited` — the author changed a note's words within the edit window. Audience and media do not change.
+- `notes.note.asked` — a note asks Tokuly Bot, under the number `asking`: as it is posted or edited to ask, and
+  each time its author asks again. Consumed by chat, which answers it, and by notes itself, which has whoever is looking
+  at the note read it again.
+- `notes.note.answer_removed` — what Tokuly Bot answered to a note is taken back. Consumed by notes itself, for
+  whoever is looking at the note.
 - `notes.note.visibility_changed` — the author changed who may see a note, or locked or unlocked their account
   (once per public note whose reach changed). The withdrawal event, below.
 - `notes.note.viewed` — a signed-in non-author viewer's view counted. For monetization, only while it is on
@@ -192,18 +230,21 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 
 ## Counters
 
-The replies, quotes, renotes and likes of a note, and the notes of a channel, are for each reader as many as the list
+The replies, quotes, renotes, likes and clips of a note, and the notes of a channel, are for each reader as many as the list
 behind the number has for them ([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Notes of people
 the reader muted count.
 
 - **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
   taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
-  count. The triggers of migration 0729 are the one place that moves these numbers, in the transaction of the change.
+  count. A clip counts while it is public and its owner is not suspended. The triggers of migrations 0729 and
+  0733 are the one place that moves these numbers, in the transaction of the change.
 - **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
   suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
   indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.
 - A like and a renote carry whether their giver is suspended (`note_likes.suspended`), kept with the other copies of an
   account's standing (`authors`).
+- A clip in the number is one the reader could open (`clips::shown`): nobody's in a block with them, and their own also
+  when it is private.
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
 - After the reader's own block or follow, or the end of one, the clients read the numbers of every note they hold again
@@ -227,6 +268,8 @@ the reader muted count.
   nothing, and others who may see it have the new number with their next read.
 - `note_deleted_id`, `note_edited` (read again), `link_preview_resolved` (to the topic only when the note is listed;
   always to the author).
+- `bot_answer_changed_id` — what Tokuly Bot answers to the note is there, failed, was removed, or is asked for
+  again: read the note again. It carries no text, so whoever may not see the note any more learns nothing.
 - `poll_updated` — someone voted (coalesced) or the poll closed. Carries whether it closed and, only when everyone may
   see results, the voter count; clients read the note again.
 
@@ -287,7 +330,8 @@ The card of a note's first link is looked up by [media](media.md#links-in-texts)
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed
   or only partly applied, hourly; one account's failure keeps no other from its turn, and the job fails at its end;
 - timer `notes.trends` — recomputes `hashtag_trends` (with `hashtag_trend_authors`) and `note_trends`, one at a time (advisory lock);
-- timer `notes.due` — closes ended polls and tells voters once, also of polls on other servers; publishes each due draft as its author exactly once,
+- timer `notes.due` — closes ended polls and tells voters once, also of polls on other servers; fails the questions to
+  Tokuly Bot nobody answered in time; publishes each due draft as its author exactly once,
   keeping the reason on the draft when posting fails;
 - timer `notes.remote_retention`, hourly — purges posts from other servers past their retention.
 
@@ -299,7 +343,7 @@ The card of a note's first link is looked up by [media](media.md#links-in-texts)
   story): a public note, a note they were told about (kept in `note_recipients`), liked or renoted, a story they
   watched. Posts from other servers resolve as notes with no owner and interactions off, until taken down.
 - `ProfileExtension`: `ProfileStats.note_count` with the owner's notes the viewer may see.
-- Exporter `notes`: rules agreement, notes, likes, renotes, notes announced to the user, stories, views, highlights,
+- Exporter `notes`: rules agreement, notes (with what Tokuly Bot answered to them), likes, renotes, notes announced to the user, stories, views, highlights,
   lists, list follows, antennas, channels, channel follows, clips.
 - Analytics `note.post`, `note.like`, `note.renote`, `note.view` (one per viewer per window), `story.post`,
   `story.view`.

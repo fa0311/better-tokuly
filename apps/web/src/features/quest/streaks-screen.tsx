@@ -49,14 +49,15 @@ export function StreaksScreen() {
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
   const { ms: now } = useAccountNow(30_000);
-  const [restoring, setRestoring] = useState<quest.Streak | null>(null);
+  // With the price the confirmation shows, whatever the list says since.
+  const [restoring, setRestoring] = useState<{ streak: quest.Streak; cost: number } | null>(null);
 
   const query = useInfiniteQuery(questQueries.streaks(streakClient));
 
   const restore = useMutation({
-    mutationFn: (streak: quest.Streak) =>
-      streakClient().restoreStreak({ userId: streak.friend?.id ?? "" }),
-    onSuccess: (response, streak) => {
+    mutationFn: ({ streak, cost }: { streak: quest.Streak; cost: number }) =>
+      streakClient().restoreStreak({ userId: streak.friend?.id ?? "", expectedPrice: cost }),
+    onSuccess: (response, { streak }) => {
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
@@ -68,7 +69,17 @@ export function StreaksScreen() {
         }),
       );
     },
-    onError: (error) => {
+    onError: async (error, { streak }) => {
+      if (errorReason(error) === "PRICE_CHANGED") {
+        // The new price takes the old one's place in the open confirmation, and is agreed to anew.
+        // One closed meanwhile stays closed, and one opened for another friend stays theirs.
+        const now = (await query.refetch()).data?.pages[0]?.restore;
+        if (now)
+          setRestoring((open) =>
+            open?.streak === streak ? { streak, cost: now.costCoins } : open,
+          );
+        return;
+      }
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
@@ -90,10 +101,12 @@ export function StreaksScreen() {
   const running = rows.filter((row) => row.status !== "lost" && row.status !== "none");
   const cost = offer?.costCoins ?? 0;
   const confirm = restoreState({
-    cost,
+    cost: restoring?.cost ?? cost,
     coins: balance.coins,
     available: Boolean(offer?.available),
-    restorableUntilMs: restoring?.restorableUntil ? toMillis(restoring.restorableUntil) : 0,
+    restorableUntilMs: restoring?.streak.restorableUntil
+      ? toMillis(restoring.streak.restorableUntil)
+      : 0,
     nowMs: now,
   });
 
@@ -138,7 +151,10 @@ export function StreaksScreen() {
                     now={now}
                     cost={cost}
                     available={Boolean(offer?.available)}
-                    onRestore={() => setRestoring(streak)}
+                    onRestore={() => {
+                      restore.reset();
+                      setRestoring({ streak, cost });
+                    }}
                   />
                 ))}
               </ul>
@@ -170,11 +186,11 @@ export function StreaksScreen() {
         open={restoring !== null}
         onOpenChange={(open) => !open && setRestoring(null)}
         title={t("streaks.restoreConfirm.title", {
-          name: nameOf({ user: restoring?.friend }),
-          count: restoring?.lostDays ?? 0,
+          name: nameOf({ user: restoring?.streak.friend }),
+          count: restoring?.streak.lostDays ?? 0,
         })}
         description={t("streaks.restoreConfirm.body")}
-        confirmLabel={t("streaks.restoreConfirm.action", { coins: cost })}
+        confirmLabel={t("streaks.restoreConfirm.action")}
         loading={restore.isPending}
         confirmDisabled={confirm !== "ready"}
         onConfirm={() => restoring && restore.mutate(restoring)}
@@ -182,13 +198,15 @@ export function StreaksScreen() {
         <dl className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-4 text-sm font-bold">
           <div className="flex items-center justify-between">
             <dt>{t("streaks.restoreConfirm.cost")}</dt>
-            <dd>
-              <Coins amount={cost} />
+            <dd data-testid="restore-cost">
+              <Coins amount={restoring?.cost ?? cost} />
             </dd>
           </div>
           <div className="flex items-center justify-between">
             <dt>{t("streaks.restoreConfirm.balance")}</dt>
-            <dd>{balance.coins === undefined ? "…" : <Coins amount={balance.coins} />}</dd>
+            <dd className="flex h-6 items-center">
+              {balance.coins === undefined ? "…" : <Coins amount={balance.coins} />}
+            </dd>
           </div>
         </dl>
         <div className="mt-3">
@@ -205,6 +223,8 @@ export function StreaksScreen() {
                 t("errors:RESTORE_ALREADY_USED")
               ) : confirm === "over" ? (
                 t("errors:RESTORE_WINDOW_OVER")
+              ) : errorReason(restore.error) === "PRICE_CHANGED" ? (
+                t("errors:PRICE_CHANGED")
               ) : undefined
             }
           />

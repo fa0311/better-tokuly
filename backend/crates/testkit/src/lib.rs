@@ -45,6 +45,7 @@ pub mod messages_api;
 mod models_process;
 mod nats;
 mod nobody;
+mod own_host;
 mod postgres;
 mod process;
 mod queries;
@@ -69,6 +70,7 @@ use http_body_util::BodyExt as _;
 pub use links::OneNote;
 pub use models_process::ModelsProcess;
 pub use nobody::nobody_listens;
+pub use own_host::OwnHost;
 pub use process::Process;
 pub use queries::count_queries;
 use serde::{Serialize, de::DeserializeOwned};
@@ -76,6 +78,7 @@ use tokuly_core::{
     Core,
     auth::ClientMeta,
     events::{self, Event, Key},
+    staff_changes::Change,
     staff_looks::{Look, Looker, SiteRole},
     validation::RequestChecks,
 };
@@ -88,10 +91,27 @@ pub use warned::Warned;
 pub use warnings::warnings;
 
 /// The ID of an event whose transaction committed at `at`: what a consumer
-/// tells the later of two events by (`Event::committed_at`).
+/// tells the later of two events by (`Event::committed_at`), to the
+/// microsecond, as PostgreSQL's `uuidv7()` writes it.
 pub fn event_id_at(at: chrono::DateTime<chrono::Utc>) -> Uuid {
     let seconds = u64::try_from(at.timestamp()).expect("testkit: a time after 1970");
-    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()))
+    let id = Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()));
+    // The 12 bits after the version: `uuid` fills them at random, PostgreSQL with the fraction of the millisecond.
+    let fraction = (u128::from(at.timestamp_subsec_micros() % 1_000) * 4_096).div_ceil(1_000);
+    Uuid::from_u128(id.as_u128() & !(0xfff << 64) | fraction << 64)
+}
+
+#[cfg(test)]
+mod event_ids {
+    #[test]
+    fn an_events_id_says_exactly_when_it_was_committed() {
+        for micros in [0, 1, 499, 500, 998, 999, 123_456, 999_999] {
+            let at = chrono::DateTime::from_timestamp(1_790_000_000, micros * 1_000).unwrap();
+            let id = super::event_id_at(at);
+            assert_eq!(id.get_version_num(), 7);
+            assert_eq!(tokuly_core::events::committed_at(id, chrono::DateTime::UNIX_EPOCH), at);
+        }
+    }
 }
 
 /// A private prefix for resources owned by the calling test's module
@@ -337,6 +357,7 @@ impl TestApp {
         // Where the audit log of the admin domain is not among the parts under test.
         let looks = Arc::new(looks::Kept::default());
         core.staff_looks.plug_in(looks.clone());
+        core.staff_changes.plug_in(looks.clone());
         let router = axum::Router::new()
             .fallback_service(
                 connect
@@ -436,7 +457,14 @@ impl TestApp {
     /// also where the audit log makes one of several. Only without the admin
     /// domain, which keeps them in its log.
     pub fn looks_of(&self, staff: &TestUser) -> Vec<Look> {
-        self.looks.0.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+        self.looks.looks.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+    }
+
+    /// The changes `staff` left on record, in order. Only without the admin
+    /// domain, as [`Self::looks_of`].
+    pub fn changes_of(&self, staff: &TestUser) -> Vec<Change> {
+        let changes = self.looks.changes.lock();
+        changes.iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, change)| change.clone()).collect()
     }
 
     /// What the site role of `staff` may open in one call of theirs, for tests
@@ -729,15 +757,7 @@ impl TestApp {
         let holder: i32 =
             sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *held).await.expect("testkit: who holds");
         let changes = async {
-            let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
-            while !sqlx::query_scalar::<_, bool>(waits)
-                .bind(holder)
-                .fetch_one(&self.core.db)
-                .await
-                .expect("testkit: look who waits")
-            {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            self.once_blocked(&[holder], 1).await;
             meanwhile.await;
             held.rollback().await.expect("testkit: let go");
         };
@@ -751,10 +771,33 @@ impl TestApp {
         tokio::time::timeout(Duration::from_secs(60), both).await.expect("testkit: the work and the change end")
     }
 
+    /// The connections that wait for a lock one of `holders` has, once there are `count`.
+    pub async fn once_blocked(&self, holders: &[i32], count: usize) -> Vec<i32> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let waiting: Vec<i32> =
+                sqlx::query_scalar("SELECT pid FROM pg_stat_activity WHERE pg_blocking_pids(pid) && $1")
+                    .bind(holders)
+                    .fetch_all(&self.core.db)
+                    .await
+                    .expect("testkit: look who waits");
+            if waiting.len() >= count {
+                return waiting;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "testkit: {} of {count} wait", waiting.len());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// From now on every change of a row of `table` whose `column` is `account` fails, so that work on one
     /// account does while that on others goes on.
     pub async fn refuse_changes(&self, table: &str, column: &str, account: Uuid) {
         self.refuse("UPDATE", table, column, account).await;
+    }
+
+    /// Like [`Self::refuse_changes`], for a new row with that value.
+    pub async fn refuse_insertion(&self, table: &str, column: &str, value: Uuid) {
+        self.refuse("INSERT", table, column, value).await;
     }
 
     /// Like [`Self::refuse_changes`], for the deletion of the row.
@@ -764,11 +807,12 @@ impl TestApp {
 
     async fn refuse(&self, change: &str, table: &str, column: &str, value: Uuid) {
         let name = format!("refuse_{}", Uuid::now_v7().simple());
+        let row = if change == "INSERT" { "NEW" } else { "OLD" };
         let sql = format!(
             "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS
                  $$ BEGIN RAISE EXCEPTION 'testkit: refused'; END $$;
              CREATE TRIGGER {name} BEFORE {change} ON {table}
-                 FOR EACH ROW WHEN (OLD.{column} = '{value}') EXECUTE FUNCTION {name}()"
+                 FOR EACH ROW WHEN ({row}.{column} = '{value}') EXECUTE FUNCTION {name}()"
         );
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.core.db).await.expect("testkit: refuse changes");
     }
@@ -803,14 +847,15 @@ impl TestApp {
         let (action_id, subject_id) = (Uuid::now_v7(), id.parse::<Uuid>().expect("testkit: a subject ID"));
         let mut tx = self.core.db.begin().await.expect("testkit: begin");
         let subject = (subject_type as i32, subject_id);
-        let holders = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
+        let taken = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
             .await
             .expect("testkit: keep what a takedown takes")
             .expect("testkit: content of this type that is there");
         tx.commit().await.expect("testkit: commit");
         Takedown {
             action_id,
-            holders,
+            holders: taken.holders,
+            handed_over: taken.handed_over,
             removed: serde_json::json!({
                 "subject_type": subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
             }),
@@ -822,8 +867,19 @@ impl TestApp {
 
     /// Reverses the takedown, as answering an appeal does.
     pub async fn reverse_takedown(&self, takedown: &Takedown) {
-        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
-        assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
+        let reversal = self.end_takedown(takedown).await;
+        assert!(reversal.given_back.is_some(), "testkit: the content comes back");
+    }
+
+    /// Reverses the takedown and says what that comes to, which may be that the
+    /// content waits for what it hangs on.
+    pub async fn end_takedown(&self, takedown: &Takedown) -> tokuly_core::takedown::Reversal {
+        let mut tx = self.core.db.begin().await.expect("testkit: begin");
+        let reversal = tokuly_core::takedown::reverse(&self.core.takedowns, &mut tx, takedown.action_id)
+            .await
+            .expect("testkit: reverse");
+        tx.commit().await.expect("testkit: commit");
+        reversal
     }
 
     /// Takes an erased account out of what takedowns keep, as the admin domain
@@ -870,6 +926,8 @@ pub struct Takedown {
     pub action_id: Uuid,
     /// The holders of the uploads that go with the content.
     pub holders: Vec<String>,
+    /// What other takedowns had of it, and what it left to theirs.
+    pub handed_over: Vec<tokuly_core::takedown::HandedOver>,
     /// The data of `admin.content.removed`.
     pub removed: serde_json::Value,
     /// The data of `admin.content.restored`.

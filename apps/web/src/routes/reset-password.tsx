@@ -7,12 +7,11 @@ import { NewPasswordHint } from "#/components/new-password-hint";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { parseTokenSearch } from "#/lib/link-secrets";
 import { useTranslation } from "#/lib/use-translation";
 
 export const Route = createFileRoute("/reset-password")({
-  validateSearch: (search): { token?: string } => ({
-    token: typeof search.token === "string" ? search.token : undefined,
-  }),
+  validateSearch: parseTokenSearch,
   component: ResetPassword,
 });
 

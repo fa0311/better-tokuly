@@ -55,8 +55,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれるよ",
-            "See your live location and the live locations your friends share with you, in real time, plus your location history, places and routes",
+            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルート・あなた宛てのドロップも含まれるよ",
+            "See your live location and the live locations your friends share with you, in real time, plus your location history, places, routes and the drops left for you",
         ),
     },
     Scope {
@@ -65,8 +65,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Demo,
         words: (
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する（位置情報の閲覧を含む）。SOSの発信・解除はできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history (includes seeing all location data). Never sends or ends an SOS",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
         ),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
@@ -258,19 +258,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたの配信を始める、視聴者をほかの配信に送る（レイド）、配信キーを取得・再発行する。配信キーがあれば、あなたとして配信できるよ。連携やトークンを止めると配信キーは新しくなるから、配信ソフトに入れ直してね",
-            "Go on air on your streams, send your audience to another stream (a raid), and get or replace your stream key, which is all it takes to broadcast as you. When its access ends your stream key is replaced: put the new one into your own encoder",
-        ),
-    },
-    // Moderators and overlay addresses outlast the token: apart from `live:write` too.
-    Scope {
-        domain: "live",
-        power: "manage",
-        sensitive: true,
-        bots: Bots::Yes,
-        words: (
-            "あなたの配信チャンネルのモデレーターを任命・解任する、配信のオーバーレイを管理してそのURLを取得・再発行する。URLを知っていれば、だれでもそのオーバーレイを見られるよ。連携やトークンを止めるとURLは新しくなるから、配信ソフトに入れ直してね。任命されたモデレーターはそのまま残るよ",
-            "Appoint and dismiss the moderators of your live channels, and manage your stream overlays and get or replace their addresses. Whoever has an address sees that overlay. When its access ends those addresses are replaced: put the new ones into your own encoder. Moderators it appointed stay",
+            "あなたの配信を始める、視聴者をほかの配信に送る（レイド）、専用の配信キーを取得・再発行する。配信キーがあれば、あなたとして配信できるよ。連携やトークンを止めると、そのキーはすぐに使えなくなるよ。あなたの配信キーは見られないし、変わらないよ",
+            "Go on air on your streams, send your audience to another stream (a raid), and get or replace a stream key of its own, which is all it takes to broadcast as you. That key stops working at once when its access ends. It never sees your own stream key, which stays the same",
         ),
     },
     Scope {
@@ -496,8 +485,8 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "ミッションの入れ替え、バッジと称号の表示設定（報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
-            "Reroll missions, choose the badges and title you show (claiming rewards and restoring a streak also need the coin permission)",
+            "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
+            "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
         ),
     },
     Scope {
@@ -533,8 +522,18 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "Webhookの一覧とAPI利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
-            "See your webhooks and API usage. A delivery in the log can be read only with the permissions its event needs",
+            "自分で作ったWebhookとその配信ログ、API利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
+            "See the webhooks made with this same access, their delivery log and API usage. A delivery in the log can be read only with the permissions its event needs",
+        ),
+    },
+    Scope {
+        domain: "dev",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
+            "あなたに起きたことを、起きるたびに外部のサーバーへ送る設定（Webhook）を作る・変える・消す。送られるのは、ほかに許可した範囲のことだけだよ",
+            "Set up webhooks, which send what happens on your account to an outside server as it happens. Only what the other permissions let it see is sent",
         ),
     },
 ];
@@ -775,14 +774,14 @@ mod tests {
     fn the_catalogue_and_the_access_table_agree() {
         let needed: std::collections::BTreeSet<String> = tokuly_core::api_access::classified()
             .filter_map(|(_, access)| match access {
-                Access::Scopes(scopes) => Some(scopes),
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => Some(scopes),
                 _ => None,
             })
             .flatten()
             .collect();
         let offered: std::collections::BTreeSet<String> = catalogue().into_iter().map(|scope| scope.scope).collect();
         assert_eq!(offered, needed);
-        for gone in ["live:admin", "dev:write", "admin:read", "spaces:join"] {
+        for gone in ["live:admin", "admin:read", "spaces:join"] {
             assert!(find(gone).is_none(), "{gone}");
         }
     }
@@ -796,13 +795,14 @@ mod tests {
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
         assert!(en("identity:write").contains("linked services"));
-        // What going on air takes is in no other scope's words, and that ending it replaces the key is in its own.
+        // What going on air takes is in no other scope's words, and whose key it is and when that ends is in its own.
         assert!(en("live:write").contains("cannot go on air, get your stream key"));
         assert!(find("live:broadcast").unwrap().sensitive);
-        for said in ["Go on air", "raid", "stream key", "When its access ends your stream key is replaced"] {
+        for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
+        assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
 

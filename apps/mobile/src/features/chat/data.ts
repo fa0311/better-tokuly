@@ -80,8 +80,7 @@ export const pager = new MessagePager(
       { conversationId, limit, position },
       { signal },
     );
-    for (const cursor of response.readCursors)
-      useLive.getState().moveCursor(conversationId, cursor.userId, cursor.readSeq);
+    useLive.getState().setCursors(conversationId, response.readCursors);
     return response;
   },
 );
@@ -96,8 +95,7 @@ export async function fetchConversation(
   const response = await putAnswer(queryClient, id, () =>
     conversationClient().getConversation({ conversationId: id }, { signal }),
   );
-  for (const cursor of response.readCursors)
-    useLive.getState().moveCursor(id, cursor.userId, cursor.readSeq);
+  useLive.getState().setCursors(id, response.readCursors);
   // The answer describes the moment it was asked for: events that arrived since then are newer.
   useLive.getState().setOpenPov(id, response.openPovRequest, askedAt);
   useLive.getState().setPresent(id, response.presentUserIds, askedAt);

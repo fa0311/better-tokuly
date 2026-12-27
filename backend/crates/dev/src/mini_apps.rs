@@ -17,6 +17,7 @@ use tokuly_core::{
     adults_only, db,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    staff_changes::{Change, ChangeKind},
 };
 use tokuly_proto::{common::Image, dev::*};
 
@@ -281,11 +282,11 @@ impl Dev {
 
     /// The page of a usable application for `viewer`: its mini app where they can open the approved copy,
     /// otherwise the list of the applications they gave access.
-    pub(crate) async fn app_page(&self, app: &AppRow, viewer: Option<Uuid>) -> AppResult<String> {
+    pub(crate) async fn app_page(&self, app: &AppRow, viewer: Option<Uuid>) -> AppResult<tokuly_core::pages::PagePath> {
         let shown = self.mini_app_row(app.id).await?.and_then(|row| row.shown());
         Ok(match shown {
-            Some(manifest) if self.of_age_for(&manifest, app, viewer).await? => format!("/miniapps/{}", app.id),
-            _ => "/developers/authorized".to_owned(),
+            Some(manifest) if self.of_age_for(&manifest, app, viewer).await? => tokuly_core::pages::mini_app(app.id),
+            _ => tokuly_core::pages::DEVELOPERS_AUTHORIZED,
         })
     }
 
@@ -443,6 +444,7 @@ impl Dev {
             kinds: &[ConsentKind::MiniApp],
             not_for_origin: None,
             not_adults_but: Some(&app.owner_id.to_string()),
+            by: None,
         };
         self.end_mini_app_consents(tx, which).await
     }
@@ -519,6 +521,7 @@ impl MiniAppService for Dev {
                     kinds: &[ConsentKind::MiniAppDraft],
                     not_for_origin: None,
                     not_adults_but: None,
+                    by: Some(user_id),
                 };
                 ended = self.end_mini_app_consents(&mut tx, which).await?;
             }
@@ -602,7 +605,7 @@ impl MiniAppService for Dev {
                     .await?;
             }
             let kind = ConsentKind::MiniAppDraft;
-            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes).await?;
+            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes, Some(app.owner_id)).await?;
             tx.commit().await?;
             self.forget_tokens(&ended).await;
             ok(SetMiniAppManifestResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
@@ -673,6 +676,7 @@ impl MiniAppService for Dev {
                 kinds: &ConsentKind::MINI_APP,
                 not_for_origin: None,
                 not_adults_but: None,
+                by: None,
             };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;
             tx.commit().await?;
@@ -784,7 +788,7 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                self.revoke_authorization(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             }
             ok(RemoveMiniAppResponse::default())
         })
@@ -878,7 +882,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                self.revoke_authorization(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })
@@ -1000,7 +1004,8 @@ impl MiniAppReviewService for Dev {
         request: ServiceRequest<'_, ReviewMiniAppRequest>,
     ) -> ServiceResult<ReviewMiniAppResponse> {
         handle(async {
-            let moderator = ctx.require_role(MODERATOR)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
+            let moderator = staff.id;
             let app_id = parse_id(request.app_id)?;
             let note = clean_text(request.note, 500, "REVIEW_NOTE_TOO_LONG", "the note")?;
             ensure!(request.approve || !note.is_empty(), invalid, "REVIEW_NOTE_REQUIRED", "say why it is rejected");
@@ -1040,6 +1045,9 @@ impl MiniAppReviewService for Dev {
             let kind = if request.approve { "approved" } else { "rejected" };
             let decision = Decision { app_id, moderator, kind, name: &name, launch_url: &launch_url, reason: &note };
             self.record_decision(&mut tx, decision).await?;
+            let kind = if request.approve { ChangeKind::MiniAppApproved } else { ChangeKind::MiniAppRejected };
+            let change = Change::to(kind, "mini_app", app_id).of(Some(app.owner_id)).reason(&note);
+            staff.record(&mut tx, change.after(serde_json::json!({ "revision": request.revision }))).await?;
             if request.approve
                 && let Ok(images) = self.images()
             {
@@ -1068,14 +1076,14 @@ impl MiniAppReviewService for Dev {
                 "dev.mini_app_reviewed",
                 title,
                 body,
-                format!("/developers/apps/{app_id}"),
+                tokuly_core::pages::developer_app(app_id),
             )
             .data(serde_json::json!({ "app_id": app_id, "approved": request.approve }));
             outbound::notify(&mut *tx, &notice).await?;
             let mut ended = Vec::new();
             if request.approve {
                 let kind = ConsentKind::MiniApp;
-                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes).await?);
+                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes, None).await?);
                 if adults_only {
                     ended.extend(self.end_for_minors(&mut tx, &app).await?);
                 }
@@ -1093,7 +1101,8 @@ impl MiniAppReviewService for Dev {
         request: ServiceRequest<'_, MarkMiniAppRequest>,
     ) -> ServiceResult<MarkMiniAppResponse> {
         handle(async {
-            let moderator = ctx.require_role(MODERATOR)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
+            let moderator = staff.id;
             let app_id = parse_id(request.app_id)?;
             let app = self.find_app(app_id).await?.or_not_found("MINI_APP_NOT_FOUND", "mini app not found")?;
             ensure!(
@@ -1118,6 +1127,8 @@ impl MiniAppReviewService for Dev {
                 let kind = if request.adults_only { "marked_adults_only" } else { "unmarked_adults_only" };
                 let decision = Decision { app_id, moderator, kind, name: &name, launch_url: &launch_url, reason: "" };
                 self.record_decision(&mut tx, decision).await?;
+                let change = Change::to(ChangeKind::MiniAppAdultsOnly, "mini_app", app_id).of(Some(app.owner_id));
+                staff.record(&mut tx, change.after(serde_json::json!({ "adults_only": request.adults_only }))).await?;
                 let (title, body) = if request.adults_only {
                     (
                         Localized::new("ミニアプリが18歳以上向けになったよ", "Your mini app is now for adults only"),
@@ -1143,13 +1154,15 @@ impl MiniAppReviewService for Dev {
                     "dev.mini_app_marked",
                     title,
                     body,
-                    format!("/developers/apps/{app_id}"),
+                    tokuly_core::pages::developer_app(app_id),
                 )
                 .data(serde_json::json!({ "app_id": app_id, "adults_only": request.adults_only }));
                 outbound::notify(&mut *tx, &notice).await?;
                 if request.adults_only {
                     ended = self.end_for_minors(&mut tx, &app).await?;
                 }
+            } else {
+                staff.nothing_changed();
             }
             tx.commit().await?;
             self.forget_tokens(&ended).await;
@@ -1164,7 +1177,8 @@ impl MiniAppReviewService for Dev {
         request: ServiceRequest<'_, TakeDownMiniAppRequest>,
     ) -> ServiceResult<TakeDownMiniAppResponse> {
         handle(async {
-            let moderator = ctx.require_role(MODERATOR)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
+            let moderator = staff.id;
             let app_id = parse_id(request.app_id)?;
             let reason = clean_text(request.reason, 500, "REVIEW_NOTE_TOO_LONG", "the reason")?;
             ensure!(!reason.is_empty(), invalid, "REVIEW_NOTE_REQUIRED", "say why it is taken down");
@@ -1195,6 +1209,7 @@ impl MiniAppReviewService for Dev {
                 kinds: &[ConsentKind::MiniApp],
                 not_for_origin: None,
                 not_adults_but: None,
+                by: None,
             };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;
             if let Ok(images) = self.images() {
@@ -1203,12 +1218,14 @@ impl MiniAppReviewService for Dev {
             let decision =
                 Decision { app_id, moderator, kind: "taken_down", name: &name, launch_url: &launch_url, reason: &reason };
             self.record_decision(&mut tx, decision).await?;
+            let change = Change::to(ChangeKind::MiniAppTakenDown, "mini_app", app_id).of(Some(app.owner_id));
+            staff.record(&mut tx, change.reason(&reason)).await?;
             let notice = NotificationRequest::new(
                 app.owner_id,
                 "dev.mini_app_taken_down",
                 Localized::new("ミニアプリの公開が止められたよ", "Your mini app was taken down"),
                 Localized::new(format!("「{name}」: {reason}"), format!("\"{name}\": {reason}")),
-                format!("/developers/apps/{app_id}"),
+                tokuly_core::pages::developer_app(app_id),
             )
             .data(serde_json::json!({ "app_id": app_id }));
             outbound::notify(&mut *tx, &notice).await?;

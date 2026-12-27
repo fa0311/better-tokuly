@@ -7,6 +7,10 @@ use common::*;
 use tokuly_proto::{common::Visibility, video::*};
 use tokuly_testkit::TestUser;
 
+/// The trending scores are of every video in the database: a test that refreshes them and one that is about an
+/// order they decide take turns.
+static SCORES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The titles of `videos` that are among `mine`, in feed order.
 fn only<'a>(videos: &'a [VideoSummary], mine: &[&Video]) -> Vec<&'a str> {
     videos
@@ -16,12 +20,17 @@ fn only<'a>(videos: &'a [VideoSummary], mine: &[&Video]) -> Vec<&'a str> {
         .collect()
 }
 
+/// All pages of the home feed.
 async fn home(ctx: &Ctx, viewer: Option<&TestUser>) -> Vec<VideoSummary> {
-    let response: GetHomeFeedResponse = ctx
-        .call(FEEDS, "GetHomeFeed", viewer, &GetHomeFeedRequest { page: page(50, ""), ..Default::default() })
-        .await
-        .expect("home feed");
-    response.videos
+    let (mut videos, mut cursor) = (Vec::new(), String::new());
+    loop {
+        let request = GetHomeFeedRequest { page: page(50, &cursor), ..Default::default() };
+        let response: GetHomeFeedResponse = ctx.call(FEEDS, "GetHomeFeed", viewer, &request).await.expect("home feed");
+        let next = response.page.as_option().filter(|page| page.has_more).map(|page| page.next_cursor.clone());
+        videos.extend(response.videos);
+        let Some(next) = next else { return videos };
+        cursor = next;
+    }
 }
 
 async fn trending(ctx: &Ctx, viewer: Option<&TestUser>, category: VideoCategory) -> Vec<VideoSummary> {
@@ -94,6 +103,7 @@ async fn the_subscriptions_feed_shows_new_videos_of_followed_channels() {
 
 #[tokio::test]
 async fn the_home_feed_mixes_subscriptions_friends_and_popular_videos() {
+    let _scores = SCORES.lock().await;
     let ctx = start().await;
     let viewer = ctx.app.user("viewer").await;
     let creator = ctx.app.user("creator").await;
@@ -339,6 +349,7 @@ async fn the_home_feed_pages_without_repeats_and_honours_not_interested() {
 
 #[tokio::test]
 async fn trending_ranks_by_recent_views_and_likes_with_decay() {
+    let _scores = SCORES.lock().await;
     let ctx = start().await;
     let db = &ctx.app.core.db;
     let creator = ctx.app.user("creator").await;

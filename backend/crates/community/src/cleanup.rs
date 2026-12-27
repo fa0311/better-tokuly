@@ -18,6 +18,7 @@ use crate::{
     moderation::Post,
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
+    push::Left,
 };
 
 /// The event topics this domain consumes.
@@ -208,9 +209,12 @@ impl Community {
             Post::Reply(_) => "SELECT 1 FROM community_replies WHERE id = $1 FOR UPDATE",
         };
         sqlx::query(lock).bind(report.subject_id).execute(&mut *tx).await?;
+        // Whoever was erased since their membership was read does not count, as if
+        // the erasure had come first and they were no member any more.
         sqlx::query(
             "INSERT INTO community_reports (subject_type, subject_id, reporter_id, community_id, report_id)
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (subject_type, subject_id, reporter_id) DO NOTHING",
+             SELECT $1, $2, reporter, $4, $5 FROM existing_account($3) AS reporter WHERE reporter IS NOT NULL
+             ON CONFLICT (subject_type, subject_id, reporter_id) DO NOTHING",
         )
         .bind(report.subject_type)
         .bind(report.subject_id)
@@ -246,7 +250,7 @@ impl Community {
             self.push_thread_removed(thread).await;
         }
         if let Some(reply) = &hidden_reply {
-            self.push_reply_removed(reply).await;
+            self.push_reply_removed(reply, Left::Hidden).await;
         }
         if hidden_thread.is_some() || hidden_reply.is_some() {
             self.push_staff_queues(community.id).await;
@@ -290,7 +294,11 @@ impl Community {
                     .author(reply.author_id, reply.anonymous);
                 modlog::record(&mut *tx, &entry).await?;
                 tx.commit().await?;
-                self.push_thread_counts(reply.thread_id).await;
+                if !reply.is_visible() {
+                    self.push_hidden_replies_changed(&reply).await;
+                } else if let Some(community) = self.community_by_id(reply.community_id).await? {
+                    self.push_reply_created(&community, &reply).await;
+                }
             }
             _ => {}
         }
@@ -336,7 +344,8 @@ impl Community {
                 self.push_thread_removed(&thread).await;
             }
             REPLY => {
-                let Some(reply) = self.reply_by_id(removed.subject_id).await? else { return Ok(()) };
+                // Also one whose thread is down: it stays away when that comes back.
+                let Some(reply) = self.reply_retained(removed.subject_id).await? else { return Ok(()) };
                 let mut tx = db.begin().await?;
                 if self.remove_reply(&mut tx, &reply).await? {
                     let entry = log(reply.community_id)
@@ -346,7 +355,7 @@ impl Community {
                     modlog::record(&mut *tx, &entry).await?;
                 }
                 tx.commit().await?;
-                self.push_reply_removed(&reply).await;
+                self.push_reply_removed(&reply, Left::Deleted).await;
             }
             EVENT => {
                 let Some(event) = self.event_by_id(removed.subject_id).await? else { return Ok(()) };
@@ -414,7 +423,7 @@ impl Community {
             let removed = self.remove_reply(&mut tx, &reply).await?;
             tx.commit().await?;
             if removed {
-                self.push_reply_removed(&reply).await;
+                self.push_reply_removed(&reply, Left::Deleted).await;
             }
         }
         Ok(())

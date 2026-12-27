@@ -174,7 +174,7 @@ pub(crate) async fn withdraw_requests_tx(
 }
 
 /// The page an invite opens.
-pub(crate) fn path_of(code: &str) -> String {
+pub(crate) fn path_of(code: &str) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::GROUP_INVITE.path(code)
 }
 
@@ -264,6 +264,8 @@ impl Chat {
     async fn invitable_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        // Who comes by a link is known to nobody there.
+        access::ensure_not_secret(&access.conv)?;
         if !access.me.manages() && !access.conv.members_can_invite {
             return Err(not_allowed());
         }
@@ -736,8 +738,8 @@ impl Chat {
         }
         // They see the conversation from here on, like anyone who is added.
         let member: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, read_seq, history_from_seq)
-             VALUES ($1, $2, $3, $4, $5, $5) RETURNING {MEMBER}"
+            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, joined_seq, read_seq, history_from_seq)
+             VALUES ($1, $2, $3, $4, $5, $5, $5) RETURNING {MEMBER}"
         )))
         .bind(conv.id)
         .bind(user_id)

@@ -138,7 +138,8 @@ service FriendService {
   // off `nearby_discoverable`), LOCATION_NOT_VERIFIED (no such fix, or the
   // location is too far from it), LOCATION_TOO_COARSE (the same, while the
   // device only reports approximate locations, worse than 100 m: the client
-  // asks for precise location), RATE_LIMITED.
+  // asks for precise location), LOCATION_MOCKED (the device says that another
+  // app makes its location up), RATE_LIMITED.
   rpc DiscoverNearby(DiscoverNearbyRequest) returns (stream DiscoverNearbyResponse);
 }
 
@@ -504,7 +505,7 @@ service InteractionService {
   // `location` is checked like DiscoverNearby's: a shake where the caller's
   // own recent fixes do not put them is refused before it can match anyone.
   // Errors: INVALID_LOCATION, LOCATION_NOT_VERIFIED, LOCATION_TOO_COARSE,
-  // RATE_LIMITED.
+  // LOCATION_MOCKED, RATE_LIMITED.
   rpc Bump(BumpRequest) returns (BumpResponse);
   // The caller's bumps, newest first.
   // Errors: INVALID_ID.

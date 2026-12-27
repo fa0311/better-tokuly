@@ -33,7 +33,7 @@ use tokuly_stamp::SendContext;
 
 use crate::{
     Chat, access, links,
-    model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, answer, msg, muted_now, request},
+    model::{ConversationRow, MSG, MentionRef, MessageRow, Reads, SystemPayload, answer, msg, muted_now, request},
     moderated, notices, posting, render, view_once,
 };
 
@@ -169,7 +169,7 @@ pub(crate) struct Posted {
     conv: ConversationRow,
     /// Where the sender had read to, when their read cursor jumped over
     /// messages they had not read.
-    read_skipped_from: Option<i64>,
+    read_skipped_from: Option<Reads>,
     /// Sending accepted a message request the sender had not answered.
     accepted_now: bool,
     reply_sender: Option<Uuid>,
@@ -185,7 +185,8 @@ pub(crate) struct Recipient {
 
 #[derive(sqlx::FromRow)]
 struct SenderBefore {
-    read_seq: i64,
+    #[sqlx(flatten)]
+    reads: Reads,
     request_state: i16,
     request_messages: i32,
 }
@@ -393,7 +394,7 @@ impl Chat {
             Some(sender_id) => {
                 sqlx::query_as(
                     "WITH old AS (
-                         SELECT read_seq, request_state, request_messages FROM chat_members
+                         SELECT joined_seq, read_seq, request_state, request_messages FROM chat_members
                          WHERE conversation_id = $1 AND user_id = $2 FOR UPDATE
                      )
                      UPDATE chat_members m SET
@@ -401,7 +402,7 @@ impl Chat {
                          hidden_at = NULL,
                          request_state = $4, request_messages = m.request_messages + $5
                      FROM old WHERE m.conversation_id = $1 AND m.user_id = $2
-                     RETURNING old.read_seq, old.request_state, old.request_messages",
+                     RETURNING old.joined_seq, old.read_seq, old.request_state, old.request_messages",
                 )
                 .bind(conv.id)
                 .bind(sender_id)
@@ -438,7 +439,7 @@ impl Chat {
             .await?;
         }
 
-        let read_skipped_from = before.as_ref().map(|before| before.read_seq).filter(|read| *read < seq - 1);
+        let read_skipped_from = before.as_ref().map(|before| before.reads).filter(|reads| reads.read_seq < seq - 1);
         let accepted_now = before.as_ref().is_some_and(|before| before.request_state != request::ACCEPTED);
         conv.last_seq = seq;
         conv.last_message_id = Some(message_id);
@@ -459,8 +460,9 @@ impl Chat {
         self.settle_files(row).await;
         self.push_message_created(row).await;
         let Some(sender_id) = row.sender_id else { return };
-        if let Some(from_seq) = posted.read_skipped_from {
-            self.push_read_receipt(conv, sender_id, from_seq, row.seq, Some(row.created_at)).await;
+        if let Some(before) = posted.read_skipped_from {
+            let reads = Reads { read_seq: row.seq, ..before };
+            self.push_read_receipt(conv, sender_id, before.read_seq, reads, Some(row.created_at)).await;
         }
         if conv.slow_mode_seconds > 0 {
             // Their wait begins on every device of theirs.
@@ -486,7 +488,9 @@ impl Chat {
             return;
         }
         let ids: Vec<Uuid> = row.attachments().iter().filter_map(|a| Uuid::parse_str(&a.asset_id).ok()).collect();
-        assets::settle_files(&self.core, &ids).await;
+        // The message is sent, so it is shown whatever the answer is: until a worker has moved what is not in place,
+        // its pictures do not load.
+        let _ = assets::settle_files(&self.core, &ids).await;
     }
 
     /// The side effects of a message outside the chat domain.

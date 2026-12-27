@@ -73,7 +73,7 @@ impl HashtagRow {
             owner_id: None,
             public: self.note_count > 0,
             image_url: None,
-            path: hashtag_path(&self.tag),
+            path: Some(hashtag_path(&self.tag)),
             created_at: self.created_at.timestamp(),
             score: self.open_count() as f64,
             extra: serde_json::json!({ "tag": self.tag, "note_count": self.open_count() }),
@@ -593,8 +593,8 @@ mod tests {
         let listed = row(3).search_doc();
         assert!(listed.public);
         assert_eq!(
-            (listed.kind.as_str(), listed.title.as_str(), listed.path.as_str(), listed.score),
-            ("hashtag", "#春", "/notes/tags/春", 2.0)
+            (listed.kind.as_str(), listed.title.as_str(), listed.path.as_ref().unwrap().as_str(), listed.score),
+            ("hashtag", "#春", "/notes/tags/%E6%98%A5", 2.0)
         );
         assert_eq!(listed.extra["note_count"], 2, "the document is a visitor's");
         assert!(row(1).search_doc().public, "adults find it");

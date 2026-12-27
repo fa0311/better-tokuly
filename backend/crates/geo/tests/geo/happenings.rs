@@ -7,7 +7,7 @@ use common::*;
 use serde_json::{Value, json};
 use tokuly_core::{outbound::ActivityAudience, time::ts};
 use tokuly_proto::{
-    common::{BoundingBox, SubjectType, WhereSource},
+    common::{BoundingBox, PageRequest, SubjectType, WhereSource},
     feed::{
         Activity, ListHappeningsRequest, ListHappeningsResponse, ListMapStoriesRequest, ListMapStoriesResponse,
         ListUserActivityRequest, ListUserActivityResponse,
@@ -157,6 +157,10 @@ async fn a_composer_is_told_whether_its_place_goes_along() {
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_STARTS_OFF, true));
     show_posts(&ctx, &aoi, false).await;
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_OFF, false));
+    // Another app makes Kai's position up: that is said, and is no place for a note.
+    ctx.report(&kai, vec![LocationSample { mocked: true, ..sample(somewhere(), next_fix_time(kai.id)) }]).await;
+    let kais = ctx.my_location(&kai).await.posted_place.as_known();
+    assert_eq!((kais, posted(&ctx, &kai).await), (Some(PostedPlace::POSTED_PLACE_MOCKED), false));
     // Kai stops sharing: there is a last position, but it is not where they are now.
     ctx.location::<_, StopSharingResponse>("StopSharing", &kai, &StopSharingRequest::default()).await.unwrap();
     let kais = ctx.my_location(&kai).await.posted_place.as_known();
@@ -399,6 +403,41 @@ async fn a_trip_ends_in_a_recap_for_those_who_see_the_traveller_now() {
     ctx.deliver_activity(aoi.id).await;
     assert!(recap_in(&log_of(&ctx, &aoi, &aoi).await).is_none(), "not even for its owner");
     assert_eq!(wheres_of(&ctx, &aoi).await, 0);
+}
+
+/// What the reader may not have on the way takes the place of nothing they may.
+#[tokio::test]
+async fn a_recap_has_the_first_things_of_the_way_the_reader_may_have() {
+    let (ctx, aoi, ren, kai, spot) = three().await;
+    ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    let (trip_id, _, _) = go(&ctx, &aoi, spot, json!({ "position": lat_lng(offset(spot, 45.0, 5000.0)) })).await;
+    let note = async |audience| ctx.act(&aoi, "note.posted", SubjectType::SUBJECT_TYPE_NOTE, audience, true).await;
+    // More than a recap shows, and then as many again that friends may see.
+    for _ in 0..25 {
+        note(ActivityAudience::Private).await;
+    }
+    for _ in 0..22 {
+        note(ActivityAudience::Friends).await;
+    }
+    end(&ctx, &aoi, &trip_id).await;
+
+    for (viewer, first_is_private) in [(&aoi, true), (&ren, false)] {
+        let request = ListHappeningsRequest {
+            page: PageRequest { limit: 100, ..Default::default() }.into(),
+            ..Default::default()
+        };
+        let seen = ctx.list_happenings(viewer, &request).await.unwrap().happenings;
+        let (recaps, things): (Vec<_>, Vec<_>) =
+            seen.iter().partition(|item| item.activity.as_option().unwrap().kind == "geo.trip");
+        let along: Vec<Uuid> =
+            recaps[0].along.iter().map(|entry| entry.subject.as_option().unwrap().id.parse().unwrap()).collect();
+        // The map lists each of them by itself, the newest first, by the same rule.
+        let mut on_map: Vec<Uuid> = things.into_iter().filter_map(subject_of).collect();
+        on_map.reverse();
+        assert_eq!(on_map.len(), if first_is_private { 48 } else { 23 });
+        assert_eq!(along, on_map[..20], "the first of the way");
+    }
+    assert!(ctx.happenings(&kai).await.iter().all(|item| item.along.is_empty()));
 }
 
 #[tokio::test]

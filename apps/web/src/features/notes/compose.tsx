@@ -54,6 +54,7 @@ import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { BotMentionHint } from "#/features/chat/bot";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
@@ -566,6 +567,8 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               });
             }}
           />
+
+          {text.includes("@") && <BotMentionHint text={text} className="mt-2 rounded-xl" />}
 
           {suggesting && (
             <div

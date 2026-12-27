@@ -87,7 +87,7 @@ async fn a_hangout_is_created_and_friends_are_invited() {
     assert_eq!((notification.kind.as_str(), notification.actor_id), ("spaces.invited", Some(owner.id)));
     assert_eq!(notification.title.ja, "taroさんがたまり場に招待したよ！");
     assert_eq!(notification.data["hangout_id"], hangout.id);
-    assert_eq!(notification.path, format!("/hangouts/{}", hangout.id));
+    assert_eq!(notification.path, format!("/spaces/hangouts/{}", hangout.id));
     assert!(ctx.events(&mut first_events).await.iter().any(|event| matches!(
         event,
         Push::HangoutInvitation(invitation)

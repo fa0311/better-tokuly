@@ -79,8 +79,6 @@ const TRAIL_DOUBLES_AFTER: f64 = 1000.0;
 const PRIVATE_MARGIN_M: f64 = 200.0;
 /// Friends' recaps are listed for this long.
 const RECAP_DAYS: i32 = 30;
-/// Things shown along one recap.
-const MAX_ALONG: i64 = 20;
 const MAX_NAME_CHARS: usize = 120;
 /// The longest span the map lists (`ListHappenings`).
 const MAP_DAYS: i32 = 31;
@@ -326,6 +324,12 @@ impl WhereRow {
                 .is_some_and(|shared| shared.is_empty() || viewer.is_some_and(|viewer| shared.contains(&viewer)))
     }
 
+    /// Whether the viewer may know the trip it happened on, which is a record
+    /// of the traveller's way: it follows the live position.
+    fn trip_shown(&self, sighted: &Sighted) -> bool {
+        sighted.viewer == Some(self.owner_id) || (sighted.sees(self.owner_id) && self.on_a_shared_trip(sighted.viewer))
+    }
+
     /// The rule (see the module documentation).
     fn may_be_had(&self, sighted: &Sighted) -> bool {
         if sighted.viewer == Some(self.owner_id) {
@@ -345,8 +349,7 @@ impl WhereRow {
     /// As the viewer gets it, who may have it. The trip it happened on and the
     /// way along it are records of the trip: they follow the live position.
     fn shown_to(self, sighted: &Sighted) -> Where {
-        let trip_shown = sighted.viewer == Some(self.owner_id)
-            || (sighted.sees(self.owner_id) && self.on_a_shared_trip(sighted.viewer));
+        let trip_shown = self.trip_shown(sighted);
         Where {
             id: self.id,
             owner_id: self.owner_id,
@@ -391,6 +394,8 @@ pub struct Nearby<'a> {
     pub bounds: Option<(Point, Point)>,
     /// Only what comes after this one (`Where::at`, `Where::id`).
     pub after: Option<(DateTime<Utc>, Uuid)>,
+    /// Only those of things of these kinds.
+    pub kinds: Option<&'a [i32]>,
     pub limit: i64,
 }
 
@@ -400,6 +405,16 @@ pub struct Found {
     pub wheres: Vec<Where>,
     /// Where the next page goes on (`Nearby::after`), when there may be one.
     pub next: Option<(DateTime<Utc>, Uuid)>,
+}
+
+/// A trip whose things [`Geo::along_trips`] looks for: the oldest first.
+#[derive(Debug, Clone)]
+pub struct Stretch {
+    pub trip_id: Uuid,
+    /// Whose trip it is.
+    pub owner_id: Uuid,
+    /// Only what comes after this one (`Where::at`, `Where::id`).
+    pub after: Option<(DateTime<Utc>, Uuid)>,
 }
 
 impl Geo {
@@ -473,6 +488,7 @@ impl Geo {
                AND w.south <= $8 AND w.north >= $6
                AND CASE WHEN $7 <= $9 THEN w.west <= $9 AND w.east >= $7 ELSE w.east >= $7 OR w.west <= $9 END
                AND ($10::timestamptz IS NULL OR (w.at, w.id) < ($10, $11))
+               AND ($14::int[] IS NULL OR w.subject_type = ANY($14))
              ORDER BY w.at DESC, w.id DESC LIMIT $12",
             may_have = may_have_sql("$1", "$3", "$13"),
         )))
@@ -489,6 +505,7 @@ impl Geo {
         .bind(query.after.map(|(_, id)| id))
         .bind(query.limit)
         .bind(live)
+        .bind(query.kinds)
         .fetch_all(&self.core.db)
         .await?;
         let next = rows.last().filter(|_| rows.len() as i64 == query.limit).map(|row| (row.at, row.id));
@@ -542,30 +559,52 @@ impl Geo {
         .await?)
     }
 
-    /// What `viewer` may have of the things that happened on these trips,
-    /// per trip, oldest first.
-    pub async fn along_trips(&self, viewer: Uuid, trip_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Vec<Where>>> {
-        if trip_ids.is_empty() {
+    /// What `viewer` may have of the things that happened on each of these
+    /// trips, up to `limit` a trip, oldest first. Of a trip the viewer
+    /// may not know of there is nothing.
+    pub async fn along_trips(&self, viewer: Uuid, trips: &[Stretch], limit: i64) -> AppResult<HashMap<Uuid, Found>> {
+        if trips.is_empty() {
             return Ok(HashMap::new());
         }
+        let owners: Vec<Uuid> = trips.iter().map(|trip| trip.owner_id).collect();
+        let sighted = self.sighted(viewer, &owners).await?;
+        let (friends, live) = sighted.sorted();
         let rows: Vec<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {WHERE_COLUMNS} FROM unnest($1::uuid[]) AS trip (id)
-             CROSS JOIN LATERAL (SELECT * FROM geo_wheres WHERE trip_id = trip.id AND NOT recap
-                                 ORDER BY at, id LIMIT {MAX_ALONG}) w
+            "SELECT {WHERE_COLUMNS} FROM unnest($4::uuid[], $5::timestamptz[], $6::uuid[]) AS trip (id, after_at, after_id)
+             CROSS JOIN LATERAL (
+                 SELECT * FROM geo_wheres w
+                 WHERE w.trip_id = trip.id AND NOT w.recap AND (w.owner_id = $1 OR {may_have})
+                   AND (trip.after_at IS NULL OR (w.at, w.id) > (trip.after_at, trip.after_id))
+                 ORDER BY w.at, w.id LIMIT $7) w
              LEFT JOIN geo_trips t ON t.id = w.trip_id
-             ORDER BY w.at, w.id"
+             ORDER BY w.at, w.id",
+            may_have = may_have_sql("$1", "$2", "$3"),
         )))
-        .bind(trip_ids)
+        .bind(viewer)
+        .bind(friends)
+        .bind(live)
+        .bind(trips.iter().map(|trip| trip.trip_id).collect::<Vec<_>>())
+        .bind(trips.iter().map(|trip| trip.after.map(|(at, _)| at)).collect::<Vec<_>>())
+        .bind(trips.iter().map(|trip| trip.after.map(|(_, id)| id)).collect::<Vec<_>>())
+        .bind(limit)
         .fetch_all(&self.core.db)
-        .await?;
-        let rows = self.with_their_things(Some(viewer), rows).await?;
-        let mut along: HashMap<Uuid, Vec<Where>> = HashMap::new();
-        for place in self.shown(Some(viewer), rows).await? {
-            if let Some(trip_id) = place.trip_id {
-                along.entry(trip_id).or_default().push(place);
+        .await?
+        .into_iter()
+        .filter(|row: &WhereRow| row.trip_shown(&sighted))
+        .collect();
+        let mut pages: HashMap<Uuid, Found> = HashMap::new();
+        for trip in trips {
+            let of_trip = || rows.iter().filter(|row| row.trip_id == Some(trip.trip_id));
+            let next = of_trip().next_back().filter(|_| of_trip().count() as i64 == limit).map(|row| (row.at, row.id));
+            pages.insert(trip.trip_id, Found { wheres: Vec::new(), next });
+        }
+        for row in self.with_their_things(Some(viewer), rows).await?.into_iter().filter(|row| row.may_be_had(&sighted))
+        {
+            if let Some(page) = row.trip_id.and_then(|trip_id| pages.get_mut(&trip_id)) {
+                page.wheres.push(row.shown_to(&sighted));
             }
         }
-        Ok(along)
+        Ok(pages)
     }
 
     /// Those of these `Where`s that are still there, whoever may have them.
@@ -647,10 +686,9 @@ impl Geo {
         Ok(())
     }
 
-    /// Draws the next [`ReadNumber`]: the numbers follow the order they are
-    /// asked for in, whatever process asks.
+    /// Draws a [`ReadNumber`], higher than all before, whichever process drew them.
     pub async fn read_number(&self) -> AppResult<ReadNumber> {
-        Ok(ReadNumber(sqlx::query_scalar("SELECT nextval('geo_read_numbers')").fetch_one(&self.core.db).await?))
+        Ok(ReadNumber(self.core.cache.moment("geo:reading").await?))
     }
 
     /// Deletes these `Where`s, with the entries that showed them.
@@ -893,7 +931,7 @@ impl Geo {
             };
             let audience = if own_only { ActivityAudience::Private } else { ActivityAudience::Friends };
             let entry = ActivityEntry::new(trip.user_id, RECAP_KIND, audience, summary)
-                .path("/map")
+                .path(tokuly_core::pages::MAP)
                 .data(serde_json::json!({ "trip_id": trip.id, "mode": trip.mode }))
                 .happened_at(Some(where_id))
                 .needing_where();
@@ -986,9 +1024,11 @@ pub(crate) fn postable<'a>(
     if !ctx.active || !ctx.privacy.share_posts_on_map {
         return Err(PostedPlace::POSTED_PLACE_OFF);
     }
-    state
-        .filter(|state| !state.mocked && visibility::is_live(&state.pin, now))
-        .ok_or(PostedPlace::POSTED_PLACE_NO_POSITION)
+    match state.filter(|state| visibility::is_live(&state.pin, now)) {
+        None => Err(PostedPlace::POSTED_PLACE_NO_POSITION),
+        Some(state) if state.mocked => Err(PostedPlace::POSTED_PLACE_MOCKED),
+        Some(state) => Ok(state),
+    }
 }
 
 #[async_trait]
@@ -1115,6 +1155,19 @@ impl WhereService for Geo {
                 None => bail!(invalid, "MISSING_TARGET", "say whose place to remove: a where_id or a subject"),
             };
             let mut tx = self.core.db.begin().await?;
+            // The rest of a thing stays without its place; of a drop nothing does.
+            let is_a_drop: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM geo_wheres
+                 WHERE owner_id = $1 AND subject_type = $5 AND (id = $2 OR (subject_type = $3 AND subject_id = $4)))",
+            )
+            .bind(user_id)
+            .bind(where_id)
+            .bind(subject.map(|(subject_type, _)| subject_type))
+            .bind(subject.map(|(_, id)| id))
+            .bind(SubjectType::SUBJECT_TYPE_DROP as i32)
+            .fetch_one(&mut *tx)
+            .await?;
+            ensure!(!is_a_drop, precondition, "DROP_IS_ITS_PLACE", "a drop is nothing without its place: delete it");
             let gone: Vec<Gone> = sqlx::query_as(concat!(
                 "DELETE FROM geo_wheres WHERE owner_id = $1 AND (id = $2 OR (subject_type = $3 AND subject_id = $4))",
                 gone!()

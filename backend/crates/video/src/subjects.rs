@@ -14,7 +14,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::{Ref, Refs},
     prelude::*,
-    subject::{Cards, Seen, ShownNow, SubjectInfo, SubjectResolver, SubjectState},
+    subject::{Cards, Numbers, Seen, SubjectInfo, SubjectResolver, SubjectState},
     takedown,
 };
 use tokuly_proto::common::SubjectType;
@@ -274,26 +274,23 @@ impl SubjectResolver for PlaylistSubjects {
         Ok(rows.iter().map(|row| (row.id, row.owner_id)).collect())
     }
 
-    async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+    async fn pictures_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
-        let (mut pictures, counts) = tokio::try_join!(
-            playlists::pictures(&self.core, &viewer, ids),
-            playlists::counts(&self.core, &viewer, ids)
-        )?;
+        let pictures = playlists::pictures(&self.core, &viewer, ids).await?;
+        Ok(pictures.into_iter().map(|(id, image)| (id, image.url)).collect())
+    }
+
+    async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let counts = playlists::counts(&self.core, &viewer, ids).await?;
         let there: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM playlists WHERE id = ANY($1)")
             .bind(ids)
             .fetch_all(&self.core.db)
             .await?;
+        let number = |id: &Uuid| counts.get(id).copied().unwrap_or_default();
         Ok(there
             .into_iter()
-            .map(|id| {
-                let item_count = counts.get(&id).copied().unwrap_or_default();
-                let image_url = pictures.remove(&id).map(|image| image.url);
-                (
-                    id,
-                    ShownNow { image_url, extra: [("item_count".to_owned(), item_count.into())].into_iter().collect() },
-                )
-            })
+            .map(|id| (id, Numbers::from_iter([("item_count".to_owned(), number(&id).into())])))
             .collect())
     }
 

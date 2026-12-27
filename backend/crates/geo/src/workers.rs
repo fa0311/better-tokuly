@@ -21,7 +21,7 @@ use tokuly_core::{
 use tokuly_identity::settings;
 use tokuly_proto::geo::LocationSample;
 
-use crate::{Geo, consumers, imports};
+use crate::{Geo, consumers, imports, owed};
 
 /// Durable name of the location stream consumer; worker processes share it.
 const LOCATION_CONSUMER: &str = "geo-pipeline";
@@ -66,7 +66,7 @@ impl Kind for StuckImports {
     const KIND: JobKind = JobKind::worker("geo.stuck_imports");
 }
 
-/// Location history past its retention, old rows and the visit counts of places, every day.
+/// Location history past its retention, old rows, drops past their evidence period and the visit counts of places, every day.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -85,6 +85,13 @@ impl Geo {
         self.core.jobs.serve(imports::ReadHistory, options, move |job: imports::ImportJob| {
             let geo = geo.clone();
             async move { geo.run_import(job.import_id).await }
+        });
+
+        let geo = self.clone();
+        // Again after success: said once more, as it is then.
+        self.core.jobs.serve(owed::Tell, ServeOptions::default(), move |owed: owed::Owed| {
+            let geo = geo.clone();
+            async move { geo.tell_owed(owed).await }
         });
 
         let geo = self.clone();
@@ -111,6 +118,7 @@ impl Geo {
                     tracing::info!(users, "location history retention applied");
                 }
                 turns.took("pruning", geo.prune().await);
+                turns.took("drops", geo.purge_drops().await);
                 turns.took("visit counts", geo.count_visits().await);
                 turns.end()
             }
@@ -126,9 +134,10 @@ impl Geo {
         });
 
         let geo = self.clone();
-        // Again after success: what has ended is not due. Open apps are told
-        // after it ended: a run that dies in between leaves them as they were
-        // until they next ask.
+        // Again after success: what has ended is not due. That a trip or a
+        // ghost rule ended is owed to open apps ([`owed`]). Of the rest they are
+        // told after it ended: a run that dies in between leaves them as they
+        // were until they next ask.
         self.core.jobs.every(Sweep, Schedule::EverySeconds(15), move || {
             let geo = geo.clone();
             async move { geo.sweep().await }
@@ -180,16 +189,17 @@ impl Geo {
 
     /// Ends what has run out of time, SOS alerts apart ([`Geo::expire_sos`]):
     /// timed ghost rules, live shares, waiting place alerts, abandoned trips,
-    /// and gatherings whose members went silent. One that fails keeps no other
+    /// gatherings whose members went silent, and drops. One that fails keeps no other
     /// from ending; the first failure is returned. Public so tests and
     /// operators can trigger it.
     pub async fn sweep(&self) -> AppResult<()> {
-        let parts: [(&str, AppResult<u64>); 5] = [
+        let parts: [(&str, AppResult<u64>); 6] = [
             ("ghost rules", self.expire_ghost_rules().await),
             ("live shares", self.expire_live_shares().await),
             ("place alerts", self.expire_place_alerts().await),
             ("trips", self.expire_trips().await),
             ("gatherings", self.expire_gatherings().await),
+            ("drops", self.expire_drops().await),
         ];
         let mut failed = Ok(());
         for (part, result) in parts {
@@ -263,6 +273,10 @@ impl Geo {
 
     /// A trip's recap is not kept longer than the trip.
     async fn prune_trips(&self) -> AppResult<()> {
+        // No plan lists it any more: nobody needs to be told if it goes.
+        sqlx::query("UPDATE geo_trips SET seen_by = '{}' WHERE plan_id IS NOT NULL AND seen_by <> '{}' AND ended_at < now() - interval '24 hours'")
+            .execute(&self.core.db)
+            .await?;
         loop {
             let mut tx = self.core.db.begin().await?;
             let trips: Vec<Uuid> = sqlx::query_scalar(

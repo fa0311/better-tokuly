@@ -16,8 +16,9 @@ use tokuly_social::events::BlockChanged;
 use crate::{
     Notes,
     events::{
-        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED, StoryExpired,
-        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, NOTE_ANSWER_REMOVED, NOTE_ASKED,
+        NoteAnswerRemoved, NoteAsked, STORY_EXPIRED, StoryExpired, USER_BANNED, USER_BLOCKED, USER_DELETED,
+        USER_UNBANNED,
     },
     posting::{AntennaMatch, AntennaMatchJob, PostNotify, PostNotifyJob},
 };
@@ -30,7 +31,7 @@ impl Kind for RemoteRetention {
     const KIND: JobKind = JobKind::worker("notes.remote_retention");
 }
 
-/// Closes the polls and posts the scheduled notes whose time has come, every `schedule_interval_seconds`.
+/// Closes the polls, the answers nobody gave and posts the scheduled notes whose time has come, every `schedule_interval_seconds`.
 struct Due;
 
 impl Kind for Due {
@@ -101,6 +102,7 @@ impl Notes {
                 let mut turns = Turns::new("notes that are due");
                 let closed = turns.took("polls", notes.close_polls().await).unwrap_or(0)
                     + turns.took("polls of other servers", notes.close_remote_polls().await).unwrap_or(0);
+                turns.took("answers of Tokuly Bot nobody gave", notes.close_answers().await);
                 let posted = turns.took("scheduled notes", notes.publish_due_drafts().await).unwrap_or(0);
                 if closed + posted > 0 {
                     tracing::info!(closed, posted, "polls closed and scheduled notes posted");
@@ -147,7 +149,8 @@ impl Notes {
 
     /// Starts the notes workers (worker processes only): the consumer of
     /// `identity.user.deleted`, `.banned`, `.unbanned`, `social.user.blocked`, `media.asset.deleted`,
-    /// `admin.content.removed`, `admin.content.restored`, `subject.restricted` and `.unrestricted`.
+    /// `admin.content.removed`, `admin.content.restored`, `subject.restricted` and `.unrestricted`, and of
+    /// its own `notes.note.asked` and `.answer_removed`, for whoever is looking at the note.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -166,6 +169,8 @@ impl Notes {
                     RESTORED_TOPIC,
                     SUBJECT_RESTRICTED_TOPIC,
                     SUBJECT_UNRESTRICTED_TOPIC,
+                    NOTE_ASKED,
+                    NOTE_ANSWER_REMOVED,
                 ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
@@ -194,6 +199,14 @@ impl Notes {
                 self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ())
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
+            NOTE_ASKED => {
+                self.answer_changed(event.data::<NoteAsked>()?.note_id).await;
+                Ok(())
+            }
+            NOTE_ANSWER_REMOVED => {
+                self.answer_changed(event.data::<NoteAnswerRemoved>()?.note_id).await;
+                Ok(())
+            }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             SUBJECT_RESTRICTED_TOPIC | SUBJECT_UNRESTRICTED_TOPIC => {

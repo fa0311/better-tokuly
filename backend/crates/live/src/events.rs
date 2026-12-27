@@ -8,6 +8,7 @@
 //! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
 //! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
+//! | `live.stream_key.ended` | [`StreamKeyEnded`] | the access a stream key belonged to ended while somebody published with it; consumed here, to disconnect them |
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,7 @@ pub const STREAM_VIEWED: &str = "live.stream.viewed";
 pub const OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const GIFT_SENT: &str = "live.gift.sent";
 pub const CLIP_DELETED: &str = "live.clip.deleted";
+pub const STREAM_KEY_ENDED: &str = "live.stream_key.ended";
 
 // Consumed from other domains.
 pub const USER_DELETED: &str = "identity.user.deleted";
@@ -36,10 +38,6 @@ pub const CIRCLE_DELETED: &str = "social.circle.deleted";
 pub const STREAM_VISIBILITY_CHANGED: &str = "live.stream.visibility_changed";
 pub const FRIEND_REMOVED: &str = "social.friend.removed";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
-pub const TOKEN_REVOKED: &str = "dev.token.revoked";
-pub const AUTHORIZATION_REVOKED: &str = "dev.authorization.revoked";
-pub const APP_DELETED: &str = "dev.app.deleted";
-pub const APP_DISABLED: &str = "dev.app.disabled";
 pub const ASSET_PLAYABLE: &str = tokuly_media::events::ASSET_PLAYABLE;
 pub const ASSET_READY: &str = tokuly_media::events::ASSET_READY;
 pub const ASSET_FAILED: &str = tokuly_media::events::ASSET_FAILED;
@@ -174,8 +172,13 @@ pub struct OwnerSuspended {
     pub user_id: Uuid,
 }
 
-/// Payload of the `identity.user.*` events consumed here, and what is read
-/// of `dev.token.revoked` and `dev.authorization.revoked`: the account they acted as.
+/// Payload of `live.stream_key.ended`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamKeyEnded {
+    pub stream_id: Uuid,
+}
+
+/// Payload of the `identity.user.*` events consumed here.
 #[derive(Debug, Clone, Deserialize)]
 pub struct UserRef {
     pub user_id: Uuid,

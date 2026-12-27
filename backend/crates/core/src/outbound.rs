@@ -9,6 +9,7 @@
 //! - [`activity`] → `activity.recorded`  → activity log / friends' feed / map stories
 //! - [`index`] / [`unindex`] → `search.changed` → search index
 //! - [`subject_deleted`] → `subject.deleted` → whatever other domains attached to the subject
+//! - [`subject_emptied`] → `subject.emptied` → the same, of what the subject was until then
 //! - [`subject_restricted`] → `subject.restricted` → whoever shows it on something that is open
 //! - [`subject_unrestricted`] → `subject.unrestricted` → whoever took it back from others then
 use std::collections::BTreeMap;
@@ -17,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
+
+use crate::pages::PagePath;
 
 use crate::{
     error::AppResult,
@@ -28,6 +31,7 @@ pub const NOTIFY_TOPIC: &str = "notify.requested";
 pub const ACTIVITY_TOPIC: &str = "activity.recorded";
 pub const SEARCH_TOPIC: &str = "search.changed";
 pub const SUBJECT_DELETED_TOPIC: &str = "subject.deleted";
+pub const SUBJECT_EMPTIED_TOPIC: &str = "subject.emptied";
 /// A subject became for adults only.
 pub const SUBJECT_RESTRICTED_TOPIC: &str = "subject.restricted";
 /// Topic of [`subject_unrestricted`].
@@ -70,8 +74,8 @@ pub struct NotificationRequest {
     pub body: Localized,
     /// Optional preview image.
     pub image_url: Option<String>,
-    /// Path in the app to open when tapped, e.g. `/chat/<id>`.
-    pub path: String,
+    /// The page to open when tapped, e.g. `/chat/<id>`.
+    pub path: PagePath,
     /// What the notification is about, as `(SubjectType as i32, id)`.
     pub subject: Option<(i32, Uuid)>,
     /// Notifications sharing a key replace each other (e.g. one per chat).
@@ -144,8 +148,8 @@ pub struct TellsWhere {
     pub where_id: Uuid,
     /// The title without the place, otherwise.
     pub title: Localized,
-    /// The path that leads elsewhere, otherwise.
-    pub path: String,
+    /// The page that leads elsewhere, otherwise.
+    pub path: PagePath,
 }
 
 /// What a notification does to an incoming call that the app shows on the
@@ -165,7 +169,7 @@ pub enum CallSignal {
 }
 
 impl NotificationRequest {
-    pub fn new(user_id: Uuid, kind: &str, title: Localized, body: Localized, path: impl Into<String>) -> Self {
+    pub fn new(user_id: Uuid, kind: &str, title: Localized, body: Localized, path: PagePath) -> Self {
         Self {
             user_id,
             kind: kind.to_owned(),
@@ -173,7 +177,7 @@ impl NotificationRequest {
             title,
             body,
             image_url: None,
-            path: path.into(),
+            path,
             subject: None,
             collapse_key: None,
             inbox: true,
@@ -330,9 +334,9 @@ pub struct ActivityEntry {
     pub with_user_ids: Vec<Uuid>,
     /// Short human summary, shown as-is when a client has no template for `kind`.
     pub summary: Localized,
-    /// Path in the app, e.g. `/watch/<id>`.
-    #[serde(default)]
-    pub path: String,
+    /// Its page, e.g. `/watch/<id>`; `None` for an entry that leads nowhere.
+    #[serde(default, with = "crate::pages::or_none")]
+    pub path: Option<PagePath>,
     #[serde(default)]
     pub image_url: Option<String>,
     /// Where it happened: the ID [`crate::wheres::Wheres::record`] returned
@@ -356,7 +360,7 @@ impl ActivityEntry {
             subject: None,
             with_user_ids: Vec::new(),
             summary,
-            path: String::new(),
+            path: None,
             image_url: None,
             where_id: None,
             needs_where: false,
@@ -374,8 +378,8 @@ impl ActivityEntry {
         self
     }
 
-    pub fn path(mut self, path: impl Into<String>) -> Self {
-        self.path = path.into();
+    pub fn path(mut self, path: PagePath) -> Self {
+        self.path = Some(path);
         self
     }
 
@@ -427,9 +431,9 @@ pub struct SearchDoc {
     pub public: bool,
     #[serde(default)]
     pub image_url: Option<String>,
-    /// Path in the app, e.g. `/watch/<short_id>`.
-    #[serde(default)]
-    pub path: String,
+    /// Its page, e.g. `/watch/<short_id>`; `None` when the document is taken out.
+    #[serde(default, with = "crate::pages::or_none")]
+    pub path: Option<PagePath>,
     /// Unix seconds; used for recency ranking.
     pub created_at: i64,
     /// Popularity signal for ranking (views, likes, members...).
@@ -486,6 +490,22 @@ pub async fn subject_deleted<'e, E: PgExecutor<'e>>(
     subject_id: Uuid,
 ) -> AppResult<()> {
     subjects_deleted(executor, subject_type, &[subject_id]).await
+}
+
+/// Says that what a subject was is gone for good while its ID stays, and may
+/// hold something else from now on: the answer to a question, whose ID is the
+/// question's. The generic domains drop what they attached to it until this
+/// transaction committed; what comes later is about what took its place.
+/// Payload as [`SubjectDeleted`].
+///
+/// An edit is no such thing: what is edited keeps what people gave it.
+pub async fn subject_emptied<'e, E: PgExecutor<'e>>(
+    executor: E,
+    subject_type: SubjectType,
+    subject_id: Uuid,
+) -> AppResult<()> {
+    let subject = SubjectDeleted { subject_type: subject_type as i32, subject_id };
+    events::emit(executor, SUBJECT_EMPTIED_TOPIC, Key::of("subject", subject_id), None, &subject).await
 }
 
 /// Says that a subject became for adults only ([`crate::adults_only`]): what
@@ -558,10 +578,17 @@ mod tests {
     #[test]
     fn notification_builder_sets_delivery_channels() {
         let user = Uuid::now_v7();
-        let n = NotificationRequest::new(user, "social.buzz", Localized::same("t"), Localized::same("b"), "/map")
-            .push_only();
+        let n = NotificationRequest::new(
+            user,
+            "social.buzz",
+            Localized::same("t"),
+            Localized::same("b"),
+            crate::pages::MAP,
+        )
+        .push_only();
         assert!(n.push && !n.inbox);
-        let n = NotificationRequest::new(user, "x.y", Localized::same("t"), Localized::same("b"), "/").inbox_only();
+        let n = NotificationRequest::new(user, "x.y", Localized::same("t"), Localized::same("b"), crate::pages::HOME)
+            .inbox_only();
         assert!(!n.push && n.inbox);
     }
 }

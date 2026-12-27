@@ -19,6 +19,7 @@ use tokuly_live::{LiveConfig, hooks::AuthRequest, lifecycle::Reconciled, media_s
 use tokuly_proto::live::*;
 use tokuly_realtime::testing::TestGateway;
 use tokuly_testkit::TestUser;
+use uuid::Uuid;
 
 /// One test at a time: each one's look at the media server would end the
 /// other's streams.
@@ -205,7 +206,7 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     assert!(
         playback.whep_url.ends_with("/whep")
             && playback.dvr_window_seconds == 3600
-            && playback.dvr_get_url.contains("/get?path=live/")
+            && playback.dvr_url.ends_with(&format!("/live/dvr/{}/index.m3u8", card(&stream).short_id))
     );
     assert_eq!(ctx.live.authorize_media(&read).await.unwrap(), Ok(()));
     ctx.end(&alice, &stream).await;
@@ -225,12 +226,14 @@ async fn the_streamer_is_no_viewer_of_their_own_stream() {
     let uncounted = presence::topic_uncounted(&ctx.app.core.cache, &stream.realtime_topic).await.unwrap();
     assert_eq!(uncounted, [alice.id].into_iter().collect());
 
-    // On a public stream on air, the streamer's player still gets a token, so that the
-    // media server's hook knows the session is theirs; a viewer's plays without one.
+    // On a public stream on air, whoever is signed in still gets a token, so that the
+    // media server's hook knows the session is theirs; a guest plays without one.
     let own = ctx.get_stream(Some(&alice), &card(&stream).id).await.unwrap();
     let own = own.playback.as_option().unwrap();
     assert!(!own.token.is_empty() && own.whep_url.contains("?t="));
     let seen = ctx.get_stream(Some(&bob), &card(&stream).id).await.unwrap();
+    assert!(seen.playback.as_option().unwrap().hls_url.contains("?t="));
+    let seen = ctx.get_stream(None, &card(&stream).id).await.unwrap();
     assert!(seen.playback.as_option().unwrap().token.is_empty());
     let read = |session: &str, query: String| AuthRequest {
         action: "read".into(),
@@ -248,7 +251,6 @@ async fn the_streamer_is_no_viewer_of_their_own_stream() {
 
     // Monitor and viewer read the path: one viewer.
     let readers = |sessions: &[&str]| MediaPath {
-        readers: sessions.len() as i64,
         reader_ids: sessions.iter().map(|id| ("webRTCSession".to_owned(), (*id).to_owned())).collect(),
         ..online_path(&short_id, 0)
     };
@@ -259,6 +261,65 @@ async fn the_streamer_is_no_viewer_of_their_own_stream() {
     ctx.live.apply_media_state(Some(&[readers(&["monitor"])])).await.unwrap();
     let row = ctx.row(&stream).await;
     assert_eq!((row.viewer_count, row.peak_viewer_count), (0, 1));
+    ctx.end(&alice, &stream).await;
+}
+
+/// Viewers are people: an account is one on all its devices, and a player that opens the stream again
+/// keeps its place, in the number shown and in the peak.
+#[tokio::test]
+async fn a_viewer_with_several_sessions_is_one() {
+    let _turn = TURN.lock().await;
+    let ctx = start_with(with_media_server()).await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let channel = ctx.channel(&alice, "ひとり一つch").await;
+    let count = async |stream: &Stream, sessions: &[(&str, String)]| {
+        let short_id = &card(stream).short_id;
+        for (session, query) in sessions {
+            let read = AuthRequest {
+                action: "read".into(),
+                path: format!("live/{short_id}"),
+                protocol: "webrtc".into(),
+                id: Some((*session).to_owned()),
+                query: query.clone(),
+                ..Default::default()
+            };
+            assert_eq!(ctx.live.authorize_media(&read).await.unwrap(), Ok(()));
+        }
+        let reader_ids = sessions.iter().map(|(id, _)| ("webRTCSession".to_owned(), (*id).to_owned())).collect();
+        ctx.live.apply_media_state(Some(&[MediaPath { reader_ids, ..online_path(short_id, 0) }])).await.unwrap();
+        let row = ctx.row(stream).await;
+        (row.viewer_count, row.peak_viewer_count)
+    };
+    let (mine, theirs) = (format!("player={}", Uuid::new_v4()), format!("player={}", Uuid::new_v4()));
+
+    // Two devices of one account, and one of them opens the stream again.
+    let stream = ctx.on_air(&alice, &channel, "二台で見る").await;
+    let seen = ctx.get_stream(Some(&bob), &card(&stream).id).await.unwrap();
+    let token = format!("t={}", seen.playback.as_option().unwrap().token);
+    let (phone, desk) = (format!("{token}&{mine}"), format!("{token}&{theirs}"));
+    let sessions = [("phone", phone.clone()), ("desk", desk), ("phone-again", phone), ("elsewhere", token)];
+    assert_eq!(count(&stream, &sessions).await, (1, 1));
+    ctx.end(&alice, &stream).await;
+
+    // Nobody signed in: a player that opens the stream again is one, two players are two.
+    let stream = ctx.on_air(&alice, &channel, "ゲストが見る").await;
+    assert_eq!(count(&stream, &[("first", mine.clone()), ("again", mine.clone())]).await, (1, 1));
+    assert_eq!(count(&stream, &[("again", mine.clone()), ("other", theirs.clone())]).await, (2, 2));
+    ctx.end(&alice, &stream).await;
+
+    // A stranger takes nobody's place: not by a session's ID, not by what is stored of its place, and not by
+    // a name anybody could think of, which is no name.
+    let stream = ctx.on_air(&alice, &channel, "人の席").await;
+    assert_eq!(count(&stream, &[("first", mine.clone())]).await, (1, 1));
+    let key = format!("live:sessions:{}", sid(&stream));
+    let stored: String =
+        redis::cmd("HGET").arg(key).arg("first").query_async(&mut ctx.app.core.cache.conn()).await.unwrap();
+    let hash = stored.rsplit_once('.').unwrap().1;
+    assert!(!mine.contains(hash));
+    let strangers = ["player=first".to_owned(), format!("player={stored}"), format!("player={hash}")];
+    let [by_id, by_place, by_hash] = strangers;
+    let sessions = [("first", mine), ("a", by_id.clone()), ("b", by_id), ("c", by_place), ("d", by_hash)];
+    assert_eq!(count(&stream, &sessions).await, (5, 5));
     ctx.end(&alice, &stream).await;
 }
 

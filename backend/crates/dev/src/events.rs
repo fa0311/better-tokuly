@@ -3,20 +3,6 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// `dev.token.revoked` and `dev.authorization.revoked`: a credential of
-/// `user_id`'s ended, the account it acted as. No actor.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AccessEnded {
-    pub user_id: Uuid,
-}
-
-/// `dev.app.deleted` and `dev.app.disabled`: nobody's consent to it lets it
-/// in any more. No actor.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AppEnded {
-    pub app_id: Uuid,
-}
-
 /// `dev.bot.transferred`: a bot was handed over (`from_id` to `to_id`).
 /// Actor: the receiver, who accepted.
 #[derive(Debug, Clone, Serialize, Deserialize)]

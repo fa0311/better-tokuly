@@ -5,7 +5,8 @@ use tokuly_proto::chat::*;
 
 use crate::{
     Chat,
-    secret::{KeyPackageIn, WelcomeIn, key_package_invalid},
+    conversations::NewGroup,
+    secret::{CommitIn, KeyPackageIn, key_package_invalid},
 };
 
 /// The caller, who must be signed in with a session: a device belongs to a
@@ -25,6 +26,24 @@ impl SecretTalkService for Chat {
             let auth = session(&ctx)?;
             let access = self.start_secret_talk(auth.user_id, parse_id(request.user_id)?).await?;
             ok(StartSecretTalkResponse {
+                conversation: self.conversation_for(&access).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn start_secret_group(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, StartSecretGroupRequest>,
+    ) -> ServiceResult<StartSecretGroupResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            self.ensure_secret_enabled()?;
+            let members = request.member_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
+            let access = self.create_group(auth.user_id, &members, NewGroup::Secret).await?;
+            ok(StartSecretGroupResponse {
                 conversation: self.conversation_for(&access).await?.into(),
                 ..Default::default()
             })
@@ -109,6 +128,7 @@ impl SecretTalkService for Chat {
                     })
                     .collect(),
                 open: group.open,
+                name_digest: group.name_digest.unwrap_or_default(),
                 ..Default::default()
             })
         })
@@ -174,26 +194,21 @@ impl SecretTalkService for Chat {
     ) -> ServiceResult<CommitResponse> {
         handle(async {
             let auth = session(&ctx)?;
-            let welcomes = request
-                .welcomes
-                .iter()
-                .map(|welcome| {
-                    Ok(WelcomeIn {
-                        device_id: parse_id(welcome.device_id)?,
-                        key_package_id: parse_id(welcome.key_package_id)?,
-                        data: welcome.welcome.to_vec(),
-                    })
-                })
-                .collect::<AppResult<Vec<WelcomeIn>>>()?;
+            let new = CommitIn {
+                epoch: request.epoch,
+                data: request.commit.to_vec(),
+                restart: request.restart,
+                device_ids: request.device_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?,
+                welcome: request.welcome.to_vec(),
+                welcomed: request
+                    .welcomed
+                    .iter()
+                    .map(|added| Ok((parse_id(added.device_id)?, parse_id(added.key_package_id)?)))
+                    .collect::<AppResult<Vec<(Uuid, Uuid)>>>()?,
+                name_digest: (!request.name_digest.is_empty()).then(|| request.name_digest.to_vec()),
+            };
             let epoch = self
-                .secret_commit(
-                    auth,
-                    parse_id(request.conversation_id)?,
-                    parse_id(request.device_id)?,
-                    request.epoch,
-                    request.commit,
-                    &welcomes,
-                )
+                .secret_commit(auth, parse_id(request.conversation_id)?, parse_id(request.device_id)?, &new)
                 .await?;
             ok(CommitResponse { epoch, ..Default::default() })
         })
@@ -226,7 +241,15 @@ impl SecretTalkService for Chat {
             ok(ListCommitsResponse {
                 commits: commits
                     .into_iter()
-                    .map(|(epoch, commit)| GroupCommit { epoch, commit, ..Default::default() })
+                    .map(|commit| GroupCommit {
+                        epoch: commit.epoch,
+                        commit: commit.data,
+                        device_id: commit.device_id.map(|id| id.to_string()).unwrap_or_default(),
+                        device_ids: commit.device_ids.iter().map(Uuid::to_string).collect(),
+                        restart: commit.restart,
+                        name_digest: commit.name_digest.unwrap_or_default(),
+                        ..Default::default()
+                    })
                     .collect(),
                 ..Default::default()
             })

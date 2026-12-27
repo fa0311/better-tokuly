@@ -130,6 +130,35 @@ describe("what the server lists", () => {
     expect(things([listed("geo.visit", { path: "/map" })])).toMatchObject([{ path: "" }]);
   });
 
+  it("knows a drop as this viewer has it, until it ends", () => {
+    const ends = "2027-01-26T00:00:00Z";
+    const drop = (kind: string, withUsers: object[] = []) =>
+      listed(kind, {
+        id: "d",
+        path: "/map?drop=d",
+        subject: { type: common.SubjectType.DROP, id: "d" },
+        dataJson: JSON.stringify({ ends_at: ends }),
+        withUsers,
+      } as never);
+    const sealed = things([drop("drop.sealed")])[0];
+    expect(sealed).toMatchObject({
+      id: "activity:d",
+      kind: "drop",
+      endedAt: Date.parse(ends),
+      drop: { id: "d", state: "sealed", foundBy: [] },
+    });
+    // Nothing of what is in it, not even that there is something.
+    expect(sealed).toMatchObject({ title: "", picture: undefined });
+    expect(things([drop("drop.opened")])[0]).toMatchObject({
+      id: "activity:d",
+      drop: { state: "opened" },
+    });
+    // That two found it is news again, and names the other one.
+    const found = things([drop("drop.found", [{ id: "ren" }, { id: "mei" }])])[0];
+    expect(found?.id).toBe("activity:d:found");
+    expect(found?.drop?.foundBy.map(({ id }) => id)).toEqual(["mei"]);
+  });
+
   it("read twice, counts once", () => {
     const note = things([listed("note.posted")]);
     expect(merged(note, note)).toHaveLength(1);
@@ -219,7 +248,7 @@ describe("together", () => {
     ];
     expect(roomHappenings(friends, { kind: "space", id: "s" })).toMatchObject([
       { kind: "together", user: aoi, room: "space:s", path: "/spaces/s" },
-      { kind: "room", room: "hangout:h", path: "/hangouts/h" },
+      { kind: "room", room: "hangout:h", path: "/spaces/hangouts/h" },
     ]);
     expect(roomHappenings(friends, null).map(({ kind }) => kind)).toEqual(["room", "room"]);
     expect([...openRooms(undefined, friends, null)]).toEqual(["space:s", "hangout:h"]);

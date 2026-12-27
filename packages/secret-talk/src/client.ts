@@ -4,32 +4,41 @@
  * it other than as types.
  */
 import type { chat } from "@tokuly/api";
-import { type OutgoingMessage, personId } from "@tokuly/core/chat";
-import type { PreparedFile, SealedFile } from "./files";
+import { isGroup, type OutgoingMessage, personId } from "@tokuly/core/chat";
+import type { People, When } from "./engine";
+import type { DecryptedFile } from "./evidence";
+import type { PreparedFile, SealedFile, SealedUpload, StoredBytes } from "./files";
 import type { ExternalPart, MediaItem, Payload } from "./payload";
 import type { SafetyNumber } from "./safety";
 import type { FileRef } from "./shown-files";
 import type { SafetyComparison, SecretState } from "./state";
 import type { SecretTalks } from "./talks";
 
-export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile };
+export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile, SealedUpload };
 
-export interface SecretClientOptions {
+export interface SecretClientOptions<Stored extends StoredBytes = StoredBytes> {
   /** Loads the cryptography and makes the account's talks; asked again after a failure. */
-  open(userId: string): Promise<SecretTalks>;
+  open(userId: string): Promise<SecretTalks<Stored>>;
+  /** Reads what the account's groups are called (`namesIn`), without the cryptography. */
+  names(userId: string): Promise<Record<string, string>>;
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
 }
 
-export class SecretClient {
-  private current: { userId: string; talks: Promise<SecretTalks> } | undefined;
+export class SecretClient<Stored extends StoredBytes = StoredBytes> {
+  private current: { userId: string; talks: Promise<SecretTalks<Stored>> } | undefined;
+  /** The names being read, or read: the store is open for them meanwhile. */
+  private named: { userId: string; done: Promise<void> } | undefined;
 
-  constructor(private readonly options: SecretClientOptions) {}
+  constructor(private readonly options: SecretClientOptions<Stored>) {}
 
-  /** Brings a secret talk up to date; `members` are its two people. */
-  sync(conversationId: string, members: string[], myId: string): void {
+  /**
+   * Brings a secret talk up to date; `people` as `peopleOf` says them. `inTurn` where every device of
+   * the talk was told of the same change, so that one of them brings the group in line.
+   */
+  sync(conversationId: string, people: People, myId: string, when: When = "now"): void {
     void this.talks(myId)
-      .then((talks) => talks.sync(conversationId, members))
+      .then((talks) => talks.sync(conversationId, people, when))
       .catch((error) => {
         console.error("secret talk: could not load", error);
         this.options.change((state) => ({
@@ -54,9 +63,45 @@ export class SecretClient {
         .catch(() => {});
   }
 
+  /** The person left the talk or was removed: its keys leave this device, opened or not. */
+  left(conversationId: string, myId: string): void {
+    void this.talks(myId)
+      .then((talks) => talks.left(conversationId))
+      .catch((error) => console.error("secret talk: could not drop the keys", error));
+  }
+
   /** The connection is back: the talks opened since the app started read what they missed. */
   resynchronize(): void {
     void this.current?.talks.then((talks) => talks.resynchronize()).catch(() => {});
+  }
+
+  /**
+   * Reads what the account's groups are called, once: a list shows them before any talk is opened.
+   * What a talk says meanwhile is newer.
+   */
+  readNames(myId: string): void {
+    if (this.named?.userId === myId) return;
+    const open = this.current?.userId === myId ? this.current.talks : undefined;
+    const read = open ? open.then((talks) => talks.names()) : this.options.names(myId);
+    const named = { userId: myId, done: Promise.resolve() };
+    this.named = named;
+    named.done = read
+      .catch((error): Record<string, string> => {
+        console.error("secret talk: could not read the names", error);
+        return {};
+      })
+      .then((names) => {
+        if (this.named === named)
+          this.options.change((state) => ({
+            names: { ...names, ...state.names },
+            namesRead: true,
+          }));
+      });
+  }
+
+  /** Gives a group another name; the owner and admins may. */
+  async rename(conversationId: string, myId: string, name: string): Promise<void> {
+    await (await this.talks(myId)).rename(conversationId, name);
   }
 
   /** Sends a payload; resolves with the stored message. */
@@ -68,20 +113,15 @@ export class SecretClient {
     files: readonly SealedFile[] = [],
   ): Promise<chat.Message> {
     const talks = await this.talks(myId);
-    return talks.send(conversation.id, membersOf(conversation), clientId, payload, files);
+    return talks.send(conversation.id, peopleOf(conversation), clientId, payload, files);
   }
 
   /**
-   * Encrypts a file, and its preview, and uploads them with `upload`, which answers the ID of the
-   * stored bytes; `limit` is the most a file may have (`maxSecretFileBytes`).
+   * Encrypts a file and its preview, to be uploaded (`uploadsOf`); `limit` is the most a file may
+   * have (`maxSecretFileBytes`).
    */
-  async sendFile(
-    myId: string,
-    file: PreparedFile,
-    upload: (sealed: Uint8Array) => Promise<string>,
-    limit: number,
-  ): Promise<SealedFile> {
-    return (await this.talks(myId)).sendFile(file, upload, limit);
+  async sealFile(myId: string, file: PreparedFile, limit: number): Promise<SealedFile<Stored>> {
+    return (await this.talks(myId)).sealFile(file, limit);
   }
 
   /** A file of a message is on the screen until `hideFile`: `SecretState.files` says how far it is. */
@@ -98,30 +138,46 @@ export class SecretClient {
     return (await this.talks(myId)).retryFile(ref);
   }
 
-  /**
-   * The talk's safety number, for a client whose code does not come from the server. It is handed to
-   * the screen that asked and kept nowhere.
-   */
-  async safety(conversationId: string, myId: string): Promise<SafetyNumber | undefined> {
-    return (await this.talks(myId)).safety(conversationId);
+  /** A file of a message, decrypted (`evidenceOf`); none when it is gone or is not what the message says. */
+  async readFile(ref: FileRef, myId: string): Promise<DecryptedFile<Stored> | undefined> {
+    return (await this.talks(myId)).readFile(ref);
   }
 
-  /** Compares the code of the other person's phone with this one's (`SafetyComparison`). */
+  /**
+   * The safety number with another person of the talk, for a client whose code does not come from the server. It is handed to
+   * the screen that asked and kept nowhere.
+   */
+  async safety(
+    conversationId: string,
+    myId: string,
+    person: string,
+  ): Promise<SafetyNumber | undefined> {
+    return (await this.talks(myId)).safety(conversationId, person);
+  }
+
+  /** Compares the code of another member's phone with this one's (`SafetyComparison`). */
   async compare(conversationId: string, myId: string, scanned: string): Promise<SafetyComparison> {
     return (await this.talks(myId)).compare(conversationId, scanned);
   }
 
   /** Lets go of the account's store, so it can be deleted. */
   async close(): Promise<void> {
-    const held = this.current;
+    const [held, named] = [this.current, this.named];
     this.current = undefined;
+    this.named = undefined;
+    await named?.done;
     await held?.talks.then((talks) => talks.close()).catch(() => {});
   }
 
-  private talks(userId: string): Promise<SecretTalks> {
+  private talks(userId: string): Promise<SecretTalks<Stored>> {
     if (this.current?.userId === userId) return this.current.talks;
+    const named = this.named?.userId === userId ? this.named : undefined;
     void this.close();
-    const talks = this.options.open(userId);
+    this.named = named;
+    // One at a time has the store open.
+    const talks = named
+      ? named.done.then(() => this.options.open(userId))
+      : this.options.open(userId);
     this.current = { userId, talks };
     talks.catch(() => {
       if (this.current?.talks === talks) this.current = undefined;
@@ -130,9 +186,28 @@ export class SecretClient {
   }
 }
 
-/** The two people of a talk. */
-export function membersOf(conversation: chat.Conversation): string[] {
+/** Whose devices a talk is for: its two people, or whoever is in the group. */
+export function peopleOf(conversation: chat.Conversation): People {
+  if (isGroup(conversation)) return undefined;
   return conversation.members.map((member) => personId(member) ?? "");
+}
+
+/** What an encrypted upload is declared as, whatever it holds. */
+export const SEALED_TYPE = "application/octet-stream";
+
+/** What of a file goes to the server: its preview first, which is small. */
+export const uploadsOf = <Stored extends StoredBytes>({
+  file,
+  preview,
+}: SealedFile<Stored>): SealedUpload<Stored>[] => (preview ? [preview, file] : [file]);
+
+/** What a message says of a file, once the server has all of it. */
+export function itemOf({ about, file, preview }: SealedFile): MediaItem {
+  const placed = ({ part, assetId }: SealedUpload) => {
+    if (!assetId) throw new Error("the file is not uploaded");
+    return { ...part, url: assetId };
+  };
+  return { ...about, file: placed(file), ...(preview && { preview: placed(preview) }) };
 }
 
 /**
@@ -165,7 +240,7 @@ export function payloadOf(
     return {
       t: "media",
       text: item.text,
-      items: sealed.map((file) => file.item),
+      items: sealed.map(itemOf),
       ...(reply ? { reply } : {}),
     };
   return { t: "text", text: item.text, ...(reply ? { reply } : {}) };

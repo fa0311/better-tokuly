@@ -1,8 +1,8 @@
 //! Realtime pushes: `CommunityEvent` on the topic `community:<id>` and to
 //! the users concerned. Best effort, always after the change committed.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, realtime::MAX_EXCEPT};
 use tokuly_proto::community::{self as pb, MemberRole, community_event::Event as Push};
 
 use crate::{
@@ -15,7 +15,76 @@ fn community_event(event: Push) -> pb::CommunityEvent {
     pb::CommunityEvent { event: Some(event), ..Default::default() }
 }
 
+/// Who a post is not there for, because of a block with whoever wrote it.
+/// They hear nothing of it.
+pub(crate) enum Away {
+    Known(Vec<Uuid>),
+    /// More than a push can leave out (or not known right now). Everybody is
+    /// told by ID, and the fetch refuses those it is not for.
+    TooMany,
+}
+
+impl Away {
+    /// Those a push can leave out.
+    pub fn known(&self) -> &[Uuid] {
+        match self {
+            Self::Known(people) => people,
+            Self::TooMany => &[],
+        }
+    }
+
+    /// Whether a push may carry the post itself.
+    ///
+    /// The topic is guarded when it is subscribed to, not afterwards: someone
+    /// removed from a restricted or hidden community (or subscribed while it
+    /// was still public) keeps listening. So only a public community's posts
+    /// travel on its topic; everywhere else it carries IDs, and the fetch
+    /// checks who is asking.
+    pub fn carries_posts_of(&self, community: &CommunityRow) -> bool {
+        community.is_public() && matches!(self, Self::Known(_))
+    }
+}
+
+/// How a reply left public view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Left {
+    /// Its author and the staff still list it.
+    Hidden,
+    Deleted,
+}
+
 impl Community {
+    /// Whom a post by the first of `authors`, under those by the others, is not
+    /// there for. An anonymous one is there for everybody.
+    pub(crate) async fn away_from(&self, authors: &[Uuid], anonymous: bool) -> Away {
+        if anonymous {
+            return Away::Known(Vec::new());
+        }
+        let mut away: HashSet<Uuid> = HashSet::new();
+        for author in authors {
+            match self.blocked(Some(*author)).await {
+                Ok(blocked) => away.extend(blocked),
+                Err(error) => {
+                    tracing::warn!(%error, "whom a post is not for could not be read");
+                    return Away::TooMany;
+                }
+            }
+        }
+        if away.len() > MAX_EXCEPT { Away::TooMany } else { Away::Known(away.into_iter().collect()) }
+    }
+
+    /// [`Self::push_topic`], but not to `except`.
+    pub(crate) async fn push_topic_except(&self, community_id: Uuid, event: impl Into<Push>, except: &[Uuid]) {
+        let event = community_event(event.into());
+        self.core.rt.notify_topic_except(&model::topic(community_id), &event, except).await;
+    }
+
+    /// Pushes an event to those of `people` who follow the community's topic.
+    pub(crate) async fn push_topic_only(&self, community_id: Uuid, event: impl Into<Push>, people: &[Uuid]) {
+        let event = community_event(event.into());
+        self.core.rt.notify_topic_only(&model::topic(community_id), &event, people).await;
+    }
+
     /// Pushes an event to everyone following the community's topic.
     pub(crate) async fn push_topic(&self, community_id: Uuid, event: impl Into<Push>) {
         self.core.rt.notify_topic(&model::topic(community_id), &community_event(event.into())).await;
@@ -115,20 +184,19 @@ impl Community {
     }
 
     async fn push_thread_counts_now(&self, thread_id: Uuid) {
-        let row: Result<Option<(Uuid, i32, i64, i32)>, _> = sqlx::query_as(
-            "SELECT community_id, reply_count, like_count, comment_count FROM community_threads
+        let row: Result<Option<(Uuid, i32, i64)>, _> = sqlx::query_as(
+            "SELECT community_id, reply_count, like_count FROM community_threads
              WHERE id = $1 AND deleted_at IS NULL AND state = 1",
         )
         .bind(thread_id)
         .fetch_optional(&self.core.db)
         .await;
-        if let Ok(Some((community_id, reply_count, like_count, comment_count))) = row {
+        if let Ok(Some((community_id, reply_count, like_count))) = row {
             let event = pb::ThreadCountsChanged {
                 community_id: community_id.to_string(),
                 thread_id: thread_id.to_string(),
                 reply_count,
                 like_count,
-                comment_count,
                 ..Default::default()
             };
             self.push_topic(community_id, event).await;

@@ -44,9 +44,15 @@ cd "$root"
 from="$(hostname):$root"
 owner=$(ssh "$BOX" "mkdir -p ~/tokuly-dev/wt/$name && { [ -e ~/tokuly-dev/wt/$name.from ] || printf '%s\n' $(printf %q "$from") >~/tokuly-dev/wt/$name.from; } && cat ~/tokuly-dev/wt/$name.from")
 [ "$owner" = "$from" ] || { echo "build-box: $name is the copy of $owner; take your checkout's name: $("$root/tools/agent/scratch.sh" name), or --drop that copy when its work is done" >&2; exit 2; }
-# Tracked and new files; a tracked file deleted here is left out and removed there.
+# Tracked and new files, as they are now. The copy keeps the list of what it was sent (`.sent-files`): what
+# an earlier run sent and this one does not (deleted here, or of the branch before) is removed there first,
+# so that no migration, test or source file of another branch is built along.
+sent=$(mktemp); trap 'rm -f "$sent"' EXIT
 git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done \
-  | rsync -a --from0 --files-from=- --delete-missing-args ./ "$BOX:tokuly-dev/wt/$name/"
+  | LC_ALL=C sort -z -u >"$sent"
+ssh "$BOX" "cd ~/tokuly-dev/wt/$name && cat >.sent-files.new && { [ ! -e .sent-files ] || LC_ALL=C comm -z -23 .sent-files .sent-files.new | xargs -0 -r rm -f --; } && mv .sent-files.new .sent-files" <"$sent"
+rsync -a --from0 --files-from="$sent" ./ "$BOX:tokuly-dev/wt/$name/"
+rm -f "$sent"; trap - EXIT
 # Which files differ from main's: the copy has no git, and rustc-gate builds the crates of these incrementally.
 { git diff --name-only "$(git merge-base HEAD origin/main)"; git ls-files --others --exclude-standard; } \
   | ssh "$BOX" "cat > ~/tokuly-dev/wt/$name/.changed-files"

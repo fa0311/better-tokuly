@@ -75,6 +75,7 @@ pub mod keys;
 mod known_to;
 mod leaving;
 mod mentions;
+mod missed;
 mod moving;
 mod nodeinfo;
 pub mod notes;
@@ -94,7 +95,7 @@ pub use config::FederationConfig;
 pub use delivery::Deliver;
 pub use notes::{
     Polled, PublicFile, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemoteChoice, RemoteEmoji, RemoteImage,
-    RemoteMedia, RemoteMediaKind, RemotePoll, RemotePost, RemoteTimeline, RemoteVote, Taken, TallyChange,
+    RemoteMedia, RemoteMediaKind, RemotePoll, RemotePost, RemoteTimeline, RemoteVote, Said, Taken, TallyChange,
 };
 
 pub use people::People;

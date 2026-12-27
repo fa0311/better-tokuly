@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MailLinkPage } from "#/components/mail-link-page";
+import { parseTokenSearch } from "#/lib/link-secrets";
 
 export const Route = createFileRoute("/verify-email")({
-  validateSearch: (search): { token?: string } => ({
-    token: typeof search.token === "string" ? search.token : undefined,
-  }),
+  validateSearch: parseTokenSearch,
   component: VerifyEmail,
 });
 

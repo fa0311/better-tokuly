@@ -168,14 +168,20 @@ export function patchConversation(
   return true;
 }
 
-/** Forgets a conversation that left the viewer's lists (left, removed, hidden, declined). */
+/**
+ * Forgets a conversation that left the viewer's lists (left, removed, hidden, declined). One that is
+ * open is asked for again, and its screen says what the server does: a query that is only removed
+ * tells nobody who watches it, and who was removed would go on seeing the talk with a place to write.
+ */
 export function dropConversation(queryClient: QueryClient, id: string): void {
   for (const filter of FILTERS)
     pushTo<ListData>(queryClient, chatKeys.list(filter), (data) => listWithout(data, id));
-  queryClient.removeQueries({ queryKey: chatKeys.conversation(id), exact: true });
+  const conversation = { queryKey: chatKeys.conversation(id), exact: true };
+  queryClient.removeQueries({ ...conversation, type: "inactive" });
   queryClient.removeQueries({ queryKey: chatKeys.timeline(id), exact: true });
   queryClient.removeQueries({ queryKey: chatKeys.personas(id), exact: true });
   pushGone(queryClient, id);
+  void queryClient.resetQueries({ ...conversation, type: "active" });
 }
 
 /**

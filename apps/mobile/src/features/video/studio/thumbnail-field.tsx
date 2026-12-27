@@ -20,6 +20,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 
@@ -164,7 +165,9 @@ function FramePicker({
   const [capturing, setCapturing] = useState(false);
   // The MP4 when there is one: a frame cannot be read out of every stream.
   const uri = mediaUrl(playback.mp4Url || playback.hlsUrl);
-  const player = useVideoPlayer(uri ? { uri } : null);
+  const player = useVideoPlayer(uri ? { uri } : null, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
+  });
 
   const capture = async () => {
     setCapturing(true);

@@ -6,8 +6,9 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
-use tokuly_proto::emoji::{__buffa::oneof::bulk_update_emoji_request::Change, *};
+use tokuly_proto::emoji::{__buffa::oneof::bulk_update_emoji_request::Change as Asked, *};
 
 use crate::{
     Emoji, catalog,
@@ -29,6 +30,28 @@ const TRUST_CHANGES_PER_USER_AN_HOUR: u32 = 10;
 /// The moderator calling an RPC of this service (`FORBIDDEN` for anyone else).
 fn moderator(ctx: &RequestContext) -> AppResult<Uuid> {
     Ok(ctx.require_role(MODERATOR)?.user_id)
+}
+
+/// How the audit log names what is changed here.
+const EMOJI: &str = "emoji";
+const CATEGORY: &str = "emoji_category";
+
+/// The entry of an edit: which fields it was, and the name and the switches as they were and are.
+fn edited(before: &EmojiRow, after: &EmojiRow, changed: &[&str]) -> Change {
+    let state = |emoji: &EmojiRow| {
+        serde_json::json!({
+            "name": emoji.name, "sensitive": emoji.sensitive,
+            "adults_only": emoji.adults_only, "local_only": emoji.local_only,
+        })
+    };
+    let mut now = state(after);
+    now["changed"] = changed.into();
+    Change::to(ChangeKind::EmojiUpdated, EMOJI, after.id).of(after.author_id).before(state(before)).after(now)
+}
+
+fn deleted(emoji: &EmojiRow) -> Change {
+    let state = serde_json::json!({ "name": emoji.name });
+    Change::to(ChangeKind::EmojiDeleted, EMOJI, emoji.id).of(emoji.author_id).before(state)
 }
 
 fn name_taken() -> AppError {
@@ -103,9 +126,21 @@ impl Emoji {
         Ok(Some(author_id))
     }
 
+    /// The moderator who is about to change something.
+    fn changer(&self, ctx: &RequestContext) -> AppResult<Changer> {
+        self.core.staff_changes.by(ctx, MODERATOR)
+    }
+
     /// Runs one moderator decision on one emoji and returns it as the
     /// moderator sees it afterwards.
-    async fn decide<F>(&self, moderator_id: Uuid, reference: &str, decision: F) -> AppResult<EmojiDetail>
+    async fn decide<F>(
+        &self,
+        staff: &Changer,
+        reference: &str,
+        kind: ChangeKind,
+        reason: &str,
+        decision: F,
+    ) -> AppResult<EmojiDetail>
     where
         F: AsyncFnOnce(&mut Tx<'_>, &mut Effects, &EmojiRow) -> AppResult<EmojiRow>,
     {
@@ -117,8 +152,9 @@ impl Emoji {
         let mut fx = Effects::default();
         let current = emojis::lock(&mut tx, found.id).await?;
         let decided = decision(&mut tx, &mut fx, &current).await?;
+        staff.record(&mut tx, Change::to(kind, EMOJI, decided.id).of(decided.author_id).reason(reason)).await?;
         self.commit(tx, fx).await?;
-        self.detail(&decided, Viewer::moderator(moderator_id)).await
+        self.detail(&decided, Viewer::moderator(staff.id)).await
     }
 
     /// All categories in display order, after a change to them.
@@ -171,10 +207,10 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, ApproveEmojiRequest>,
     ) -> ServiceResult<ApproveEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let emoji = self
-                .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
-                    emojis::approve(tx, fx, emoji, moderator_id).await
+                .decide(&staff, request.emoji_id, ChangeKind::EmojiApproved, "", async |tx, fx, emoji| {
+                    emojis::approve(tx, fx, emoji, staff.id).await
                 })
                 .await?;
             ok(ApproveEmojiResponse { emoji: emoji.into(), ..Default::default() })
@@ -188,11 +224,11 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, RejectEmojiRequest>,
     ) -> ServiceResult<RejectEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let reason = validate::reason(request.reason)?;
             let emoji = self
-                .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
-                    emojis::reject(tx, fx, emoji, moderator_id, &reason).await
+                .decide(&staff, request.emoji_id, ChangeKind::EmojiRejected, &reason, async |tx, fx, emoji| {
+                    emojis::reject(tx, fx, emoji, staff.id, &reason).await
                 })
                 .await?;
             ok(RejectEmojiResponse { emoji: emoji.into(), ..Default::default() })
@@ -251,13 +287,13 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, AddEmojiRequest>,
     ) -> ServiceResult<AddEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let request = request.to_owned_message();
             let name = validate::name(&request.name)?;
             let aliases = validate::aliases(&request.aliases)?;
             let license = validate::license(&request.license)?;
             let author_id = self.credited_author(&request.author_id).await?;
-            let picture = self.picture(&request.asset_id, moderator_id).await?;
+            let picture = self.picture(&request.asset_id, staff.id).await?;
 
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
@@ -274,12 +310,14 @@ impl EmojiAdminService for Emoji {
                 author_id,
             };
             let emoji =
-                emojis::create(&mut tx, &mut fx, &new, Admission::Catalog(emojis::AddedVia::Staff), Some(moderator_id))
+                emojis::create(&mut tx, &mut fx, &new, Admission::Catalog(emojis::AddedVia::Staff), Some(staff.id))
                     .await?
                     .ok_or_else(name_taken)?;
+            let change = Change::to(ChangeKind::EmojiAdded, EMOJI, emoji.id).of(author_id);
+            staff.record(&mut tx, change.after(serde_json::json!({ "name": emoji.name }))).await?;
             self.commit(tx, fx).await?;
             ok(AddEmojiResponse {
-                emoji: self.detail(&emoji, Viewer::moderator(moderator_id)).await?.into(),
+                emoji: self.detail(&emoji, Viewer::moderator(staff.id)).await?.into(),
                 ..Default::default()
             })
         })
@@ -292,7 +330,7 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, UpdateEmojiRequest>,
     ) -> ServiceResult<UpdateEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let request = request.to_owned_message();
             let found = emojis::require(&self.core, &request.emoji_id).await?;
             let mut edit = Edit {
@@ -308,7 +346,7 @@ impl EmojiAdminService for Emoji {
                 edit.author_id = Some(self.credited_author(author_id).await?);
             }
             if let Some(asset_id) = &request.asset_id {
-                edit.picture = Some(self.picture(asset_id, moderator_id).await?);
+                edit.picture = Some(self.picture(asset_id, staff.id).await?);
             }
 
             let mut tx = self.core.db.begin().await?;
@@ -320,12 +358,15 @@ impl EmojiAdminService for Emoji {
             let current = emojis::lock(&mut tx, found.id).await?;
             let (emoji, changed) = emojis::edit(&mut tx, &mut fx, &current, edit).await?;
             if !changed.is_empty() {
-                emojis::record_edit(&mut tx, emoji.id, moderator_id, &changed).await?;
+                emojis::record_edit(&mut tx, emoji.id, staff.id, &changed).await?;
                 fx.author_updates.push(emoji.id);
+                staff.record(&mut tx, edited(&current, &emoji, &changed)).await?;
+            } else {
+                staff.nothing_changed();
             }
             self.commit(tx, fx).await?;
             ok(UpdateEmojiResponse {
-                emoji: self.detail(&emoji, Viewer::moderator(moderator_id)).await?.into(),
+                emoji: self.detail(&emoji, Viewer::moderator(staff.id)).await?.into(),
                 ..Default::default()
             })
         })
@@ -338,11 +379,11 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, DisableEmojiRequest>,
     ) -> ServiceResult<DisableEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let reason = validate::reason(request.reason)?;
             let emoji = self
-                .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
-                    emojis::disable(tx, fx, emoji, Some(moderator_id), &reason, None).await
+                .decide(&staff, request.emoji_id, ChangeKind::EmojiDisabled, &reason, async |tx, fx, emoji| {
+                    emojis::disable(tx, fx, emoji, Some(staff.id), &reason, None).await
                 })
                 .await?;
             ok(DisableEmojiResponse { emoji: emoji.into(), ..Default::default() })
@@ -356,10 +397,10 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, EnableEmojiRequest>,
     ) -> ServiceResult<EnableEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let emoji = self
-                .decide(moderator_id, request.emoji_id, async |tx, fx, emoji| {
-                    emojis::enable(tx, fx, emoji, moderator_id).await
+                .decide(&staff, request.emoji_id, ChangeKind::EmojiEnabled, "", async |tx, fx, emoji| {
+                    emojis::enable(tx, fx, emoji, staff.id).await
                 })
                 .await?;
             ok(EnableEmojiResponse { emoji: emoji.into(), ..Default::default() })
@@ -373,12 +414,13 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, DeleteEmojiRequest>,
     ) -> ServiceResult<DeleteEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let found = emojis::require(&self.core, request.emoji_id).await?;
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             let emoji = emojis::lock(&mut tx, found.id).await?;
-            emojis::delete(&mut tx, &mut fx, &emoji, RemovedBecause::Deleted, Some(moderator_id)).await?;
+            emojis::delete(&mut tx, &mut fx, &emoji, RemovedBecause::Deleted, Some(staff.id)).await?;
+            staff.record(&mut tx, deleted(&emoji)).await?;
             self.commit(tx, fx).await?;
             ok(DeleteEmojiResponse::default())
         })
@@ -391,7 +433,7 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, BulkUpdateEmojiRequest>,
     ) -> ServiceResult<BulkUpdateEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let request = request.to_owned_message();
             let emoji_ids = bulk_ids(&request.emoji_ids)?;
             let Some(change) = request.change else {
@@ -401,21 +443,25 @@ impl EmojiAdminService for Emoji {
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             let change = match change {
-                Change::SetCategory(category) => BulkChange::Category(categories::resolve(&mut tx, &category).await?),
-                Change::AddAliases(list) => BulkChange::AddAliases(validate::aliases(&list.aliases)?),
-                Change::RemoveAliases(list) => BulkChange::RemoveAliases(validate::aliases(&list.aliases)?),
-                Change::SetAliases(list) => BulkChange::SetAliases(validate::aliases(&list.aliases)?),
-                Change::SetLicense(license) => BulkChange::License(validate::license(&license)?),
-                Change::SetSensitive(sensitive) => BulkChange::Sensitive(sensitive),
-                Change::SetLocalOnly(local_only) => BulkChange::LocalOnly(local_only),
+                Asked::SetCategory(category) => BulkChange::Category(categories::resolve(&mut tx, &category).await?),
+                Asked::AddAliases(list) => BulkChange::AddAliases(validate::aliases(&list.aliases)?),
+                Asked::RemoveAliases(list) => BulkChange::RemoveAliases(validate::aliases(&list.aliases)?),
+                Asked::SetAliases(list) => BulkChange::SetAliases(validate::aliases(&list.aliases)?),
+                Asked::SetLicense(license) => BulkChange::License(validate::license(&license)?),
+                Asked::SetSensitive(sensitive) => BulkChange::Sensitive(sensitive),
+                Asked::SetLocalOnly(local_only) => BulkChange::LocalOnly(local_only),
             };
             let mut updated_count = 0;
             for current in emojis::lock_many(&mut tx, &emoji_ids).await? {
                 let (emoji, changed) = emojis::edit(&mut tx, &mut fx, &current, bulk_edit(&change, &current)).await?;
                 if !changed.is_empty() {
-                    emojis::record_edit(&mut tx, emoji.id, moderator_id, &changed).await?;
+                    emojis::record_edit(&mut tx, emoji.id, staff.id, &changed).await?;
+                    staff.record(&mut tx, edited(&current, &emoji, &changed)).await?;
                     updated_count += 1;
                 }
+            }
+            if updated_count == 0 {
+                staff.nothing_changed();
             }
             self.commit(tx, fx).await?;
             ok(BulkUpdateEmojiResponse { updated_count, ..Default::default() })
@@ -429,14 +475,18 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, BulkDeleteEmojiRequest>,
     ) -> ServiceResult<BulkDeleteEmojiResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let request = request.to_owned_message();
             let emoji_ids = bulk_ids(&request.emoji_ids)?;
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             let doomed = emojis::lock_many(&mut tx, &emoji_ids).await?;
             for emoji in &doomed {
-                emojis::delete(&mut tx, &mut fx, emoji, RemovedBecause::Deleted, Some(moderator_id)).await?;
+                emojis::delete(&mut tx, &mut fx, emoji, RemovedBecause::Deleted, Some(staff.id)).await?;
+                staff.record(&mut tx, deleted(emoji)).await?;
+            }
+            if doomed.is_empty() {
+                staff.nothing_changed();
             }
             self.commit(tx, fx).await?;
             ok(BulkDeleteEmojiResponse { deleted_count: doomed.len() as i32, ..Default::default() })
@@ -450,7 +500,7 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, SetSubmitterTrustedRequest>,
     ) -> ServiceResult<SetSubmitterTrustedResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let user_id = parse_id(request.user_id)?;
             let trusted = request.trusted;
             let active = tokuly_identity::users::filter_active(&self.core, &[user_id]).await?;
@@ -467,7 +517,7 @@ impl EmojiAdminService for Emoji {
                      WHERE NOT emoji_submitters.trusted",
                 )
                 .bind(user_id)
-                .bind(moderator_id)
+                .bind(staff.id)
                 .execute(&mut *tx)
                 .await?
             } else {
@@ -478,7 +528,14 @@ impl EmojiAdminService for Emoji {
                 .execute(&mut *tx)
                 .await?
             };
-            if changed.rows_affected() == 1 && trusted {
+            let changed = changed.rows_affected() == 1;
+            if changed {
+                let change = Change::to_person(ChangeKind::EmojiSubmitterTrust, user_id);
+                staff.record(&mut tx, change.after(serde_json::json!({ "trusted": trusted }))).await?;
+            } else {
+                staff.nothing_changed();
+            }
+            if changed && trusted {
                 let notice = NotificationRequest::new(
                     user_id,
                     "emoji.trusted",
@@ -487,7 +544,7 @@ impl EmojiAdminService for Emoji {
                         "これからは審査なしで絵文字を追加できるよ！",
                         "Your emoji now join the catalogue without review.",
                     ),
-                    "/emoji/submissions",
+                    tokuly_core::pages::EMOJI_SUBMISSIONS,
                 );
                 outbound::notify(&mut *tx, &notice).await?;
             }
@@ -545,10 +602,11 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, CreateCategoryRequest>,
     ) -> ServiceResult<CreateCategoryResponse> {
         handle(async {
-            moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
-            categories::create(&mut tx, &mut fx, request.name).await?;
+            let name = categories::create(&mut tx, &mut fx, request.name).await?;
+            staff.record(&mut tx, Change::to(ChangeKind::EmojiCategoryCreated, CATEGORY, name)).await?;
             self.commit(tx, fx).await?;
             ok(CreateCategoryResponse { categories: self.categories_now().await?, ..Default::default() })
         })
@@ -561,10 +619,17 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, RenameCategoryRequest>,
     ) -> ServiceResult<RenameCategoryResponse> {
         handle(async {
-            moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
-            categories::rename(&mut tx, &mut fx, request.name, request.new_name).await?;
+            match categories::rename(&mut tx, &mut fx, request.name, request.new_name).await? {
+                Some((before, after)) => {
+                    let change = Change::to(ChangeKind::EmojiCategoryRenamed, CATEGORY, &after);
+                    let (before, after) = (serde_json::json!({ "name": before }), serde_json::json!({ "name": after }));
+                    staff.record(&mut tx, change.before(before).after(after)).await?;
+                }
+                None => staff.nothing_changed(),
+            }
             self.commit(tx, fx).await?;
             ok(RenameCategoryResponse { categories: self.categories_now().await?, ..Default::default() })
         })
@@ -577,11 +642,13 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, ReorderCategoriesRequest>,
     ) -> ServiceResult<ReorderCategoriesResponse> {
         handle(async {
-            moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let request = request.to_owned_message();
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             categories::reorder(&mut tx, &mut fx, &request.names).await?;
+            let change = Change::to(ChangeKind::EmojiCategoriesReordered, CATEGORY, "*");
+            staff.record(&mut tx, change.after(serde_json::json!({ "names": request.names }))).await?;
             self.commit(tx, fx).await?;
             ok(ReorderCategoriesResponse { categories: self.categories_now().await?, ..Default::default() })
         })
@@ -594,10 +661,12 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, DeleteCategoryRequest>,
     ) -> ServiceResult<DeleteCategoryResponse> {
         handle(async {
-            moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
-            categories::delete(&mut tx, &mut fx, request.name, request.move_to).await?;
+            let (name, moved_to) = categories::delete(&mut tx, &mut fx, request.name, request.move_to).await?;
+            let change = Change::to(ChangeKind::EmojiCategoryDeleted, CATEGORY, name);
+            staff.record(&mut tx, change.after(serde_json::json!({ "moved_to": moved_to }))).await?;
             self.commit(tx, fx).await?;
             ok(DeleteCategoryResponse { categories: self.categories_now().await?, ..Default::default() })
         })
@@ -610,15 +679,15 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, StartImportRequest>,
     ) -> ServiceResult<StartImportResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let asset_id = parse_id(request.asset_id)?;
             let policy = import::Policy::from_proto(request.on_conflict.to_i32());
             let category = match request.category.trim() {
                 "" => None,
                 name => Some(validate::category_name(name)?),
             };
-            self.core.cache.rate_limit(&format!("emoji-import:{moderator_id}"), 20, HOUR).await?;
-            let import = self.begin_import(moderator_id, asset_id, policy, category).await?;
+            self.core.cache.rate_limit(&format!("emoji-import:{}", staff.id), 20, HOUR).await?;
+            let import = self.begin_import(&staff, asset_id, policy, category).await?;
             ok(StartImportResponse { import: import.into(), ..Default::default() })
         })
         .await
@@ -662,7 +731,7 @@ impl EmojiAdminService for Emoji {
         request: ServiceRequest<'_, StartExportRequest>,
     ) -> ServiceResult<StartExportResponse> {
         handle(async {
-            let moderator_id = moderator(&ctx)?;
+            let staff = self.changer(&ctx)?;
             let scope = match request.category.map(str::trim) {
                 None => export::Scope::Everything,
                 Some("") => export::Scope::Uncategorized,
@@ -674,8 +743,8 @@ impl EmojiAdminService for Emoji {
                     export::Scope::Category(stored.to_owned())
                 }
             };
-            self.core.cache.rate_limit(&format!("emoji-export:{moderator_id}"), 20, HOUR).await?;
-            let export = self.begin_export(moderator_id, scope).await?;
+            self.core.cache.rate_limit(&format!("emoji-export:{}", staff.id), 20, HOUR).await?;
+            let export = self.begin_export(&staff, scope).await?;
             ok(StartExportResponse { export: export.into(), ..Default::default() })
         })
         .await

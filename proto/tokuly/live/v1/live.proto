@@ -101,15 +101,17 @@ service LiveStreamService {
   // first, then the scheduled ones.
   rpc ListFriendStreams(ListFriendStreamsRequest) returns (ListFriendStreamsResponse);
   // Where and with which key the encoder of a stream of the caller
-  // publishes. An API token needs the scope `live:broadcast`; when its
-  // access ends (it is revoked or expires, or the person withdraws the
-  // application's authorization), the key is replaced, as by
-  // RotateStreamKey.
+  // publishes. The key is the caller's own: the person has one, and every
+  // API token or authorized application with the scope `live:broadcast`
+  // another, which ends at once when its access does (revoked, withdrawn,
+  // expired, or the scope no longer asked for). While somebody publishes, the
+  // media server refuses every other key. When a key ended on air without the
+  // person's doing, they get a notification of the kind `live.stream_key`.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED, MEDIA_SERVER_NOT_CONFIGURED
   // (unavailable).
   rpc GetIngestInfo(GetIngestInfoRequest) returns (GetIngestInfoResponse);
-  // Replaces the stream key; an encoder publishing with the old one is
-  // disconnected. For API tokens as GetIngestInfo.
+  // Replaces the caller's stream key; an encoder publishing with the old one
+  // is disconnected. Other keys of the stream stay.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED.
   rpc RotateStreamKey(RotateStreamKeyRequest) returns (RotateStreamKeyResponse);
   // Puts a stream on air whose encoder is connected (needed with
@@ -263,22 +265,31 @@ message StreamSummary {
 
 // URLs a player needs. Present while the stream can be watched: LIVE for
 // viewers, and for the owner as soon as the encoder is connected (preview).
+//
+// A player adds `player=<secret>` to the query of `hls_url` and `whep_url`: 32
+// to 64 letters, digits, `-` or `_` that it makes at random for itself and
+// sends again whenever it opens the stream anew. The new session then takes
+// the place of the one before in the viewer count. A signed-in viewer counts
+// once on however many players.
 message Playback {
   // Low-Latency HLS master playlist.
   string hls_url = 1;
   // WebRTC playback endpoint (WHEP).
   string whep_url = 2;
-  // Rewinding (only with DVR on). `dvr_list_url` returns the recorded
-  // timespans as JSON; `dvr_get_url` plus `&start=<RFC 3339>&duration=<seconds>`
-  // plays a range as fragmented MP4.
-  string dvr_list_url = 3;
-  string dvr_get_url = 4;
+  reserved 3, 4;
+  reserved "dvr_list_url", "dvr_get_url";
+  // Rewinding (only with DVR on): the HLS playlist of the recording from
+  // `start=<RFC 3339>` on for `duration=<seconds>`, which a player adds to the
+  // query. It may begin seconds earlier, at a key frame: `EXT-X-START` names
+  // the moment asked for.
+  string dvr_url = 9;
   // How far back viewers may rewind; 0 without DVR.
   int32 dvr_window_seconds = 5;
-  // The token inside the URLs above (empty for streams anyone may watch),
-  // for players that send `Authorization: Bearer` instead, and when the
-  // URLs stop working. It is made for the caller alone and short-lived;
-  // ReportWatching returns the next one.
+  // The token inside the URLs above, for players that send `Authorization:
+  // Bearer` instead, and when it runs out: the URLs of a restricted stream
+  // stop working then, those of a stream anyone may watch do not. It says who
+  // the viewer is, is made for the caller alone and short-lived;
+  // ReportWatching returns the next one. Empty for whoever is not signed in.
   string token = 6;
   google.protobuf.Timestamp expires_at = 7;
   // The HLS playlist lists lower qualities beside the stream's own (as long
@@ -726,13 +737,11 @@ service LiveChatService {
   rpc ListChatRestrictions(ListChatRestrictionsRequest) returns (ListChatRestrictionsResponse);
   // Appoints a moderator of a channel's chats (at most 50): a subscriber
   // of the channel or a friend of the streamer. Streamer only. The user is
-  // notified (`live.moderator`). An API token needs the scope `live:manage`;
-  // the appointment outlasts it.
+  // notified (`live.moderator`).
   // Errors: CHANNEL_NOT_FOUND, USER_NOT_FOUND, MODERATOR_NOT_ELIGIBLE,
   // MODERATOR_LIMIT_REACHED, CANNOT_MODERATE_SELF.
   rpc AddModerator(AddModeratorRequest) returns (AddModeratorResponse);
-  // Dismisses a moderator. Streamer, or the moderator stepping down. An API
-  // token needs the scope `live:manage`.
+  // Dismisses a moderator. Streamer, or the moderator stepping down.
   // Errors: CHANNEL_NOT_FOUND.
   rpc RemoveModerator(RemoveModeratorRequest) returns (RemoveModeratorResponse);
   // A channel's moderators. Streamer and moderators.
@@ -1363,9 +1372,7 @@ message ListClipsResponse {
 
 // Widgets for OBS: browser sources that show the chat, alerts, a goal or
 // the open poll on top of the broadcast. Each widget is opened with an
-// unguessable token instead of a sign-in. An API token manages them with the
-// scope `live:manage`; when its access ends, the widgets whose token it was
-// told get new ones, as by RotateOverlayToken.
+// unguessable token instead of a sign-in.
 service OverlayService {
   // The built-in styles per kind of widget. Anonymous callers allowed.
   rpc ListOverlayPresets(ListOverlayPresetsRequest) returns (ListOverlayPresetsResponse);

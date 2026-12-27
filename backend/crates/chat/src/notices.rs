@@ -53,8 +53,18 @@ pub(crate) fn name_of(user: &UserSummary) -> String {
     }
 }
 
-pub(crate) fn conversation_path(conversation_id: Uuid) -> String {
-    format!("/chat/{conversation_id}")
+pub(crate) fn conversation_path(conversation_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::chat_conversation(conversation_id)
+}
+
+/// What a group is called in a notification. A secret talk of a group has no
+/// name the server knows.
+fn group_title(conv: &ConversationRow) -> Localized {
+    if conv.is_secret() {
+        Localized::new("🔒 シークレットグループ", "🔒 Secret group")
+    } else {
+        Localized::same(conv.name.clone())
+    }
 }
 
 /// Notifications of one conversation replace each other.
@@ -82,22 +92,30 @@ pub(crate) fn described(row: &MessageRow, caption: String) -> Localized {
         msg::MEDIA => {
             let attachments = row.attachments();
             let count = attachments.len();
-            let first = attachments
-                .first()
-                .and_then(|attachment| attachment.kind.as_known())
-                .unwrap_or(AssetKind::ASSET_KIND_FILE);
-            let (icon, ja, en) = match first {
-                AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION if count > 1 => {
-                    ("📷", format!("写真を{count}枚送信したよ"), format!("Sent {count} photos"))
-                }
-                AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION => {
-                    ("📷", "写真を送信したよ".to_owned(), "Sent a photo".to_owned())
-                }
-                AssetKind::ASSET_KIND_VIDEO => ("🎬", "動画を送信したよ".to_owned(), "Sent a video".to_owned()),
-                AssetKind::ASSET_KIND_AUDIO => {
+            let kinds: Vec<AssetKind> = attachments
+                .iter()
+                .map(|attachment| attachment.kind.as_known().unwrap_or(AssetKind::ASSET_KIND_FILE))
+                .collect();
+            let is_photo =
+                |kind: &AssetKind| matches!(kind, AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION);
+            let is_video = |kind: &AssetKind| *kind == AssetKind::ASSET_KIND_VIDEO;
+            let (icon, ja, en) = match kinds.as_slice() {
+                [kind] if is_photo(kind) => ("📷", "写真を送信したよ".to_owned(), "Sent a photo".to_owned()),
+                [kind] if is_video(kind) => ("🎬", "動画を送信したよ".to_owned(), "Sent a video".to_owned()),
+                [AssetKind::ASSET_KIND_AUDIO] => {
                     ("🎤", "ボイスメッセージを送信したよ".to_owned(), "Sent a voice message".to_owned())
                 }
-                _ => ("📎", "ファイルを送信したよ".to_owned(), "Sent a file".to_owned()),
+                [] | [_] => ("📎", "ファイルを送信したよ".to_owned(), "Sent a file".to_owned()),
+                several if several.iter().all(is_photo) => {
+                    ("📷", format!("写真を{count}枚送信したよ"), format!("Sent {count} photos"))
+                }
+                several if several.iter().all(is_video) => {
+                    ("🎬", format!("動画を{count}本送信したよ"), format!("Sent {count} videos"))
+                }
+                several if several.iter().all(|kind| is_photo(kind) || is_video(kind)) => {
+                    ("📷", format!("写真と動画を{count}件送信したよ"), format!("Sent {count} photos and videos"))
+                }
+                _ => ("📎", format!("ファイルを{count}件送信したよ"), format!("Sent {count} files")),
             };
             if caption.is_empty() {
                 Localized::new(format!("{icon} {ja}"), format!("{icon} {en}"))
@@ -158,7 +176,7 @@ pub(crate) fn message(
             ),
         ),
         _ if sender.is_none() => (Localized::same(sender_name), Localized::same("")),
-        _ if conv.is_group() => (Localized::same(conv.name.clone()), Localized::same(format!("{sender_name}: "))),
+        _ if conv.is_group() => (group_title(conv), Localized::same(format!("{sender_name}: "))),
         _ => (Localized::same(sender_name), Localized::same("")),
     };
     let request = NotificationRequest::new(recipient, kind, title, lead, conversation_path(conv.id));
@@ -234,7 +252,7 @@ pub(crate) fn join_requested(
         .data(serde_json::json!({ "conversation_id": conv.id }))
 }
 
-/// "A added you to the group X".
+/// "A added you to the group X", also to a secret one.
 pub(crate) fn added_to_group(
     recipient: Uuid,
     adder: &str,
@@ -244,7 +262,7 @@ pub(crate) fn added_to_group(
     let request = NotificationRequest::new(
         recipient,
         KIND_GROUP,
-        Localized::same(conv.name.clone()),
+        group_title(conv),
         Localized::new(
             format!("{adder}さんがあなたをグループに追加したよ！"),
             format!("{adder} added you to the group"),
@@ -504,6 +522,9 @@ mod tests {
         let photos = vec![attachment(AssetKind::ASSET_KIND_IMAGE), attachment(AssetKind::ASSET_KIND_IMAGE)];
         assert_eq!(teaser(&row(msg::MEDIA, "", photos.clone())).ja, "📷 写真を2枚送信したよ");
         assert_eq!(teaser(&row(msg::MEDIA, "見て！", photos)).en, "📷 見て！");
+        let mixed = vec![attachment(AssetKind::ASSET_KIND_IMAGE), attachment(AssetKind::ASSET_KIND_VIDEO)];
+        assert_eq!(teaser(&row(msg::MEDIA, "", mixed.clone())).ja, "📷 写真と動画を2件送信したよ");
+        assert_eq!(teaser(&row(msg::MEDIA, "", mixed)).en, "📷 Sent 2 photos and videos");
         assert_eq!(
             teaser(&row(msg::MEDIA, "", vec![attachment(AssetKind::ASSET_KIND_AUDIO)])).en,
             "🎤 Sent a voice message"

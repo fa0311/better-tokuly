@@ -10,7 +10,6 @@ import {
   eventPhase,
   imageUrl,
   isMember,
-  placesLeft,
 } from "@tokuly/core/community";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/community/rules";
 import {
@@ -66,7 +65,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
 import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
-import { EventFormDialog, MyAnswerChip } from "./events";
+import { EventFormDialog, MyAnswerChip, PlacesChip } from "./events";
 import { useJoin } from "./join";
 import { ContentHistoryDialog, ReasonDialog } from "./mod-dialogs";
 import { Notice, SectionTitle, useWhen } from "./parts";
@@ -120,7 +119,6 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
   const phase = eventPhase(event, now);
   const cover = imageUrl(event.cover, 640);
   const location = event.place?.location;
-  const left = placesLeft(event);
   const subject = { type: common.SubjectType.COMMUNITY_EVENT, id: event.id };
   const sameDay = when(startMs, { time: false }) === when(endMs, { time: false });
 
@@ -242,12 +240,8 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
             </UserLink>
           )}
           <div className="mt-4 flex flex-wrap gap-1.5">
-            <Chip>
-              {event.capacity > 0
-                ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-                : t("event.going", { count: event.goingCount })}
-            </Chip>
-            {left === 0 && <Chip className="bg-sun text-[#17122b]">{t("event.full")}</Chip>}
+            <Chip>{t("event.going", { count: event.goingCount })}</Chip>
+            <PlacesChip event={event} />
             {event.waitlistCount > 0 && (
               <Chip>{t("event.waitlist", { count: event.waitlistCount })}</Chip>
             )}

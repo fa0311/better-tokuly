@@ -17,8 +17,8 @@ import { type FriendPositions, friendsTold, keepSnapshots, readPositions } from 
 let live: LiveLocations;
 /** The least an app's store does. */
 const positions: FriendPositions = {
-  upsert: (location, sequence) => {
-    live = withLocation(live, location, sequence);
+  upsert: (location, sequence, read) => {
+    live = withLocation(live, location, sequence, read);
   },
   remove: (userId, sequence) => {
     live = withoutFriend(live, userId, sequence);
@@ -42,9 +42,17 @@ const pin = (userId: string) =>
     position: { lat: 35.68, lng: 139.76 },
     recordedAt: timestampFromMs(Date.UTC(2026, 10, 28, 12)),
   });
-const geoFrame = (event: geo.GeoEvent["event"], removalSequence = 0n, topic = "") => ({
+const geoFrame = (
+  event: geo.GeoEvent["event"],
+  removalSequence = 0n,
+  topic = "",
+  locationReadSequence = 0n,
+) => ({
   topic,
-  body: { case: "geo", value: create(geo.GeoEventSchema, { event, removalSequence }) },
+  body: {
+    case: "geo",
+    value: create(geo.GeoEventSchema, { event, removalSequence, locationReadSequence }),
+  },
 });
 const socialFrame = (event: social.SocialEvent["event"]) => ({
   topic: "",
@@ -75,6 +83,12 @@ describe("friends on an open map", () => {
     told(geoFrame({ case: "locationRemovedUserId", value: "aoi" }, 1n));
     expect(there()).toEqual([]);
     expect(friendsStale()).toBe(true);
+  });
+
+  it("leaves off a friend whose pin was read before their removal and arrives after it", () => {
+    told(geoFrame({ case: "locationRemovedUserId", value: "aoi" }, 7n));
+    told(geoFrame({ case: "location", value: pin("aoi") }, 0n, "", 6n));
+    expect(there()).toEqual([]);
   });
 
   it("shows somebody who just became a friend, and reads who they are", () => {

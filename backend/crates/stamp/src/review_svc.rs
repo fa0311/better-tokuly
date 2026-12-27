@@ -5,6 +5,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
 use tokuly_proto::stamp::*;
 
@@ -53,7 +54,7 @@ impl Stamp {
     async fn decide(
         &self,
         viewer: &Viewer,
-        moderator_id: Uuid,
+        staff: &Changer,
         pack_ref: &str,
         rejection: Option<&str>,
     ) -> AppResult<Pack> {
@@ -67,11 +68,14 @@ impl Stamp {
             "the pack is not waiting for review"
         );
         match rejection {
-            Some(reason) => lifecycle::reject(&mut tx, &pack, moderator_id, reason).await?,
+            Some(reason) => lifecycle::reject(&mut tx, &pack, staff.id, reason).await?,
             None => {
-                lifecycle::publish(&mut tx, &pack, Approval::Moderator(moderator_id), Some(moderator_id)).await?;
+                lifecycle::publish(&mut tx, &pack, Approval::Moderator(staff.id), Some(staff.id)).await?;
             }
         }
+        let kind = if rejection.is_some() { ChangeKind::StampPackRejected } else { ChangeKind::StampPackApproved };
+        let change = Change::to(kind, "stamp_pack", pack.id).of(pack.creator_id).reason(rejection.unwrap_or_default());
+        staff.record(&mut tx, change).await?;
         tx.commit().await?;
         let pack =
             packs::find_by_id(&self.core.db, pack.id).await?.or_not_found("PACK_NOT_FOUND", "stamp pack not found")?;
@@ -138,8 +142,9 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, ApprovePackRequest>,
     ) -> ServiceResult<ApprovePackResponse> {
         handle(async {
-            let (viewer, moderator_id) = Viewer::staff(&ctx)?;
-            let pack = self.decide(&viewer, moderator_id, request.pack_id, None).await?;
+            let (viewer, _) = Viewer::staff(&ctx)?;
+            let staff = self.core.staff_changes.by(&ctx, "moderator")?;
+            let pack = self.decide(&viewer, &staff, request.pack_id, None).await?;
             ok(ApprovePackResponse { pack: pack.into(), ..Default::default() })
         })
         .await
@@ -151,9 +156,10 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, RejectPackRequest>,
     ) -> ServiceResult<RejectPackResponse> {
         handle(async {
-            let (viewer, moderator_id) = Viewer::staff(&ctx)?;
+            let (viewer, _) = Viewer::staff(&ctx)?;
+            let staff = self.core.staff_changes.by(&ctx, "moderator")?;
             let reason = validate::reason(request.reason)?;
-            let pack = self.decide(&viewer, moderator_id, request.pack_id, Some(&reason)).await?;
+            let pack = self.decide(&viewer, &staff, request.pack_id, Some(&reason)).await?;
             ok(RejectPackResponse { pack: pack.into(), ..Default::default() })
         })
         .await
@@ -165,14 +171,21 @@ impl StampReviewService for Stamp {
         request: ServiceRequest<'_, SetCreatorTrustedRequest>,
     ) -> ServiceResult<SetCreatorTrustedResponse> {
         handle(async {
-            let (_, moderator_id) = Viewer::staff(&ctx)?;
+            let staff = self.core.staff_changes.by(&ctx, "moderator")?;
             let user_id = parse_id(request.user_id)?;
             let trusted = request.trusted;
             let active = tokuly_identity::users::filter_active(&self.core, &[user_id]).await?;
             ensure!(active.contains(&user_id), not_found, "USER_NOT_FOUND", "user not found");
 
             let mut tx = self.core.db.begin().await?;
-            if creators::set_trusted(&mut tx, user_id, trusted, moderator_id).await? && trusted {
+            let changed = creators::set_trusted(&mut tx, user_id, trusted, staff.id).await?;
+            if changed {
+                let change = Change::to_person(ChangeKind::StampCreatorTrust, user_id);
+                staff.record(&mut tx, change.after(serde_json::json!({ "trusted": trusted }))).await?;
+            } else {
+                staff.nothing_changed();
+            }
+            if changed && trusted {
                 let notice = NotificationRequest::new(
                     user_id,
                     "stamp.creator.trusted",
@@ -181,7 +194,7 @@ impl StampReviewService for Stamp {
                         "これからは審査なしでスタンプを公開できるよ！",
                         "Your stamp packs are now published without review.",
                     ),
-                    "/stamps/studio",
+                    tokuly_core::pages::STAMPS_STUDIO,
                 );
                 outbound::notify(&mut *tx, &notice).await?;
             }
@@ -214,6 +227,7 @@ impl StampReviewService for Stamp {
     ) -> ServiceResult<SetPackFeaturedResponse> {
         handle(async {
             let (viewer, _) = Viewer::staff(&ctx)?;
+            let staff = self.core.staff_changes.by(&ctx, "moderator")?;
             let pack = packs::find(&self.core, request.pack_id).await?.or_not_found("PACK_NOT_FOUND", "stamp pack not found")?;
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;
@@ -227,6 +241,8 @@ impl StampReviewService for Stamp {
             .bind(request.featured)
             .fetch_one(&mut *tx)
             .await?;
+            let change = Change::to(ChangeKind::StampPackFeatured, "stamp_pack", pack.id).of(pack.creator_id);
+            staff.record(&mut tx, change.after(serde_json::json!({ "featured": request.featured }))).await?;
             tx.commit().await?;
             ok(SetPackFeaturedResponse { pack: self.summary(&viewer, &pack).await?.into(), ..Default::default() })
         })

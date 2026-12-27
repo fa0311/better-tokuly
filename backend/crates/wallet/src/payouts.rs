@@ -24,6 +24,7 @@ use tokuly_core::{
     keys::Keys,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
 use tokuly_proto::{
     common::PageInfo,
@@ -320,7 +321,7 @@ impl Wallet {
     /// Staff approves or rejects a request. Rejecting returns the coins.
     pub(crate) async fn review_payout(
         &self,
-        reviewer_id: Uuid,
+        staff: &Changer,
         payout_id: Uuid,
         decision: Decision,
         note: &str,
@@ -329,12 +330,7 @@ impl Wallet {
         let mut tx = self.core.db.begin().await?;
         let payout =
             self.lock_payout(&mut tx, payout_id).await?.or_not_found("PAYOUT_NOT_FOUND", "payout request not found")?;
-        ensure!(
-            payout.user_id != Some(reviewer_id),
-            denied,
-            "SELF_REVIEW",
-            "you cannot review your own payout request"
-        );
+        ensure!(payout.user_id != Some(staff.id), denied, "SELF_REVIEW", "you cannot review your own payout request");
         let new_status = match decision {
             Decision::Approve => {
                 ensure!(
@@ -358,13 +354,18 @@ impl Wallet {
         ))
         .bind(payout.id)
         .bind(new_status)
-        .bind(reviewer_id)
+        .bind(staff.id)
         .bind(&note)
         .fetch_one(&mut *tx)
         .await?;
         self.notify_payout(&mut tx, &payout).await?;
+        let kind = match decision {
+            Decision::Approve => ChangeKind::PayoutApproved,
+            Decision::Reject => ChangeKind::PayoutRejected,
+        };
+        staff.record(&mut tx, Change::to(kind, "payout", payout.id).of(payout.user_id).reason(&note)).await?;
         tx.commit().await?;
-        tracing::info!(payout_id = %payout.id, %reviewer_id, status = new_status, "payout reviewed");
+        tracing::info!(payout_id = %payout.id, reviewer_id = %staff.id, status = new_status, "payout reviewed");
         self.push_payout(&payout).await;
         Ok(payout)
     }
@@ -372,7 +373,7 @@ impl Wallet {
     /// Staff records that the money of an approved request was sent.
     pub(crate) async fn record_payout_paid(
         &self,
-        staff_id: Uuid,
+        staff: &Changer,
         payout_id: Uuid,
         payment_reference: &str,
     ) -> AppResult<PayoutRow> {
@@ -386,7 +387,7 @@ impl Wallet {
         let mut tx = self.core.db.begin().await?;
         let payout =
             self.lock_payout(&mut tx, payout_id).await?.or_not_found("PAYOUT_NOT_FOUND", "payout request not found")?;
-        ensure!(payout.user_id != Some(staff_id), denied, "SELF_REVIEW", "you cannot pay out your own request");
+        ensure!(payout.user_id != Some(staff.id), denied, "SELF_REVIEW", "you cannot pay out your own request");
         ensure!(
             payout.status == "approved",
             precondition,
@@ -394,20 +395,21 @@ impl Wallet {
             "only an approved request can be marked as paid"
         );
         self.ensure_not_suspended(&mut tx, &payout).await?;
-        let memo = serde_json::json!({ "payout_id": payout.id, "paid_by": staff_id });
+        let memo = serde_json::json!({ "payout_id": payout.id, "paid_by": staff.id });
         ledger_tx::settle_payout(&mut tx, payout.hold_entry_id, &memo).await?;
         let payout: PayoutRow = sqlx::query_as(concat!(
             "UPDATE wallet_payout_requests SET status = 'paid', paid_by = $2, paid_at = now(), payment_reference = $3 WHERE id = $1 RETURNING ",
             payout_columns!()
         ))
         .bind(payout.id)
-        .bind(staff_id)
+        .bind(staff.id)
         .bind(payment_reference)
         .fetch_one(&mut *tx)
         .await?;
         self.notify_payout(&mut tx, &payout).await?;
+        staff.record(&mut tx, Change::to(ChangeKind::PayoutPaid, "payout", payout.id).of(payout.user_id)).await?;
         tx.commit().await?;
-        tracing::info!(payout_id = %payout.id, %staff_id, "payout paid");
+        tracing::info!(payout_id = %payout.id, staff_id = %staff.id, "payout paid");
         self.push_payout(&payout).await;
         Ok(payout)
     }
@@ -602,11 +604,16 @@ impl Wallet {
             ),
             _ => return Ok(()),
         };
-        let notice =
-            NotificationRequest::new(user_id, "wallet.payout", title, body, format!("/wallet/payouts/{}", payout.id))
-                // One notification per request: a later status replaces the earlier one.
-                .collapse(format!("wallet.payout:{}", payout.id))
-                .data(serde_json::json!({ "payout_id": payout.id, "status": payout.status }));
+        let notice = NotificationRequest::new(
+            user_id,
+            "wallet.payout",
+            title,
+            body,
+            tokuly_core::pages::wallet_payout(payout.id),
+        )
+        // One notification per request: a later status replaces the earlier one.
+        .collapse(format!("wallet.payout:{}", payout.id))
+        .data(serde_json::json!({ "payout_id": payout.id, "status": payout.status }));
         outbound::notify(&mut **tx, &notice).await
     }
 

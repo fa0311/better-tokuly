@@ -249,7 +249,7 @@ prepare() {
     # shellcheck disable=SC1091
     [ -f "$D/ports.env" ] && . "$D/ports.env"
     adb reverse --remove-all
-    for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 9996 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
+    for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
   fi
   install_newest
 }

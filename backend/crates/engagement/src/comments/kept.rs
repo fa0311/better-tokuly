@@ -7,7 +7,7 @@
 //! moderation team gets those versions (the report's `reported_content`);
 //! the reporter's own copy of the report shows what they may see now.
 //! Nothing else reads these texts. A takedown by moderation, the purge of
-//! the subject and the erasure of the author's account forget them at once.
+//! the subject when it is deleted for good and the erasure of the author's account forget them at once.
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{prelude::*, subject::SubjectInfo, text::excerpt};
@@ -16,7 +16,7 @@ use tokuly_social::graph;
 use super::{CommentRow, find};
 use crate::{
     Engagement,
-    subjects::{SubjectKey, comment_path, is_absent},
+    subjects::{SubjectKey, is_absent},
 };
 
 /// Days a removed text is kept, counted from its removal.
@@ -133,20 +133,20 @@ pub(crate) async fn keep_edited(conn: &mut PgConnection, row: &CommentRow) -> Ap
     Ok(())
 }
 
-/// Keeps what a comment about to be deleted said — and, for a top-level
-/// comment, what the replies going with it said. Runs on the locked thread,
-/// before [`super::lifecycle::delete`]. A reply counts as having been in
+/// Keeps what comments about to be deleted said — and, for a top-level
+/// comment, what the replies going with it said. Runs on the locked rows,
+/// before they are deleted. A reply counts as having been in
 /// public view only below a published top-level comment.
-pub(crate) async fn keep_deleted(conn: &mut PgConnection, row: &CommentRow) -> AppResult<()> {
+pub(crate) async fn keep_deleted(conn: &mut PgConnection, comment_ids: &[Uuid]) -> AppResult<()> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO comment_removed_texts
              (comment_id, parent_id, subject_type, subject_id, author_id, reason, text, was_public, written_at)
          SELECT c.id, c.parent_id, c.subject_type, c.subject_id, c.author_id, $2, {REPORTED_TEXT_SQL},
                 (c.status = 1 AND (p.id IS NULL OR p.status = 1)) OR c.notified_at IS NOT NULL, c.created_at
          FROM comments c LEFT JOIN comments p ON p.id = c.parent_id
-         WHERE c.id = $1 OR c.parent_id = $1"
+         WHERE c.id = ANY($1) OR c.parent_id = ANY($1)"
     )))
-    .bind(row.id)
+    .bind(comment_ids)
     .bind(DELETED)
     .execute(conn)
     .await?;
@@ -270,7 +270,7 @@ impl Engagement {
             id: comment_id,
             owner_id: author_id,
             title: report_title(&entries(edits, now)),
-            path: comment_path(&subject.path, comment_id),
+            path: subject.path.at_comment(comment_id),
             image_url: None,
             interactions_enabled: false,
             own_replies: false,
