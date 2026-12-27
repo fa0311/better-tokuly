@@ -172,15 +172,9 @@ async fn a_note_that_is_everyones_again_is_another_one_and_the_withdrawal_before
         }
     };
     show("VISIBILITY_FRIENDS").await;
-    let (delete, kind, _) = ctx.pending(&yui).await.remove(0);
-    assert_eq!(kind, "delete");
     // Its Delete has not gone out yet when everyone may see it again.
     show("VISIBILITY_PUBLIC").await;
     assert_eq!(ctx.deliver_all(&yui).await, ["delete", "create"]);
-    // It took the first one a moment ago, and hears once more that it is gone.
-    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote), shared_inbox(&remote)], "two publications");
-    ctx.time_passes(&yui).await;
-    assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Delivered));
     let held: Vec<i32> = sqlx::query_scalar("SELECT generation FROM federation_note_inboxes WHERE note_id = $1")
         .bind(note)
         .fetch_all(&ctx.app.core.db)
@@ -189,6 +183,42 @@ async fn a_note_that_is_everyones_again_is_another_one_and_the_withdrawal_before
     assert_eq!(held, [2]);
     let object = |kind| remote.last_of(kind)["object"]["id"].clone();
     assert_eq!(object("Create"), format!("{}/2", object("Delete").as_str().unwrap()));
+}
+
+/// The server of a former follower still has the first publication, the one of a new follower the second.
+#[tokio::test]
+async fn an_edit_goes_to_who_has_that_publication_and_waits_for_nothing_of_the_one_before() {
+    let ctx = start().await;
+    let (before, after) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &before, "alice").await;
+    follower(&ctx, &yui, &after, "bob").await;
+    let (note, _) = published(&ctx, &yui).await;
+    let show = async |visibility: &str| {
+        ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
+        ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
+    };
+    show("VISIBILITY_FRIENDS").await;
+    unfollow(&ctx, &yui, &before).await;
+    show("VISIBILITY_PUBLIC").await;
+    let inbox = shared_inbox(&after);
+    let pending = ctx.pending(&yui).await;
+    let to_bob = |wanted: &str| pending.iter().find(|(_, kind, to)| kind == wanted && *to == inbox).unwrap().0;
+    assert_eq!(pending.len(), 3, "two are told it is gone, one gets it again");
+    assert_eq!(ctx.fed.deliver(to_bob("create")).await.unwrap(), Some(Outcome::Delivered));
+    ctx.all_is_worked_through(&yui).await;
+    // The first publication's end is told only now, a moment before the second is edited.
+    assert_eq!(ctx.fed.deliver(to_bob("delete")).await.unwrap(), Some(Outcome::Delivered));
+    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    let updates: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, inbox FROM federation_deliveries WHERE note_id = $1 AND kind = 'update'")
+            .bind(note)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(updates.iter().map(|(_, inbox)| inbox).collect::<Vec<_>>(), [&inbox]);
+    assert_eq!(ctx.fed.deliver(updates[0].0).await.unwrap(), Some(Outcome::Delivered));
 }
 
 #[tokio::test]
