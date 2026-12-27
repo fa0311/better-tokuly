@@ -1042,6 +1042,7 @@ async fn texts_of_earlier(core: &Core, table: &'static str, texts: &[String]) ->
     sqlx::raw_sql(made).execute(&core.db).await.unwrap();
     core.text_tables.register(TextTable {
         table,
+        key: "id",
         rows: table,
         text: "text",
         author: "author_id",
@@ -1179,7 +1180,7 @@ async fn a_link_changed_during_its_lookup_has_its_own_lookup() {
     let ids = texts_of_earlier(core, TABLE, &["".into()]).await;
     let write = async |url: String| {
         let mut tx = core.db.begin().await.unwrap();
-        text_links::edited(&mut tx, TABLE, ids[0], &url).await.unwrap();
+        text_links::edited(&mut tx, &core.text_tables.get(TABLE).unwrap(), ids[0], &url).await.unwrap();
         tx.commit().await.unwrap();
     };
     // Nobody answers in time, which is worth a later look.

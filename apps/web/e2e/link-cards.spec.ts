@@ -12,6 +12,7 @@ import {
   signInAs,
   test,
 } from "./support";
+import { makeVideoChannel } from "./videos";
 
 // Links to this app's own things draw a card of the thing, as the one who looks may see it
 // (`docs/domains/engagement.md`, "Links to things").
@@ -194,6 +195,71 @@ test("the card of an audio room follows it from its announcement to its end, in 
   expect((await card.boundingBox())?.height).toBe(height);
 });
 
+test("the card of a hangout says to its members that somebody is inside, in one size", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const [alice, bob, carol] = await Promise.all([
+    createAccount(request, "hangalice"),
+    createAccount(request, "hangbob"),
+    createAccount(request, "hangcarol"),
+  ]);
+  await Promise.all([befriend(request, alice, bob), befriend(request, alice, carol)]);
+  const HANGOUTS = "tokuly.spaces.v1.HangoutService";
+  const { hangout } = await rpc<{ hangout: { id: string } }>(
+    request,
+    `${HANGOUTS}/CreateHangout`,
+    { name: "いつもの部屋", inviteeIds: [bob.userId, carol.userId] },
+    alice,
+  );
+  await rpc(
+    request,
+    `${HANGOUTS}/RespondToHangoutInvite`,
+    { hangoutId: hangout.id, accept: true },
+    bob,
+  );
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "たまり場", memberIds: [bob.userId, carol.userId] },
+    alice,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: `いるよ ${origin}/hangouts/${hangout.id}`,
+      clientId: crypto.randomUUID(),
+    },
+    alice,
+  );
+  await signInAs(page, bob);
+  await openConversation(page, conversation.id);
+  const card = page.getByTestId("link-card");
+  const state = page.getByTestId("link-card-state");
+  await expect(card).toContainText("いつもの部屋");
+  await expect(state).toHaveCount(0);
+  const empty = await card.boundingBox();
+
+  // Without a reload: somebody enters, then leaves.
+  await rpc(request, `${HANGOUTS}/JoinHangout`, { hangoutId: hangout.id }, alice);
+  await expect(state).toHaveText("いまやってるよ");
+  expect(await card.boundingBox()).toEqual(empty);
+  await rpc(request, `${HANGOUTS}/LeaveHangout`, { hangoutId: hangout.id }, alice);
+  await expect(state).toHaveCount(0);
+  expect(await card.boundingBox()).toEqual(empty);
+
+  // The page of somebody asked in is the invitation, and says nothing of who is inside: nor does the card.
+  await rpc(request, `${HANGOUTS}/JoinHangout`, { hangoutId: hangout.id }, alice);
+  await signInAs(page, carol);
+  await openConversation(page, conversation.id);
+  await expect(card).toContainText("いつもの部屋");
+  await expect(state).toHaveCount(0);
+});
+
 /** Where `neighbour` and the card are, once the card is in `state`. */
 async function places(page: Page, neighbour: string, state: string) {
   const card = page.getByTestId("site-card");
@@ -372,16 +438,20 @@ test("a link to a page that cannot be read shows where it leads", async ({ page,
 });
 
 // Texts whose changes nobody pushes: whoever opens one before its site was asked has the card filled in place.
-test("a link in a bio, a plan, a comment and a community's texts has one card, which moves nothing", async ({
-  page,
-  request,
-}) => {
+test("a link in every other text has one card, which moves nothing", async ({ page, request }) => {
   const alice = await createAccount(request, "everyalice");
   const site = linkedSite();
   const text = `見て ${site.url} と https://second.invalid/b`;
   const start = new Date(Date.now() + 3 * 86_400_000).toISOString();
   const call = <T>(procedure: string, body: object) =>
     rpc<T>(request, `tokuly.${procedure}`, body, alice);
+  const other = await createAccount(request, "everyother");
+  await rpc(
+    request,
+    "tokuly.identity.v1.AccountService/UpdateProfileExtras",
+    { longBio: text },
+    other,
+  );
   type Made = Record<"plan" | "event" | "reply" | "comment", { id: string }>;
 
   await call("identity.v1.AccountService/UpdateProfile", { bio: text });
@@ -413,6 +483,36 @@ test("a link in a bio, a plan, a comment and a community's texts has one card, w
     subject: { type: "SUBJECT_TYPE_PLAN", id: discussed },
     text,
   });
+  await call("community.v1.CommunityService/UpdateCommunity", {
+    communityId: community.id,
+    description: text,
+  });
+  const { poll } = await call<{ poll: { id: string } }>("plans.v1.PollService/CreatePoll", {
+    title: "いつにする？",
+    description: text,
+    slots: [{ startAt: start }],
+  });
+  const BOX = "ask.v1.QuestionBoxService";
+  await call(`${BOX}/UpdateSettings`, { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN" });
+  await rpc(
+    request,
+    `tokuly.${BOX}/AskQuestion`,
+    { user: alice.userId, text: "好きなサイトは？" },
+    other,
+  );
+  let question = "";
+  await expect(async () => {
+    const inbox = await call<{ questions?: { id: string }[] }>(`${BOX}/ListInbox`, {});
+    question = inbox.questions?.[0]?.id ?? "";
+    expect(question, "the question arrived").toBeTruthy();
+  }).toPass();
+  await call(`${BOX}/AnswerQuestion`, { questionId: question, text });
+  const video = await makeVideoChannel(request, alice, "リンクの部屋", "links");
+  await call("video.v1.ChannelService/UpdateChannel", { channelId: video.id, description: text });
+  const { stream } = await call<{ stream: { summary: { id: string } } }>(
+    "live.v1.LiveStreamService/CreateStream",
+    { channelId: video.id, title: "雑談", description: text },
+  );
   const board = `/g/${community.handle}`;
   const places: [LinkedTable, string, string][] = [
     ["users", alice.userId, `/u/${alice.handle}`],
@@ -421,6 +521,12 @@ test("a link in a bio, a plan, a comment and a community's texts has one card, w
     ["community_events", event.id, `${board}/events/${event.id}`],
     ["plans", described, `/plans/${described}`],
     ["comments", comment.id, `/plans/${discussed}`],
+    ["communities", community.id, board],
+    ["date_polls", poll.id, `/plans/polls/${poll.id}`],
+    ["ask_questions", question, `/ask/q/${question}`],
+    ["profile_extras", other.userId, `/u/${other.handle}`],
+    ["channels", video.id, `/c/${video.handle}/about`],
+    ["live_streams", stream.summary.id, `/live/${stream.summary.id}`],
   ];
   for (const [table, id] of places) await site.notAsked(table, id);
   site.answers();
@@ -434,9 +540,15 @@ test("a link in a bio, a plan, a comment and a community's texts has one card, w
     await route.continue();
   });
   await signInAs(page, alice);
-  const card = page.getByTestId("site-card");
+  const card = page.getByTestId("site-card").filter({ visible: true });
+  const info = page.getByRole("button", { name: "配信の詳細をひらく" });
   for (const [table, , path] of places) {
     await page.goto(path);
+    // A phone has what a stream is about behind one line.
+    if (table === "live_streams") {
+      await expect(page.getByTestId("live-room")).toBeVisible();
+      if (await info.isVisible()) await info.click();
+    }
     await expect(card, table).toHaveCount(1);
     await expect(card, table).toHaveAttribute("data-state", "pending");
     await card.scrollIntoViewIfNeeded();

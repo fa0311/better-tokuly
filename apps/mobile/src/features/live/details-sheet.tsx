@@ -8,6 +8,7 @@ import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Sheet } from "#/components/sheet";
 import { useEmojiText } from "#/features/emoji/emoji-text";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { SubscribeButton } from "#/features/video/subscribe-button";
 import { useNow } from "#/lib/clock";
 import { ClipStrip } from "./clips";
@@ -105,6 +106,7 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
               {emojiText(stream.description, 14)}
             </Text>
           )}
+          <TextLinkCard text={stream.description} preview={stream.linkPreview} />
           {stream.tags.length > 0 && (
             <View className="flex-row flex-wrap gap-x-3 gap-y-1">
               {stream.tags.map((tag) => (

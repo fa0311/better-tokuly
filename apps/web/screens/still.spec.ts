@@ -5,7 +5,7 @@ import { wanted } from "../../../tools/screens/command";
 import { readJson, runDir, shotName, writeJson } from "../../../tools/screens/run-files";
 import type { World } from "../../../tools/screens/world";
 import { signInAs } from "../e2e/support";
-import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
+import { type Entry, isScreen, renewalOf, type Screen, WEB_SCREENS } from "./catalogue";
 import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
 import { asAccount, renewals } from "./world";
@@ -96,7 +96,8 @@ function check(file: string, screen: Screen, variant: string): void {
     const viewer = screen.viewer === "admin" ? seeded.admin : seeded.me;
     if (screen.viewer !== "guest") await signInAs(page, asAccount(viewer));
     const world = structuredClone(seeded);
-    if (screen.renew) await renewals[screen.renew](request, world);
+    const renewal = renewalOf(screen, variant);
+    if (renewal) await renewals[renewal](request, world);
     await watchMoves(page);
     await page.route("**/api/tokuly.**", async (held) => {
       const { delay, fails } = answerOf(held.request().url());

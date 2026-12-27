@@ -155,7 +155,7 @@ export function QaCard({
                 {answer.text}
               </Text>
             ) : null}
-            <TextLinkCard text={answer.text} />
+            <TextLinkCard text={answer.text} preview={answer.linkPreview} />
             <Picture image={answer.image} />
             {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
             <View className="min-h-9 flex-row flex-wrap items-center gap-1">
