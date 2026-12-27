@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
 import { askPayment, consentTo, shopApplication } from "../e2e/app-payments";
 import {
@@ -310,6 +311,14 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       request,
       "tokuly.identity.v1.AccountService/UpdateProfile",
       { bio: `カフェの記事を書きました ${await known()} よんでね` },
+      yui,
+    ),
+  );
+  await step("a long bio with a link", undefined, async () =>
+    rpc(
+      request,
+      "tokuly.identity.v1.AccountService/UpdateProfileExtras",
+      { longBio: `カフェと写真が好き。取材した記事はここから読めるよ ${await known()}` },
       yui,
     ),
   );
@@ -636,7 +645,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         {
           communityId: created.id,
           name: "とくり高校 写真部",
-          description: "写真を撮るのが好きな人の集まり。週末は撮影会をしています📷",
+          description: `写真を撮るのが好きな人の集まり。週末は撮影会をしています📷 ${await known()}`,
         },
         me,
       ).catch(() => {});
@@ -779,7 +788,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         `${PLANS}.PollService/CreatePoll`,
         {
           title: "打ち上げの日",
-          description: "テストおわりにみんなで",
+          description: `テストおわりにみんなで。お店の候補 ${await known()}`,
           slots: [tokyoDate(6), tokyoDate(7), tokyoDate(8)].map((date) => ({ date })),
           inviteeIds: friends.map((friend) => friend.userId),
           timeZone: "Asia/Tokyo",
@@ -845,6 +854,22 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       const made = [];
       for (const title of ["カフェめぐりvlog", "テスト勉強ルーティン", "文化祭の準備"])
         made.push(await makeVideo(request, me, videoFile, title));
+      await rpc(
+        request,
+        "tokuly.video.v1.ChannelService/UpdateChannel",
+        {
+          channelId: channel.id,
+          description: `放課後のカフェめぐり。よく行くお店 ${await known()}`,
+        },
+        me,
+      );
+      for (const item of made.slice(0, 1))
+        await rpc(
+          request,
+          "tokuly.video.v1.VideoService/UpdateVideo",
+          { videoId: item.id, description: `行ったお店はここ ${await known()}` },
+          me,
+        );
       const other = await makeVideoChannel(request, ren, "れんのゲーム実況", "ren");
       const theirs = await makeVideo(request, ren, videoFile, "初見プレイ！");
       for (const friend of [aoi, ren, hina])
@@ -915,7 +940,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       {
         channelId: video.channel,
         title: "雑談しながら勉強する配信",
-        description: "期末テストに向けてみんなで勉強！",
+        description: `期末テストに向けてみんなで勉強！ ${await known()}`,
         tags: ["勉強", "雑談"],
         scheduledAt: iso(Date.now() + 2 * HOUR),
       },
@@ -997,6 +1022,82 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       ).catch(() => {});
     return { space: space.id, hangout: hangout.id };
   });
+  // Cards of things that happen at a time, a conversation for each state they are in.
+  const states = await step(
+    "things in every state",
+    { upcoming: "", onAir: "", over: "" },
+    async () => {
+      const { origin } = new URL(stories.thingUrl);
+      const talk = async (name: string, paths: string[]) => {
+        const { conversation } = await rpc<{ conversation: { id: string } }>(
+          request,
+          "tokuly.chat.v1.ConversationService/CreateGroup",
+          { name, memberIds: [aoi.userId, ren.userId] },
+          me,
+        );
+        for (const path of paths)
+          await rpc(
+            request,
+            "tokuly.chat.v1.MessageService/SendMessage",
+            {
+              conversationId: conversation.id,
+              clientId: crypto.randomUUID(),
+              text: `${origin}${path}`,
+            },
+            aoi,
+          );
+        return conversation.id;
+      };
+      const plan = async (title: string, emoji: string, start: number, hours: number) => {
+        const { plan } = await rpc<{ plan: { id: string } }>(
+          request,
+          `${PLANS}.PlanService/CreatePlan`,
+          {
+            title,
+            emoji,
+            time: { startAt: iso(start), endAt: iso(start + hours * HOUR) },
+            inviteeIds: [aoi.userId, ren.userId],
+          },
+          me,
+        );
+        return `/plans/${plan.id}`;
+      };
+      const { hangout: quiet } = await rpc<{ hangout: { id: string } }>(
+        request,
+        "tokuly.spaces.v1.HangoutService/CreateHangout",
+        { name: "よふかし部", emoji: "🌙" },
+        me,
+      );
+      const { space: closed } = await rpc<{ space: { id: string } }>(
+        request,
+        "tokuly.spaces.v1.SpaceService/CreateSpace",
+        {
+          title: "きのうのおしゃべり",
+          audience: "SPACE_AUDIENCE_FRIENDS",
+          scheduledAt: iso(Date.now() + HOUR),
+        },
+        me,
+      );
+      await rpc(request, "tokuly.spaces.v1.SpaceService/CancelSpace", { spaceId: closed.id }, me);
+      return {
+        upcoming: await talk("これからのこと", [
+          `/live/${live.stream}`,
+          `/spaces/${spaces.space}`,
+          `/plans/${plans.plan}`,
+        ]),
+        // Who is inside the hangout, and an open room, are gone in a minute: `renewOnAir` makes them.
+        onAir: await talk("いまのこと", [
+          await plan("べんきょう会", "📚", Date.now() - HOUR, 12),
+          `/hangouts/${spaces.hangout}`,
+        ]),
+        over: await talk("おわったこと", [
+          await plan("お花見", "🌸", Date.now() - 2 * DAY, 2),
+          `/spaces/${closed.id}`,
+          `/hangouts/${quiet.id}`,
+        ]),
+      };
+    },
+  );
   // The map draws what someone did once a position after it confirms them (docs/domains/geo.md).
   await step("where they are now", undefined, async () => {
     for (const [index, who] of friends.entries())
@@ -1237,26 +1338,30 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN" },
         owner,
       );
-    const questions = [];
     for (const [from, text] of [
       [aoi, "好きなカフェはどこ？"],
       [ren, "最近ハマってることは？"],
       [hina, "おすすめの曲教えて！"],
     ] as [Account, string][])
-      questions.push(
-        (
-          await rpc<{ question: { id: string } }>(
-            request,
-            `${BOX}/AskQuestion`,
-            { user: me.userId, text },
-            from,
-          )
-        ).question.id,
-      );
+      await rpc(request, `${BOX}/AskQuestion`, { user: me.userId, text }, from);
+    // A worker brings them to the box; the oldest one first.
+    let questions: string[] = [];
+    await expect
+      .poll(async () => {
+        const inbox = await rpc<{ questions?: { id: string }[] }>(
+          request,
+          `${BOX}/ListInbox`,
+          {},
+          me,
+        );
+        questions = (inbox.questions ?? []).map((question) => question.id).reverse();
+        return questions.length;
+      })
+      .toBe(3);
     await rpc(
       request,
       `${BOX}/AnswerQuestion`,
-      { questionId: questions[0], text: "駅前のいつものカフェ！ラテがおいしい☕" },
+      { questionId: questions[0], text: `駅前のいつものカフェ！ラテがおいしい☕ ${await known()}` },
       me,
     );
     await rpc(request, `${BOX}/AskQuestion`, { user: aoi.userId, text: "週末なにしてた？" }, me);
@@ -1589,7 +1694,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     vlog,
     announcement,
     questBadge,
-    chat,
+    chat: { ...chat, states },
     notes,
     stories,
     community,
@@ -1752,9 +1857,39 @@ async function renewPayment(request: APIRequestContext, world: World): Promise<v
   world.dev.payment = await payment(request, world.dev.shop, person);
 }
 
+/** Somebody inside the hangout, and an open room: nobody is connected to either, so both are gone in a minute. */
+async function renewOnAir(request: APIRequestContext, world: World): Promise<void> {
+  const [me, friend] = await Promise.all(
+    [world.me, world.friend].map((who) => refreshAccount(request, asAccount(who))),
+  );
+  await rpc(
+    request,
+    "tokuly.spaces.v1.HangoutService/JoinHangout",
+    { hangoutId: world.spaces.hangout },
+    friend,
+  );
+  const { space } = await rpc<{ space: { id: string } }>(
+    request,
+    "tokuly.spaces.v1.SpaceService/CreateSpace",
+    { title: "いまのおしゃべり", audience: "SPACE_AUDIENCE_FRIENDS" },
+    me,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: world.chat.states.onAir,
+      clientId: crypto.randomUUID(),
+      text: `${new URL(world.stories.thingUrl).origin}/spaces/${space.id}`,
+    },
+    friend,
+  );
+}
+
 /** What a screen can have made again just before its shot (`renew` in the catalogue). */
-export const renewals = { party: renewParty, payment: renewPayment } satisfies Record<
-  string,
-  (request: APIRequestContext, world: World) => Promise<void>
->;
+export const renewals = {
+  party: renewParty,
+  payment: renewPayment,
+  onAir: renewOnAir,
+} satisfies Record<string, (request: APIRequestContext, world: World) => Promise<void>>;
 export type Renewal = keyof typeof renewals;

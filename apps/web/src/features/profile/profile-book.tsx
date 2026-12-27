@@ -3,6 +3,7 @@ import { hasProfileBook, profileLinkUrl } from "@tokuly/core/profile";
 import { BadgeCheck, ExternalLink, Music } from "lucide-react";
 import { Card, Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
+import { TextLinkCard } from "#/features/engagement";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
@@ -72,6 +73,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
           <p className="leading-relaxed whitespace-pre-wrap">
             <EmojiText text={extras.longBio} />
           </p>
+          <TextLinkCard text={extras.longBio} preview={extras.linkPreview} className="mt-2" />
         </Card>
       )}
       {extras.oshi.length > 0 && (
