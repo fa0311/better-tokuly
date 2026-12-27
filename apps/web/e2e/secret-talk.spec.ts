@@ -466,13 +466,15 @@ test("photos, videos, voice messages and files are read by the two and by nobody
     await viewer.getByRole("button", { name: "閉じる" }).click();
     await expect(viewer).toHaveCount(0);
 
-    // The video plays.
+    // The video plays by itself.
     const poster = reader.getByRole("button", { name: "動画を再生" });
     await expect(poster.locator("img[src^='blob:']")).toBeVisible();
     await poster.click();
     await expect
       .poll(() =>
-        viewer.locator("video").evaluate((video: HTMLVideoElement) => video.readyState >= 2),
+        viewer
+          .locator("video")
+          .evaluate((video: HTMLVideoElement) => video.readyState >= 2 && !video.paused),
       )
       .toBe(true);
     await viewer.getByRole("button", { name: "閉じる" }).click();

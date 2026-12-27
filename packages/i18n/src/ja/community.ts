@@ -449,7 +449,7 @@ export default {
     over: "終了",
     full: "満員",
     going: "{{count}}人が参加",
-    goingOf: "{{count}}/{{capacity}}人",
+    placesLeft: "のこり{{count}}人",
     waitlist: "キャンセル待ち {{count}}人",
     interested: "気になる {{count}}人",
     attended: "チェックイン {{count}}人",

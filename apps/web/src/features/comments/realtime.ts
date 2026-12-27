@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type engagement, isNotFound } from "@tokuly/api";
-import { pushTo, reread } from "@tokuly/core/query";
+import { pushTo, readInTurn, reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { realtime } from "#/lib/realtime";
 import {
@@ -23,6 +23,7 @@ import {
   withoutComment,
   withoutReply,
   withPinned,
+  withPushedTotal,
   withReply,
   withTotal,
   withUpdated,
@@ -118,14 +119,16 @@ export async function applyThreadEvent(
     case "commentUpdated": {
       const { commentId, parentId } = event.value;
       const carried = event.value.comment;
-      return placeAfter(
-        queryClient,
-        key,
-        parentId,
-        () => eventComment(carried, commentId),
-        withUpdated,
-        withUpdatedReply,
-      );
+      const place = () =>
+        placeAfter(
+          queryClient,
+          key,
+          parentId,
+          () => eventComment(carried, commentId),
+          withUpdated,
+          withUpdatedReply,
+        );
+      return carried ? place() : readInTurn(queryClient, `comment:${commentId}`, place);
     }
     case "commentRemoved": {
       const { commentId, parentId } = event.value;
@@ -169,9 +172,18 @@ export async function applyThreadEvent(
     }
     case "countersChanged": {
       const total = event.value.commentCount;
-      updateThread(queryClient, key, (data) => withTotal(data, total));
+      updateThread(queryClient, key, (data) => withPushedTotal(data, total));
       return;
     }
+    // Everybody's number moved by a comment the viewer's did not, or the other way round: only the
+    // number is read, the comments on screen stay where they are.
+    case "countersOutdated":
+      return readInTurn(queryClient, `comment-total:${key.type}:${key.id}`, () =>
+        updateThreadAfter(queryClient, key, async () => {
+          const read = await commentClient().listComments({ subject: key, page: { limit: 1 } });
+          return (data) => withTotal(data, read);
+        }),
+      );
     default:
       return;
   }

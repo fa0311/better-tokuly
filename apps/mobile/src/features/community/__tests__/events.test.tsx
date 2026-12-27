@@ -47,6 +47,7 @@ const practice = create(community.CalendarEventSchema, {
   place: { name: "テニスコート" },
   capacity: 8,
   goingCount: 3,
+  placesLeft: 5,
 });
 
 /** One account's community and event services; every write is listed. */
@@ -105,7 +106,7 @@ describe("community events", () => {
     eventsOf();
     await show(<EventsScreen handle="tennis" />);
     expect(await screen.findByText("朝練")).toBeTruthy();
-    expect(screen.getByText("3/8人")).toBeTruthy();
+    expect(screen.getByText("のこり5人")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("event-create"));
     expect(router.push).toHaveBeenCalledWith("/g/tennis/new-event");
   });

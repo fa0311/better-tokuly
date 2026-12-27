@@ -1,6 +1,14 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
-import { community } from "@tokuly/api";
-import { type ClientSource, pushAfter, pushTo, pushToAll, reread } from "../query";
+import type { community } from "@tokuly/api";
+import {
+  type ClientSource,
+  pushAfter,
+  pushAnswer,
+  pushTo,
+  pushToAll,
+  readInTurn,
+  reread,
+} from "../query";
 import { communityKeys as keys } from "./keys";
 import type { MyCommunitiesPage, Paged, ThreadPage } from "./queries";
 
@@ -92,27 +100,39 @@ async function upsertFetchedReply(
 export function patchThread(
   queryClient: QueryClient,
   threadUuid: string,
-  patch: (thread: community.Thread) => community.Thread,
+  patch: ThreadPatch,
 ): void {
   // A page still on its way under a short ID is only known to be this thread once it answers.
-  pushToAll<community.Thread | null>(queryClient, keys.threadsById, (thread) =>
-    thread.id === threadUuid ? patch(thread) : thread,
-  );
-  const inPages = <T extends { items: community.Thread[]; pinned?: community.Thread[] }>(
+  pushToAll<community.Thread | null>(queryClient, keys.threadsById, inPage(threadUuid, patch));
+  for (const key of threadLists(queryClient))
+    pushTo<InfiniteData<ThreadPage>>(queryClient, key, inList(threadUuid, patch));
+}
+
+type ThreadPatch = (thread: community.Thread) => community.Thread;
+
+/** `patch` for the page of one thread. */
+const inPage = (threadUuid: string, patch: ThreadPatch) => (thread: community.Thread) =>
+  thread.id === threadUuid ? patch(thread) : thread;
+
+/** `patch` for a loaded list of threads. */
+const inList =
+  (threadUuid: string, patch: ThreadPatch) =>
+  <T extends { items: community.Thread[]; pinned?: community.Thread[] }>(
     data: InfiniteData<T>,
   ) => ({
     ...data,
     pages: data.pages.map((page) => ({
       ...page,
-      items: page.items.map((each) => (each.id === threadUuid ? patch(each) : each)),
-      ...(page.pinned
-        ? { pinned: page.pinned.map((each) => (each.id === threadUuid ? patch(each) : each)) }
-        : {}),
+      items: page.items.map(inPage(threadUuid, patch)),
+      ...(page.pinned ? { pinned: page.pinned.map(inPage(threadUuid, patch)) } : {}),
     })),
   });
-  for (const key of threadLists(queryClient))
-    pushTo<InfiniteData<ThreadPage>>(queryClient, key, inPages);
-}
+
+/** A thread with the number of replies everybody has: the caller's is as far from it as the last read said. */
+const withRepliesOfAll = (thread: community.Thread, replyCount: number): community.Thread => ({
+  ...thread,
+  replyCount: Math.max(0, replyCount + thread.replyCountApart),
+});
 
 /** The keys of every loaded list of threads: a channel's, the announcements, the followed threads. */
 export function threadLists(queryClient: QueryClient): QueryKey[] {
@@ -246,8 +266,7 @@ export function dropThread(queryClient: QueryClient, thread: community.Thread): 
 
 /**
  * Takes a reply the caller deleted out of its thread. The push that says the same may have come
- * first, with the count as it is now: then nothing is left to take away. A reply waiting for review
- * was never counted.
+ * first, with the count as it is now: then nothing is left to take away.
  */
 export function dropReply(queryClient: QueryClient, reply: community.Reply): void {
   const shown = replyLists(queryClient, reply.threadId)
@@ -258,7 +277,6 @@ export function dropReply(queryClient: QueryClient, reply: community.Reply): voi
   patchReplies(queryClient, reply.threadId, (replies) =>
     replies.filter((each) => each.id !== reply.id),
   );
-  if (shown.state === community.PostState.HIDDEN) return;
   patchThread(queryClient, reply.threadId, (thread) => ({
     ...thread,
     replyCount: Math.max(0, thread.replyCount - 1),
@@ -279,7 +297,7 @@ export function storeCommunity(queryClient: QueryClient, next: community.Communi
  * Applies a pushed `CommunityEvent` to what is loaded.
  *
  * A push only ever says *that* something changed. Whatever it carries
- * besides IDs and counters is ignored: threads, replies and events are read
+ * besides IDs and counters (everybody's) is ignored: threads, replies and events are read
  * again through their RPCs (`boards` for a reply someone is looking at),
  * which apply the caller's permissions and blocks (the topic is checked
  * once, when it is followed, and carries no viewer state).
@@ -315,7 +333,7 @@ export function applyCommunityEvent(
       const { threadId, replyId } = event.value;
       if (event.case === "replyCreated") {
         const replyCount = event.value.replyCount;
-        patchThread(queryClient, threadId, (thread) => ({ ...thread, replyCount }));
+        patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount));
       }
       // Only someone looking at the thread needs the reply itself.
       if (replyLists(queryClient, threadId).length === 0) break;
@@ -330,20 +348,25 @@ export function applyCommunityEvent(
     }
     case "replyRemoved": {
       const { threadId, replyId, replyCount } = event.value;
-      patchThread(queryClient, threadId, (thread) => ({ ...thread, replyCount }));
+      patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount));
       patchReplies(queryClient, threadId, (replies) =>
         replies.filter((reply) => reply.id !== replyId),
       );
       break;
     }
     case "threadCountsChanged": {
-      const { threadId, replyCount, likeCount, commentCount } = event.value;
+      const { threadId, replyCount, likeCount } = event.value;
       patchThread(queryClient, threadId, (thread) => ({
-        ...thread,
-        replyCount,
+        ...withRepliesOfAll(thread, replyCount),
         likeCount,
-        commentCount,
       }));
+      break;
+    }
+    case "threadCountsOutdated": {
+      const { threadId } = event.value;
+      readInTurn(queryClient, `thread-counts:${threadId}`, () =>
+        rereadThreadCounts(queryClient, threadId, boards),
+      ).catch(() => {});
       break;
     }
     case "channelsChanged":
@@ -435,6 +458,37 @@ function refreshThread(queryClient: QueryClient, threadUuid: string): void {
     })
     .map((query) => query.queryKey);
   void reread(queryClient, pages);
+}
+
+/**
+ * Everybody's number of replies of a thread moved by one the caller's did not, or the other way
+ * round. Only the numbers are read, for wherever the thread is shown: nothing on screen moves.
+ */
+async function rereadThreadCounts(
+  queryClient: QueryClient,
+  threadUuid: string,
+  boards: Boards,
+): Promise<void> {
+  const pages = queryClient.getQueryCache().findAll({ queryKey: keys.threadsById });
+  const lists = threadLists(queryClient);
+  const isList = new Set<QueryKey>(lists);
+  await pushAnswer(
+    queryClient,
+    [...pages.map((query) => query.queryKey), ...lists],
+    boards().getThread({ threadId: threadUuid }),
+    ({ thread: read }, key) => {
+      if (!read) return undefined;
+      const { replyCount, replyCountApart, commentCount, likeCount } = read;
+      const patch: ThreadPatch = (thread) => ({
+        ...thread,
+        replyCount,
+        replyCountApart,
+        commentCount,
+        likeCount,
+      });
+      return isList.has(key) ? inList(threadUuid, patch) : inPage(threadUuid, patch);
+    },
+  );
 }
 
 /** The event as the caller's own list has it: something to show while the event itself is read. */
