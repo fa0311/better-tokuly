@@ -4,7 +4,10 @@ import { chatKeys } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+
+export const secretClient = () => api().service(chat.SecretTalkService);
 
 /**
  * Opens the secret talk with a friend: invites them the first time (it starts once they accept),
@@ -14,9 +17,7 @@ export function useStartSecretTalk(): (userId: string) => Promise<void> {
   const queryClient = useQueryClient();
   return async (userId) => {
     try {
-      const answer = await asAccount(({ api }) =>
-        api.service(chat.SecretTalkService).startSecretTalk({ userId }),
-      );
+      const answer = await asAccount(() => secretClient().startSecretTalk({ userId }));
       const conversation = answer?.conversation;
       if (!conversation) return;
       queryClient.setQueryData<chatApi.Conversation>(

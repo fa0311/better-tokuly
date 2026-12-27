@@ -57,6 +57,16 @@ pub(crate) fn conversation_path(conversation_id: Uuid) -> tokuly_core::pages::Pa
     tokuly_core::pages::chat_conversation(conversation_id)
 }
 
+/// What a group is called in a notification. A secret talk of a group has no
+/// name the server knows.
+fn group_title(conv: &ConversationRow) -> Localized {
+    if conv.is_secret() {
+        Localized::new("🔒 シークレットグループ", "🔒 Secret group")
+    } else {
+        Localized::same(conv.name.clone())
+    }
+}
+
 /// Notifications of one conversation replace each other.
 pub(crate) fn conversation_collapse_key(conversation_id: Uuid) -> String {
     format!("chat:{conversation_id}")
@@ -166,7 +176,7 @@ pub(crate) fn message(
             ),
         ),
         _ if sender.is_none() => (Localized::same(sender_name), Localized::same("")),
-        _ if conv.is_group() => (Localized::same(conv.name.clone()), Localized::same(format!("{sender_name}: "))),
+        _ if conv.is_group() => (group_title(conv), Localized::same(format!("{sender_name}: "))),
         _ => (Localized::same(sender_name), Localized::same("")),
     };
     let request = NotificationRequest::new(recipient, kind, title, lead, conversation_path(conv.id));
@@ -242,7 +252,7 @@ pub(crate) fn join_requested(
         .data(serde_json::json!({ "conversation_id": conv.id }))
 }
 
-/// "A added you to the group X".
+/// "A added you to the group X", also to a secret one.
 pub(crate) fn added_to_group(
     recipient: Uuid,
     adder: &str,
@@ -252,7 +262,7 @@ pub(crate) fn added_to_group(
     let request = NotificationRequest::new(
         recipient,
         KIND_GROUP,
-        Localized::same(conv.name.clone()),
+        group_title(conv),
         Localized::new(
             format!("{adder}さんがあなたをグループに追加したよ！"),
             format!("{adder} added you to the group"),

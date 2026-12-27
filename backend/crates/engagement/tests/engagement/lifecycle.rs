@@ -171,6 +171,54 @@ async fn content_its_owner_deleted_takes_what_was_attached_to_it() {
     assert_eq!(ctx.videos.counter(kept.id, "comment_count"), 1);
 }
 
+/// A subject whose ID goes on to another thing: an answer that was taken back and written again.
+#[tokio::test]
+async fn what_took_a_subjects_place_starts_with_nothing() {
+    let ctx = start().await;
+    let (owner, bob, carol) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await, ctx.app.user("Carol").await);
+    let answer = ctx.video(&owner, "回答");
+    let old = ctx.comment(&bob, &answer, "前の回答へ").await;
+    ctx.reply(&carol, &old.id, "ほんとに").await;
+    ctx.react(&bob, answer.subject_ref(), like()).await;
+    ctx.react(&bob, comment_ref(&old.id), like()).await;
+    let _: AddBookmarkResponse =
+        ctx.call("BookmarkService", "AddBookmark", Some(&bob), &save(answer.subject_ref())).await.unwrap();
+    sqlx::query("INSERT INTO share_counts VALUES (5, $1, 1, 3)")
+        .bind(answer.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE subject_stats SET share_count = 3 WHERE subject_id = $1")
+        .bind(answer.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+
+    let emptied_at = chrono::Utc::now();
+    // Said late: the next one has something of its own by then, and somebody still replied below the old one.
+    let new = ctx.comment(&bob, &answer, "次の回答へ").await;
+    ctx.reply(&carol, &old.id, "おそい返信").await;
+    ctx.react(&carol, answer.subject_ref(), like()).await;
+    ctx.react(&carol, answer.subject_ref(), emoji("🎉")).await;
+    let emptied = serde_json::json!({ "subject_type": 5, "subject_id": answer.id });
+    // Twice: it takes the same.
+    for _ in 0..2 {
+        ctx.deliver_at("subject.emptied", emptied.clone(), emptied_at).await;
+        assert_eq!(ids(&ctx.comments(None, &answer).await.comments), [new.id.as_str()]);
+        let engagement = ctx.engagement_of(Some(&bob), &answer).await;
+        let reactions = engagement.reactions.as_option().unwrap();
+        assert_eq!((reactions.like_count, engagement.comment_count), (0, 1), "carol's 🎉 replaced their like");
+        assert_eq!((engagement.bookmark_count, engagement.share_count), (0, 0));
+        assert_eq!(count(&ctx, "SELECT count(*) FROM reactions WHERE subject_id = $1", answer.id).await, 1);
+        assert_eq!(count(&ctx, "SELECT count FROM reaction_emoji_counts WHERE subject_id = $1", answer.id).await, 1);
+    }
+    let old_id = Uuid::parse_str(&old.id).unwrap();
+    assert_eq!(count(&ctx, "SELECT count(*) FROM reactions WHERE subject_id = $1", old_id).await, 0);
+    // Who read the old comments can still report them.
+    let _: CreateReportResponse =
+        ctx.call("ReportService", "CreateReport", Some(&carol), &report(comment_ref(&old.id))).await.unwrap();
+}
+
 #[tokio::test]
 async fn an_erased_account_leaves_nothing_behind() {
     let ctx = start().await;

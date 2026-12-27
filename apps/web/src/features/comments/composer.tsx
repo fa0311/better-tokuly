@@ -159,12 +159,12 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
           withReply(data, comment, true),
         );
         const parent = listedComment(queryClient, thread.subject, parentId);
-        if (published && parent)
+        if (parent)
           updateThread(queryClient, thread.subject, (data) =>
             withReplyCountMoved(data, parentId, parent.replyCount, 1),
           );
       } else {
-        updateThread(queryClient, thread.subject, (data) => withComment(data, comment, published));
+        updateThread(queryClient, thread.subject, (data) => withComment(data, comment, true));
       }
       if (!published) toast.message(t("composer.held"));
       setText("");

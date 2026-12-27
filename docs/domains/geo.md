@@ -179,12 +179,43 @@ Everyone else gets the thing without a word that a position exists. Recording no
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
   on the way, while `record_history` and the setting are on. It is the traveller's alone (`own_only`) when it led to a
   friend or a private place. It goes with the trip (deletion, retention: `geo.recap.deleted`). The way is kept in
-  `geo_trip_points` only while the trip runs.
+  `geo_trip_points` only while the trip runs. With it a map lists the first 20 things on the way that the reader may
+  have (`Geo::along_trips`): what is not theirs to see takes the place of nothing.
 - **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
   profiles list recaps of the last 30 days.
 - **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion
   and the account's. Turning the
   setting off stops recording and leaves what is there.
+
+### Losing sight is told
+
+Whoever has a trip or a pin on their map and may not see it any more is told at once, whatever took it from them, and
+nobody else is: "gone" says that something was there.
+
+- **A trip** remembers whose map it was put on (`geo_trips.seen_by`: whoever was pushed it or read it). One function
+  pushes trips (`Geo::tell_trip`): with the trip locked and the people it is about held, it reads who sees it, sends the
+  others `trip_gone` and writes down who has it. Whatever changes who sees a person comes through `Geo::update_maps`,
+  which goes over the trips of theirs and those towards them; what changes the trip's own audience (its plan, its share
+  list, its end, its deletion) goes through the same function.
+- **What is delivered goes by the rules of its delivery.** An arrival time that was on its way when sight was lost has no
+  higher `revision` than the `trip_gone`, and an app leaves it out. A trip that is back in sight has a higher one. The
+  number says that somebody gained sight, to whoever counts the others; not who, nor where anybody is.
+- **A pin** is taken away (`location_removed_user_id`) when nothing of it is left to show: also when a timed exception
+  ends under a default that never showed anything. **Freezing takes no pin away and pushes nothing about it**: the pin
+  stays where it was, as if the phone had stopped reporting.
+
+| Cause | The pin | The trip |
+|---|---|---|
+| frozen | stays as it was | `trip_gone` |
+| blurred | pushed blurred, numbered | `trip_gone` |
+| an SOS or a timed rule ends | pushed as the rule left has it, or removed; after an SOS, [as decided](#ghost-mode-what-a-viewer-may-learn) | `trip_gone` |
+| the friendship ends, also by a block | removed | `trip_gone` |
+| the account is suspended or deleted | removed | `trip_gone`; with a deleted friend a trip towards them goes from its traveller too |
+| the plan is left, declined or gone | stays | `trip_gone` |
+| the history is deleted | stays | `trip_gone` for one still in its plan's list |
+
+A circle decides about posts, drops and stories, not about pins and trips: leaving one takes those away
+([below](#what-leaves-a-map-says-so)).
 
 ### What leaves a map says so
 
@@ -447,7 +478,7 @@ People in a plan need not be friends: those who are not see nothing, and the pag
 The app says before the start whom it is for; a list of people beside the plan is refused (`PLAN_TRIP_SHARED`).
 
 **It follows who is in the plan.** Who joins, or becomes the traveller's friend, sees it from then on. Who leaves,
-declines or is taken out sees it no more, and it is taken off their screen (`trip_gone`); when the traveller does, it goes
+declines or is taken out sees it no more ([`trip_gone`](#losing-sight-is-told)); when the traveller does, it goes
 on for themselves alone. The plans domain says who is in a plan (`tokuly_core::outings`) and never where anybody is.
 
 A running trip keeps the place it set out for when the plan's place changes. A plan that is over, cancelled or without a
@@ -699,8 +730,8 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
   [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
   would tell them how much is read for others, a frozen friend among them.
-- `trip_gone` — to whoever saw a trip to a plan and is no longer in its company. It carries the trip's `revision`, so a
-  `trip_updated` from before brings nothing back.
+- `trip_gone` — to whoever had a trip on their map and [may not see it any more](#losing-sight-is-told). It carries the
+  trip's `revision`, so a `trip_updated` from before brings nothing back.
 - `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
   that knows its end takes no later word that it runs, and sounds no alarm.
 - `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;

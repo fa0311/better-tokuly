@@ -524,10 +524,10 @@
 # (TOKULY_MEDIA_MAX_FILE_MB; console; applies at once)
 # max_file_mb = 100
 
-# Largest encrypted file in secret talks. The devices encrypt and decrypt a file as a whole, in
-# memory, and an app on Android has as little as 192 MB of it: 60 MB did not fit there.
+# Largest encrypted file in secret talks, of any kind: as large as a video of an ordinary chat. A
+# device has room for it on its disk two or three times while it is sent or opened.
 # (TOKULY_MEDIA_MAX_SECRET_FILE_MB; console; applies at once)
-# max_secret_file_mb = 32
+# max_secret_file_mb = 1024
 
 # Largest location history to import (a Takeout ZIP, a Timeline JSON or a GPX file; geo reads it
 # once and deletes it).
@@ -1358,14 +1358,19 @@
 # (TOKULY_CHAT_POV_REPLY_SECONDS; console; restart: api, worker)
 # pov_reply_seconds = 86400
 
-# Secret talks: end-to-end encrypted conversations of two friends on MLS. Off until the remaining
-# product decisions (minors, reports, key backup) are made.
+# Secret talks: end-to-end encrypted conversations of friends, two or a group, on MLS. Off until the
+# remaining product decisions (minors, reports, key backup) are made.
 # (TOKULY_CHAT_E2EE_ENABLED; restart: api, worker)
 # e2ee_enabled = false
 
 # Devices one account may have in secret talks at once (each signed-in session is one).
 # (TOKULY_CHAT_E2EE_MAX_DEVICES; restart: api, worker)
 # e2ee_max_devices = 10
+
+# Members a secret talk of a group may have, 2 to 50. Every device of a member is one more to
+# encrypt to: with 200 devices a phone needs a good second or more to join.
+# (TOKULY_CHAT_E2EE_MAX_GROUP_MEMBERS; console; restart: api, worker)
+# e2ee_max_group_members = 20
 
 [notes]
 

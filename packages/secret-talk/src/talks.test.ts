@@ -1,10 +1,12 @@
 import { ConnectError, chat, common, create, errorReason } from "@tokuly/api";
 import { accountPerson } from "@tokuly/core/chat";
 import { describe, expect, it, vi } from "vitest";
-import { SecretClient } from "./client";
+import { peopleOf, SecretClient } from "./client";
+import { SecretEngine } from "./engine";
 import { noSecrets, type SecretState } from "./state";
 import { type DeviceStore, MemoryStore } from "./store";
 import { SecretTalks, type TalksOptions } from "./talks";
+import { desk } from "./testing/stores";
 
 const ME = "0a000000-0000-4000-8000-00000000000a";
 const TALK = "0c000000-0000-4000-8000-00000000000c";
@@ -45,7 +47,7 @@ function setUp(server: Record<string, unknown> = {}) {
     change: (update) => {
       state = { ...state, ...update(state) };
     },
-    files: { download: async () => new Uint8Array(), address: () => "", release: () => {} },
+    files: { desk, download: async () => new Blob(), address: async () => "", release: () => {} },
   };
   return { talks: new SecretTalks(options), stores, kept, state: () => state };
 }
@@ -117,6 +119,77 @@ describe("an account's secret talks", () => {
     await vi.waitFor(() => expect(asked).toEqual([TALK]));
   });
 
+  it("waits for its turn to change a group, and looks again then, unless it was opened meanwhile", async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    const engine = vi.spyOn(SecretEngine, "create").mockImplementation(async (options) => {
+      const sync = async (id: string, _people: unknown, when = "now") => {
+        asked.push(when);
+        if (when === "inTurn") options.onTurn?.(id, 3000);
+        return "ready";
+      };
+      const engine = {
+        sync,
+        prepare: async () => {},
+        left: async () => {},
+        read: async () => new Map(),
+      };
+      return { ...engine, forgetUnsent: async () => {}, devices: async () => undefined } as never;
+    });
+    const { talks } = setUp();
+    await talks.sync(TALK, undefined, "inTurn");
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(asked).toEqual(["inTurn"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked).toEqual(["inTurn", "now"]);
+
+    await talks.sync(TALK, undefined, "inTurn");
+    await talks.sync(TALK, undefined);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(asked).toEqual(["inTurn", "now", "inTurn", "now"]);
+
+    // Messages arriving meanwhile are read, and do not put the turn off.
+    asked.length = 0;
+    await talks.sync(TALK, undefined, "inTurn");
+    for (let second = 0; second < 4; second++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      talks.syncAgain(TALK);
+    }
+    expect(asked).toContain("now");
+    await talks.sync(TALK, undefined);
+    asked.length = 0;
+
+    // Asked for together: the one that is not to wait counts, for all of them.
+    await Promise.all([
+      talks.sync(TALK, undefined, "inTurn"),
+      talks.sync(TALK, undefined),
+      talks.sync(TALK, undefined, "inTurn"),
+    ]);
+    expect(asked).toEqual(["now"]);
+
+    for (const over of [() => talks.left(TALK), () => talks.close()]) {
+      asked.length = 0;
+      await talks.sync(TALK, undefined, "inTurn");
+      await over();
+      await vi.advanceTimersByTimeAsync(9000);
+      talks.syncAgain(TALK);
+      expect(asked).toEqual(["inTurn"]);
+    }
+    engine.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it("lets go of the keys of a talk the person is in no more, and keeps what was read", async () => {
+    const { talks, stores, kept } = setUp();
+    kept.set(`group/${TALK}`, {}).set(`pending/${TALK}`, {}).set(`out/${TALK}/c`, {});
+    kept.set(`group/another`, {}).set(`plain/${TALK}/one`, said("one", 1));
+    await talks.left(TALK);
+    const left = async (prefix: string) => stores[0]?.keys(prefix);
+    expect(await left("group/")).toEqual(["group/another"]);
+    expect([await left("pending/"), await left("out/")]).toEqual([[], []]);
+    expect(await left("plain/")).toEqual([`plain/${TALK}/one`]);
+  });
+
   it("shows nothing and opens nothing once closed", async () => {
     const { talks, stores, state } = setUp();
     await talks.sync(TALK, [ME]);
@@ -133,6 +206,11 @@ describe("the way to them", () => {
   const conversation = create(chat.ConversationSchema, {
     id: TALK,
     members: [accountPerson(create(common.UserSummarySchema, { id: ME }))],
+  });
+
+  it("is for the two people of a talk of two, and for whoever is in a group", () => {
+    expect(peopleOf({ ...conversation, kind: chat.ConversationKind.SECRET })).toEqual([ME]);
+    expect(peopleOf({ ...conversation, kind: chat.ConversationKind.SECRET_GROUP })).toBeUndefined();
   });
 
   it("loads once per account, lets go of the one before, and loads again after a failure", async () => {
