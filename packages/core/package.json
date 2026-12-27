@@ -27,6 +27,7 @@
     "./chat": "./src/chat/index.ts",
     "./chat/disappeared": "./src/chat/disappeared.ts",
     "./chat/personas": "./src/chat/personas.ts",
+    "./chat/sealed": "./src/chat/sealed.ts",
     "./community": "./src/community/index.ts",
     "./community/categories": "./src/community/categories.ts",
     "./decisions": "./src/decisions/index.ts",

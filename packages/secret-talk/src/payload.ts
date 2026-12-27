@@ -25,18 +25,13 @@ export interface StampPayload {
  * in CBOR; this payload is JSON, so byte strings are base64 here. `url` holds the upload's ID: the
  * address itself is asked of the server each time, and only for a while there.
  */
-export interface ExternalPart {
+interface AnyPart {
   contentType: string;
   url: string;
   /** Never: the file is there as long as the message is. */
   expires: 0;
   /** Bytes of the content, before it was encrypted. */
   size: number;
-  /** AES-128-GCM, by its number in the IANA registry of AEAD algorithms. */
-  encAlg: 1;
-  key: string;
-  nonce: string;
-  aad: "";
   /** SHA-256, by its number in the IANA registry of named hash algorithms. */
   hashAlg: 1;
   /** The hash of what is stored at the address: the encrypted bytes. */
@@ -44,6 +39,28 @@ export interface ExternalPart {
   description: "";
   filename: string;
 }
+
+/**
+ * A file encrypted in records, as every one is sent. The draft knows one AEAD call for a file, so in
+ * place of its `encAlg`, `nonce` and `aad` stands the content coding, by its name in the IANA registry.
+ */
+export interface PiecedPart extends AnyPart {
+  /** RFC 8188. */
+  contentEncoding: "aes128gcm";
+  /** The input keying material: 16 random bytes, for this file alone. */
+  key: string;
+}
+
+/** A file encrypted by one call, as the draft has it: from before they went in records. Only read. */
+export interface WholePart extends AnyPart {
+  /** AES-128-GCM, by its number in the IANA registry of AEAD algorithms. */
+  encAlg: 1;
+  key: string;
+  nonce: string;
+  aad: "";
+}
+
+export type ExternalPart = PiecedPart | WholePart;
 
 export type MediaKind = "image" | "video" | "audio" | "file";
 
@@ -149,20 +166,21 @@ const whole = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.
  * What this client can open: anything else the draft allows (another cipher or hash, additional
  * data, a field that is not here) is refused as a whole, never read by half.
  */
-const Part = v.strictObject({
+const anyPart = {
   contentType: v.pipe(v.string(), v.regex(/^[\w.+-]{1,100}\/[\w.+-]{1,100}$/)),
   url: v.pipe(v.string(), v.uuid()),
   expires: v.literal(0),
   size: whole(Number.MAX_SAFE_INTEGER),
-  encAlg: v.literal(1),
   key: base64(16),
-  nonce: base64(12),
-  aad: v.literal(""),
   hashAlg: v.literal(1),
   contentHash: base64(32),
   description: v.literal(""),
   filename: v.pipe(v.string(), v.maxLength(255)),
-});
+};
+const Part = v.union([
+  v.strictObject({ ...anyPart, contentEncoding: v.literal("aes128gcm") }),
+  v.strictObject({ ...anyPart, encAlg: v.literal(1), nonce: base64(12), aad: v.literal("") }),
+]);
 const Edge = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65_535));
 const Media = v.strictObject({
   v: v.literal(1),

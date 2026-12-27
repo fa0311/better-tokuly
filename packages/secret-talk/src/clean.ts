@@ -6,8 +6,6 @@
 import {
   AdtsOutputFormat,
   ALL_FORMATS,
-  BufferSource,
-  BufferTarget,
   Conversion,
   FlacOutputFormat,
   Input,
@@ -17,6 +15,9 @@ import {
   OggOutputFormat,
   Output,
   type OutputFormat,
+  type Source,
+  StreamTarget,
+  type StreamTargetChunk,
   WavOutputFormat,
   WebMOutputFormat,
 } from "mediabunny";
@@ -30,16 +31,19 @@ export class CannotClean extends Refusal {
   }
 }
 
-export interface Cleaned {
-  content: Uint8Array;
-  contentType: string;
-}
+/**
+ * The most bytes of a photo that is taken apart, which happens in memory: an app on Android has as
+ * little as 192 MB of it, for several copies. No camera takes a larger one.
+ */
+export const MAX_PHOTO = 32 * 1024 * 1024;
 
 /**
  * A photo without its metadata; what it takes to look right, how it is turned and its colours,
  * stays. Rejects with `CannotClean` when it is not a whole picture of a format browsers show.
  */
-export async function cleanImage(content: Uint8Array): Promise<Cleaned> {
+export async function cleanImage(
+  content: Uint8Array,
+): Promise<{ content: Uint8Array; contentType: string }> {
   try {
     const { data, format } = await remove(content, {
       preserveOrientation: true,
@@ -68,19 +72,30 @@ function containerFor({ mimeType }: InputFormat): OutputFormat {
     case "audio/flac":
       return new FlacOutputFormat();
     default:
-      return new Mp4OutputFormat({ fastStart: "in-memory" });
+      // Its index comes last: in front it would have to wait in memory for all the rest, and nobody
+      // plays the file before it is whole.
+      return new Mp4OutputFormat({ fastStart: false });
   }
 }
 
+/** Written at once, in bytes. */
+const WRITE_BYTES = 1024 * 1024;
+
 /**
- * A video or a recording in a container of its own, with its pictures and sound: no title, no place,
- * no track of positions. What a track is called ("Core Media Video") stays, Mediabunny copies it. Rejects with `CannotClean` when they cannot be copied.
+ * Copies a video or a recording from `source` to `written`, in a container of its own, with its
+ * pictures and sound: no title, no place, no track of positions. What a track is called ("Core Media
+ * Video") stays, Mediabunny copies it. Pieces of it come with their position, and not all in order.
+ * Resolves with its content type; rejects with `CannotClean` when they cannot be copied.
  */
-export async function cleanMedia(content: Uint8Array, kind: "video" | "audio"): Promise<Cleaned> {
-  const input = new Input({ source: new BufferSource(content), formats: ALL_FORMATS });
+export async function cleanMedia(
+  source: Source,
+  written: WritableStream<StreamTargetChunk>,
+  kind: "video" | "audio",
+): Promise<string> {
+  const input = new Input({ source, formats: ALL_FORMATS });
   try {
     const format = containerFor(await input.getFormat());
-    const target = new BufferTarget();
+    const target = new StreamTarget(written, { chunked: true, chunkSize: WRITE_BYTES });
     const conversion = await Conversion.init({
       input,
       output: new Output({ format, target }),
@@ -99,9 +114,7 @@ export async function cleanMedia(content: Uint8Array, kind: "video" | "audio"): 
     );
     if (lost) throw new Error(`a track cannot be copied: ${lost.reason}`);
     await conversion.execute();
-    if (!target.buffer) throw new Error("nothing was written");
-    const contentType = format.mimeType.replace(/^\w+/, kind);
-    return { content: new Uint8Array(target.buffer), contentType };
+    return format.mimeType.replace(/^\w+/, kind);
   } catch (cause) {
     throw new CannotClean({ cause });
   } finally {
