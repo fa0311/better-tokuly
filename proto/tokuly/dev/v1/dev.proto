@@ -18,7 +18,8 @@ syntax = "proto3";
 // RPC needs is written down per RPC and listed by
 // `ReferenceService`: usually reading or writing its own domain, sometimes
 // a second scope as well (what carries location also needs `geo:read`, the
-// notification inbox also `chat:read` and `geo:read`). An RPC that has not
+// notification inbox also `chat:read` and `geo:read`), or either of two
+// (leaving an audio room: `spaces:write` or `spaces:join`). An RPC that has not
 // been given scopes cannot be called with a token at all
 // (TOKEN_NOT_ALLOWED). A token without a scope gets `permission_denied`
 // with reason INSUFFICIENT_SCOPE (and the scope in `x-tokuly-scope`).
@@ -1194,6 +1195,8 @@ enum ApiAccess {
   // Needs the scope in `ApiMethod.scope`, in a token the person made for
   // themselves or their bot: not in one of an application they allowed.
   API_ACCESS_OWN_TOKEN = 4;
+  // Needs one of the scopes in `ApiMethod.scope`, whichever.
+  API_ACCESS_ANY_SCOPE = 5;
 }
 
 message ApiMethod {
@@ -1210,7 +1213,8 @@ message ApiMethod {
   bool client_streaming = 7;
   bool server_streaming = 8;
   ApiAccess access = 9;
-  // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
+  // The scopes needed when `access` is SCOPE or OWN_TOKEN, those of which one
+  // is enough when it is ANY_SCOPE, space separated: usually one
   // (`<domain>:<power>`, see `ScopeInfo`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;

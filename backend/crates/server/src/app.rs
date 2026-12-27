@@ -1028,7 +1028,7 @@ mod tests {
         let mut holders = std::collections::BTreeMap::<Vec<String>, TestUser>::new();
         let (mut open, mut closed) = (0, 0);
         for (path, access) in classified() {
-            // What the call takes, and that with each scope in turn left out.
+            // Every set that is enough for the call, and that with each scope in turn left out.
             let (enough, too_little) = match access {
                 Access::SessionOnly => {
                     assert_eq!(
@@ -1039,7 +1039,12 @@ mod tests {
                     closed += 1;
                     continue;
                 }
-                Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
+                Access::AnyToken => (vec![vec!["realtime:read".to_owned()]], Vec::new()),
+                Access::AnyScope(scopes) => {
+                    let domain = scopes[0].split_once(':').expect("a domain and a power").0;
+                    let too_little = vec![vec!["emoji:read".to_owned()], vec![format!("{domain}:read")]];
+                    (scopes.into_iter().map(|scope| vec![scope]).collect(), too_little)
+                }
                 Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
@@ -1055,15 +1060,17 @@ mod tests {
                             (domain, _) => too_little.push(vec![format!("{domain}:write")]),
                         }
                     }
-                    (scopes, too_little)
+                    (vec![scopes], too_little)
                 }
             };
-            for scopes in std::iter::once(&enough).chain(&too_little) {
+            for scopes in enough.iter().chain(&too_little) {
                 if !holders.contains_key(scopes) {
                     holders.insert(scopes.clone(), holder(&app, scopes).await);
                 }
             }
-            assert_eq!(turned_away(&app, &path, &holders[&enough]).await, None, "{path} with {enough:?}");
+            for scopes in &enough {
+                assert_eq!(turned_away(&app, &path, &holders[scopes]).await, None, "{path} with {scopes:?}");
+            }
             for scopes in &too_little {
                 let refused = turned_away(&app, &path, &holders[scopes]).await;
                 assert_eq!(refused.as_deref(), Some("INSUFFICIENT_SCOPE"), "{path} with {scopes:?}");
@@ -1553,13 +1560,9 @@ mod tests {
         let cancel = "spaces.v1.SpaceService/CancelSpace";
         assert_eq!(call(&planner, cancel, id.clone()).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
         let now = serde_json::json!({ "title": "いますぐ" });
-        for (method, request, reason) in [
-            ("CreateSpace", now, "SESSION_REQUIRED"),
-            ("StartSpace", id.clone(), "INSUFFICIENT_SCOPE"),
-            ("JoinSpace", id, "INSUFFICIENT_SCOPE"),
-        ] {
+        for (method, request) in [("CreateSpace", now), ("StartSpace", id.clone()), ("JoinSpace", id)] {
             let refused = call(&planner, &format!("spaces.v1.SpaceService/{method}"), request).await.unwrap_err();
-            assert_eq!(refused.reason, reason, "{method}");
+            assert_eq!(refused.reason, "INSUFFICIENT_SCOPE", "{method}");
         }
     }
 
@@ -1606,11 +1609,23 @@ mod tests {
         audio(&spoken);
         assert_eq!(spoken["me"]["role"], "SPACE_ROLE_SPEAKER");
 
+        // Whoever may enter may leave, and whoever could leave before still may.
+        for leaving in [&guests, &writer] {
+            call(leaving, &format!("{space}/LeaveSpace"), id.clone()).await.expect("left");
+        }
+
+        // A room on the spot.
+        let now = serde_json::json!({ "title": "いますぐ" });
+        let refused = call(&writer, &format!("{space}/CreateSpace"), now.clone()).await.unwrap_err();
+        assert_eq!(refused.reason, "INSUFFICIENT_SCOPE");
+        audio(&call(&guests, &format!("{space}/CreateSpace"), now).await.expect("live"));
+
         // A hangout of theirs, and nobody else's.
         let made = serde_json::json!({ "name": "いつもの" });
         let made = call(&host, &format!("{hangout}/CreateHangout"), made).await.expect("a hangout");
         let id = serde_json::json!({ "hangoutId": made["hangout"]["id"] });
         audio(&call(&hosts, &format!("{hangout}/JoinHangout"), id.clone()).await.expect("entered"));
+        call(&hosts, &format!("{hangout}/LeaveHangout"), id.clone()).await.expect("left");
         let person = call(&guest, &format!("{hangout}/JoinHangout"), id.clone()).await.unwrap_err();
         let theirs = call(&guests, &format!("{hangout}/JoinHangout"), id).await.unwrap_err();
         assert_eq!(theirs.reason, person.reason, "a token is refused what the person is");

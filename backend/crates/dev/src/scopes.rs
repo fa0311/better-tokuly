@@ -248,8 +248,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたとしてスペースとたまり場に入って、中の人の声を聞く、あなたが話せるところで話す。予定したスペースを始めることと、ステージへの招待に答えることも含まれるよ",
-            "Enter audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes starting the rooms you planned and answering invitations to the stage",
+            "あなたとしてスペースとたまり場に出入りして、中の人の声を聞く、あなたが話せるところで話す。その場でスペースを開いて人を招待すること、予定したスペースを始めること、ステージへの招待に答えることも含まれるよ",
+            "Enter and leave audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes opening a room on the spot and inviting people to it, starting the rooms you planned and answering invitations to the stage",
         ),
     },
     // Who watches which stream, and who is in whose chat.
@@ -796,7 +796,7 @@ mod tests {
     fn the_catalogue_and_the_access_table_agree() {
         let needed: std::collections::BTreeSet<String> = tokuly_core::api_access::classified()
             .filter_map(|(_, access)| match access {
-                Access::Scopes(scopes) | Access::OwnToken(scopes) => Some(scopes),
+                Access::Scopes(scopes) | Access::AnyScope(scopes) | Access::OwnToken(scopes) => Some(scopes),
                 _ => None,
             })
             .flatten()
@@ -826,7 +826,11 @@ mod tests {
         // A consent to change rooms was never one to announce them.
         assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
         assert!(en("spaces:write").contains("cannot enter a room to listen or talk"));
-        assert!(en("spaces:join").contains("hear everybody inside and speak"));
+        for said in
+            ["Enter and leave", "hear everybody inside and speak", "opening a room on the spot and inviting people"]
+        {
+            assert!(en("spaces:join").contains(said), "{said}");
+        }
         assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));

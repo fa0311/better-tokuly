@@ -436,6 +436,7 @@ export default {
       "このメソッドは応答が流れつづけるよ。Connect プロトコルに対応したクライアントライブラリで呼んでね。下は形だけの例だよ。",
     access: {
       anyToken: "どのトークンでもOK",
+      anyScope: "どれか1つでOK",
       sessionOnly: "トークン不可",
       sessionOnlyBody:
         "このメソッドはトークンでは呼べないよ(ログイン中のアプリ専用)。トークンで呼ぶと `SESSION_REQUIRED` が返るよ。",

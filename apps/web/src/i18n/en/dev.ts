@@ -444,6 +444,7 @@ export default {
       "This method keeps streaming its answer. Call it with a client library that speaks the Connect protocol. The example below only shows the shape.",
     access: {
       anyToken: "Any token",
+      anyScope: "Any one of these",
       sessionOnly: "No tokens",
       sessionOnlyBody:
         "Tokens cannot call this method (it is for the signed-in app only). A token gets `SESSION_REQUIRED`.",
