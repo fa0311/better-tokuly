@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0732`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0737`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -194,18 +194,21 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 
 ## Counters
 
-The replies, quotes, renotes and likes of a note, and the notes of a channel, are for each reader as many as the list
+The replies, quotes, renotes, likes and clips of a note, and the notes of a channel, are for each reader as many as the list
 behind the number has for them ([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Notes of people
 the reader muted count.
 
 - **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
   taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
-  count. The triggers of migration 0729 are the one place that moves these numbers, in the transaction of the change.
+  count. A clip counts while it is public and its owner is not suspended. The triggers of migrations 0729 and
+  0733 are the one place that moves these numbers, in the transaction of the change.
 - **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
   suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
   indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.
 - A like and a renote carry whether their giver is suspended (`note_likes.suspended`), kept with the other copies of an
   account's standing (`authors`).
+- A clip in the number is one the reader could open (`clips::shown`): nobody's in a block with them, and their own also
+  when it is private.
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
 - After the reader's own block or follow, or the end of one, the clients read the numbers of every note they hold again

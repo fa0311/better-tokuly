@@ -24,10 +24,11 @@
 //! - what an account liked and renoted says whether they are suspended
 //!   (`note_likes.suspended`, `note_renotes.suspended`), written the same way:
 //!   shared by who likes, brought in line by the same pass. The numbers of those
-//!   notes follow it ([`crate::note_counts`]);
+//!   notes follow it ([`crate::note_counts`]), and so do their clips
+//!   (`note_clips.suspended`);
 //! - deleting notes takes it shared too: a pass holds many notes of the
 //!   author at once, and a deletion a note and the one it answers;
-//! - `settled` says that every public note, like and renote is as the copy says. A pass takes it
+//! - `settled` says that every public note, like, renote and clip is as the copy says. A pass takes it
 //!   away with its first batch and gives it back with its last, so the hourly
 //!   job ([`Notes::sync_standings`]) finds every account that needs a pass: one
 //!   whose event was missed, and one whose pass broke off;
@@ -49,7 +50,7 @@ use tokuly_social::{
 };
 
 use crate::{
-    Notes, counts,
+    Notes, clips, counts,
     events::{NOTE_VISIBILITY_CHANGED, NoteVisibilityChanged},
     hashtags,
     model::{NOTE_COLUMNS, NoteRow},
@@ -226,7 +227,7 @@ impl Notes {
     /// Brings `author`'s public notes in line with how their account is now:
     /// a lock or a suspension takes them out of search, hashtag counts and the
     /// global timeline, its end puts them back; a suspension also takes their
-    /// likes and renotes out of the numbers of those notes. For each note that a lock or
+    /// likes, renotes and clips out of the numbers of those notes. For each note that a lock or
     /// unlock gave another reach, `notes.note.visibility_changed` tells the
     /// feed and notification domains (see `docs/domains/notes.md` for what
     /// `visible_to` holds in this case); while the account is suspended that
@@ -267,12 +268,17 @@ impl Notes {
                 .bind(RELIST_BATCH)
                 .fetch_all(&mut *tx)
                 .await?;
-            // Their notes first, then what they liked and renoted.
-            let reacted = match ids.is_empty() {
-                true => mark_reactions(&mut tx, author, state.suspended).await?,
-                false => Vec::new(),
-            };
-            let settled = ids.is_empty() && reacted.is_empty();
+            // Their notes first, then what they liked and renoted, then their clips.
+            let mut more = !ids.is_empty();
+            let mut reacted = Vec::new();
+            if !more {
+                reacted = mark_reactions(&mut tx, author, state.suspended).await?;
+                more = !reacted.is_empty();
+            }
+            if !more && let Some(clipped) = mark_clip(&mut tx, author, state.suspended).await? {
+                (reacted, more) = (clipped, true);
+            }
+            let settled = !more;
             sqlx::query(
                 "INSERT INTO note_authors (user_id, locked, suspended, settled) VALUES ($1, $2, $3, $4)
                  ON CONFLICT (user_id) DO UPDATE SET locked = EXCLUDED.locked, suspended = EXCLUDED.suspended,
@@ -382,6 +388,33 @@ async fn mark_reactions(tx: &mut Transaction<'_, Postgres>, account: Uuid, suspe
         sqlx::query(sql).bind(account).bind(suspended).bind(&notes).execute(&mut **tx).await?;
     }
     Ok(notes)
+}
+
+/// Brings one clip of `account` in line with whether they are suspended.
+/// Returns the notes in it, whose numbers that moves for a public one; `None`
+/// when all of them are.
+async fn mark_clip(tx: &mut Transaction<'_, Postgres>, account: Uuid, suspended: bool) -> AppResult<Option<Vec<Uuid>>> {
+    let clip: Option<(Uuid, bool)> = sqlx::query_as(
+        "SELECT id, public FROM note_clips WHERE owner_id = $1 AND suspended <> $2 ORDER BY id LIMIT 1 FOR UPDATE",
+    )
+    .bind(account)
+    .bind(suspended)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((clip, public)) = clip else { return Ok(None) };
+    let notes = match public {
+        true => {
+            let notes = clips::clip_note_ids(tx, clip).await?;
+            note_counts::lock_notes(tx, &notes).await?
+        }
+        false => Vec::new(),
+    };
+    sqlx::query("UPDATE note_clips SET suspended = $2 WHERE id = $1")
+        .bind(clip)
+        .bind(suspended)
+        .execute(&mut **tx)
+        .await?;
+    Ok(Some(notes))
 }
 
 /// Marks these public notes of `author` as reaching only their ties, or

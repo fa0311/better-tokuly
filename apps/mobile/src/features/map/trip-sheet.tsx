@@ -181,7 +181,9 @@ function Trip({
           {running ? t("trips.toPlace", { place: name }) : t("trips.startTo", { name })}
         </Text>
         <Text testID="trip-lead" className="text-sm text-ink-soft">
-          {running ? (eta(running, now)?.line ?? t("trips.noEta")) : t("trips.startLead")}
+          {running
+            ? (eta(running, now)?.line ?? t("trips.noEta"))
+            : t(target.case === "planId" ? "trips.startLeadPlan" : "trips.startLead")}
         </Text>
       </View>
       {!running && (

@@ -78,6 +78,7 @@ use tokuly_core::{
     Core,
     auth::ClientMeta,
     events::{self, Event, Key},
+    staff_changes::Change,
     staff_looks::{Look, Looker, SiteRole},
     validation::RequestChecks,
 };
@@ -90,10 +91,27 @@ pub use warned::Warned;
 pub use warnings::warnings;
 
 /// The ID of an event whose transaction committed at `at`: what a consumer
-/// tells the later of two events by (`Event::committed_at`).
+/// tells the later of two events by (`Event::committed_at`), to the
+/// microsecond, as PostgreSQL's `uuidv7()` writes it.
 pub fn event_id_at(at: chrono::DateTime<chrono::Utc>) -> Uuid {
     let seconds = u64::try_from(at.timestamp()).expect("testkit: a time after 1970");
-    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()))
+    let id = Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()));
+    // The 12 bits after the version: `uuid` fills them at random, PostgreSQL with the fraction of the millisecond.
+    let fraction = (u128::from(at.timestamp_subsec_micros() % 1_000) * 4_096).div_ceil(1_000);
+    Uuid::from_u128(id.as_u128() & !(0xfff << 64) | fraction << 64)
+}
+
+#[cfg(test)]
+mod event_ids {
+    #[test]
+    fn an_events_id_says_exactly_when_it_was_committed() {
+        for micros in [0, 1, 499, 500, 998, 999, 123_456, 999_999] {
+            let at = chrono::DateTime::from_timestamp(1_790_000_000, micros * 1_000).unwrap();
+            let id = super::event_id_at(at);
+            assert_eq!(id.get_version_num(), 7);
+            assert_eq!(tokuly_core::events::committed_at(id, chrono::DateTime::UNIX_EPOCH), at);
+        }
+    }
 }
 
 /// A private prefix for resources owned by the calling test's module
@@ -339,6 +357,7 @@ impl TestApp {
         // Where the audit log of the admin domain is not among the parts under test.
         let looks = Arc::new(looks::Kept::default());
         core.staff_looks.plug_in(looks.clone());
+        core.staff_changes.plug_in(looks.clone());
         let router = axum::Router::new()
             .fallback_service(
                 connect
@@ -438,7 +457,14 @@ impl TestApp {
     /// also where the audit log makes one of several. Only without the admin
     /// domain, which keeps them in its log.
     pub fn looks_of(&self, staff: &TestUser) -> Vec<Look> {
-        self.looks.0.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+        self.looks.looks.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+    }
+
+    /// The changes `staff` left on record, in order. Only without the admin
+    /// domain, as [`Self::looks_of`].
+    pub fn changes_of(&self, staff: &TestUser) -> Vec<Change> {
+        let changes = self.looks.changes.lock();
+        changes.iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, change)| change.clone()).collect()
     }
 
     /// What the site role of `staff` may open in one call of theirs, for tests

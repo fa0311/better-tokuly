@@ -10,10 +10,19 @@ type Comment = engagement.Comment;
 
 /**
  * A comment as pushed over realtime has no viewer state: keep what the cache
- * knew about the viewer (their like, what they may do) when replacing it.
+ * knew about the viewer (their like, what they may do) when replacing it. Its
+ * number of replies is everybody's: the viewer's own is as far from it as the
+ * comment they read said.
  */
 export function mergeComment(cached: Comment | undefined, incoming: Comment): Comment {
-  return incoming.viewer || !cached?.viewer ? incoming : { ...incoming, viewer: cached.viewer };
+  if (incoming.viewer || !cached?.viewer) return incoming;
+  const { viewer, replyCountApart } = cached;
+  return {
+    ...incoming,
+    viewer,
+    replyCountApart,
+    replyCount: Math.max(0, incoming.replyCount + replyCountApart),
+  };
 }
 
 function mapThread(
@@ -45,8 +54,9 @@ export function findComment(data: ThreadPages | undefined, commentId: string): C
 
 /**
  * Adds a new top-level comment at the top of the list, under the pinned one.
- * A comment that is already listed is replaced where it is. Only comments in
- * public view move the subject's count.
+ * A comment that is already listed is replaced where it is. `counts`: it is
+ * the viewer's own, which their number has whether others see it or not;
+ * anyone else's is counted by `countersChanged`.
  */
 export function withComment(data: ThreadPages, comment: Comment, counts: boolean): ThreadPages {
   if (findComment(data, comment.id)) return withUpdated(data, comment);
@@ -82,7 +92,7 @@ export function withPatched(
 }
 
 /**
- * Drops a comment; `removedCount` (itself plus its public replies) comes off
+ * Drops a comment; `removedCount` (itself plus its replies) comes off
  * the subject's count. A comment that is not listed changes nothing.
  */
 export function withoutComment(
@@ -130,13 +140,29 @@ export function withPinned(data: ThreadPages, commentId: string, pinned: boolean
   });
 }
 
-/** Sets the subject's comment count as the server reports it. */
-export function withTotal(data: ThreadPages, total: bigint): ThreadPages {
-  return mapThread(
-    data,
-    (comments) => comments,
-    () => total,
-  );
+/** The subject's comment count from everybody's, as pushed: the viewer's is as far from it as the last read said. */
+export function withPushedTotal(data: ThreadPages, everybodys: bigint): ThreadPages {
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      totalCount: clampCount(everybodys + page.totalCountApart),
+    })),
+  };
+}
+
+/** The subject's comment count, and how far it is from everybody's, as just read. */
+export function withTotal(
+  data: ThreadPages,
+  {
+    totalCount,
+    totalCountApart,
+  }: Pick<engagement.ListCommentsResponse, "totalCount" | "totalCountApart">,
+): ThreadPages {
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({ ...page, totalCount, totalCountApart })),
+  };
 }
 
 function mapReplies(

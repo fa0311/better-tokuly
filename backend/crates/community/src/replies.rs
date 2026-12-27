@@ -21,6 +21,7 @@ use crate::{
     modlog::{self, LogEntry},
     notices::{self, PostNotice},
     posting::{self, reply_holder},
+    push::{Away, Left},
     render::View,
     threads::{record_revision, thread_not_found},
     validate,
@@ -287,6 +288,7 @@ impl Community {
         if visible {
             self.push_reply_created(community, &reply).await;
         } else {
+            self.push_hidden_replies_changed(&reply).await;
             self.push_staff_queues(community.id).await;
         }
         core.analytics
@@ -317,33 +319,111 @@ impl Community {
             .unwrap_or_default()
     }
 
-    /// Announces a reply on the community's topic (see `push_thread_created`
-    /// for when the reply itself is left out).
+    /// Announces a reply on the community's topic. Who is in a block with its
+    /// author never counts it: they read the thread's numbers again, since
+    /// everybody's grew by something theirs did not.
     pub(crate) async fn push_reply_created(&self, community: &CommunityRow, reply: &ReplyRow) {
-        let payload = match self.pushable(community, reply.author_id, reply.anonymous).await {
-            true => self.render_reply(None, reply).await.ok(),
-            false => None,
-        };
+        let away = self.away_from_reply(reply).await;
         let event = pb::ReplyCreated {
             community_id: community.id.to_string(),
             thread_id: reply.thread_id.to_string(),
             reply_id: reply.id.to_string(),
-            reply: payload.into(),
+            reply: self.pushed_reply(community, reply, &away).await.into(),
             reply_count: self.reply_count(reply.thread_id).await,
             ..Default::default()
         };
-        self.push_topic(community.id, event).await;
+        self.push_topic_except(community.id, event, away.known()).await;
+        self.push_counted_otherwise(reply).await;
     }
 
-    pub(crate) async fn push_reply_removed(&self, reply: &ReplyRow) {
-        let event = pb::ReplyRemoved {
+    /// Whom a reply is not there for: neither is one below a thread that is not.
+    async fn away_from_reply(&self, reply: &ReplyRow) -> Away {
+        self.away_from(&[reply.author_id, reply.thread_author_id], reply.anonymous).await
+    }
+
+    /// A reply in public view came or went: who has the thread and never had
+    /// the reply reads the numbers again.
+    async fn push_counted_otherwise(&self, reply: &ReplyRow) {
+        let without_reply = self.away_from(&[reply.author_id], reply.anonymous).await;
+        let without_thread = self.away_from(&[reply.thread_author_id], reply.anonymous).await;
+        let people = match without_reply {
+            Away::Known(people) => {
+                Away::Known(people.into_iter().filter(|person| !without_thread.known().contains(person)).collect())
+            }
+            Away::TooMany => Away::TooMany,
+        };
+        self.push_counts_outdated(reply, &people).await;
+    }
+
+    /// The reply as a push carries it, if it may ([`Away`]). One that quotes
+    /// somebody with a block in place is fetched instead: whether the quote is
+    /// there differs.
+    async fn pushed_reply(&self, community: &CommunityRow, reply: &ReplyRow, away: &Away) -> Option<pb::Reply> {
+        if !away.carries_posts_of(community) {
+            return None;
+        }
+        if let Some(quoted) = reply.quoted_author_id.filter(|_| !reply.anonymous)
+            && !self.blocked(Some(quoted)).await.is_ok_and(|blocked| blocked.is_empty())
+        {
+            return None;
+        }
+        self.render_reply(None, reply).await.ok()
+    }
+
+    async fn push_counts_outdated(&self, reply: &ReplyRow, away: &Away) {
+        let event = pb::ThreadCountsOutdated {
+            community_id: reply.community_id.to_string(),
+            thread_id: reply.thread_id.to_string(),
+            ..Default::default()
+        };
+        match away {
+            Away::Known(people) => self.push_topic_only(reply.community_id, event, people).await,
+            Away::TooMany => self.push_topic(reply.community_id, event).await,
+        }
+    }
+
+    /// A reply left public view: hidden, or deleted.
+    pub(crate) async fn push_reply_removed(&self, reply: &ReplyRow, left: Left) {
+        // A hidden one was there for those who still list it alone.
+        if left == Left::Hidden || reply.is_visible() {
+            let away = self.away_from_reply(reply).await;
+            let event = self.removed_reply(reply).await;
+            self.push_topic_except(reply.community_id, event, away.known()).await;
+            self.push_counted_otherwise(reply).await;
+        }
+        if left == Left::Hidden {
+            self.push_hidden_replies_changed(reply).await;
+        } else if !reply.is_visible() {
+            let event = self.removed_reply(reply).await;
+            self.push_topic_only(reply.community_id, event, &self.listing_hidden(reply).await).await;
+            self.push_hidden_replies_changed(reply).await;
+        }
+    }
+
+    async fn removed_reply(&self, reply: &ReplyRow) -> pb::ReplyRemoved {
+        pb::ReplyRemoved {
             community_id: reply.community_id.to_string(),
             thread_id: reply.thread_id.to_string(),
             reply_id: reply.id.to_string(),
             reply_count: self.reply_count(reply.thread_id).await,
             ..Default::default()
-        };
-        self.push_topic(reply.community_id, event).await;
+        }
+    }
+
+    /// Who has a hidden reply in their list, and so in their number: its author and the staff.
+    async fn listing_hidden(&self, reply: &ReplyRow) -> Vec<Uuid> {
+        let mut people = self.staff_ids(reply.community_id).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "the staff could not be told of a hidden reply");
+            Vec::new()
+        });
+        people.push(reply.author_id);
+        people
+    }
+
+    /// A reply became hidden, or a hidden one is so no more: those who list
+    /// hidden ones count the thread anew. Nobody else hears of it.
+    pub(crate) async fn push_hidden_replies_changed(&self, reply: &ReplyRow) {
+        self.push_counts_outdated(reply, &Away::Known(self.listing_hidden(reply).await)).await;
     }
 
     /// Edits the body of the caller's own reply.
@@ -431,21 +511,18 @@ impl Community {
         tx.commit().await?;
 
         if hold {
-            self.push_reply_removed(&updated).await;
+            self.push_reply_removed(&updated, Left::Hidden).await;
             self.push_staff_queues(community.id).await;
         } else if updated.is_visible() {
-            let payload = match self.pushable(community, updated.author_id, updated.anonymous).await {
-                true => self.render_reply(None, &updated).await.ok(),
-                false => None,
-            };
+            let away = self.away_from_reply(&updated).await;
             let event = pb::ReplyUpdated {
                 community_id: community.id.to_string(),
                 thread_id: updated.thread_id.to_string(),
                 reply_id: updated.id.to_string(),
-                reply: payload.into(),
+                reply: self.pushed_reply(community, &updated, &away).await.into(),
                 ..Default::default()
             };
-            self.push_topic(community.id, event).await;
+            self.push_topic_except(community.id, event, away.known()).await;
         }
         Ok(updated)
     }
@@ -532,7 +609,7 @@ impl Community {
         }
         tx.commit().await?;
         if removed {
-            self.push_reply_removed(reply).await;
+            self.push_reply_removed(reply, Left::Deleted).await;
             if reply.state == state::HIDDEN {
                 self.push_staff_queues(community.id).await;
             }

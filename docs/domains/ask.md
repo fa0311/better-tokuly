@@ -105,6 +105,8 @@ Emitted:
   upload). Actor: the owner or nobody.
 - `ask.prompt.opened` — a prompt was posted to the owner's friends.
 - `ask.round.completed` — a user finished a poll round; says nothing about who was picked.
+- `subject.emptied` — with `ask.answer.deleted`, when the owner deleted the answer or its only content was a deleted
+  upload: likes, comments, saves and shares of the answer go, and the next answer to the question starts with nothing.
 - `subject.deleted` — a question, prompt or prompt response was purged (a question and a response as both of their
   types); only the periodic purge emits it.
 - Delivery queue `ask.question.stored`, `ask.response.stored`, `ask.flame.stored` — an ID only, no actor, fired

@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, Turns},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
     storage::Bucket,
 };
 use tokuly_media::{assets, create_asset_from_file};
@@ -389,14 +390,13 @@ impl Emoji {
     /// Errors: the `ASSET_*` reasons, `ARCHIVE_TOO_LARGE`.
     pub(crate) async fn begin_import(
         &self,
-        moderator_id: Uuid,
+        staff: &Changer,
         asset_id: Uuid,
         policy: Policy,
         category: Option<String>,
     ) -> AppResult<Import> {
         let core = &self.core;
-        let upload =
-            assets::require_ready(core, asset_id, moderator_id, &[AssetPurpose::ASSET_PURPOSE_CHAT_FILE]).await?;
+        let upload = assets::require_ready(core, asset_id, staff.id, &[AssetPurpose::ASSET_PURPOSE_CHAT_FILE]).await?;
         ensure!(
             upload.size_bytes <= self.cfg.import_max_bytes(),
             invalid,
@@ -411,7 +411,7 @@ impl Emoji {
              RETURNING ",
             import_columns!()
         ))
-        .bind(moderator_id)
+        .bind(staff.id)
         .bind(asset_id)
         .bind(policy.code())
         .bind(&category)
@@ -420,6 +420,7 @@ impl Emoji {
         // The archive must outlive the import, whatever its uploader does.
         assets::attach(&mut *tx, asset_id, &archive_holder(row.id), assets::Shown::CHOSEN).await?;
         jobs::enqueue(&mut tx, ReadPack, &ImportJob { import_id: row.id }, EnqueueOptions::default()).await?;
+        staff.record(&mut tx, Change::to(ChangeKind::EmojiImportStarted, "emoji_import", row.id)).await?;
         tx.commit().await?;
         self.import_proto(&row).await
     }
