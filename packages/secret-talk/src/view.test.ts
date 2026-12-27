@@ -1,9 +1,9 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, common, create, toMillis } from "@tokuly/api";
+import { chat, common, create, media, toMillis } from "@tokuly/api";
 import { accountOf, accountPerson, personId } from "@tokuly/core/chat";
 import { describe, expect, it } from "vitest";
 import type { Plain, TalkDevices } from "./state";
-import { showSecret } from "./view";
+import { arriving, showSecret } from "./view";
 
 const ME = "me";
 const AOI = "aoi";
@@ -22,12 +22,13 @@ const words = {
   unreadable: "unreadable",
   before: "before",
   decrypting: "decrypting",
+  attachments: (files: media.Attachment[]) => `${files.length} files`,
   device: (change: string, person?: chat.Person) => `${accountOf(person)?.displayName} ${change}`,
 };
 const show = (
   messages: chat.Message[],
   plain: Record<string, Plain>,
-  status: "ready" | "loading" = "ready",
+  status: Parameters<typeof showSecret>[1]["status"] = "ready",
   more: Partial<Parameters<typeof showSecret>[1]> = {},
 ) =>
   showSecret(messages, {
@@ -40,6 +41,7 @@ const show = (
     devices: undefined,
     hasOlder: false,
     hasNewer: false,
+    waitedFor: 100n,
     ...more,
   });
 
@@ -76,6 +78,67 @@ describe("a secret talk's messages on screen", () => {
     expect(shown[0]?.reactions).toMatchObject([{ emoji: "👍", count: 1, reactedByMe: true }]);
     expect(shown[1]?.replyTo).toMatchObject({ messageId: "a", text: "hi!" });
     expect(personId(shown[1]?.replyTo?.sender)).toBe(AOI);
+  });
+
+  it("gives files their room before they are there, and quotes them by what they are", () => {
+    const part = (url: string, contentType: string, filename = "") => ({
+      contentType,
+      url,
+      expires: 0 as const,
+      size: 1234,
+      encAlg: 1 as const,
+      key: "",
+      nonce: "",
+      aad: "" as const,
+      hashAlg: 1 as const,
+      contentHash: "",
+      description: "" as const,
+      filename,
+    });
+    const photos: Plain = {
+      kind: "message",
+      sender: AOI,
+      seq: 1,
+      payload: {
+        t: "media",
+        text: "",
+        items: [
+          { kind: "image", file: part("p", "image/jpeg"), width: 400, height: 300 },
+          { kind: "video", file: part("v", "video/mp4"), width: 90, height: 160, duration: 3 },
+          { kind: "audio", file: part("a", "audio/webm"), duration: 2, waveform: "AP8=" },
+          { kind: "file", file: part("f", "application/pdf", "plan.pdf") },
+        ],
+      },
+    };
+    const answer: Plain = {
+      kind: "message",
+      sender: ME,
+      seq: 2,
+      payload: { t: "text", text: "nice", reply: "a" },
+    };
+    const caption: Plain = {
+      kind: "message",
+      sender: AOI,
+      seq: 3,
+      payload: { t: "edit", target: "a", text: "Kyoto" },
+    };
+    const messages = [message("a", 1, AOI), message("b", 2, ME), message("c", 3, AOI, true)];
+    const [first, second] = show(messages.slice(0, 2), { a: photos, b: answer });
+    expect(first).toMatchObject({ kind: chat.MessageKind.MEDIA, text: "" });
+    expect(first?.attachments).toMatchObject([
+      { assetId: "p", url: "", kind: media.AssetKind.IMAGE, image: { width: 400, height: 300 } },
+      { assetId: "v", kind: media.AssetKind.VIDEO, video: { height: 160, durationSeconds: 3 } },
+      { assetId: "a", kind: media.AssetKind.AUDIO, waveform: new Uint8Array([0, 255]) },
+      { assetId: "f", kind: media.AssetKind.FILE, fileName: "plan.pdf", sizeBytes: 1234n },
+    ]);
+    expect(second?.replyTo).toMatchObject({
+      kind: chat.MessageKind.MEDIA,
+      text: "4 files",
+      thumbnailUrl: "",
+    });
+    const [edited, quoting] = show(messages, { a: photos, b: answer, c: caption });
+    expect(edited).toMatchObject({ kind: chat.MessageKind.MEDIA, text: "Kyoto" });
+    expect(quoting?.replyTo?.text).toBe("Kyoto");
   });
 
   it("ignores an edit by someone else than the sender", () => {
@@ -145,6 +208,41 @@ describe("a secret talk's messages on screen", () => {
     );
     expect(shown.map((m) => m.text)).toEqual(["before", "before", "unreadable", "decrypting"]);
     expect(show([message("a", 1, AOI)], {}, "loading")[0]?.text).toBe("decrypting");
+  });
+
+  it("holds back what arrives until it is read, for as long as it is worth waiting", () => {
+    const text = (seq: number, sender = AOI): Plain => ({
+      kind: "message",
+      sender,
+      seq,
+      payload: { t: "text", text: `${seq}` },
+    });
+    const messages = [message("a", 1, AOI), message("b", 2, AOI), message("c", 3, AOI)];
+    const texts = (...[of, plain, status, more]: Parameters<typeof show>) =>
+      show(of, plain, status, { waitedFor: -1n, ...more }).map((m) => m.text);
+    expect(texts(messages, { a: text(1) })).toEqual(["1"]);
+    expect(texts(messages, { a: text(1), b: text(2) })).toEqual(["1", "2"]);
+    expect(texts(messages, { a: text(1) }, "ready", { waitedFor: 2n })).toEqual([
+      "1",
+      "decrypting",
+    ]);
+    // The keys are not there, or reading failed: nothing is on its way that would be worth it.
+    expect(texts(messages, { a: text(1) }, "loading")).toEqual(["1", "decrypting", "decrypting"]);
+    expect(texts(messages, { a: text(1) }, "failed")).toEqual(["1", "unreadable", "unreadable"]);
+    // What this device sent it knows at once: what came just ahead of it is still being read.
+    const own = [message("a", 1, AOI), message("b", 2, AOI), message("mine", 3, ME)];
+    expect(texts(own, { a: text(1), mine: text(3, ME) })).toEqual(["1", "3"]);
+    // A stretch of the history has nothing that arrives.
+    expect(texts(messages, {}, "ready", { hasNewer: true })).toEqual([
+      "before",
+      "before",
+      "before",
+    ]);
+    // A reaction is no message to wait for.
+    const reacted = [message("a", 1, AOI), message("r", 2, AOI, true)];
+    const live = { plain: { a: text(1) }, status: "ready", myId: ME, hasNewer: false } as const;
+    expect(arriving(reacted, live)).toEqual([]);
+    expect(arriving(messages, live).map((m) => m.id)).toEqual(["b", "c"]);
   });
 
   it("says where a device came or went, once the messages around it are loaded", () => {

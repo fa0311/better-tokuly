@@ -1148,7 +1148,10 @@ message GetUsageResponse {
 // (`MiniAppPerson.app_user_id`). A token with an API scope sees what that
 // scope shows any application.
 //
-// Session only, except `ListMiniAppScopes`.
+// Session only, except `ListMiniAppScopes`, `GetMiniApp` and `ListMiniApps`,
+// which any token may call. The latter two answer every token the same, whoever
+// it acts for: approved mini apps that are not for adults only, and nothing of
+// what the person allowed or opened.
 service MiniAppService {
   // The scopes a manifest may ask for, in the words people agree to: the
   // API's (`ListScopes`), `profile`, `friends` and `account`.
@@ -1186,7 +1189,8 @@ service MiniAppService {
   // MINI_APP_NOT_FOUND (never approved, deleted, its application is
   // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF,
   // ADULTS_ONLY (it is for adults only, and the caller is under 18
-  // or has no birthdate; every call that opens one says so).
+  // or has no birthdate; every call that opens one says so). To a token a
+  // draft and a mini app for adults only are MINI_APP_NOT_FOUND.
   rpc GetMiniApp(GetMiniAppRequest) returns (GetMiniAppResponse);
   // The approved mini apps people can open, most recently approved first:
   // the store and the chat's picker. `query` keeps those whose name contains
@@ -1422,9 +1426,9 @@ message GetMiniAppRequest {
 
 message GetMiniAppResponse {
   MiniApp mini_app = 1;
-  // The scopes of `mini_app` the caller granted.
+  // The scopes of `mini_app` the caller granted. Empty for a token.
   repeated string granted_scopes = 2;
-  // Whether it is among the caller's own (`ListMyMiniApps`).
+  // Whether it is among the caller's own (`ListMyMiniApps`). Unset for a token.
   bool mine = 3;
 }
 

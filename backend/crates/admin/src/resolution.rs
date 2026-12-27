@@ -571,11 +571,20 @@ impl Admin {
                 .bind(id)
                 .fetch_optional(&self.core.db)
                 .await?;
+        let was_reported = known.is_some();
         let (owner_id, owner_hidden, title) = known.unwrap_or_default();
         let (owner_id, owner_hidden) = match owner_id {
             Some(owner_id) => (Some(owner_id), owner_hidden),
             None => self.existing_hidden_owner(subject_type, id).await?,
         };
+        // The decision would be about nobody and nothing: a question nobody
+        // answered, given for an answer.
+        ensure!(
+            was_reported || owner_hidden || !self.core.subjects.open_to_staff(subject_type),
+            not_found,
+            "SUBJECT_NOT_FOUND",
+            "the item was not found"
+        );
         Ok(LocatedSubject { id, owner_id, owner_hidden, title })
     }
 

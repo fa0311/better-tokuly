@@ -5,6 +5,8 @@ import {
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
   afterPosting,
+  capabilitiesOf,
+  capabilitiesQuery,
   isSecret,
   type OutgoingMessage,
   type OutgoingPlace,
@@ -21,17 +23,21 @@ import {
   storeCreated,
   storeUpdated,
 } from "@tokuly/core/chat";
+import { AssetFailedError } from "@tokuly/core/errors";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
-import { payloadOf } from "@tokuly/secret-talk/client";
+import { type PreparedFile, payloadOf, type SealedFile } from "@tokuly/secret-talk/client";
+import { SEALED_TYPE } from "@tokuly/secret-talk/files";
 import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { create as createStore } from "zustand";
+import { type LocalFile, newUpload, type UploadState, uploadFile } from "#/features/media/upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
-import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
+
+import { forgetPicked } from "#/platform/transfer";
 import { chatSync, fetchConversation } from "./data";
 import { secretTalks } from "./secret/talk";
 
@@ -45,8 +51,12 @@ export interface OutgoingFile extends LocalFile {
   waveform?: Uint8Array;
   /** Bytes, when the chooser said. */
   size?: number;
-  /** Set once the bytes are on the server, so a retry does not send them again. */
+  /** How far its upload came: a retry goes on from there. */
+  upload?: UploadState;
+  /** Set once the server has it. */
   assetId?: string;
+  /** In a secret talk instead: the file as it is on the server, encrypted. */
+  sealed?: SealedFile;
 }
 
 /**
@@ -93,6 +103,9 @@ function patch(conversationId: string, clientId: string, change: Partial<Outgoin
 
 /** Drops an outgoing message once the stored one is known (the event can beat the response). */
 export function settle(conversationId: string, clientId: string): void {
+  const item = find(conversationId, clientId);
+  // What the pickers and the recorder left in the app's cache of a secret talk's files does not stay.
+  if (item?.secret) for (const { uri } of item.files) forgetPicked(uri);
   edit(conversationId, (items) => items.filter((item) => item.clientId !== clientId));
 }
 
@@ -135,38 +148,101 @@ export function previewMessage(
 
 const queue = new SendQueue();
 
-async function upload(item: Outgoing): Promise<string[]> {
+/** Keeps what became of an upload with its file, so that a retry does not send the bytes again. */
+function keep(item: Outgoing, index: number, done: Partial<OutgoingFile>): void {
+  const current = find(item.conversationId, item.clientId);
+  if (current)
+    patch(item.conversationId, item.clientId, {
+      files: current.files.map((held, at) => (at === index ? { ...held, ...done } : held)),
+    });
+}
+
+/** Tells how far a message's files are. */
+function progressOf(item: Outgoing): (index: number, fraction: number) => void {
   const loaded = new Array<number>(item.files.length).fill(0);
-  const report = () =>
+  return (index, fraction) => {
+    loaded[index] = fraction;
     patch(item.conversationId, item.clientId, {
       progress: loaded.reduce((sum, part) => sum + part, 0) / Math.max(1, loaded.length),
     });
+  };
+}
+
+async function upload(item: Outgoing): Promise<string[]> {
+  const report = progressOf(item);
   return Promise.all(
     item.files.map(async (file, index) => {
       if (file.assetId) return file.assetId;
-      const options = {
-        api: item.account.api,
-        purpose: ATTACHMENT_PURPOSE[file.kind],
-        onProgress: (fraction: number) => {
-          loaded[index] = fraction;
-          report();
+      const asset = await uploadFile(
+        item.account,
+        ATTACHMENT_PURPOSE[file.kind],
+        file.upload ?? newUpload(file),
+        {
+          // A video may be sent while it is still being transcoded; everything else must be ready.
+          until: file.kind === "video" ? "stored" : "ready",
+          save: (upload) => keep(item, index, { upload }),
+          onProgress: (fraction) => report(index, fraction),
+          signal: new AbortController().signal,
         },
-      };
-      // A video may be sent while it is still being transcoded; everything else must be ready.
-      const asset =
-        file.kind === "video"
-          ? await uploadFile(file, options)
-          : await uploadAndProcess(file, options);
-      const current = find(item.conversationId, item.clientId);
-      if (current)
-        patch(item.conversationId, item.clientId, {
-          files: current.files.map((held, at) =>
-            at === index ? { ...held, assetId: asset.id } : held,
-          ),
-        });
+      ).catch((error: unknown) => {
+        // The server could not use what it got: a retry sends it anew.
+        if (error instanceof AssetFailedError) keep(item, index, { upload: undefined });
+        throw error;
+      });
+      keep(item, index, { assetId: asset.id });
       return asset.id;
     }),
   );
+}
+
+/**
+ * The files of a secret talk's message: each is cleaned, encrypted and uploaded, so the server never
+ * has what opens it. One after the other: each is in memory as a whole.
+ */
+async function uploadSealed(queryClient: QueryClient, item: Outgoing): Promise<SealedFile[]> {
+  if (item.files.length === 0) return [];
+  const { api, userId } = item.account;
+  const [{ prepareFile }, { asFile }, capabilities] = await Promise.all([
+    import("./secret/prepare"),
+    import("./secret/shown-files"),
+    queryClient.fetchQuery(capabilitiesQuery(() => api.service(chat.ConversationService))),
+  ]);
+  const report = progressOf(item);
+  const done: SealedFile[] = [];
+  for (const [index, file] of item.files.entries()) {
+    // Discarded, or the account left, meanwhile.
+    if (!find(item.conversationId, item.clientId) || !isActive(item.account)) break;
+    let uploads = 0;
+    const send = async (file: PreparedFile) =>
+      secretTalks.sendFile(
+        userId,
+        file,
+        (sealed) =>
+          asFile(sealed, async (uri) => {
+            uploads += 1;
+            // The preview goes first and is small: the bar is the file's.
+            const isFile = !file.preview || uploads === 2;
+            const asset = await uploadFile(
+              item.account,
+              media.AssetPurpose.CHAT_SECRET,
+              { uri, name: "file", contentType: SEALED_TYPE, size: sealed.length },
+              {
+                until: "ready",
+                save: () => {},
+                onProgress: (fraction) => isFile && report(index, fraction),
+                signal: new AbortController().signal,
+              },
+            );
+            return asset.id;
+          }),
+        capabilitiesOf(capabilities).maxSecretFileBytes,
+      );
+    const sealed = file.sealed ?? (await send(await prepareFile(file)));
+    report(index, 1);
+    keep(item, index, { sealed });
+    done.push(sealed);
+  }
+  return done;
 }
 
 function deliver(
@@ -184,7 +260,16 @@ function deliver(
         const conversation = readConversation(queryClient, conversationId);
         if (!conversation) throw new Error("the conversation is not loaded");
         const { userId } = item.account;
-        const message = await secretTalks.send(conversation, userId, clientId, payloadOf(item));
+        const sealed = await uploadSealed(queryClient, item);
+        if (!find(conversationId, clientId)) return; // Discarded while its files went up.
+        if (!isActive(item.account)) return settle(conversationId, clientId);
+        const message = await secretTalks.send(
+          conversation,
+          userId,
+          clientId,
+          payloadOf(item, sealed),
+          sealed,
+        );
         if (!isActive(item.account)) return;
         storeCreated(queryClient, message);
         settle(conversationId, clientId);
@@ -226,6 +311,7 @@ function deliver(
     } catch (error) {
       const held = find(conversationId, clientId);
       if (!held) return; // Discarded, or the account left, while it was on its way.
+      if (!isActive(item.account)) return settle(conversationId, clientId);
       // Nothing answered: it goes out again by itself, when the network is back or a little
       // later. Offline tries are not counted: the phone may stay in a tunnel for long.
       const online = onlineManager.isOnline();

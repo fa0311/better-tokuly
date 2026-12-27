@@ -703,6 +703,7 @@ export default {
   ACTIVITY_NOT_FOUND: "このログはもうないみたい",
   ALT_TEXT_TOO_LONG: "画像の説明は1500文字までだよ",
   ATTACHMENTS_MIXED: "動画は1つだけ、写真とはいっしょにつけられないよ",
+  ATTACHMENTS_NOT_ALLOWED: "ここにはファイルをつけられないよ",
   ATTACHMENT_UNSUPPORTED: "写真か動画だけつけられるよ",
   CW_TOO_LONG: "注意書きは100文字までだよ",
   DIRECT_NOT_ALLOWED: "メッセージを受け付けていない人がいるよ",

@@ -1,5 +1,6 @@
 import { LocalFileError, NetworkError, TransferError } from "@tokuly/core/errors";
 import { listOf, parseJson } from "@tokuly/core/stored";
+import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import type * as v from "valibot";
 
@@ -102,7 +103,8 @@ export function writeQueue<T>(posts: T[]): void {
 /** Writes bytes `[offset, offset + length)` of a file to a file of their own, for one part of a multipart upload. */
 export async function slicePart(uri: string, offset: number, length: number): Promise<string> {
   const source = new File(uri);
-  const part = new File(Paths.cache, `part-${source.name}-${offset}`);
+  // Files of the same name may go up at the same time.
+  const part = new File(Paths.cache, `part-${randomUUID()}`);
   const handle = source.open();
   try {
     handle.offset = offset;
@@ -114,6 +116,26 @@ export async function slicePart(uri: string, offset: number, length: number): Pr
     handle.close();
   }
   return part.uri;
+}
+
+/** The size of a file on the phone, in bytes. */
+export const sizeOf = (uri: string): number => new File(uri).size;
+
+/** What an upload has to say of a file on the phone; a `LocalFileError` when it is not there. */
+export function lookAt(uri: string): { size: number; type: string } {
+  let file: File;
+  try {
+    file = new File(uri);
+    if (file.exists) return { size: file.size, type: file.type };
+  } catch (cause) {
+    throw new LocalFileError(`cannot read ${uri}`, { cause });
+  }
+  throw new LocalFileError(`${uri} is gone`);
+}
+
+/** Deletes a picked or recorded file, where it is a copy in the app's own cache; never the person's own. */
+export function forgetPicked(uri: string): void {
+  if (uri.startsWith(Paths.cache.uri)) deleteFile(uri);
 }
 
 export function deleteFile(uri: string): void {

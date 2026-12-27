@@ -96,8 +96,15 @@ import { useWho } from "./people";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
-import { closedText, contentText } from "./preview";
-import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
+import { attachmentsText, closedText, contentText, reportedText } from "./preview";
+import { SecretLightbox } from "./secret/files";
+import {
+  secretTalks,
+  useSecretPlain,
+  useTalkDevices,
+  useTalkStatus,
+  useWaitedFor,
+} from "./secret/talk";
 import { type Missed, useSummary } from "./summary";
 import { useOnceViewer } from "./view-once";
 
@@ -239,7 +246,12 @@ function OpenConversation({
   );
   const [atEnd, setAtEnd] = useState(true);
   const [arrived, setArrived] = useState(0);
-  const [media, setMedia] = useState<{ items: LightboxItem[]; index: number | null }>({
+  const [media, setMedia] = useState<{
+    /** The message whose they are, when it is a secret talk's. */
+    sealed?: chat.Message;
+    items: LightboxItem[];
+    index: number | null;
+  }>({
     items: [],
     index: null,
   });
@@ -304,6 +316,42 @@ function OpenConversation({
     if (secret && accepted) secretTalks.sync(conversationId, memberIds.split(","), me.id);
   }, [secret, accepted, conversationId, memberIds, me.id]);
 
+  // One's own message that the server has and this browser did not read back yet: the bubble that is
+  // on its way stands for it, so it does not turn into a placeholder in between.
+  const underWay = new Set(secret ? outgoing.map((item) => item.clientId) : []);
+  const stored = messages.filter(
+    (message) => !underWay.has(message.clientId) || personId(message.sender) !== me.id,
+  );
+  const waitedFor = useWaitedFor(secret ? stored : [], {
+    plain: secretPlain,
+    status: talkStatus,
+    myId: me.id,
+    hasNewer,
+  });
+  const shown = secret
+    ? showSecret(stored, {
+        plain: secretPlain,
+        status: talkStatus,
+        myId: me.id,
+        people: conversation.members,
+        words: {
+          unreadable: t("secret.unreadable"),
+          before: t("secret.before"),
+          decrypting: t("secret.decrypting"),
+          attachments: attachmentsText,
+          device: (change, person) =>
+            personId(person) === me.id
+              ? t(`secret.devices.${change}You`)
+              : t(`secret.devices.${change}`, { name: nameOf({ user: who(person) }) }),
+        },
+        devices: talkDevices,
+        hasOlder: loaded?.hasOlder ?? false,
+        hasNewer,
+        waitedFor,
+        origins: [window.location.origin],
+      })
+    : signed(messages, conversation);
+
   // ── Co-presence: "has the conversation open", while it is on screen (in any of the deck's columns) ──
   useEffect(() => {
     if (!visible) return;
@@ -347,7 +395,7 @@ function OpenConversation({
   }, [reading, conversationId]);
 
   // ── New messages while scrolled away ──
-  const newestSeq = messages.at(-1)?.seq;
+  const newestSeq = shown.findLast((message) => message.seq > 0n)?.seq;
   // A message that arrived while the first messages were still loading had nowhere to go: fetch it now.
   const missing = loaded !== undefined && !hasNewer && reachedSeq(loaded) < conversation.lastSeq;
   useEffect(() => {
@@ -361,7 +409,7 @@ function OpenConversation({
       setArrived(0);
     } else if (seenSeq.current !== undefined) {
       setArrived(
-        messages.filter(
+        shown.filter(
           (message) => message.seq > seenSeq.current! && personId(message.sender) !== me.id,
         ).length,
       );
@@ -429,7 +477,14 @@ function OpenConversation({
       mine: personId(message.sender) === me.id,
       caption: [sender, message.text].filter(Boolean).join(" · "),
     }));
-    setMedia({ items, index });
+    setMedia({ sealed: message.encrypted ? message : undefined, items, index });
+  };
+
+  const lightbox = {
+    items: media.items,
+    index: media.index,
+    onIndexChange: (index: number) => setMedia((current) => ({ ...current, index })),
+    onClose: () => setMedia((current) => ({ ...current, index: null })),
   };
 
   const confirmRemove = async () => {
@@ -493,34 +548,13 @@ function OpenConversation({
     answerPov: setAnsweringPov,
   };
 
-  const shown = secret
-    ? showSecret(messages, {
-        plain: secretPlain,
-        status: talkStatus,
-        myId: me.id,
-        people: conversation.members,
-        words: {
-          unreadable: t("secret.unreadable"),
-          before: t("secret.before"),
-          decrypting: t("secret.decrypting"),
-          device: (change, person) =>
-            personId(person) === me.id
-              ? t(`secret.devices.${change}You`)
-              : t(`secret.devices.${change}`, { name: nameOf({ user: who(person) }) }),
-        },
-        devices: talkDevices,
-        hasOlder: loaded?.hasOlder ?? false,
-        hasNewer,
-        origins: [window.location.origin],
-      })
-    : signed(messages, conversation);
   const rows = buildRows(shown, {
     gone: gone.rows,
     // A message already stored (its event beat the response) is not shown a second time as "sending".
     pending: outgoing
       .filter(
         (item) =>
-          !messages.some(
+          !stored.some(
             (message) => message.clientId === item.clientId && personId(message.sender) === me.id,
           ),
       )
@@ -667,12 +701,11 @@ function OpenConversation({
           </SidePanel>
         )}
 
-        <Lightbox
-          items={media.items}
-          index={media.index}
-          onIndexChange={(index) => setMedia((current) => ({ ...current, index }))}
-          onClose={() => setMedia((current) => ({ ...current, index: null }))}
-        />
+        {media.sealed ? (
+          <SecretLightbox message={media.sealed} {...lightbox} />
+        ) : (
+          <Lightbox {...lightbox} />
+        )}
         {onceViewer.node}
         <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />
         <LocationViewDialog location={place} onClose={() => setPlace(null)} />
@@ -694,7 +727,7 @@ function OpenConversation({
             label={`${nameOf({ user: who(reporting.sender) })}: ${contentText(reporting, reader, reportedLink)}`}
             attached={
               reporting.encrypted
-                ? `${nameOf({ user: who(reporting.sender) })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+                ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
                 : undefined
             }
           />

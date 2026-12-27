@@ -2,12 +2,14 @@
 //! (a question, a response to a prompt, a 🔥): who answers for it, and who is
 //! involved and must not be told.
 //!
-//! The subject resolver names nobody as the owner of such an item, to staff
-//! as to its recipient (`subjects.rs`). Site moderation gets the sender here
-//! instead, as the hidden owner of a case (`tokuly_admin::HiddenOwners`):
-//! the case is about them, a moderator who is not involved is shown them with
-//! a trace, and the one who was asked, or who sent it, is shown nothing and
-//! decides nothing.
+//! To the site it is `SUBJECT_TYPE_RECEIVED_QUESTION`, and the resolver of
+//! that names nobody as its owner, to staff as to its recipient
+//! (`subjects.rs`). Site moderation gets the sender here instead, as the
+//! hidden owner of a case (`tokuly_admin::HiddenOwners`): the case is about
+//! them, a moderator who is not involved is shown them with a trace, and the
+//! one who was asked, or who sent it, is shown nothing and decides nothing.
+//! What the recipient made of it (`SUBJECT_TYPE_QUESTION`) is theirs, by name,
+//! and none of this is asked about it.
 //!
 //! A case and an entry of the audit log outlive what they are about: a
 //! question goes with its recipient's account and with the purge. So who
@@ -18,63 +20,38 @@
 //! With `moderation_svc.rs` this is the only code that reads a sender.
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
+use tokuly_proto::common::SubjectType;
 
-use crate::{
-    prompts::response_in_box,
-    questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box},
-};
+/// What an entry of the audit log is about that hides the two people of an
+/// item from each other. A 🔥 is something received too, though no case is
+/// about one.
+pub(crate) fn subject(item_id: Uuid) -> (i32, Uuid) {
+    (SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION as i32, item_id)
+}
 
 /// Writes down between whom `item_id` was sent, if nothing is written yet.
-/// `asked`: a case is opened about it, which is about the sender (`hides`) of
-/// a question or a response that is not on its recipient's page. Not of one
-/// that moderation took down: whose it was then is settled, the sender's if
-/// they were asked for, and what was on the page does not become theirs by a
-/// second takedown. (A 🔥 is no subject of a case.) What is gone by then is on
-/// nobody's page, and what was written down of it at a look is the case's now.
 ///
 /// The item stays locked until its people are written down, and [`erase`] comes
 /// after the erasure has been to the items: whichever of the two is second
 /// finds what the first did, and an account that is gone is not written down.
-async fn keep(conn: &mut PgConnection, item_id: Uuid, asked: bool) -> AppResult<()> {
+async fn keep(conn: &mut PgConnection, item_id: Uuid) -> AppResult<()> {
     // An ID is a question's, a response's or a 🔥's: UUIDv7 from three tables.
-    let kept = sqlx::query(concat!(
+    sqlx::query(
         "WITH question AS (
-             SELECT q.sender_id, q.owner_id AS recipient_id,
-                    (",
-        in_box!(),
-        " AND q.folder = $2 AND q.answer_audience IN ($3, $4)) IS NOT TRUE
-                    AND q.removed_by IS DISTINCT FROM $5 AS hides, false AS vote
-             FROM ask_questions q WHERE q.id = $1 FOR SHARE OF q
+             SELECT sender_id, owner_id AS recipient_id, false AS vote FROM ask_questions WHERE id = $1 FOR SHARE
          ), response AS (
-             SELECT r.sender_id, r.owner_id,
-                    (",
-        response_in_box!(),
-        " AND r.published_at IS NOT NULL AND NOT r.held
-                     AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) IS NOT TRUE
-                    AND r.removed_by IS DISTINCT FROM $5, false
-             FROM ask_prompt_responses r WHERE r.id = $1 FOR SHARE OF r
+             SELECT sender_id, owner_id, false FROM ask_prompt_responses WHERE id = $1 FOR SHARE
          ), flame AS (
-             SELECT f.sender_id, f.receiver_id, false, true FROM ask_flames f WHERE f.id = $1 FOR SHARE OF f
+             SELECT sender_id, receiver_id, true FROM ask_flames WHERE id = $1 FOR SHARE
          )
-         INSERT INTO ask_moderated (item_id, sender_id, recipient_id, asked, vote)
-         SELECT $1, existing_account(i.sender_id), existing_account(i.recipient_id), $6 AND i.hides, i.vote
+         INSERT INTO ask_moderated (item_id, sender_id, recipient_id, vote)
+         SELECT $1, existing_account(i.sender_id), existing_account(i.recipient_id), i.vote
          FROM (TABLE question UNION ALL TABLE response UNION ALL TABLE flame) i
-         ON CONFLICT (item_id) DO UPDATE SET asked = ask_moderated.asked OR EXCLUDED.asked"
-    ))
+         ON CONFLICT (item_id) DO NOTHING",
+    )
     .bind(item_id)
-    .bind(ANSWERED)
-    .bind(PUBLIC)
-    .bind(FRIENDS)
-    .bind(REMOVED_BY_MODERATION)
-    .bind(asked)
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
-    if asked && kept.rows_affected() == 0 {
-        sqlx::query("UPDATE ask_moderated SET asked = true WHERE item_id = $1 AND NOT asked AND NOT vote")
-            .bind(item_id)
-            .execute(conn)
-            .await?;
-    }
     Ok(())
 }
 
@@ -83,7 +60,7 @@ async fn keep(conn: &mut PgConnection, item_id: Uuid, asked: bool) -> AppResult<
 /// involved.
 pub(crate) async fn looked_at(core: &Core, item_id: Uuid) -> AppResult<()> {
     let mut conn = core.db.acquire().await?;
-    keep(&mut conn, item_id, false).await
+    keep(&mut conn, item_id).await
 }
 
 /// An erased account sent nothing and got nothing. In the transaction of the
@@ -99,15 +76,14 @@ pub(crate) async fn erase(conn: &mut PgConnection, account: Uuid) -> AppResult<(
     Ok(())
 }
 
-/// Site moderation only: a case is opened about `item_id`, or it is taken
-/// down. The account that answers for it, which the case hides: the sender of
-/// a question or a response that is not on its recipient's page (there it is
-/// the recipient's, and the resolver names them). `None` for anything else,
+/// Site moderation only: a case is opened about `item_id` as it was received,
+/// or it is taken down as that. The account that answers for it, which the case
+/// hides: whoever sent the question or the response. `None` for anything else,
 /// and when the sender's account is erased. What is known stays with the case.
 pub async fn sender_for_moderation(core: &Core, item_id: Uuid) -> AppResult<Option<Uuid>> {
     let mut conn = core.db.acquire().await?;
-    keep(&mut conn, item_id, true).await?;
-    Ok(sqlx::query_scalar("SELECT sender_id FROM ask_moderated WHERE item_id = $1 AND asked")
+    keep(&mut conn, item_id).await?;
+    Ok(sqlx::query_scalar("SELECT sender_id FROM ask_moderated WHERE item_id = $1 AND NOT vote")
         .bind(item_id)
         .fetch_optional(&mut *conn)
         .await?

@@ -228,7 +228,7 @@ pub(crate) struct Looks {
 
 /// One entry for the calls of an hour: the unique index `admin_audit_log_one_look` decides which are one look,
 /// also when they come at once. One at somebody hidden is never one with a look that names whose the thing is: a
-/// question is its recipient's while the answer is on their page, and its hidden sender's when it is not.
+/// question has one ID as what its recipient answered and as what its hidden sender asked.
 /// A filter may name an account that never was or was erased; the target still says which.
 const LOOK: &str = "INSERT INTO admin_audit_log
         (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id, look_hour)

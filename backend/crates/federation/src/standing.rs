@@ -12,21 +12,23 @@
 //! (`held`), and notes that were not (`federation_held_notes`). Each looks again then at whether it is still wanted, and
 //! a note whether that server is still to be sent it. A suspension may never end, so notes and votes wait [`KEPT_DAYS`] at most.
 //!
-//! What other servers were told is kept with the account (`told_suspended`). [`Federation::sync_standing`] compares
-//! it with how the account stands now, under the row's lock, so events that come twice, late or in the other order
-//! change nothing, and a pass every hour finds what no event brought.
+//! What other servers were told is kept with the account: whether it is suspended (`told_suspended`) and where it
+//! lives (`told_moved_to`, see [`crate::leaving`]). [`Federation::sync_standing`] compares both with how the account
+//! stands now, under the row's lock, so events that come twice, late or in the other order change nothing, and a
+//! pass every hour finds what no event brought, and a move that ended while nobody could be told.
 use serde_json::Value;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions},
     prelude::*,
 };
+use tokuly_identity::moves;
 use tokuly_social::lock_copies;
 
 use crate::{
     Federation,
     accounts::digest_of,
-    delivery::{self, Audience, Deliver, DeliverJob, DeliveryRow, Outgoing},
+    delivery::{self, Audience, Deliver, DeliverJob, DeliveryRow},
     documents, handover,
     publishing::{Publication, Publish, PublishJob, VIDEO_WAIT},
 };
@@ -142,38 +144,46 @@ async fn drop_unaddressed(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()>
 }
 
 impl Federation {
-    /// Tells the servers that know the account that it is suspended, or no longer is, if they were
-    /// last told otherwise; with the end, what waited for it goes out. Idempotent.
+    /// Tells the servers that know the account that it is suspended, or no longer is, and where it lives, if they were
+    /// last told otherwise; with the end of a suspension, what waited for it goes out. Idempotent.
     pub async fn sync_standing(&self, user_id: Uuid) -> AppResult<()> {
         loop {
             // While the server does not federate nobody is told; the hourly pass does once it federates again.
             let Some(account) = self.presented(user_id).await? else { return Ok(()) };
             let person = self.actor_document(&account).await?;
             let mut tx = self.core.db.begin().await?;
-            let kept: Option<(bool, String)> = sqlx::query_as(
-                "SELECT told_suspended, public_key_pem FROM federation_accounts WHERE user_id = $1 AND enabled FOR UPDATE",
+            let kept: Option<(bool, Option<String>, String)> = sqlx::query_as(
+                "SELECT told_suspended, told_moved_to, public_key_pem FROM federation_accounts
+                 WHERE user_id = $1 AND enabled FOR UPDATE",
             )
             .bind(user_id)
             .fetch_optional(&mut *tx)
             .await?;
-            let (Some((told, key)), Some(suspended)) = (kept, suspended_now(&mut tx, user_id).await?) else {
+            let (Some((told, told_moved_to, key)), Some(suspended)) = (kept, suspended_now(&mut tx, user_id).await?)
+            else {
                 return Ok(());
             };
-            if suspended != account.suspended || key != account.public_key_pem {
+            let moved_to = moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri);
+            let is_current = suspended == account.suspended
+                && key == account.public_key_pem
+                && moved_to.as_deref() == account.moved_to();
+            if !is_current {
                 continue; // changed since the document was made
             }
-            if told != suspended {
-                sqlx::query("UPDATE federation_accounts SET told_suspended = $2, announced = $3 WHERE user_id = $1")
-                    .bind(user_id)
-                    .bind(suspended)
-                    .bind(digest_of(&person))
-                    .execute(&mut *tx)
-                    .await?;
+            // The document of a suspended account does not say where it lives: that is told with the end.
+            if told != suspended || (!suspended && told_moved_to != moved_to) {
+                sqlx::query(
+                    "UPDATE federation_accounts SET told_suspended = $2, announced = $3,
+                            told_moved_to = CASE WHEN $2 THEN told_moved_to ELSE $4 END WHERE user_id = $1",
+                )
+                .bind(user_id)
+                .bind(suspended)
+                .bind(digest_of(&person))
+                .bind(moved_to)
+                .execute(&mut *tx)
+                .await?;
                 let update = documents::update_actor(&self.urls, account.actor_id, person, new_id());
-                let inboxes = delivery::inboxes(&mut tx, user_id, Audience::KnownTo).await?;
-                handover::owe_again(&mut tx, user_id).await?;
-                let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
-                delivery::queue(&mut tx, &out, &inboxes).await?;
+                handover::tell_everyone(&mut tx, user_id, &update).await?;
             }
             if !suspended {
                 release(&mut tx, user_id).await?;
@@ -186,15 +196,20 @@ impl Federation {
     /// [`Self::sync_standing`] for every account whose servers were told otherwise than it stands, or for which
     /// something still waits after its suspension, whether or not another's fails. Every hour (`workers`).
     pub async fn sync_standings(&self) -> AppResult<()> {
+        let (moved, moved_to): (Vec<Uuid>, Vec<String>) = moves::standing(&self.core.db).await?.into_iter().unzip();
         let behind: Vec<Uuid> = sqlx::query_scalar(
             "SELECT a.user_id FROM federation_accounts a JOIN users u ON u.id = a.user_id
+             LEFT JOIN unnest($1::uuid[], $2::text[]) AS m (user_id, target_uri) ON m.user_id = a.user_id
              WHERE a.enabled AND u.deleted_at IS NULL
                AND (a.told_suspended <> (u.banned_at IS NOT NULL)
                     OR (u.banned_at IS NULL
-                        AND (EXISTS (SELECT 1 FROM federation_held_notes h WHERE h.author_id = a.user_id)
+                        AND (a.told_moved_to IS DISTINCT FROM m.target_uri
+                             OR EXISTS (SELECT 1 FROM federation_held_notes h WHERE h.author_id = a.user_id)
                              OR EXISTS (SELECT 1 FROM federation_deliveries d
                                         WHERE d.user_id = a.user_id AND d.status = 'held'))))",
         )
+        .bind(moved)
+        .bind(moved_to)
         .fetch_all(&self.core.db)
         .await?;
         lock_copies::bring_in_line(behind, |user_id| self.sync_standing(user_id)).await.map(drop)

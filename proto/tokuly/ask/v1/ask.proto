@@ -22,9 +22,10 @@ syntax = "proto3";
 //   sender's account does (suspended, deleted, settings changed): only signed
 //   items follow their sender's account, and what a vote sells as hints is
 //   decided when the vote is cast.
-// - Reports go through tokuly.engagement.v1.ReportService against
-//   SUBJECT_TYPE_QUESTION with the ID of a question, a prompt or a prompt
-//   response.
+// - Reports go through tokuly.engagement.v1.ReportService. What somebody was
+//   sent, a question or a response to their prompt, they report as
+//   SUBJECT_TYPE_RECEIVED_QUESTION with its ID. An answer, a prompt and a
+//   response on the prompt's page are SUBJECT_TYPE_QUESTION.
 // - Reasons every RPC may return besides its own: INVALID_ID (not a UUID).
 package tokuly.ask.v1;
 
@@ -32,6 +33,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
+import "tokuly/media/v1/media.proto";
 
 // ───────────────────────────── Question box ─────────────────────────────
 
@@ -253,6 +255,10 @@ message Answer {
   google.protobuf.Timestamp answered_at = 5;
   // Set once the answer was edited.
   google.protobuf.Timestamp edited_at = 6;
+  // Preview of the first link in `text`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 7;
 }
 
 // A question, as the caller may see it.

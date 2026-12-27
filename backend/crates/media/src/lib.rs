@@ -149,6 +149,13 @@ impl Deref for Media {
     }
 }
 
+/// The largest upload clients may make for `purpose`, in bytes, by the settings in force now:
+/// for a domain that tells its clients before they choose a file. 0 where clients cannot upload.
+pub fn max_upload_bytes(core: &Core, purpose: tokuly_proto::media::AssetPurpose) -> i64 {
+    let cfg = core.settings.current::<MediaConfig>("media").unwrap_or_default();
+    recipe::max_bytes(&cfg, purpose, recipe::ContentClass::Other).unwrap_or_default()
+}
+
 impl Media {
     pub fn new(core: Core, cfg: MediaConfig) -> anyhow::Result<Self> {
         cfg.validate()?;

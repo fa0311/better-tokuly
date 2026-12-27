@@ -476,12 +476,18 @@ describe("the happenings layer", () => {
     await fireEvent.press(screen.getByTestId("happening"));
     expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
     await act(() => {
-      applyFeedEvent(queryClient, { case: "goneWhereId", value: "elsewhere" });
+      applyFeedEvent(queryClient, {
+        event: { case: "goneWhereId", value: "elsewhere" },
+        goneReadNumber: 0n,
+      });
       jest.advanceTimersByTime(10);
     });
     expect(screen.getByTestId("reel-item")).toBeOnTheScreen();
     await act(() => {
-      applyFeedEvent(queryClient, { case: "goneWhereId", value: "where-v1" });
+      applyFeedEvent(queryClient, {
+        event: { case: "goneWhereId", value: "where-v1" },
+        goneReadNumber: 0n,
+      });
       jest.advanceTimersByTime(10);
     });
     expect(screen.queryByTestId("map-sheet")).toBeNull();

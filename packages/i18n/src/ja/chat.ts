@@ -303,7 +303,10 @@ export default {
     unreadable: "🔒 この端末では読めないメッセージだよ",
     before: "🔒 この端末がつながる前のメッセージだよ",
     decrypting: "🔒 復号中…",
-    notReady: "まだ鍵の準備ができていないよ。少しまってからもう一度送ってね！",
+    fileTooLarge: "シークレットトークで送れるのは{{size}}までだよ",
+    leaves: "保存や共有をすると、暗号化されたトークの外に出るよ",
+    cannotShow: "表示できないよ",
+    fileFailed: "読み込めなかったよ。タップでもう一度",
     devices: {
       open: "端末",
       title: "このトークを読める端末",
@@ -937,6 +940,10 @@ export default {
     UNSUPPORTED_CONTENT: "このファイルは送れなかったよ",
     UNUSED_QUOTA_EXCEEDED:
       "送っていないファイルがたまりすぎているよ。少し待つか、いらない下書きを消してね",
+    SECRET_TALK_NOT_READY: "まだ鍵の準備ができていないよ。少しまってからもう一度送ってね！",
+    SECRET_FILE_TOO_LARGE: "ファイルが大きすぎて、シークレットトークでは送れないよ",
+    SECRET_FILE_UNSUPPORTED:
+      "この形式はシークレットトークでは送れないよ。JPEGの写真やMP4の動画にしてから送ってね",
     DAILY_UPLOAD_LIMIT_EXCEEDED: "今日送れるファイルの量の上限に達したよ。また明日送ってね！",
   },
 } as const;

@@ -36,8 +36,6 @@ pub struct Privacy {
     pub record_history: bool,
     /// Days of raw history to keep (0 = forever).
     pub history_days: i32,
-    /// identity `Audience` number: who may see the scratch map in full.
-    pub footprints_audience: i32,
     /// Things they post carry where they were ([`crate::wheres`]).
     pub share_posts_on_map: bool,
 }
@@ -57,7 +55,6 @@ impl From<&tokuly_proto::identity::PrivacySettings> for Privacy {
             share_place_labels: p.share_place_labels,
             record_history: p.record_history,
             history_days: p.location_history_days,
-            footprints_audience: p.footprints_visible_to.to_i32(),
             share_posts_on_map: p.share_posts_on_map,
         }
     }
@@ -181,15 +178,6 @@ impl GhostConfig {
     /// the person chose.
     pub fn is_start(&self, now_ms: i64) -> bool {
         self.start.is_some() && !self.everyone.as_ref().is_some_and(|rule| rule.active(now_ms))
-    }
-
-    /// Whether a rule hides the owner from everybody, or from some friend, now.
-    pub fn hides_from_anyone(&self, now_ms: i64) -> bool {
-        self.overrides
-            .keys()
-            .filter_map(|viewer| self.rule_for(*viewer, now_ms))
-            .chain(self.default_rule(now_ms))
-            .any(|rule| rule.mode != PRECISE)
     }
 }
 
@@ -720,6 +708,5 @@ mod tests {
                 && privacy.record_history
         );
         assert_eq!(privacy.history_days, 0);
-        assert_eq!(privacy.footprints_audience, tokuly_proto::identity::Audience::AUDIENCE_FRIENDS as i32);
     }
 }

@@ -24,7 +24,7 @@ use tokuly_core::prelude::*;
 use crate::{
     Federation,
     accounts::AccountRow,
-    delivery::{self, DeliveryRow, Outcome, Outgoing, Signed, host_of},
+    delivery::{self, Audience, DeliveryRow, Outcome, Outgoing, Signed, host_of},
     keys::SigningKey,
     known_to,
     standing::AFTER_THE_UPDATE,
@@ -111,20 +111,21 @@ impl Federation {
         Ok(Some(Signer { account, replaced, ready_at }))
     }
 
-    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it.
+    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it, at whichever
+    /// of its addresses that is. The server has the key once one of them took it.
     pub(crate) async fn after_telling(&self, user_id: Uuid, host: &str) -> AppResult<DateTime<Utc>> {
-        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT max(d.retry_at) FROM federation_key_handovers h
-             JOIN federation_deliveries d ON d.user_id = h.user_id AND d.inbox = h.inbox
-              AND d.kind IN ('update_actor', 'delete_actor') AND d.status IN ('pending', 'retrying')
-             WHERE h.user_id = $1 AND h.host = $2",
+        let telling: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT inbox, retry_at FROM federation_deliveries
+             WHERE user_id = $1 AND kind IN ('update_actor', 'delete_actor') AND status IN ('pending', 'retrying')",
         )
         .bind(user_id)
-        .bind(host)
-        .fetch_one(&self.core.db)
+        .fetch_all(&self.core.db)
         .await?;
         let now = Utc::now();
-        Ok(next.map_or(now, |next| next.max(now)) + AFTER_THE_UPDATE)
+        let there = telling.into_iter().filter(|(inbox, _)| host_of(inbox).as_deref() == Some(host));
+        // Without a time it is due now.
+        let next = there.map(|(_, retry_at)| retry_at.map_or(now, |at| at.max(now))).min();
+        Ok(next.unwrap_or(now) + AFTER_THE_UPDATE)
     }
 
     /// Until when the `Update` with the newest key waits because one with an older key is on its way to the same
@@ -196,28 +197,21 @@ impl Federation {
     }
 }
 
-/// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
-/// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor. It goes to
-/// every address of such a server where the account is known ([`known_to::inboxes`]), as the one that was dropped
-/// did ([`untold`]).
-pub(crate) async fn tell_the_untold(
+/// Queues `update`, the `Update` of the account's actor, for every server the account is known to
+/// ([`Audience::KnownTo`]). It has the account's key: those that were not told of that are told with this one.
+pub(crate) async fn tell_everyone(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
     update: &Value,
 ) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
-    )
-    .bind(user_id)
-    .execute(&mut **tx)
-    .await?;
-    let inboxes = untold(tx, user_id).await?;
+    let inboxes = delivery::inboxes(tx, user_id, Audience::KnownTo).await?;
+    owe_again(tx, user_id).await?;
     delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
 }
 
 /// Every address of a server that was not told of the account's key yet. The row of such a server names its host;
 /// where it is reached is where the account is known there ([`known_to::inboxes`]), which finds a server that moved
-/// its inboxes since. Whatever tells such a server goes to these, and never to one inbox that stands for it.
+/// its inboxes since. A changed profile goes to these too, and never to one inbox that stands for such a server.
 pub(crate) async fn untold(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     let hosts: HashSet<String> = sqlx::query_scalar(
         "SELECT host FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL",
@@ -246,20 +240,18 @@ pub(crate) async fn lock(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Opti
 /// The account's key was replaced (`former` is the one before): the servers of `inboxes` are to be told of the new one
 /// with the newest key each has taken. An `Update` with a key in between is not sent any more.
 pub(crate) async fn begin(tx: &mut PgConnection, user_id: Uuid, former: Uuid, inboxes: &[String]) -> AppResult<()> {
-    let (hosts, inboxes): (Vec<String>, Vec<&str>) =
-        inboxes.iter().filter_map(|inbox| Some((host_of(inbox)?, inbox.as_str()))).unzip();
+    let hosts: Vec<String> = inboxes.iter().filter_map(|inbox| host_of(inbox)).collect();
     sqlx::query(
-        "INSERT INTO federation_key_handovers AS h (user_id, host, inbox, former_key_id)
-         SELECT DISTINCT ON (host) $1, host, inbox, $2 FROM unnest($3::text[], $4::text[]) AS t (host, inbox)
-         ORDER BY host, inbox
-         ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox,
+        "INSERT INTO federation_key_handovers AS h (user_id, host, former_key_id)
+         SELECT DISTINCT $1::uuid, host, $2::uuid FROM unnest($3::text[]) AS t (host)
+         ORDER BY host
+         ON CONFLICT (user_id, host) DO UPDATE SET
              owed_since = CASE WHEN h.former_key_id IS NULL THEN now() ELSE h.owed_since END,
              former_key_id = COALESCE(h.former_key_id, EXCLUDED.former_key_id)",
     )
     .bind(user_id)
     .bind(former)
     .bind(hosts)
-    .bind(inboxes)
     .execute(&mut *tx)
     .await?;
     cancel_updates(tx, user_id, "the key was replaced again").await?;
@@ -302,7 +294,7 @@ pub(crate) async fn forget_unowed(tx: &mut PgConnection, user_id: Uuid) -> AppRe
 
 /// An `Update` or a farewell is owed anew to the servers that were not told of the account's key: the key they know
 /// is kept for it.
-pub(crate) async fn owe_again(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+async fn owe_again(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
     )

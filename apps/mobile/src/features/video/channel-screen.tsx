@@ -25,6 +25,7 @@ import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { ClipStrip } from "#/features/live/clips";
 import { useChannelStreams } from "#/features/live/data";
 import { StreamCard } from "#/features/live/parts";
@@ -391,6 +392,7 @@ function About({ channel }: { channel: video.Channel }) {
         <Text className="leading-relaxed text-ink">
           {channel.description || t("channel.about.noDescription")}
         </Text>
+        <TextLinkCard text={channel.description} preview={channel.linkPreview} />
       </View>
       {channel.links.length > 0 ? (
         <View className="gap-1">

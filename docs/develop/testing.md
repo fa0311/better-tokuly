@@ -289,16 +289,20 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   spinner in view, fonts and the pictures in view loaded; a map is `aria-busy` until it has drawn the place it opens
   at, the live map until it has named it, and again while it moves) and records where the screen
   ended up, console and page errors, failed requests and how long it took. A screen that ended elsewhere, broke
-  or never settled is photographed and marked, never skipped.
+  or never settled is photographed and marked, never skipped. The summary counts the pictures that exist; the
+  command fails when one it set out to take is missing (the app's half too, and it names them).
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
   screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
   script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),
   the app installed on it and able to reach the world's server, and Maestro; a development build also needs
   `DEV_CLIENT_URL`, as the flows do. It clears the app's data, signs in as the main person, opens each screen by
-  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor, and
+  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor (the
+  system's status bar is not looked at), and
   no skeleton or spinner is in view. A screen that never settles, ends elsewhere, throws or logs an error is
   photographed and marked. A run without a world gets one through the web's command (`TOKULY_WEB_URL` names the
-  server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture.
+  server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture, and none is
+  missing. What is on a screen is read only once it rests, so one that moves for ever cannot be photographed as settled: the
+  map rests by itself ([geo.md](../domains/geo.md)), and when the app does not come to rest on it nothing is taken.
 - **`--still` measures instead of photographing** (`apps/web/screens/still.spec.ts`): each screen of the
   catalogue is opened with every API answer held back by 0.3 to 1.5 s, always the same for one method, and the
   browser's `layout-shift` entries are summed; `--answers fast`, `reversed` (the slowest first) or `failed` (half of

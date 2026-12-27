@@ -142,10 +142,19 @@ export function LightboxView({
         },
         // At the top, clear of a video's controls.
         controls: () =>
-          item?.once && (
+          item?.once ? (
             <p className="pointer-events-none absolute top-4 right-20 left-4 text-sm font-bold text-white">
               {item.caption}
             </p>
+          ) : (
+            item?.note && (
+              <p
+                data-testid="viewer-note"
+                className="pointer-events-none absolute top-0 right-32 left-20 flex h-14 items-center text-xs font-bold text-white"
+              >
+                {item.note}
+              </p>
+            )
           ),
         // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
         buttonZoom: () => null,
@@ -161,6 +170,7 @@ export function LightboxView({
         ),
         slide: ({ slide, offset }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
+          if (entry?.waiting) return entry.waiting;
           return entry?.attachment.kind === media.AssetKind.VIDEO ? (
             <LightboxVideo
               key={entry.key}

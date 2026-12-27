@@ -111,10 +111,8 @@ the domain that showed it, so its case knows who is involved also when the messa
 opened:
 
 - The owner of an open case and whether the case hides them are one: a later report of the same subject gives the case
-  both when it knew nobody, and never puts one person in the place of another where either is hidden. Who answers a
-  reported question on their page does not get the case about who asked it, and who takes a reported answer back does not
-  turn the case about it to who asked. The report counts and is kept all the same. By name, a subject that was handed on
-  is its new owner's.
+  both when it knew nobody, and never puts one person in the place of another where either is hidden. The report counts
+  and is kept all the same. By name, a subject that was handed on is its new owner's.
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
@@ -122,7 +120,7 @@ opened:
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
   where its owner sent a stamp of their own making;
-  for a question or a response to a prompt without a name: sent it or got it). An involved moderator gets `owner_withheld` and
+  for a [received question](ask.md#behaviour) or response to a prompt: sent it or got it). An involved moderator gets `owner_withheld` and
   `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
   notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
@@ -242,8 +240,9 @@ shown in a case about the caller, to a moderator involved in a hidden author's p
 reporters.
 
 **Takedown by short ID** works for subject types whose domain registered a `SubjectResolver`, asked with the moderator
-as viewer; otherwise (or for content the moderator cannot see) the UUID is required. `SUBJECT_TYPE_USER` is never
-removed: accounts are suspended.
+as viewer; otherwise (or for content the moderator cannot see) the UUID is required. Of a type that
+staff see all of (`SubjectResolver::open_to_staff`), what is not found is not there (`SUBJECT_NOT_FOUND`).
+`SUBJECT_TYPE_USER` is never removed: accounts are suspended.
 
 **Admin bootstrap.** The account whose verified address is `TOKULY_ADMIN_USER` gets `admin` once per deployment and
 address (at startup or the moment the address is verified); a later holder of the address or a demoted bootstrap
@@ -298,8 +297,8 @@ about no person ([emoji](emoji.md)). A stamp pack in the review queue is there f
 - **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
   address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
   were (`times`, `last_at`). The next page and the screen loading again are calls too. A look at somebody hidden is never
-  one with a look at the same thing that names whose it is: a question read on its recipient's page, and again after they
-  took it back, is two.
+  one with a look at the same thing that names whose it is: an answer, and the question as it was
+  received, are two.
 - **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
   and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
   says whose it is, so everyone it finds has an entry.
