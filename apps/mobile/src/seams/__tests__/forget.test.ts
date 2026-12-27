@@ -19,7 +19,9 @@ function asTheLeavingAccount(): void {
   useLive.getState().setTyping("conversation-of-a", "friend-of-a", true);
   useOutbox.setState({
     items: {
-      "group-of-a-and-b": [{ clientId: "c1", text: "これは届かない", state: "failed" } as never],
+      "group-of-a-and-b": [
+        { clientId: "c1", text: "これは届かない", files: [], state: "failed" } as never,
+      ],
     },
   });
   useAudioSession.setState({

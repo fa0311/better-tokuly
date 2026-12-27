@@ -1,8 +1,14 @@
 import { largestRendition, type PixelSize } from "@tokuly/core/media";
 import { NetworkStateType, useNetworkState } from "expo-network";
-import type { VideoPlayer } from "expo-video";
+import type { BufferOptions, VideoPlayer } from "expo-video";
 import { useEffect } from "react";
 import { PixelRatio, useWindowDimensions } from "react-native";
+
+/**
+ * For a player of a file as it was recorded, which can be 100 Mbit/s: Android's player otherwise holds
+ * about 130 MB of it in a heap that is as small as 192 MB, and the app ends.
+ */
+export const RECORDED_BUFFER: BufferOptions = { maxBufferBytes: 32 * 1024 * 1024 };
 
 /**
  * Keeps a player to the renditions this screen can show (turned to the video's side, as full
