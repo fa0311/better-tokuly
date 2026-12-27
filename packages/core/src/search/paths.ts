@@ -14,16 +14,10 @@ export function isAppPath(path: string): boolean {
   return /^\/(?![/\\])[^\u0000-\u001f]*$/.test(path);
 }
 
-/** A community's page. `/c/<handle>`, where its domain publishes it, is a video channel in Tokuly. */
-function communityPath(handle: string): string {
-  return `/g/${encodeURIComponent(handle)}`;
-}
-
 /**
  * Where a result leads, as a path of the web app (the phone opens it as it
- * opens any server link). People, channels, notes, hashtags, news, emoji,
- * communities and their threads have pages whose address the web app
- * decides; a place opens on the map; everything else (answers and audio
+ * opens any server link). People, notes, hashtags, news and emoji have pages whose address is made
+ * from what the hit names now; a place opens on the map; everything else (answers and audio
  * rooms among them) opens at the path its domain published. `undefined` when there is no usable path: the
  * app then searches for the hit instead.
  */
@@ -39,10 +33,6 @@ export function hitPath(
       const handle = extraText(extra, "handle") || hit.owner?.handle;
       return handle ? `/u/${segment(handle)}` : published;
     }
-    case K.CHANNEL: {
-      const handle = extraText(extra, "handle");
-      return handle ? `/c/${segment(handle)}` : published;
-    }
     case K.NOTE:
       return `/notes/${segment(hit.id)}`;
     case K.HASHTAG: {
@@ -57,16 +47,6 @@ export function hitPath(
     case K.EMOJI: {
       const name = extraText(extra, "name") || hit.title.replace(/^:|:$/g, "");
       return name ? `/emoji/${segment(name)}` : published;
-    }
-    case K.COMMUNITY: {
-      const handle = extraText(extra, "handle");
-      return handle ? communityPath(handle) : published;
-    }
-    case K.THREAD: {
-      // Published as `/c/<community>/t/<thread>`: the same thread under the address for communities.
-      const handle = extraText(extra, "community_handle");
-      const thread = /^\/c\/[^/?#]+\/t\/([^/?#]+)$/.exec(hit.path)?.[1];
-      return handle && thread ? `${communityPath(handle)}/t/${thread}` : published;
     }
     default:
       return published;

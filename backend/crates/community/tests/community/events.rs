@@ -60,7 +60,7 @@ async fn events_are_put_on_the_calendar_by_those_allowed() {
     assert!(!event.online && !event.cancelled);
     // Two hours unless said otherwise.
     assert_eq!(event.ends_at.seconds - event.starts_at.seconds, 7200);
-    assert_eq!(event.path, format!("/c/{}/events/{}", community.handle, event.id));
+    assert_eq!(event.path, format!("/g/{}/events/{}", community.handle, event.id));
     // The organiser is going, and runs the event.
     assert_eq!(event.viewer.status, AttendanceStatus::ATTENDANCE_STATUS_GOING);
     assert!(event.viewer.can_manage);

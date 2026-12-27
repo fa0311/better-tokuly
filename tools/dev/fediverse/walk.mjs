@@ -104,6 +104,19 @@ async function walk(Server) {
     return `not there after ${seconds} s`;
   };
 
+  /** Asks Tokuly's database. */
+  const sql = (query) =>
+    compose(
+      ...["exec", "-T", "postgres", "psql", "-U", "tokuly", "-d", "tokuly", "-Atqc"],
+      query,
+    ).trim();
+  /** What was sent for the account, in order: the kind, how it went, and when. */
+  const sent = (account) =>
+    sql(
+      `SELECT kind || ' ' || status || ' ' || last_error || ' ' || to_char(COALESCE(completed_at, now()), 'HH24:MI:SS')
+       FROM federation_deliveries WHERE user_id = '${account.id}' ORDER BY id`,
+    ).split("\n");
+
   const everything = {
     async find() {
       await line("find", OUT, "yui is found by handle", async () => {
@@ -856,6 +869,346 @@ async function walk(Server) {
           ),
         };
       });
+
+      // An account moves once: every line has its own (Mastodon passes over a second move of one for a week, Tokuly
+      // allows one in thirty days).
+      const names = ["new", "shy", "fickle", "leaver", "lost"];
+      const [fresh, shy, fickle, leaver, lost] = await Server.accounts(
+        names.map((name) => `${name}${run}`),
+      );
+      await shy.profile({ name: "しずか", locked: true });
+      const mover = async (name, displayName) => {
+        const account = await tokulyAccount(`${name}${run}`, displayName);
+        await account.federation("UpdateFederationSettings", { enabled: true });
+        return account;
+      };
+      /** As its address is typed in Japanese. */
+      const typed = (account) => `@${account.handle}@${TOKULY_SHOWN}`;
+      const refusal = (asking) =>
+        asking.then(
+          () => {
+            throw new Error("it was not refused");
+          },
+          (error) =>
+            error.message
+              .match(/"code":"([A-Z_]+)"|: 4\d\d ([A-Z_]{4,}) /)
+              ?.slice(1)
+              .find(Boolean) ?? error.message.slice(-200),
+        );
+      const follows = async (who, id) => {
+        await who.follow(id);
+        await until(async () => (await who.relation(id)).following);
+      };
+      const goesTo = async (id, to, seconds) =>
+        until(async () => (await bob.show(id)).movedTo === to, seconds);
+
+      // From here to there. The account of the first line is the one of the lines after it.
+      const ume = await mover("ume", "うめ");
+      const umeThere = await thereOf(ume);
+      const words = { before: mark("before"), away: mark("away") };
+      let edited;
+      let deleted;
+      await line("moves", OUT, "ume moves once the account there names ume", async () => {
+        await follows(bob, umeThere);
+        await ren.follow(ume);
+        edited = await ume.post(words.before);
+        deleted = await ume.post(words.away);
+        await arrives(bob, words.away);
+        const refused = [];
+        const { actorUrl } = await yui.find(fresh.address);
+        for (const address of [fresh.address, actorUrl])
+          refused.push(await refusal(ume.moveTo(address)));
+        expect(
+          refused.every((why) => /NOT_LINKED/.test(why)),
+          "not linked",
+          refused,
+        );
+        const alias = await fresh.names(typed(ume));
+        const actor = sql(`SELECT actor_id FROM federation_accounts WHERE user_id = '${ume.id}'`);
+        expect(
+          [alias].flat().some((uri) => uri.endsWith(actor) && uri.includes(TOKULY)),
+          "it names ume's actor",
+          alias,
+        );
+        // Mastodon goes on serving an account as it was last read for three minutes (`render_with_cache`).
+        const named = Date.now();
+        await until(
+          () => ume.federation("CheckMoveTarget", { account: fresh.address }).then(() => true),
+          240,
+        );
+        const after = `${Math.round((Date.now() - named) / 1000)} s after it was named`;
+        const { settings } = await ume.moveTo(actorUrl);
+        return { refused, alias, movedTo: settings.movedTo.address, after };
+      });
+      await line(
+        "moves",
+        OUT,
+        "the account there names the one here by its actor's URL",
+        async () => {
+          const url = `https://${TOKULY}/ap/users/${sql(
+            `SELECT actor_id FROM federation_accounts WHERE user_id = '${ume.id}'`,
+          )}`;
+          // Their servers take an address alone: what each says to a URL is all there is to see.
+          return Promise.resolve()
+            .then(() => lost.names(url))
+            .then(
+              (alias) => ({ taken: alias }),
+              (error) => ({ "not taken there": error.message.slice(-200) }),
+            );
+        },
+      );
+      await line("moves", OUT, "ume's profile there says where ume went", async () => {
+        await goesTo(umeThere, fresh.id, 60);
+        return { movedTo: fresh.address, sent: sent(ume) };
+      });
+      await line("moves", OUT, "bob there follows the new account by himself", async () => {
+        await until(async () => (await bob.relation(fresh.id)).following, 60);
+        if (Server.title === "Mastodon")
+          await until(async () => !(await bob.relation(umeThere)).following, 60);
+        else {
+          await Server.promoteFollows(admin);
+          await pause(10);
+        }
+        return {
+          new: (await bob.relation(fresh.id)).following,
+          old: (await bob.relation(umeThere)).following,
+          "ume's followers here": (await ume.followers()).map((one) => one.address),
+        };
+      });
+      await line("moves", OUT, "ren here follows the new account in ume's place", async () => {
+        await followedBy(ren, fresh);
+        await until(async () => (await ren.follows(ume)) === "NONE");
+        return (await ren.told("note.remote_moved"))[0]?.title;
+      });
+      await line("moves", OUT, "eve there cannot follow ume any more", async () => {
+        const first = await eve.follow(umeThere).then(
+          () => "asked",
+          (error) => error.message.slice(-160),
+        );
+        // Mastodon does not even ask. A server that has not heard of the move does.
+        if (Server.title === "Mastodon") {
+          Server.forgetMove(umeThere);
+          await eve.follow(umeThere);
+        }
+        await until(() => sent(ume).some((one) => one.startsWith("reject delivered")), 60);
+        const now = await until(async () => {
+          const is = await eve.relation(umeThere);
+          return !is.asked && is;
+        }, 60);
+        expect(!now.following, "not followed", now);
+        if (Server.title === "Mastodon") {
+          Server.rememberMove(umeThere, fresh);
+        }
+        return { first, now };
+      });
+      await line("moves", OUT, "ume's notes after the move", async () => {
+        const quiet = mark("friends");
+        await ume.post(quiet, { visibility: "VISIBILITY_FRIENDS" });
+        const open = await refusal(ume.post(mark("open")));
+        expect(/ACCOUNT_MOVED/.test(open), "nothing new for everyone", open);
+        const after = mark("after");
+        await ume.notes("EditNote", { noteId: edited.id, text: after });
+        await ume.notes("DeleteNote", { noteId: deleted.id });
+        const posts = await until(async () => {
+          const now = (await bob.postsOf(umeThere)).map((post) => post.html);
+          return (
+            !now.some((html) => html.includes(words.away)) &&
+            (Server.title === "Misskey" || now.some((html) => html.includes(after))) &&
+            now
+          );
+        }, 120);
+        await pause(10);
+        expect(!JSON.stringify(await bob.postsOf(umeThere)).includes(quiet), "nothing new", posts);
+        return { open, posts };
+      });
+      // With Mastodon this fails until #2846: nobody there follows ume any more, and only followers' servers are told.
+      await line("moves", OUT, "ume takes the move back", async () => {
+        await ume.undoMove();
+        await goesTo(umeThere, undefined, 60);
+        const is = await bob.relation(fresh.id);
+        expect(is.following, "bob stays with the new account", is);
+        await follows(eve, umeThere);
+        return { "bob follows the new one": is.following, "eve can follow ume": true };
+      });
+
+      await line("moves", OUT, "kiku moves to a locked account", async () => {
+        const kiku = await mover("kiku", "きく");
+        const there = await thereOf(kiku);
+        await follows(bob, there);
+        await ren.follow(kiku);
+        await shy.names(typed(kiku));
+        await kiku.moveTo(shy.address);
+        const waiting = await until(async () =>
+          (await ren.following()).find(
+            (one) =>
+              one.address === shy.address && one.followState === "REMOTE_FOLLOW_STATE_PENDING",
+          ),
+        );
+        await until(async () => (await ren.follows(kiku)) === "NONE");
+        const asking = await until(async () => {
+          const all = (await shy.requests()).map((one) => one.address);
+          return all.some((address) => address.startsWith(`@${ren.handle}@`)) && all;
+        });
+        await until(async () => {
+          const is = await bob.relation(shy.id);
+          return is.asked || is.following;
+        }, 60);
+        return {
+          "ren here": waiting.followState,
+          "asking there": asking,
+          "bob there": { new: await bob.relation(shy.id), old: await bob.relation(there) },
+        };
+      });
+
+      await line(
+        "moves",
+        OUT,
+        "the account there names nobody any more before the move is sent",
+        async () => {
+          const ran = await mover("ran", "らん");
+          const there = await thereOf(ran);
+          await follows(bob, there);
+          await fickle.names(typed(ran));
+          // The job that sends it is on time as a rule. Here it is late, by more than the three minutes in which
+          // Mastodon serves what it said before.
+          const late = Server.title === "Mastodon" ? 200 : 60;
+          sql(`
+            CREATE OR REPLACE FUNCTION walk_hold() RETURNS trigger LANGUAGE plpgsql AS
+              $$ BEGIN NEW.run_at := now() + interval '${late} seconds'; RETURN NEW; END $$;
+            CREATE TRIGGER walk_hold BEFORE INSERT ON graphile_worker._private_jobs
+              FOR EACH ROW WHEN (NEW.key = 'federation.send_move:${ran.id}') EXECUTE FUNCTION walk_hold()`);
+          try {
+            await ran.moveTo(fickle.address);
+          } finally {
+            sql(
+              "DROP TRIGGER walk_hold ON graphile_worker._private_jobs; DROP FUNCTION walk_hold()",
+            );
+          }
+          await goesTo(there, fickle.id, 40);
+          await fickle.namesNobody();
+          const told = await until(
+            async () => (await ran.told("federation.move_failed"))[0],
+            late + 60,
+          ).catch((error) => {
+            throw new Error(`${error.message}; sent: ${sent(ran).join(", ")}`);
+          });
+          await goesTo(there, undefined, 60);
+          await pause(10);
+          const log = sent(ran);
+          expect(!log.some((one) => one.startsWith("move ")), "no Move was sent", log);
+          return {
+            told: told.title,
+            sent: log,
+            bob: { new: await bob.relation(fickle.id), old: await bob.relation(there) },
+          };
+        },
+      );
+
+      await line(
+        "moves",
+        OUT,
+        "the server was away when fuji moved to ume's neighbour here",
+        async () => {
+          const fuji = await mover("fuji", "ふじ");
+          const sumi = await mover("sumi", "すみ");
+          const there = await thereOf(fuji);
+          await follows(bob, there);
+          await sumi.names(fuji.address);
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            await fuji.moveTo(`@${sumi.handle}@${TOKULY_SHOWN}`);
+            await until(() => sent(fuji).some((one) => /^update_actor retrying/.test(one)));
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          const sumiThere = await until(() => thereOf(sumi));
+          await until(async () => (await bob.relation(sumiThere)).following, 400);
+          // Misskey goes by the Update alone; the Move comes a minute after it.
+          await until(() => sent(fuji).some((one) => one.startsWith("move delivered")), 240);
+          await goesTo(there, sumiThere, 60);
+          const [update, move] = sql(
+            `SELECT kind || ' ' || to_char(completed_at, 'HH24:MI:SS') || ' after ' || attempt_count
+           FROM federation_deliveries WHERE user_id = '${fuji.id}' AND status = 'delivered'
+             AND (kind = 'move' OR activity ->> 'type' = 'Update' AND attempt_count > 1)
+           ORDER BY completed_at`,
+          ).split("\n");
+          expect(
+            update.startsWith("update_actor") && move?.startsWith("move"),
+            "the Update came first",
+            sent(fuji),
+          );
+          return { update, move };
+        },
+      );
+
+      // From there to here.
+      await line("moves", IN, "an account there moves here once ayu names it", async () => {
+        const ayu = await mover("ayu", "あゆ");
+        const { actorUrl, profileUrl } = await yui.find(leaver.address);
+        await thereOf(ayu); // Its server knows ayu as naming nobody.
+        await yui.federation("FollowRemoteAccount", { actorUrl });
+        await followedBy(yui, leaver);
+        await follows(bob, leaver.id);
+        const yuiThere = await thereOf(yui, leaver);
+        await follows(leaver, yuiThere);
+        const refused = await refusal(Promise.resolve().then(() => leaver.moveTo(typed(ayu))));
+        for (const name of [leaver.address, actorUrl, profileUrl]) await ayu.names(name);
+        const { settings } = await ayu.federation("GetMoveSettings", {});
+        expect(settings.aliases?.length === 1, "one account, however it is named", settings);
+        await leaver.moveTo(typed(ayu));
+        const followers = await until(async () => {
+          const all = (await ayu.followers()).map((one) => one.address);
+          return all.includes(bob.address) && all;
+        }, 90);
+        await until(async () => (await yui.follows(ayu)) === "FOLLOWING", 90);
+        await until(
+          async () => !(await yui.following()).some((one) => one.address === leaver.address),
+        );
+        // Not in yui's list at once: an account that moved is nobody's follower.
+        const fell = () =>
+          sql(`SELECT count(*) FROM federation_followers
+               WHERE user_id = '${yui.id}' AND actor_uri = '${actorUrl}'`) === "1";
+        const own = { "at once": fell() };
+        if (Server.title === "Misskey") {
+          await Server.promoteFollows(admin);
+          await until(() => !fell(), 60);
+          own["after what waits a day was done"] = fell();
+        }
+        return {
+          refused,
+          followers,
+          bob: {
+            new: await bob.relation(await thereOf(ayu)),
+            old: await bob.relation(leaver.id),
+          },
+          "yui was told": (await yui.told("note.remote_moved")).map((one) => one.title),
+          "the old account follows yui": own,
+        };
+      });
+      await line("moves", IN, "an account there moves to a locked one here", async () => {
+        const tae = await mover("tae", "たえ");
+        await tae.rpc("social.v1.FollowService/UpdateFollowSettings", {
+          settings: { locked: true },
+        });
+        await ren.federation("FollowRemoteAccount", { actorUrl: await actorOf(lost) });
+        await followedBy(ren, lost);
+        await follows(bob, lost.id);
+        await tae.names(lost.address);
+        await lost.moveTo(typed(tae));
+        const asking = await until(async () => {
+          const { requests = [] } = await tae.federation("ListRemoteFollowRequests", {});
+          return requests.length && requests.map((one) => one.account.address);
+        }, 90);
+        await until(async () => (await ren.follows(tae)) === "REQUESTED", 90);
+        const [ofBob] = (await tae.federation("ListRemoteFollowRequests", {})).requests;
+        expect(ofBob.account.address === bob.address, "bob asks", asking);
+        return {
+          "asking from there": asking,
+          "ren here": await ren.follows(tae),
+          "bob there": await bob.relation(await thereOf(tae)),
+        };
+      });
     },
 
     async suspensions() {
@@ -1037,15 +1390,6 @@ async function walk(Server) {
         await until(async () => !(await account.followers()).length);
         return { account, there };
       };
-      /** What was sent for the account, in order: the kind, how it went, and when. */
-      const sent = (account) =>
-        compose(
-          ...["exec", "-T", "postgres", "psql", "-U", "tokuly", "-d", "tokuly", "-Atc"],
-          `SELECT kind || ' ' || status || ' ' || last_error || ' ' || to_char(COALESCE(completed_at, now()), 'HH24:MI:SS')
-           FROM federation_deliveries WHERE user_id = '${account.id}' ORDER BY id`,
-        )
-          .trim()
-          .split("\n");
       /** The farewell is believed there. It waits like a note. */
       const isGone = (there) =>
         until(async () => {

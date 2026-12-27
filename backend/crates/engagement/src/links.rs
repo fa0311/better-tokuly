@@ -21,9 +21,9 @@
 //! link reads as what its card shows: this domain is the [`LinkNamer`] of
 //! `tokuly_core::link_names`.
 //!
-//! [`KINDS`] is the one table of pages that name a thing: a new kind of
-//! content gets its card by registering a subject resolver and adding its
-//! line here.
+//! Which page is which thing is `tokuly_core::pages`, the table the domains
+//! publish their addresses from: a new kind of content gets its card by
+//! registering a subject resolver and adding its entry there.
 use std::{
     collections::{BTreeMap, HashMap},
     time::Duration,
@@ -33,6 +33,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     host::Site,
     link_names::{LinkName, LinkNamer},
+    pages,
     prelude::*,
     subject::SubjectState as State,
 };
@@ -52,55 +53,6 @@ use crate::{
 /// messages is one call, since clients batch.
 const CALLS_PER_MINUTE: u32 = 120;
 const MAX_URL_LENGTH: usize = 2048;
-
-/// A page that names a thing: the path up to the ID, and which segments
-/// after the prefix are other pages of the same area rather than IDs.
-struct Kind {
-    kind: SubjectType,
-    /// The segments before the ID, e.g. `["news", "articles"]`.
-    prefix: &'static [&'static str],
-    /// First segments after the prefix that are not IDs (`/shorts/new`).
-    not_ids: &'static [&'static str],
-}
-
-const fn kind(kind: SubjectType, prefix: &'static [&'static str], not_ids: &'static [&'static str]) -> Kind {
-    Kind { kind, prefix, not_ids }
-}
-
-/// The pages of the web app that are one thing, longest prefix first where
-/// two share a start. The app opens the same paths.
-const KINDS: &[Kind] = &[
-    kind(SubjectType::SUBJECT_TYPE_USER, &["u"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_CHANNEL, &["c"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_NOTE, &["notes"], &["antennas", "channels", "clips", "drafts", "lists", "tags"]),
-    kind(SubjectType::SUBJECT_TYPE_STORY, &["stories"], &["archive"]),
-    kind(SubjectType::SUBJECT_TYPE_VIDEO, &["watch"], &["channels", "history", "playlists"]),
-    kind(SubjectType::SUBJECT_TYPE_SHORT, &["shorts"], &["new", "saved", "studio", "tags"]),
-    kind(SubjectType::SUBJECT_TYPE_LIVE_STREAM, &["live"], &["clips", "gifts"]),
-    kind(SubjectType::SUBJECT_TYPE_CLIP, &["clip"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_PLAYLIST, &["playlist"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_STAMP_PACK, &["stamps"], &["browse", "creator", "library", "studio"]),
-    kind(SubjectType::SUBJECT_TYPE_PLACE, &["places"], &["new"]),
-    kind(SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]),
-    kind(SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, &["emoji"], &["my-deck", "new-emoji", "submissions"]),
-    kind(SubjectType::SUBJECT_TYPE_QUESTION, &["ask", "q"], &[]),
-    kind(
-        SubjectType::SUBJECT_TYPE_PLAN,
-        &["plans"],
-        &["anniversaries", "calendar", "countdowns", "free", "new", "polls"],
-    ),
-    kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]),
-    kind(SubjectType::SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]),
-    // A party's link opens one page for an account and one for a guest.
-    kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_GROUP_INVITE, &["join", "group"], &[]),
-    kind(SubjectType::SUBJECT_TYPE_MOMENT, &["moments"], &["calendar", "camera", "year"]),
-    kind(SubjectType::SUBJECT_TYPE_VLOG, &["vlog"], &["new", "days"]),
-];
 
 /// The kinds whose owner is public by the thing's nature: a profile is the
 /// person, and a note, a story and a moment carry their author's byline.
@@ -129,22 +81,7 @@ pub fn subject_of(input: &str, public_url: &str) -> Option<(SubjectType, String)
         return None;
     }
     let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
-    let (kind, id) = match segments.as_slice() {
-        // The short form of a profile, as people write it.
-        [handle] if handle.starts_with('@') => (SubjectType::SUBJECT_TYPE_USER, &handle[1..]),
-        // A community and what is inside it; its other pages (`manage`) are the community.
-        ["g", _, "t", id, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, *id),
-        ["g", _, "events", id, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, *id),
-        ["g", handle, ..] => (SubjectType::SUBJECT_TYPE_COMMUNITY, handle.trim_start_matches('+')),
-        _ => KINDS.iter().find_map(|entry| {
-            let id = segments.strip_prefix(entry.prefix)?.first()?;
-            (!entry.not_ids.contains(id)).then_some((entry.kind, *id))
-        })?,
-    };
-    let id = id.trim_start_matches('@');
-    let plain = (1..=64).contains(&id.len())
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
-    plain.then(|| (kind, id.to_owned()))
+    pages::named(&segments)
 }
 
 fn state_of(state: State) -> SubjectState {
@@ -401,6 +338,24 @@ mod tests {
         ] {
             assert_eq!(named(path), Some((kind, id.to_owned())), "{path}");
         }
+    }
+
+    #[test]
+    fn what_a_domain_publishes_is_resolved_to_its_kind() {
+        for thing in pages::PUBLISHED {
+            let path = thing.path("aB3-x_9");
+            assert_eq!(named(&path), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
+        }
+        use pages::community;
+        assert_eq!(named(&community::home("neko")), Some((SubjectType::SUBJECT_TYPE_COMMUNITY, "neko".to_owned())));
+        assert_eq!(
+            named(&community::reply("neko", "bXou6FpLkfK", "0190a1b2")),
+            Some((SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK".to_owned()))
+        );
+        assert_eq!(
+            named(&community::event("neko", "abc")),
+            Some((SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
+        );
     }
 
     #[test]

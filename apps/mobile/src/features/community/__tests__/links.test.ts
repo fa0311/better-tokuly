@@ -1,4 +1,3 @@
-import { notificationPath } from "@tokuly/core/notifications";
 import { screenFor } from "#/seams/links";
 
 const web = (path: string) => `/web?path=${encodeURIComponent(path)}`;
@@ -18,13 +17,5 @@ describe("community links", () => {
     expect(screenFor("/g/neko/manage")).toBe("/g/neko/manage");
     expect(screenFor("/g/neko/manage/queue")).toBe("/g/neko/manage/queue");
     expect(screenFor("/g/neko/else")).toBe(web("/g/neko/else"));
-  });
-
-  it("are where community notifications go, and a video channel stays one", () => {
-    expect(screenFor(notificationPath("community.reply", "/c/neko/t/bXou6FpLkfK"))).toBe(
-      "/g/neko/t/bXou6FpLkfK",
-    );
-    expect(screenFor(notificationPath("community.join_approved", "/c/neko"))).toBe("/g/neko");
-    expect(screenFor(notificationPath("video.upload", "/c/neko"))).toBe("/c/neko");
   });
 });

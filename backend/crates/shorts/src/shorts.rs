@@ -244,7 +244,7 @@ impl ShortRow {
 
     /// Path of the short in the web app.
     pub fn path(&self) -> String {
-        format!("/shorts/{}", self.short_id)
+        tokuly_core::pages::SHORT.path(&self.short_id)
     }
 
     /// Path of the short in the owner's studio.

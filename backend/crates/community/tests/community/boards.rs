@@ -159,7 +159,7 @@ async fn threads_carry_text_images_a_stamp_and_tags() {
     assert_eq!(thread.stamp.id, stamp);
     assert_eq!(thread.tags, vec!["ranked", "夜"]);
     assert_eq!(thread.state, PostState::POST_STATE_VISIBLE);
-    assert_eq!(thread.path, format!("/c/{}/t/{}", community.handle, thread.short_id));
+    assert_eq!(thread.path, format!("/g/{}/t/{}", community.handle, thread.short_id));
     // Only members can be mentioned, and nobody mentions themselves.
     assert_eq!(
         thread.mentions.iter().map(|mention| mention.user_id.clone()).collect::<Vec<_>>(),

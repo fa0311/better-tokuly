@@ -32,7 +32,7 @@ pub fn realmoji_holder(user_id: Uuid, emoji: i16) -> String {
 
 /// Where a moment opens in the apps.
 pub fn moment_path(moment_id: Uuid) -> String {
-    format!("/moments/{moment_id}")
+    tokuly_core::pages::MOMENT.path(moment_id)
 }
 
 /// A moment with the day it belongs to. Select with [`MOMENT_COLUMNS`] from

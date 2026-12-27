@@ -188,8 +188,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReportClientError", Session, Anyone),
     ]),
     ("tokuly.admin.v1.AnnouncementService", &[
-        ("ListAnnouncements", Session, Anyone),
-        ("GetAnnouncement", Session, Anyone),
+        // The public update log: nothing of an account, so no scope to name (`admin` has none).
+        ("ListAnnouncements", Any, Anyone),
+        ("GetAnnouncement", Any, Anyone),
         ("ListManagedAnnouncements", Session, Staff),
         ("GetManagedAnnouncement", Session, Staff),
         ("CreateAnnouncement", Session, Staff),
@@ -406,7 +407,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListAppUsers", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
-        ("GetPublicApp", Session, Anyone),
+        // The card everybody sees, the application's own included.
+        ("GetPublicApp", Any, Anyone),
         ("GetConsent", Session, SignedIn),
         ("ApproveAuthorization", Session, SignedIn),
         ("DenyAuthorization", Session, SignedIn),
@@ -746,7 +748,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SignIn", Session, Anyone),
         ("RefreshToken", Session, Anyone),
         ("SignOut", Session, Anyone),
-        ("CheckHandle", Session, Anyone),
+        // What an application asks before it changes the handle (`UpdateProfile`).
+        ("CheckHandle", Read, Anyone),
         ("GetChallenge", Session, Anyone),
         // Says only what the server supports; nothing about anyone.
         ("GetAuthCapabilities", Any, Anyone),
@@ -1212,7 +1215,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReportWatching", Write, Guest),
         // Who is watching.
         ("ListViewers", Read, SignedIn),
-        // Ends the stream and sends its whole audience to someone else's.
+        // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
         ("RaidStream", Session, SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
@@ -1860,7 +1863,6 @@ mod tests {
     fn credentials_money_out_emergencies_and_moderation_take_a_session() {
         for path in [
             "/tokuly.identity.v1.AuthService/SignIn",
-            "/tokuly.identity.v1.AuthService/CheckHandle",
             "/tokuly.identity.v1.AccountService/ChangePassword",
             "/tokuly.identity.v1.AccountService/RequestAccountDeletion",
             "/tokuly.identity.v1.AccountService/RequestDataExport",
@@ -1874,7 +1876,7 @@ mod tests {
             "/tokuly.wallet.v1.WalletService/StartPurchase",
             "/tokuly.wallet.v1.WalletService/SetSpendingLimit",
             "/tokuly.admin.v1.UserAdminService/SuspendUser",
-            "/tokuly.admin.v1.AnnouncementService/ListAnnouncements",
+            "/tokuly.admin.v1.AnnouncementService/ListManagedAnnouncements",
             "/tokuly.wallet.v1.WalletAdminService/AdjustBalance",
             "/tokuly.search.v1.SearchAdminService/Reindex",
             "/tokuly.dev.v1.TokenService/CreateToken",
@@ -1889,7 +1891,103 @@ mod tests {
         }
         assert_eq!(access_for("/tokuly.dev.v1.TokenService/GetCurrentToken"), Some(Access::AnyToken));
         assert_eq!(access_for("/tokuly.dev.v1.ReferenceService/ListServices"), Some(Access::AnyToken));
+        // What everybody reads without an account, and no scope covers.
+        assert_eq!(access_for("/tokuly.admin.v1.AnnouncementService/ListAnnouncements"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.AuthorizationService/GetPublicApp"), Some(Access::AnyToken));
+        assert_eq!(scopes("/tokuly.identity.v1.AuthService/CheckHandle"), ["identity:read"]);
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
+    }
+
+    /// What stays closed to every token, written out a second time: an RPC is
+    /// opened by taking its name off here as well, so not by a slip in the table.
+    #[test]
+    fn no_rpc_is_opened_to_tokens_or_closed_unnoticed() {
+        let expected = [
+            ("admin.v1.DecisionService", "ListMyDecisions GetMyDecision AppealDecision"),
+            ("admin.v1.ClientReportService", "ReportClientError"),
+            (
+                "chat.v1.AssistService",
+                "SetOwnApiKey RemoveOwnApiKey SetAiMessageConsent PutOffAiMessageQuestion SetBotEnabled \
+                 SetBotToolAllowed SummarizeUnread ListBotMemories AddBotMemory EditBotMemory DeleteBotMemory \
+                 DeleteAllBotMemories",
+            ),
+            (
+                "chat.v1.SecretTalkService",
+                "StartSecretTalk RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
+                 ClaimKeyPackages Commit ReportEpoch ListCommits ListWelcomes DeleteWelcome SendEncrypted \
+                 ListUnsent",
+            ),
+            ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
+            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AuthorizationService",
+                "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \
+                 ListAuthorizedApps RevokeAuthorizedApp",
+            ),
+            (
+                "dev.v1.BotService",
+                "CreateBot GetBot ListBots UpdateBot SetBotDisabled DeleteBot CreateBotToken ListBotTokens \
+                 RevokeBotToken OfferBotTransfer ListBotTransfers AcceptBotTransfer CancelBotTransfer",
+            ),
+            (
+                "dev.v1.WebhookService",
+                "CreateWebhook UpdateWebhook DeleteWebhook RotateWebhookSecret PingWebhook ReplayDelivery",
+            ),
+            (
+                "dev.v1.MiniAppService",
+                "GetDeveloperMode SetDeveloperMode GetMiniAppReview SetMiniAppManifest SubmitMiniApp \
+                 DeleteMiniApp GetMiniApp ListMiniApps OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
+                 GrantMiniApp RevokeMiniAppGrant GetMiniAppPeople",
+            ),
+            ("dev.v1.AppPaymentService", "ConfirmAppPayment DeclineAppPayment"),
+            (
+                "federation.v1.FederationService",
+                "UpdateFederationSettings RotateFederationKey GetMoveSettings AddAccountAlias RemoveAccountAlias \
+                 CheckMoveTarget MoveAccount UndoAccountMove",
+            ),
+            ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
+            ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
+            ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
+            (
+                "identity.v1.AuthService",
+                "SignUp SignIn RefreshToken SignOut GetChallenge BeginPasskeyRegistration \
+                 FinishPasskeyRegistration BeginPasskeySignIn FinishPasskeySignIn RequestEmailVerification \
+                 VerifyEmail RequestPasswordReset ResetPassword StartDeviceLogin PollDeviceLogin GetDeviceLogin \
+                 ApproveDeviceLogin ListDeviceAccounts SwitchAccount RemoveDeviceAccount CreateWebHandoff",
+            ),
+            (
+                "identity.v1.AccountService",
+                "SetBirthdate GetBirthdate PreviewBirthdateChange ChangeBirthdate ChangePassword ChangeEmail \
+                 ListSessions RevokeSession ListPasskeys DeletePasskey BeginTotpSetup EnableTotp DisableTotp \
+                 ListSecurityEvents RequestAccountDeletion CancelAccountDeletion RequestDataExport \
+                 ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
+            ),
+            ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
+            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+            ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
+            ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
+            ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
+            ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
+            ("community.v1.CommunityModerationService", "RevealAuthor"),
+            ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
+            ("spaces.v1.HangoutService", "JoinHangout"),
+        ];
+        let expected: Vec<String> = expected
+            .iter()
+            .flat_map(|(service, methods)| methods.split(' ').map(move |method| format!("/tokuly.{service}/{method}")))
+            .collect();
+        let mut closed = Vec::new();
+        for (path, access) in classified() {
+            let session = access == Access::SessionOnly;
+            if caller_for(&path).is_some_and(Caller::is_staff) {
+                assert!(session, "{path}: no token moderates");
+            } else if session {
+                closed.push(path);
+            }
+        }
+        let opened: Vec<_> = expected.iter().filter(|path| !closed.contains(path)).collect();
+        let added: Vec<_> = closed.iter().filter(|path| !expected.contains(path)).collect();
+        assert!(opened.is_empty() && added.is_empty(), "opened to tokens: {opened:?}; closed to them: {added:?}");
     }
 
     #[test]

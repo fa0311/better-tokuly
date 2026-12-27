@@ -102,7 +102,7 @@ impl EmojiRow {
 
     /// Its page in the web app.
     pub fn path(&self) -> String {
-        format!("/emoji/{}", self.name)
+        tokuly_core::pages::CUSTOM_EMOJI.path(&self.name)
     }
 
     /// The compact form clients keep in their catalogue.

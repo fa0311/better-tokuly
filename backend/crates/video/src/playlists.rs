@@ -94,7 +94,7 @@ impl PlaylistRow {
 
     /// Path of the playlist page in the web app.
     pub fn path(&self) -> String {
-        format!("/playlist/{}", self.short_id)
+        tokuly_core::pages::PLAYLIST.path(&self.short_id)
     }
 
     /// Whether `viewer` may open the playlist: the owner always; everyone

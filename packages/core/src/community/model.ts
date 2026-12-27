@@ -75,9 +75,8 @@ export function timeoutUntilMs(
 
 // ───────────── Addresses ─────────────
 //
-// The server publishes community pages under `/c/<handle>/…`; in Tokuly
-// `/c/<handle>` is a video channel, so communities live under `/g/<handle>`
-// and invites under `/join/<code>`.
+// Communities live under `/g/<handle>` and invites under `/join/<code>`: the addresses the server
+// publishes too (`tokuly_core::pages`). `/c/<handle>` is a video channel.
 
 const segment = encodeURIComponent;
 
@@ -87,40 +86,6 @@ export const threadHref = (handle: string, threadId: string): string =>
 export const eventHref = (handle: string, eventId: string): string =>
   `${communityHref(handle)}/events/${segment(eventId)}`;
 export const inviteHref = (code: string): string => `/join/${segment(code)}`;
-
-/** The staff pages the community domain links to (`/c/<handle>/<page>`), by their section here. */
-const STAFF_PAGES: Record<string, string> = {
-  requests: "manage/requests",
-  review: "manage/queue",
-  log: "manage/log",
-};
-
-/**
- * A path the community domain published (`/c/<handle>`, `/c/<handle>/t/<id>`,
- * `/c/<handle>/events/<id>`, `/c/<handle>/requests|review|log`, `/c/join/<code>`)
- * as this app's address for the same page, query and fragment kept (`?reply=…`);
- * `undefined` for anything else.
- */
-export function appPathOf(published: string): string | undefined {
-  const text = published.trim();
-  // A protocol-relative address names another site.
-  if (text.startsWith("//")) return undefined;
-  let url: URL;
-  try {
-    url = new URL(text, "http://app.invalid");
-  } catch {
-    return undefined;
-  }
-  const rest = url.search + url.hash;
-  const path = url.pathname;
-  const invite = /^\/c\/join\/([^/]+)$/.exec(path);
-  if (invite) return `/join/${invite[1]}${rest}`;
-  const page = /^\/c\/([^/]+)((?:\/t\/[^/]+)|(?:\/events\/[^/]+))?$/.exec(path);
-  if (page) return `/g/${page[1]}${page[2] ?? ""}${rest}`;
-  const staff = /^\/c\/([^/]+)\/([a-z]+)$/.exec(path);
-  const section = staff?.[2] && STAFF_PAGES[staff[2]];
-  return staff && section ? `/g/${staff[1]}/${section}${rest}` : undefined;
-}
 
 /** The code inside whatever someone pasted: a bare code, or an invite link of either shape. */
 export function inviteCodeOf(input: string): string {
@@ -282,8 +247,8 @@ export function placesLeft(
   return event.capacity > 0 ? Math.max(0, event.capacity - event.goingCount) : undefined;
 }
 
-/** The community handle inside a path the domain published (`/c/<handle>/…`); empty when there is none. */
+/** The community handle inside a path the server published (`/g/<handle>/…`); empty when there is none. */
 export function handleOfPath(published: string): string {
-  const match = /^\/c\/([^/?#]+)/.exec(published.trim());
-  return match?.[1] && match[1] !== "join" ? decodeURIComponent(match[1]) : "";
+  const match = /^\/g\/([^/?#]+)/.exec(published.trim());
+  return match?.[1] ? decodeURIComponent(match[1]) : "";
 }
