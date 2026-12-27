@@ -9,6 +9,7 @@ import { answerNextConfirm, said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
 import { ConversationInfoScreen } from "../info-screen";
+import { secretTalks, useSecret } from "../secret/talk";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
@@ -192,6 +193,25 @@ describe("a group's info", () => {
     await waitFor(() =>
       expect(sent).toEqual(['updateGroup {"conversationId":"g1","name":"部活"}']),
     );
+  });
+
+  it("calls a secret group by the name this phone knows, and gives it another one without the server", async () => {
+    const readNames = jest.spyOn(secretTalks, "readNames").mockImplementation(() => {});
+    const rename = jest.spyOn(secretTalks, "rename").mockResolvedValue();
+    const kind = chat.ConversationKind.SECRET_GROUP;
+    const sent = server({ ...group(chat.MemberRole.OWNER), kind, name: "" });
+    await show("g1");
+    expect(await screen.findByTestId("info-title")).toHaveTextContent("あおい、れん");
+    await waitFor(() => expect(readNames).toHaveBeenCalledWith("me"));
+    await act(async () => useSecret.setState({ names: { g1: "旅" }, namesRead: true }));
+    expect(screen.getByTestId("info-title")).toHaveTextContent("旅");
+    expect(screen.queryByTestId("group-icon")).toBeNull();
+    await fireEvent.press(screen.getByTestId("group-rename-open"));
+    expect(screen.getByTestId("group-rename")).toHaveProp("value", "旅");
+    await fireEvent.changeText(screen.getByTestId("group-rename"), "ひみつの旅");
+    await fireEvent.press(screen.getByTestId("group-rename-save"));
+    await waitFor(() => expect(rename).toHaveBeenCalledWith("g1", "me", "ひみつの旅"));
+    expect(sent).toEqual([]);
   });
 
   it("says a name the server refuses under the field, which keeps it", async () => {

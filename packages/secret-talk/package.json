@@ -13,6 +13,7 @@
     "./evidence": "./src/evidence.ts",
     "./devices": "./src/devices.ts",
     "./files": "./src/files.ts",
+    "./name": "./src/name.ts",
     "./names": "./src/names.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",

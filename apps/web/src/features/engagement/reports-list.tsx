@@ -1,5 +1,5 @@
 import { engagement, toDate } from "@tokuly/api";
-import { subjectTypeKey } from "@tokuly/core/engagement";
+import { isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -16,6 +16,10 @@ const STATUS: Record<engagement.ReportStatus, { key: string; tone: string }> = {
   [engagement.ReportStatus.ACTION_TAKEN]: { key: "actionTaken", tone: "bg-mint text-[#17122b]" },
   [engagement.ReportStatus.NO_ACTION]: { key: "noAction", tone: "bg-surface-3 text-ink-soft" },
   [engagement.ReportStatus.SUPERSEDED]: { key: "superseded", tone: "bg-surface-3 text-ink-soft" },
+  [engagement.ReportStatus.ACCOUNT_DELETED]: {
+    key: "accountDeleted",
+    tone: "bg-surface-3 text-ink-soft",
+  },
 };
 
 /** "My reports": what the viewer reported, newest first, each with where it stands. */
@@ -76,7 +80,12 @@ export function ReportsList() {
                   {t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
                 </span>
                 <span className="line-clamp-2 text-[15px] font-bold leading-snug">
-                  {report.subjectTitle || t("subjects.untitled")}
+                  {report.subjectTitle ||
+                    t(
+                      isDeletedAccount(report.subject)
+                        ? "report.mine.deletedAccount"
+                        : "subjects.untitled",
+                    )}
                 </span>
               </span>
               {report.subjectPath && <ChevronRight className="size-5 shrink-0 text-ink-faint" />}
@@ -88,7 +97,12 @@ export function ReportsList() {
             )}
             {resolved && (
               <p className="mt-2 text-xs font-bold text-ink-faint">
-                {t("report.mine.resolvedOn", { date: date(resolved) })}
+                {t(
+                  report.status === engagement.ReportStatus.ACCOUNT_DELETED
+                    ? "report.mine.endedOn"
+                    : "report.mine.resolvedOn",
+                  { date: date(resolved) },
+                )}
               </p>
             )}
           </li>

@@ -103,13 +103,16 @@ impl LogEntry {
     }
 }
 
-/// Writes an entry. Pass the open transaction of the action.
+/// Writes an entry. Pass the open transaction of the action. An erased account
+/// is not named. An anonymous post goes on holding its author when the account
+/// is erased, and so does an entry about it: without the key its pseudonym
+/// would be missing from the log alone, which would say that the author left.
 pub async fn record<'e, E: PgExecutor<'e>>(executor: E, entry: &LogEntry) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO community_moderation_log
              (community_id, action, actor_id, site_moderation, target_user_id, target_anonymous,
               thread_id, reply_id, channel_id, event_id, reason, details)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+         VALUES ($1, $2, $3, $4, CASE WHEN $6 THEN $5 ELSE existing_account($5) END, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(entry.community_id)
     .bind(entry.action as i32)

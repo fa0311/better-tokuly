@@ -208,9 +208,10 @@ enum ConversationKind {
   // people's messages are refused in it (NOT_IN_ANONYMOUS_GROUP).
   CONVERSATION_KIND_ANONYMOUS_GROUP = 4;
   // A secret talk of a group (SecretTalkService.StartSecretGroup). Members,
-  // roles and leaving are those of a GROUP. It has no name, no icon, no
-  // settings and no invites: the server would learn what the group is about,
-  // and people are called by their names.
+  // roles and leaving are those of a GROUP. It has no icon, no settings and no
+  // invites, and `name` is empty: the server would learn what the group is
+  // about. Its name is in the group's own state, which its members' devices
+  // read (CommitRequest.name_digest).
   CONVERSATION_KIND_SECRET_GROUP = 5;
 }
 
@@ -1132,7 +1133,8 @@ enum SystemEventType {
   SYSTEM_EVENT_TYPE_MEMBER_LEFT = 3;
   // `actor` removed `targets`.
   SYSTEM_EVENT_TYPE_MEMBER_REMOVED = 4;
-  // `actor` renamed the group to `text`.
+  // `actor` renamed the group to `text`, which is empty in a SECRET_GROUP: only
+  // its devices can read it.
   SYSTEM_EVENT_TYPE_GROUP_RENAMED = 5;
   // `actor` changed (or removed) the group icon.
   SYSTEM_EVENT_TYPE_ICON_CHANGED = 6;
@@ -2698,7 +2700,9 @@ service SecretTalkService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
   // STALE_EPOCH (another commit came first: catch up and try again),
   // GROUP_CHANGED (it leaves a device in the group, or adds one, that does
-  // not belong there: ask who does and try again), COMMIT_INVALID,
+  // not belong there, or names the group while one is in it: ask who does and
+  // try again), NOT_ALLOWED (it gives the group another name, and the caller is
+  // no owner or admin), COMMIT_INVALID,
   // WELCOME_INVALID, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
   rpc Commit(CommitRequest) returns (CommitResponse);
   // Says which epoch the device's own state of the group is at. Commits made
@@ -2868,6 +2872,10 @@ message GetGroupResponse {
   // Both people of a talk of two accepted; always for a group. Devices may be
   // added and messages sent.
   bool open = 3;
+  // CommitRequest.name_digest of the name the group was last given; empty when
+  // it never was. A group that has no name then started over on a device that
+  // did not know it: any device that does puts it back.
+  bytes name_digest = 4;
 }
 
 message ListDeviceKeysRequest {
@@ -2996,6 +3004,16 @@ message CommitRequest {
     (buf.validate.field).repeated.max_items = 500,
     (tokuly.common.v1.reason) = "WELCOME_INVALID"
   ];
+  // SHA-256 of the name the group has after it, in the form the group carries
+  // it in (with 32 random bytes, so it tells nothing of the name); empty when
+  // it has none. Only a SECRET_GROUP has one. The server cannot see that in
+  // the commit, so it goes by this: another one than GetGroupResponse.name_digest
+  // only the owner and admins may give. Every other device compares it with the
+  // group it gets, and follows no commit that says something else.
+  bytes name_digest = 10 [
+    (buf.validate.field).bytes.max_len = 32,
+    (tokuly.common.v1.reason) = "COMMIT_INVALID"
+  ];
 }
 
 message CommitResponse {
@@ -3038,9 +3056,10 @@ message GroupCommit {
   bytes commit = 2;
   // The device that made it.
   string device_id = 3;
-  // CommitRequest.device_ids and restart.
+  // CommitRequest.device_ids, restart and name_digest.
   repeated string device_ids = 4;
   bool restart = 5;
+  bytes name_digest = 6;
 }
 
 message ListCommitsResponse {

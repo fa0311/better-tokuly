@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { admin } from "@tokuly/api";
+import { isDeletedAccount } from "@tokuly/core/engagement";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -93,7 +94,8 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
           <span className="flex min-w-0 flex-col items-start gap-1">
             <SubjectTypeChip type={row.subject.type} />
             <span className="line-clamp-1 break-all text-xs text-ink-soft">
-              {row.subjectTitle || row.subject.id}
+              {row.subjectTitle ||
+                (isDeletedAccount(row.subject) ? t("common.deletedUser") : row.subject.id)}
             </span>
           </span>
         ) : (

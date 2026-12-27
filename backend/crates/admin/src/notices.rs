@@ -321,6 +321,23 @@ pub(crate) fn report_resolved(reporter_id: Uuid, case_id: Uuid, action_taken: bo
     .data(serde_json::json!({ "case_id": case_id, "action_taken": action_taken }))
 }
 
+/// "The account you reported is deleted" — inbox only. Nobody decided about it, and the notice says so.
+pub(crate) fn reported_account_deleted(reporter_id: Uuid, case_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        reporter_id,
+        KIND_REPORT_RESOLVED,
+        Localized::new("通報ありがとう！", "Thanks for your report!"),
+        Localized::new(
+            "通報してくれたアカウントは削除されたよ。もうTokulyにいないから、通報の確認はここで終わりにするね。",
+            "The account you reported has been deleted. It is no longer on Tokuly, so your report is closed.",
+        ),
+        INBOX_PATH,
+    )
+    .inbox_only()
+    .collapse(format!("report-resolved:{case_id}"))
+    .data(serde_json::json!({ "case_id": case_id, "account_deleted": true }))
+}
+
 /// "Update this server" — to its admins, inbox and push.
 pub(crate) fn security_release(admin_id: Uuid, version: &str) -> NotificationRequest {
     NotificationRequest::new(
