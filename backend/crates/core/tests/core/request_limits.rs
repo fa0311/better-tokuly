@@ -35,7 +35,7 @@ fn tokens(database: &Arc<Database>) -> Tokens {
 /// The store that counts, in one minute that does not end.
 async fn valkey() -> Cache {
     let url = std::env::var("TOKULY_VALKEY_URL").unwrap_or_else(|_| "redis://localhost:6379".to_owned());
-    let cache = Cache::connect_patiently(&url).await.expect("Valkey is reachable");
+    let cache = Cache::connect(&url).await.expect("Valkey is reachable");
     cache.hold_minute();
     cache
 }
