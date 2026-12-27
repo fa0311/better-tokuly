@@ -498,3 +498,85 @@ async fn closing_an_account_forfeits_what_is_left() {
     assert_eq!(unbalanced_entries(&app).await, 0);
     assert_eq!(postings_sum(&app).await, 0);
 }
+
+/// Of each refusal nothing stays, although the caller goes on and commits: no
+/// account for who had none, and none opened again for who was erased.
+#[tokio::test]
+async fn a_refused_movement_leaves_no_account_behind() {
+    let (app, _) = app().await;
+    let db = &app.core.db;
+    let (fan, poor, bot) = (app.user("fan").await, app.user("poor").await, app.user("bot").await);
+    let (leaver, creator) = (app.user("leaver").await, app.user("creator").await);
+    ledger::grant(&app.core, fan.id, 1_000, "test.fund", &key("fund"), no_memo()).await.unwrap();
+    ledger::grant(&app.core, leaver.id, 100, "test.fund", &key("fund"), no_memo()).await.unwrap();
+    // A charge made before the account went.
+    let made = key("made");
+    let (spent, _) = ledger::spend(&app.core, leaver.id, 40, "quest.test", &made, no_memo()).await.unwrap();
+    sqlx::query("UPDATE users SET bot = true WHERE id = $1").bind(bot.id).execute(db).await.unwrap();
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(leaver.id).execute(db).await.unwrap();
+    // As closing it leaves the wallet, except that the entries still name the account.
+    let mut tx = db.begin().await.unwrap();
+    ledger_tx::close_account(&mut tx, leaver.id).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let ceiling = ledger_tx::spending_ceiling(&app.core, fan.id).await.unwrap();
+    let memo = no_memo();
+    let accounts = async || -> Vec<Uuid> {
+        sqlx::query_scalar("SELECT user_id FROM wallet_accounts WHERE user_id = ANY($1)")
+            .bind([leaver.id, poor.id, bot.id, creator.id])
+            .fetch_all(db)
+            .await
+            .unwrap()
+    };
+    /// Refused inside a transaction that then does something of its own and commits.
+    macro_rules! refused {
+        ($reason:literal, $move:ident($($arg:expr),*)) => {{
+            let mut tx = db.begin().await.unwrap();
+            let error = ledger_tx::$move(&mut tx, $($arg),*).await.unwrap_err();
+            assert_eq!(error.reason, $reason, "{}", stringify!($move($($arg),*)));
+            assert_eq!(sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(&mut *tx).await.unwrap(), 1);
+            tx.commit().await.unwrap();
+            assert_eq!(accounts().await, Vec::<Uuid>::new(), "{}", stringify!($move($($arg),*)));
+        }};
+    }
+    let gift = |from, to, amount| ledger_tx::Transfer {
+        from,
+        to,
+        amount,
+        fee_percent: 30,
+        reason: "live.gift",
+        key: "refused-gift",
+        memo: &memo,
+        hides: ledger_tx::Hides::Nobody,
+    };
+    refused!("ACCOUNT_CLOSED", grant(leaver.id, 5, "test", &key("k"), &memo));
+    refused!("ACCOUNT_CLOSED", grant_earnings(leaver.id, 5, "test", &key("k"), &memo));
+    refused!("ACCOUNT_CLOSED", adjust(leaver.id, Account::Coins, 5, &key("k"), &memo));
+    refused!("INSUFFICIENT_COINS", spend(leaver.id, 5, "test", &key("k"), &memo));
+    refused!("INSUFFICIENT_COINS", spend(poor.id, 5, "test", &key("k"), &memo));
+    refused!("INSUFFICIENT_COINS", adjust(poor.id, Account::Coins, -5, &key("k"), &memo));
+    refused!("INSUFFICIENT_EARNINGS", hold_payout(poor.id, 5, &key("k"), &memo));
+    refused!("ACCOUNT_CLOSED", transfer(gift(fan.id, leaver.id, 10), ceiling));
+    // The other party had no account either, and gets none.
+    refused!("INSUFFICIENT_COINS", transfer(gift(fan.id, creator.id, 5_000), ceiling));
+    refused!("NOT_FOR_BOTS", transfer(gift(poor.id, bot.id, 5), ceiling));
+    refused!("NOT_FOR_BOTS", transfer(gift(bot.id, creator.id, 5), ceiling));
+    refused!("REFUND_IMPOSSIBLE", refund(spent, "test.refund"));
+    // The key was used by somebody else for something else.
+    refused!("IDEMPOTENCY_KEY_REUSED", grant(poor.id, 5, "test", &made, &memo));
+
+    // What happened before is answered, and opens no account again either.
+    let mut tx = db.begin().await.unwrap();
+    let again = ledger_tx::spend(&mut tx, leaver.id, 40, "quest.test", &made, &memo).await.unwrap();
+    assert_eq!((again.entry_id, again.applied), (spent, false));
+    tx.commit().await.unwrap();
+    assert_eq!(accounts().await, Vec::<Uuid>::new());
+
+    // A movement that goes through makes the account it needs.
+    let mut tx = db.begin().await.unwrap();
+    ledger_tx::transfer(&mut tx, gift(fan.id, creator.id, 100), ceiling).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(accounts().await, [creator.id]);
+    assert_eq!(ledger_balance(&app, &creator).await.earnings, 70);
+    assert_eq!(postings_sum(&app).await, 0);
+}
