@@ -23,6 +23,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ColorSwatches } from "#/components/color-swatches";
 import { IconButton } from "#/components/icon-button";
 import { useUprightClip } from "#/lib/layout";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { deleteFile } from "#/platform/transfer";
 
@@ -47,6 +48,7 @@ export function LookEditor({
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
   const player = useVideoPlayer(uri, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
     created.loop = true;
     created.play();
   });

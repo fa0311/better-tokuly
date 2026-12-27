@@ -184,6 +184,9 @@ impl Admin {
                 Err(e) => return Err(e),
             }
         }
+        if blocks.is_empty() {
+            staff.change.set();
+        }
         tx.commit().await?;
         Ok(blocks)
     }

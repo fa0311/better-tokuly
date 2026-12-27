@@ -29,6 +29,7 @@ import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
 import { mediaUrl } from "#/lib/config";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { ClipRangePicker } from "./clip-range";
 import { useStream } from "./data";
@@ -103,6 +104,7 @@ function VideoEditor({
   );
   const uri = mediaUrl(playback.hlsUrl);
   const player = useVideoPlayer(uri ? { uri, contentType: "hls" } : null, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
     if (at > 0) created.currentTime = at;
   });
 
@@ -213,7 +215,10 @@ function StreamEditor({
   const [recording] = useState(dvrUrl);
   const player = useVideoPlayer(
     { uri: clipRecordingUrl(mediaUrl(recording) ?? "", startedAt, played) },
-    (created) => created.play(),
+    (created) => {
+      created.bufferOptions = RECORDED_BUFFER;
+      created.play();
+    },
   );
   return (
     <Page testID="clip-editor">

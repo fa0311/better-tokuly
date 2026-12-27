@@ -211,13 +211,6 @@ export function LightboxVideo({
   onPlaying?(): void;
 }) {
   const element = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const video = element.current;
-    if (!video) return;
-    if (current) void video.play()?.catch(() => {});
-    else video.pause();
-  }, [current]);
   const info = attachment.video;
   // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
   const hlsUrl = info?.hlsUrl || (isStream(attachment.url) ? attachment.url : "");
@@ -228,11 +221,21 @@ export function LightboxVideo({
     if (element.current && source) return attachVideo(element.current, source);
   }, [source]);
 
+  // After the address is set: setting one ends a `play()` from before. A stream gets its own later,
+  // when its player has loaded, and starts by `autoPlay`.
+  useEffect(() => {
+    const video = element.current;
+    if (!video || !source) return;
+    if (current) void video.play()?.catch(() => {});
+    else video.pause();
+  }, [current, source]);
+
   return (
     <video
       ref={element}
       poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
       controls
+      autoPlay={current}
       playsInline
       onLoadedData={onPlaying}
       className="size-full object-contain"

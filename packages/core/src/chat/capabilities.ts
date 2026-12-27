@@ -2,9 +2,7 @@ import type { chat } from "@tokuly/api";
 import type { Told } from "../actions";
 import type { ClientSource } from "../query";
 import { chatKeys } from "./keys";
-
-/** What encrypting a secret talk's file adds to it (AES-GCM's tag): the server's limit is of the two. */
-const SEAL_BYTES = 16;
+import { contentWithin } from "./sealed";
 
 /** What the server allows when it has not told us yet (its own defaults). */
 export const DEFAULT_CAPABILITIES = {
@@ -13,7 +11,7 @@ export const DEFAULT_CAPABILITIES = {
   /** Files in one message of a secret talk: each may have a preview, and the server counts both. */
   maxSecretFiles: 5,
   /** Bytes of one of them, before it is encrypted; 0 on a server that takes none. */
-  maxSecretFileBytes: 32 * 1024 * 1024 - SEAL_BYTES,
+  maxSecretFileBytes: contentWithin(1024 * 1024 * 1024),
   maxGroupMembers: 100,
   editWindowSeconds: 900,
   requestMessageLimit: 3,
@@ -62,6 +60,6 @@ export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilitie
     povReplySeconds: data.povReplySeconds || DEFAULT_CAPABILITIES.povReplySeconds,
     ringSeconds: data.ringSeconds || DEFAULT_CAPABILITIES.ringSeconds,
     maxSecretFiles: Math.floor((data.maxAttachments || DEFAULT_CAPABILITIES.maxAttachments) / 2),
-    maxSecretFileBytes: Math.max(0, Number(data.maxSecretAttachmentBytes) - SEAL_BYTES),
+    maxSecretFileBytes: contentWithin(Number(data.maxSecretAttachmentBytes)),
   };
 }

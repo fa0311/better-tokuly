@@ -25,12 +25,33 @@ not depend on is a small trait of its own that `crates/server/src/bridges.rs` im
 
 Every new RPC gets a line in `crates/core/src/api_access.rs`: the scope an API token needs to call it, and
 whether a caller without an account may (`Anyone`) or not (`SignedIn`, refused before the request is read).
-What is only for staff is `Staff` or `StaffLook` ([reads of staff](#reads-of-staff)); `ctx.require_role` fails in any
-other RPC.
+What is only for staff is `StaffChange` ([changes of staff](#changes-of-staff)), `StaffLook`
+([reads of staff](#reads-of-staff)) or `Staff`; `ctx.require_role` fails in any other RPC.
 `Suspended` is for the few calls a suspended account can make with its appeal token
 ([admin](../../domains/admin.md#behaviour)).
 The table fails closed, an RPC missing from it cannot be called with a token, and a test in `tokuly-dev`
 fails without the line.
+
+## Changes of staff
+
+An RPC with which staff change something is `StaffChange` in the table and writes the entry of the audit log in the
+transaction of the change:
+
+```rust
+let staff = self.core.staff_changes.by(&ctx, "moderator")?;
+let mut tx = self.core.db.begin().await?;
+// …
+staff.record(&mut tx, Change::to(ChangeKind::EmojiDeleted, "emoji", emoji.id).of(emoji.author_id)).await?;
+tx.commit().await?;
+```
+
+A new kind is a line in `kinds!` (`crates/core/src/staff_changes.rs`), its place in `ACTIONS` of the audit screen
+(`apps/web/src/features/admin/audit/audit-screen.tsx`) and its label (`apps/web/src/i18n/*/admin.ts`). `of` names
+the account it affects; no entry has a secret or what a person wrote. Where nothing changed (all was already as
+asked, or the answer only asks for a confirmation), the handler calls `staff.nothing_changed()`. `RequestChecks`
+answers `INTERNAL` where a call succeeded and did neither, and `crates/server/src/staff_changes.rs` calls each of
+these RPCs once: a new one needs its step there. Inside the admin domain the same is done with `Audit::by(&staff,
+…)`.
 
 ## Reads of staff
 
@@ -45,7 +66,7 @@ self.core.staff_looks.record(&ctx, Look::at_person(LookKind::Wallet, user_id)).a
 A new kind of look is a line in `kinds!` (`crates/core/src/staff_looks.rs`) and its label in the audit screen
 (`apps/web/src/i18n/*/admin.ts`). An answer that is a look at several people takes `record_each`; a list of many leaves
 out what would be one instead. An RPC that is a look only when its list is narrowed to one person calls
-`staff_looks::at_nobody(&ctx)` otherwise. Every other RPC for staff is `Staff`. `RequestChecks` answers `INTERNAL`
+`staff_looks::at_nobody(&ctx)` otherwise. Every other read for staff is `Staff`. `RequestChecks` answers `INTERNAL`
 instead of giving out an answer of a `StaffLook` RPC that did neither, so its first test fails. What is recorded and
 when it is one entry: [admin](../../domains/admin.md#behaviour).
 

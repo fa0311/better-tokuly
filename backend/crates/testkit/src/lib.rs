@@ -78,6 +78,7 @@ use tokuly_core::{
     Core,
     auth::ClientMeta,
     events::{self, Event, Key},
+    staff_changes::Change,
     staff_looks::{Look, Looker, SiteRole},
     validation::RequestChecks,
 };
@@ -339,6 +340,7 @@ impl TestApp {
         // Where the audit log of the admin domain is not among the parts under test.
         let looks = Arc::new(looks::Kept::default());
         core.staff_looks.plug_in(looks.clone());
+        core.staff_changes.plug_in(looks.clone());
         let router = axum::Router::new()
             .fallback_service(
                 connect
@@ -438,7 +440,14 @@ impl TestApp {
     /// also where the audit log makes one of several. Only without the admin
     /// domain, which keeps them in its log.
     pub fn looks_of(&self, staff: &TestUser) -> Vec<Look> {
-        self.looks.0.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+        self.looks.looks.lock().iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, look)| look.clone()).collect()
+    }
+
+    /// The changes `staff` left on record, in order. Only without the admin
+    /// domain, as [`Self::looks_of`].
+    pub fn changes_of(&self, staff: &TestUser) -> Vec<Change> {
+        let changes = self.looks.changes.lock();
+        changes.iter().filter(|(by, _)| by.staff_id == staff.id).map(|(_, change)| change.clone()).collect()
     }
 
     /// What the site role of `staff` may open in one call of theirs, for tests
