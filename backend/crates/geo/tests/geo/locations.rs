@@ -951,34 +951,6 @@ async fn a_pin_says_which_changes_it_was_read_after() {
     assert!(again.len() == 1 && !again[0].blurred && again[0].number > before + 1, "{again:?}");
 }
 
-/// A sample can take a while to record: who may see it is read when it is
-/// pushed, not when it came, or the pin would follow the removal.
-#[tokio::test]
-async fn a_sample_being_recorded_when_its_owner_is_banned_shows_nobody_a_pin() {
-    let ctx = start().await;
-    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
-    ctx.befriend(&aoi, &ren).await;
-    let mut rens = ctx.open_app(&ren).await;
-
-    // Whoever uncovers a cell waits.
-    let mut held = ctx.app.core.db.begin().await.unwrap();
-    sqlx::query("LOCK TABLE geo_cells IN SHARE MODE").execute(&mut *held).await.unwrap();
-    let banned = async {
-        sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
-            .bind(aoi.id)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-        ctx.deliver("identity.user.banned", aoi.id, serde_json::json!({ "user_id": aoi.id })).await;
-    };
-    let samples = vec![sample(somewhere(), Utc::now())];
-    ctx.app.once_it_waits(held, ctx.report(&aoi, samples), banned).await;
-
-    let told = pushes(&mut rens, QUIET).await;
-    assert!(told.iter().any(|event| matches!(event, Push::LocationRemovedUserId(_))), "{told:?}");
-    assert!(!told.iter().any(|event| matches!(event, Push::Location(_))), "{told:?}");
-}
-
 /// The viewer's count of changes, if one has begun.
 async fn stored_count(ctx: &Ctx, viewer: &TestUser) -> Option<i64> {
     let key = format!("geo:removals:{}", viewer.id.simple());

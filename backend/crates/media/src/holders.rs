@@ -107,6 +107,15 @@ where
     hold(db, asset_id, holder, Shown::CHOSEN, Shows::Nothing).await
 }
 
+/// `holder`, a report, takes an upload that was made for it, and nobody else has
+/// it from now on, whoever uploaded it included: it is withdrawn
+/// ([`crate::assets`], "Withdrawn assets") and goes when what it was handed to
+/// lets go of it. Fails like [`keep`].
+pub async fn hand_in(conn: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
+    keep(&mut *conn, asset_id, holder).await?;
+    withdraw(conn, &[holder.to_owned()]).await
+}
+
 /// The content behind each of `holders` was deleted and its domain keeps it for
 /// a while, for reports: from now on they only keep the files, until
 /// [`detach_holder`]. An asset that no other holder shows is withdrawn with it
