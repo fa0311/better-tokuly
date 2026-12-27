@@ -27,12 +27,14 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     Federation,
+    as2::id_of,
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
     inbox::Answer,
     instances::covering_hosts,
     known_to,
     notes::RemoteEmoji,
     remote::RemoteActor,
+    taken_back::{hold, usable_id, was_taken_back},
 };
 
 /// Accounts here one post may mention and be heard by.
@@ -144,6 +146,9 @@ impl Federation {
         let announce = !hidden && !muted && (follows || !policy.reaches_followers_only());
 
         let mut tx = self.core.db.begin().await?;
+        if was_taken_back(&mut tx, &signer.uri, incoming.activity_id).await? {
+            return ignored;
+        }
         let stored: Option<Uuid> = sqlx::query_scalar(
             "INSERT INTO federation_interactions (kind, user_id, note_id, actor_uri, activity_id, url)
              VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id",
@@ -177,21 +182,30 @@ impl Federation {
         Ok((StatusCode::ACCEPTED, "taken"))
     }
 
-    /// `Undo` of a Like or Announce (`object` is it or its ID), by its own actor.
+    /// `Undo` of a Like or Announce (`object`), by its own actor.
     pub(crate) async fn undone(&self, signer: &RemoteActor, object: &Value) -> AppResult<Answer> {
-        let Some(id) = object.as_str().or_else(|| object["id"].as_str()) else {
+        // Likes and boosts of what is not ours are never taken, whenever they arrive.
+        let ours = id_of(&object["object"]).is_some_and(|note| self.our_note(note).is_some());
+        let Some(id) = usable_id(object["id"].as_str()).filter(|_| ours) else {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         };
-        self.withdraw_interactions(signer, id, &["like", "announce"]).await
-    }
-
-    /// A reply or mention's post was deleted by its author.
-    pub(crate) async fn post_withdrawn(&self, signer: &RemoteActor, uri: &str) -> AppResult<Answer> {
-        self.withdraw_interactions(signer, uri, &["reply", "mention"]).await
-    }
-
-    async fn withdraw_interactions(&self, signer: &RemoteActor, id: &str, kinds: &[&str]) -> AppResult<Answer> {
         let mut tx = self.core.db.begin().await?;
+        hold(&mut tx, &signer.uri, id).await?;
+        let withdrawn = self.withdraw_interactions(&mut tx, signer, id, &["like", "announce"]).await?;
+        self.remember_taken_back(&mut tx, signer, id).await?;
+        tx.commit().await?;
+        Ok((StatusCode::ACCEPTED, if withdrawn { "withdrawn" } else { "ignored" }))
+    }
+
+    /// Takes away what `signer` did with the activity or post `id`; whether there was anything. The caller holds it
+    /// ([`hold`]).
+    pub(crate) async fn withdraw_interactions(
+        &self,
+        tx: &mut PgConnection,
+        signer: &RemoteActor,
+        id: &str,
+        kinds: &[&str],
+    ) -> AppResult<bool> {
         let removed: Vec<Removed> = sqlx::query_as(
             "DELETE FROM federation_interactions WHERE actor_uri = $1 AND activity_id = $2 AND kind = ANY($3)
              RETURNING id, kind, user_id, note_id",
@@ -201,10 +215,9 @@ impl Federation {
         .bind(kinds)
         .fetch_all(&mut *tx)
         .await?;
-        let answer = if removed.is_empty() { "ignored" } else { "withdrawn" };
-        self.removed(&mut tx, removed).await?;
-        tx.commit().await?;
-        Ok((StatusCode::ACCEPTED, answer))
+        let any = !removed.is_empty();
+        self.removed(tx, removed).await?;
+        Ok(any)
     }
 
     /// Interactions that went: the notes' counts are put right, and the

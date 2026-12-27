@@ -92,6 +92,27 @@ arrive last. It never replaces a newer one:
 These times are the other server's own, at most as far ahead of ours as a signature's may be (`signatures::MAX_SKEW`);
 one further ahead counts as now.
 
+## What was taken back
+
+An `Undo` or a `Delete` can arrive before what it takes back, and what was taken back can arrive again when the answer
+to it was lost. ActivityPub (6.4, 6.10, 7.4, 7.12) says nothing of either; Mastodon remembers the ID for six hours, and that of a post
+it had for good; Misskey remembers nothing. Here the ID is remembered and refused for four days (`taken_back.rs`),
+longer than either server tries to deliver, as a digest that does not tell what it was, and only for the account that signed:
+
+| What is taken back | What arrives after it |
+|---|---|
+| `Like`, `Announce` of our notes | nothing |
+| A post: its `Delete`, or an `Update` that narrows it | nothing: neither in timelines nor as a reply or mention. One made public again within the four days stays away too |
+| `Follow` | nothing, once: Misskey gives every follow of one account by another the same ID, so the one after is taken as new. Only an `Undo` that found no follow is remembered; the same `Undo` again (told by `published`) does nothing |
+| `Block` | the follows end, as they did there; the block does not stay |
+| `Accept` of our follow, after its `Reject` | nothing: the follow it answers is gone |
+| A vote | counts: a vote is final ([Polls](#polls)) |
+| The account (`Delete(Person)`) | refused (401): its key can no longer be read |
+
+An `Undo` that names only an ID is looked up among the follows, blocks, likes and boosts of its account, and
+remembered if it is no follow that stands. At most 1,000 are remembered for one account a day and 20,000 for one server: beyond that what is taken back
+still goes, but is taken if it arrives later. `Undo` of an `Accept` is not taken.
+
 ## Polls
 
 A poll is a `Question` of ActivityStreams ([Vocabulary](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question)):
@@ -582,7 +603,7 @@ hidden.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
 - Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought and of moves that ended untold, tells servers [what they missed](#what-could-not-be-sent), and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
-  after nothing is left to deliver, and remote actors that nobody here follows,
+  after nothing is left to deliver, what was [taken back](#what-was-taken-back) four days ago, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).
 
