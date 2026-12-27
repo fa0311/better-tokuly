@@ -9,7 +9,10 @@ use chrono::Utc;
 use tokuly_geo::sight;
 use tokuly_proto::{
     common::Visibility,
-    geo::{check_in_request::Where as CheckInWhere, create_place_alert_request::Where, destination::Target, *},
+    geo::{
+        check_in_request::Where as CheckInWhere, create_place_alert_request::Where, destination::Target,
+        geo_event::Event as Push, *,
+    },
 };
 use tokuly_testkit::TestUser;
 
@@ -99,6 +102,30 @@ async fn nobody_is_told_of_a_gathering_they_stopped_seeing() {
         told_after(&ctx, seen_at(&ctx, &kai, beside, t, &[110]), change, &aoi, &ren).await;
         assert_told(&ctx, "geo.gathering", change, &ren, &mio).await;
     }
+}
+
+/// Two readings of one gathering cross: the older one, held up before it tells, is the last to.
+#[tokio::test]
+async fn an_older_reading_does_not_show_a_gathering_a_later_one_found_closed() {
+    let ctx = start().await;
+    let [aoi, kai, ren, mio] = people(&ctx, ["aoi", "kai", "ren", "mio"]).await;
+    for (a, b) in [(&aoi, &kai), (&ren, &aoi), (&ren, &kai), (&mio, &aoi), (&mio, &kai)] {
+        ctx.befriend(a, b).await;
+    }
+    let (mut rens, mut mios) = (ctx.open_app(&ren).await, ctx.open_app(&mio).await);
+    let (spot, t) = (somewhere(), Utc::now());
+    let beside = offset(spot, 90.0, 8.0);
+    seen_at(&ctx, &aoi, spot, t, &[300, 270, 240]).await;
+    seen_at(&ctx, &kai, beside, t, &[300, 270, 240]).await;
+    seen_at(&ctx, &aoi, spot, t, &[200]).await;
+    // It forms with this one, which has read who sees it when it waits.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sight::hold_alone(&mut held, aoi.id).await.unwrap();
+    let forms = seen_at(&ctx, &kai, beside, t, &[110]);
+    ctx.app.once_it_waits(held, forms, ctx.unfriend(&aoi, &ren)).await;
+    let shown = async |app| pushes(app, QUIET).await.iter().any(|push| matches!(push, Push::GatheringUpdated(_)));
+    assert!(!shown(&mut rens).await, "shown to somebody who is no friend any more");
+    assert!(shown(&mut mios).await, "who still sees it is shown it");
 }
 
 #[tokio::test]

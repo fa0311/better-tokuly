@@ -53,8 +53,8 @@ pub(crate) fn name_of(user: &UserSummary) -> String {
     }
 }
 
-pub(crate) fn conversation_path(conversation_id: Uuid) -> String {
-    format!("/chat/{conversation_id}")
+pub(crate) fn conversation_path(conversation_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::chat_conversation(conversation_id)
 }
 
 /// Notifications of one conversation replace each other.

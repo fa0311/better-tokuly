@@ -284,7 +284,7 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
             format!("{}が新しいファイルに差し替わったよ！", named.ja),
             format!("{} now plays the new file", named.en),
         ),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))
@@ -335,7 +335,7 @@ async fn fail(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> {
             format!("{}の新しいファイルを処理できなかったよ。今のファイルのまま見られるよ！", named.ja),
             format!("The new file could not be processed. {} still plays the old one.", named.en),
         ),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))

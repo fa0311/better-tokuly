@@ -281,11 +281,11 @@ impl Dev {
 
     /// The page of a usable application for `viewer`: its mini app where they can open the approved copy,
     /// otherwise the list of the applications they gave access.
-    pub(crate) async fn app_page(&self, app: &AppRow, viewer: Option<Uuid>) -> AppResult<String> {
+    pub(crate) async fn app_page(&self, app: &AppRow, viewer: Option<Uuid>) -> AppResult<tokuly_core::pages::PagePath> {
         let shown = self.mini_app_row(app.id).await?.and_then(|row| row.shown());
         Ok(match shown {
-            Some(manifest) if self.of_age_for(&manifest, app, viewer).await? => format!("/miniapps/{}", app.id),
-            _ => "/developers/authorized".to_owned(),
+            Some(manifest) if self.of_age_for(&manifest, app, viewer).await? => tokuly_core::pages::mini_app(app.id),
+            _ => tokuly_core::pages::DEVELOPERS_AUTHORIZED,
         })
     }
 
@@ -1068,7 +1068,7 @@ impl MiniAppReviewService for Dev {
                 "dev.mini_app_reviewed",
                 title,
                 body,
-                format!("/developers/apps/{app_id}"),
+                tokuly_core::pages::developer_app(app_id),
             )
             .data(serde_json::json!({ "app_id": app_id, "approved": request.approve }));
             outbound::notify(&mut *tx, &notice).await?;
@@ -1143,7 +1143,7 @@ impl MiniAppReviewService for Dev {
                     "dev.mini_app_marked",
                     title,
                     body,
-                    format!("/developers/apps/{app_id}"),
+                    tokuly_core::pages::developer_app(app_id),
                 )
                 .data(serde_json::json!({ "app_id": app_id, "adults_only": request.adults_only }));
                 outbound::notify(&mut *tx, &notice).await?;
@@ -1208,7 +1208,7 @@ impl MiniAppReviewService for Dev {
                 "dev.mini_app_taken_down",
                 Localized::new("ミニアプリの公開が止められたよ", "Your mini app was taken down"),
                 Localized::new(format!("「{name}」: {reason}"), format!("\"{name}\": {reason}")),
-                format!("/developers/apps/{app_id}"),
+                tokuly_core::pages::developer_app(app_id),
             )
             .data(serde_json::json!({ "app_id": app_id }));
             outbound::notify(&mut *tx, &notice).await?;

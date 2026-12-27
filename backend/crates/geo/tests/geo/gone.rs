@@ -300,7 +300,7 @@ async fn a_block_takes_what_names_the_other_off_the_map() {
     let summary = Localized::new("いっしょ", "Together");
     let entry = ActivityEntry::new(scene.author.id, "test.together", ActivityAudience::Friends, summary)
         .with([named.id])
-        .path("/map")
+        .path(tokuly_core::pages::MAP)
         .happened_at(where_id);
     outbound::activity(&mut *tx, &entry).await.unwrap();
     tx.commit().await.unwrap();

@@ -141,7 +141,7 @@ impl PushService for Notify {
                 title: Localized::new("テスト通知だよ！", "Test notification"),
                 body: Localized::new("プッシュ通知はちゃんと届いてるよ🎉", "Push notifications are working 🎉"),
                 image_url: None,
-                path: "/notifications/settings".to_owned(),
+                path: tokuly_core::pages::NOTIFICATION_SETTINGS,
                 collapse_key: Some("notify:test".to_owned()),
                 badge: i64::from(inbox::unread_now(&self.core, user_id).await?.total),
                 data: serde_json::Value::Null,

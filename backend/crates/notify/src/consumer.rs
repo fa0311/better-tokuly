@@ -476,7 +476,7 @@ mod tests {
             "chat.message",
             Localized::new("ありす", "Alice"),
             Localized::new("やっほー", "Hi"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
     }
 

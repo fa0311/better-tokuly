@@ -200,7 +200,7 @@ impl Social {
                     "social.map_reaction",
                     text.title.clone(),
                     text.body.clone(),
-                    format!("/map?friend={user_id}"),
+                    tokuly_core::pages::map_friend(user_id),
                 )
                 .actor(user_id)
                 .collapse(format!("social.map_reaction:{user_id}")),

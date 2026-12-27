@@ -332,7 +332,7 @@ async fn an_rss_feed_becomes_tagged_articles_with_search_documents() {
     let picture = proxy_url(core, Kind::Image, &format!("https://cdn.example/{t}/a1.jpg"));
     assert_eq!(article.image_url, picture);
     assert_eq!(article.tags, vec!["tech news", "エンタメ", "ゲーム"], "source tags, feed categories, keyword matches");
-    assert_eq!(article.path, format!("/news/articles/{}", article.id));
+    assert_eq!(article.path, format!("/news/{}", article.id));
     assert!(!article.random_pick && !article.clicked);
     assert_eq!((article.click_count, article.like_count, article.comment_count), (0, 0, 0));
     assert!(article.published_at.as_option().is_some());
@@ -387,7 +387,7 @@ async fn an_rss_feed_becomes_tagged_articles_with_search_documents() {
     assert_eq!(doc["title"], "任天堂が新作ゲームを発表");
     assert_eq!(doc["text"], "Switch向けの新作です。");
     assert_eq!(doc["tags"], serde_json::json!(["tech news", "エンタメ", "ゲーム"]));
-    assert_eq!(doc["path"], format!("/news/articles/{}", article.id));
+    assert_eq!(doc["path"], format!("/news/{}", article.id));
     assert_eq!(doc["public"], true);
     assert_eq!(doc["owner_id"], serde_json::Value::Null);
     assert_eq!(doc["extra"]["source_name"], "Example & ニュース");

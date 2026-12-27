@@ -45,7 +45,7 @@ const EXIT_FACTOR: f64 = 1.25;
 const EXIT_MARGIN_M: f64 = 20.0;
 const MAX_SOS_MESSAGE_CHARS: usize = 200;
 /// The panel of the map that lists the alerts, and where one about me is approved.
-const ALERTS_PATH: &str = "/map?panel=safety";
+const ALERTS_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::MAP_SAFETY;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct AlertRow {
@@ -289,7 +289,7 @@ impl Geo {
             "geo.place_alert",
             title,
             Localized::default(),
-            format!("/map?friend={}", row.subject_id),
+            tokuly_core::pages::map_friend(row.subject_id),
         )
         .actor(row.subject_id)
         .collapse(format!("geo.place_alert:{}", row.id))
@@ -413,7 +413,7 @@ impl Geo {
                 "geo.sos_resolved",
                 Localized::new(format!("{name}さんのSOSは解除されたよ"), format!("{name}'s SOS was resolved")),
                 Localized::default(),
-                format!("/map?friend={}", row.user_id),
+                tokuly_core::pages::map_friend(row.user_id),
             )
             .actor(row.user_id)
             .collapse(format!("geo.sos:{}", row.id));
@@ -780,7 +780,7 @@ impl SafetyService for Geo {
                     "geo.sos",
                     Localized::new(format!("🆘 {name}さんからSOS！"), format!("🆘 {name} sent an SOS")),
                     body.clone(),
-                    format!("/map?sos={}", row.id),
+                    tokuly_core::pages::map_sos(row.id),
                 )
                 .actor(user_id)
                 .collapse(format!("geo.sos:{}", row.id))

@@ -69,7 +69,7 @@ fn creator_notice(
     kind: &str,
     title: Localized,
     body: Localized,
-    path: String,
+    path: tokuly_core::pages::PagePath,
 ) -> NotificationRequest {
     let notice = NotificationRequest::new(creator_id, kind, title, body, path)
         .subject(SubjectType::SUBJECT_TYPE_STAMP_PACK, pack.id);
