@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { type ShotRecord, shotName, writeJson } from "../../../tools/screens/run-files.ts";
+import { dirname, join } from "node:path";
+import { type ShotRecord, shotFiles, writeJson } from "../../../tools/screens/run-files.ts";
 import type { World } from "../../../tools/screens/world.ts";
 import type { Screen } from "./catalogue.ts";
 import * as device from "./device.ts";
@@ -95,12 +95,14 @@ export async function shoot(
       const by = Math.min(settleBy, Date.now() + 4000);
       const rested = await still(3, by, seen?.typing);
       seen = device.seen();
-      if (rested.still && !seen?.loading) break;
+      if (rested.still && seen && !seen.loading) break;
       if (Date.now() >= settleBy) {
         problems.push(
           seen?.loading
             ? "still loading after 25 s (a skeleton or spinner in view)"
-            : "still moving after 25 s (an animation that loops)",
+            : rested.still
+              ? "what is on the screen could not be read for 25 s (something on it never rests)"
+              : "still moving after 25 s (an animation that loops)",
         );
         break;
       }
@@ -123,10 +125,9 @@ export async function shoot(
   if (!png.length && !shot.screen.secure) problems.push("the device gave no picture");
   const consoleErrors = device.loggedErrors();
   if (consoleErrors.length) problems.push(`${consoleErrors.length} logged errors`);
-  const folder = join(dir, "shots", "app");
-  mkdirSync(folder, { recursive: true });
-  const name = shotName(shot.id);
-  if (png.length) writeFileSync(join(folder, `${name}.png`), png);
+  const files = shotFiles("app", shot.id);
+  mkdirSync(dirname(join(dir, files.record)), { recursive: true });
+  if (png.length) writeFileSync(join(dir, files.image), png);
   const web =
     typeof shot.screen.web === "function" ? shot.screen.web(shot.variant) : shot.screen.web;
   const record: ShotRecord = {
@@ -136,7 +137,8 @@ export async function shoot(
     viewer: shot.screen.viewer,
     url: link,
     finalUrl: ids ? [...ids].filter((id) => id.endsWith("-screen")).join(", ") || link : link,
-    image: png.length ? `shots/app/${name}.png` : "",
+    image: png.length ? files.image : "",
+    secure: shot.screen.secure,
     pairsWith: web,
     note: shot.screen.note,
     problems,
@@ -145,7 +147,7 @@ export async function shoot(
     failedRequests: [],
     milliseconds: Date.now() - started,
   };
-  writeJson(join(folder, `${name}.json`), record);
+  writeJson(join(dir, files.record), record);
   device.back();
   return record;
 }

@@ -6,9 +6,11 @@ import {
   ECHO_LASTS_MS,
   echoPlace,
   type Happening,
+  IDLE_MOTION_MS,
   joinedPairs,
   layOut,
   type PinHost,
+  stirredBy,
 } from "@tokuly/core/happenings";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { Playing } from "../happenings-store";
@@ -24,6 +26,8 @@ const SPEECH_MS = 4_500;
 const BUTTONS_POINTS = 76;
 /** Idle motion (rings, bobbing) is drawn every other frame of a 60 Hz screen. */
 const IDLE_FRAME_MS = 30;
+/** Idle motion dies down over the last of its time, so that nothing jumps when it ends. */
+const SETTLES_MS = 600;
 const SPARKS = 12;
 /** So many things burst out at a time; the rest is simply there. */
 const POPS = 6;
@@ -64,8 +68,9 @@ interface Speech {
 /**
  * Draws the happenings layer over the map: one canvas between the pins and
  * the pins in front, repainted with the map's own frames while it moves and
- * by its own clock while something on it does. Nothing runs while the page is
- * hidden or nothing on the layer is in motion.
+ * by its own clock while something on it does. Idle motion rests a few seconds
+ * after the last thing came or went (`IDLE_MOTION_MS`). Nothing runs while the
+ * page is hidden or nothing on the layer is in motion.
  */
 export class HappeningsCanvas {
   readonly element = document.createElement("canvas");
@@ -105,6 +110,11 @@ export class HappeningsCanvas {
   private stale = true;
   private frame = 0;
   private paintedAt = 0;
+  /** When the layer was last set in motion, and by what. */
+  private stirredAt = performance.now();
+  private stirred = "";
+  /** How far the colours of a story's ring have turned: they stop where they are and go on from there. */
+  private turned = 0;
   private movedAt = 0;
   /** The map's size, asked for only when it changes: asking makes the browser lay the page out. */
   private width = 0;
@@ -147,7 +157,10 @@ export class HappeningsCanvas {
       this.touch();
     };
     resized();
-    const visible = () => this.wake();
+    const visible = () => {
+      this.stirredAt = performance.now();
+      this.wake();
+    };
     map.on("move", moved);
     map.on("moveend", touched);
     map.on("resize", resized);
@@ -208,6 +221,9 @@ export class HappeningsCanvas {
 
   /** What the layer shows from now on. What is not in it is gone with this call, mid-animation too. */
   show(scene: LayerScene): void {
+    const stirred = `${scene.calm} ${scene.motion} ${stirredBy(scene.shown)}`;
+    if (stirred !== this.stirred) this.stirredAt = performance.now();
+    this.stirred = stirred;
     this.scene = scene;
     const ids = new Set(scene.shown.map((thing) => thing.id));
     this.pops = scene.motion > 0 ? this.pops.filter((pop) => ids.has(pop.id)) : [];
@@ -252,7 +268,14 @@ export class HappeningsCanvas {
   };
 
   private inMotion(): boolean {
-    return this.scene.motion > 0 && !this.scene.calm && this.drawn.length > 0;
+    if (this.scene.motion === 0 || this.scene.calm || this.drawn.length === 0) return false;
+    return this.echo !== null || this.idleMotion(performance.now()) > 0;
+  }
+
+  /** How lively what moves by itself is now: as motion may be, then dying down to rest. */
+  private idleMotion(now: number): number {
+    if (this.scene.calm) return 0;
+    return this.scene.motion * clamped((this.stirredAt + IDLE_MOTION_MS - now) / SETTLES_MS);
   }
 
   private pointOf(event: MouseEvent): { x: number; y: number } {
@@ -373,6 +396,8 @@ export class HappeningsCanvas {
     context.setTransform(density, 0, 0, density, 0, 0);
     context.clearRect(0, 0, this.width, this.height);
 
+    // What was just posted is still being said: the layer rests after it.
+    if (this.pops.length > 0) this.stirredAt = now;
     const before = this.pops.length;
     this.pops = this.pops.filter((pop) => now - pop.at < SPEECH_MS);
     if (this.pops.length < before) this.stale = true;
@@ -380,8 +405,11 @@ export class HappeningsCanvas {
     if (this.stale || now - this.laidOutAt > LAYOUT_EVERY_MS) this.layOut(hosts, now);
     const motion = this.scene.calm ? 0 : this.scene.motion;
     const placed = this.placed(hosts);
-    this.lines(hosts, now, motion);
-    for (const entry of placed) this.ring(entry, now, motion);
+    const idle = this.idleMotion(now);
+    // After a rest the last frame is long ago.
+    this.turned += (Math.min(now - this.paintedAt, 2 * IDLE_FRAME_MS) / 1400) * clamped(idle);
+    this.lines(hosts, now, idle);
+    for (const entry of placed) this.ring(entry, now, idle);
     this.takeTurns(placed, now);
     const speaking: Speech[] = [];
     // The most urgent last: it lies over the others.
@@ -394,7 +422,7 @@ export class HappeningsCanvas {
         // Two at the same spot speak one after the other: the later one begins when it can be read.
         if (speaking.some((other) => cover(speech, other))) pop.at = now;
         else speaking.push(speech);
-      } else this.item(entry, pop ? now - pop.at : Number.POSITIVE_INFINITY, now, motion);
+      } else this.item(entry, pop ? now - pop.at : Number.POSITIVE_INFINITY, now, motion, idle);
     }
     for (const speech of speaking) this.speech(speech, motion);
     this.speaking = speaking;
@@ -426,9 +454,9 @@ export class HappeningsCanvas {
     context.restore();
   }
 
-  private item(entry: Drawn, age: number, now: number, motion: number): void {
+  private item(entry: Drawn, age: number, now: number, motion: number, idle: number): void {
     const seed = phase(entry.key);
-    const bob = motion ? Math.sin(now / 620 + seed * 6) * 2 * motion : 0;
+    const bob = Math.sin(now / 620 + seed * 6) * 2 * idle;
     const tilt = entry.form === "bubble" ? (seed - 0.5) * 0.14 : 0;
     const sprite =
       entry.form === "bubble"
@@ -436,7 +464,7 @@ export class HappeningsCanvas {
         : entry.form === "stack"
           ? this.sprites.stack(entry, this.scene.until(entry.top))
           : this.sprites.badge(entry);
-    this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
+    this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + bob * 0.006);
     if (entry.unseen) {
       const badge = entry.form === "badge";
       const reach = (badge ? BADGE_POINTS : BUBBLE_POINTS) / 2 - 2;
@@ -530,23 +558,22 @@ export class HappeningsCanvas {
   }
 
   /** Around the face: red and beating while they broadcast, the house's colours for a story. */
-  private ring({ ring, face, key }: Drawn, now: number, motion: number): void {
+  private ring({ ring, face, key }: Drawn, now: number, idle: number): void {
     if (!ring || !face) return;
     const { context, look } = this;
     const size = face.size + 7;
     if (ring === "live") {
-      if (motion)
+      if (idle)
         for (const lag of [0, 0.5]) {
           const beat = (now / 1500 + lag + phase(key)) % 1;
-          context.globalAlpha = (1 - beat) * 0.55;
+          context.globalAlpha = (1 - beat) * 0.55 * clamped(idle);
           this.stroke(face.x, face.y, size + beat * 34, 22 + beat * 16, look.danger, 5);
         }
       context.globalAlpha = 1;
       this.stroke(face.x, face.y, size, 22, look.danger, 5);
       return;
     }
-    const turn = motion ? now / 1400 : 0.8;
-    const gradient = context.createConicGradient(turn, face.x, face.y);
+    const gradient = context.createConicGradient(0.8 + this.turned, face.x, face.y);
     for (const [at, color] of [
       [0, look.brand],
       [0.33, look.pink],
@@ -558,7 +585,7 @@ export class HappeningsCanvas {
   }
 
   /** Between those who are in one call or room, with voices running along. */
-  private lines(hosts: Map<string, PinHost>, now: number, motion: number): void {
+  private lines(hosts: Map<string, PinHost>, now: number, idle: number): void {
     const ropes = this.ropesBetween(hosts);
     const drawnFor = ropes
       .flat()
@@ -569,7 +596,7 @@ export class HappeningsCanvas {
       this.probe.ropes += 1;
       this.drawRopes(ropes);
     }
-    if (motion) for (const rope of ropes) this.voices(rope, now);
+    if (idle) for (const rope of ropes) this.voices(rope, now, clamped(idle));
   }
 
   private ropesBetween(hosts: Map<string, PinHost>): [PinHost, PinHost][] {
@@ -605,11 +632,12 @@ export class HappeningsCanvas {
     }
   }
 
-  private voices([mine, theirs]: [PinHost, PinHost], now: number): void {
+  private voices([mine, theirs]: [PinHost, PinHost], now: number, seen: number): void {
     const { context, look } = this;
     const middle = bend(mine, theirs);
     context.save();
     this.clipFaces(context, mine, theirs);
+    context.globalAlpha = seen;
     for (let index = 0; index < 4; index++) {
       const way = (now / 2200 + index / 4) % 1;
       const t = index % 2 ? way : 1 - way;
