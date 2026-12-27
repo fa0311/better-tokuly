@@ -26,11 +26,17 @@ export const groupNameRule = textRule({
 
 /** Which field a refusal of a group's new name is about. */
 export const RENAME_FIELD_OF_REASON = { GROUP_NAME_INVALID: "name" } as const;
-/** The same of a new group. */
-export const GROUP_FIELD_OF_REASON = {
-  ...RENAME_FIELD_OF_REASON,
+/** Which field a refusal of the people for a group is about, a new one or one that is there. */
+export const MEMBERS_FIELD_OF_REASON = {
   NO_MEMBERS: "members",
   TOO_MANY_MEMBERS: "members",
+  NOT_FRIENDS: "members",
+  CANNOT_BE_TOGETHER: "members",
+} as const;
+/** Which field a refusal of a new group is about. */
+export const GROUP_FIELD_OF_REASON = {
+  ...RENAME_FIELD_OF_REASON,
+  ...MEMBERS_FIELD_OF_REASON,
 } as const;
 
 export const PERSONA_NAME_MAX = 20;

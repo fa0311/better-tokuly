@@ -129,7 +129,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
             </p>
           )}
           <PlanFields form={form} withInvitees />
-          {start.group && (
+          {people.data?.tellsGroup && (
             <SwitchRow
               label={t("plan.start.share")}
               hint={t("plan.start.shareHint")}

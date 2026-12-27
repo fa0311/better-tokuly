@@ -381,6 +381,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
+        ("StartSecretGroup", Session, SignedIn),
         ("RegisterDevice", Session, SignedIn),
         ("ListDevices", Session, SignedIn),
         ("UploadKeyPackages", Session, SignedIn),
@@ -1953,7 +1954,7 @@ mod tests {
             ),
             (
                 "chat.v1.SecretTalkService",
-                "StartSecretTalk RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
+                "StartSecretTalk StartSecretGroup RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
                  ClaimKeyPackages Commit ReportEpoch ListCommits ListWelcomes DeleteWelcome SendEncrypted \
                  GetEncryptedAttachments ListUnsent",
             ),

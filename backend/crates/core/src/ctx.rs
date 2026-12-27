@@ -35,11 +35,8 @@ pub trait CtxExt {
     /// in [`crate::api_tokens`]; use this where a handler decides by itself.
     fn require_session(&self) -> AppResult<&AuthContext> {
         let auth = self.auth()?;
-        if auth.is_session() {
-            Ok(auth)
-        } else {
-            Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
-        }
+        auth.ensure_session()?;
+        Ok(auth)
     }
     /// The caller, acting for themselves: with a session, or with a token they
     /// made. Not an application they allowed something.
