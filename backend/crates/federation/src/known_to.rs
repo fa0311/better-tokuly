@@ -104,6 +104,78 @@ pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str,
     Ok(())
 }
 
+/// Of each of these accounts an `Update` for this inbox was cancelled because nothing could be sent
+/// there ([`crate::missed`]).
+pub(crate) async fn missed(tx: &mut PgConnection, cancelled: &[(Uuid, String)]) -> AppResult<()> {
+    let (user_ids, inboxes): (Vec<Uuid>, Vec<&str>) = cancelled.iter().map(|(id, inbox)| (*id, inbox.as_str())).unzip();
+    sqlx::query(
+        "UPDATE federation_known_to k SET missed_since = now() FROM (
+             SELECT user_id, inbox FROM federation_known_to JOIN unnest($1::uuid[], $2::text[]) AS t (user_id, inbox)
+                 USING (user_id, inbox)
+             WHERE missed_since IS NULL ORDER BY user_id, inbox FOR UPDATE OF federation_known_to) locked
+         WHERE k.user_id = locked.user_id AND k.inbox = locked.inbox",
+    )
+    .bind(user_ids)
+    .bind(inboxes)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Every account known at one of `inboxes` has something to say there.
+pub(crate) async fn missed_at(tx: &mut PgConnection, inboxes: &[String]) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE federation_known_to k SET missed_since = now() FROM (
+             SELECT user_id, inbox FROM federation_known_to WHERE inbox = ANY($1) AND missed_since IS NULL
+             ORDER BY user_id, inbox FOR UPDATE) locked
+         WHERE k.user_id = locked.user_id AND k.inbox = locked.inbox",
+    )
+    .bind(inboxes)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// An `Update` or the farewell of the account is queued for `inboxes`: it says all that they missed.
+pub(crate) async fn telling(tx: &mut PgConnection, user_id: Uuid, inboxes: &[String]) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE federation_known_to k SET missed_since = NULL FROM (
+             SELECT inbox FROM federation_known_to WHERE user_id = $1 AND inbox = ANY($2) AND missed_since IS NOT NULL
+             ORDER BY inbox FOR UPDATE) locked
+         WHERE k.user_id = $1 AND k.inbox = locked.inbox",
+    )
+    .bind(user_id)
+    .bind(inboxes)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Those of `inboxes` that still have something to hear. The caller holds the account's lock, as everyone does who
+/// queues it.
+pub(crate) async fn still_missed(tx: &mut PgConnection, user_id: Uuid, inboxes: &[String]) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT inbox FROM federation_known_to WHERE user_id = $1 AND inbox = ANY($2) AND missed_since IS NOT NULL",
+    )
+    .bind(user_id)
+    .bind(inboxes)
+    .fetch_all(&mut *tx)
+    .await?)
+}
+
+/// The servers that have something to hear of the account and were not sent it; none of one that is off
+/// ([`crate::missed`]).
+pub(crate) async fn missing(tx: &mut PgConnection, user_id: Uuid) -> AppResult<HashSet<String>> {
+    let inboxes: Vec<String> = sqlx::query_scalar(
+        "SELECT k.inbox FROM federation_known_to k JOIN federation_accounts a USING (user_id)
+             WHERE user_id = $1 AND k.missed_since IS NOT NULL AND a.enabled",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(inboxes.iter().filter_map(|inbox| host_of(inbox)).collect())
+}
+
 /// The federation of `user_ids` is gone, with their actors: the next actor of such an account is another one,
 /// with a key of its own, and nobody knows it yet.
 pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<()> {

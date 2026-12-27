@@ -430,7 +430,7 @@ Emitted:
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
 `federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or
 account as it is now, so a repeated or late event changes nothing; withdrawals
-are handled while the server's switch is off too, publications are not):
+and changed profiles are handled while the server's switch is off too, publications are not):
 
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
   author federates and everyone may see it. Once published it is looked at
@@ -449,7 +449,7 @@ are handled while the server's switch is off too, publications are not):
 - `identity.user.deleted` — the account is taken off the fediverse like one
   turned off (`Delete(Person)`); its blocks, hidden servers and interactions go
   now, its key, publications and deliveries once nothing is left to deliver, and a replaced
-  key as [above](#a-replaced-key). Other servers are told for up to about two days.
+  key as [above](#a-replaced-key). Other servers are told for up to about two days, one that is suspended here too.
 - `identity.user.banned`, `identity.user.unbanned` — other servers are told how the
   account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
@@ -502,7 +502,8 @@ that `Update`. Everything else is signed with the account's own key.
   server looks again after the next attempt at any of its addresses, since it has the key once one of them took it. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
 - A replaced key is deleted when no server needs it: at once if none knew it, with the last answer otherwise, and at the
-  latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From
+  latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes),
+  counted from when the server [can be sent something](#what-could-not-be-sent). From
   then on it signs nothing, and the next hourly pass deletes it. A suspension or a farewell that has to be told in that
   time begins it again, for the servers still not told.
 - Turned off, the account owes those servers the farewell instead of the `Update`; turned on again, the `Update`
@@ -528,6 +529,30 @@ What other servers do, seen with Mastodon 5.0.4 and Misskey 2026.12.0:
 |---|---|---|
 | Took the `Update` | believes the new key, and the old one no more | believes the new key at once, and the old one for up to twelve hours, until its memory of it ends |
 | Never got it | refuses the new key (401) while its copy of the account is less than a day old, then reads the actor again; believes the old one until then | never reads the actor again for it: believes the old key only |
+
+## What could not be sent
+
+Nothing goes to a server that staff suspended, and nothing to any while the operator's switch is off, but what takes
+something back, at once: the withdrawal of a note, signed with the account's own key, and the farewell of an account,
+signed [with the key that server knows](#a-replaced-key). An `Update` of an account that meets this is cancelled, and its address marked in the same
+transaction (`federation_known_to.missed_since`, `missed.rs`).
+
+- The hourly housekeeping tells the marked addresses that can be reached again how the account stands then, whatever
+  they missed and however often: one `Update` (the key, the profile, where the account lives, whether it is suspended).
+  It is signed and waited for as [after a new key](#a-replaced-key), so a server that knows only the replaced key
+  believes it, and what else goes there comes after it. An `Update` or a farewell that is queued for the address before
+  that takes the mark away.
+- A profile changed while the switch is off is queued as at any time, and so cancelled and marked. An unlock in that time
+  lets nobody in who waits elsewhere: the owner answers those requests.
+- A server that is let back (from suspended to anything else) is told by every account known there, also by one that
+  missed nothing of this: its people's follows ended with the suspension, and with them the changes of a profile.
+  `SetInstancePolicy` writes the moment down (`federation_instances.let_back_at`), and the housekeeping marks the
+  addresses. A name below it that another decision suspends has its turn when that one ends.
+- 500 addresses a pass, those that wait longest first, whichever accounts and servers they are of.
+- While an address of an account that is on is marked, the replaced key that server knows is kept. The mark of one that is
+  off or erased keeps nothing. `tokuly forget-replaced-keys` deletes replaced keys all the same.
+- What `told_suspended`, `told_moved_to` and `announced` say is what was queued for everyone; the mark is what one address
+  has not got of it.
 
 ## Notifications
 
@@ -594,7 +619,7 @@ hidden.
   a row for each change, waiting for nobody, and this makes one row a server of them again.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
-- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought and of moves that ended untold, and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
+- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought and of moves that ended untold, tells servers [what they missed](#what-could-not-be-sent), and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).

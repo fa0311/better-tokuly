@@ -66,7 +66,8 @@ export default {
     neverUsed: "Not used yet",
     revoke: "Revoke",
     revokeTitle: "Revoke “{{name}}”?",
-    revokeBody: "Scripts using this token stop working at once. This cannot be undone.",
+    revokeBody:
+      "Scripts using this token and the webhooks made with it stop at once. This cannot be undone.",
     revoked: "Token revoked",
   },
   apps: {
@@ -209,8 +210,13 @@ export default {
     what: "What this app can do ({{count}})",
     revoke: "Disconnect",
     revokeTitle: "Disconnect “{{name}}”?",
-    revokeBody: "The app loses access to your account at once.",
+    revokeBody: "The app loses access to your account at once, and its webhooks stop sending.",
     revoked: "Disconnected",
+  },
+  held: {
+    title: "Sent on to another server (webhooks)",
+    what: "What is sent ({{count}})",
+    nothing: "Nothing is sent right now",
   },
   bots: {
     title: "Bots",
@@ -429,7 +435,7 @@ export default {
     },
     webhooks: {
       title: "Webhooks",
-      body: 'A webhook arrives as a `POST` with the JSON body `{ "id", "type", "time", "data" }`. In `Tokuly-Signature: t=<unix seconds>,v1=<hex>`, `v1` is the HMAC-SHA256 of `<t>.<body>` keyed with the signing secret. Check the signature and refuse old timestamps. Any 2xx counts as delivered; failures are retried with growing pauses. Deliveries are not in order and one may arrive twice: go by `time` and `id`.',
+      body: 'Webhooks arrive as Standard Webhooks (standardwebhooks.com): a `POST` with the JSON body `{ "id", "type", "timestamp", "data" }`, signed in the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Check it with the library the standard has for your language.\n\nAny 2xx counts as delivered; failures are retried with growing pauses (say how long with `Retry-After`; `410` ends it at once). Deliveries are not in order and one may arrive twice: go by `timestamp` for the order and by `webhook-id` for what you have seen.\n\nA token with `dev:write` sets up webhooks through the API. One made with an application\'s token belongs to what the person allowed: only that application sees and changes it, it is told only of events the permissions cover, and it is gone when the person disconnects the application or the application no longer asks for `dev:write`. A used refresh token sent again removes it too: set it up anew with a new token. The same goes for a personal or bot token, whose webhooks end with it.',
       events: "Event types",
     },
     method: {

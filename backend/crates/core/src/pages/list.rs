@@ -182,6 +182,7 @@ taking! { TAKING, Everywhere:
     wallet_purchase(id) = "/wallet/purchases/{id}";
     developer_app(id) = "/developers/apps/{id}";
     developer_webhook(id) = "/developers/webhooks/{id}";
+    developer_bot(id) = "/developers/bots/{id}";
     mini_app(id) = "/miniapps/{id}";
     /// What the moderation team decided about the reader.
     decision(id) = "/decisions/{id}";

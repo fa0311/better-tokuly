@@ -186,7 +186,17 @@ impl Dev {
         .into_iter()
         .map(|row| (row.token_hash, row.token))
         .collect();
+        Self::end_token_webhooks(&mut *tx, &rows.iter().map(|(_, token)| token.id).collect::<Vec<_>>()).await?;
         Ok(rows)
+    }
+
+    /// The tokens of a list, each with the webhooks made with it.
+    pub(crate) async fn listed_tokens(&self, rows: &[TokenRow]) -> AppResult<Vec<AccessToken>> {
+        let mut held = self.held_webhooks(&rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
+        Ok(rows
+            .iter()
+            .map(|row| AccessToken { webhooks: held.remove(&row.id).unwrap_or_default(), ..row.to_proto() })
+            .collect())
     }
 
     /// Revokes every live token that existed at `made_before`, a few
@@ -243,6 +253,7 @@ impl Dev {
         .bind(self.password_marks(password.as_deref()))
         .fetch_all(&mut *tx)
         .await?;
+        Self::end_token_webhooks(&mut tx, &rows.iter().map(|row| row.token.id).collect::<Vec<_>>()).await?;
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();
         self.forget_tokens(&hashes).await;
@@ -366,11 +377,7 @@ impl TokenService for Dev {
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let mut rows = self.list_tokens(user_id, "pat", &page).await?;
             let info = page.finish(&mut rows, |row| row.id);
-            ok(ListTokensResponse {
-                tokens: rows.iter().map(TokenRow::to_proto).collect(),
-                page: info.into(),
-                ..Default::default()
-            })
+            ok(ListTokensResponse { tokens: self.listed_tokens(&rows).await?, page: info.into(), ..Default::default() })
         })
         .await
     }

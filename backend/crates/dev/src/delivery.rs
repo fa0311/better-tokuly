@@ -1,10 +1,12 @@
-//! Sending webhook deliveries: signing, the guard against requests into
+//! Sending webhook deliveries as Standard Webhooks (standardwebhooks.com,
+//! version 1.0.0 of the specification): signing, the guard against requests into
 //! private networks, retries, the delivery log and disabling dead endpoints.
 //!
 //! A delivery (`dev_webhook_deliveries`) is settled by attempts. Each
 //! attempt is one `dev.webhook.deliver` job ([`Deliver`]), queued in the
 //! transaction that stores the delivery or records the attempt before it; the
-//! pause between attempts grows fourfold. An endpoint that fails is not a job
+//! pause between attempts grows fourfold. Before each it is asked again
+//! whether the webhook may be told of the event ([`Dev::hears`]). An endpoint that fails is not a job
 //! that fails: the attempt was made, and the next one is another job. A job
 //! fails when we could not make or record the attempt, and is then retried
 //! like any other.
@@ -16,18 +18,17 @@
 //! peer (`tokuly_core::egress`, the guard every outbound request shares; it
 //! also defeats names that re-resolve to an inside address after
 //! validation).
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::Utc;
-use hmac::{Hmac, Mac as _};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use standardwebhooks::{HEADER_WEBHOOK_ID, HEADER_WEBHOOK_SIGNATURE, HEADER_WEBHOOK_TIMESTAMP};
 use tokuly_core::{
     egress::{self, is_public},
-    host::Host,
     jobs::{self, EnqueueOptions, JobKind, Kind},
-    keys::secure_eq,
     outbound::{self, Localized, NotificationRequest},
+    pages,
     prelude::*,
 };
 use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus};
@@ -35,7 +36,8 @@ use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus};
 use crate::{
     Dev, DevConfig,
     events::DeliverJob,
-    webhooks::{PING, WEBHOOK_COLUMNS, WebhookRow},
+    webhook_holders::{Holder, shown_host},
+    webhooks::{PING, WebhookRow, select_webhooks},
 };
 
 /// The job that makes one attempt at a delivery. A delivery has one at a time.
@@ -50,8 +52,6 @@ impl Kind for Deliver {
     }
 }
 
-/// The signature header of every delivery.
-pub const SIGNATURE_HEADER: &str = "tokuly-signature";
 /// How much of an endpoint's answer is kept in the log.
 const SNIPPET_CHARS: usize = 500;
 /// How much of it is read at all.
@@ -118,45 +118,39 @@ fn guard(cfg: &DevConfig) -> Option<egress::Policy> {
 
 // ───────────────────────────── signatures ─────────────────────────────
 
-fn sign(secret: &str, timestamp: i64, body: &str) -> String {
-    let mut mac =
-        <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
-    mac.update(format!("{timestamp}.{body}").as_bytes());
-    hex::encode(mac.finalize().into_bytes())
+/// A new secret deliveries are signed with, in the form of Standard Webhooks:
+/// `whsec_` and the key in base64.
+pub(crate) struct SigningSecret([u8; 48]);
+
+const SECRET_PREFIX: &str = "whsec_";
+
+impl SigningSecret {
+    pub(crate) fn generate() -> Self {
+        Self(rand::random())
+    }
+
+    pub(crate) fn key(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// What its owner is given, once.
+    pub(crate) fn shown(&self) -> String {
+        format!("{SECRET_PREFIX}{}", BASE64.encode(self.0))
+    }
+
+    /// What is shown of it afterwards: `whsec_…x7Qd`.
+    pub(crate) fn hint(&self) -> String {
+        let shown = self.shown();
+        format!("{SECRET_PREFIX}…{}", &shown[shown.len() - 4..])
+    }
 }
 
-/// The `Tokuly-Signature` value for a body sent at `timestamp` (unix
-/// seconds): `t=<timestamp>,v1=<hex>` with one `v1` per signing secret,
-/// where each is HMAC-SHA256(secret, "<timestamp>.<body>").
-pub fn signature_header(secrets: &[String], timestamp: i64, body: &str) -> String {
-    let mut header = format!("t={timestamp}");
-    for secret in secrets {
-        header.push_str(",v1=");
-        header.push_str(&sign(secret, timestamp, body));
-    }
-    header
-}
-
-/// What a receiver does with a delivery: checks that one of the header's
-/// signatures is the secret's over this exact body, and that the timestamp
-/// is no older (or newer) than `tolerance`, so a recorded delivery cannot
-/// be replayed later.
-pub fn verify_signature(secret: &str, header: &str, body: &str, tolerance: Duration, now: Time) -> bool {
-    let mut timestamp = None;
-    let mut signatures = Vec::new();
-    for part in header.split(',') {
-        match part.trim().split_once('=') {
-            Some(("t", value)) => timestamp = value.parse::<i64>().ok(),
-            Some(("v1", value)) => signatures.push(value),
-            _ => {}
-        }
-    }
-    let Some(timestamp) = timestamp else { return false };
-    if (now.timestamp() - timestamp).unsigned_abs() > tolerance.as_secs() {
-        return false;
-    }
-    let expected = sign(secret, timestamp, body);
-    signatures.iter().any(|signature| secure_eq(signature.as_bytes(), expected.as_bytes()))
+/// The `webhook-signature` of a message: one signature per key, space separated.
+fn signatures(keys: &[Vec<u8>], message_id: &str, timestamp: i64, body: &str) -> anyhow::Result<String> {
+    let sign = |key: &Vec<u8>| {
+        Ok(standardwebhooks::Webhook::from_bytes(key.clone())?.sign(message_id, timestamp, body.as_bytes())?)
+    };
+    Ok(keys.iter().map(sign).collect::<anyhow::Result<Vec<String>>>()?.join(" "))
 }
 
 // ───────────────────────────── the log ─────────────────────────────
@@ -172,9 +166,22 @@ pub struct Attempt {
     pub response_snippet: String,
     #[serde(default)]
     pub error: String,
+    /// How long the endpoint asked to be left alone (`Retry-After`).
+    #[serde(skip)]
+    pub retry_after: Option<Duration>,
 }
 
 impl Attempt {
+    /// One that got no answer, or was not made.
+    fn without_answer(at: Time, error: String) -> Self {
+        Self { at, status_code: 0, latency_ms: 0, response_snippet: String::new(), error, retry_after: None }
+    }
+
+    /// The endpoint is gone for good and says so.
+    fn is_gone(&self) -> bool {
+        self.status_code == 410
+    }
+
     /// Any 2xx answer is a delivery.
     pub fn succeeded(&self) -> bool {
         (200..300).contains(&self.status_code)
@@ -244,9 +251,10 @@ impl DeliveryRow {
     }
 }
 
-/// The body of a delivery: `{ id, type, time, data }`.
+/// The body of a delivery: `{ id, type, timestamp, data }`.
 pub(crate) fn envelope(event_id: Uuid, event_type: &str, time: Time, data: serde_json::Value) -> serde_json::Value {
-    serde_json::json!({ "id": event_id, "type": event_type, "time": time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "data": data })
+    let timestamp = time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    serde_json::json!({ "id": event_id, "type": event_type, "timestamp": timestamp, "data": data })
 }
 
 fn truncate_chars(text: &str, max: usize) -> String {
@@ -268,37 +276,34 @@ fn describe_failure(error: &reqwest::Error) -> String {
 }
 
 impl Dev {
-    /// Makes one HTTP attempt at delivering `payload` to `webhook`.
-    async fn send(
-        &self,
-        webhook: &WebhookRow,
-        delivery_id: Uuid,
-        event_type: &str,
-        payload: &serde_json::Value,
-    ) -> Attempt {
+    /// Makes one HTTP attempt at a delivery to its `webhook`.
+    async fn send(&self, webhook: &WebhookRow, delivery: &DeliveryRow) -> Attempt {
         let at = Utc::now();
-        let failed = |error: &str| Attempt {
-            at,
-            status_code: 0,
-            latency_ms: 0,
-            response_snippet: String::new(),
-            error: error.to_owned(),
-        };
+        let failed = |error: &str| Attempt::without_answer(at, error.to_owned());
         // The rules may be stricter now than when the URL was registered.
         let url = match check_url(&webhook.url, self.cfg.webhook_allow_private) {
             Ok(url) => url,
             Err(_) => return failed("address not allowed"),
         };
-        let body = payload.to_string();
-        let signature = signature_header(&webhook.signing_secrets(self), at.timestamp(), &body);
+        let body = delivery.payload.to_string();
+        // What its receiver knows a message by: the same for every attempt, and for the same sent again. Not the
+        // event's: one event can be two messages, each of its own type.
+        let message_id = delivery.replay_of.unwrap_or(delivery.id).to_string();
+        let signature = match signatures(&webhook.signing_keys(self), &message_id, at.timestamp(), &body) {
+            Ok(signature) => signature,
+            Err(e) => {
+                tracing::error!(webhook_id = %webhook.id, error = %e, "a webhook delivery could not be signed");
+                return failed("could not be signed");
+            }
+        };
         let started = Instant::now();
         let result = self
             .webhook_http
             .post(url)
             .header("content-type", "application/json")
-            .header(SIGNATURE_HEADER, signature)
-            .header("tokuly-event", event_type)
-            .header("tokuly-delivery", delivery_id.to_string())
+            .header(HEADER_WEBHOOK_ID, message_id)
+            .header(HEADER_WEBHOOK_TIMESTAMP, at.timestamp())
+            .header(HEADER_WEBHOOK_SIGNATURE, signature)
             .body(body)
             .send()
             .await;
@@ -312,6 +317,7 @@ impl Dev {
                     return Attempt { latency_ms, ..failed("address not allowed") };
                 }
                 let status_code = response.status().as_u16();
+                let retry_after = egress::retry_after(response.headers(), SystemTime::now());
                 // The other end is not ours: read a bounded amount.
                 let bytes = egress::read_capped(&mut response, MAX_RESPONSE_BYTES).await.unwrap_or_default();
                 let error = if (300..400).contains(&status_code) {
@@ -325,22 +331,15 @@ impl Dev {
                     latency_ms,
                     response_snippet: truncate_chars(String::from_utf8_lossy(&bytes).trim(), SNIPPET_CHARS),
                     error,
+                    retry_after,
                 }
             }
             Err(e) => Attempt { latency_ms, ..failed(&describe_failure(&e)) },
         }
     }
 
-    async fn delivery(&self, id: Uuid) -> AppResult<DeliveryRow> {
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {DELIVERY_COLUMNS} FROM dev_webhook_deliveries WHERE id = $1"
-        )))
-        .bind(id)
-        .fetch_one(&self.core.db)
-        .await?)
-    }
-
-    /// Stores a delivery to be made and queues its first attempt.
+    /// Stores a delivery to be made and queues its first attempt. `None` when
+    /// the webhook has the event already, or is gone.
     pub(crate) async fn queue_delivery(
         &self,
         webhook_id: Uuid,
@@ -351,7 +350,8 @@ impl Dev {
     ) -> AppResult<Option<Uuid>> {
         let mut tx = self.core.db.begin().await?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, replay_of) VALUES ($1, $2, $3, $4, $5)
+            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, replay_of)
+             SELECT w.id, $2, $3, $4, $5 FROM dev_webhooks w WHERE w.id = $1 FOR KEY SHARE
              ON CONFLICT (webhook_id, event_id, event_type) WHERE replay_of IS NULL DO NOTHING RETURNING id",
         )
         .bind(webhook_id)
@@ -392,24 +392,26 @@ impl Dev {
             ensure!(!waits, unavailable, "DELIVERY_CLAIMED", "another attempt at this delivery has not ended");
             return Ok(None);
         };
-        let webhook: WebhookRow =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks WHERE id = $1")))
+        let webhook: Option<WebhookRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("{} WHERE w.id = $1", select_webhooks("dev_webhooks"))))
                 .bind(delivery.webhook_id)
-                .fetch_one(&self.core.db)
+                .fetch_optional(&self.core.db)
                 .await?;
-        if !webhook.is_active() {
-            // Paused or disabled since the delivery was queued: it is not sent.
-            let note = Attempt {
-                at: Utc::now(),
-                status_code: 0,
-                latency_ms: 0,
-                response_snippet: String::new(),
-                error: format!("not sent: the webhook is {}", webhook.status),
-            };
-            return Ok(Some(self.settle(&delivery, &webhook, note, true).await?.to_proto(true)));
-        }
-        let attempt = self.send(&webhook, delivery.id, &delivery.event_type, &delivery.payload).await;
-        Ok(Some(self.settle(&delivery, &webhook, attempt, false).await?.to_proto(true)))
+        // Gone since the claim, and its log with it.
+        let Some(webhook) = webhook else { return Ok(None) };
+        // Asked now, not when the event came in: days may lie between.
+        let withheld = if !webhook.is_active() {
+            Some(format!("not sent: the webhook is {}", webhook.status))
+        } else if !self.hears(&webhook.holder).await?.allows_named(&delivery.event_type) {
+            Some(format!("not sent: the webhook may not be told of {} events now", delivery.event_type))
+        } else {
+            None
+        };
+        let settled = match withheld {
+            Some(why) => self.settle(&delivery, &webhook, Attempt::without_answer(Utc::now(), why), true).await?,
+            None => self.settle(&delivery, &webhook, self.send(&webhook, &delivery).await, false).await?,
+        };
+        Ok(Some(settled.to_proto(true)))
     }
 
     /// Records an attempt and decides what happens to the delivery and the
@@ -450,10 +452,10 @@ impl Dev {
         if counts && succeeded {
             sqlx::query("UPDATE dev_webhooks SET consecutive_failures = 0, failing_since = NULL, last_success_at = now() WHERE id = $1").bind(webhook.id).execute(&mut *tx).await?;
         } else if counts {
-            // Disabled once it has failed often enough for long enough.
+            // Disabled once it has failed often enough for long enough, or at once when it says that it is gone.
             let now_disabled: bool = sqlx::query_scalar(
                 "UPDATE dev_webhooks SET consecutive_failures = consecutive_failures + 1, failing_since = COALESCE(failing_since, now()), last_failure_at = now(),
-                        status = CASE WHEN status = 'active' AND consecutive_failures + 1 >= $2 AND COALESCE(failing_since, now()) <= now() - make_interval(hours => $3)
+                        status = CASE WHEN status = 'active' AND ($4 OR (consecutive_failures + 1 >= $2 AND COALESCE(failing_since, now()) <= now() - make_interval(hours => $3)))
                                       THEN 'disabled' ELSE status END
                  WHERE id = $1
                  RETURNING status = 'disabled'",
@@ -461,6 +463,7 @@ impl Dev {
             .bind(webhook.id)
             .bind(self.cfg.webhook_disable_after_failures)
             .bind(self.cfg.webhook_disable_after_hours as i32)
+            .bind(attempt.is_gone())
             .fetch_one(&mut *tx)
             .await?;
             disabled = now_disabled && webhook_status == "active";
@@ -474,7 +477,7 @@ impl Dev {
         let (status, retry_at) = match (succeeded, exhausted) {
             (true, _) => ("succeeded", None),
             (false, true) => ("failed", None),
-            (false, false) => ("retrying", Some(Utc::now() + self.cfg.retry_delay(attempt_count))),
+            (false, false) => ("retrying", Some(Utc::now() + self.cfg.retry_wait(attempt_count, attempt.retry_after))),
         };
         sqlx::query(
             "UPDATE dev_webhook_deliveries SET status = $2, attempts = attempts || $3::jsonb, attempt_count = $4, retry_at = $5, claimed_at = NULL,
@@ -493,8 +496,11 @@ impl Dev {
             jobs::enqueue(&mut tx, Deliver, &job, EnqueueOptions { run_at: retry_at }).await?;
         }
         if disabled {
-            let reason =
-                format!("{} attempts in a row failed; the last error was: {}", failures + 1, attempt_summary(&attempt));
+            let reason = if attempt.is_gone() {
+                "the endpoint answered that it is gone (HTTP 410)".to_owned()
+            } else {
+                format!("{} attempts in a row failed; the last error was: {}", failures + 1, attempt_summary(&attempt))
+            };
             sqlx::query("UPDATE dev_webhooks SET disabled_reason = $2 WHERE id = $1")
                 .bind(webhook.id)
                 .bind(&reason)
@@ -523,54 +529,80 @@ impl Dev {
         Ok(settled)
     }
 
-    /// Tells the person behind a webhook that it was switched off.
+    /// Tells the person behind a webhook that it was switched off, if it is
+    /// theirs to fix: their own, or one made with a token of theirs. An
+    /// application finds the state of its webhook through the API.
     async fn announce_disabled(&self, tx: &mut sqlx::PgConnection, webhook: &WebhookRow) -> AppResult<()> {
-        // A bot's webhook is its owner's to fix.
-        let owner: Option<Uuid> = sqlx::query_scalar("SELECT bot_owner_id FROM users WHERE id = $1")
-            .bind(webhook.account_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .flatten();
-        let host = url::Url::parse(&webhook.url)
-            .ok()
-            .and_then(|url| Host::of(&url))
-            .map(|host| host.shown())
-            .unwrap_or_default();
-        let notice = NotificationRequest::new(
-            owner.unwrap_or(webhook.account_id),
-            "dev.webhook_disabled",
-            Localized::new("Webhookを停止したよ", "A webhook was disabled"),
-            Localized::new(
-                format!("{host} への配信が失敗し続けたため、Webhookを停止したよ。エンドポイントを確認して再開してね！"),
-                format!(
-                    "Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."
+        let Holder { account_id, consent_id, token_id } = webhook.holder;
+        if consent_id.is_none() {
+            // A bot's webhook is its owner's to fix.
+            let (owner, token): (Option<Uuid>, Option<String>) = sqlx::query_as(
+                "SELECT u.bot_owner_id, (SELECT t.name FROM dev_tokens t WHERE t.id = $2) FROM users u WHERE u.id = $1",
+            )
+            .bind(account_id)
+            .bind(token_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let host = shown_host(&webhook.url);
+            let (body, path) = match token {
+                None => (
+                    Localized::new(
+                        format!(
+                            "{host} へ配信できなくなったため、Webhookを停止したよ。エンドポイントを確認して再開してね！"
+                        ),
+                        format!(
+                            "{host} no longer accepts deliveries, so the webhook was disabled. Check the endpoint and resume it."
+                        ),
+                    ),
+                    pages::developer_webhook(webhook.id),
                 ),
-            ),
-            tokuly_core::pages::developer_webhook(webhook.id),
-        )
-        .data(serde_json::json!({ "webhook_id": webhook.id }));
-        outbound::notify(&mut *tx, &notice).await
+                Some(token) => (
+                    Localized::new(
+                        format!(
+                            "トークン「{token}」で作った {host} へのWebhookを、配信できなくなったため停止したよ。エンドポイントを確認して、同じトークンで再開してね！"
+                        ),
+                        format!(
+                            "{host} no longer accepts deliveries, so the webhook made with the token \"{token}\" was disabled. Check the endpoint and resume it with that token."
+                        ),
+                    ),
+                    match owner {
+                        Some(_) => pages::developer_bot(account_id),
+                        None => pages::DEVELOPERS_TOKENS,
+                    },
+                ),
+            };
+            let title = Localized::new("Webhookを停止したよ", "A webhook was disabled");
+            let notice =
+                NotificationRequest::new(owner.unwrap_or(account_id), "dev.webhook_disabled", title, body, path)
+                    .data(serde_json::json!({ "webhook_id": webhook.id }));
+            outbound::notify(&mut *tx, &notice).await?;
+        }
+        Ok(())
     }
 
-    /// Sends a `ping` now and returns how the endpoint answered.
-    pub(crate) async fn ping(&self, webhook: &WebhookRow) -> AppResult<DeliveryRow> {
+    /// Sends a `ping` now and returns how the endpoint answered. `None` when
+    /// the webhook is gone.
+    pub(crate) async fn ping(&self, webhook: &WebhookRow) -> AppResult<Option<DeliveryRow>> {
         let event_id = new_id();
         let payload = envelope(event_id, PING, Utc::now(), serde_json::json!({ "webhook_id": webhook.id }));
-        let delivery: DeliveryRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, claimed_at) VALUES ($1, $2, $3, $4, now()) RETURNING {DELIVERY_COLUMNS}"
+        let delivery: Option<DeliveryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO dev_webhook_deliveries (webhook_id, event_id, event_type, payload, claimed_at)
+             SELECT w.id, $2, $3, $4, now() FROM dev_webhooks w WHERE w.id = $1 FOR KEY SHARE RETURNING {DELIVERY_COLUMNS}"
         )))
         .bind(webhook.id)
         .bind(event_id)
         .bind(PING)
         .bind(&payload)
-        .fetch_one(&self.core.db)
+        .fetch_optional(&self.core.db)
         .await?;
-        let attempt = self.send(webhook, delivery.id, PING, &payload).await;
-        self.settle(&delivery, webhook, attempt, false).await
+        let Some(delivery) = delivery else { return Ok(None) };
+        let attempt = self.send(webhook, &delivery).await;
+        Ok(Some(self.settle(&delivery, webhook, attempt, false).await?))
     }
 
     /// Queues the event of an earlier delivery again, as a new delivery.
-    pub(crate) async fn replay(&self, original: &DeliveryRow) -> AppResult<DeliveryRow> {
+    /// `None` when the webhook is gone.
+    pub(crate) async fn replay(&self, original: &DeliveryRow) -> AppResult<Option<DeliveryRow>> {
         let id = self
             .queue_delivery(
                 original.webhook_id,
@@ -579,9 +611,14 @@ impl Dev {
                 &original.payload,
                 Some(original.replay_of.unwrap_or(original.id)),
             )
-            .await?
-            .ok_or_else(|| AppError::internal(anyhow::anyhow!("replay was not stored")))?;
-        self.delivery(id).await
+            .await?;
+        let Some(id) = id else { return Ok(None) };
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {DELIVERY_COLUMNS} FROM dev_webhook_deliveries WHERE id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.core.db)
+        .await?)
     }
 
     /// Drops log entries older than the retention.
@@ -630,58 +667,50 @@ mod tests {
         assert!(check_url("file:///etc/passwd", true).is_err());
     }
 
+    /// The example of the specification, with its secret, message and signature.
     #[test]
-    fn signatures_bind_the_body_to_a_time() {
-        let now = Utc::now();
-        let secret = "tkl_whs_current".to_owned();
-        let body = r#"{"id":"1","type":"ping"}"#;
-        let header = signature_header(std::slice::from_ref(&secret), now.timestamp(), body);
-        assert!(header.starts_with(&format!("t={},v1=", now.timestamp())));
-        let tolerance = Duration::from_secs(300);
-        assert!(verify_signature(&secret, &header, body, tolerance, now));
-        assert!(!verify_signature("tkl_whs_other", &header, body, tolerance, now), "another secret");
-        assert!(!verify_signature(&secret, &header, r#"{"id":"2","type":"ping"}"#, tolerance, now), "another body");
-        // A captured delivery is worthless later.
-        assert!(!verify_signature(&secret, &header, body, tolerance, now + chrono::Duration::seconds(301)));
-        // Changing the timestamp to make it fresh breaks the signature.
-        let forged = header.replace(&format!("t={}", now.timestamp()), &format!("t={}", now.timestamp() + 600));
-        assert!(!verify_signature(&secret, &forged, body, tolerance, now + chrono::Duration::seconds(600)));
-        assert!(
-            !verify_signature(&secret, "v1=abc", body, tolerance, now)
-                && !verify_signature(&secret, "", body, tolerance, now)
-        );
+    fn the_signature_is_that_of_the_standard() {
+        let key = BASE64.decode("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw").unwrap();
+        let signed = signatures(&[key], "msg_p5jXN8AQM9LWM0D4loKWxJek", 1_614_265_330, r#"{"test": 2432232314}"#);
+        assert_eq!(signed.unwrap(), "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
     }
 
     #[test]
-    fn a_rotated_secret_is_signed_alongside_the_new_one() {
-        let now = Utc::now();
-        let secrets = ["tkl_whs_new".to_owned(), "tkl_whs_old".to_owned()];
-        let header = signature_header(&secrets, now.timestamp(), "{}");
-        assert_eq!(header.matches("v1=").count(), 2);
-        for secret in &secrets {
-            assert!(verify_signature(secret, &header, "{}", Duration::from_secs(60), now), "{secret}");
-        }
+    fn a_receiver_checks_a_delivery_with_the_secret_it_was_shown() {
+        let (new, old, other) = (SigningSecret::generate(), SigningSecret::generate(), SigningSecret::generate());
+        let (id, now, body) = ("0199c0de", Utc::now().timestamp(), r#"{"type":"ping"}"#);
+        // After a rotation, with both.
+        let signature = signatures(&[new.key().to_vec(), old.key().to_vec()], id, now, body).unwrap();
+        let headers = |id: &str, at: i64| {
+            let headers = [
+                (HEADER_WEBHOOK_ID, id.to_owned()),
+                (HEADER_WEBHOOK_TIMESTAMP, at.to_string()),
+                (HEADER_WEBHOOK_SIGNATURE, signature.clone()),
+            ];
+            http::HeaderMap::from_iter(
+                headers.map(|(name, value)| (http::HeaderName::from_static(name), value.parse().unwrap())),
+            )
+        };
+        let accepts = |secret: &SigningSecret, headers: &http::HeaderMap, body: &str| {
+            standardwebhooks::Webhook::new(&secret.shown()).unwrap().verify(body.as_bytes(), headers).is_ok()
+        };
+        assert!(accepts(&new, &headers(id, now), body) && accepts(&old, &headers(id, now), body));
+        assert!(!accepts(&other, &headers(id, now), body), "another secret");
+        assert!(!accepts(&new, &headers(id, now), "{}"), "another body");
+        assert!(!accepts(&new, &headers("0199c0df", now), body), "another message");
+        assert!(!accepts(&new, &headers(id, now + 1), body), "another time");
+        assert!(new.hint().starts_with("whsec_…") && new.shown().ends_with(new.hint().rsplit('…').next().unwrap()));
     }
 
     #[test]
-    fn the_signature_is_plain_hmac_sha256_over_timestamp_dot_body() {
-        // printf '%s' '1700000000.{}' | openssl dgst -sha256 -hmac secret
-        assert_eq!(
-            sign("secret", 1_700_000_000, "{}"),
-            "b8569b78799ff9e3cbff0fc2d63a33a2b57f3282abd07c37ae5e8e7d79a5f163"
-        );
-        assert_ne!(sign("secret", 1_700_000_000, "{}"), sign("secret", 1_700_000_001, "{}"));
-    }
-
-    #[test]
-    fn the_envelope_has_id_type_time_and_data() {
+    fn the_envelope_has_id_type_timestamp_and_data() {
         let id = Uuid::now_v7();
         let body = envelope(id, "friend.added", Utc::now(), serde_json::json!({ "user_id": "u" }));
         // In any order: serde_json keeps insertion order when a dependency asks for it.
         let mut keys: Vec<&str> = body.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["data", "id", "time", "type"]);
+        assert_eq!(keys, ["data", "id", "timestamp", "type"]);
         assert_eq!(body["id"], id.to_string());
-        assert!(chrono::DateTime::parse_from_rfc3339(body["time"].as_str().unwrap()).is_ok());
+        assert!(chrono::DateTime::parse_from_rfc3339(body["timestamp"].as_str().unwrap()).is_ok());
     }
 }

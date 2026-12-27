@@ -77,6 +77,7 @@ describe("every address the server publishes", () => {
        "/developers/apps/{id}": "web view",
        "/developers/authorized": "web view",
        "/developers/bots": "web view",
+       "/developers/bots/{id}": "web view",
        "/developers/tokens": "web view",
        "/developers/webhooks/{id}": "web view",
        "/emoji/submissions": "screen",
