@@ -24,7 +24,7 @@ use tokuly_core::prelude::*;
 use crate::{
     Federation,
     accounts::AccountRow,
-    delivery::{self, DeliveryRow, Outcome, Outgoing, Signed, host_of},
+    delivery::{self, Audience, DeliveryRow, Outcome, Outgoing, Signed, host_of},
     keys::SigningKey,
     known_to,
     standing::AFTER_THE_UPDATE,
@@ -196,28 +196,21 @@ impl Federation {
     }
 }
 
-/// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
-/// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor. It goes to
-/// every address of such a server where the account is known ([`known_to::inboxes`]), as the one that was dropped
-/// did ([`untold`]).
-pub(crate) async fn tell_the_untold(
+/// Queues `update`, the `Update` of the account's actor, for every server the account is known to
+/// ([`Audience::KnownTo`]). It has the account's key: those that were not told of that are told with this one.
+pub(crate) async fn tell_everyone(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
     update: &Value,
 ) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
-    )
-    .bind(user_id)
-    .execute(&mut **tx)
-    .await?;
-    let inboxes = untold(tx, user_id).await?;
+    let inboxes = delivery::inboxes(tx, user_id, Audience::KnownTo).await?;
+    owe_again(tx, user_id).await?;
     delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
 }
 
 /// Every address of a server that was not told of the account's key yet. The row of such a server names its host;
 /// where it is reached is where the account is known there ([`known_to::inboxes`]), which finds a server that moved
-/// its inboxes since. Whatever tells such a server goes to these, and never to one inbox that stands for it.
+/// its inboxes since. A changed profile goes to these too, and never to one inbox that stands for such a server.
 pub(crate) async fn untold(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
     let hosts: HashSet<String> = sqlx::query_scalar(
         "SELECT host FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL",
@@ -302,7 +295,7 @@ pub(crate) async fn forget_unowed(tx: &mut PgConnection, user_id: Uuid) -> AppRe
 
 /// An `Update` or a farewell is owed anew to the servers that were not told of the account's key: the key they know
 /// is kept for it.
-pub(crate) async fn owe_again(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+async fn owe_again(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
     )

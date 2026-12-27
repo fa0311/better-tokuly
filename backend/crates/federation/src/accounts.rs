@@ -305,6 +305,9 @@ impl Federation {
         tokuly_core::to_end(async move { federation.turn_on(user_id).await }).await
     }
 
+    /// Whoever did not take the farewell has the account as it was before it was turned off: every server it is still
+    /// known to hears how it reads now, also of what was not sent any more then (another key, the end of a move).
+    ///
     /// One transaction: from the cancelled farewell to the `Update` nothing is owed to the servers that were not told of
     /// the account's key, and the hourly pass lets go of a server nothing is owed to.
     async fn turn_on(&self, user_id: Uuid) -> AppResult<()> {
@@ -316,10 +319,15 @@ impl Federation {
         };
         let mut tx = self.core.db.begin().await?;
         let key = handover::lock(&mut tx, user_id).await?;
-        sqlx::query("UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
+        let turned = sqlx::query(
+            "UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1 AND NOT enabled",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        if turned.rows_affected() == 0 {
+            return Ok(()); // on already
+        }
         // The farewell of an earlier "off" must not arrive after this "on".
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', retry_at = NULL, completed_at = now()
@@ -331,8 +339,13 @@ impl Federation {
         if let (Some(actor), Some(person)) = (actor, person)
             && key.as_deref() == Some(actor.public_key_pem.as_str())
         {
+            sqlx::query("UPDATE federation_accounts SET told_moved_to = $2 WHERE user_id = $1")
+                .bind(user_id)
+                .bind(actor.moved_to())
+                .execute(&mut *tx)
+                .await?;
             let update = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-            handover::tell_the_untold(&mut tx, user_id, &update).await?;
+            handover::tell_everyone(&mut tx, user_id, &update).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -395,7 +408,7 @@ impl Federation {
         let pem = key.public_key_pem().map_err(AppError::internal)?;
         let sealed = self.core.keys.seal(ACCOUNT_KEY_LABEL, &key.to_pkcs8().map_err(AppError::internal)?);
         let key_name = format!("key-{}", new_id());
-        let (mut tx, person, actor_id) = loop {
+        let (mut tx, person, actor) = loop {
             let Some(actor) = self.federating(user_id).await? else {
                 bail!(precondition, "FEDERATION_OFF", "the account does not federate")
             };
@@ -404,18 +417,17 @@ impl Federation {
             let mut tx = self.core.db.begin().await?;
             handover::lock(&mut tx, user_id).await?;
             // Moved, or came back, since the document was made: its `Update` would not be sent, and nobody told of the key.
-            if moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri)
-                == actor.moved.map(|moved| moved.uri)
-            {
-                break (tx, person, actor.actor_id);
+            if moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri).as_deref() == actor.moved_to() {
+                break (tx, person, actor);
             }
         };
         let digest = digest_of(&person);
-        let announcement = documents::update_actor(&self.urls, actor_id, person, new_id());
+        let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
         // Suspended meanwhile: nobody would be told of the key.
         let former: Option<Uuid> = sqlx::query_scalar(
             "WITH replaced AS (
-                 UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_name = $5, key_created_at = now(), announced = $4
+                 UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_name = $5, key_created_at = now(), announced = $4,
+                        told_moved_to = $6
                  WHERE user_id = $1 AND enabled AND NOT told_suspended RETURNING user_id, old.key_name, old.public_key_pem, old.private_key)
              INSERT INTO federation_former_keys (user_id, key_name, public_key_pem, private_key)
              SELECT user_id, key_name, public_key_pem, private_key FROM replaced
@@ -426,6 +438,7 @@ impl Federation {
         .bind(&pem)
         .bind(digest)
         .bind(&key_name)
+        .bind(actor.moved_to())
         .fetch_optional(&mut *tx)
         .await?;
         let Some(former) = former else { bail!(precondition, "FEDERATION_OFF", "the account does not federate") };
@@ -465,24 +478,31 @@ impl Federation {
     }
 
     /// Sends the account's actor to its followers' servers (`Update(Person)`)
-    /// if it reads otherwise than when they were last told.
+    /// if it reads otherwise than when they were last told. Where the account lives is told to every server that knows
+    /// it, in the transaction that changes it ([`crate::leaving`]).
     pub async fn announce_profile(&self, user_id: Uuid) -> AppResult<()> {
-        let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
-        let person = self.actor_document(&actor).await?;
-        let mut tx = self.core.db.begin().await?;
-        let changed = sqlx::query(
-            "UPDATE federation_accounts SET announced = $2
-             WHERE user_id = $1 AND enabled AND public_key_pem = $3 AND announced IS DISTINCT FROM $2",
-        )
-        .bind(user_id)
-        .bind(digest_of(&person))
-        // A key replaced meanwhile was announced with the profile as it is.
-        .bind(&actor.public_key_pem)
-        .execute(&mut *tx)
-        .await?;
-        if changed.rows_affected() == 0 {
-            return Ok(());
-        }
+        let (mut tx, actor, person) = loop {
+            let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
+            let person = self.actor_document(&actor).await?;
+            let mut tx = self.core.db.begin().await?;
+            let changed = sqlx::query(
+                "UPDATE federation_accounts SET announced = $2
+                 WHERE user_id = $1 AND enabled AND public_key_pem = $3 AND announced IS DISTINCT FROM $2",
+            )
+            .bind(user_id)
+            .bind(digest_of(&person))
+            // A key replaced meanwhile was announced with the profile as it is.
+            .bind(&actor.public_key_pem)
+            .execute(&mut *tx)
+            .await?;
+            if changed.rows_affected() == 0 {
+                return Ok(());
+            }
+            // Moved, or came back, since the document was made: its `Update` would not be sent.
+            if moves::moved_to(&mut *tx, user_id).await?.map(|moved| moved.target_uri).as_deref() == actor.moved_to() {
+                break (tx, actor, person);
+            }
+        };
         let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
         let inboxes = delivery::inboxes(&mut tx, user_id, Audience::Profile).await?;
         delivery::queue(
