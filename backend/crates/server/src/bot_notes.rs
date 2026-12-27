@@ -574,6 +574,7 @@ async fn somebody_else_does_not_use_up_the_hour_of_the_asker() {
     let (aoi, ren) = (bot.asker("aoi").await, bot.asker("ren").await);
     let (public, followers) = (Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_FOLLOWERS);
     let (friends, private) = (Visibility::VISIBILITY_FRIENDS, Visibility::VISIBILITY_PRIVATE);
+    bot.allows(&ren, true).await;
     locks(&bot, &ren, true).await;
     let first = bot.post(&ren, "ひとつめ", |_| {}).await;
     let second = bot.reply(&ren, &first, "ふたつめ").await;
@@ -585,7 +586,8 @@ async fn somebody_else_does_not_use_up_the_hour_of_the_asker() {
     let mut asked = Vec::new();
     for _ in 0..4 {
         let note = bot.reply(&aoi, &above, "@tokuly_bot どう思う？").await;
-        assert_eq!(failed(&bot.answered(&aoi, &note).await.0), None);
+        let (answer, prompt) = bot.answered(&aoi, &note).await;
+        assert!(failed(&answer).is_none() && prompt.contains("みっつめ"), "it is read from Ren's notes");
         asked.push(note);
     }
 
@@ -606,7 +608,11 @@ async fn somebody_else_does_not_use_up_the_hour_of_the_asker() {
     }
     for note in &asked {
         let answer = bot.note(&aoi, note).await.bot_answer;
-        assert!(answer.state == NOTE_ANSWER_STATE_REMOVED && bot.questions(note).await.len() == 1);
+        assert_eq!(
+            (answer.state.as_known(), bot.questions(note).await.len()),
+            (Some(NOTE_ANSWER_STATE_REMOVED), 1),
+            "{answer:?}"
+        );
     }
     let note = bot.post(&aoi, "@tokuly_bot べつのこと", |_| {}).await;
     let (answer, _) = bot.answered(&aoi, &note).await;
