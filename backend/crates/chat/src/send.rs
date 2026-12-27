@@ -488,7 +488,9 @@ impl Chat {
             return;
         }
         let ids: Vec<Uuid> = row.attachments().iter().filter_map(|a| Uuid::parse_str(&a.asset_id).ok()).collect();
-        assets::settle_files(&self.core, &ids).await;
+        // The message is sent, so it is shown whatever the answer is: until a worker has moved what is not in place,
+        // its pictures do not load.
+        let _ = assets::settle_files(&self.core, &ids).await;
     }
 
     /// The side effects of a message outside the chat domain.

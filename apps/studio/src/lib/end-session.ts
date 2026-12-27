@@ -21,12 +21,7 @@ const LIMIT_MS = 10_000;
  */
 export async function endSession(refreshToken: string): Promise<boolean> {
   try {
-    await asNobody
-      .service(identity.AuthService)
-      .signOut(
-        { allAccountsOnDevice: true, parkedRefreshTokens: [refreshToken] },
-        { timeoutMs: LIMIT_MS },
-      );
+    await asNobody.service(identity.AuthService).signOut({ refreshToken }, { timeoutMs: LIMIT_MS });
     return true;
   } catch {
     return false;

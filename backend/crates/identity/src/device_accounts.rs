@@ -485,7 +485,7 @@ impl Identity {
     }
 
     /// Ends `session_id`, or with `all` every session of the account.
-    async fn sign_out_device_account(
+    pub(crate) async fn sign_out_device_account(
         &self,
         meta: &ClientMeta,
         user_id: Uuid,

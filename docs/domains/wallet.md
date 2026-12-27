@@ -23,7 +23,7 @@ bundled: purchases go through a pluggable provider interface with a built-in
   (a sale, a gift, a reward, an adjustment) is refused when its account is
   locked, `NOT_FOR_BOTS` (`ledger::NOT_FOR_BOTS`), before anything moves.
   Domains that pay on their own (quest, ask rounds, monetization) settle it as
-  nothing owed.
+  nothing owed, and the refusal of an erased account too (`ledger::has_no_wallet`).
 - Entry kinds: `grant` (purchases, daily bonus, other domains), `spend`,
   `transfer` (coins to earnings, plus the platform fee), `refund`, `payout`,
   `payout_settlement`, `adjustment` (staff) and `closure` (account deletion).
@@ -42,8 +42,9 @@ moves, and the open confirmation shows the new price and waits for another tap.
 - `RequestPayout` names the money for the coins and its currency, compared with the rate the request is written with.
 - An idempotency key belongs to the price it was used with: the same request again is the same purchase or payout, at the
   price agreed then, and with another price `IDEMPOTENCY_KEY_REUSED`.
-- A price another domain sets is that domain's to compare, before it has the wallet move the coins: stamp packs. A gift
-  names its coins itself, and an application's payment is fixed when it is asked for, before the person sees it.
+- A price another domain sets is that domain's to compare, before it has the wallet move the coins: a stamp pack, a hint
+  about a flame, a streak's return. A gift names its coins itself, and an application's payment is fixed when it is
+  asked for, before the person sees it.
 - A client keeps the price a confirmation opened with, whatever its lists say since, until the server refuses it.
 
 ### Spending limit
@@ -120,7 +121,7 @@ The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
 same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
 `refund_by_key`) when what is paid for is a row of its own that must change with
-the coins, as a streak restore or a live gift; it locks its own rows first and
+the coins, as a streak restore, a live gift or a hint about a flame; it locks its own rows first and
 holds nothing slow while the account is locked. A transfer needs the payer's
 `ledger_tx::spending_ceiling`, read before the transaction opens, and a
 transaction that may queue at an account starts with `ledger_tx::bound`.

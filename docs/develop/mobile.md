@@ -66,7 +66,8 @@ is its own duty:
   token it still holds goes out, and any other is refused (`ACCOUNT_LEFT`). A sign-out waits behind
   a switch on its way and ends the account that was in use when it was asked.
 - A signed-out session's token is kept until the server has ended the session, and with it its push
-  registrations.
+  registrations. That needs no access token: a sign-out long after the last request ends the
+  session as well.
 
 ## Consent
 

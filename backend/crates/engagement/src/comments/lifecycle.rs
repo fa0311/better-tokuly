@@ -13,7 +13,7 @@
 //! reply, then the subject's statistics row — so concurrent changes to one
 //! thread wait for each other instead of deadlocking.
 use sqlx::PgConnection;
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{events, prelude::*, takedown};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, engagement::HoldReason};
 
@@ -308,14 +308,19 @@ pub(crate) async fn delete(
 
 /// Lets go of what comments about to be deleted hold elsewhere: their
 /// uploads, and the engagement data that has them as its subject (likes,
-/// bookmarks, counters).
+/// bookmarks, counters). The uploads of those that come back stay with them.
 pub(crate) async fn release(conn: &mut PgConnection, comment_ids: &[Uuid]) -> AppResult<()> {
     let with_image: Vec<Uuid> =
         sqlx::query_scalar("SELECT id FROM comments WHERE id = ANY($1) AND image_asset_id IS NOT NULL ORDER BY id")
             .bind(comment_ids)
             .fetch_all(&mut *conn)
             .await?;
-    for comment_id in with_image {
+    let back = if with_image.is_empty() {
+        Vec::new()
+    } else {
+        takedown::on_their_way_back(&mut *conn, "comments", &with_image).await?
+    };
+    for comment_id in with_image.into_iter().filter(|id| !back.contains(id)) {
         assets::detach_holder(&mut *conn, &image_holder(comment_id)).await?;
     }
     cleanup::forget_subjects(conn, SubjectType::SUBJECT_TYPE_COMMENT as i32, comment_ids).await

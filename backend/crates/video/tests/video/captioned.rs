@@ -7,6 +7,7 @@ use crate::{common, pipeline::processed_video};
 use common::*;
 use tokio::net::TcpListener;
 use tokuly_core::storage::Bucket;
+use tokuly_media::assets::Settled;
 use tokuly_proto::video::*;
 use tokuly_testkit::TestUser;
 use url::Url;
@@ -201,7 +202,13 @@ async fn the_playlist_of_a_narrowed_video_ends_and_the_new_one_has_its_tracks() 
     };
     let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &narrow).await.unwrap();
     let file = id(&before.studio.as_option().unwrap().asset_id);
-    while !tokuly_media::assets::settle_files(&ctx.app.core, &[file]).await {}
+    let settled = loop {
+        match tokuly_media::assets::settle_files(&ctx.app.core, &[file]).await {
+            Settled::Moving => {}
+            settled => break settled,
+        }
+    };
+    assert_eq!(settled, Settled::InPlace);
     let told = ctx.app.events("media.asset.put_away").await;
     let told = told.into_iter().find(|event| event.data["asset_id"] == file.to_string()).expect("the files moved");
     ctx.video.handle_event(told).await.unwrap();

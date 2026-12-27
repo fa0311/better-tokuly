@@ -14,6 +14,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { BotMentionHint } from "#/features/chat/bot";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { markNoteDeleted, muteClient, noteClient } from "./api";
@@ -48,6 +49,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
     },
   });
   const changed = useStore(form.store, ({ values }) => editChanges(note, values));
+  const text = useStore(form.store, ({ values }) => values.text);
   return (
     <form.AppForm>
       <FormDialog
@@ -77,6 +79,9 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
             <field.TextArea namespace="notes" live aria-label={t("edit.title")} rows={6} />
           )}
         </form.AppField>
+        {text !== note.text && text.includes("@") && (
+          <BotMentionHint text={text} className="rounded-xl" />
+        )}
         <form.AppField name="adultsOnly">
           {(field) => (
             <field.Control>

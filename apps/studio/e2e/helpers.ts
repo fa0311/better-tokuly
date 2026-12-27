@@ -101,6 +101,28 @@ export async function refreshStatus(
   return answer.status();
 }
 
+/** How many devices `as` is signed in on, as their list of sessions has it. */
+export async function sessionsOf(request: APIRequestContext, as: Account): Promise<number> {
+  const { sessions } = await rpc<{ sessions: unknown[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSessions",
+    {},
+    as,
+  );
+  return sessions.length;
+}
+
+/** The kinds of what the security log of `as` says. */
+export async function securityLogOf(request: APIRequestContext, as: Account): Promise<string[]> {
+  const { events } = await rpc<{ events: { type: string }[] }>(
+    request,
+    "tokuly.identity.v1.AccountService/ListSecurityEvents",
+    {},
+    as,
+  );
+  return events.map((event) => event.type);
+}
+
 /** Makes `as` a channel called `name`; returns its ID. */
 export async function createChannel(
   request: APIRequestContext,

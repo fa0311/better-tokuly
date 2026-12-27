@@ -55,9 +55,16 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Has the files be where they belong, however slow the machine is: what a worker would finish after
-/// the time a request waits is waited for here.
+/// the time a request waits is waited for here. A move that fails is no slow machine.
 pub async fn settle_files(core: &tokuly_core::Core, id: Uuid) {
-    while !tokuly_media::assets::settle_files(core, &[id]).await {}
+    use tokuly_media::assets::{Settled, settle_files};
+    loop {
+        match settle_files(core, &[id]).await {
+            Settled::InPlace => return,
+            Settled::Moving => {}
+            Settled::Failed => panic!("the files of {id} could not be moved"),
+        }
+    }
 }
 
 pub fn asset_id(asset: &Asset) -> Uuid {

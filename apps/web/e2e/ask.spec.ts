@@ -1,5 +1,7 @@
 import { crc32, deflateSync } from "node:zlib";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { ask as askApi } from "@tokuly/api";
 import { buyCoins } from "./coins";
 import { keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
@@ -983,6 +985,92 @@ test("buying a hint about a flame is confirmed and lowers the coin balance", asy
   await expect(page.getByRole("link", { name: new RegExp(String(after)) })).toBeVisible();
 });
 
+test("a hint bought on another device meanwhile is given, not the next one sold", async ({
+  page,
+  request,
+  me,
+}) => {
+  const [voter] = await circleOf(request, me, 4);
+  await sendFlame(request, voter!, me);
+  await grantCoins(request, me);
+  await open(page, "/ask/flames");
+  const flame = page.getByTestId("flame-row").first();
+  await flame.getByRole("button", { name: /ヒントを見る/ }).click({ timeout: 20_000 });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("hint-price").getByText(coins(30))).toBeVisible();
+
+  const { flames } = await rpc<{ flames: { id: string }[] }>(
+    request,
+    `${POLLS}/ListFlames`,
+    {},
+    me,
+  );
+  const purchase = {
+    flameId: flames[0]!.id,
+    position: 1,
+    expectedPrice: 30,
+    idempotencyKey: "another-device-0001",
+  };
+  await rpc(request, `${POLLS}/BuyHint`, purchase, me);
+
+  await dialog.getByRole("button", { name: "コインをつかう" }).click();
+  await expect(page.getByText("ヒントをゲット！", { exact: true })).toBeVisible();
+  await expect(flame.getByTestId("flame-hints").getByRole("listitem")).toHaveCount(1);
+  // The second is offered at its own price, and nothing was taken for it.
+  await expect(flame.getByRole("button", { name: /ヒントを見る/ })).toContainText("60");
+  expect((await movementsOf(request, me, "ask.hint")).map((entry) => entry.coinsDelta)).toEqual([
+    "-30",
+  ]);
+});
+
+test("a hint whose price changed shows the new one in place and waits to be agreed to", async ({
+  page,
+  request,
+  me,
+}) => {
+  const [voter] = await circleOf(request, me, 4);
+  await sendFlame(request, voter!, me);
+  await grantCoins(request, me);
+  // The price is a setting of the server: this page was told an older one, until it asks again.
+  let shown = 20n;
+  await page.route("**/tokuly.ask.v1.ComplimentService/ListFlames", async (route) => {
+    const response = await route.fetch();
+    const read = fromBinary(askApi.ListFlamesResponseSchema, await response.body());
+    for (const each of read.flames) each.nextHintPrice = shown;
+    await route.fulfill({
+      response,
+      body: Buffer.from(toBinary(askApi.ListFlamesResponseSchema, read)),
+    });
+  });
+  await open(page, "/ask/flames");
+  const flame = page.getByTestId("flame-row").first();
+  await flame.getByRole("button", { name: /ヒントを見る/ }).click({ timeout: 20_000 });
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "コインをつかう" });
+  await expect(dialog.getByTestId("hint-after").getByText(coins(80))).toBeVisible();
+  const parts = [dialog, confirm, dialog.getByRole("button", { name: "キャンセル" })];
+  const places = async () => Promise.all(parts.map((part) => part.boundingBox()));
+  // It has slid in to the end, and the button is raised under the mouse as it will be after the press.
+  await confirm.hover();
+  await expect(async () => {
+    const first = await places();
+    await page.waitForTimeout(100);
+    expect(await places()).toEqual(first);
+  }).toPass();
+  const before = await places();
+
+  shown = 30n;
+  await confirm.click();
+  await expect(dialog.getByText("価格が変わったよ。もう一度たしかめてね")).toBeVisible();
+  await expect(dialog.getByTestId("hint-price").getByText(coins(30))).toBeVisible();
+  await expect(dialog.getByTestId("hint-after").getByText(coins(70))).toBeVisible();
+  expect(await places()).toEqual(before);
+  expect(await movementsOf(request, me, "ask.hint")).toEqual([]);
+
+  await confirm.click();
+  await expect(page.getByText("ヒントをゲット！ 30コインつかったよ")).toBeVisible();
+});
+
 test("someone short on coins is sent to the wallet instead of being charged", async ({
   page,
   request,
@@ -1000,7 +1088,7 @@ test("someone short on coins is sent to the wallet instead of being charged", as
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("hint-short")).toHaveText("コインが30たりないよ");
   await expect(dialog.getByRole("button", { name: "コインをつかう" })).toHaveCount(0);
-  await dialog.getByRole("link", { name: "コインを買いにいく" }).click();
+  await dialog.getByRole("button", { name: "コインを買いにいく" }).click();
   await expect(page).toHaveURL(/\/wallet$/);
   expect(await coinsOf(request, me)).toBe("0");
 });

@@ -14,6 +14,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { BotMentionHint } from "#/features/chat/bot";
 import { compactCount, useEngagement } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -272,7 +273,7 @@ function ReplyBox({ note }: { note: notes.Note }) {
   };
 
   if (!me?.user) return null;
-  return (
+  const box = (
     <div
       className="mt-3 flex items-end gap-2.5 rounded-[1.25rem] border-2 border-line bg-surface p-2.5 focus-within:border-brand"
       data-testid="reply-box"
@@ -323,6 +324,12 @@ function ReplyBox({ note }: { note: notes.Note }) {
         {!send.isPending && <SendHorizontal className="size-4" />}
       </Button>
     </div>
+  );
+  return (
+    <>
+      {box}
+      {text.includes("@") && <BotMentionHint text={text} className="mt-2 rounded-xl" />}
+    </>
   );
 }
 
