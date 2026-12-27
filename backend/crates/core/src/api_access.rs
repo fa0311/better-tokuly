@@ -1948,7 +1948,8 @@ mod tests {
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
             (
                 "dev.v1.AppService",
-                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers ListAppWebhookHosts ProveAppWebhookHost",
+                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers \
+                 ListAppWebhookHosts ProveAppWebhookHost",
             ),
             (
                 "dev.v1.AuthorizationService",
