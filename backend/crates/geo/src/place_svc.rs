@@ -860,8 +860,8 @@ impl PlaceService for Geo {
             };
             // The place itself only for whom it is named, otherwise the friend.
             let opens = |place: Option<&crate::state::StayPlace>| match place {
-                Some(place) => format!("/map?place={}", place.id),
-                None => format!("/map?friend={user_id}"),
+                Some(place) => tokuly_core::pages::map_place(place.id),
+                None => tokuly_core::pages::map_friend(user_id),
             };
             let name = tokuly_identity::summary(&self.core, user_id).await?.display_name;
             // Checking in is saying where one is, to one's friends: all of them
@@ -885,7 +885,7 @@ impl PlaceService for Geo {
             let tells_where = |ja: &str, en: &str| TellsWhere {
                 where_id,
                 title: Localized::new(ja, en),
-                path: format!("/map?friend={user_id}"),
+                path: tokuly_core::pages::map_friend(user_id),
             };
             for friend in &tagged {
                 let named = named_to(Some(*friend));
@@ -929,7 +929,7 @@ impl PlaceService for Geo {
             let place_name = shareable.map_or_else(|| area.label(ja), |place| place.name.clone());
             let mut entry = ActivityEntry::new(user_id, "geo.visit", ActivityAudience::Friends, summary)
                 .with(tagged)
-                .path("/map")
+                .path(tokuly_core::pages::MAP)
                 .data(serde_json::json!({ "visit_id": row.id, "message": message, "place_name": place_name, "check_in": true }))
                 .happened_at(Some(where_id))
                 .needing_where();

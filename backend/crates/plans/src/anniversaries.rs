@@ -37,8 +37,8 @@ const COUNTERS_PER_FRIEND_PER_DAY: u32 = 5;
 /// Milestones listed ahead on a counter.
 const UPCOMING_MILESTONES: usize = 3;
 
-pub(crate) fn anniversary_path(id: Uuid) -> String {
-    format!("/plans/anniversaries/{id}")
+pub(crate) fn anniversary_path(id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::plans_anniversary(id)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
