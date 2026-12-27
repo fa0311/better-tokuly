@@ -14,6 +14,7 @@ import { toast } from "#/components/toast";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
+import { OnTheWay, usePlanTrips } from "./on-the-way";
 
 /** Who is in the plan, by answer: going first, then maybe, waiting, not answered, declined. */
 const ORDER = [
@@ -29,6 +30,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const trips = usePlanTrips(plan);
   const [picking, setPicking] = useState(false);
 
   const invite = useMutation({
@@ -82,35 +84,39 @@ export function Participants({ plan }: { plan: plans.Plan }) {
           <Text className="text-xs font-black text-ink-soft">
             {t(`rsvp.group.${rsvpKey(group.rsvp)}`)} · {group.people.length}
           </Text>
-          {group.people.map((participant) => (
-            <Pressable
-              key={participant.user?.id}
-              accessibilityRole="button"
-              onPress={() => participant.user && router.push(`/u/${participant.user.handle}`)}
-              className="flex-row items-center gap-3"
-            >
-              <UserFace link={false} user={participant.user} size="sm" />
-              <View className="flex-1">
-                <View className="flex-row items-center gap-1.5">
-                  <UserName
-                    link={false}
-                    user={participant.user}
-                    size="md"
-                    className="font-black text-ink"
-                  />
-                  {participant.role === plans.PlanRole.HOST && (
-                    <Text className="text-xs font-black text-brand">{t("people.host")}</Text>
-                  )}
-                  {participant.role === plans.PlanRole.CO_HOST && (
-                    <Text className="text-xs font-black text-brand">{t("people.coHost")}</Text>
-                  )}
+          {group.people.map((participant) => {
+            const trip = trips.find(({ user }) => user?.id === participant.user?.id);
+            return (
+              <Pressable
+                key={participant.user?.id}
+                accessibilityRole="button"
+                onPress={() => participant.user && router.push(`/u/${participant.user.handle}`)}
+                className="flex-row items-center gap-3"
+              >
+                <UserFace link={false} user={participant.user} size="sm" />
+                <View className="flex-1">
+                  <View className="flex-row items-center gap-1.5">
+                    <UserName
+                      link={false}
+                      user={participant.user}
+                      size="md"
+                      className="font-black text-ink"
+                    />
+                    {participant.role === plans.PlanRole.HOST && (
+                      <Text className="text-xs font-black text-brand">{t("people.host")}</Text>
+                    )}
+                    {participant.role === plans.PlanRole.CO_HOST && (
+                      <Text className="text-xs font-black text-brand">{t("people.coHost")}</Text>
+                    )}
+                  </View>
+                  {participant.comment ? (
+                    <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
+                  ) : null}
                 </View>
-                {participant.comment ? (
-                  <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
-                ) : null}
-              </View>
-            </Pressable>
-          ))}
+                {trip && <OnTheWay trip={trip} />}
+              </Pressable>
+            );
+          })}
         </View>
       ))}
       <FriendPicker

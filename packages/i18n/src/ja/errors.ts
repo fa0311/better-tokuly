@@ -827,6 +827,8 @@ export default {
   PLAN_CHANGED: "ちょうど予定が変わったみたい。もう一度ためしてね",
   PLAN_NOT_FOUND: "この予定は見つからなかったよ",
   PLAN_OVER: "この予定はもうおわったよ",
+  PLAN_TRIP_SHARED: "予定への「向かう」は、予定にいるともだちにだけ見えるよ",
+  PLAN_WITHOUT_PLACE: "この予定には場所がまだないよ",
   POLL_FINALIZED: "もう日にちが決まってるよ",
   POLL_NOT_CLOSED: "まだしめきってないよ",
   POLL_NOT_OPEN: "この日程調整はもうしめきったよ",

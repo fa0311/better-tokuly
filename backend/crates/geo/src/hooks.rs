@@ -205,7 +205,7 @@ impl DataExporter for GeoExporter {
             "trips": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'destination', dest_name, 'dest_lat', dest_lat, 'dest_lng', dest_lng,
                      'dest_user_id', dest_user_id, 'mode', mode, 'status', status, 'started_at', started_at, 'ended_at', ended_at,
-                     'shared_with', shared_with) ORDER BY started_at), '[]'::jsonb)
+                     'shared_with', shared_with, 'plan_id', plan_id) ORDER BY started_at), '[]'::jsonb)
                  FROM geo_trips WHERE user_id = $1", user_id).await?,
             "place_alerts_set": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'subject_id', subject_id, 'place_name', place_name, 'lat', lat, 'lng', lng,

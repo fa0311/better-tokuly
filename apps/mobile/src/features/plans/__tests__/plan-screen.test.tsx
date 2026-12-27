@@ -1,7 +1,7 @@
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, create, fromDate, plans } from "@tokuly/api";
+import { common, create, fromDate, geo, plans } from "@tokuly/api";
 import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -69,6 +69,12 @@ function signIn() {
   const sent: { method: string; request: unknown }[] = [];
   const service = {
     getPlan: async () => ({ plan: PLAN }),
+    listPlanTrips: async () => ({ trips: [] as geo.Trip[] }),
+    listActiveTrips: async () => ({ trips: [] }),
+    startTrip: async (request: unknown) => {
+      sent.push({ method: "startTrip", request });
+      return {};
+    },
     listFriends: async () => ({ friends: [{ user: YUI }, { user: AOI }] }),
     respondToPlan: async (request: { rsvp: plans.Rsvp }) => {
       sent.push({ method: "respondToPlan", request });
@@ -168,11 +174,38 @@ describe("PlanScreen", () => {
     expect(await screen.findByText("あなたの返事")).toBeOnTheScreen();
   });
 
-  it("starts the way to its place", async () => {
-    signIn();
+  it("starts the way to it, for the friends in it", async () => {
+    const { sent } = signIn();
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("action-wayThere")));
     expect(await screen.findByTestId("trip-sheet")).toHaveTextContent(/駅前カラオケ/);
+    expect(screen.getByTestId("trip-lead")).toHaveTextContent(/この予定にいるともだち/);
+    await act(async () => fireEvent.press(screen.getByTestId("trip-start")));
+    expect(sent).toMatchObject([
+      {
+        method: "startTrip",
+        request: { destination: { target: { case: "planId", value: "p1" }, name: "駅前カラオケ" } },
+      },
+    ]);
+  });
+
+  it("says who is on their way, and leads to them on the map", async () => {
+    const { service } = signIn();
+    service.listPlanTrips = async () => ({
+      trips: [
+        create(geo.TripSchema, {
+          id: "t1",
+          user: YUI,
+          status: geo.TripStatus.ACTIVE,
+          eta: fromDate(new Date(Date.now() + 8 * 60_000)),
+        }),
+      ],
+    });
+    await show(<PlanScreen planId="p1" />);
+    const chip = await screen.findByTestId("on-the-way");
+    expect(chip).toHaveTextContent(/あと8分/);
+    await act(async () => fireEvent.press(chip));
+    expect(router.push).toHaveBeenLastCalledWith("/map?friend=yui");
   });
 
   it("returns to the plans list after leaving a plan opened without navigation history", async () => {

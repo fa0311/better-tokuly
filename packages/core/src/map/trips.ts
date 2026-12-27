@@ -1,6 +1,14 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, toMillis } from "@tokuly/api";
-import { type ClientSource, journal, pushAfter, pushTo, rememberGone, wasGone } from "../query";
+import {
+  type ClientSource,
+  journal,
+  pushAfter,
+  pushTo,
+  pushToAll,
+  rememberGone,
+  wasGone,
+} from "../query";
 import { mapKeys } from "./keys";
 
 /** Trips ("on my way"), the same in both apps: whose are under way, starting and ending one, its arrival in words. */
@@ -15,9 +23,9 @@ export const TRAVEL_MODES = [
   { mode: geo.TravelMode.TRANSIT, key: "transit" },
 ] as const;
 
-/** Where to: a friend, a place of the directory, or a point. */
+/** Where to: a friend, a place of the directory, a plan the viewer is in, or a point. */
 export type TripTarget =
-  | Extract<NonNullable<geo.Destination["target"]>, { case: "userId" | "placeId" }>
+  | Extract<NonNullable<geo.Destination["target"]>, { case: "userId" | "placeId" | "planId" }>
   | { case: "position"; value: { lat: number; lng: number } };
 
 export interface TripDestination {
@@ -25,11 +33,39 @@ export interface TripDestination {
   name: string;
 }
 
+/** Where a thing with a place leads: a plan as itself (its friends see the trip), a place of the directory, else the point. */
+export const wayTo = (to: {
+  planId?: string;
+  placeId?: string;
+  lat: number;
+  lng: number;
+  name: string;
+}): TripDestination => ({
+  name: to.name,
+  target: to.planId
+    ? { case: "planId", value: to.planId }
+    : to.placeId
+      ? { case: "placeId", value: to.placeId }
+      : { case: "position", value: { lat: to.lat, lng: to.lng } },
+});
+
 /** The trips under way the caller sees, theirs and friends'; pushes reach it through `tripTold`. */
 export const activeTripsQuery = (client: Trips) => ({
   queryKey: mapKeys.trips,
   queryFn: async ({ signal }: { signal: AbortSignal }): Promise<geo.Trip[]> =>
     (await client().listActiveTrips({}, { signal })).trips,
+  staleTime: 60_000,
+  persister: journal,
+});
+
+/**
+ * Who is on their way to a plan or got there today, as far as the viewer sees them: one trip a person.
+ * Who is not in it says nothing. Pushes reach it as they reach the trips under way.
+ */
+export const planTripsQuery = (client: Trips, planId: string) => ({
+  queryKey: mapKeys.planTrips(planId),
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<geo.Trip[]> =>
+    (await client().listPlanTrips({ planId }, { signal })).trips,
   staleTime: 60_000,
   persister: journal,
 });
@@ -53,6 +89,7 @@ export const directionsQuery = (client: Trips, userId: string, mode: geo.TravelM
  */
 export function tripTold(queryClient: QueryClient, trip: geo.Trip): void {
   const { id, revision } = trip;
+  planTripTold(queryClient, trip);
   if (trip.status !== geo.TripStatus.ACTIVE) {
     rememberGone(queryClient, id, revision);
     pushTo<geo.Trip[]>(queryClient, mapKeys.trips, (list) => list.filter((held) => held.id !== id));
@@ -67,6 +104,35 @@ export function tripTold(queryClient: QueryClient, trip: geo.Trip): void {
   });
 }
 
+/** The trip in its plan's list, where one that arrived stays; a person's later trip there replaces the one before. */
+function planTripTold(queryClient: QueryClient, trip: geo.Trip): void {
+  const { id, revision, status, user } = trip;
+  const target = trip.destination?.target;
+  if (target?.case !== "planId" || wasGone(queryClient, id, revision)) return;
+  const over = status === geo.TripStatus.CANCELLED;
+  pushTo<geo.Trip[]>(queryClient, mapKeys.planTrips(target.value), (list) => {
+    if (over) return list.filter((held) => held.id !== id);
+    const held = list.find((entry) => entry.user?.id === user?.id);
+    if (!held) return [...list, trip];
+    const later =
+      held.id === id
+        ? held.revision > revision
+        : toMillis(held.startedAt) > toMillis(trip.startedAt);
+    return later ? list : list.map((entry) => (entry === held ? trip : entry));
+  });
+}
+
+/** A trip the viewer saw is not theirs to see any more: off every list, for good. */
+export function tripGone(
+  queryClient: QueryClient,
+  { tripId, revision }: Pick<geo.TripGone, "tripId" | "revision">,
+): void {
+  rememberGone(queryClient, tripId, revision);
+  const without = (list: geo.Trip[]) => list.filter(({ id }) => id !== tripId);
+  pushTo<geo.Trip[]>(queryClient, mapKeys.trips, without);
+  pushToAll<geo.Trip[]>(queryClient, mapKeys.plansTrips, without);
+}
+
 /**
  * Sets off. The new trip replaces the caller's last one; what was pushed
  * meanwhile (it ended already) comes after it.
@@ -78,7 +144,9 @@ export async function startTrip(
 ): Promise<void> {
   await pushAfter<geo.Trip[]>(queryClient, mapKeys.trips, async () => {
     const { trip } = await client().startTrip({ destination: to, mode, notifyOnArrival: notify });
-    return trip && ((list) => [...list.filter(({ user }) => user?.id !== trip.user?.id), trip]);
+    if (!trip) return;
+    planTripTold(queryClient, trip);
+    return (list) => [...list.filter(({ user }) => user?.id !== trip.user?.id), trip];
   });
 }
 
@@ -131,6 +199,15 @@ export function tripArrival(
     at,
     left: { key: "trips.hoursLeft", hours: Math.floor(minutes / 60), minutes: minutes % 60 },
   };
+}
+
+/** Someone's trip in a plan's list, in one word: there already, how long it takes, or only that they are on their way. */
+export function planTripWord(
+  trip: Pick<geo.Trip, "status" | "eta">,
+  now: number,
+): { key: string; count?: number; hours?: number; minutes?: number } {
+  if (trip.status === geo.TripStatus.ARRIVED) return { key: "trips.there" };
+  return tripArrival(trip, now)?.left ?? { key: "trips.underWay" };
 }
 
 /** Where a trip may lead: places and addresses by their name, those around `near` first. */

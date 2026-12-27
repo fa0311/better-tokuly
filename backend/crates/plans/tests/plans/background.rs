@@ -11,7 +11,7 @@ use chrono::{DateTime, Duration, Utc};
 use common::*;
 use tokuly_core::events::Event;
 use tokuly_proto::{
-    common::SubjectType,
+    common::{LatLng, SubjectType},
     plans::{plans_event::Event as Push, *},
 };
 use tokuly_testkit::TestUser;
@@ -920,4 +920,68 @@ async fn the_export_holds_what_the_domain_knows_about_a_user() {
     let nobody = ctx.app.user("Nobody").await;
     let empty = exporter.export(nobody.id).await.unwrap();
     assert!(empty["plans"].as_array().unwrap().is_empty() && empty["countdowns"].as_array().unwrap().is_empty());
+}
+
+/// Whoever sets out for a plan shares their way with the people in it: who
+/// they are is asked, and every change of it is announced.
+#[tokio::test]
+async fn who_is_in_a_plan_is_told_whenever_it_changes() {
+    let ctx = start().await;
+    let users = ctx.group(&["ミカ", "ユイ", "ソウタ"]).await;
+    let (mika, yui, sota) = (&users[0], &users[1], &users[2]);
+    let place = PlanPlace {
+        name: "代々木公園".into(),
+        location: LatLng { lat: 35.67, lng: 139.69, ..Default::default() }.into(),
+        ..Default::default()
+    };
+    let request = CreatePlanRequest { place: place.into(), ..plan_at("花見", in_days(1), &[yui]) };
+    let plan = ctx.create_plan(mika, request).await;
+    let plan_id: uuid::Uuid = plan.id.parse().unwrap();
+    let told = async || {
+        let events = ctx.app.events("plans.plan.people_changed").await;
+        events.iter().filter(|event| event.data["plan_id"] == serde_json::json!(plan_id)).count()
+    };
+    let people = async || {
+        let mut people = ctx.app.core.outings.get(plan_id).await.unwrap().map(|outing| outing.people);
+        people.iter_mut().for_each(|people| people.sort());
+        people
+    };
+    let sorted = |users: &[&TestUser]| {
+        let mut ids: Vec<uuid::Uuid> = users.iter().map(|user| user.id).collect();
+        ids.sort();
+        Some(ids)
+    };
+    let outing = ctx.app.core.outings.get(plan_id).await.unwrap().expect("the plan");
+    assert_eq!(outing.place, Some(((35.67, 139.69), "代々木公園".into())));
+    assert!(outing.ahead);
+    assert_eq!((people().await, told().await), (sorted(&[mika, yui]), 0));
+
+    // Going instead of invited changes nothing; declining, and coming back, does.
+    ctx.rsvp(yui, &plan.id, Rsvp::RSVP_GOING).await;
+    assert_eq!(told().await, 0);
+    ctx.rsvp(yui, &plan.id, Rsvp::RSVP_DECLINED).await;
+    assert_eq!((people().await, told().await), (sorted(&[mika]), 1));
+    ctx.rsvp(yui, &plan.id, Rsvp::RSVP_MAYBE).await;
+    assert_eq!((people().await, told().await), (sorted(&[mika, yui]), 2));
+
+    let invite =
+        InviteToPlanRequest { plan_id: plan.id.clone(), user_ids: vec![sota.id.to_string()], ..Default::default() };
+    let _: InviteToPlanResponse = ctx.call(PLANS, "InviteToPlan", mika, &invite).await.unwrap();
+    assert_eq!((people().await, told().await), (sorted(&[mika, yui, sota]), 3));
+    let leave = LeavePlanRequest { plan_id: plan.id.clone(), ..Default::default() };
+    let _: LeavePlanResponse = ctx.call(PLANS, "LeavePlan", yui, &leave).await.unwrap();
+    assert_eq!((people().await, told().await), (sorted(&[mika, sota]), 4));
+
+    // An unanswered invitation ends with the friendship.
+    ctx.unfriend(mika, sota).await;
+    let removed = serde_json::json!({ "user_id": mika.id, "friend_id": sota.id, "blocked": false });
+    ctx.plans.handle_event(&event("social.friend.removed", mika.id, removed)).await.unwrap();
+    assert_eq!((people().await, told().await), (sorted(&[mika]), 5));
+
+    let cancel = CancelPlanRequest { plan_id: plan.id.clone(), ..Default::default() };
+    let _: CancelPlanResponse = ctx.call(PLANS, "CancelPlan", mika, &cancel).await.unwrap();
+    assert!(!ctx.app.core.outings.get(plan_id).await.unwrap().expect("the plan").ahead);
+    let taken = serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_PLAN as i32, "subject_id": plan_id, "reason": "spam", "moderator_id": mika.id });
+    ctx.plans.handle_event(&event("admin.content.removed", mika.id, taken)).await.unwrap();
+    assert_eq!((people().await, told().await), (None, 6));
 }

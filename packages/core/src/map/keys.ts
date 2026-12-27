@@ -13,6 +13,9 @@ export const mapKeys = {
   postingFix: ["geo", "postingFix"] as const,
   gatherings: ["geo", "gatherings"] as const,
   trips: ["geo", "trips"] as const,
+  /** Who is on their way to a plan, for every plan that was read. */
+  plansTrips: ["geo", "planTrips"] as const,
+  planTrips: (planId: string) => ["geo", "planTrips", planId] as const,
   sos: ["geo", "sos"] as const,
   alerts: ["geo", "alerts"] as const,
   shares: ["geo", "shares"] as const,
