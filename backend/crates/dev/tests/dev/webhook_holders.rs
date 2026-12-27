@@ -667,6 +667,21 @@ async fn a_replayed_refresh_token_takes_the_consents_webhooks_and_leaves_the_con
     assert_eq!(listed(&ctx, &again).await, [webhook.id]);
 }
 
+/// So is an authorization code presented twice.
+#[tokio::test]
+async fn a_replayed_code_takes_the_consents_webhooks_too() {
+    let ctx = start().await;
+    let (alice, dana) = (ctx.app.user("alice").await, ctx.app.user("dana").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let (code, verifier) = authorize(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+    let hooks = with_token(&alice, &access(&exchange(&ctx, &app, &code, &verifier).await));
+    create_webhook(&ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+    create_webhook(&ctx, &alice, "http://127.0.0.1:9/hook", FRIENDS).await;
+    assert_eq!(exchange(&ctx, &app, &code, &verifier).await.error(), "invalid_grant");
+    assert_eq!(webhooks_about(&ctx, alice.id).await, 1, "the one alice made herself");
+    assert_eq!(authorized(&ctx, &alice).await.len(), 1);
+}
+
 /// Giving its own token back (RFC 7009) says nothing of anybody else: what the application set up stays.
 #[tokio::test]
 async fn a_token_its_application_gives_back_leaves_the_webhooks() {
