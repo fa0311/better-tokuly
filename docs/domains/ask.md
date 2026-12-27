@@ -39,7 +39,7 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   |---|---|---|
   | suspended | unchanged everywhere | hidden while suspended |
   | deleted | unchanged, pictures included (the item holds the upload) | stay, without the name |
-  | blocked by the recipient (social) | unchanged | withdrawn if still waiting |
+  | blocked by the recipient (social) | unchanged | withdrawn if still waiting; one whose answer is [down](#behaviour) is not |
 
 - **Pictures** (question or prompt response, when the recipient's `allow_images` is on): the media pipeline
   re-encodes to WebP without metadata and the public asset view has neither owner nor file name. The one link to a
@@ -72,7 +72,7 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   |---|---|---|---|
   | an answer (`QUESTION`) | the answer, with its likes and comments | the question, waiting in the inbox of its recipient and for nobody else | nobody. Its author has the notice of the decision; the asker is told nothing and finds it waiting |
   | a question (`RECEIVED_QUESTION`) | the question for everyone, and an answer to it | | its recipient, that it was the question and not their answer (`ask.question_removed`) |
-  | a response on its page (`QUESTION`) | its place on the page, for good (`RESPONSE_KEPT_OFF_PAGE`): the words are somebody else's and cannot be changed | the response, with the prompt's owner | nobody |
+  | a response on its page (`QUESTION`) | its place on the page, until that is reversed (`RESPONSE_KEPT_OFF_PAGE`; its owner reads `kept_off_page`): the words are somebody else's and cannot be changed | the response, with the prompt's owner | nobody |
   | a response (`RECEIVED_QUESTION`) | the response for everyone, and its place on the page | | the prompt's owner (`ask.response_removed`) |
   | a prompt (`QUESTION`) | the prompt with its page | | nobody |
 
@@ -81,7 +81,28 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   did ([admin](admin.md#behaviour)): an answer taken down on its own stays down when its question comes back, and one that
   was given back while its question is down comes with the question. An answer in whose place a newer one stands, or whose
   question the recipient deleted meanwhile, does not come back, and the appeal says so. A signed question that waits does
-  not come back past a block between the two. The recipient is told nothing of a return.
+  not come back past a block between the two. Whose answer comes back with its question is told once, by this domain
+  (`ask.answer_back`; of a response's place on the page, `ask.response_back`), whether or not they had appealed
+  themselves: they were told when it went. Of an answer given back by its own appeal, the answer to the appeal has said
+  so; of a question nobody had answered, the recipient is told nothing.
+- **Down is not gone.** While the takedown of an answer can still be undone, its question counts as answered to everybody but
+  its recipient (`counts_as_answered!`): whoever asked cannot withdraw it (`QUESTION_ALREADY_ANSWERED`), it stays in their
+  list whatever its age, and a block between the two leaves it where it is. They still find it waiting, since nobody tells
+  them of the takedown. Its recipient has it in the inbox, and may answer, archive or delete it; once they
+  deleted it, there is nothing for the answer to come back to, and the sender may withdraw it like any other. Staff who
+  look at the question are told that the answer they read is down (`answer_taken_down`).
+
+  Once the takedown is final (the appeal refused, or the time for one over), the question is one that was never answered.
+  What is lost then:
+
+  | Final | Lost for good |
+  |---|---|
+  | the takedown of an answer | the answer, with its likes and comments. The question can be withdrawn and leaves the sender's list with its age. One that is signed is withdrawn at once if the two have blocked each other since |
+  | the takedown of a question | the question and the answer to it, also an answer whose own appeal was granted and that waited for the question |
+  | either, because an account was erased | whoever asked: a question of theirs that is down, and so the answer to it. Whoever was asked: their answer |
+
+  The author of an answer that waited reads on the page of the decision that it cannot be brought back; no notification
+  says so.
 - **A case about something received is about its sender, whom it hides**, signed or not. The subject resolver names nobody
   as its owner, to staff as to the recipient. Site moderation asks `sender_for_moderation` instead
   ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden owner of the case and of a takedown without one,
@@ -156,6 +177,8 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
 - `admin.content.removed` / `admin.content.restored` — `SUBJECT_TYPE_QUESTION` or `SUBJECT_TYPE_RECEIVED_QUESTION`:
   removes the answer, question, prompt or response with that ID as described under [Behaviour](#behaviour) / puts it back.
   Of a question both types are told, for the answer goes with it.
+- `admin.content.expunged` — the takedown of an answer is final: its question, if signed and still waiting, is withdrawn when
+  the two have blocked each other since.
 - `media.asset.deleted` — the image leaves the question, response or answer; an answer that was only that image
   goes with it.
 
@@ -184,6 +207,8 @@ mute (it would reveal the sender).
 | `ask.flame` | the picked friend | none | `/ask/flames` |
 | `ask.question_removed` | box owner, if they had it in front of them | none; it names no question either | `/ask/inbox` |
 | `ask.response_removed` | prompt owner, the same | none | `/ask/prompts/<prompt>` |
+| `ask.answer_back` | box owner, when their answer is back with its question | none | `/ask/q/<question>` |
+| `ask.response_back` | prompt owner, when a response is back on their page | none | `/ask/prompts/<prompt>` |
 
 ## Background work
 

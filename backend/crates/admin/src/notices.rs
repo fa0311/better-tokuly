@@ -278,8 +278,8 @@ fn appeal_result(decided: ModerationActionKind, outcome: AppealOutcome, content:
             "We looked again, and your picture or video can be shown to everyone it was meant for.",
         ),
         (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) => Localized::new(
-            "もう一度確認し、削除の判断を取り消しました。ご迷惑をおかけしました。",
-            "We looked again and took the decision back. We are sorry for the trouble.",
+            "もう一度確認し、削除の判断を取り消しました。",
+            "We looked again and took the decision back.",
         ),
         (AppealOutcome::APPEAL_OUTCOME_REVERSED, _) => Localized::new(
             "もう一度確認し、判断を取り消しました。ご迷惑をおかけしました。",
@@ -295,8 +295,14 @@ fn appeal_result(decided: ModerationActionKind, outcome: AppealOutcome, content:
         ),
     };
     let Some(content) = content else { return result };
-    let content = content_result(content);
-    Localized::new(format!("{}{}", result.ja, content.ja), format!("{} {}", result.en, content.en))
+    let of_content = content_result(content);
+    let (mut ja, mut en) = (format!("{}{}", result.ja, of_content.ja), format!("{} {}", result.en, of_content.en));
+    // (That it cannot be brought back is said with an apology of its own.)
+    if outcome == AppealOutcome::APPEAL_OUTCOME_REVERSED && content != Return::Never {
+        ja.push_str("ご迷惑をおかけしました。");
+        en.push_str(" We are sorry for the trouble.");
+    }
+    Localized::new(ja, en)
 }
 
 /// What becomes of content whose removal was taken back. The decision page
@@ -554,7 +560,8 @@ mod tests {
 
     fn answered(locale: &str, decided: ModerationActionKind, standing: Standing) -> Mail {
         let outcome = AppealOutcome::APPEAL_OUTCOME_REVERSED;
-        appeal_answered_mail(locale, "Asia/Tokyo", decided, outcome, "<確認>しました", None, standing)
+        let content = (decided == ModerationActionKind::MODERATION_ACTION_KIND_REMOVE_CONTENT).then_some(Return::Now);
+        appeal_answered_mail(locale, "Asia/Tokyo", decided, outcome, "<確認>しました", content, standing)
     }
 
     fn suspended(locale: &str, time_zone: &str, reason: &str, until: Option<DateTime<Utc>>) -> Mail {

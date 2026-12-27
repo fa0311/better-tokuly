@@ -749,26 +749,42 @@ async fn standing(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Sta
 
 /// What becomes of the content when the takedown is reversed now.
 async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) -> AppResult<Return> {
-    // Another takedown of the same content, or of what came in its place later.
+    if taken.version.is_some() && !has_its_place(takedowns, &mut *conn, taken).await? {
+        return Ok(Return::Never);
+    }
     // Of several, one that was decided about it comes before one it only went with.
-    let other: Option<(Uuid, bool, Option<i32>)> = sqlx::query_as(
-        "SELECT o.action_id, o.version IS NOT DISTINCT FROM t.version AS same, w.subject_type
+    let other: Option<(Uuid, Option<i32>)> = sqlx::query_as(
+        "SELECT o.action_id, w.subject_type
          FROM content_takedowns t JOIN content_takedowns o ON o.subject_type = t.subject_type AND o.subject_id = t.subject_id
               LEFT JOIN content_takedowns w ON w.action_id = o.part_of
          WHERE t.action_id = $1 AND o.action_id <> t.action_id AND o.restored_at IS NULL
-           AND (o.version IS NOT DISTINCT FROM t.version OR o.taken_at > t.taken_at)
-         ORDER BY same DESC, o.part_of IS NOT NULL, o.taken_at, o.action_id LIMIT 1",
+           AND o.version IS NOT DISTINCT FROM t.version
+         ORDER BY o.part_of IS NOT NULL, o.taken_at, o.action_id LIMIT 1",
     )
     .bind(taken.action_id)
     .fetch_optional(&mut *conn)
     .await?;
-    match other {
-        Some((on, true, stands_on)) => return Ok(Return::Waits(Waits { on, stands_on })),
-        Some((_, false, _)) => return Ok(Return::Never),
-        None => {}
-    }
-    if taken.version.is_none() {
-        return Ok(Return::Now);
+    Ok(match other {
+        Some((on, stands_on)) => Return::Waits(Waits { on, stands_on }),
+        None => Return::Now,
+    })
+}
+
+/// Whether the row that held the content can take it back, now or once the row
+/// is back itself, and nothing newer came in its place ([`Within`]).
+async fn has_its_place(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) -> AppResult<bool> {
+    // What came later may be down as well.
+    let newer: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM content_takedowns t JOIN content_takedowns o
+                            ON o.subject_type = t.subject_type AND o.subject_id = t.subject_id
+                        WHERE t.action_id = $1 AND o.restored_at IS NULL
+                          AND o.version IS DISTINCT FROM t.version AND o.taken_at > t.taken_at)",
+    )
+    .bind(taken.action_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if newer {
+        return Ok(false);
     }
     for (kept, within) in of_type(&takedowns.tables(), taken.subject_type).filter_map(|kept| Some((kept, kept.within?)))
     {
@@ -785,10 +801,10 @@ async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) 
             .fetch_optional(&mut *conn)
             .await?;
         if let Some(free) = free {
-            return Ok(if free == Some(true) { Return::Now } else { Return::Never });
+            return Ok(free == Some(true));
         }
     }
-    Ok(Return::Never)
+    Ok(false)
 }
 
 /// What the takedown `from` kept belongs to `to` now. Of what both kept, the

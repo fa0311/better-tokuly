@@ -83,11 +83,23 @@ decision about anybody. Two takedowns can take the same thing, each on its own o
 them is reversed: the one reversed first hands its copies and uploads to the one that stands, and once either is final it is
 gone for both.
 
+A granted appeal against a removal comes to one of three things for the content (`ContentReturn`), which the moderator reads
+before answering, and the person in the notification, in the mail and on the page of the decision:
+
+| | When | Said |
+|---|---|---|
+| `SHOWN_AGAIN` | nothing else keeps it down | it comes back |
+| `WAITS` | another takedown of it stands: of what it is a part of (`content_stands_on`), or a second one of itself | it comes back when that does |
+| `NEVER` | it was not kept, its place is taken, or what it stands on is gone | it cannot be brought back |
+
+`moderation_appeals.content_waits_on` is the takedown it waits for. When that is reversed the appeal says `SHOWN_AGAIN` from
+then on; when it is final or goes with an erased account, `NEVER`. Nobody reads `NEVER` about something that can still come
+back. The domain that puts the content back tells its author when it is there again ([ask](ask.md#behaviour)).
+
 It covers notes, stories, comments, shorts, videos, community threads and replies, questions, answers, prompts and
 responses to them, and uploads. Everything else that
 can be taken down (a community, a channel, a playlist, a stream, an event, a plan, a place, a chat message, a stamp pack
-and so on) does not come back: the moderator reads that before answering (`content_can_return`), the person with the answer
-(`content_lost`), and the mark on their record goes all the same. The same holds for what was removed before this
+and so on) does not come back (`NEVER`), and the mark on their record goes all the same. The same holds for what was removed before this
 existed. What does not come back with content that does: clips cut from a video, watch parties, a pinned comment's
 pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
 deleted.
@@ -414,9 +426,10 @@ Emitted:
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`. One for the content and one for each part of it
   (`part`: nothing was decided about that, so nobody's report about it is answered).
 - `admin.content.restored` — something taken down is given back, one event for the content and for each part of it that
-  comes back: `action_id` (whose copies it is made of), `subject_type`, `subject_id`; the domains put back
+  comes back: `action_id` (whose copies it is made of), `subject_type`, `subject_id`, `part`; the domains put back
   what they had. Actor: the moderator who answered.
-- `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
+- `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld, and a question
+  whose answer is gone for good waits like any other.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.

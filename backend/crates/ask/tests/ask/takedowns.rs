@@ -366,13 +366,13 @@ async fn a_question_counts_as_answered_until_the_takedown_of_its_answer_is_final
     s.assert_waits(&id).await;
     // A block leaves an answered one where it is.
     s.ctx.social_block(&s.owner, &s.asker).await;
-    assert_eq!(s.folder(INBOX).await, [id.clone()]);
+    assert_eq!(s.folder(INBOX).await, std::slice::from_ref(&id));
     assert_eq!(s.reverse(&takedown).await.itself(), Return::Now);
-    assert_eq!(s.folder(ANSWERED).await, [id.clone()], "the block took nothing from it");
+    assert_eq!(s.folder(ANSWERED).await, std::slice::from_ref(&id), "the block took nothing from it");
 
     // Final: it was never answered, and waits past a block no longer.
     let takedown = s.take_down(ANSWER, &id).await;
-    assert_eq!(s.folder(INBOX).await, [id.clone()]);
+    assert_eq!(s.folder(INBOX).await, std::slice::from_ref(&id));
     s.settle(&takedown).await;
     assert_eq!((s.folder(INBOX).await.len(), s.folder(ANSWERED).await.len()), (0, 0));
 }
