@@ -58,6 +58,8 @@ export type LinkCard =
       subject: { type: common.SubjectType; id: string };
       title: string;
       imageUrl: string;
+      /** The page of it in the web app. */
+      path: string;
       /** Who it is by, where the thing carries a byline (a profile, a note, a story, a moment). */
       owner?: common.UserSummary;
       state?: LinkCardState;
@@ -82,6 +84,7 @@ export function toLinkCard(target: engagement.LinkTarget | null | undefined): Li
     subject: { type, id: preview.subject?.id ?? "" },
     title: preview.title,
     imageUrl: preview.imageUrl,
+    path: preview.path,
     owner: target.owner,
     state: STATES[target.state],
   };

@@ -105,6 +105,7 @@ catalog:
   valibot: 1.6.0
   use-debounce: 10.1.1
   p-retry: 9.0.0
+  mediabunny: 1.66.8
 
   # --- maps ---
   maplibre-gl: 6.22.0

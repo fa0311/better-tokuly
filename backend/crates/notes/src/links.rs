@@ -51,6 +51,7 @@ impl Notes {
         let notes = self.clone();
         self.core.text_tables.register(TextTable {
             table: TABLE,
+            key: "id",
             rows: TABLE,
             text: "text",
             author: "author_id",

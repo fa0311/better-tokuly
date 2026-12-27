@@ -36,6 +36,8 @@ export interface World {
     group: string;
     /** A group whose messages have a link each, in every state of its card. */
     links: string;
+    /** Groups whose messages are the cards of things to come, on and over. */
+    states: { upcoming: string; onAir: string; over: string };
     groupInvite: { id: string; code: string };
   };
   notes: {
@@ -123,3 +125,7 @@ export interface Person {
   /** For signing the browser in. */
   accessToken: string;
 }
+
+/** A conversation of the world by its shot: a kind of conversation, or the state the things in it are in. */
+export const conversationOf = ({ chat }: World, variant: string): string =>
+  ({ direct: chat.direct, group: chat.group, links: chat.links, ...chat.states })[variant] ?? "";

@@ -1837,6 +1837,10 @@ message ProfileExtras {
   repeated ProfileQaCard qa_cards = 11;
   // The owner's own view (Me, UpdateProfileExtras) only: who sees each field.
   ProfileFieldVisibility visibility = 12;
+  // Preview of the first link in `long_bio`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 13;
 }
 
 // Who sees each field of the プロフ帳: VISIBILITY_PUBLIC, VISIBILITY_FOLLOWERS,

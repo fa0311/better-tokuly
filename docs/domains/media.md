@@ -24,6 +24,9 @@ pictures and videos as media assets.
   its location. Everything else is decoded and re-encoded, so EXIF, GPS and
   device names are gone. Clients therefore send photos as images and convert
   formats the pipeline does not decode (HEIC, HEIF, AVIF, BMP) to JPEG first.
+- **Files of secret talks** (`ASSET_PURPOSE_CHAT_SECRET`) arrive encrypted
+  ([chat](chat.md#secret-talk)): kept as they are, never looked at, processed or
+  made public, and served as `application/octet-stream` by a presigned address.
 - **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
   picture of at most 1024 pixels on a side with a segmentation model
   (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the
@@ -431,7 +434,8 @@ sent anywhere.
 - **Kept per asset** (`media_screenings`): when, the model's name and version, the scores, the PDQ hashes, whether
   one matched. It is deleted with the files. An upload that matched a known hash keeps its files, withheld, for as
   long as its case keeps its evidence, even after it was removed.
-- **Not covered**: files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
+- **Not covered**: everything in a secret talk, which reaches the server encrypted
+  ([chat](chat.md#secret-talk)); files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
   they are live (their archive is), pictures of link previews, sound (recordings of other servers included) and text. A video is looked at
   through its poster and storyboard (at most 120 frames of 160 pixels), so something small or shorter than the
   distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not
@@ -440,9 +444,10 @@ sent anywhere.
 ### Links in texts
 
 The card of the first link in a text people write is looked up in one place, `text_links`, whatever the text is: a
-message, a note, a comment, a bio, a plan's description, a community's thread, reply or event. The domain keeps the
-link and its preview on the text's own row, says so once at start (`core.text_tables.register`, with the columns
-`TextTable` names) and calls `text_links::posted` or `edited` in the transaction that stores the text; `Link::shown` is
+message, a note, a comment, a bio or a long bio, an answer in the question box, the description of a plan, a date
+poll, a video, a channel, a stream or a community, a community's thread, reply or event. The domain keeps the
+link and its preview on the text's own row, says so once at start (`core.text_tables.register`, with the key and
+the columns `TextTable` names) and calls `text_links::posted` or `edited` in the transaction that stores the text; `Link::shown` is
 what goes out. A domain that writes the columns itself (chat, notes) calls `queue`.
 
 - **The job `media.text_link`** looks the link up a second later and stores the preview, if the link is still the
