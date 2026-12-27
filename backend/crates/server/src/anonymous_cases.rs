@@ -1951,7 +1951,7 @@ async fn erased_accounts_written_down_before_are_taken_out() {
     for migration in [
         include_str!("../../../migrations/0647_chat_moderated_without_erased.sql"),
         include_str!("../../../migrations/1106_engagement_reports_without_erased.sql"),
-        include_str!("../../../migrations/1618_admin_without_erased.sql"),
+        include_str!("../../../migrations/1620_admin_without_erased.sql"),
         include_str!("../../../migrations/2316_community_moderated_without_erased.sql"),
     ] {
         sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
@@ -2002,7 +2002,7 @@ async fn cases_about_erased_accounts_that_hid_nobody_are_carried_over() {
     sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
     assert!(hiding().await.iter().all(|(_, hidden)| !hidden));
     for migration in [
-        include_str!("../../../migrations/1618_admin_without_erased.sql"),
+        include_str!("../../../migrations/1620_admin_without_erased.sql"),
         include_str!("../../../migrations/1815_ask_erased_senders_hidden.sql"),
     ] {
         sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();

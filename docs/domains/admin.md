@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1618_admin_without_erased.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1620_admin_without_erased.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -236,7 +236,9 @@ still withholds the uploads, and deletes them once it is final. `ReportCreated.r
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller). A report about a chat message brings what the members [ask of Tokuly Bot there](chat.md#behaviour) as well
 (`ReportCreated.chat_instructions`): the case keeps the text, who changed it last and when, from the latest report that
-carried it, for as long as `reported_content`, and `GetCase` shows it to the same people.
+carried it, for as long as `reported_content`, and `GetCase` shows it to the same people. A report about a post of
+another server brings the post's address there (`ReportCreated.original_url`, kept and shown alike): the case's path is
+the author's page here, and the console links to the original beside it.
 
 **Reported content its owner hid** (a video made private, a comment hidden after the report) appears in `GetCase` as
 `ModerationCase.current_subject` (title and path, never an owner), resolved the way its reporters still see it. Not

@@ -325,9 +325,13 @@ function Target({ entry }: { entry: admin.AuditEntry }) {
           {t(withheld)}
         </span>
       ) : (
-        type === "user" && (
+        type === "user" &&
+        (entry.targetId ? (
           <code className="font-mono text-xs break-all text-ink-soft">{entry.targetId}</code>
-        )
+        ) : (
+          // Erased: the log does not say which account it was.
+          <span className="text-xs text-ink-soft">{t("common.deletedUser")}</span>
+        ))
       )}
     </span>
   );

@@ -9,6 +9,8 @@ use crate::{Admin, cases::normalize_category, chat_instructions, events::ReportC
 const REPORT_TEXT_MAX_CHARS: usize = 2000;
 const SUBJECT_TITLE_MAX_CHARS: usize = 300;
 const SUBJECT_PATH_MAX_CHARS: usize = 500;
+/// Longer, an address is left out: cut short, it leads elsewhere.
+const ORIGINAL_URL_MAX_CHARS: usize = 2000;
 /// All of the longest message with all its kept versions (`tokuly_chat::subjects`): once the message is gone, this is
 /// the only place where its text is.
 const REPORTED_CONTENT_MAX_CHARS: usize = 100_000;
@@ -22,6 +24,11 @@ impl Admin {
         let category = normalize_category(&report.category);
         let title = shorten(report.subject_title.trim(), SUBJECT_TITLE_MAX_CHARS);
         let path = shorten(report.subject_path.trim(), SUBJECT_PATH_MAX_CHARS);
+        let original_url = report
+            .original_url
+            .as_deref()
+            .filter(|url| url.chars().count() <= ORIGINAL_URL_MAX_CHARS)
+            .unwrap_or_default();
         let content = shorten(report.reported_content.trim(), REPORTED_CONTENT_MAX_CHARS);
 
         // Content that hides its author is reported without an owner; whoever
@@ -47,8 +54,8 @@ impl Admin {
         // knows nobody any more; one that knew nobody by name takes what is known
         // now. By name, what was handed on is its new owner's.
         let case_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content)
-             VALUES ($1, $2, existing_account($3), $4, $5, 1, ARRAY[$6], $7, $8, $9)
+            "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content, original_url)
+             VALUES ($1, $2, existing_account($3), $4, $5, 1, ARRAY[$6], $7, $8, $9, $10)
              ON CONFLICT (subject_type, subject_id) WHERE status = 'open' DO UPDATE SET
                  report_count     = moderation_cases.report_count + 1,
                  categories       = CASE WHEN $6 = ANY(moderation_cases.categories) THEN moderation_cases.categories
@@ -62,7 +69,8 @@ impl Admin {
                                   END AS theirs) o),
                  subject_title    = CASE WHEN EXCLUDED.subject_title <> '' THEN EXCLUDED.subject_title ELSE moderation_cases.subject_title END,
                  subject_path     = CASE WHEN EXCLUDED.subject_path <> '' THEN EXCLUDED.subject_path ELSE moderation_cases.subject_path END,
-                 reported_content = CASE WHEN EXCLUDED.reported_content <> '' THEN EXCLUDED.reported_content ELSE moderation_cases.reported_content END
+                 reported_content = CASE WHEN EXCLUDED.reported_content <> '' THEN EXCLUDED.reported_content ELSE moderation_cases.reported_content END,
+                 original_url     = CASE WHEN EXCLUDED.original_url <> '' THEN EXCLUDED.original_url ELSE moderation_cases.original_url END
              RETURNING id",
         )
         .bind(report.subject_type)
@@ -74,6 +82,7 @@ impl Admin {
         .bind(event.occurred_at)
         .bind(author.hidden)
         .bind(&content)
+        .bind(original_url)
         .fetch_one(&mut *tx)
         .await?;
         let filed = sqlx::query(
