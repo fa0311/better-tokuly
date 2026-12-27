@@ -373,6 +373,12 @@ message FeedEvent {
     // The receiver opened these on the map, on one of their devices.
     OpenedOnMap opened = 4;
   }
+  // With `gone_where_id` and `gone_user_id`: which reading of the map's things
+  // found them gone, counted as tokuly.common.v1.Where.read_number. A `where` the
+  // client holds with a higher number was read after it and stays; a `happened`
+  // whose `where` has this number or a lower one is not taken in after it. 0:
+  // whatever it names goes.
+  int64 gone_read_number = 5;
 }
 
 message OpenedOnMap {
