@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2315_community_replies_apart_index.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2316_community_moderated_without_erased.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -125,8 +125,8 @@ community.spawn_workers()                                           // worker pr
 community.is_member(community_id, user_id) -> AppResult<bool>
 community.role_of(community_id, user_id) -> AppResult<Option<tokuly_community::Role>>
 // Site moderation only: who answers for a subject of this domain (author, organiser, owner), removed ones
-// included while retained. The one way to the author of an anonymous post besides RevealAuthor.
-community.author_for_moderation(subject_type, subject_id) -> AppResult<Option<Uuid>>
+// included while retained, and whether it hides them, purged ones included. The one way to the author of an anonymous post besides RevealAuthor.
+community.authorship_for_moderation(subject_type, subject_id) -> AppResult<Authorship>
 // Site moderation only: is `user_id` involved in this thread or reply (the question RevealAuthor asks)?
 community.is_party_for_moderation(subject_type, subject_id, user_id) -> AppResult<bool>
 ```
@@ -137,7 +137,9 @@ bridges the two moderation functions to [admin](admin.md#for-other-domains) (`Hi
 under the rule of `RevealAuthor`, and each reveal is audited. `community_moderated` (`src/moderated.rs`) keeps what such a
 case needs once the post or the community is gone: a post when its case is opened, an upload when it is posted, and who was
 involved before anything of the thread is purged. It stays as long as the case; an upload no case asked about is
-forgotten when it is deleted, and an erased account is taken out. Also public: `tokuly_community::pseudonym::pseudonym`,
+forgotten when it is deleted. An erased account is taken out, and not written down again by a case opened later;
+neither is it by an entry of the community's moderation log, unless the post is anonymous: that entry keeps the key of its
+pseudonym, as the post does. Also public: `tokuly_community::pseudonym::pseudonym`,
 `permissions::{allows, permissions_of, may_assign, Role, MemberGrants}` and the payload structs in
 `tokuly_community::events`.
 

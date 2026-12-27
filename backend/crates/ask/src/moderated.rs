@@ -19,7 +19,7 @@
 //!
 //! With `moderation_svc.rs` this is the only code that reads a sender.
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::common::SubjectType;
 
 /// What an entry of the audit log is about that hides the two people of an
@@ -45,7 +45,7 @@ async fn keep(conn: &mut PgConnection, item_id: Uuid) -> AppResult<()> {
              SELECT sender_id, receiver_id, true FROM ask_flames WHERE id = $1 FOR SHARE
          )
          INSERT INTO ask_moderated (item_id, sender_id, recipient_id, vote)
-         SELECT $1, i.sender_id, i.recipient_id, i.vote
+         SELECT $1, existing_account(i.sender_id), existing_account(i.recipient_id), i.vote
          FROM (TABLE question UNION ALL TABLE response UNION ALL TABLE flame) i
          ON CONFLICT (item_id) DO NOTHING",
     )
@@ -77,17 +77,18 @@ pub(crate) async fn erase(conn: &mut PgConnection, account: Uuid) -> AppResult<(
 }
 
 /// Site moderation only: a case is opened about `item_id` as it was received,
-/// or it is taken down as that. The account that answers for it, which the case
-/// hides: whoever sent the question or the response. `None` for anything else,
-/// and when the sender's account is erased. What is known stays with the case.
-pub async fn sender_for_moderation(core: &Core, item_id: Uuid) -> AppResult<Option<Uuid>> {
+/// or it is taken down as that. A question or a response hides whoever sent it,
+/// signed or not, and they answer for it. Nothing is known of anything else. What
+/// is known stays with the case.
+pub async fn authorship_for_moderation(core: &Core, item_id: Uuid) -> AppResult<Authorship> {
     let mut conn = core.db.acquire().await?;
     keep(&mut conn, item_id).await?;
-    Ok(sqlx::query_scalar("SELECT sender_id FROM ask_moderated WHERE item_id = $1 AND NOT vote")
-        .bind(item_id)
-        .fetch_optional(&mut *conn)
-        .await?
-        .flatten())
+    let sender: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT sender_id FROM ask_moderated WHERE item_id = $1 AND NOT vote")
+            .bind(item_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(sender.map_or_else(Authorship::default, Authorship::hidden))
 }
 
 /// Site moderation only: whether `user_id` sent `item_id` or got it, and so

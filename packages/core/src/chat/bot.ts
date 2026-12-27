@@ -8,7 +8,7 @@ export function mentionsBot(text: string, handle: string): boolean {
 }
 
 /**
- * Why Tokuly Bot will not answer what the writer is typing in a group, if
+ * Why Tokuly Bot will not answer what the writer is typing in a group or a note, if
  * it will not: their own bot switch, or their AI assistant, is off, or they
  * did not agree to who would receive it (`enableBot` asks). The bot
  * stays silent then, so that nobody else learns about their settings; the
@@ -30,7 +30,7 @@ export function botHint(
  * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
  * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
  */
-const BOT_AGREEMENT_WORDING = 6;
+const BOT_AGREEMENT_WORDING = 7;
 
 /** How often one tap is tried while the recipient keeps changing. */
 const TRIES = 3;
@@ -77,6 +77,7 @@ export async function enableBot<T>(
 export const botAgreementPoints = (recipient: chat.AssistRecipient) =>
   [
     "bot.consent.conversation",
+    "bot.consent.notes",
     "bot.consent.summary",
     "bot.consent.pictures",
     "bot.consent.plans",

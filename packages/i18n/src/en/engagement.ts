@@ -123,11 +123,14 @@ export default {
       actionTaken: "Action taken",
       noAction: "No rule broken",
       superseded: "Replaced by a newer report",
+      accountDeleted: "Account deleted",
     },
     mine: {
       empty: "You haven't reported anything",
       emptyBody: "If something doesn't belong, use “Report” in its menu.",
       resolvedOn: "Reviewed on {{date}}",
+      endedOn: "Closed on {{date}}",
+      deletedAccount: "Deleted account",
     },
   },
   link: {

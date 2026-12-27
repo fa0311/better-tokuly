@@ -466,7 +466,7 @@ async fn packs_and_stamps_are_subjects_for_likes_comments_and_reports() {
     assert_eq!(stamp.path, format!("/stamps/{}", pack.summary.short_id));
     let personal = ctx.personal(&user, "").await;
     let kind = SubjectType::SUBJECT_TYPE_STAMP;
-    // Whose a personal stamp is, nothing says but to its owner; the case of a report asks (`personal::owner_of`).
+    // Whose a personal stamp is, nothing says but to its owner; the case of a report asks (`personal::authorship_of`).
     let asked = |viewer: Uuid| subjects.resolve(kind, &personal.stamp_ref.id, Some(viewer));
     assert!(asked(creator.id).await.unwrap().owner_id.is_nil());
     assert_eq!(asked(user.id).await.unwrap().owner_id, user.id);

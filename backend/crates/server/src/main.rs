@@ -45,6 +45,8 @@ mod api_version;
 mod app;
 mod bot_lookups;
 #[cfg(test)]
+mod bot_notes;
+#[cfg(test)]
 mod bot_reads;
 mod bridges;
 #[cfg(test)]
@@ -72,6 +74,8 @@ mod settings;
 mod staff_changes;
 #[cfg(test)]
 mod stories_of_things;
+#[cfg(test)]
+mod taken_down_apart;
 #[cfg(test)]
 mod testing;
 

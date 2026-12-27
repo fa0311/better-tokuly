@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0425_media_text_walks.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0426_media_refused_unnamed.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -30,8 +30,8 @@ pictures and videos as media assets.
 - **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read, decrypted
   by the reporter's device. A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
   uploader included. The report takes it with `assets::hand_in`: from then on it is
-  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. One that no
-  report took goes like every unused upload.
+  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. The moderation logs do not
+  name its owner (`authorship_of`): that would say who reported. One that no report took goes like every unused upload.
 - **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
   picture of at most 1024 pixels on a side with a segmentation model
   (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the
@@ -203,7 +203,7 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   content (anyone may find, follow or join: public and unlisted posts, followers' posts, profile pictures,
   communities, comments), `CHOSEN` for people the uploader picked (chats, friends, circles) or nobody (drafts,
   evidence). `unnamed_if(true)` where the uploader's name is not shown; an upload that was
-  ever held so stays marked (`media_assets.shown_unnamed`), and a case screening opens about it hides the owner also
+  ever held so, or refused on its way there, stays marked (`media_assets.shown_unnamed`), and a case screening opens about it hides the owner also
   when that holder is gone.
 - **One gate for everything that opens an upload** (`crates/media/src/gate.rs`). `attach` and `set_shown` take a
   `Shown`, and one for an open audience comes from `admit` (new uploads) or `admit_held_by` (what a holder has, for a
@@ -412,7 +412,8 @@ sent anywhere.
   content are not these. Reversed, they show the upload as they did: to the same people, until the same end, at
   addresses with an end if that was all they gave out. One that waited for a moderator goes on waiting. An upload that was
   itself taken down stays away when a note that shows it comes back, and is deleted once that is final, whatever becomes
-  of the note. Content that ended meanwhile (an unsent message) does not show it again. Until it is decided a
+  of the note. Content that ended meanwhile (an unsent message) does not show it again. Where the rows of something go from
+  one takedown to [another](admin.md#behaviour), its marks go along (`hand_over`). Until it is decided a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
   short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was

@@ -22,14 +22,14 @@ impl Ctx {
         self.notes.handle_event(event).await.unwrap();
     }
 
-    async fn take_down(&self, kind: SubjectType, id: &str) -> Takedown {
+    pub async fn take_down(&self, kind: SubjectType, id: &str) -> Takedown {
         let takedown = self.app.take_down(kind, id).await;
         tokuly_media::testing::keep_taken_down(&self.app.core, takedown.action_id, &takedown.holders).await.unwrap();
         self.decide("admin.content.removed", &takedown.removed).await;
         takedown
     }
 
-    async fn give_back(&self, takedown: &Takedown) {
+    pub async fn give_back(&self, takedown: &Takedown) {
         self.app.reverse_takedown(takedown).await;
         tokuly_media::testing::put_back(&self.app.core, takedown.action_id).await.unwrap();
         // Delivered twice, it comes back once.
@@ -199,4 +199,40 @@ async fn a_story_does_not_come_back_to_somebody_who_was_blocked_meanwhile() {
     assert_eq!(chosen, [carol.id]);
     assert!(ctx.get_story(&carol, &story.id).await.is_ok());
     assert!(ctx.get_story(&bob, &story.id).await.is_err());
+}
+
+/// A reply stays when what it answers goes, and is taken down and given back by itself. It is a reply again, and what it
+/// answers has it again, whichever of the two goes and comes back first.
+#[tokio::test]
+async fn a_reply_and_what_it_answers_find_each_other_again_in_any_order() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
+    const ANSWERED: usize = 0;
+    const REPLY: usize = 1;
+    for order in [
+        [ANSWERED, REPLY, ANSWERED, REPLY],
+        [ANSWERED, REPLY, REPLY, ANSWERED],
+        [REPLY, ANSWERED, REPLY, ANSWERED],
+        [REPLY, ANSWERED, ANSWERED, REPLY],
+    ] {
+        let answered = ctx.post(&alice, "ノート").await;
+        let reply = ctx.reply(&bob, &answered, "返信").await;
+        let ids = [&answered.id, &reply.id];
+        let rows = async || {
+            let but = ["media_asset_holders.created_at"];
+            [ctx.app.rows_naming(ids[0], &but).await, ctx.app.rows_naming(ids[1], &but).await]
+        };
+        let before = rows().await;
+        let mut taken = [None, None];
+        for what in order {
+            match taken[what].take() {
+                None => taken[what] = Some(ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, ids[what]).await),
+                Some(takedown) => ctx.give_back(&takedown).await,
+            }
+            for (one, id) in ids.iter().enumerate() {
+                assert_eq!(ctx.get_note(Some(&alice), id).await.is_ok(), taken[one].is_none(), "{order:?}");
+            }
+        }
+        assert_eq!(rows().await, before, "{order:?}");
+    }
 }

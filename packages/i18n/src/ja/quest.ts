@@ -221,7 +221,7 @@ export default {
     restoreConfirm: {
       title: "{{name}}との{{count}}日のストリークをふっかつさせる？",
       body: "コインを使って、とぎれたストリークを元にもどすよ。ふっかつは月に1回だけ！",
-      action: "{{coins}}コインでふっかつ",
+      action: "ふっかつさせる",
       cost: "つかうコイン",
       balance: "いまのコイン",
       short: "コインがたりないよ。",
