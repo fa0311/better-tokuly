@@ -994,7 +994,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,
-      "tokuly.spaces.v1.SpaceService/CreateSpace",
+      "tokuly.spaces.v1.SpaceService/ScheduleSpace",
       {
         title: "放課後のおしゃべり",
         tags: ["雑談"],

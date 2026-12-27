@@ -242,6 +242,17 @@ const SCOPES: &[Scope] = &[
             "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
         ),
     },
+    // Announces a room, to everybody if it is public: `spaces:write` speaks of changing rooms, not of new ones.
+    Scope {
+        domain: "spaces",
+        power: "schedule",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの名前でスペースを予定する、そのスペースに人を招待する",
+            "Plan audio rooms in your name and invite people to them",
+        ),
+    },
     // Who watches which stream, and who is in whose chat.
     Scope {
         domain: "live",
@@ -819,6 +830,9 @@ mod tests {
         for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
+        // A consent to change rooms was never one to announce them.
+        assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
+        assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
@@ -844,6 +858,7 @@ mod tests {
             "stamp:write",
             "live:write",
             "live:broadcast",
+            "spaces:schedule",
         ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }

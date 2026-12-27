@@ -1634,8 +1634,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // right now and is offered as a sensitive scope.
     ("tokuly.spaces.v1.SpaceService", &[
         ("GetSpacesConfig", Read, Guest),
-        // Goes live at once with the caller inside, unless scheduled.
+        // Goes live at once with the caller inside.
         ("CreateSpace", Session, SignedIn),
+        ("ScheduleSpace", With(&["spaces:schedule"]), SignedIn),
         ("UpdateSpace", Write, SignedIn),
         ("StartSpace", Session, SignedIn),
         ("CancelSpace", Write, SignedIn),
@@ -1841,6 +1842,7 @@ mod tests {
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListParticipants"), ["spaces:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListFriendsInRooms"), ["spaces:read", "social:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/RemoveParticipant"), ["spaces:write"]);
+        assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ScheduleSpace"), ["spaces:schedule"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortFeedService/ReportPlayback"), ["shorts:write"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortDiscoveryService/SuggestSounds"), ["shorts:read"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortAnalyticsService/GetShortAnalytics"), ["shorts:read"]);
@@ -1950,6 +1952,7 @@ mod tests {
         let expected = [
             ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
             ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+            ("spaces:schedule", "spaces.v1.SpaceService", "ScheduleSpace"),
         ];
         let mut expected: Vec<(String, String)> = expected
             .iter()

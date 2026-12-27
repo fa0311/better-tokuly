@@ -526,7 +526,7 @@ test("an upcoming room can be changed and called off by its host", async ({
 }) => {
   const { space } = await rpc<{ space: Space }>(
     request,
-    `${SPACES}/CreateSpace`,
+    `${SPACES}/ScheduleSpace`,
     {
       title: "まだ決まってない会",
       audience: "SPACE_AUDIENCE_FRIENDS",
