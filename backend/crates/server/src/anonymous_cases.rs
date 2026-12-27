@@ -2866,7 +2866,7 @@ async fn hide_nobody(app: &TestApp, subject: Uuid) {
 }
 
 async fn carry_over_unnamed(app: &TestApp) {
-    let migration = include_str!("../../../migrations/1624_admin_unnamed_uploads_and_stamps_hide.sql");
+    let migration = include_str!("../../../migrations/1626_admin_unnamed_uploads_and_stamps_hide.sql");
     for _ in 0..2 {
         sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
     }
