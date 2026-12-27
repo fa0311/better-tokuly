@@ -13,7 +13,11 @@
 //! ([`crate::indexer`]) writes pending rows to Meilisearch. Storing a
 //! document identical to what is already there does not make it pending.
 use sqlx::PgExecutor;
-use tokuly_core::{outbound::SearchChange, prelude::*};
+use tokuly_core::{
+    outbound::SearchChange,
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 
 use crate::{Search, document::IndexDoc, kinds};
 
@@ -197,7 +201,7 @@ impl Search {
     /// Has one row written to the index again whatever its state, so a
     /// removal reaches the engine even if the registry never held the
     /// document. Returns whether the row held a live document before.
-    pub(crate) async fn force_remove(&self, version: Uuid, kind: &str, id: Uuid) -> AppResult<bool> {
+    pub(crate) async fn force_remove(&self, staff: &Changer, version: Uuid, kind: &str, id: Uuid) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
         let was_live: Option<bool> = sqlx::query_scalar(
             "SELECT doc IS NOT NULL FROM search_documents WHERE kind = $1 AND doc_id = $2 FOR UPDATE",
@@ -215,6 +219,8 @@ impl Search {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        let change = Change::to(ChangeKind::SearchDocumentDeleted, "search_document", format!("{kind}:{id}"));
+        staff.record(&mut tx, change.before(serde_json::json!({ "existed": was_live.unwrap_or(false) }))).await?;
         tx.commit().await?;
         self.indexer_wake.notify_one();
         Ok(was_live.unwrap_or(false))

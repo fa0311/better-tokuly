@@ -5,6 +5,7 @@ use crate::common;
 use common::*;
 use tokuly_core::{
     events::Event,
+    staff_changes::ChangeKind,
     staff_looks::{Look, LookKind},
 };
 use tokuly_proto::{common::SubjectType, stamp::*};
@@ -162,6 +163,13 @@ async fn moderators_flag_trusted_creators() {
         ctx.call("Review", "SetCreatorTrusted", Some(&moderator), &trust(false)).await.unwrap();
     assert!(!is_trusted().await);
     assert_eq!(ctx.submit(&creator, &id).await.summary.status, PackStatus::PACK_STATUS_IN_REVIEW);
+
+    let recorded: Vec<_> =
+        ctx.app.changes_of(&moderator).into_iter().map(|change| (change.kind, change.person, change.after)).collect();
+    let entry = |trusted: bool| {
+        (ChangeKind::StampCreatorTrust, Some(creator.id), Some(serde_json::json!({ "trusted": trusted })))
+    };
+    assert_eq!(recorded, [entry(true), entry(false)], "trusting twice changed nothing the second time");
 }
 
 #[tokio::test]
