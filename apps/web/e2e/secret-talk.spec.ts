@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs } from "./machine-gate";
 import { keepAsIs } from "./media";
+import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
 import {
   type Account,
   adminAccount,
@@ -30,15 +31,7 @@ test.use({
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 
-test.beforeEach(async ({ request, me }) => {
-  const { capabilities } = await rpc<{ capabilities: { secretTalkEnabled?: boolean } }>(
-    request,
-    `${CONVERSATIONS}/GetCapabilities`,
-    {},
-    me,
-  );
-  test.skip(!capabilities.secretTalkEnabled, "secret talks are switched off on this server");
-});
+test.beforeEach(({ request, me }) => skipWithoutSecretTalks(request, me));
 
 /** A secret talk both accepted, between `me` and a new friend. */
 async function secretTalk(request: APIRequestContext, me: Account) {
@@ -61,41 +54,9 @@ async function secretTalk(request: APIRequestContext, me: Account) {
 
 const DAY_MS = 24 * 3600 * 1000;
 
-/** Another browser of `account`, with a storage of its own, at the size of the running project; `at` starts a clock the test moves. */
-async function browserOf(browser: Browser, account: Account, at?: number): Promise<Page> {
-  const { baseURL, viewport, hasTouch } = test.info().project.use;
-  const context = await browser.newContext({
-    baseURL,
-    viewport,
-    hasTouch,
-    locale: "ja-JP",
-    timezoneId: "Asia/Tokyo",
-  });
-  const page = await context.newPage();
-  if (at !== undefined) await page.clock.install({ time: at });
-  await signInAs(page, account);
-  return page;
-}
-
-async function openTalk(page: Page, conversationId: string) {
-  await page.goto(`/chat/${conversationId}`);
-  // This browser is in the group. The banner's words are the same before its keys start to load.
-  const banner = page.getByTestId("secret-banner");
-  await expect(banner).toHaveAttribute("data-status", "ready");
-  await expect(banner).toContainText("つながる前のメッセージは読めないよ");
-}
-
 async function openActions(page: Page, text: string) {
   await page.getByTestId("message").getByText(text).first().click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
-}
-
-async function say(page: Page, text: string) {
-  const composer = page.getByTestId("composer").getByRole("textbox");
-  await expect(composer).toBeEnabled();
-  await composer.fill(text);
-  await page.getByRole("button", { name: "送信", exact: true }).click();
-  await expect(page.getByTestId("message-list").getByText(text, { exact: true })).toBeVisible();
 }
 
 /** Everything the browser keeps of its secret talks, as text. */

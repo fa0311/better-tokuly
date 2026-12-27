@@ -141,8 +141,8 @@ impl Chat {
         // New members see the conversation from here on: nothing before
         // this point is visible to them, and nothing counts as unread.
         let rows: Vec<MemberRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, read_seq, history_from_seq)
-             SELECT $1, member, $3, $4, $5, $5 FROM unnest($2::uuid[]) AS member
+            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, joined_seq, read_seq, history_from_seq)
+             SELECT $1, member, $3, $4, $5, $5, $5 FROM unnest($2::uuid[]) AS member
              RETURNING {MEMBER}"
         )))
         .bind(conversation_id)

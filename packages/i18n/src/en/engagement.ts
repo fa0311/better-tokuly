@@ -107,7 +107,7 @@ export default {
     files_one: "Include {{count}} file",
     files_other: "Include {{count}} files",
     filesHint:
-      "What you include leaves the encrypted talk, and the moderation team will see it. The other person won't. Without it the moderation team can't look at the file.",
+      "What you include leaves the encrypted talk, and the moderation team will see it. Nobody else in the talk will. Without it the moderation team can't look at the file.",
     sendingFiles: "Sending the file…",
     filesFailed:
       "The file couldn't be included, so the report hasn't been sent yet. Try again, or send it without the file",

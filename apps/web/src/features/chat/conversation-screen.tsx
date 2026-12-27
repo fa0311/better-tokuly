@@ -75,6 +75,7 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { useLive } from "./live";
 import { LocationViewDialog } from "./location-dialog";
 import { isVisual } from "./media-parts";
+import { useSecretPeople } from "./members";
 import { MessageList, type MessageListHandle } from "./message-list";
 import { ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import {
@@ -318,6 +319,7 @@ function OpenConversation({
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
   const talkDevices = useTalkDevices(conversationId);
+  const secretPeople = useSecretPeople(conversation);
   const pair = peopleOf(conversation)?.join();
   useEffect(() => {
     if (secret && accepted) secretTalks.sync(conversationId, pair?.split(","), me.id);
@@ -340,7 +342,7 @@ function OpenConversation({
         plain: secretPlain,
         status: talkStatus,
         myId: me.id,
-        people: conversation.members,
+        people: secretPeople,
         words: {
           unreadable: t("secret.unreadable"),
           before: t("secret.before"),
@@ -349,7 +351,9 @@ function OpenConversation({
           device: (change, person) =>
             personId(person) === me.id
               ? t(`secret.devices.${change}You`)
-              : t(`secret.devices.${change}`, { name: nameOf({ user: who(person) }) }),
+              : t(`secret.devices.${change}`, {
+                  name: nameOf({ user: who(person) }) || t("people.someone"),
+                }),
         },
         devices: talkDevices,
         hasOlder: loaded?.hasOlder ?? false,

@@ -738,8 +738,8 @@ impl Chat {
         }
         // They see the conversation from here on, like anyone who is added.
         let member: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, read_seq, history_from_seq)
-             VALUES ($1, $2, $3, $4, $5, $5) RETURNING {MEMBER}"
+            "INSERT INTO chat_members AS m (conversation_id, user_id, role, added_by, joined_seq, read_seq, history_from_seq)
+             VALUES ($1, $2, $3, $4, $5, $5, $5) RETURNING {MEMBER}"
         )))
         .bind(conv.id)
         .bind(user_id)
