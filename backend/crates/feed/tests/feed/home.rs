@@ -96,7 +96,7 @@ async fn the_home_feed_is_made_of_typed_cards() {
     assert_eq!(video_card.actor.as_option().unwrap().id, ben.id.to_string());
     assert_eq!(video_card.summary, "video.published しました");
     assert_eq!(video_card.image_url, "https://cdn.example/thumb.webp");
-    assert_eq!(video_card.path, format!("/x/{video}"));
+    assert_eq!(tokuly_core::pages::NOTE.path(video), video_card.path);
     assert!(video_card.occurred_at.as_option().is_some());
 
     // Signed-in users only; cursors are checked.
