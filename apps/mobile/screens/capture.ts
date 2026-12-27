@@ -38,7 +38,11 @@ const ELSEWHERE: Record<string, string> = {
   "welcome-screen": "ended signed out, on the welcome screen",
 };
 
-/** Looks at the screen until it is the same `count` times in a row, or `by`; `except` as in `device.look`. */
+/**
+ * Looks at the screen until it is the same `count` times in a row, or `by`; `except` as in
+ * `device.look`. A look takes a second and more on a busy machine: whatever the time, there are
+ * enough of them for a screen that changed once to be seen at rest after it.
+ */
 async function still(
   count: number,
   by: number,
@@ -46,7 +50,7 @@ async function still(
 ): Promise<{ look: string; still: boolean }> {
   let look = device.look(except);
   let alike = 1;
-  while (alike < count && Date.now() < by) {
+  for (let looks = 1; alike < count && (Date.now() < by || looks < 2 * count); looks += 1) {
     await device.sleep(350);
     const next = device.look(except);
     alike = next === look ? alike + 1 : 1;
@@ -92,8 +96,7 @@ export async function shoot(
     const settleBy = Date.now() + 25_000;
     for (;;) {
       // A few seconds at a time: a field that takes the cursor meanwhile is left out of the next look.
-      const by = Math.min(settleBy, Date.now() + 4000);
-      const rested = await still(3, by, seen?.typing);
+      const rested = await still(3, Date.now() + 4000, seen?.typing);
       seen = device.seen();
       if (rested.still && seen && !seen.loading) break;
       if (Date.now() >= settleBy) {
