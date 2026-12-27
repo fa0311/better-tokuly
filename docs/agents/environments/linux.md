@@ -208,6 +208,10 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 - **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
   refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
   server waits for minutes.
+  It also breaks about one new IPv4 loopback connection in 5000, by a reset or by never delivering what was sent, in
+  any program; none in a network namespace of its own (`unshare -rn`), and none over `::1`. A test whose fake server is
+  on `127.x.y.z` then fails with "Connection reset by peer" or a timeout: in the federation tests that reads
+  `REMOTE_ACCOUNT_NOT_FOUND`, which is what the app says of a server that gives no usable answer.
 - **An NVIDIA card under WSL**: the Windows driver is all it needs; install no Linux driver. There is no `/dev/nvidia0`:
   the card is behind `/dev/dxg`, and its libraries and `nvidia-smi` are in `/usr/lib/wsl/lib`, which WSL puts on the
   loader's path, though not on every shell's `PATH`. CUDA (screening, the cut-out) and NVENC (H.264, HEVC and, from the
