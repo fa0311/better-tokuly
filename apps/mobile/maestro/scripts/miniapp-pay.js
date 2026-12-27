@@ -123,14 +123,20 @@ function arrange() {
   );
   const shop = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, me.token);
   const hundred = shop.packages.filter((one) => one.sku === "coins_100")[0];
+  const agreed = {
+    packageId: hundred.id,
+    expectedPrice: hundred.priceMinor,
+    expectedCurrency: hundred.currency,
+    expectedCoins: String(Number(hundred.coins) + Number(hundred.bonusCoins || 0)),
+  };
   call(
     "tokuly.wallet.v1.WalletService/StartPurchase",
-    { packageId: hundred.id, idempotencyKey: `maestro-${me.handle}` },
+    Object.assign({ idempotencyKey: `maestro-${me.handle}` }, agreed),
     me.token,
   );
   output.me = me.handle;
   output.token = me.token;
-  output.hundred = hundred.id;
+  output.hundred = JSON.stringify(agreed);
   output.link = `tokuly://miniapps/${app.id}`;
   return true;
 }

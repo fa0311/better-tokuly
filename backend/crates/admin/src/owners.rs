@@ -33,6 +33,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::common::SubjectType;
 
@@ -49,8 +50,15 @@ pub trait HiddenOwners: Send + Sync + 'static {
     /// Whether `user_id` is involved in the subject beyond having written
     /// it: took part in the same conversation, is mentioned or answered by
     /// its author there, reported it inside the keeping domain. Such a
-    /// moderator must not learn who the author is.
-    async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool>;
+    /// moderator must not learn who the author is. Asked on the transaction
+    /// that decides about the subject, where there is one.
+    async fn is_party(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool>;
 }
 
 impl Admin {
@@ -93,6 +101,7 @@ impl Admin {
     /// is yes.
     pub(crate) async fn is_party_to_hidden(
         &self,
+        conn: &mut PgConnection,
         staff_id: Uuid,
         subject_type: i32,
         subject_id: Uuid,
@@ -104,7 +113,7 @@ impl Admin {
         .bind(subject_type)
         .bind(subject_id)
         .bind(staff_id)
-        .fetch_one(&self.core.db)
+        .fetch_one(&mut *conn)
         .await?;
         if reported {
             return Ok(true);
@@ -114,6 +123,6 @@ impl Admin {
         else {
             return Ok(true);
         };
-        owners.is_party(subject_type, subject_id, staff_id).await
+        owners.is_party(conn, subject_type, subject_id, staff_id).await
     }
 }

@@ -33,12 +33,12 @@ interface Sent {
   scheduledAt?: object;
 }
 
-/** The sheet over a server that answers `createSpace` as `made` does; what it was sent. */
+/** The sheet over a server that answers the call of `mode` as `made` does; what it was sent. */
 async function show(mode: "now" | "later", made: () => object) {
   const sent: Sent[] = [];
   const service = {
     getSpacesConfig: async () => ({ config: { audioEnabled: true, maxScheduleDays: 7 } }),
-    createSpace: async (request: Sent) => {
+    [mode === "now" ? "createSpace" : "scheduleSpace"]: async (request: Sent) => {
       sent.push(request);
       return made();
     },

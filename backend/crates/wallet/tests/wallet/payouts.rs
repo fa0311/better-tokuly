@@ -19,11 +19,7 @@ const BANK: &str = "みずほ銀行 渋谷支店 普通 1234567 トクリ タロ
 
 fn payout_request(coins: i64) -> RequestPayoutRequest {
     RequestPayoutRequest {
-        coins,
-        method: PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER.into(),
-        destination: BANK.into(),
-        note: "よろしくお願いします！".into(),
-        ..Default::default()
+        destination: BANK.into(), note: "よろしくお願いします！".into(), ..paying_out(coins)
     }
 }
 
@@ -427,7 +423,7 @@ async fn payout_requests_are_validated() {
         ("PAYOUT_DESTINATION_INVALID", Box::new(|r| r.destination = "x".repeat(501))),
         ("PAYOUT_NOTE_TOO_LONG", Box::new(|r| r.note = "x".repeat(501))),
         ("IDEMPOTENCY_KEY_INVALID", Box::new(|r| r.idempotency_key = "k".repeat(201))),
-        ("INSUFFICIENT_EARNINGS", Box::new(|r| r.coins = 2101)),
+        ("INSUFFICIENT_EARNINGS", Box::new(|r| *r = payout_request(2101))),
     ];
     for (reason, mutate) in cases {
         let mut candidate = payout_request(1000);
@@ -467,7 +463,7 @@ async fn one_open_request_at_a_time_and_retries_are_safe() {
     assert_eq!(balance(&app, &creator).await.earnings, 2500, "the retry locked nothing more");
     // The key names that request: asking for something else with it is refused, not answered with the old one.
     for different in [
-        RequestPayoutRequest { coins: 2000, ..keyed.clone() },
+        RequestPayoutRequest { coins: 2000, expected_price: 2000, ..keyed.clone() },
         RequestPayoutRequest { destination: "PayPal tokuly@example.com".into(), ..keyed.clone() },
     ] {
         let err = app

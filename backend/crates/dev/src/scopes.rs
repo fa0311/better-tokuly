@@ -39,9 +39,10 @@ enum Bots {
     /// bots and nothing else. For writing location, school timetables and
     /// rooms, and federation, which publish a person rather than a program.
     Demo,
-    /// None: the wallet. A bot is an account anyone can make more of, so it
-    /// neither collects coins nor spends them (the wallet's ledger refuses a
-    /// bot's account too, `NOT_FOR_BOTS`, whatever pays it).
+    /// None: the wallet, and bringing in location history. A bot is an account
+    /// anyone can make more of, so it neither collects coins nor spends them
+    /// (the wallet's ledger refuses a bot's account too, `NOT_FOR_BOTS`,
+    /// whatever pays it); and it was nowhere before Tokuly.
     No,
 }
 
@@ -67,6 +68,17 @@ const SCOPES: &[Scope] = &[
         words: (
             "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
             "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
+        ),
+    },
+    // A power of its own: `geo:write` says nothing of history from elsewhere.
+    Scope {
+        domain: "geo",
+        power: "import",
+        sensitive: true,
+        bots: Bots::No,
+        words: (
+            "ほかのサービスの位置履歴をあなたのあしあとにとりこむ、このアプリがとりこんだものの進みぐあいと結果（あなたにとって新しい場所の数も含むよ）を見る、中止する・取り消す。とりこんだものをともだちに見せることや、あなたやほかのアプリがとりこんだものを見る・取り消すことはできないよ",
+            "Bring location history from other services into your footprints, follow what this app brought in (how much of it was new to you included), stop it and take it back. Never shows friends what it brings in, never sees or takes back what you or another app brought in",
         ),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
@@ -228,6 +240,28 @@ const SCOPES: &[Scope] = &[
         words: (
             "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできないよ）",
             "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
+        ),
+    },
+    // Announces a room, to everybody if it is public: `spaces:write` speaks of changing rooms, not of new ones.
+    Scope {
+        domain: "spaces",
+        power: "schedule",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの名前でスペースを予定する、そのスペースに人を招待する",
+            "Plan audio rooms in your name and invite people to them",
+        ),
+    },
+    // Hears everybody inside and speaks as the person: `spaces:write` says that it cannot.
+    Scope {
+        domain: "spaces",
+        power: "join",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたとしてスペースとたまり場に出入りして、中の人の声を聞く、あなたが話せるところで話す。その場でスペースを開いて人を招待すること、予定したスペースを始めること、ステージへの招待に答えることも含まれるよ",
+            "Enter and leave audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes opening a room on the spot and inviting people to it, starting the rooms you planned and answering invitations to the stage",
         ),
     },
     // Who watches which stream, and who is in whose chat.
@@ -753,6 +787,7 @@ mod tests {
             ("geo:write", false),
             ("notes:read", false),
             ("live:broadcast", false),
+            ("geo:import", false),
         ] {
             assert_eq!(includes(&held, scope), covered, "{scope}");
         }
@@ -774,14 +809,14 @@ mod tests {
     fn the_catalogue_and_the_access_table_agree() {
         let needed: std::collections::BTreeSet<String> = tokuly_core::api_access::classified()
             .filter_map(|(_, access)| match access {
-                Access::Scopes(scopes) | Access::OwnToken(scopes) => Some(scopes),
+                Access::Scopes(scopes) | Access::AnyScope(scopes) | Access::OwnToken(scopes) => Some(scopes),
                 _ => None,
             })
             .flatten()
             .collect();
         let offered: std::collections::BTreeSet<String> = catalogue().into_iter().map(|scope| scope.scope).collect();
         assert_eq!(offered, needed);
-        for gone in ["live:admin", "admin:read", "spaces:join"] {
+        for gone in ["live:admin", "admin:read"] {
             assert!(find(gone).is_none(), "{gone}");
         }
     }
@@ -794,6 +829,11 @@ mod tests {
         assert!(en("feed:read").contains("where friends were"));
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
+        // Bringing in history is in no other scope's words, and whose imports it reaches is in its own.
+        assert!(!en("geo:write").contains("history from") && find("geo:import").unwrap().sensitive);
+        for said in ["Bring location history from other services", "what this app brought in", "Never shows friends"] {
+            assert!(en("geo:import").contains(said), "{said}");
+        }
         assert!(en("identity:write").contains("linked services"));
         // What going on air takes is in no other scope's words, and whose key it is and when that ends is in its own.
         assert!(en("live:write").contains("cannot go on air, get your stream key"));
@@ -801,6 +841,15 @@ mod tests {
         for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
+        // A consent to change rooms was never one to announce them.
+        assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
+        assert!(en("spaces:write").contains("cannot enter a room to listen or talk"));
+        for said in
+            ["Enter and leave", "hear everybody inside and speak", "opening a room on the spot and inviting people"]
+        {
+            assert!(en("spaces:join").contains(said), "{said}");
+        }
+        assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
@@ -808,12 +857,15 @@ mod tests {
 
     #[test]
     fn bots_write_to_people_but_get_no_money_location_school_or_federation() {
-        for scope in ["wallet:read", "wallet:write", "geo:write", "school:write", "federation:write"] {
+        for scope in ["wallet:read", "wallet:write", "geo:write", "geo:import", "school:write", "federation:write"] {
             assert!(!allowed_for_bots(scope, false), "{scope}");
         }
         let closed: Vec<String> =
             catalogue().into_iter().filter(|scope| !scope.for_bots).map(|scope| scope.scope).collect();
-        assert_eq!(closed, ["geo:write", "wallet:read", "wallet:write", "school:write", "federation:write"]);
+        assert_eq!(
+            closed,
+            ["geo:write", "geo:import", "wallet:read", "wallet:write", "school:write", "federation:write"]
+        );
         for scope in [
             "shorts:write",
             "chat:write",
@@ -823,6 +875,8 @@ mod tests {
             "stamp:write",
             "live:write",
             "live:broadcast",
+            "spaces:schedule",
+            "spaces:join",
         ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }
@@ -832,11 +886,11 @@ mod tests {
     }
 
     #[test]
-    fn demo_bots_write_everywhere_but_get_no_money() {
+    fn demo_bots_write_everywhere_but_get_no_money_and_no_history() {
         for scope in ["chat:write", "social:write", "geo:write", "school:write", "federation:write"] {
             assert!(allowed_for_bots(scope, true), "{scope}");
         }
-        for scope in ["wallet:read", "wallet:write", "chat", "chat:admin"] {
+        for scope in ["wallet:read", "wallet:write", "geo:import", "chat", "chat:admin"] {
             assert!(!allowed_for_bots(scope, true), "{scope}");
         }
     }

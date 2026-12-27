@@ -1,6 +1,14 @@
+import { QueryClient } from "@tanstack/query-core";
 import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { earningsPeriod, payoutAttempt, payoutBlock, payoutSteps } from "./payouts";
+import { walletKeys } from "./keys";
+import {
+  earningsPeriod,
+  knownPayoutTerms,
+  payoutAttempt,
+  payoutBlock,
+  payoutSteps,
+} from "./payouts";
 
 const { PayoutStatus } = wallet;
 const payout = (status: wallet.PayoutStatus, more: { reviewNote?: string } = {}) =>
@@ -58,6 +66,8 @@ describe("asking for a payout", () => {
 describe("an attempt at a payout", () => {
   const asked = {
     coins: 500n,
+    expectedPrice: 500n,
+    expectedCurrency: "JPY",
     method: wallet.PayoutMethod.BANK_TRANSFER,
     destination: "Test Bank 001",
     note: "",
@@ -70,6 +80,8 @@ describe("an attempt at a payout", () => {
     expect(payoutAttempt(first, { ...asked }, newKey).idempotencyKey).toBe(first.idempotencyKey);
     for (const change of [
       { coins: 501n },
+      { expectedPrice: 425n },
+      { expectedCurrency: "USD" },
       { method: wallet.PayoutMethod.PAYPAL },
       { destination: "Test Bank 002" },
       { note: "By Friday" },
@@ -77,6 +89,22 @@ describe("an attempt at a payout", () => {
       expect(payoutAttempt(first, { ...asked, ...change }, newKey).idempotencyKey).not.toBe(
         first.idempotencyKey,
       );
+  });
+});
+
+describe("the terms of payouts", () => {
+  it("are the ones the server said last, whatever period was asked for", () => {
+    const queryClient = new QueryClient();
+    expect(knownPayoutTerms(queryClient)).toBeUndefined();
+    const at = (range: string, minorPer100Coins: bigint, updatedAt: number) =>
+      queryClient.setQueryData(
+        walletKeys.earningsSummary(range),
+        create(wallet.GetEarningsSummaryResponseSchema, { payoutTerms: { minorPer100Coins } }),
+        { updatedAt },
+      );
+    at("7d", 85n, 2000);
+    at("30d", 100n, 1000);
+    expect(knownPayoutTerms(queryClient)?.minorPer100Coins).toBe(85n);
   });
 });
 

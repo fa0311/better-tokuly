@@ -128,7 +128,7 @@ community.role_of(community_id, user_id) -> AppResult<Option<tokuly_community::R
 // included while retained, and whether it hides them, purged ones included. The one way to the author of an anonymous post besides RevealAuthor.
 community.authorship_for_moderation(subject_type, subject_id) -> AppResult<Authorship>
 // Site moderation only: is `user_id` involved in this thread or reply (the question RevealAuthor asks)?
-community.is_party_for_moderation(subject_type, subject_id, user_id) -> AppResult<bool>
+community.is_party_for_moderation(conn, subject_type, subject_id, user_id) -> AppResult<bool>
 ```
 
 `Community::new` must also run in gateway processes (the topic guard lives in `core.topic_guards`). The server

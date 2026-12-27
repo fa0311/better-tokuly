@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type stamp } from "@tokuly/api";
-import { stampKeys } from "@tokuly/core/stamps";
+import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,12 +11,13 @@ import { toast } from "#/components/toast";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
 import { errorMessage } from "#/lib/errors";
-import { NS, purchasePack } from "./data";
+import { NS, purchasePack, storeClient } from "./data";
 
 /**
  * Asks before spending coins on a paid pack, as the web's `PurchaseDialog`: the price next to the
  * balance and what will be left; someone short is sent to the coin shop instead. The coins are
- * the ones already held: real-money top-ups stay in the wallet.
+ * the ones already held: real-money top-ups stay in the wallet. Mount it fresh each time it is
+ * opened: it keeps the price it opened with until the server says another one.
  */
 export function PurchaseSheet({
   pack,
@@ -32,25 +33,34 @@ export function PurchaseSheet({
   // Kept current by the wallet's pushes: coins bought meanwhile show up on their own.
   const balance = useBalance();
   const coins = balance.data?.coins;
-  const price = BigInt(pack.price);
+  // The price this confirmation is for, whatever the store says since.
+  const [offered, setOffered] = useState(pack.price);
+  /** The server refused the price shown before: the one shown now is new. */
+  const [repriced, setRepriced] = useState(false);
+  const price = BigInt(offered);
   const short = coins !== undefined && coins < price ? price - coins : 0n;
   const [busy, setBusy] = useState(false);
 
   const buy = async () => {
     setBusy(true);
+    setRepriced(false);
     try {
-      if (await purchasePack(queryClient, pack)) {
+      if (await purchasePack(queryClient, pack.id, offered)) {
         toast.success(t("toast.purchased", { name: pack.name }));
         onOpenChange(false);
       }
       void balance.refetch();
     } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-      const reason = errorReason(error);
-      // The price or the balance on screen is out of date: show the real ones.
-      if (reason === "PRICE_CHANGED")
-        void queryClient.invalidateQueries({ queryKey: stampKeys.all });
-      if (reason === "INSUFFICIENT_COINS") void balance.refetch();
+      void balance.refetch();
+      if (errorReason(error) !== "PRICE_CHANGED")
+        return void toast.error(errorMessage(error, { namespace: NS }));
+      // The new price takes the old one's place, and is agreed to anew.
+      const now = await queryClient
+        .fetchQuery({ ...stampQueries.pack(storeClient, pack.id), staleTime: 0 })
+        .catch(() => undefined);
+      if (now?.summary) setOffered(now.summary.price);
+      setRepriced(true);
+      void queryClient.invalidateQueries({ queryKey: stampKeys.all });
     } finally {
       setBusy(false);
     }
@@ -87,8 +97,12 @@ export function PurchaseSheet({
           testID="purchase-after"
         />
       </View>
-      <FormError testID="purchase-short">
-        {short > 0n ? t("purchase.short", { count: Number(short) }) : undefined}
+      <FormError testID="purchase-wrong">
+        {short > 0n
+          ? t("purchase.short", { count: Number(short) })
+          : repriced
+            ? t("errors:PRICE_CHANGED")
+            : undefined}
       </FormError>
     </ConfirmDialog>
   );

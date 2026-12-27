@@ -1,6 +1,45 @@
-import { wallet } from "@tokuly/api";
+import { QueryClient } from "@tanstack/query-core";
+import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { checkoutStep, parseCoins, payoutMoney, safeCheckoutUrl } from "./checkout";
+import {
+  checkoutStep,
+  knownPackage,
+  packageAgreed,
+  parseCoins,
+  payoutMoney,
+  safeCheckoutUrl,
+} from "./checkout";
+import { walletKeys } from "./keys";
+
+describe("a package", () => {
+  const pkg = create(wallet.CoinPackageSchema, {
+    id: "p1",
+    coins: 1000n,
+    bonusCoins: 60n,
+    priceMinor: 980n,
+    currency: "JPY",
+  });
+
+  it("is agreed to at its price and with all its coins", () => {
+    expect(packageAgreed(pkg)).toEqual({
+      packageId: "p1",
+      expectedPrice: 980n,
+      expectedCurrency: "JPY",
+      expectedCoins: 1060n,
+    });
+  });
+
+  it("is found as the shop has it now", () => {
+    const queryClient = new QueryClient();
+    expect(knownPackage(queryClient, "p1")).toBeUndefined();
+    queryClient.setQueryData(
+      walletKeys.packages,
+      create(wallet.ListCoinPackagesResponseSchema, { packages: [pkg] }),
+    );
+    expect(knownPackage(queryClient, "p1")).toEqual(pkg);
+    expect(knownPackage(queryClient, "p2")).toBeUndefined();
+  });
+});
 
 describe("payoutMoney", () => {
   it("applies the rate per 100 coins and rounds down", () => {

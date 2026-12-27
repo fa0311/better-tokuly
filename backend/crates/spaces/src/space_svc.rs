@@ -75,6 +75,22 @@ impl SpaceService for Spaces {
         .await
     }
 
+    async fn schedule_space(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ScheduleSpaceRequest>,
+    ) -> ServiceResult<ScheduleSpaceResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let space = Spaces::schedule_space(self, user_id, request.to_owned_message()).await?;
+            ok(ScheduleSpaceResponse {
+                space: self.render_space(&space, Some(user_id)).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn update_space(
         &self,
         ctx: RequestContext,
