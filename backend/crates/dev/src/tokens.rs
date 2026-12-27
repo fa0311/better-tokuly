@@ -3,7 +3,7 @@
 //! A token is shown once, when it is created, and stored only as a keyed
 //! hash. It dies when it is revoked, when it expires, when the account it
 //! acts as or its creator is banned or deleted, and when its creator's
-//! password changes (see `verify.rs` for how that is noticed).
+//! password changes (`Dev::password_mark`).
 use std::time::Duration;
 
 use chrono::Utc;
@@ -219,22 +219,28 @@ impl Dev {
         Ok(self.revoke_tokens_where("created_by = $1", user_id, reason, made_before).await?.len())
     }
 
-    /// Revokes the tokens `creator` made under another password than the
-    /// current one (`current_mark`, see `Dev::password_mark`). Tokens made
-    /// since the change carry the current mark and are left alone.
-    pub(crate) async fn revoke_tokens_with_stale_password(
-        &self,
-        creator: Uuid,
-        current_mark: Option<String>,
-    ) -> AppResult<usize> {
+    /// Revokes the tokens `creator` made under another password than the one
+    /// of now (see `Dev::password_mark`). Tokens made since the change carry
+    /// its mark and are left alone, however late or often this runs.
+    pub(crate) async fn revoke_tokens_with_stale_password(&self, creator: Uuid) -> AppResult<usize> {
         let mut tx = self.core.db.begin().await?;
+        // Held, so that the password does not change again before the tokens are
+        // compared: one made right after that would look stale.
+        let password: Option<Option<String>> =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1 FOR SHARE")
+                .bind(creator)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(password) = password else { return Ok(0) };
         let rows: Vec<RevokedRow> = sqlx::query_as(concat!(
             "UPDATE dev_tokens SET revoked_at = now(), revoked_reason = 'password_changed'
-             WHERE created_by = $1 AND revoked_at IS NULL AND password_mark IS DISTINCT FROM $2 RETURNING token_hash, ",
+             WHERE created_by = $1 AND revoked_at IS NULL
+               AND CASE WHEN password_mark IS NULL THEN cardinality($2::text[]) > 0 ELSE password_mark <> ALL($2) END
+             RETURNING token_hash, ",
             token_columns!()
         ))
         .bind(creator)
-        .bind(current_mark)
+        .bind(self.password_marks(password.as_deref()))
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;

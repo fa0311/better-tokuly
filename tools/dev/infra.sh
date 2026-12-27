@@ -86,7 +86,7 @@ fi
 # Three quarters are for test runs, which share them out (backend/crates/testkit/src/machine.rs), the rest
 # for servers, each of which takes up to 22.
 PG_MAX_CONNECTIONS=500
-# Every setting given at the start, as in compose.dev.yaml. Without waiting for the disk: what is in here can be made
+# As in compose.dev.yaml, and written into a file of ours that the server reads (`postgres_conf`). Without waiting for the disk: what is in here can be made
 # again, and every CREATE and DROP DATABASE of a test run waits for a checkpoint of the whole server, which took up to
 # minutes while many runs wrote. If the machine itself goes down (not only PostgreSQL), the data directory may be
 # damaged, and is then removed and made again.
@@ -374,14 +374,35 @@ stop_postgres() {
 }
 
 start_postgres() {
-  # Given here and not in the file, so that a data directory of any age gets it. On macOS the server
-  # does not start in a shell that names no locale.
-  LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$DATA/postgres" -l "$LOGS/postgres.log" \
-    -o "-c ${PG_SETTINGS// / -c }" -w start >/dev/null
+  # On macOS the server does not start in a shell that names no locale.
+  LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$DATA/postgres" -l "$LOGS/postgres.log" -w start >/dev/null
   echo "  started postgres"
 }
 
 ask_postgres() { "$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "$1"; }
+
+# The settings, in a file that a data directory of any age includes last, where it wins. In a file, not on the
+# command line: a running server reads it again, so a changed setting does not wait for a start, which never comes
+# on a machine where somebody is always connected. Whole at once: several checkouts may run `up`.
+postgres_conf() {
+  local setting dir="$DATA/postgres" include="include_if_exists = 'tokuly.conf'"
+  {
+    echo "# tools/dev/infra.sh writes this at every \`up\`."
+    for setting in $PG_SETTINGS; do echo "${setting%%=*} = ${setting#*=}"; done
+  } >"$dir/tokuly.conf.$$"
+  mv -f "$dir/tokuly.conf.$$" "$dir/tokuly.conf"
+  grep -qxF "$include" "$dir/postgresql.conf" || printf '%s\n' "$include" >>"$dir/postgresql.conf"
+}
+
+# Which settings the running server has otherwise: `max_connections=300, not 500`.
+postgres_differs() {
+  local setting has other=""
+  for setting in $PG_SETTINGS; do
+    has="$(ask_postgres "show ${setting%%=*}" 2>/dev/null || true)"
+    [ "${has:-${setting#*=}}" = "${setting#*=}" ] || other+="${other:+, }${setting%%=*}=$has, not ${setting#*=}"
+  done
+  echo "$other"
+}
 
 # Who has the connections: `tokuly_dev 22, tokuly_slot_4 22`; nothing when nobody has any.
 postgres_holders() {
@@ -401,17 +422,21 @@ unix_socket_directories = '/tmp'
 shared_buffers = 512MB
 EOF
   fi
+  postgres_conf
   if ! postgres_alive; then
     start_postgres
   else
     echo "  postgres already running"
-    # One started by an older script or by hand has other settings, which a start changes: at once when
-    # nobody is connected, never under somebody.
-    local setting has other="" holders
-    for setting in $PG_SETTINGS; do
-      has="$(ask_postgres "show ${setting%%=*}" 2>/dev/null || true)"
-      [ "${has:-${setting#*=}}" = "${setting#*=}" ] || other+="${other:+, }${setting%%=*}=$has, not ${setting#*=}"
-    done
+    # One started by an older script or by hand has other settings. Most change under whoever is connected;
+    # what only a start changes does so when nobody is.
+    local other holders
+    other="$(postgres_differs)"
+    if [ -n "$other" ]; then
+      ask_postgres "select pg_reload_conf()" >/dev/null
+      sleep 1 # each session reads them by itself
+      echo "  postgres had $other: read its settings again"
+      other="$(postgres_differs)"
+    fi
     if [ -n "$other" ]; then
       if holders="$(postgres_holders 2>/dev/null)" && [ -z "$holders" ]; then
         echo "  postgres runs with $other, and nobody uses it: starting it again"

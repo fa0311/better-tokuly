@@ -538,3 +538,26 @@ async fn a_removed_picture_leaves_the_bot_and_the_mini_app() {
     assert_eq!(shown().await, (false, false));
     ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
 }
+
+/// Why the event alone is not enough: creating a token reads its creator's
+/// password, and may commit after the change and its event are through.
+#[tokio::test]
+async fn a_token_that_commits_after_the_event_of_a_password_change_is_refused() {
+    let ctx = start().await;
+    let owen = user_with_password(&ctx, "owen").await;
+    let bot = create_bot(&ctx, &owen, "Slow").await;
+    // The insert, which comes after the password was read, waits here: it refers to the bot's account.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE")
+        .bind(bot_id(&bot))
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let change = async {
+        secure(&ctx, &owen, NewPassword::Changed).await;
+        ctx.dev.on_account_event(&password_event(&ctx, &owen).await).await.unwrap();
+    };
+    let (_, slow) = ctx.app.once_it_waits(held, bot_token(&ctx, &owen, &bot, &["identity:read"]), change).await;
+    assert!(revoked_reasons(&ctx, &owen).await.is_empty(), "the event came before the token was there");
+    assert_eq!(whoami(&ctx, &as_bot(&owen, &slow)).await.unwrap_err().reason, "TOKEN_REVOKED");
+}

@@ -5,7 +5,8 @@
 //! - `identity.user.birthdate_given` — [`BirthdateGiven`]
 //! - `identity.user.updated`, `identity.user.status_changed`,
 //!   `identity.user.privacy_changed`, `identity.user.email_verified`,
-//!   `identity.user.deleted`, `identity.user.recovery_codes_revoked` — [`UserRef`]
+//!   `identity.user.deleted`, `identity.user.recovery_codes_revoked`,
+//!   `identity.user.password_changed` — [`UserRef`]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};

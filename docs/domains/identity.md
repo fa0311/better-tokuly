@@ -377,6 +377,10 @@ Emitted:
 - `identity.user.deleted` — the account was erased: every domain removes that
   user's data.
 - `identity.user.banned` / `.unbanned`.
+- `identity.user.password_changed` — the account has another password: changed, or
+  reset by mail (`password::replace`, the one way to store it). Not at sign-up, nor
+  when the account is erased. The API tokens made under the one before go
+  ([dev](dev.md#events)); the sessions are ended by the change itself.
 - `identity.user.recovery_codes_revoked` — the two-step recovery codes stopped
   working (`tokuly rekey --forget-recovery-codes`, a leaked secret).
 

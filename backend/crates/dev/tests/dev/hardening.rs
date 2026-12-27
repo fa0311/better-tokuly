@@ -213,13 +213,19 @@ async fn an_event_that_arrives_late_revokes_only_what_existed_when_it_happened()
     };
 
     // A suspension and a password change that both happened an hour ago —
-    // before these credentials existed — reach this domain only now.
+    // before these credentials existed — reach this domain only now. (These
+    // credentials are of the password of now.)
     let hour = chrono::Duration::hours(1);
     ctx.dev.on_account_event(&stale("identity.user.banned", &alice, hour)).await.unwrap();
     ctx.dev.on_account_event(&stale("identity.user.password_changed", &alice, hour)).await.unwrap();
     assert!(alive(&pat).await && alive(&access).await, "credentials made after the fact are not its business");
 
     // The same events, for something that happened just now.
+    sqlx::query("UPDATE users SET password_hash = 'the-new-argon2-hash' WHERE id = $1")
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     ctx.dev.on_account_event(&stale("identity.user.password_changed", &alice, chrono::Duration::zero())).await.unwrap();
     assert!(
         !alive(&pat).await && alive(&access).await,
@@ -229,23 +235,6 @@ async fn an_event_that_arrives_late_revokes_only_what_existed_when_it_happened()
     assert!(!alive(&access).await);
     // Twice is the same as once.
     ctx.dev.on_account_event(&stale("identity.user.banned", &alice, chrono::Duration::zero())).await.unwrap();
-}
-
-#[tokio::test]
-async fn a_token_made_after_a_password_change_outlives_the_ones_made_before() {
-    let ctx = start().await;
-    let alice = ctx.app.user("alice").await;
-    let (_, before) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    sqlx::query("UPDATE users SET password_hash = 'the-new-argon2-hash' WHERE id = $1")
-        .bind(alice.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let (_, after) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    assert!(whoami(&ctx, &with_token(&alice, &after)).await.is_ok());
-    // The old token trips the check: it goes, the new one stays.
-    assert_eq!(whoami(&ctx, &with_token(&alice, &before)).await.unwrap_err().reason, "TOKEN_REVOKED");
-    assert!(whoami(&ctx, &with_token(&alice, &after)).await.is_ok());
 }
 
 #[tokio::test]
