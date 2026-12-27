@@ -1,7 +1,13 @@
 //! Secret talks of groups: who may be in one, and that whoever is gone is out of the group before anything more is said.
+use std::sync::Arc;
+
+use async_trait::async_trait;
 use tokuly_chat::ChatConfig;
+use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_proto::chat::{chat_event::Event as Push, *};
 use tokuly_testkit::{RpcError, TestUser};
+
+use uuid::Uuid;
 
 use crate::{
     bot::{bot_id, start_with_stub},
@@ -117,6 +123,40 @@ async fn a_secret_group_is_started_with_friends_who_are_in_it_at_once() {
     assert_ne!(ctx.secret_group_result(&hana, &[&sora, &riku]).await.unwrap().id, group.id);
 
     assert_eq!(ctx.add(&hana, &group.id, &stranger).await.unwrap_err(), "TOO_MANY_MEMBERS");
+}
+
+/// Takes `tkl_test` for a token of this account that may read and write chats.
+struct TokenOf(Uuid);
+
+#[async_trait]
+impl ApiTokenVerifier for TokenOf {
+    async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
+        (token == "tkl_test").then_some(()).ok_or(TokenRejection::Invalid)?;
+        Ok(ApiToken {
+            kind: ApiTokenKind::Personal,
+            id: Uuid::now_v7(),
+            user_id: self.0,
+            app_id: None,
+            scopes: Scopes::new(["chat:read", "chat:write"]),
+            expires_at: None,
+            rate: RateTier { name: "test".into(), per_minute: 0 },
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_application_brings_nobody_into_a_secret_group() {
+    let ctx = start_with(enabled()).await;
+    let (id, [hana, sora, _]) = ctx.secret_group().await;
+    let mio = ctx.app.user("mio").await;
+    ctx.befriend(&hana.user, &mio).await;
+    ctx.app.core.api_tokens.register(Arc::new(TokenOf(hana.user.id)));
+    let token = TestUser { token: "tkl_test".into(), ..hana.user.clone() };
+    assert_eq!(ctx.add(&token, &id, &mio).await.unwrap_err(), "SESSION_REQUIRED");
+    assert_eq!(ctx.add(&hana.user, &id, &mio).await.unwrap().conversation.member_count, 4);
+    // An ordinary group is not closed to it.
+    let group = ctx.group(&hana.user, "Trip", &[&sora.user]).await;
+    assert_eq!(ctx.add(&token, &group.id, &mio).await.unwrap().conversation.member_count, 3);
 }
 
 #[tokio::test]

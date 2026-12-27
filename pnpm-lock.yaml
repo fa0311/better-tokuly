@@ -1439,6 +1439,9 @@ importers:
 
   packages/secret-talk:
     dependencies:
+      '@apeleghq/rfc8188':
+        specifier: 1.0.9
+        version: 1.0.9
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0
@@ -1461,8 +1464,8 @@ importers:
         specifier: 1.2.0
         version: 1.2.0
       ts-mls:
-        specifier: 2.0.0
-        version: 2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.5.1)(@noble/hashes@2.5.1)
+        specifier: 2.0.1
+        version: 2.0.1(@noble/ciphers@2.5.0)(@noble/curves@2.5.1)(@noble/hashes@2.5.1)
       valibot:
         specifier: 'catalog:'
         version: 1.6.0(typescript@7.1.2)
@@ -1473,6 +1476,9 @@ importers:
       fake-indexeddb:
         specifier: 6.2.9
         version: 6.2.9
+      http_ece:
+        specifier: 1.2.3
+        version: 1.2.3
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1506,6 +1512,9 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
+
+  '@apeleghq/rfc8188@1.0.9':
+    resolution: {integrity: sha512-rblgRtMDQBzPpHTtR77/QdY+6VsXVlLob6DObfPYJ7G3AIxr2b/qb6mi5eUgPYkqsiCb95NF9IH71+k6MmgQFw==}
 
   '@apideck/better-ajv-errors@0.3.7':
     resolution: {integrity: sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw==}
@@ -3116,8 +3125,8 @@ packages:
   '@maplibre/vt-pbf@4.3.3':
     resolution: {integrity: sha512-dEe5XUd64RQbxNxy2OzIkJnwNDWjVmSXjCd0A7zLirm7QJ/WWbmtDFIkfsiM4yt1cplqzG6oSivRYeWx1SM1yg==}
 
-  '@noble/ciphers@2.4.0':
-    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
+  '@noble/ciphers@2.5.0':
+    resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
     engines: {node: '>= 20.19.0'}
 
   '@noble/curves@2.5.1':
@@ -6604,6 +6613,10 @@ packages:
     resolution: {integrity: sha512-T1gkAiYYDWYx3V5Bmyu7HcfcvL7mUrTWiM6yOfa3PIphViJ/gFPbvidQ+veqSOHci/PxBcDabeUNCzpOODJZig==}
     engines: {node: '>= 14'}
 
+  http_ece@1.2.3:
+    resolution: {integrity: sha512-OVTUwxVhmVmmL0R57jakAyWR1R5i1ci0SAw8WLwDqT8eJAELJfAHn0ixHcTMDW6fW/FUkrzxTvsrHRBQ+ZGtCQ==}
+    engines: {node: '>=20'}
+
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
@@ -9328,17 +9341,17 @@ packages:
   ts-interface-checker@0.1.13:
     resolution: {integrity: sha512-Y/arvbn+rrz3JCKl9C4kVNfTfSm2/mEp5FSz5EsZSANGPSlQrpRI5M4PKF+mJnE52jOO90PnPSc3Ur3bTQw0gA==}
 
-  ts-mls@2.0.0:
-    resolution: {integrity: sha512-Yyn1zjtzEOFPjrU/7ZeEwE5FHWGM4KytdCeFLsshXeR6pYdpsoG2iQVl5quh4Ics/TJgPAhplPtHWFDAdc+0UA==}
+  ts-mls@2.0.1:
+    resolution: {integrity: sha512-bMs2ZT0X48blmXVzRwulHw7opS2w51Gcut1pBl86jrKfrzJqqAwRfx+kzMChoQKhkE9UNMKfXqNAItD1HFFeEw==}
     peerDependencies:
       '@hpke/chacha20poly1305': 1.8.1
-      '@hpke/dhkem-x448': 1.8.0
+      '@hpke/dhkem-x448': 1.8.1
       '@hpke/hybridkem-x-wing': 0.7.1
       '@hpke/ml-kem': 0.3.1
-      '@noble/ciphers': 2.4.0
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@noble/post-quantum': 0.7.1
+      '@noble/ciphers': 2.5.0
+      '@noble/curves': 2.5.1
+      '@noble/hashes': 2.5.1
+      '@noble/post-quantum': 0.8.0
     peerDependenciesMeta:
       '@hpke/chacha20poly1305':
         optional: true
@@ -10069,6 +10082,8 @@ snapshots:
       typescript: 7.1.2
 
   '@alloc/quick-lru@5.3.0': {}
+
+  '@apeleghq/rfc8188@1.0.9': {}
 
   '@apideck/better-ajv-errors@0.3.7(ajv@8.20.0)':
     dependencies:
@@ -12196,7 +12211,7 @@ snapshots:
       '@types/geojson': 7946.0.16
       pbf: 5.2.1
 
-  '@noble/ciphers@2.4.0': {}
+  '@noble/ciphers@2.5.0': {}
 
   '@noble/curves@2.5.1':
     dependencies:
@@ -15747,6 +15762,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  http_ece@1.2.3: {}
+
   https-proxy-agent@7.0.6(supports-color@8.1.1):
     dependencies:
       agent-base: 7.1.4
@@ -19126,10 +19143,10 @@ snapshots:
 
   ts-interface-checker@0.1.13: {}
 
-  ts-mls@2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.5.1)(@noble/hashes@2.5.1):
+  ts-mls@2.0.1(@noble/ciphers@2.5.0)(@noble/curves@2.5.1)(@noble/hashes@2.5.1):
     dependencies:
       '@hpke/core': 1.10.1
-      '@noble/ciphers': 2.4.0
+      '@noble/ciphers': 2.5.0
     optionalDependencies:
       '@noble/curves': 2.5.1
       '@noble/hashes': 2.5.1

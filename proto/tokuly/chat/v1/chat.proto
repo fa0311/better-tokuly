@@ -114,14 +114,15 @@ service ConversationService {
   // Adds friends of the caller to a group. Any member may add their own
   // friends, and Tokuly Bot (AssistService.OpenBotConversation); users who
   // are already members are skipped. New members see the history from the
-  // moment they join.
+  // moment they join. In a secret talk it takes a session, as everything of
+  // SecretTalkService does: whoever is added reads what is said from then on.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NO_MEMBERS, NOT_FRIENDS,
   // TOO_MANY_MEMBERS, REMOVED_BY_MANAGER (a manager removed one of them; only
   // the owner and admins add them back), CANNOT_BE_TOGETHER (a secret talk:
   // one of them and somebody else in it are in a block; not who),
-  // NOT_IN_ANONYMOUS_GROUP (people join
-  // those themselves), NOT_IN_SECRET_TALK (Tokuly Bot); for Tokuly Bot AI_DISABLED, BOT_TURNED_OFF (the
-  // caller's switch) and BOT_BLOCKED.
+  // NOT_IN_ANONYMOUS_GROUP (people join those themselves), NOT_IN_SECRET_TALK
+  // (Tokuly Bot), SESSION_REQUIRED (an API token, in a secret talk); for Tokuly
+  // Bot AI_DISABLED, BOT_TURNED_OFF (the caller's switch) and BOT_BLOCKED.
   rpc AddMembers(AddMembersRequest) returns (AddMembersResponse);
   // Removes a member from a group. The owner may remove anyone; admins may
   // remove plain members.

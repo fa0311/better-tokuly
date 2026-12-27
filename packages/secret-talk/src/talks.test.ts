@@ -6,6 +6,7 @@ import { SecretEngine } from "./engine";
 import { noSecrets, type SecretState } from "./state";
 import { type DeviceStore, MemoryStore } from "./store";
 import { SecretTalks, type TalksOptions } from "./talks";
+import { desk } from "./testing/stores";
 
 const ME = "0a000000-0000-4000-8000-00000000000a";
 const TALK = "0c000000-0000-4000-8000-00000000000c";
@@ -46,7 +47,7 @@ function setUp(server: Record<string, unknown> = {}) {
     change: (update) => {
       state = { ...state, ...update(state) };
     },
-    files: { download: async () => new Uint8Array(), address: () => "", release: () => {} },
+    files: { desk, download: async () => new Blob(), address: async () => "", release: () => {} },
   };
   return { talks: new SecretTalks(options), stores, kept, state: () => state };
 }
@@ -147,13 +148,24 @@ describe("an account's secret talks", () => {
     await vi.advanceTimersByTimeAsync(9000);
     expect(asked).toEqual(["inTurn", "now", "inTurn", "now"]);
 
+    // Messages arriving meanwhile are read, and do not put the turn off.
+    asked.length = 0;
+    await talks.sync(TALK, undefined, "inTurn");
+    for (let second = 0; second < 4; second++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      talks.syncAgain(TALK);
+    }
+    expect(asked).toContain("now");
+    await talks.sync(TALK, undefined);
+    asked.length = 0;
+
     // Asked for together: the one that is not to wait counts, for all of them.
     await Promise.all([
       talks.sync(TALK, undefined, "inTurn"),
       talks.sync(TALK, undefined),
       talks.sync(TALK, undefined, "inTurn"),
     ]);
-    expect(asked.slice(4)).toEqual(["now"]);
+    expect(asked).toEqual(["now"]);
 
     for (const over of [() => talks.left(TALK), () => talks.close()]) {
       asked.length = 0;

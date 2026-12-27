@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { chromeArgs } from "./machine-gate";
@@ -294,6 +295,23 @@ const clip = () => ({
   mimeType: "video/mp4",
   buffer: fixture("remote-clip.mp4"),
 });
+declare global {
+  interface Window {
+    /** What stands at each `blob:` address of the page, which its policy lets nobody fetch. */
+    blobsShown?: Map<string, Blob>;
+  }
+}
+function noteBlobs(): void {
+  const shown = new Map<string, Blob>();
+  window.blobsShown = shown;
+  const create = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (blob: Blob) => {
+    const address = create(blob);
+    shown.set(address, blob);
+    return address;
+  };
+}
+
 const PLAN = "the plan for the surprise party";
 const plan = () => ({ name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from(PLAN) });
 
@@ -354,8 +372,9 @@ test("photos, videos, voice messages and files are read by the two and by nobody
     told.push(asked.url(), asked.postDataBuffer()?.toString("latin1") ?? "");
     void asked.allHeaders().then((headers) => told.push(JSON.stringify(headers)));
   });
-  await openTalk(page, conversationId);
   const theirs = await browserOf(browser, friend);
+  for (const reader of [page, theirs]) await reader.addInitScript(noteBlobs);
+  await openTalk(page, conversationId);
   await openTalk(theirs, conversationId);
   const attach = page.getByTestId("composer").getByRole("button", { name: "写真・ファイル" });
   await expect(attach).toBeVisible();
@@ -395,9 +414,15 @@ test("photos, videos, voice messages and files are read by the two and by nobody
     const viewer = reader.getByRole("dialog", { name: "写真・動画ビューア" });
     const large = viewer.locator("img.yarl__slide_image[src^='blob:']");
     await expect(large).toBeVisible();
+    const shown = await large.evaluate(async (img: HTMLImageElement) =>
+      new TextDecoder("latin1").decode(await window.blobsShown?.get(img.src)?.arrayBuffer()),
+    );
+    expect(shown).toContain("JFIF");
+    expect(shown).not.toContain(PLACE);
+    // Kept as the server has it: what opens it is in the message.
     const kept = await keptFiles(reader);
-    expect(kept.some((text) => text.includes("JFIF"))).toBe(true);
-    expect(kept.filter((text) => text.includes(PLACE))).toEqual([]);
+    expect(kept).not.toEqual([]);
+    expect(kept.filter((text) => text.includes("JFIF"))).toEqual([]);
     await viewer.getByRole("button", { name: "閉じる" }).click();
     await expect(viewer).toHaveCount(0);
 
@@ -526,6 +551,74 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   await theirs.context().close();
 });
 
+test("a file of many records goes in parts and comes out the same, and a damaged one is said to be so", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(180_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+
+  // More than one part of the upload, and more than a file could have when it was encrypted as a whole.
+  const large = randomBytes(40 * 1024 * 1024 + 123);
+  let parts = 0;
+  let broken = false;
+  await page.route(
+    (url) => url.search.includes("partNumber="),
+    (route) => {
+      parts += 1;
+      // The last one does not arrive the first time.
+      if (parts !== 3 || broken) return route.continue();
+      broken = true;
+      return route.abort();
+    },
+  );
+  await page
+    .getByTestId("photo-input")
+    .setInputFiles({ name: "large.bin", mimeType: "application/octet-stream", buffer: large });
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  const message = page.getByTestId("message").last();
+  await expect(message).toHaveAttribute("data-pending", "failed", { timeout: 60_000 });
+  await page.getByRole("button", { name: "もう一度送る" }).click();
+  await sent(message);
+
+  const file = theirs.getByTestId("secret-file");
+  const save = async () => {
+    const [download] = await Promise.all([theirs.waitForEvent("download"), file.click()]);
+    return readFileSync(await download.path());
+  };
+  // What comes is not what was sent: two records are the other way round, then the last one is missing.
+  const isStored = (url: URL) => url.searchParams.get("x-id") === "GetObject";
+  const RECORD = 1024 * 1024;
+  const wrong: Array<(bytes: Buffer) => Buffer> = [
+    (bytes) =>
+      Buffer.concat([
+        bytes.subarray(0, 21),
+        bytes.subarray(21 + RECORD, 21 + 2 * RECORD),
+        bytes.subarray(21, 21 + RECORD),
+        bytes.subarray(21 + 2 * RECORD),
+      ]),
+    (bytes) => bytes.subarray(0, 21 + 40 * RECORD),
+  ];
+  for (const change of wrong) {
+    await theirs.route(isStored, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: change(await response.body()) });
+    });
+    await file.click();
+    await expect(theirs.getByText("ファイルがこわれているよ")).toBeVisible();
+    expect(await keptFiles(theirs)).toEqual([]);
+    await theirs.unroute(isStored);
+    await theirs.reload();
+  }
+  expect(large.equals(await save())).toBe(true);
+  await theirs.context().close();
+});
+
 /** The files of secret talks the browser keeps, as Latin-1 text. */
 const keptFiles = (page: Page): Promise<string[]> =>
   page.evaluate(async () => {
@@ -544,7 +637,8 @@ const keptFiles = (page: Page): Promise<string[]> =>
       await new Promise((resolve) => {
         request.onsuccess = resolve;
       });
-      for (const bytes of request.result) files.push(new TextDecoder("latin1").decode(bytes));
+      for (const file of request.result as Blob[])
+        files.push(new TextDecoder("latin1").decode(await file.arrayBuffer()));
       db.close();
     }
     return files;

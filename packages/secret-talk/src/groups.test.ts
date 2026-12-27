@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type NewCommit, SecretApiError, SecretEngine } from "./engine";
 import type { SecretStore } from "./store";
 import { type Client, client, FakeServer, plainOf, say, sync, texts } from "./testing/server";
-import { STORES } from "./testing/stores";
+import { desk, STORES } from "./testing/stores";
 
 const person = (n: number) => `0a000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const [HANA, SORA, RIKU, YUI] = [person(1), person(2), person(3), person(4)] as [
@@ -16,6 +16,56 @@ const [HANA, SORA, RIKU, YUI] = [person(1), person(2), person(3), person(4)] as 
 /** The devices of a client's group, by whose they are. */
 const peopleIn = async (c: Client) =>
   (await c.engine.devices(c.conversationId))?.now.map((device) => device.userId).sort();
+
+/** `ExpandWithLabel` of RFC 9420, section 8. */
+function expandWithLabel(
+  kdf: mls.CiphersuiteImpl["kdf"],
+  secret: Uint8Array,
+  label: string,
+  of: Uint8Array,
+) {
+  const vector = (bytes: Uint8Array) =>
+    bytes.length < 64
+      ? [bytes.length, ...bytes]
+      : [0x40 | (bytes.length >> 8), bytes.length & 0xff, ...bytes];
+  const info = [
+    0,
+    kdf.size,
+    ...vector(new TextEncoder().encode(`MLS 1.0 ${label}`)),
+    ...vector(of),
+  ];
+  return kdf.expand(secret, Uint8Array.from(info), kdf.size);
+}
+
+/**
+ * The epoch authenticator (RFC 9420, sections 8 and 8.7) of `next` as somebody works it out who has the
+ * init secret of the epoch before and nothing of the commit but what the group's context says.
+ */
+async function guessedAuthenticator(before: mls.ClientState, next: mls.ClientState) {
+  const { kdf } = await mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+  const { groupId, epoch, treeHash, confirmedTranscriptHash, extensions } = next.groupContext;
+  expect(extensions).toEqual([]);
+  const context = Uint8Array.from([
+    ...[0, 1, 0, 1, groupId.length, ...groupId],
+    ...new Uint8Array(new BigUint64Array([epoch]).buffer).reverse(),
+    ...[
+      treeHash.length,
+      ...treeHash,
+      confirmedTranscriptHash.length,
+      ...confirmedTranscriptHash,
+      0,
+    ],
+  ]);
+  const zeros = new Uint8Array(kdf.size);
+  const joiner = await expandWithLabel(
+    kdf,
+    await kdf.extract(before.keySchedule.initSecret, zeros),
+    "joiner",
+    context,
+  );
+  const secret = await expandWithLabel(kdf, await kdf.extract(joiner, zeros), "epoch", context);
+  return expandWithLabel(kdf, secret, "authentication", new Uint8Array());
+}
 
 describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
   let server: FakeServer;
@@ -111,6 +161,23 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     }
   });
 
+  it("shuts out who was removed also when one device is left alone", async () => {
+    const [hana, sora] = (await groupOf(HANA, SORA)) as [Client, Client];
+    const stateOf = async (c: Client) => {
+      const record = await c.store.get<{ state: Uint8Array }>(`group/${talk}`);
+      return mls.decode(mls.clientStateDecoder, record?.state as Uint8Array) as mls.ClientState;
+    };
+    const before = await stateOf(sora);
+    server.removeMember(talk, SORA);
+    await sync(hana);
+    expect(await peopleIn(hana)).toEqual([HANA]);
+    const alone = await stateOf(hana);
+    // The commit has a path of no nodes: its secret is the leaf's, not zeros, which anybody knows.
+    expect(alone.keySchedule.epochAuthenticator).not.toEqual(
+      await guessedAuthenticator(before, alone),
+    );
+  });
+
   it("lets somebody who was removed in again, who cannot read what was said meanwhile", async () => {
     const [hana, sora] = (await groupOf(HANA, SORA)) as [Client, Client];
     await say(hana, "one");
@@ -177,6 +244,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     for (const userId of people) {
       const store = newStore();
       const engine = await SecretEngine.create({
+        desk,
         api: server.session(userId, userId),
         store,
         userId,
@@ -252,6 +320,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     const [hana] = (await groupOf(HANA, SORA)) as [Client];
     const api = server.session(HANA, "s0");
     const engine = await SecretEngine.create({
+      desk,
       api: {
         ...api,
         sendEncrypted: async () => {

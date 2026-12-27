@@ -142,42 +142,44 @@ async function upload(item: Outgoing): Promise<string[]> {
 }
 
 /**
- * The files of a secret talk's message: each is cleaned, encrypted and uploaded, so the server never
- * has what opens it. One after the other: each is in memory as a whole.
+ * The files of a secret talk's message, one after the other: each is cleaned, encrypted and uploaded,
+ * so the server never has what opens it. A retry goes on from what is there: an encrypted file is not
+ * encrypted again, and what was uploaded is not uploaded again.
  */
 async function uploadSealed(
   queryClient: QueryClient,
   talk: typeof import("./secret/talk"),
   item: Outgoing,
   myId: string,
-): Promise<SealedFile[]> {
+): Promise<SealedFile<Blob>[]> {
   if (item.files.length === 0) return [];
   const [{ prepareFile }, capabilities] = await Promise.all([
     loadNow(() => import("./secret/prepare")),
     queryClient.fetchQuery(capabilitiesQuery(conversationClient)),
   ]);
   const report = progressOf(item);
-  const done: SealedFile[] = [];
+  const done: SealedFile<Blob>[] = [];
   for (const file of item.files) {
     // Discarded meanwhile.
     if (!find(item.conversationId, item.clientId)) break;
     const sealed =
       file.sealed ??
-      (await talk.secretTalks.sendFile(
+      (await talk.secretTalks.sealFile(
         myId,
         await prepareFile(file),
-        async (bytes) =>
-          (
-            await uploadAndProcess(new Blob([bytes as Uint8Array<ArrayBuffer>]), {
-              purpose: media.AssetPurpose.CHAT_SECRET,
-              // The preview goes first and is small: the bar is the file's.
-              onProgress: (fraction) => bytes.length * 2 > file.file.size && report(file, fraction),
-            })
-          ).id,
         capabilitiesOf(capabilities).maxSecretFileBytes,
       ));
-    report(file, 1);
     keep(item, file, { sealed });
+    for (const upload of talk.uploadsOf(sealed)) {
+      if (upload.assetId) continue;
+      const asset = await uploadAndProcess(upload.bytes, {
+        purpose: media.AssetPurpose.CHAT_SECRET,
+        // The preview goes first and is small: the bar is the file's.
+        onProgress: (fraction) => upload === sealed.file && report(file, fraction),
+      });
+      upload.assetId = asset.id;
+    }
+    report(file, 1);
     done.push(sealed);
   }
   return done;

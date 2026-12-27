@@ -32,7 +32,15 @@
  * that person's, with that key (section 5.3.1).
  */
 import * as mls from "ts-mls";
-import { openFile, SEAL_BYTES, UnreadableFile } from "./files";
+import {
+  type FileDesk,
+  followed,
+  openFile,
+  type StoredBytes,
+  storedSize,
+  streamOf,
+  UnreadableFile,
+} from "./files";
 import {
   assetsOf,
   decodePayload,
@@ -203,7 +211,7 @@ export interface SecretApi {
   /** Where the uploads of a message are; those that are gone are not among them. */
   locateFiles(messageId: string): Promise<FilePlace[]>;
   /** The encrypted bytes at an address; an `UnreadableFile` when they are gone. */
-  download(url: string): Promise<Uint8Array>;
+  download(url: string): Promise<StoredBytes>;
   /** Messages unsent after number `after`, in the order that happened. */
   listUnsent(
     conversationId: string,
@@ -544,6 +552,7 @@ type Lock = <T>(work: () => Promise<T>) => Promise<T>;
 export interface EngineOptions {
   api: SecretApi;
   store: SecretStore;
+  desk: Pick<FileDesk, "sha256">;
   /** The signed-in account. */
   userId: string;
   /** Runs work alone across this account's tabs (Web Locks in the browser). */
@@ -652,15 +661,15 @@ export class SecretEngine {
   }
 
   /**
-   * Encrypts and sends one payload; returns the stored message. `files` are the contents of the
-   * uploads it names: they stay on this device with the message.
+   * Encrypts and sends one payload; returns the stored message. `files` are the uploads it names, as
+   * they were encrypted: they stay on this device with the message.
    */
   send(
     conversationId: string,
     people: People,
     clientId: string,
     payload: Payload,
-    files: Array<[assetId: string, content: Uint8Array]> = [],
+    files: Array<[assetId: string, sealed: StoredBytes]> = [],
   ): Promise<WireMessage> {
     return this.run(() =>
       this.withDevice((device) =>
@@ -670,32 +679,36 @@ export class SecretEngine {
   }
 
   /**
-   * A file of a message this device read: as it keeps it, or downloaded, checked, opened and kept.
-   * An `UnreadableFile` when there is none to show; any other failure may pass.
+   * A file of a message this device read, as it is opened: from what it keeps, or downloaded, and kept
+   * once all of it was found right. An `UnreadableFile`, here or from the stream, when there is none to
+   * show; any other failure may pass.
    */
   async file(
     conversationId: string,
     messageId: string,
     assetId: string,
-  ): Promise<{ content: Uint8Array; part: ExternalPart }> {
+  ): Promise<{ content: ReadableStream<Uint8Array>; part: ExternalPart }> {
     const plain = await this.store.get<Plain>(K.plain(conversationId, messageId));
     const part = plain?.kind === "message" ? partOf(plain.payload, assetId) : undefined;
     if (!part) throw new UnreadableFile("gone");
     const key = K.file(conversationId, messageId, assetId);
-    const kept = await this.store.get<Uint8Array>(key);
-    if (kept) return { content: kept, part };
+    const kept = await this.store.get<StoredBytes | Uint8Array>(key);
+    if (kept instanceof Uint8Array) return { content: streamOf(kept), part };
+    if (kept) return { content: openFile(part, kept, this.options.desk), part };
     const place = (await this.locate(messageId)).find((found) => found.assetId === assetId);
     if (!place) throw new UnreadableFile("gone");
-    if (place.size !== part.size + SEAL_BYTES) throw new UnreadableFile("damaged");
-    const content = await openFile(part, await this.api.download(place.url));
-    await this.run(async () => {
-      // Unsent meanwhile: nothing of it stays, or is shown.
-      if (!(await this.store.get(K.plain(conversationId, messageId))))
-        throw new UnreadableFile("gone");
-      // A device without room for it shows it all the same, and downloads it again another time.
-      await this.store.write([[key, content]]).catch(() => {});
-    });
-    return { content, part };
+    if (place.size !== storedSize(part)) throw new UnreadableFile("damaged");
+    const sealed = await this.api.download(place.url);
+    const keep = () =>
+      this.run(async () => {
+        // Unsent meanwhile: nothing of it stays, or is shown.
+        if (!(await this.store.get(K.plain(conversationId, messageId))))
+          throw new UnreadableFile("gone");
+        // A device without room for it shows it all the same, and downloads it again another time.
+        await this.store.write([[key, sealed]]).catch(() => {});
+      });
+    const content = openFile(part, sealed, this.options.desk);
+    return { content: followed(content, keep, () => sealed.discard?.()), part };
   }
 
   /** Asks once for all files of a message that are wanted at the same time. */
@@ -1622,7 +1635,7 @@ export class SecretEngine {
     device: DeviceRecord,
     clientId: string,
     payload: Payload,
-    files: Array<[assetId: string, content: Uint8Array]>,
+    files: Array<[assetId: string, sealed: StoredBytes]>,
   ): Promise<WireMessage> {
     for (let attempt = 1; ; attempt++) {
       let record = await this.store.get<GroupRecord>(K.group(conversationId));
@@ -1671,9 +1684,9 @@ export class SecretEngine {
       const said: Array<[string, unknown]> = kept
         ? [[K.plain(conversationId, message.id), plain]]
         : [];
-      const contents = files.map(([assetId, content]): [string, unknown] => [
+      const contents = files.map(([assetId, sealed]): [string, unknown] => [
         K.file(conversationId, message.id, assetId),
-        content,
+        sealed,
       ]);
       const sent = [K.outgoing(conversationId, clientId)];
       // A device without room for the files still knows what it said; it downloads them again.

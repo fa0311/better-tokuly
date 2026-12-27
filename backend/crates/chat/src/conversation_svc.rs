@@ -206,10 +206,10 @@ impl ConversationService for Chat {
         request: ServiceRequest<'_, AddMembersRequest>,
     ) -> ServiceResult<AddMembersResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
             let req = request.to_owned_message();
             let (access, added) =
-                self.add_members(user_id, parse_id(&req.conversation_id)?, &parse_ids(&req.user_ids)?).await?;
+                self.add_members(auth, parse_id(&req.conversation_id)?, &parse_ids(&req.user_ids)?).await?;
             ok(AddMembersResponse {
                 conversation: self.conversation_for(&access).await?.into(),
                 added,

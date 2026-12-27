@@ -10,7 +10,7 @@ use std::{
 use tokuly_core::{AppError, cache::Cache};
 use uuid::Uuid;
 
-use crate::support::valkey_url;
+use crate::support::{Line, valkey_url};
 
 const TTL: Duration = Duration::from_secs(60);
 const WORK: Duration = Duration::from_millis(200);
@@ -98,4 +98,48 @@ async fn a_claim_is_kept_by_work_that_is_done_and_given_back_by_work_that_failed
     tokio::time::sleep(WORK * 2).await;
     assert_eq!(cache.get_string(&key).await.unwrap().as_deref(), Some("done"));
     cache.del(&key).await.unwrap();
+}
+
+/// A machine under load answers late; what the person asked for is done all the same.
+#[tokio::test]
+async fn a_late_answer_is_waited_for() {
+    let line = Line::open().await;
+    let (cache, key) = (Cache::connect(&line.url).await.unwrap(), key());
+    line.keep_answers_back();
+    let late = async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        line.let_answers_through();
+    };
+    let (done, ()) = tokio::join!(cache.locked(key.clone(), TTL, Duration::ZERO, |_| async { Ok("done") }), late);
+    assert_eq!(done.unwrap(), Some("done"));
+}
+
+/// Valkey gave the lock and the answer never came: nobody works under it, so nobody waits for it either.
+#[tokio::test]
+async fn a_lock_or_claim_nobody_heard_of_is_given_back() {
+    let direct = cache().await;
+    for claims in [false, true] {
+        let line = Line::open().await;
+        let (cache, key) = (Cache::connect(&line.url).await.unwrap(), key());
+        line.keep_answers_back();
+        let asked = tokio::spawn({
+            let (cache, key) = (cache.clone(), key.clone());
+            async move {
+                match claims {
+                    true => cache.claimed(key, "mine".to_owned(), TTL, async { Ok(()) }).await,
+                    false => cache.locked(key, TTL, Duration::ZERO, |_| async { Ok(()) }).await,
+                }
+            }
+        });
+        while !direct.exists(&key).await.unwrap() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        line.cut();
+        asked.await.unwrap().expect_err("the answer was lost");
+        line.let_answers_through();
+        line.mend();
+        while direct.exists(&key).await.unwrap() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
 }

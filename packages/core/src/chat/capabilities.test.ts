@@ -20,7 +20,7 @@ describe("capabilitiesOf", () => {
     const caps = capabilitiesOf(
       create(chat.CapabilitiesSchema, { maxAttachments: 7, maxSecretAttachmentBytes: 1000n }),
     );
-    expect(caps).toMatchObject({ maxSecretFiles: 3, maxSecretFileBytes: 984 });
+    expect(caps).toMatchObject({ maxSecretFiles: 3, maxSecretFileBytes: 962 });
   });
 });
 
