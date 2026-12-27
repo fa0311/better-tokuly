@@ -13,8 +13,8 @@
 //! `SIGN_IN_REQUIRED`, and one whose token is no longer valid that token's
 //! reason, before anything in the request is looked at. An RPC of staff answers
 //! everybody else `FORBIDDEN` there as well, and an answer of one that shows
-//! somebody's data goes out only with its entry in the audit log
-//! (`crate::staff_looks`).
+//! somebody's data or changed something goes out only with its entry in the audit
+//! log (`crate::staff_looks`, `crate::staff_changes`).
 use std::{collections::HashMap, sync::Arc};
 
 use buffa::{ExtensionSet as _, Message as _};
@@ -31,7 +31,7 @@ use crate::{
     api_access::{Caller, caller_for},
     ctx::CtxExt as _,
     error::AppError,
-    staff_looks::Mark,
+    staff_changes, staff_looks,
 };
 
 /// The reason of a violation no annotation names (a field without
@@ -199,7 +199,7 @@ fn caller_first(procedure: Option<&str>, ctx: &connectrpc::RequestContext, guest
 
 fn needs_an_account(procedure: Option<&str>, guests: bool) -> bool {
     match procedure.and_then(caller_for) {
-        Some(Caller::SignedIn | Caller::Staff | Caller::StaffLook) => true,
+        Some(Caller::SignedIn | Caller::Staff | Caller::StaffLook | Caller::StaffChange) => true,
         Some(Caller::Guest) => !guests,
         // The handler checks the appeal token, or the session.
         Some(Caller::Anyone | Caller::Suspended) | None => false,
@@ -211,10 +211,14 @@ impl Interceptor for RequestChecks {
     async fn intercept_unary(&self, mut req: UnaryRequest, next: Next<'_>) -> Result<UnaryResponse, ConnectError> {
         let procedure = req.ctx.path().map(str::to_owned);
         caller_first(procedure.as_deref(), &req.ctx, !self.no_guests)?;
-        let look = Mark::hand_out(procedure.as_deref(), &mut req.ctx);
+        let look = staff_looks::Mark::hand_out(procedure.as_deref(), &mut req.ctx);
+        let change = staff_changes::Mark::hand_out(procedure.as_deref(), &mut req.ctx);
         let answer = next.run(req).await.map_err(|error| self.map(procedure.as_deref(), error))?;
         if let Some(look) = look {
             look.check(procedure.as_deref())?;
+        }
+        if let Some(change) = change {
+            change.check(procedure.as_deref())?;
         }
         Ok(answer)
     }

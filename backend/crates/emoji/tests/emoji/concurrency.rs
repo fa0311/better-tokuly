@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use common::{pack::*, *};
 use futures::future::join_all;
+use tokuly_core::staff_changes::ChangeKind;
 use tokuly_emoji::{EmojiConfig, catalog};
 use tokuly_proto::emoji::*;
 use tokuly_testkit::TestUser;
@@ -152,6 +153,9 @@ async fn a_decision_taken_many_times_at_once_happens_once() {
     .await;
     assert_eq!(tally(&results), outcomes(&[("ok", 6)]));
     assert_eq!(ctx.notification_kinds(&author).await.iter().filter(|kind| *kind == "emoji.trusted").count(), 1);
+    let recorded = ctx.app.changes_of(&moderator);
+    let trusts = recorded.iter().filter(|change| change.kind == ChangeKind::EmojiSubmitterTrust);
+    assert_eq!(trusts.count(), 1, "and one entry for the audit log");
 }
 
 #[tokio::test]
