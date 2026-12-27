@@ -55,7 +55,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Live, access,
-    events::{CLIP_DELETED, CLIP_READY, ClipEvent, ClipJob, CutClip},
+    events::{CLIP_DELETED, ClipEvent, ClipJob, CutClip},
     lifecycle, recordings, search,
     streams::{self, AssetRemoval, StreamRow, Tx},
 };
@@ -1119,8 +1119,6 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(ready) = ready else { return Ok(()) };
-        core_events::emit(&mut *tx, CLIP_READY, Key::of("clip", ready.id), Some(ready.creator_id), &ready.event(false))
-            .await?;
         settle_in(&mut tx, owner, vec![ready.clone()]).await?;
         tx.commit().await?;
         self.push_clip(&ready).await;

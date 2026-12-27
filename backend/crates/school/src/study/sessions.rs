@@ -15,17 +15,13 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    calendar, events,
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
 };
 use tokuly_proto::school::{SessionSource, SessionState, StudySession};
 
-use super::stats;
 use crate::{
     School,
-    events::{GOAL_REACHED, GoalReached, SESSION_ENDED, SessionEnded},
-    local,
     rooms::{self, RoomRow},
     settings,
     subjects::{self, SubjectRow},
@@ -40,8 +36,8 @@ pub(crate) const SOURCE_TIMER: i16 = SessionSource::SESSION_SOURCE_TIMER as i16;
 pub(crate) const SOURCE_ROOM: i16 = SessionSource::SESSION_SOURCE_ROOM as i16;
 pub(crate) const SOURCE_MANUAL: i16 = SessionSource::SESSION_SOURCE_MANUAL as i16;
 
-/// Sessions shorter than this are logged but not announced to anyone.
-const EVENT_MIN_SECONDS: i32 = 60;
+/// Sessions shorter than this are logged but not counted in product analytics.
+const TRACKED_MIN_SECONDS: i32 = 60;
 /// Sessions shorter than this do not appear in friends' activity feeds.
 const ACTIVITY_MIN_SECONDS: i32 = 600;
 
@@ -347,9 +343,8 @@ impl School {
     }
 
     /// Ends an active session (locked by the caller) and logs it: the
-    /// `school.study.session_ended` event, the activity entry and the goal
-    /// event go out with the same transaction. A session that counted
-    /// nothing is deleted instead.
+    /// activity entry goes out with the same transaction. A session that
+    /// counted nothing is deleted instead.
     pub(crate) async fn finish(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -406,41 +401,16 @@ impl School {
     }
 
     /// What follows from a session entering the log, in the transaction that
-    /// logs it: the domain event, the friends' activity entry, the goal.
+    /// logs it: the friends' activity entry.
     pub(crate) async fn announce_logged(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         session: &SessionRow,
         subject: Option<&SubjectRow>,
     ) -> AppResult<()> {
-        if session.counted_seconds < EVENT_MIN_SECONDS {
-            return Ok(());
-        }
         let user_id = session.user_id;
         let minutes = session.counted_seconds / 60;
-        let ended_at = session.ended_at.unwrap_or(session.checkpoint_at);
         let manual = session.source == SOURCE_MANUAL;
-        events::emit(
-            &mut **tx,
-            SESSION_ENDED,
-            Key::of("study_session", session.id),
-            Some(user_id),
-            &SessionEnded {
-                user_id,
-                session_id: session.id,
-                minutes,
-                seconds: session.counted_seconds,
-                subject: subject.map(|s| s.name.clone()).unwrap_or_default(),
-                subject_id: session.subject_id,
-                source: session.source as i32,
-                room_id: session.room_id,
-                started_at: session.started_at,
-                ended_at,
-                manual,
-                auto_stopped: session.auto_stopped,
-            },
-        )
-        .await?;
 
         let settings = settings::of_on(tx, user_id).await?;
         // Someone who hides their studying does not have it announced in
@@ -471,41 +441,13 @@ impl School {
             outbound::activity(&mut **tx, &entry).await?;
         }
 
-        // Did this session carry the day past the goal?
-        if settings.daily_goal_minutes > 0 {
-            let tz = local::time_zone_on(tx, user_id).await?;
-            let day = calendar::day_of(ended_at, tz);
-            let (day_from, day_to) = (calendar::start_of_day(day, tz), calendar::end_of_day(day, tz));
-            let of_session: i64 = sqlx::query_scalar(
-                "SELECT COALESCE(floor(sum(EXTRACT(EPOCH FROM LEAST(ended_at, $3) - GREATEST(started_at, $2)))), 0)::bigint
-                 FROM school_study_segments WHERE session_id = $1 AND started_at < $3 AND ended_at > $2",
-            )
-            .bind(session.id)
-            .bind(day_from)
-            .bind(day_to)
-            .fetch_one(&mut **tx)
-            .await?;
-            let progress = stats::progress(tx, user_id, tz, &settings, ended_at).await?;
-            let goal = settings.daily_goal_minutes as i64 * 60;
-            let today = progress.today_seconds as i64;
-            if progress.date == local::fmt_date(day) && today >= goal && today - of_session < goal {
-                let reached = GoalReached {
-                    user_id,
-                    date: progress.date.clone(),
-                    minutes: (today / 60) as i32,
-                    goal_minutes: settings.daily_goal_minutes,
-                    streak_days: progress.streak_days,
-                };
-                events::emit(&mut **tx, GOAL_REACHED, Key::of("user", user_id), Some(user_id), &reached).await?;
-            }
-        }
         Ok(())
     }
 
     /// Product analytics for a session that entered the log (`school.study.session`,
     /// valued in seconds). Called after the commit; tracking never fails.
     pub(crate) async fn track_logged(&self, session: &SessionRow) {
-        if session.counted_seconds < EVENT_MIN_SECONDS {
+        if session.counted_seconds < TRACKED_MIN_SECONDS {
             return;
         }
         let mut event = AnalyticsEvent::new("school.study.session")

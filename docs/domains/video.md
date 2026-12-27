@@ -159,14 +159,12 @@ transaction of the change they describe.
 
 Emitted:
 
-- `video.channel.created` / `.updated` / `.deleted` — a channel was created,
-  edited or deleted with its content; actor is the owner, none for takedowns
-  and account deletion. `.deleted` carries `taken_down` when a moderator
-  removed the channel.
+- `video.channel.deleted` — a channel was deleted with its content; actor is the
+  owner, none for takedowns and account deletion. Carries `taken_down` when a
+  moderator removed the channel.
 - `video.channel.subscribed` / `.unsubscribed` — a subscription began or ended
   (also when a block ends it); not for a level change nor for subscriptions
   that vanish with a deleted channel or account.
-- `video.video.created` — a draft was created.
 - `video.video.published` — a video went live or became visible to an
   audience for the first time. `first_publication` is true exactly once per
   video: when it is first both published and public or friends.

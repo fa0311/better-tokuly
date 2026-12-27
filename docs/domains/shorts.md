@@ -139,7 +139,6 @@ transaction of the change.
 
 Emitted:
 
-- `shorts.short.created` — a draft was created.
 - `shorts.short.published` — a short went live or first reached an audience;
   `first_publication` is true exactly once per short.
 - `shorts.short.visibility_changed` — a published short got another audience,

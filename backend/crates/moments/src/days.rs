@@ -7,8 +7,7 @@
 //! wins) and queues the `moments.prompt` job for every day that is due. The job is where exactly-once lives:
 //!
 //! 1. **Announce**, under the day's row lock: `announced_at` is set once,
-//!    the region's current day moves to it and `moments.prompt.sent` is
-//!    emitted, all in one transaction. A day whose time passed more than
+//!    the region's current day moves to it, in one transaction. A day whose time passed more than
 //!    [`MAX_DELAY`] ago (workers were down) or that a later date overtook is
 //!    skipped instead: nobody is woken up at night for yesterday's prompt.
 //! 2. **Tell**, one page of the region's accounts at a time (ID order, under
@@ -30,7 +29,6 @@ use chrono::{Days, Duration as Span, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgExecutor};
 use tokuly_core::{
-    events,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     outbound,
     prelude::*,
@@ -39,7 +37,6 @@ use tokuly_proto::moments::{MomentDay, moments_event::Event as Push};
 
 use crate::{
     Moments, copy,
-    events::{PROMPT_SENT, PromptSent},
     model::{DayRow, Today},
     rules,
 };
@@ -211,7 +208,7 @@ impl Moments {
                 tracing::warn!(%day_id, %region, %date, overtaken, "moments prompt skipped");
                 return Ok(Sent::Skipped);
             }
-            announce(&mut tx, day_id, &region, date, now, None).await?;
+            announce(&mut tx, day_id, &region, now, None).await?;
         }
         tx.commit().await?;
         let announced = DayRow { id: day_id, region, date, announced_at: announced_at.unwrap_or(now) };
@@ -361,13 +358,12 @@ impl Moments {
 }
 
 /// Starts a day, on the transaction that holds its row lock: it is
-/// announced (by `sent_by` when an admin sent it now), becomes its region's
-/// current day and `moments.prompt.sent` goes out with it.
+/// announced (by `sent_by` when an admin sent it now) and becomes its
+/// region's current day.
 pub(crate) async fn announce(
     tx: &mut PgConnection,
     day_id: Uuid,
     region: &str,
-    date: NaiveDate,
     now: Time,
     sent_by: Option<Uuid>,
 ) -> AppResult<()> {
@@ -382,12 +378,5 @@ pub(crate) async fn announce(
         .bind(region)
         .execute(&mut *tx)
         .await?;
-    events::emit(
-        &mut *tx,
-        PROMPT_SENT,
-        Key::of("moment_day", day_id),
-        sent_by,
-        &PromptSent { day_id, region: region.to_owned(), date, prompt_at: now },
-    )
-    .await
+    Ok(())
 }

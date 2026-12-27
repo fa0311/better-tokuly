@@ -56,9 +56,6 @@ async fn creating_a_channel_stores_its_page_and_announces_it() {
     assert!(assets::is_attached(&ctx.app.core, id(&icon)).await.unwrap());
     assert!(assets::is_attached(&ctx.app.core, id(&banner)).await.unwrap());
 
-    let created = ctx.app.events_by("video.channel.created", alice.id).await;
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0].data["handle"], handle);
     let docs = search_docs(&ctx, &summary.id).await;
     let doc = docs.last().unwrap().as_ref().expect("the channel is searchable");
     assert_eq!(
@@ -156,7 +153,6 @@ async fn updating_a_channel_changes_only_what_is_named() {
     assert_eq!(updated.description, "keep me");
     assert_eq!(updated.links.iter().map(|l| l.title.as_str()).collect::<Vec<_>>(), vec!["b", "c"]);
     assert_eq!(updated.summary.icon.as_option().unwrap().asset_id, icon, "an unset icon stays");
-    assert_eq!(ctx.app.events_by("video.channel.updated", alice.id).await.len(), 1);
     // The old handle is free again; the new one resolves.
     assert!(ctx.get_channel(None, &new_handle).await.is_ok());
     assert_eq!(ctx.get_channel(None, &request.handle).await.unwrap_err().reason, "CHANNEL_NOT_FOUND");
