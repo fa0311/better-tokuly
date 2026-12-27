@@ -823,6 +823,8 @@ export default {
   PLAN_CHANGED: "The plan changed just now. Try again",
   PLAN_NOT_FOUND: "This plan could not be found",
   PLAN_OVER: "This plan is over",
+  PLAN_TRIP_SHARED: "A trip to a plan is only for the friends in it",
+  PLAN_WITHOUT_PLACE: "This plan has no place yet",
   POLL_FINALIZED: "The date is already decided",
   POLL_NOT_CLOSED: "This date poll isn't closed",
   POLL_NOT_OPEN: "This date poll is closed",

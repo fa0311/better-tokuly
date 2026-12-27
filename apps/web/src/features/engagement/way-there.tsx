@@ -1,3 +1,4 @@
+import { wayTo } from "@tokuly/core/map";
 import { type ReactNode, Suspense, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 
@@ -8,12 +9,10 @@ const StartTripDialog = onDemand(
 );
 
 /**
- * 「向かう」 to a place or a point, wherever its thing is shown: how to go is asked, and the trip starts. Render
+ * 「向かう」 to a plan, a place or a point, wherever its thing is shown: how to go is asked, and the trip starts. Render
  * `dialog` once; `open` is the action's own function.
  */
-export function useWayThere(
-  to: { placeId?: string; lat: number; lng: number; name: string } | undefined,
-): {
+export function useWayThere(to: Parameters<typeof wayTo>[0] | undefined): {
   open(): void;
   dialog: ReactNode;
 } {
@@ -28,16 +27,7 @@ export function useWayThere(
     dialog:
       used && to ? (
         <Suspense fallback={null}>
-          <StartTripDialog
-            open={open}
-            onOpenChange={setOpen}
-            destination={{
-              name: to.name,
-              target: to.placeId
-                ? { case: "placeId", value: to.placeId }
-                : { case: "position", value: { lat: to.lat, lng: to.lng } },
-            }}
-          />
+          <StartTripDialog open={open} onOpenChange={setOpen} destination={wayTo(to)} />
         </Suspense>
       ) : null,
   };

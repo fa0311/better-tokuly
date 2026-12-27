@@ -199,7 +199,8 @@ jobs:
             ${{ runner.temp }}/app/*-app-source-maps.tar.gz
           retention-days: ${{ needs.version.outputs.dry-run == 'true' && 1 || 7 }}
 
-  # The studio's bundles, built by Tauri's own action. Unsigned for now (the release notes say so).
+  # The studio's bundles, built by Tauri's own action. None is signed by a
+  # known developer yet, the Mac one only ad hoc (the release notes say how to open them).
   studio:
     name: Studio (${{ matrix.name }})
     needs: version
@@ -369,8 +370,8 @@ jobs:
             echo
             echo "- **Android**: \`tokuly-$VERSION-android.apk\` をダウンロードしてインストール。次のバージョンもこの APK の上からインストールできます。"
             echo "  Download and install the APK; later versions install over it."
-            echo "- **配信スタジオ / Studio**: Linux（.deb / .rpm / .AppImage）、Windows（-setup.exe）、macOS（.dmg）。まだ署名していないので、初回は OS の警告が出ます（macOS は右クリック →「開く」）。"
-            echo "  Not code-signed yet: the OS warns on first launch (on macOS, right-click → Open)."
+            echo "- **配信スタジオ / Studio**: Linux（.deb / .rpm / .AppImage）、Windows（-setup.exe）、macOS（.dmg）。開発元の署名がまだないので、初回は OS の警告が出ます。macOS では一度開いて警告を閉じてから、システム設定 →「プライバシーとセキュリティ」→「このまま開く」で開けます。"
+            echo "  Not signed by a known developer yet: the OS warns on first launch. On macOS, open it once, close the warning, then choose System Settings → Privacy & Security → Open Anyway."
             echo "- **iOS**: まだ配布していません。Safari で Web アプリを開いて「ホーム画面に追加」してね！"
             echo "  Not distributed yet: open the web app in Safari and add it to the Home Screen."
             echo
