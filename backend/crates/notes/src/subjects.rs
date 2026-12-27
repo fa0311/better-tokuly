@@ -5,6 +5,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     adults_only::Marks,
     export::DataExporter,
@@ -157,6 +158,10 @@ impl SubjectResolver for NoteSubjects {
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).bind(viewer).fetch_optional(&self.0.core.db).await?;
         Ok(note.as_ref().map(in_words))
     }
+
+    async fn original_url(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT url FROM note_remote_notes WHERE id = $1").bind(id).fetch_optional(conn).await?)
+    }
     // No `counter_changed`: a note's own counters (replies, likes, renotes,
     // quotes, views) are all kept by this domain.
 }
@@ -167,7 +172,8 @@ fn remote_info(post: &RemoteRow) -> SubjectInfo {
         id: post.id,
         owner_id: Uuid::nil(),
         title: post.title(),
-        // Its author's page here, as the notice of its poll: the post itself is on its server.
+        // Its author's page here, as the notice of its poll: the note's page shows notes of ours only. The
+        // post on its own server is `original_url`.
         path: tokuly_core::pages::fediverse(&post.address),
         image_url: None,
         interactions_enabled: false,
