@@ -1823,12 +1823,12 @@ async function walk(Server) {
           await bob.unfollow(aki.there);
           await until(async () => !(await bob.relation(aki.there)).following);
           await bob.follow(aki.there);
-          await until(async () => (await aki.account.followers()).length);
+          // The answer waits like a note, and Mastodon takes no note of somebody it knows no follower of (#2976).
+          await until(async () => (await bob.relation(aki.there)).following, 780);
           const word = mark("again");
-          const began = Date.now();
           await aki.account.post(word);
-          await arrives(bob, word, 780);
-          return `after ${Math.round((Date.now() - began) / 1000)} s`;
+          await arrives(bob, word);
+          return sent(aki.account);
         }),
       ]);
     },
