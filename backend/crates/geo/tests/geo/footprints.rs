@@ -774,6 +774,25 @@ async fn other_peoples_footprints_need_their_permission() {
 }
 
 #[tokio::test]
+async fn a_ranking_is_read_sixty_times_a_minute_at_most_by_one_person() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    let read = async |user: &TestUser| {
+        let everyone =
+            GetLeaderboardRequest { scope: LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL.into(), ..Default::default() };
+        ctx.footprints::<_, GetLeaderboardResponse>("GetLeaderboard", user, &everyone)
+            .await
+            .err()
+            .map(|refused| refused.reason)
+    };
+    for nth in 1..=60 {
+        assert_eq!(read(&aoi).await, None, "{nth}");
+    }
+    assert_eq!(read(&aoi).await.as_deref(), Some("RATE_LIMITED"));
+    assert_eq!(read(&ren).await, None, "each has their own");
+}
+
+#[tokio::test]
 async fn the_recap_reports_what_is_new_since_it_was_last_seen() {
     let ctx = start().await;
     let aoi = ctx.app.user("aoi").await;
