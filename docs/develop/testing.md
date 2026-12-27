@@ -296,7 +296,8 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),
   the app installed on it and able to reach the world's server, and Maestro; a development build also needs
   `DEV_CLIENT_URL`, as the flows do. It clears the app's data, signs in as the main person, opens each screen by
-  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor, and
+  its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor (the
+  system's status bar is not looked at), and
   no skeleton or spinner is in view. A screen that never settles, ends elsewhere, throws or logs an error is
   photographed and marked. A run without a world gets one through the web's command (`TOKULY_WEB_URL` names the
   server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture, and none is

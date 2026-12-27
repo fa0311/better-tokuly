@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0309_geo_sharing_written_down.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0311_geo_users_no_audience.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -112,7 +112,8 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   companions, time together reported to social, and gatherings are built from that alone. A gathering is shown per
   viewer: the members they see precisely (and themselves), their middle, a place name only if it follows from those
   members; fewer than two visible members is no gathering for that viewer, and the visible members must hold
-  together by themselves. `gathering_updated` is pushed only when a viewer's own view changed.
+  together by themselves. `gathering_updated` is pushed only when a viewer's own view changed. A friendship that ends
+  takes the view away at once, like a rule that changes.
 - Trips are shown to the friends they are shared with who see the traveller precisely. A trip towards a friend also
   says where that friend is, so only viewers who see both precisely get it.
 - Footprints of someone else follow their `footprints_visible_to` setting and the live position: whoever does not see
@@ -470,8 +471,10 @@ nobody has been yet. It is a layer of the live map, switched on in もっと (of
 **Whose footprints a viewer sees is one rule** (`showing_footprints` in `footprints.rs`): it is asked for one person by
 `GetCells`, `GetStats` and the profile, and for all friends at once by the friends' ranking and by turf. A friend who is
 frozen or hidden for the viewer is missing from the answer whole, and `tests/geo/ghost_property.rs` holds it to that. The
-global ranking, which is of everyone, asks for the same inside its query (`ranking_query`), by the copy of the audience in
-`geo_users`.
+global ranking is of more people than can be asked for one by one, so its query (`ranking_query`) carries the two
+conditions for whoever is no friend, each written once: the audience, which the reach table gives as SQL
+(`reach::footprints_open_to_strangers_sql`), and hiding from nobody (`hides_from_nobody_sql`), which `showing_footprints`
+and the visit counts of places use too. Both read what is stored now; what is kept for the ranking are counts.
 
 **Nothing is pushed.** Turf is read when the layer is switched on and when the map comes to rest, so nothing arrives that
 could tell of a movement. A friend's new cell shows at the next read.
@@ -545,7 +548,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.deleted` — every row about the user goes (places with their photos and search documents, visits,
   nights, cells, trips, alerts, SOS, shares, ghost rules, bumps), their raw points in ClickHouse, live state and
   geoindex entry; live shares end; they leave other people's active SOS.
-- `identity.user.privacy_changed` — rebuilds the cached context, mirrors `footprints_visible_to`, closes the open visit
+- `identity.user.privacy_changed` — rebuilds the cached context, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
@@ -585,7 +588,10 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   share ended.
 - `visit` — to friends who see the precise pin: arrival or departure at a place they may know about; of a
   check-in, to all friends.
-- `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view.
+- `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view. Under one ID a
+  gathering may end for a viewer and be there again, so both carry the number of their reading (`read_number`,
+  `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
+  shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
 - `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
@@ -628,7 +634,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 
 Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, shown
 only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
-whose footprints are visible to nobody; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
+whose footprints are visible to nobody when they enter it, an entry from before stays; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
 Search documents: kind `place` for public places.

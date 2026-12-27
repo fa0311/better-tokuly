@@ -3,7 +3,7 @@ import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import type { LocalMedia } from "#/features/media/posts";
 import { JPEG_QUALITY } from "#/features/media/prepare";
-import type { LocalFile } from "#/lib/upload";
+import type { LocalFile } from "#/features/media/upload";
 
 /** A photo is redrawn to fit in this many pixels: more than an emoji is ever shown at. */
 const SIDE = 512;
