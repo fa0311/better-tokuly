@@ -47,7 +47,7 @@ use tokuly_proto::{
 use crate::{
     Emoji, categories,
     emojis::{self, Admission, Effects, NewEmoji, Tx},
-    events::{AddedVia, ImportJob, ReadPack},
+    events::{ImportJob, ReadPack},
     model::{PICTURE_PURPOSE, Picture},
     pack::{Archive, PackEntry, PackError},
     validate,
@@ -903,7 +903,7 @@ impl Emoji {
                 local_only: meta.local_only,
                 author_id: None,
             };
-            let admission = Admission::Catalog(AddedVia::Import);
+            let admission = Admission::Catalog(emojis::AddedVia::Import);
             if let Some(emoji) = emojis::create(tx, fx, &new, admission, import.requested_by).await? {
                 return Ok(Outcome::Imported { emoji_id: emoji.id, renamed: name != own_name, name });
             }

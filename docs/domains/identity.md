@@ -211,8 +211,7 @@ beside rotating refresh tokens.
   `crates/identity/src/handoff.rs`.
 - **`share_posts_on_map`** is one setting for everything posted ([geo](geo.md#where-things-happened)), on by default.
 - **No activity entries for profile edits**: an activity entry goes to friends
-  as a whole, while each field has its own audience. Domains that want to react
-  follow `identity.profile.updated` and read the field under its audience.
+  as a whole, while each field has its own audience.
 
 ### An account that moved
 
@@ -358,8 +357,7 @@ every process, without a new token.
 
 ## Events
 
-All are written in the transaction of the change (the outbox) except
-`identity.export.ready`.
+All are written in the transaction of the change (the outbox).
 
 Emitted:
 
@@ -372,21 +370,15 @@ Emitted:
   the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,
   verified badge, プロフ帳); search rebuilds its document.
-- `identity.profile.updated` — the プロフ帳 changed; `changed` names the groups
-  (`mbti`, `blood_type`, `pronouns`, `long_bio`, `theme`, `visibility`, `oshi`,
-  `tags`, `links`, `qa_cards`, `pinned_song`). Carries no text: a consumer reads
-  what it may show, audiences applying.
 - `identity.user.status_changed`, `identity.user.privacy_changed` (a privacy
   setting got another value, who sees the birthday included, also when plans
-  changed it), `identity.user.deletion_requested`,
-  `identity.user.email_verified` (verification, a password reset that confirmed
+  changed it), `identity.user.email_verified` (verification, a password reset that confirmed
   the address, change or undo of a change).
 - `identity.user.deleted` — the account was erased: every domain removes that
   user's data.
 - `identity.user.banned` / `.unbanned`.
 - `identity.user.recovery_codes_revoked` — the two-step recovery codes stopped
   working (`tokuly rekey --forget-recovery-codes`, a leaked secret).
-- `identity.export.ready` — the personal data archive is ready.
 
 **A suspended account's way to appeal** (`appeals.rs`). `SignIn` (password or passkey) refuses a suspended account with
 `ACCOUNT_BANNED` only once it has shown that it is theirs, second factor included, and then carries the detail

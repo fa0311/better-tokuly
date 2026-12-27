@@ -5,69 +5,8 @@ use uuid::Uuid;
 
 // ── emitted ──
 
-/// An emoji entered the review queue (a new submission, or a rejected one
-/// submitted again). Payload: [`EmojiRef`].
-pub const EMOJI_SUBMITTED: &str = "emoji.emoji.submitted";
-/// A moderator declined an emoji. Payload: [`EmojiDecision`].
-pub const EMOJI_REJECTED: &str = "emoji.emoji.rejected";
-/// An emoji joined the catalogue. Payload: [`EmojiAdded`].
-pub const EMOJI_ADDED: &str = "emoji.emoji.added";
-/// An emoji in the catalogue changed. Payload: [`EmojiUpdated`].
-pub const EMOJI_UPDATED: &str = "emoji.emoji.updated";
 /// An emoji left the catalogue. Payload: [`EmojiRemoved`].
 pub const EMOJI_REMOVED: &str = "emoji.emoji.removed";
-/// A moderator changed a submitter's trusted flag. Payload: [`SubmitterTrust`].
-pub const SUBMITTER_TRUST_CHANGED: &str = "emoji.submitter.trust_changed";
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EmojiRef {
-    pub emoji_id: Uuid,
-    pub name: String,
-    /// The credited user; `None` for imports and uncredited additions.
-    pub author_id: Option<Uuid>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EmojiDecision {
-    pub emoji_id: Uuid,
-    pub name: String,
-    pub author_id: Option<Uuid>,
-    pub moderator_id: Uuid,
-    pub reason: String,
-}
-
-/// How an emoji got into the catalogue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AddedVia {
-    /// A moderator approved a submission.
-    Review,
-    /// Submitted by a trusted submitter or a moderator: no review.
-    Trusted,
-    /// A moderator added it directly.
-    Staff,
-    /// It came in with an imported pack.
-    Import,
-    /// A moderator enabled a disabled emoji again.
-    Enabled,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EmojiAdded {
-    pub emoji_id: Uuid,
-    pub name: String,
-    pub author_id: Option<Uuid>,
-    pub via: AddedVia,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EmojiUpdated {
-    pub emoji_id: Uuid,
-    pub name: String,
-    /// The name it had before, when this change renamed it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_name: Option<String>,
-}
 
 /// Why an emoji left the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,13 +28,6 @@ pub struct EmojiRemoved {
     pub name: String,
     pub author_id: Option<Uuid>,
     pub because: RemovedBecause,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SubmitterTrust {
-    pub user_id: Uuid,
-    pub trusted: bool,
-    pub moderator_id: Uuid,
 }
 
 // ── consumed ──

@@ -744,14 +744,6 @@ impl AccountService for Identity {
                 .execute(&mut *tx)
                 .await
                 .map_err(AppError::from)?;
-            events::emit(
-                &mut *tx,
-                "identity.user.deletion_requested",
-                Key::of("user", user.id),
-                Some(user.id),
-                &UserRef { user_id: user.id },
-            )
-            .await?;
             tx.commit().await.map_err(AppError::from)?;
             let reason: String = request.reason.chars().take(500).collect();
             self.log_security_event(

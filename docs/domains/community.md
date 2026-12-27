@@ -131,24 +131,18 @@ forgotten when it is deleted, and an erased account is taken out. Also public: `
 ## Events
 
 Payload structs are in `tokuly_community::events`; all are written in the transaction of the change. `public` says the
-community is public; `visibility` and `category` are the enum numbers of `tokuly.community.v1`. **For posts in
-anonymous channels `author_id` is null and the event has no actor**, so nothing downstream (feeds, webhooks, quests)
-can name the author by accident.
+community is public; `visibility` and `category` are the enum numbers of `tokuly.community.v1`. **No event names the
+author of a post in an anonymous channel**, in its payload or as its actor, so nothing downstream (feeds, webhooks,
+quests) can by accident.
 
 Emitted:
 
-- `community.created` — actor: the creator.
 - `community.updated` — profile, visibility or owner changed; actor: who changed it.
 - `community.deleted` — closed by its owner, by a site takedown, or because its owner's account was erased and nobody
   was left.
-- `community.member.joined` — someone became a member (joined, invited, approved, or created the community).
 - `community.member.left` — `cause` is `left`, `removed`, `banned` or `account_deleted`.
-- `community.thread.created` — a thread entered public view: posted, or restored after being held by the word filter.
-- `community.reply.created` — a reply entered public view.
 - `community.thread.deleted` — a thread was deleted (author, staff, review, site takedown); not for threads that go
   with a deleted channel or a closed community.
-- `community.event.created` — an event was put on the calendar.
-- `community.event.attended` — a member checked in (code or by hand), once per member and event.
 - `subject.deleted` — a thread, reply, event or closed community was purged (`SUBJECT_TYPE_COMMUNITY_THREAD`, `_REPLY`,
   `_EVENT`, `SUBJECT_TYPE_COMMUNITY`), by `purge_removed` after the retention. Removed posts answer reports until then,
   so their removal itself is not announced this way.

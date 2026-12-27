@@ -224,18 +224,6 @@ async fn no_member_facing_response_names_the_author() {
     let mention = ctx.notifications(s.reader.id, "community.mention").await.remove(0);
     assert!(mention["title"]["ja"].as_str().unwrap().contains(&thread.pseudonym.name.ja));
 
-    // The bus: no author, no actor — nothing for feeds or webhooks to show.
-    for topic in ["community.thread.created", "community.reply.created"] {
-        let events: Vec<_> = ctx
-            .community_events(topic, &s.community.id)
-            .await
-            .into_iter()
-            .filter(|event| event.data["anonymous"] == true)
-            .collect();
-        assert!(!events.is_empty());
-        assert_unnamed(topic, &events, &s.author);
-    }
-    assert!(ctx.app.events_by("community.thread.created", s.author.id).await.is_empty());
     // Search: found by its words, owned by nobody.
     let doc = ctx.search_changes("thread", &thread.id).await.remove(0);
     assert!(doc["doc"]["owner_id"].is_null());

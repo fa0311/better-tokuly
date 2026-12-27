@@ -229,15 +229,6 @@ async fn an_event_that_arrives_late_revokes_only_what_existed_when_it_happened()
     assert!(!alive(&access).await);
     // Twice is the same as once.
     ctx.dev.on_account_event(&stale("identity.user.banned", &alice, chrono::Duration::zero())).await.unwrap();
-    assert_eq!(
-        ctx.app
-            .events("dev.authorization.revoked")
-            .await
-            .iter()
-            .filter(|e| e.data["user_id"] == alice.id.to_string())
-            .count(),
-        1
-    );
 }
 
 #[tokio::test]

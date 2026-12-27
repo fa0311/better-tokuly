@@ -75,7 +75,6 @@ async fn packs_are_installed_ordered_and_uninstalled() {
     ctx.uninstall(&user, &c).await;
     assert_eq!(pack_names(&installed(&ctx, &user).await), vec!["A", "B"]);
     assert_eq!(ctx.get_pack(Some(&user), &c).await.unwrap().summary.install_count, 0);
-    assert_eq!(ctx.app.events_by("stamp.pack.uninstalled", user.id).await.len(), 1);
     // Installing and uninstalling in a loop does not add up in the day's numbers (they feed the ranking).
     ctx.install(&user, &c).await;
     ctx.uninstall(&user, &c).await;
