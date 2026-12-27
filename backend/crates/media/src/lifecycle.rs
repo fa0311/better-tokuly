@@ -668,7 +668,7 @@ pub(crate) async fn finish(
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut row) = row else { return Ok(None) };
-    let screened = screen && screening::job::has_pictures(row.asset_kind(), &row.content_type);
+    let screened = screen && screening::job::has_pictures(row.asset_purpose(), row.asset_kind(), &row.content_type);
     let waits = screened && screening::waits(row.asset_purpose());
     if !waits {
         row = screening::publish(&mut tx, asset_id).await?.unwrap_or(row);

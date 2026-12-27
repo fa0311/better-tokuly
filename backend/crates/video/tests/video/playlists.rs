@@ -503,16 +503,18 @@ async fn a_playlists_picture_in_search_and_on_a_card_is_what_a_visitor_gets_now(
         let list = uuid::Uuid::parse_str(&playlist.id).unwrap();
         let viewer = viewer.map(|user| user.id);
         let subjects = &ctx.app.core.subjects;
-        let mut now = subjects.shown_now(SubjectType::SUBJECT_TYPE_PLAYLIST, &[list], viewer).await.unwrap();
-        let now = now.remove(&list).expect("a playlist that exists");
+        let kind = SubjectType::SUBJECT_TYPE_PLAYLIST;
+        let picture = subjects.pictures_now(kind, &[list], viewer).await.unwrap().remove(&list);
+        let numbers = subjects.numbers_now(kind, &[list], viewer).await.unwrap();
+        let videos = numbers[&list]["item_count"].as_i64().unwrap();
         // The card of a link to it has the same picture.
         let link = [playlist.short_id.clone()];
         let cards = subjects.cards(SubjectType::SUBJECT_TYPE_PLAYLIST, &link, viewer).await.unwrap();
-        assert_eq!(cards[&playlist.short_id].0.image_url, now.image_url);
-        now
+        assert_eq!(cards[&playlist.short_id].0.image_url, picture);
+        (picture, videos)
     };
     let shown = async |playlist: &Playlist| shown_to(playlist, None).await;
-    let picture = async |playlist: &Playlist| shown(playlist).await.image_url;
+    let picture = async |playlist: &Playlist| shown(playlist).await.0;
 
     // Made private.
     let secret = ctx.public_video(&alice, &channel, "soon private").await;
@@ -533,10 +535,10 @@ async fn a_playlists_picture_in_search_and_on_a_card_is_what_a_visitor_gets_now(
     add(&ctx, &bob, &list.id, &doomed).await;
     assert_eq!(picture(&list).await, Some(image_of(&doomed)));
     let request = DeleteVideoRequest { video_id: card(&doomed).id.clone(), ..Default::default() };
-    assert_eq!(shown(&list).await.extra["item_count"], 1);
+    assert_eq!(shown(&list).await.1, 1);
     ctx.call::<_, DeleteVideoResponse>(VIDEOS, "DeleteVideo", Some(&alice), &request).await.unwrap();
     assert_eq!(picture(&list).await, None);
-    assert_eq!(shown(&list).await.extra["item_count"], 0);
+    assert_eq!(shown(&list).await.1, 0);
 
     // Its owner in a block with whoever searches: they get the next one.
     let blocked = ctx.app.user("blocked").await;
@@ -545,9 +547,9 @@ async fn a_playlists_picture_in_search_and_on_a_card_is_what_a_visitor_gets_now(
     let list = create(&ctx, &bob, "mix 6", Visibility::VISIBILITY_PUBLIC).await;
     add(&ctx, &bob, &list.id, &shy).await;
     add(&ctx, &bob, &list.id, &next).await;
-    assert_eq!(shown_to(&list, Some(&blocked)).await.image_url, Some(image_of(&shy)));
+    assert_eq!(shown_to(&list, Some(&blocked)).await.0, Some(image_of(&shy)));
     ctx.block(&alice, &blocked).await;
-    assert_eq!(shown_to(&list, Some(&blocked)).await.image_url, Some(image_of(&next)));
+    assert_eq!(shown_to(&list, Some(&blocked)).await.0, Some(image_of(&next)));
     assert_eq!(picture(&list).await, Some(image_of(&shy)));
 
     // Its owner suspended.
@@ -716,8 +718,8 @@ async fn a_playlist_counts_what_its_list_has_for_each_reader() {
             assert_eq!(shelf, if there == 0 { vec![] } else { vec![there] }, "{when}: on its home for {name}");
             let id = list.id.parse().unwrap();
             let kind = SubjectType::SUBJECT_TYPE_PLAYLIST;
-            let found = ctx.app.core.subjects.shown_now(kind, &[id], who.map(|who| who.id)).await.unwrap();
-            assert_eq!(found[&id].extra["item_count"], there, "{when}: in search for {name}");
+            let found = ctx.app.core.subjects.numbers_now(kind, &[id], who.map(|who| who.id)).await.unwrap();
+            assert_eq!(found[&id]["item_count"], there, "{when}: in search for {name}");
             all.push(there);
         }
         all

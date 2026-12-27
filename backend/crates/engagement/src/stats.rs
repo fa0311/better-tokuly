@@ -38,10 +38,12 @@ pub(crate) const SUMMARY_EMOJI: i64 = 20;
 
 /// The quiet time between two pushes of a subject's counters.
 const PUSH_INTERVAL: Duration = Duration::from_secs(1);
-/// How long who moved the counters is remembered for the push that follows
+/// How long what a push has to tell is remembered for the one that follows
 /// within [`PUSH_INTERVAL`], should the process that owes it be gone.
-const MOVED_BY_KEPT: Duration = Duration::from_secs(3600);
-/// In the set of who moved the counters: somebody unknown.
+const DUE_KEPT: Duration = Duration::from_secs(3600);
+/// In the set of what a push has to tell ([`due_key`]): the counters moved.
+const MOVED: &str = "";
+/// In the same set: somebody unknown moved them.
 const ANYONE: &str = "*";
 
 /// One of the counters of a subject.
@@ -471,8 +473,11 @@ fn trail_key(key: SubjectKey) -> String {
     format!("engagement:push:trail:{}:{}", key.kind, key.id)
 }
 
-fn moved_by_key(key: SubjectKey) -> String {
-    format!("engagement:push:by:{}:{}", key.kind, key.id)
+/// What the next push has to tell: that the counters moved ([`MOVED`]), and
+/// who moved them. One value, so that no push can have the one without the
+/// other; without it there is nothing to push.
+fn due_key(key: SubjectKey) -> String {
+    format!("engagement:push:due:{}:{}", key.kind, key.id)
 }
 
 impl Engagement {
@@ -536,29 +541,29 @@ impl Engagement {
     /// changes one push tells of, whichever process sends it.
     pub(crate) async fn counters_dirty(&self, key: SubjectKey, moved_by: MovedBy) {
         let cache = &self.core.cache;
-        let mut people: Vec<String> = moved_by.people.iter().map(Uuid::to_string).collect();
-        people.extend(moved_by.anyone.then(|| ANYONE.to_owned()));
-        if !people.is_empty() {
-            let kept: redis::RedisResult<()> = redis::pipe()
-                .atomic()
-                .sadd(moved_by_key(key), people)
-                .ignore()
-                .expire(moved_by_key(key), MOVED_BY_KEPT.as_secs() as i64)
-                .ignore()
-                .query_async(&mut cache.conn())
-                .await;
-            if let Err(error) = kept {
-                // The numbers would be told to people for whom they are not right.
-                tracing::warn!(%error, "counter push skipped");
-                return;
-            }
+        let mut due: Vec<String> = vec![MOVED.to_owned()];
+        due.extend(moved_by.people.iter().map(Uuid::to_string));
+        due.extend(moved_by.anyone.then(|| ANYONE.to_owned()));
+        let noted: redis::RedisResult<()> = redis::pipe()
+            .atomic()
+            .sadd(due_key(key), due)
+            .ignore()
+            .expire(due_key(key), DUE_KEPT.as_secs() as i64)
+            .ignore()
+            .query_async(&mut cache.conn())
+            .await;
+        if let Err(error) = noted {
+            // The numbers would be told to people for whom they are not right.
+            tracing::warn!(%error, "counter push skipped");
+            return;
         }
         match cache.set_nx(&lead_key(key), "1", PUSH_INTERVAL).await {
             Ok(true) => self.push_counters(key).await,
             Ok(false) => {
                 // One trailing push per window. Its task forgets the marker
-                // before it reads the totals, so a change committed after
-                // that read finds the marker gone and schedules the next.
+                // before it takes what is due, so a change noted after that
+                // finds the marker gone and schedules the next. A push that
+                // came before it may have left it nothing to tell.
                 if matches!(cache.set_nx(&trail_key(key), "1", PUSH_INTERVAL * 3).await, Ok(true)) {
                     let engagement = self.clone();
                     tokio::spawn(async move {
@@ -572,55 +577,59 @@ impl Engagement {
         }
     }
 
-    /// Everybody whose number of a list changed otherwise than the totals did
-    /// since the last push. `None`: that may be anybody.
-    async fn outdated_since_last_push(&self, key: SubjectKey) -> AppResult<Option<Vec<Uuid>>> {
-        let (moved_by,): (Vec<String>,) = redis::pipe()
+    /// Who moved the counters since the last push, taken for the one that is
+    /// about to tell of it. `None`: they did not move.
+    async fn take_due(&self, key: SubjectKey) -> AppResult<Option<MovedBy>> {
+        let (due,): (Vec<String>,) = redis::pipe()
             .atomic()
-            .smembers(moved_by_key(key))
-            .del(moved_by_key(key))
+            .smembers(due_key(key))
+            .del(due_key(key))
             .ignore()
             .query_async(&mut self.core.cache.conn())
             .await?;
-        let people: Option<HashSet<Uuid>> = moved_by.iter().map(|person| Uuid::parse_str(person).ok()).collect();
-        match people {
-            Some(people) => self.apart_from(people, true).await,
-            None => Ok(None),
+        if due.is_empty() {
+            return Ok(None);
+        }
+        let mut moved_by = MovedBy::default();
+        for person in due.iter().filter(|member| *member != MOVED) {
+            match Uuid::parse_str(person) {
+                Ok(person) => _ = moved_by.people.insert(person),
+                Err(_) => moved_by.anyone = true,
+            }
+        }
+        Ok(Some(moved_by))
+    }
+
+    /// Tells the topic of what is due, if anything still is. Who moved the
+    /// counters is read before the totals are: what comes in between is in
+    /// the totals, and has a push of its own coming.
+    async fn push_counters(&self, key: SubjectKey) {
+        let told = async {
+            let Some(moved_by) = self.take_due(key).await? else { return Ok(()) };
+            // Everybody whose number of a list changed otherwise than the totals did.
+            let outdated = if moved_by.anyone { None } else { self.apart_from(moved_by.people, true).await? };
+            let Some(outdated) = outdated else {
+                self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
+                return Ok(());
+            };
+            let event = self.everybodys_numbers(key).await?;
+            self.core.rt.notify_topic_except(&key.topic(), &event, &outdated).await;
+            self.counters_outdated(key, &outdated).await;
+            AppResult::Ok(())
+        };
+        if let Err(error) = told.await {
+            // What was taken is told of once, so nobody may be left with numbers that are not theirs.
+            tracing::warn!(%error, "a subject's numbers could not be pushed");
+            self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
         }
     }
 
-    /// Whoever moved the counters is read before the totals are: what comes in
-    /// between is in the totals, and has a push of its own coming.
-    async fn push_counters(&self, key: SubjectKey) {
-        let outdated = match self.outdated_since_last_push(key).await {
-            Ok(Some(outdated)) => outdated,
-            Ok(None) => {
-                self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
-                return;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "whom a subject's numbers do not concern could not be read");
-                self.core.rt.notify_topic(&key.topic(), &read_again(key)).await;
-                return;
-            }
-        };
-        let stats = match self.stats_for(None, &[key]).await {
-            Ok(stats) => stats,
-            Err(error) => {
-                tracing::warn!(%error, "counter push skipped");
-                return;
-            }
-        };
+    async fn everybodys_numbers(&self, key: SubjectKey) -> AppResult<EngagementEvent> {
+        let stats = self.stats_for(None, &[key]).await?;
         let row = stats.of(key);
         let mut reactions = stats.reactions(key, &[]);
-        match Pictures::for_summaries(&self.core, None, &[&reactions]).await {
-            Ok(pictures) => pictures.dress_summary(&mut reactions),
-            Err(error) => {
-                tracing::warn!(%error, "counter push skipped");
-                return;
-            }
-        }
-        let event = EngagementEvent {
+        Pictures::for_summaries(&self.core, None, &[&reactions]).await?.dress_summary(&mut reactions);
+        Ok(EngagementEvent {
             subject: key.to_ref().into(),
             event: Some(
                 CountersChanged {
@@ -633,9 +642,7 @@ impl Engagement {
                 .into(),
             ),
             ..Default::default()
-        };
-        self.core.rt.notify_topic_except(&key.topic(), &event, &outdated).await;
-        self.counters_outdated(key, &outdated).await;
+        })
     }
 
     /// Tells those of `people` who look at the subject to read its numbers again.

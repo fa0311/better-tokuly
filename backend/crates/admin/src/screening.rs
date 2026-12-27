@@ -32,10 +32,13 @@ use crate::{
 const HOLD: ModerationActionKind = ModerationActionKind::MODERATION_ACTION_KIND_HOLD;
 const UPLOAD: i32 = SubjectType::SUBJECT_TYPE_UPLOAD as i32;
 
+/// The report category of what is on the list of known hashes.
+pub(crate) const KNOWN: &str = "ILLEGAL";
+
 /// The report category a finding is filed under.
 fn category(flagged: &AssetFlagged) -> &'static str {
     if flagged.matched {
-        "ILLEGAL"
+        KNOWN
     } else if flagged.violence > flagged.sexual {
         "VIOLENCE"
     } else {
@@ -49,6 +52,9 @@ impl Admin {
     pub(crate) async fn on_asset_flagged(&self, event: &Event) -> AppResult<()> {
         debug_assert_eq!(event.topic, ASSET_FLAGGED);
         let flagged: AssetFlagged = event.data()?;
+        if flagged.evidence {
+            return self.known_evidence(flagged.asset_id).await;
+        }
         let author = self.authorship(flagged.owner_id, UPLOAD, flagged.asset_id).await?;
         let mut tx = self.core.db.begin().await?;
         // The event is the case's ID, so a delivery that comes twice, also
@@ -214,6 +220,7 @@ mod tests {
             matched,
             held: true,
             refused: false,
+            evidence: false,
             sexual,
             violence,
         };

@@ -2700,8 +2700,11 @@ async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
     let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
     sqlx::query(erased).bind(board.owner.id).execute(&app.core.db).await.unwrap();
     let named = [("UPLOAD", 31, upload), ("COMMUNITY_EVENT", 24, event), ("COMMUNITY", 21, community)];
+    // Whose it is would say who reported.
+    let handed_in = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE).await;
     let hiding = [
         ("UPLOAD", 31, board.pictures[0]),
+        ("UPLOAD", 31, handed_in),
         ("COMMUNITY_THREAD", 22, board.thread),
         ("COMMUNITY_THREAD", 22, in_a_case),
     ];
@@ -2718,7 +2721,7 @@ async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
         before.push(board.on_record(id).await);
     }
     let now: Vec<bool> = before.iter().map(|record| hides(record)).collect();
-    assert_eq!(now, [true, true, true, false, false, false]);
+    assert_eq!(now, [true, true, true, true, false, false, false]);
     for (_, number, id) in named {
         board.hide_as_before(number, id).await;
         assert!(hides(&board.on_record(id).await));

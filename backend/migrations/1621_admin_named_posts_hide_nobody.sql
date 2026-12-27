@@ -4,8 +4,8 @@
 -- decision, the answer to an appeal against it, what was given back or decided instead.
 --
 -- The thing itself says whether it hides somebody: a thread (22 of tokuly.common.v1.SubjectType) and a reply (23) by
--- `anonymous`, an upload (31) by `shown_unnamed` (0426 completes it); a community (21) and an event (24) never do. What
--- is anonymous, or is gone and says nothing, keeps what it has, and so does what a case hides, as a new decision about
+-- `anonymous`, an upload (31) by `shown_unnamed` (0426 completes it) or by being what a reporter handed in (purpose 32 of
+-- tokuly.media.v1.AssetPurpose); a community (21) and an event (24) never do. What is anonymous, or is gone and says nothing, keeps what it has, and so does what a case hides, as a new decision about
 -- it would. (Tests build this domain without communities or media.)
 DO $$
 BEGIN
@@ -30,7 +30,7 @@ BEGIN
     IF to_regclass('media_assets') IS NOT NULL THEN
         INSERT INTO hiding_nobody
         SELECT s.* FROM said_hidden s JOIN media_assets a ON a.id = s.subject_id
-        WHERE s.subject_type = 31 AND NOT a.shown_unnamed;
+        WHERE s.subject_type = 31 AND NOT a.shown_unnamed AND a.purpose <> 32;
     END IF;
     DELETE FROM hiding_nobody h USING moderation_cases c
     WHERE c.subject_type = h.subject_type AND c.subject_id = h.subject_id AND c.owner_hidden;
