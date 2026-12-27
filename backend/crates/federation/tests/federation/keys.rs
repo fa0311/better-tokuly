@@ -1545,36 +1545,93 @@ async fn a_server_the_farewell_never_reached_is_told_where_it_moved_afterwards()
 }
 
 /// A server that only liked a note moved its inboxes, the key is replaced, and the account moves away before that server
-/// took the `Update`: the one that takes its place goes where the server is now, too, with the move in it.
+/// took the `Update`: the one that takes its place goes where the server is now, too, with the move in it. Whichever
+/// address answers first is told with the key the server knows, the other with the new one, once that is stored.
 #[tokio::test]
 async fn a_server_that_moved_is_told_of_the_key_when_the_account_moves_away() {
     let ctx = start().await;
-    let (remote, new) = (Remote::start().await, Remote::start().await);
-    let yui = ctx.federating("yui").await;
-    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
-    ctx.fed.note_posted(note, yui.id).await.unwrap();
-    let like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
-    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
-    remote.shares("bob", "/sites/new/inbox");
-    tell(&ctx, &remote, "bob").await;
-    replace_key(&ctx, &yui).await;
-    new.alias("yui", &ctx.actor_url(&yui).await);
-    ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
-    // What told of the key alone is not sent any more; what says the move goes to both addresses. The server has the
-    // key once one took it, and the other is told when it has stored it.
-    let mut waited = Vec::new();
-    for id in pending_to(&ctx, &yui, &remote, "update_actor").await {
-        if waits(&deliver(&ctx, id).await) {
-            waited.push(id);
+    for new_address_first in [true, false] {
+        let (remote, new) = (Remote::start().await, Remote::start().await);
+        let yui = ctx.federating("yui").await;
+        let old_key = key_of(&ctx, &yui).await;
+        let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+        ctx.fed.note_posted(note, yui.id).await.unwrap();
+        let like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+        assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+        remote.shares("bob", "/sites/new/inbox");
+        tell(&ctx, &remote, "bob").await;
+        let new_key = replace_key(&ctx, &yui).await;
+        new.alias("yui", &ctx.actor_url(&yui).await);
+        let key_alone = pending_to(&ctx, &yui, &remote, "update_actor").await;
+        ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+        // What told of the key alone is not sent any more; what says the move goes to both addresses.
+        for id in key_alone {
+            assert!(matches!(deliver(&ctx, id).await, Outcome::Cancelled(_)));
         }
+        let there = pending_there(&ctx, &yui, &remote, "/sites/new/inbox", "update_actor").await;
+        let mut updates = pending_to(&ctx, &yui, &remote, "update_actor").await;
+        assert_eq!(updates.len(), 2);
+        updates.sort_by_key(|id| (*id == there) != new_address_first);
+        assert_eq!(deliver(&ctx, updates[0]).await, Outcome::Delivered);
+        assert!(waits(&deliver(&ctx, updates[1]).await), "the server is storing the key");
+        ctx.time_passes(&yui).await;
+        assert_eq!(deliver(&ctx, updates[1]).await, Outcome::Delivered);
+        let told: Vec<_> = remote.received().into_iter().filter(|got| got.path == "/sites/new/inbox").collect();
+        assert_eq!(told.len(), 1, "the new address is told once");
+        let update = told[0].activity();
+        assert!(update["object"]["movedTo"].is_string());
+        assert_eq!(update["object"]["publicKey"]["publicKeyPem"], new_key);
+        assert!(told[0].signed_by(if new_address_first { &old_key } else { &new_key }));
     }
-    ctx.time_passes(&yui).await;
-    for id in waited {
-        assert_eq!(deliver(&ctx, id).await, Outcome::Delivered);
+}
+
+/// A server blocks the account while its key is being replaced, and that is stored just when the servers to tell are
+/// read: it is told, whichever of the two things read about it came first.
+#[tokio::test]
+async fn a_server_heard_from_while_the_servers_are_read_is_told() {
+    let ctx = start().await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("late-{}.example", yui.id.simple());
+    stored(&ctx, &host, "bob", true, 0).await;
+    let mut late = alone_with(&ctx.app.core.db, "federation_blocked_by").await;
+    let ((), ()) = tokio::join!(
+        async {
+            replace_key(&ctx, &yui).await;
+        },
+        async {
+            reads_who_is_linked(&ctx, &mut late).await;
+            // What a `Block` writes (`Federation::blocked_by`).
+            for sql in [
+                "INSERT INTO federation_blocked_by (user_id, actor_uri) SELECT $1, uri FROM federation_remote_actors WHERE host = $2",
+                "INSERT INTO federation_known_to (user_id, inbox) SELECT $1, shared_inbox FROM federation_remote_actors WHERE host = $2",
+            ] {
+                sqlx::query(sql).bind(yui.id).bind(&host).execute(&mut *late).await.unwrap();
+            }
+            late.commit().await.unwrap();
+        }
+    );
+    let told = told_of_the_key(&ctx, &yui).await;
+    assert!(told.iter().any(|inbox| inbox.contains(&host)), "{told:?}");
+}
+
+/// Returns when somebody waits for `holder` with the statement that reads which accounts elsewhere are linked.
+async fn reads_who_is_linked(ctx: &Ctx, holder: &mut sqlx::PgConnection) {
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(holder).await.unwrap();
+    for _ in 0..600 {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                            WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE 'WITH linked AS%')",
+        )
+        .bind(holder)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+        if waits {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let new_inbox: Vec<_> = remote.received().into_iter().filter(|got| got.path == "/sites/new/inbox").collect();
-    assert_eq!(new_inbox.len(), 1, "the new address is told once, by the `Update` that says the move");
-    assert!(new_inbox[0].activity()["object"]["movedTo"].is_string());
+    panic!("nobody read who is linked");
 }
 
 /// Told again at both its inboxes after federation was turned off and on, a server has the key once one of them took it,

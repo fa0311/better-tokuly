@@ -115,10 +115,6 @@ pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResul
 /// one when it was taken, and the row goes when the farewell was taken there, after which that server has
 /// nothing of the account. One the farewell never reached keeps its row, and is found where it is now.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
-    let written: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
-        .bind(user_id)
-        .fetch_all(&mut *tx)
-        .await?;
     // Whether the row of an account elsewhere outlasts the account's federation here.
     let linked: Vec<(String, bool)> = sqlx::query_as(
         "WITH linked AS (
@@ -135,6 +131,11 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<V
     .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
+    // After the accounts, never before: what comes in between the two writes its address with it, and is found here.
+    let written: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
     let hosts: HashSet<String> = written.iter().filter_map(|inbox| host_of(inbox)).collect();
     let mut inboxes: HashSet<String> = written.into_iter().collect();
     inboxes.extend(

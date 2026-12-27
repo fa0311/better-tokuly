@@ -378,10 +378,10 @@ that `Update`. Everything else is signed with the account's own key.
 
 - The `Update` goes to every server the account is known to (`Audience::KnownTo`, `federation_known_to`): each one
   something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
-  liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key, whatever became of the follow or the note
-  since. It is written down where it happens (`known_to.rs`), in the transaction that queues the delivery or takes
-  what came in, and an inbox is forgotten when it took the account's farewell, which goes to the same inboxes, and
-  when the account's federation is purged (its next actor is another one). A farewell taken after the account
+  liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key,
+  whatever became of the follow or the note since. It is written down where it happens (`known_to.rs`), in the
+  transaction that queues the delivery or takes what came in, and an inbox is forgotten when it took the account's
+  farewell, which goes to the same inboxes, and when the account's federation is purged (its next actor is another one). A farewell taken after the account
   federates again leaves the server known.
   What is written down is an address, one row for each inbox the account was reached at or heard from; an inbox
   of an account stored here is written as the inbox that account says it shares (one delivery stands for the
@@ -392,13 +392,12 @@ that `Update`. Everything else is signed with the account's own key.
   a server that moved its inboxes since is reached, and one whose only stored account was dropped stays known by
   its row. Neither one inbox nor a host stands for a server: where each account has its own inbox, one may refuse
   what another takes (the inbox of somebody who blocked the account), and the sites of one network share a host
-  and keep their own accounts. An inbox that is gone ends only its own delivery, and an inbox is forgotten when
-  it took the farewell. A block and what was done to a note stay stored when the account stops federating: they
-  say where it is known only while an address of their server is written down. The row goes when the farewell
-  was taken there, so a server that took it is not told of a later key, and one it never reached is told where
-  it is now. Whatever tells the servers that do not have the key yet (the `Update` after federation was turned
-  off and on, a move, a changed profile) goes to every address they are known at (`handover::untold`), not to the
-  one inbox a handover names. Migration 2633 is the
+  and keep their own accounts. An inbox that is gone ends only its own delivery.
+  A block and what was done to a note stay stored when the account stops federating. They say where it is known
+  only while an address of their server is written down: a server that took the farewell has none and is not told
+  of a later key, and one it never reached is told where it is now.
+  Whatever tells the servers that do not have the key yet (the `Update` after federation was turned off and on, a
+  move, a changed profile) goes to every address they are known at (`handover::untold`). Migration 2633 is the
   index the writing uses (an account by its inbox).
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.

@@ -152,8 +152,9 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
     .fetch_all(&mut *tx)
     .await?;
     if matches!(audience, Audience::Profile) {
-        let untold = handover::untold(tx, user_id).await?;
-        inboxes.extend(untold.into_iter().filter(|inbox| !inboxes.contains(inbox)).collect::<Vec<_>>());
+        inboxes.extend(handover::untold(tx, user_id).await?);
+        inboxes.sort_unstable();
+        inboxes.dedup();
     }
     Ok(inboxes)
 }
