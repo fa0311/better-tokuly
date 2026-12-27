@@ -54,7 +54,6 @@ export function deploymentFrom(env: Env): Deployment {
   const value = (name: string, fallback = "") => env[name] ?? fallback;
   const livekit = value("TOKULY_LIVEKIT_PUBLIC_URL");
   const hls = value("TOKULY_LIVE_HLS_URL", "http://localhost:8888");
-  const playback = value("TOKULY_LIVE_PLAYBACK_URL", "http://localhost:9996");
   const files = origins([value("TOKULY_MEDIA_URL")]);
   const connect = [
     ...realtimeUrls(env),
@@ -64,7 +63,6 @@ export function deploymentFrom(env: Env): Deployment {
     value("TOKULY_LIVE_WHIP_URL", "http://localhost:8889"),
     value("TOKULY_LIVE_WHEP_URL", "http://localhost:8889"),
     hls,
-    playback,
   ];
   const store = value(
     "TOKULY_S3_PUBLIC_ENDPOINT",
@@ -72,7 +70,7 @@ export function deploymentFrom(env: Env): Deployment {
   );
   return {
     connect: origins([...connect, store]),
-    media: origins([hls, playback]),
+    media: origins([hls]),
     files,
     store: origins([store]),
     loopbackMiniApps: env.TOKULY_ENV !== "production",
