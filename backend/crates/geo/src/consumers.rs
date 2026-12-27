@@ -218,6 +218,8 @@ impl Geo {
         self.told_before(user_id).await?;
         let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
         self.update_maps(user_id, PinNews::Removed(&friends)).await?;
+        // A gathering shows where its members are too: it goes by who sees them now.
+        self.refresh_gathering_of(user_id).await?;
         // The rest under the account's pipeline lock: a position that was
         // being recorded has been written by then, and is taken out again.
         let changes = self
