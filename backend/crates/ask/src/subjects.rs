@@ -1,36 +1,37 @@
-//! The subject resolver: how questions, prompts and prompt responses look
+//! The subject resolvers: how questions, prompts and prompt responses look
 //! to the generic domains (comments, likes, bookmarks, reports, takedowns).
 //!
-//! All three resolve under `SUBJECT_TYPE_QUESTION`: there is no subject type
-//! for prompts, and anything anonymous must be reportable.
+//! # Whose it is follows from the type
 //!
-//! # Who the "owner" is
+//! A question and its answer have one ID and two authors, and a response to a
+//! prompt is its sender's until who asked for it puts it on the prompt's page.
+//! So there are two types, and each belongs to one person whatever becomes of
+//! the item and whoever is looking:
 //!
-//! The generic domains use a subject's owner for three things: who is told
-//! about likes and comments, who may moderate the comments, and who a
-//! report is about. They also hide a subject from anyone in a block with
-//! its owner. That last rule is why the owner must be chosen with care: if
+//! - `SUBJECT_TYPE_QUESTION` ([`Shown`]): what the person of the box or the
+//!   prompt wrote or shows. An answer (with the question above it), a prompt,
+//!   a response on the prompt's page. Theirs, by name; likes and comments are
+//!   of this type. A question without an answer is none.
+//! - `SUBJECT_TYPE_RECEIVED_QUESTION` ([`Received`]): what somebody sent
+//!   them, as they got it. It belongs to whoever sent it, and the resolver
+//!   says so to nobody (the nil UUID), staff included.
+//!
+//! Each has its own cases and takedowns: a report of what was asked is never
+//! in one case with a report of what was answered.
+//!
+//! # Why a sender is never named here
+//!
+//! The generic domains hide a subject from anyone in a block with its owner. If
 //! the recipient of an anonymous question were told (even only internally)
 //! that its owner is the sender, they could find the sender out by blocking
 //! people one at a time and watching the question disappear.
 //!
-//! So the owner depends on who is looking — see [`decide_question`]:
+//! A case or a takedown reaches the account that wrote it through
+//! `moderated.rs`, as its hidden owner: site moderation shows that account to
+//! a moderator who is not involved and to nobody who is. That staff opened the
+//! item is in the audit log, on a day the two people involved are not told.
 //!
-//! - **published** (an answer on the Q&A page): the box owner, for everyone.
-//!   They published it; likes and comments are theirs.
-//! - **not published, seen by its recipient**: nobody (the nil UUID). The
-//!   recipient can report it, and learns nothing. That holds for anything
-//!   that was delivered to them, also after they deleted it or its sender
-//!   took it back: withdrawing abuse must not put it out of a report's
-//!   reach.
-//! - **not published, asked for by staff** (`resolve_for_staff`, never an
-//!   ordinary lookup): nobody either. A case or a takedown reaches the
-//!   account that wrote an anonymous question through `moderated.rs`, as its
-//!   hidden owner: site moderation shows that account to a moderator who is
-//!   not involved and to nobody who is. That staff opened the item is in the
-//!   audit log, on a day the two people involved are not told.
-//!
-//! A moderator who is the recipient or the sender of a question is treated
+//! A moderator who is the recipient or the sender of something is treated
 //! as that, not as staff: nobody moderates their own box.
 use std::sync::Arc;
 
@@ -51,18 +52,32 @@ use crate::{
     questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box, question_path},
 };
 
-/// `SubjectInfo::owner_id` of something that, for this viewer, belongs to
-/// nobody: no notifications, no moderation rights, no block check.
+/// `SubjectInfo::owner_id` of what was received, for anybody who asks: no
+/// notifications, no moderation rights, no block check.
 const NO_OWNER: Uuid = Uuid::nil();
 /// Characters of a text used as a subject's title in reports and notices.
 const TITLE_CHARS: usize = 80;
 
-/// Registers the resolver. Called once from `Ask::new`.
+/// What a question or a response to a prompt is to the generic domains: what
+/// its recipient shows, and what they got.
+pub(crate) const SUBJECT_TYPES: [SubjectType; 2] =
+    [SubjectType::SUBJECT_TYPE_QUESTION, SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION];
+
+/// Registers the resolvers. Called once from `Ask::new`.
 pub(crate) fn register(core: &Core) {
-    core.subjects.register(SubjectType::SUBJECT_TYPE_QUESTION, Arc::new(AskSubjects { core: core.clone() }));
+    core.subjects.register(SubjectType::SUBJECT_TYPE_QUESTION, Arc::new(Shown(Items { core: core.clone() })));
+    core.subjects
+        .register(SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION, Arc::new(Received(Items { core: core.clone() })));
 }
 
-struct AskSubjects {
+/// `SUBJECT_TYPE_QUESTION`: the recipient's.
+struct Shown(Items);
+
+/// `SUBJECT_TYPE_RECEIVED_QUESTION`: the sender's, whom it names to nobody.
+struct Received(Items);
+
+/// The rows both are about.
+struct Items {
     core: Core,
 }
 
@@ -79,20 +94,6 @@ pub(crate) enum Viewer {
     Friend,
     /// Anyone else, signed in or not.
     Other,
-}
-
-/// What the resolver answers for one viewer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Decision {
-    pub owner: Owner,
-    pub interactions: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Owner {
-    /// The box or prompt owner.
-    Recipient,
-    Nobody,
 }
 
 /// What the resolver answers for.
@@ -114,12 +115,9 @@ impl Item {
     }
 }
 
-/// The facts about a question the decision needs.
+/// The facts about a question the decisions need.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QuestionFacts {
-    /// Delivered to the recipient at some point, whatever
-    /// became of it since.
-    pub received: bool,
     /// In the recipient's box now (`questions::in_box`).
     pub in_box: bool,
     /// Removed by moderation: gone for everyone.
@@ -130,50 +128,29 @@ pub(crate) struct QuestionFacts {
 }
 
 impl QuestionFacts {
-    /// On the Q&A page, for whoever its audience includes.
+    /// On the Q&A page, for whoever its audience includes: what can be liked
+    /// and commented on. On a private answer nobody but the asker could, so
+    /// an interaction would name them.
     fn published(&self) -> bool {
         self.in_box && self.answered && (self.audience == PUBLIC || self.audience == FRIENDS)
     }
 }
 
-/// Whether, and as what, `viewer` gets to see a question.
-pub(crate) fn decide_question(viewer: Viewer, facts: QuestionFacts) -> Option<Decision> {
-    if facts.taken_down {
-        return None;
+/// Whether `viewer` gets to see the answer to a question.
+pub(crate) fn shows_answer(viewer: Viewer, facts: QuestionFacts) -> bool {
+    if facts.taken_down || !facts.in_box || !facts.answered {
+        return false;
     }
-    let published = facts.published();
-    let on_page = Decision { owner: Owner::Recipient, interactions: true };
     match viewer {
-        Viewer::Recipient if !facts.received => None,
-        Viewer::Recipient if published => Some(on_page),
-        // An incoming question, one answered privately, or one that has
-        // left the box since (deleted, withdrawn): reportable, and owned by
-        // nobody as far as its recipient can tell.
-        Viewer::Recipient => Some(Decision { owner: Owner::Nobody, interactions: false }),
-        // The sender sees an answer to their question, never the bare
-        // question (there is nothing to like or report in their own words).
-        // On a private answer nobody else can interact, so an interaction
-        // would name the sender: none are allowed.
-        Viewer::Sender if facts.in_box && facts.answered => {
-            Some(Decision { owner: Owner::Recipient, interactions: published })
-        }
-        Viewer::Sender => None,
-        Viewer::Staff if published => Some(on_page),
-        // Also when its recipient deleted it or its sender withdrew it: a
-        // report filed before must still reach the account that wrote it,
-        // which site moderation finds as the case's hidden owner.
-        Viewer::Staff => Some(Decision { owner: Owner::Nobody, interactions: false }),
-        Viewer::Friend if published => Some(on_page),
-        Viewer::Other if published && facts.audience == PUBLIC => Some(on_page),
-        Viewer::Friend | Viewer::Other => None,
+        Viewer::Recipient | Viewer::Sender | Viewer::Staff => true,
+        Viewer::Friend => facts.published(),
+        Viewer::Other => facts.published() && facts.audience == PUBLIC,
     }
 }
 
-/// The facts about a prompt response the decision needs.
+/// The facts about a prompt response the decisions need.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ResponseFacts {
-    /// Delivered to the prompt's owner at some point.
-    pub received: bool,
     /// In the prompt owner's view now (`prompts::response_in_box`), and its
     /// prompt still exists.
     pub in_box: bool,
@@ -182,25 +159,28 @@ pub(crate) struct ResponseFacts {
     pub published: bool,
 }
 
-/// Whether, and as what, `viewer` gets to see a prompt response. Responses
-/// can be reported, never liked or commented on.
-pub(crate) fn decide_response(viewer: Viewer, facts: ResponseFacts) -> Option<Decision> {
-    if facts.taken_down {
-        return None;
-    }
-    let none = |owner| Some(Decision { owner, interactions: false });
-    match viewer {
-        Viewer::Recipient if !facts.received => None,
-        // The prompt owner put it on the page: it is theirs now, and they
-        // cannot report what they published.
-        Viewer::Recipient if facts.in_box && facts.published => none(Owner::Recipient),
-        Viewer::Recipient => none(Owner::Nobody),
-        Viewer::Staff if facts.in_box && facts.published => none(Owner::Recipient),
-        Viewer::Staff => none(Owner::Nobody),
-        Viewer::Friend if facts.in_box && facts.published => none(Owner::Recipient),
-        // Their own words: nothing to report.
-        Viewer::Sender | Viewer::Friend | Viewer::Other => None,
-    }
+/// Whether `viewer` gets to see a response on the prompt's page. For its
+/// sender these are their own words: nothing to report.
+pub(crate) fn shows_response(viewer: Viewer, facts: ResponseFacts) -> bool {
+    !facts.taken_down
+        && facts.in_box
+        && facts.published
+        && matches!(viewer, Viewer::Recipient | Viewer::Staff | Viewer::Friend)
+}
+
+/// Whether `viewer` gets to see something as it was sent. Its recipient does
+/// from the moment it was delivered (`received`), whatever became of it since:
+/// answered, on their page, deleted by them, taken back by its sender.
+/// Withdrawing abuse must not put it out of a report's reach. A guessed ID of
+/// what never arrived is not found. Staff find all of it; its sender has
+/// nothing to report in their own words.
+pub(crate) fn shows_received(viewer: Viewer, received: bool, taken_down: bool) -> bool {
+    !taken_down
+        && match viewer {
+            Viewer::Recipient => received,
+            Viewer::Staff => true,
+            Viewer::Sender | Viewer::Friend | Viewer::Other => false,
+        }
 }
 
 #[derive(sqlx::FromRow)]
@@ -209,7 +189,6 @@ struct QuestionSubject {
     owner_id: Uuid,
     text: String,
     answer_image: Option<serde_json::Value>,
-    received: bool,
     in_box: bool,
     taken_down: bool,
     answered: bool,
@@ -220,7 +199,6 @@ struct QuestionSubject {
 impl QuestionSubject {
     fn facts(&self) -> QuestionFacts {
         QuestionFacts {
-            received: self.received,
             in_box: self.in_box,
             taken_down: self.taken_down,
             answered: self.answered,
@@ -240,10 +218,21 @@ struct ResponseSubject {
     owner_id: Uuid,
     prompt_id: Uuid,
     text: String,
-    received: bool,
     in_box: bool,
     taken_down: bool,
     published: bool,
+    sent_by_viewer: bool,
+}
+
+/// A question or a response as it was sent.
+#[derive(sqlx::FromRow)]
+struct ReceivedSubject {
+    owner_id: Uuid,
+    /// The prompt a response is to.
+    prompt_id: Option<Uuid>,
+    text: String,
+    received: bool,
+    taken_down: bool,
     sent_by_viewer: bool,
 }
 
@@ -254,25 +243,7 @@ struct Asker<'a> {
     role: Option<&'a SiteRole>,
 }
 
-/// Site moderation reading what is for the friends of whoever's page it is on.
-fn item_viewed(item: &'static str, id: Uuid, person: Option<Uuid>) -> Look {
-    Look::at(LookKind::AskItem, item, id, person)
-}
-
-impl AskSubjects {
-    async fn resolve_as(&self, id: &str, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
-        // A malformed ID names nothing; that is "not found", not a client error.
-        let Ok(id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
-        // IDs are UUIDv7 from three tables; an ID is in at most one of them.
-        if let Some(question) = self.resolve_question(id, asker).await? {
-            return Ok(Some(question));
-        }
-        if let Some(prompt) = self.resolve_prompt(id, asker).await? {
-            return Ok(Some(prompt));
-        }
-        self.resolve_response(id, asker).await
-    }
-
+impl Items {
     /// What `viewer` is to something sent to `recipient`.
     async fn viewer_of(&self, asker: Asker<'_>, recipient: Uuid, sent_by_viewer: bool) -> AppResult<Viewer> {
         let Some(viewer) = asker.viewer else { return Ok(Viewer::Other) };
@@ -288,40 +259,10 @@ impl AskSubjects {
         Ok(if graph::are_friends(&self.core, recipient, viewer).await? { Viewer::Friend } else { Viewer::Other })
     }
 
-    /// The owner to report for a decision. What the site role opens leaves its
-    /// trace first; without the role, or if the trace cannot be written, the
-    /// subject does not resolve (`None`).
-    async fn owner_id(
-        &self,
-        who: Viewer,
-        owner: Owner,
-        recipient: Uuid,
-        asker: Asker<'_>,
-        item: Item,
-        id: Uuid,
-    ) -> AppResult<Option<Uuid>> {
-        let owner_id = match owner {
-            Owner::Nobody => NO_OWNER,
-            Owner::Recipient => recipient,
-        };
-        let Some(role) = asker.role.filter(|_| who == Viewer::Staff) else { return Ok(Some(owner_id)) };
-        let look = match owner {
-            Owner::Recipient => item_viewed(item.kind(), id, Some(recipient)),
-            // Somebody sent it without their name: the day of the look tells
-            // the two people involved nothing, also once the item is gone.
-            Owner::Nobody => {
-                moderated::looked_at(&self.core, id).await?;
-                item_viewed(item.kind(), id, None).hiding(Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id)))
-            }
-        };
-        Ok(role.open(look).await?.map(|_| owner_id))
-    }
-
     async fn questions(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Vec<QuestionSubject>> {
         // "In the box" is the same condition the inbox itself uses.
         Ok(sqlx::query_as(concat!(
-            "SELECT q.id, q.owner_id, q.text, q.answer_image,
-                    (q.delivered_at IS NOT NULL) AS received, (",
+            "SELECT q.id, q.owner_id, q.text, q.answer_image, (",
             in_box!(),
             ") AS in_box,
                     (q.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
@@ -336,24 +277,49 @@ impl AskSubjects {
         .fetch_all(&self.core.db)
         .await?)
     }
+}
 
-    async fn resolve_question(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
-        let row = self.questions(&[id], asker.viewer).await?.pop();
-        let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
+/// Whether `who` gets what they see. What the site role opens leaves its trace
+/// first; without the role, or if the trace cannot be written, they do not.
+async fn opened(who: Viewer, asker: Asker<'_>, look: Look) -> AppResult<bool> {
+    match asker.role.filter(|_| who == Viewer::Staff) {
+        Some(role) => Ok(role.open(look).await?.is_some()),
+        None => Ok(true),
+    }
+}
+
+impl Shown {
+    async fn resolve_as(&self, id: &str, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
+        // A malformed ID names nothing; that is "not found", not a client error.
+        let Ok(id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
+        // IDs are UUIDv7 from three tables; an ID is in at most one of them.
+        if let Some(answer) = self.resolve_answer(id, asker).await? {
+            return Ok(Some(answer));
+        }
+        if let Some(prompt) = self.resolve_prompt(id, asker).await? {
+            return Ok(Some(prompt));
+        }
+        self.resolve_response(id, asker).await
+    }
+
+    /// A question with its answer.
+    async fn resolve_answer(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
+        let Some(row) = self.0.questions(&[id], asker.viewer).await?.pop() else { return Ok(None) };
+        let who = self.0.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
         let facts = row.facts();
-        let Some(decision) = decide_question(who, facts) else { return Ok(None) };
-        let owner = self.owner_id(who, decision.owner, row.owner_id, asker, Item::Question, id).await?;
-        let Some(owner_id) = owner else { return Ok(None) };
+        let look = Look::at(LookKind::AskItem, Item::Question.kind(), id, Some(row.owner_id));
+        if !shows_answer(who, facts) || !opened(who, asker, look).await? {
+            return Ok(None);
+        }
         Ok(Some(SubjectInfo {
             id,
-            owner_id,
+            owner_id: row.owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: question_path(id),
             image_url: image_from_json(row.answer_image.as_ref())
                 .map(|image| image.url)
                 .filter(|url| !url.is_empty() && facts.published()),
-            interactions_enabled: decision.interactions,
+            interactions_enabled: facts.published(),
             own_replies: false,
         }))
     }
@@ -365,19 +331,17 @@ impl AskSubjects {
         let row: Option<PromptSubject> =
             sqlx::query_as("SELECT owner_id, text FROM ask_prompts WHERE id = $1 AND removed_at IS NULL")
                 .bind(id)
-                .fetch_optional(&self.core.db)
+                .fetch_optional(&self.0.core.db)
                 .await?;
         let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(asker, row.owner_id, false).await?;
-        if !matches!(who, Viewer::Recipient | Viewer::Staff | Viewer::Friend) {
+        let who = self.0.viewer_of(asker, row.owner_id, false).await?;
+        let look = Look::at(LookKind::AskItem, Item::Prompt.kind(), id, Some(row.owner_id));
+        if !matches!(who, Viewer::Recipient | Viewer::Staff | Viewer::Friend) || !opened(who, asker, look).await? {
             return Ok(None);
         }
-        let Some(owner_id) = self.owner_id(who, Owner::Recipient, row.owner_id, asker, Item::Prompt, id).await? else {
-            return Ok(None);
-        };
         Ok(Some(SubjectInfo {
             id,
-            owner_id,
+            owner_id: row.owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(id),
             image_url: None,
@@ -386,11 +350,12 @@ impl AskSubjects {
         }))
     }
 
+    /// A response on the prompt's page. It can be reported, never liked or
+    /// commented on.
     async fn resolve_response(&self, id: Uuid, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
         // The owner's view of responses, and a prompt that still exists.
         let row: Option<ResponseSubject> = sqlx::query_as(concat!(
-            "SELECT r.owner_id, r.prompt_id, r.text,
-                    (r.delivered_at IS NOT NULL) AS received, (",
+            "SELECT r.owner_id, r.prompt_id, r.text, (",
             response_in_box!(),
             " AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) AS in_box,
                     (r.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
@@ -401,22 +366,18 @@ impl AskSubjects {
         .bind(id)
         .bind(asker.viewer)
         .bind(REMOVED_BY_MODERATION)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&self.0.core.db)
         .await?;
         let Some(row) = row else { return Ok(None) };
-        let who = self.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
-        let facts = ResponseFacts {
-            received: row.received,
-            in_box: row.in_box,
-            taken_down: row.taken_down,
-            published: row.published,
-        };
-        let Some(decision) = decide_response(who, facts) else { return Ok(None) };
-        let owner = self.owner_id(who, decision.owner, row.owner_id, asker, Item::PromptResponse, id).await?;
-        let Some(owner_id) = owner else { return Ok(None) };
+        let who = self.0.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
+        let facts = ResponseFacts { in_box: row.in_box, taken_down: row.taken_down, published: row.published };
+        let look = Look::at(LookKind::AskItem, Item::PromptResponse.kind(), id, Some(row.owner_id));
+        if !shows_response(who, facts) || !opened(who, asker, look).await? {
+            return Ok(None);
+        }
         Ok(Some(SubjectInfo {
             id,
-            owner_id,
+            owner_id: row.owner_id,
             title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(row.prompt_id),
             image_url: None,
@@ -426,8 +387,56 @@ impl AskSubjects {
     }
 }
 
+impl Received {
+    async fn resolve_as(&self, id: &str, asker: Asker<'_>) -> AppResult<Option<SubjectInfo>> {
+        let Ok(id) = Uuid::parse_str(id.trim()) else { return Ok(None) };
+        let row: Option<ReceivedSubject> = sqlx::query_as(
+            "SELECT i.owner_id, i.prompt_id, i.text, i.delivered_at IS NOT NULL AS received,
+                    i.removed_by IS NOT DISTINCT FROM $3 AS taken_down, COALESCE(i.sender_id = $2, false) AS sent_by_viewer
+             FROM (SELECT owner_id, NULL::uuid AS prompt_id, text, delivered_at, removed_by, sender_id
+                   FROM ask_questions WHERE id = $1
+                   UNION ALL
+                   SELECT owner_id, prompt_id, text, delivered_at, removed_by, sender_id
+                   FROM ask_prompt_responses WHERE id = $1) i",
+        )
+        .bind(id)
+        .bind(asker.viewer)
+        .bind(REMOVED_BY_MODERATION)
+        .fetch_optional(&self.0.core.db)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        let who = self.0.viewer_of(asker, row.owner_id, row.sent_by_viewer).await?;
+        if !shows_received(who, row.received, row.taken_down) {
+            return Ok(None);
+        }
+        if let Some(role) = asker.role.filter(|_| who == Viewer::Staff) {
+            let item = if row.prompt_id.is_some() { Item::PromptResponse } else { Item::Question };
+            let look = Look::at(LookKind::AskItem, item.kind(), id, None).hiding(Some(moderated::subject(id)));
+            // Somebody sent it without their name: the day of the look tells
+            // the two people involved nothing, also once the item is gone.
+            // Written down for whoever holds the role and nobody else.
+            let written_down = async {
+                moderated::looked_at(&self.0.core, id).await?;
+                Ok(Some(()))
+            };
+            if role.open_found(look, written_down).await?.is_none() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(SubjectInfo {
+            id,
+            owner_id: NO_OWNER,
+            title: excerpt(&row.text, TITLE_CHARS),
+            path: row.prompt_id.map_or_else(|| question_path(id), prompt_path),
+            image_url: None,
+            interactions_enabled: false,
+            own_replies: false,
+        }))
+    }
+}
+
 #[async_trait]
-impl SubjectResolver for AskSubjects {
+impl SubjectResolver for Shown {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve_as(id, Asker { viewer, role: None }).await
     }
@@ -442,16 +451,20 @@ impl SubjectResolver for AskSubjects {
         self.resolve_as(id, Asker { viewer, role: Some(role) }).await
     }
 
-    /// The questions and answers [`Self::resolve`] has something to say of:
-    /// an answer made private stays with who asked. A prompt and its responses
-    /// are for the people of the box and found by nobody. Never the sender's
-    /// name. A moderator is anybody here: what they may look into for a report
+    fn open_to_staff(&self) -> bool {
+        true
+    }
+
+    /// The answers [`Self::resolve`] has something to say of: one made private
+    /// stays with who asked. A prompt and its responses
+    /// are for the people of the box and found by nobody. A moderator is
+    /// anybody here: what they may look into for a report
     /// they do not come across.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
-        let mut answers = self.questions(ids, viewer).await?;
+        let mut answers = self.0.questions(ids, viewer).await?;
         let mut friends = Vec::new();
         if let Some(viewer) = viewer.filter(|_| answers.iter().any(|answer| answer.audience != PUBLIC)) {
-            friends = graph::friend_ids(&self.core, viewer).await?;
+            friends = graph::friend_ids(&self.0.core, viewer).await?;
         }
         let who = |answer: &QuestionSubject| match viewer {
             Some(viewer) if viewer == answer.owner_id => Viewer::Recipient,
@@ -459,7 +472,7 @@ impl SubjectResolver for AskSubjects {
             Some(_) if friends.contains(&answer.owner_id) => Viewer::Friend,
             _ => Viewer::Other,
         };
-        answers.retain(|answer| decide_question(who(answer), answer.facts()).is_some());
+        answers.retain(|answer| shows_answer(who(answer), answer.facts()));
         Ok(answers.into_iter().map(|answer| (answer.id, answer.owner_id)).collect())
     }
 
@@ -473,8 +486,35 @@ impl SubjectResolver for AskSubjects {
             }
             _ => return Ok(()),
         };
-        sqlx::query(sql).bind(id).bind(delta).execute(&self.core.db).await?;
+        sqlx::query(sql).bind(id).bind(delta).execute(&self.0.core.db).await?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl SubjectResolver for Received {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(id, Asker { viewer, role: None }).await
+    }
+
+    /// Site moderation: what was sent, with the look on record. Not who sent it.
+    async fn resolve_for_staff(
+        &self,
+        id: &str,
+        viewer: Option<Uuid>,
+        role: &SiteRole,
+    ) -> AppResult<Option<SubjectInfo>> {
+        self.resolve_as(id, Asker { viewer, role: Some(role) }).await
+    }
+
+    fn open_to_staff(&self) -> bool {
+        true
+    }
+
+    /// Nobody comes across what was sent to one person: it is there to be
+    /// reported.
+    async fn seen_among(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<Seen> {
+        Ok(Seen::new())
     }
 }
 
@@ -485,165 +525,66 @@ mod tests {
 
     const VIEWERS: [Viewer; 5] = [Viewer::Recipient, Viewer::Sender, Viewer::Staff, Viewer::Friend, Viewer::Other];
 
-    fn incoming() -> QuestionFacts {
-        QuestionFacts { received: true, in_box: true, taken_down: false, answered: false, audience: 0 }
-    }
-
-    /// Delivered, then deleted by its recipient or withdrawn by its sender.
-    fn gone_from_the_box() -> QuestionFacts {
-        QuestionFacts { in_box: false, ..incoming() }
-    }
-
-    /// Never delivered: stopped before it arrived.
-    fn never_received() -> QuestionFacts {
-        QuestionFacts { received: false, in_box: false, ..incoming() }
-    }
-
-    fn response(received: bool, in_box: bool, published: bool) -> ResponseFacts {
-        ResponseFacts { received, in_box, taken_down: false, published }
-    }
-
     fn answered(audience: i16) -> QuestionFacts {
-        QuestionFacts { answered: true, audience, ..incoming() }
+        QuestionFacts { in_box: true, taken_down: false, answered: true, audience }
     }
 
-    /// The resolver has no answer that is the sender (`Owner` cannot say it):
-    /// what is not on the recipient's page is nobody's, for staff as well.
-    #[test]
-    fn what_is_not_on_the_page_is_nobodys_to_staff_too() {
-        for facts in [incoming(), answered(PRIVATE), gone_from_the_box(), never_received()] {
-            let staff = decide_question(Viewer::Staff, facts).map(|decision| decision.owner);
-            assert_eq!(staff, Some(Owner::Nobody), "{facts:?}");
-        }
-        for facts in [response(true, true, false), response(true, false, false), response(false, false, false)] {
-            let staff = decide_response(Viewer::Staff, facts).map(|decision| decision.owner);
-            assert_eq!(staff, Some(Owner::Nobody), "{facts:?}");
-        }
+    fn who_sees(shows: impl Fn(Viewer) -> bool) -> Vec<Viewer> {
+        VIEWERS.into_iter().filter(|viewer| shows(*viewer)).collect()
     }
 
     #[test]
-    fn an_incoming_question_can_be_reported_by_its_recipient_and_seen_by_staff_only() {
+    fn an_answer_is_shown_to_its_audience_the_two_people_and_staff() {
+        assert_eq!(who_sees(|viewer| shows_answer(viewer, answered(PUBLIC))), VIEWERS);
         assert_eq!(
-            decide_question(Viewer::Recipient, incoming()),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
+            who_sees(|viewer| shows_answer(viewer, answered(FRIENDS))),
+            [Viewer::Recipient, Viewer::Sender, Viewer::Staff, Viewer::Friend]
         );
         assert_eq!(
-            decide_question(Viewer::Staff, incoming()),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        for stranger in [Viewer::Sender, Viewer::Friend, Viewer::Other] {
-            assert_eq!(decide_question(stranger, incoming()), None, "{stranger:?}");
-        }
-    }
-
-    #[test]
-    fn a_published_answer_belongs_to_the_box_owner_for_everyone_who_sees_it() {
-        let on_page = Some(Decision { owner: Owner::Recipient, interactions: true });
-        for viewer in VIEWERS {
-            assert_eq!(decide_question(viewer, answered(PUBLIC)), on_page, "{viewer:?}");
-        }
-        for viewer in [Viewer::Recipient, Viewer::Sender, Viewer::Staff, Viewer::Friend] {
-            assert_eq!(decide_question(viewer, answered(FRIENDS)), on_page, "{viewer:?}");
-        }
-        assert_eq!(
-            decide_question(Viewer::Other, answered(FRIENDS)),
-            None,
-            "a friends-only answer is not for strangers"
+            who_sees(|viewer| shows_answer(viewer, answered(PRIVATE))),
+            [Viewer::Recipient, Viewer::Sender, Viewer::Staff]
         );
     }
 
     #[test]
     fn a_private_answer_allows_no_interactions_because_they_would_name_the_asker() {
-        assert_eq!(
-            decide_question(Viewer::Sender, answered(PRIVATE)),
-            Some(Decision { owner: Owner::Recipient, interactions: false })
-        );
-        assert_eq!(
-            decide_question(Viewer::Recipient, answered(PRIVATE)),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        assert_eq!(decide_question(Viewer::Friend, answered(PRIVATE)), None);
-        assert_eq!(decide_question(Viewer::Other, answered(PRIVATE)), None);
+        assert!(!answered(PRIVATE).published());
+        assert!(answered(FRIENDS).published() && answered(PUBLIC).published());
     }
 
     #[test]
-    fn a_question_that_left_the_box_can_still_be_reported_by_its_recipient() {
-        // Deleted by the recipient or withdrawn by the sender: the recipient
-        // can report it (owned by nobody), staff reach the sender, and
-        // nobody else sees anything.
-        let gone = gone_from_the_box();
-        assert_eq!(
-            decide_question(Viewer::Recipient, gone),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        assert_eq!(decide_question(Viewer::Staff, gone), Some(Decision { owner: Owner::Nobody, interactions: false }));
-        for viewer in [Viewer::Sender, Viewer::Friend, Viewer::Other] {
-            assert_eq!(decide_question(viewer, gone), None, "{viewer:?}");
+    fn without_an_answer_there_is_nothing_of_the_recipients() {
+        let waiting = QuestionFacts { answered: false, audience: 0, ..answered(PUBLIC) };
+        let gone = QuestionFacts { in_box: false, ..answered(PUBLIC) };
+        let taken_down = QuestionFacts { taken_down: true, ..answered(PUBLIC) };
+        for facts in [waiting, gone, taken_down] {
+            assert_eq!(who_sees(|viewer| shows_answer(viewer, facts)), [], "{facts:?}");
         }
     }
 
     #[test]
-    fn what_was_never_delivered_does_not_exist_for_its_recipient() {
+    fn a_response_is_the_prompt_owners_on_their_page_alone() {
+        let on_page = ResponseFacts { in_box: true, taken_down: false, published: true };
+        assert_eq!(
+            who_sees(|viewer| shows_response(viewer, on_page)),
+            [Viewer::Recipient, Viewer::Staff, Viewer::Friend]
+        );
+        for facts in [
+            ResponseFacts { published: false, ..on_page },
+            ResponseFacts { in_box: false, ..on_page },
+            ResponseFacts { taken_down: true, ..on_page },
+        ] {
+            assert_eq!(who_sees(|viewer| shows_response(viewer, facts)), [], "{facts:?}");
+        }
+    }
+
+    #[test]
+    fn what_was_received_is_for_who_got_it_and_staff_until_it_is_taken_down() {
+        assert_eq!(who_sees(|viewer| shows_received(viewer, true, false)), [Viewer::Recipient, Viewer::Staff]);
         // A guessed ID must not resolve for the person it was meant for.
-        assert_eq!(decide_question(Viewer::Recipient, never_received()), None);
-        assert_eq!(decide_response(Viewer::Recipient, response(false, false, false)), None);
-        // Staff still reach what was reported earlier.
-        assert_eq!(
-            decide_question(Viewer::Staff, never_received()),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-    }
-
-    #[test]
-    fn what_moderation_took_down_resolves_for_nobody() {
-        for viewer in VIEWERS {
-            assert_eq!(
-                decide_question(viewer, QuestionFacts { taken_down: true, ..answered(PUBLIC) }),
-                None,
-                "{viewer:?}"
-            );
-            assert_eq!(
-                decide_response(
-                    viewer,
-                    ResponseFacts { received: true, in_box: false, taken_down: true, published: true }
-                ),
-                None,
-                "{viewer:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn responses_are_reportable_and_never_open_to_interactions() {
-        let received = response(true, true, false);
-        let published = response(true, true, true);
-        // Deleted by the prompt's owner: still theirs to report.
-        assert_eq!(
-            decide_response(Viewer::Recipient, response(true, false, true)),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        assert_eq!(
-            decide_response(Viewer::Recipient, received),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        assert_eq!(
-            decide_response(Viewer::Staff, received),
-            Some(Decision { owner: Owner::Nobody, interactions: false })
-        );
-        assert_eq!(decide_response(Viewer::Friend, received), None, "friends only see what is on the page");
-        assert_eq!(
-            decide_response(Viewer::Friend, published),
-            Some(Decision { owner: Owner::Recipient, interactions: false })
-        );
-        assert_eq!(decide_response(Viewer::Other, published), None);
-        assert_eq!(decide_response(Viewer::Sender, published), None);
-        for viewer in VIEWERS {
-            for facts in [received, published] {
-                assert!(
-                    !decide_response(viewer, facts).is_some_and(|decision| decision.interactions),
-                    "{viewer:?} {facts:?}"
-                );
-            }
+        assert_eq!(who_sees(|viewer| shows_received(viewer, false, false)), [Viewer::Staff]);
+        for received in [true, false] {
+            assert_eq!(who_sees(|viewer| shows_received(viewer, received, true)), []);
         }
     }
 }

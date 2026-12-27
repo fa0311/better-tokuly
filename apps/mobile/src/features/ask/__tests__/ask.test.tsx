@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ask, common, create, engagement } from "@tokuly/api";
+import { receivedSubject } from "@tokuly/core/ask";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -206,14 +207,14 @@ describe("answering", () => {
 });
 
 describe("reporting", () => {
-  it("sends the question's ID and the reason, nothing else", async () => {
+  it("sends what is reported and the reason, nothing else", async () => {
     const sent = server([]);
-    await show(<ReportSheet questionId="q1" onClose={() => {}} />);
+    await show(<ReportSheet subject={receivedSubject("q1")} onClose={() => {}} />);
     await fireEvent.press(screen.getByTestId("sheet-report-HARASSMENT"));
     await waitFor(() => expect(said).toHaveBeenCalledWith("通報したよ。教えてくれてありがとう！"));
     expect(sent.createReport).toEqual([
       {
-        subject: { type: common.SubjectType.QUESTION, id: "q1" },
+        subject: { type: common.SubjectType.RECEIVED_QUESTION, id: "q1" },
         category: engagement.ReportCategory.HARASSMENT,
         text: "",
       },
@@ -222,7 +223,7 @@ describe("reporting", () => {
 
   it("says nothing once another account took over", async () => {
     const sent = server([]);
-    await show(<ReportSheet questionId="q1" onClose={() => {}} />);
+    await show(<ReportSheet subject={receivedSubject("q1")} onClose={() => {}} />);
     mockActive = false;
     await fireEvent.press(screen.getByTestId("sheet-report-SPAM"));
     await waitFor(() => expect(sent.createReport).toHaveLength(1));

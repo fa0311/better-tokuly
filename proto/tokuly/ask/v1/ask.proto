@@ -22,9 +22,10 @@ syntax = "proto3";
 //   sender's account does (suspended, deleted, settings changed): only signed
 //   items follow their sender's account, and what a vote sells as hints is
 //   decided when the vote is cast.
-// - Reports go through tokuly.engagement.v1.ReportService against
-//   SUBJECT_TYPE_QUESTION with the ID of a question, a prompt or a prompt
-//   response.
+// - Reports go through tokuly.engagement.v1.ReportService. What somebody was
+//   sent, a question or a response to their prompt, they report as
+//   SUBJECT_TYPE_RECEIVED_QUESTION with its ID. An answer, a prompt and a
+//   response on the prompt's page are SUBJECT_TYPE_QUESTION.
 // - Reasons every RPC may return besides its own: INVALID_ID (not a UUID).
 package tokuly.ask.v1;
 
