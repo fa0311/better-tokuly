@@ -36,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Either, Own, Read, Session, With, Write};
+use Rule::{Any, Either, Own, OwnWith, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +90,8 @@ enum Rule {
     Write,
     /// `<domain>:write`, and no application's token.
     Own,
+    /// All of the scopes named, and no application's token.
+    OwnWith(&'static [&'static str]),
     /// All of the scopes named.
     With(&'static [&'static str]),
     /// One of the scopes named.
@@ -110,6 +112,7 @@ pub fn access_for(path: &str) -> Option<Access> {
         Read => Access::Scopes(vec![format!("{domain}:read")]),
         Write => Access::Scopes(vec![format!("{domain}:write")]),
         Own => Access::OwnToken(vec![format!("{domain}:write")]),
+        OwnWith(scopes) => Access::OwnToken(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Either(scopes) => Access::AnyScope(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
@@ -417,11 +420,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RevokeToken", Session, SignedIn),
         ("GetCurrentToken", Any, SignedIn),
     ]),
+    // What a developer runs, for their own scripts. A redirect URI (UpdateApp) decides who receives the codes of everybody
+    // who uses the application, and nothing is reviewed in between: that stays with the session.
     ("tokuly.dev.v1.AppService", &[
         ("CreateApp", Session, SignedIn),
         ("UpdateApp", Session, SignedIn),
-        ("GetApp", Session, SignedIn),
-        ("ListApps", Session, SignedIn),
+        ("GetApp", OwnWith(&["dev:apps"]), SignedIn),
+        ("ListApps", OwnWith(&["dev:apps"]), SignedIn),
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
@@ -443,10 +448,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.dev.v1.BotService", &[
         ("CreateBot", Session, SignedIn),
-        ("GetBot", Session, SignedIn),
-        ("ListBots", Session, SignedIn),
-        ("UpdateBot", Session, SignedIn),
-        ("SetBotDisabled", Session, SignedIn),
+        ("GetBot", OwnWith(&["dev:apps"]), SignedIn),
+        ("ListBots", OwnWith(&["dev:apps"]), SignedIn),
+        ("UpdateBot", OwnWith(&["dev:apps"]), SignedIn),
+        ("SetBotDisabled", OwnWith(&["dev:apps"]), SignedIn),
         ("DeleteBot", Session, SignedIn),
         ("CreateBotToken", Session, SignedIn),
         ("ListBotTokens", Session, SignedIn),
@@ -472,14 +477,15 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetDelivery", Read, SignedIn),
         ("ReplayDelivery", Write, SignedIn),
     ]),
-    // A mini app's manifest, review and grants: a person's consent and a moderator's decision are not for a token.
+    // A person's consent and a moderator's decision are not for a token. The manifest is: the review stands between it and
+    // everybody but its owner.
     ("tokuly.dev.v1.MiniAppService", &[
         ("ListMiniAppScopes", Any, Anyone),
         ("GetDeveloperMode", Session, SignedIn),
         ("SetDeveloperMode", Session, SignedIn),
-        ("GetMiniAppReview", Session, SignedIn),
-        ("SetMiniAppManifest", Session, SignedIn),
-        ("SubmitMiniApp", Session, SignedIn),
+        ("GetMiniAppReview", OwnWith(&["dev:apps"]), SignedIn),
+        ("SetMiniAppManifest", OwnWith(&["dev:apps"]), SignedIn),
+        ("SubmitMiniApp", OwnWith(&["dev:apps"]), SignedIn),
         ("DeleteMiniApp", Session, SignedIn),
         // The store, to a token without anything of its person (their grants, their use, their side of 18).
         ("GetMiniApp", Any, SignedIn),
@@ -1965,6 +1971,9 @@ mod tests {
     #[test]
     fn every_named_power_opens_exactly_these_rpcs() {
         let expected = [
+            ("dev:apps", "dev.v1.AppService", "GetApp ListApps"),
+            ("dev:apps", "dev.v1.BotService", "GetBot ListBots UpdateBot SetBotDisabled"),
+            ("dev:apps", "dev.v1.MiniAppService", "GetMiniAppReview SetMiniAppManifest SubmitMiniApp"),
             ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
             ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("spaces:schedule", "spaces.v1.SpaceService", "ScheduleSpace"),
@@ -1983,7 +1992,9 @@ mod tests {
             .collect();
         let mut opened: Vec<(String, String)> = Vec::new();
         for (path, access) in classified() {
-            let (Access::Scopes(needed) | Access::AnyScope(needed)) = access else { continue };
+            let (Access::Scopes(needed) | Access::AnyScope(needed) | Access::OwnToken(needed)) = access else {
+                continue;
+            };
             let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
             opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
         }
@@ -2014,7 +2025,7 @@ mod tests {
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
             (
                 "dev.v1.AppService",
-                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers \
+                "CreateApp UpdateApp DeleteApp RotateClientSecret ListAppUsers \
                  ListAppWebhookHosts",
             ),
             (
@@ -2024,13 +2035,12 @@ mod tests {
             ),
             (
                 "dev.v1.BotService",
-                "CreateBot GetBot ListBots UpdateBot SetBotDisabled DeleteBot CreateBotToken ListBotTokens \
+                "CreateBot DeleteBot CreateBotToken ListBotTokens \
                  RevokeBotToken OfferBotTransfer ListBotTransfers AcceptBotTransfer CancelBotTransfer",
             ),
             (
                 "dev.v1.MiniAppService",
-                "GetDeveloperMode SetDeveloperMode GetMiniAppReview SetMiniAppManifest SubmitMiniApp \
-                 DeleteMiniApp OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
+                "GetDeveloperMode SetDeveloperMode DeleteMiniApp OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
                  GrantMiniApp RevokeMiniAppGrant GetMiniAppPeople",
             ),
             ("dev.v1.AppPaymentService", "ConfirmAppPayment DeclineAppPayment"),
@@ -2085,16 +2095,23 @@ mod tests {
 
     /// What an application cannot do for the person who allowed it, though their own token can.
     #[test]
-    fn only_a_persons_own_token_has_a_host_proved() {
+    fn only_a_persons_own_token_has_a_host_proved_and_runs_what_they_develop() {
         let own: Vec<_> = classified().filter(|(_, access)| matches!(access, Access::OwnToken(_))).collect();
-        let needs = || Access::OwnToken(vec!["dev:write".into()]);
-        assert_eq!(
-            own,
-            [
-                ("/tokuly.dev.v1.AppService/ProveAppWebhookHost".to_owned(), needs()),
-                ("/tokuly.dev.v1.WebhookService/ProveWebhookHost".to_owned(), needs()),
-            ]
-        );
+        let expected = [
+            ("AppService/GetApp", "dev:apps"),
+            ("AppService/ListApps", "dev:apps"),
+            ("AppService/ProveAppWebhookHost", "dev:write"),
+            ("BotService/GetBot", "dev:apps"),
+            ("BotService/ListBots", "dev:apps"),
+            ("BotService/UpdateBot", "dev:apps"),
+            ("BotService/SetBotDisabled", "dev:apps"),
+            ("WebhookService/ProveWebhookHost", "dev:write"),
+            ("MiniAppService/GetMiniAppReview", "dev:apps"),
+            ("MiniAppService/SetMiniAppManifest", "dev:apps"),
+            ("MiniAppService/SubmitMiniApp", "dev:apps"),
+        ]
+        .map(|(rpc, scope)| (format!("/tokuly.dev.v1.{rpc}"), Access::OwnToken(vec![scope.into()])));
+        assert_eq!(own, expected);
     }
 
     #[test]

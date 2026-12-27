@@ -251,7 +251,7 @@ impl BotService for Dev {
         request: ServiceRequest<'_, GetBotRequest>,
     ) -> ServiceResult<GetBotResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             ok(GetBotResponse {
                 bot: self.bot_proto(parse_id(request.bot_id)?, owner).await?.into(),
                 ..Default::default()
@@ -266,7 +266,7 @@ impl BotService for Dev {
         _request: ServiceRequest<'_, ListBotsRequest>,
     ) -> ServiceResult<ListBotsResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             let rows = self.bots_of(owner).await?;
             ok(ListBotsResponse {
                 bots: self.bot_protos(&rows).await?,
@@ -283,7 +283,7 @@ impl BotService for Dev {
         request: ServiceRequest<'_, UpdateBotRequest>,
     ) -> ServiceResult<UpdateBotResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
             let display_name = request.display_name.map(users::validate_display_name).transpose()?;
             let bio = request.bio.map(users::validate_bio).transpose()?;
@@ -319,7 +319,7 @@ impl BotService for Dev {
         request: ServiceRequest<'_, SetBotDisabledRequest>,
     ) -> ServiceResult<SetBotDisabledResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
             self.core.cache.rate_limit(&format!("dev-bot-switch:{owner}"), 60, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
