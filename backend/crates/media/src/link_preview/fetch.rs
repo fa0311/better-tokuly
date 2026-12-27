@@ -89,7 +89,10 @@ impl Failed {
 
 impl FetchError {
     fn status(response: &reqwest::Response) -> Self {
-        Self::Status { status: response.status(), retry_after: retry_after(response.headers(), SystemTime::now()) }
+        Self::Status {
+            status: response.status(),
+            retry_after: egress::retry_after(response.headers(), SystemTime::now()),
+        }
     }
 
     /// Whether the same request may get an answer a little later: the site
@@ -123,15 +126,6 @@ pub(crate) fn status_may_pass(status: StatusCode) -> bool {
 /// Whether a server answers so when it takes nobody now, whatever they ask for.
 pub(crate) fn status_is_of_the_site(status: StatusCode) -> bool {
     matches!(status, StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE)
-}
-
-/// The wait a `Retry-After` header names, in seconds or as a date.
-pub(crate) fn retry_after(headers: &header::HeaderMap, now: SystemTime) -> Option<Duration> {
-    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
-    match value.parse() {
-        Ok(seconds) => Some(Duration::from_secs(seconds)),
-        Err(_) => httpdate::parse_http_date(value).ok()?.duration_since(now).ok(),
-    }
 }
 
 impl std::fmt::Display for FetchError {
@@ -293,21 +287,6 @@ mod tests {
             }
         });
         (port, hits)
-    }
-
-    #[test]
-    fn a_wait_is_named_in_seconds_or_as_a_date() {
-        let now = httpdate::parse_http_date("Fri, 25 Dec 2026 00:00:00 GMT").unwrap();
-        let wait = |value: &'static str| {
-            let value = header::HeaderValue::from_static(value);
-            retry_after(&header::HeaderMap::from_iter([(header::RETRY_AFTER, value)]), now)
-        };
-        assert_eq!(wait("120"), Some(Duration::from_secs(120)));
-        assert_eq!(wait("Fri, 25 Dec 2026 01:00:00 GMT"), Some(Duration::from_secs(3600)));
-        for none in ["Thu, 24 Dec 2026 00:00:00 GMT", "-5", "soon", ""] {
-            assert_eq!(wait(none), None, "{none}");
-        }
-        assert_eq!(retry_after(&header::HeaderMap::new(), now), None);
     }
 
     /// The name of a redirect says nothing of where it leads: what counts is

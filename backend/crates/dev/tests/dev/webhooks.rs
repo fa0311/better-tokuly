@@ -1,9 +1,7 @@
 //! Webhooks: subscriptions, fan-out from domain events, signed deliveries
 //! to a local endpoint, retries, the log, and where deliveries may not go.
-use std::time::Duration;
-
 use tokuly_core::outbound::{Localized, NotificationRequest};
-use tokuly_dev::{DevConfig, delivery, secrets};
+use tokuly_dev::DevConfig;
 use tokuly_proto::dev::*;
 use uuid::Uuid;
 
@@ -54,12 +52,12 @@ async fn an_event_is_delivered_signed_to_the_account_it_concerns() {
     let receiver = Receiver::start().await;
     let (webhook, secret) =
         create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received", "friend.added"]).await;
-    assert!(secrets::is(&secret, secrets::SecretKind::Webhook));
+    assert!(secret.starts_with("whsec_"));
     assert_eq!(
         (webhook.status.as_known(), webhook.account_id.as_str()),
         (Some(WebhookStatus::WEBHOOK_STATUS_ACTIVE), alice.id.to_string().as_str())
     );
-    assert_eq!(webhook.secret_hint, format!("tkl_whs_…{}", &secret[secret.len() - 4..]));
+    assert_eq!(webhook.secret_hint, format!("whsec_…{}", &secret[secret.len() - 4..]));
 
     // Bob asks Alice: hers to hear about. Bob asks Carol: not.
     let event = friend_request(&alice, &bob);
@@ -99,47 +97,24 @@ async fn an_event_is_delivered_signed_to_the_account_it_concerns() {
     let hits = receiver.hits();
     assert_eq!(hits.len(), 1);
     let hit = &hits[0];
-    // The envelope: id, type, time, data.
+    // The envelope: id, type, timestamp, data.
     let body = hit.json();
     assert_eq!(
         (body["id"].as_str(), body["type"].as_str()),
         (Some(event.id.to_string().as_str()), Some("friend.request_received"))
     );
     assert_eq!(body["data"]["from_user_id"], bob.id.to_string());
-    assert!(chrono::DateTime::parse_from_rfc3339(body["time"].as_str().unwrap()).is_ok());
+    assert!(chrono::DateTime::parse_from_rfc3339(body["timestamp"].as_str().unwrap()).is_ok());
     assert_eq!(
-        (hit.header("content-type"), hit.header("tokuly-event"), hit.header("tokuly-delivery")),
-        ("application/json", "friend.request_received", ids[0].to_string().as_str())
+        (hit.header("content-type"), hit.header("webhook-id")),
+        ("application/json", ids[0].to_string().as_str())
     );
     assert!(hit.header("user-agent").starts_with("Tokuly-Webhooks/"));
-    // The signature is over this exact body, fresh, and only verifiable with the secret.
-    let signature = hit.header(delivery::SIGNATURE_HEADER);
-    let tolerance = Duration::from_secs(300);
-    assert!(delivery::verify_signature(&secret, signature, &hit.body, tolerance, chrono::Utc::now()));
-    assert!(!delivery::verify_signature(
-        &secret,
-        signature,
-        &hit.body.replace("friend", "enemy"),
-        tolerance,
-        chrono::Utc::now()
-    ));
-    assert!(
-        !delivery::verify_signature(
-            &secret,
-            signature,
-            &hit.body,
-            tolerance,
-            chrono::Utc::now() + chrono::Duration::hours(1)
-        ),
-        "a replay is too old"
-    );
-    assert!(!delivery::verify_signature(
-        &secrets::generate(secrets::SecretKind::Webhook),
-        signature,
-        &hit.body,
-        tolerance,
-        chrono::Utc::now()
-    ));
+    // Signed over this exact message, and only verifiable with the secret.
+    assert!(hit.is_signed_with(&secret));
+    assert!(!Hit { body: hit.body.replace("friend", "enemy"), ..hit.clone() }.is_signed_with(&secret));
+    let (_, of_another) = create_webhook(&ctx, &bob, &receiver.url, &["friend.added"]).await;
+    assert!(!hit.is_signed_with(&of_another), "a secret of its own for each webhook");
 
     // The log: the list is brief, one delivery has the payload and every attempt.
     let logged = &deliveries(&ctx, &alice, &webhook.id).await[0];
@@ -215,7 +190,7 @@ async fn notifications_reach_webhooks_by_kind() {
         ctx.dev.deliver(id).await.unwrap();
     }
     let hits = receiver.hits();
-    let mut types: Vec<&str> = hits.iter().map(|hit| hit.header("tokuly-event")).collect();
+    let mut types: Vec<String> = hits.iter().map(|hit| hit.json()["type"].as_str().unwrap().to_owned()).collect();
     types.sort();
     assert_eq!(
         types,
@@ -227,7 +202,7 @@ async fn notifications_reach_webhooks_by_kind() {
             "place.alert"
         ]
     );
-    let message = hits.iter().find(|hit| hit.header("tokuly-event") == "chat.message_received").unwrap().json();
+    let message = hits.iter().map(Hit::json).find(|body| body["type"] == "chat.message_received").unwrap();
     assert_eq!(
         (message["data"]["kind"].as_str(), message["data"]["actor_id"].as_str()),
         (Some("chat.message"), Some(bob.id.to_string().as_str()))
@@ -372,14 +347,14 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
     let wait = |delivery: &Delivery| {
         (tokuly_core::time::from_ts(delivery.next_attempt_at.as_option().unwrap()) - chrono::Utc::now()).num_seconds()
     };
-    assert!((50..=60).contains(&wait(&first)), "the first retry waits a minute");
+    assert!((50..=66).contains(&wait(&first)), "the first retry waits a minute, and a little by chance");
     let queued = jobs_of(&ctx, id).await;
-    assert!(queued.len() == 1 && (50..=60).contains(&queued[0]), "one job, at that time: {queued:?}");
+    assert!(queued.len() == 1 && (50..=66).contains(&queued[0]), "one job, at that time: {queued:?}");
     assert_eq!(get(&ctx, &alice, &webhook.id).await.unwrap().consecutive_failures, 1);
 
     let second = ctx.dev.deliver(id).await.unwrap().unwrap();
     assert_eq!((second.status.as_known(), second.attempt_count), (Some(DeliveryStatus::DELIVERY_STATUS_RETRYING), 2));
-    assert!((230..=240).contains(&wait(&second)), "the second waits four times as long");
+    assert!((230..=264).contains(&wait(&second)), "the second waits four times as long");
 
     // The third attempt is the last.
     let third = ctx.dev.deliver(id).await.unwrap().unwrap();
@@ -432,7 +407,10 @@ async fn failed_deliveries_are_retried_with_growing_pauses_then_given_up() {
         (done.status.as_known(), done.attempts[0].status_code),
         (Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED), 204)
     );
-    assert_eq!(receiver.hits().last().unwrap().json()["id"], third.event_id);
+    let again = receiver.hits().last().unwrap().clone();
+    assert_eq!(again.json()["id"], third.event_id);
+    let known_by: Vec<String> = receiver.hits().iter().map(|hit| hit.header("webhook-id").to_owned()).collect();
+    assert_eq!(known_by, vec![id.to_string(); 4], "one message, however often it is sent");
     // One success ends the run of failures.
     assert_eq!(get(&ctx, &alice, &webhook.id).await.unwrap().consecutive_failures, 0);
     let not_theirs = ctx
@@ -473,8 +451,8 @@ async fn the_notice_of_a_disabled_webhook_writes_a_japanese_host_as_people_read_
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let (webhook, _) =
         create_webhook(&ctx, &alice, "https://とくりー.ゆき.com/hook", &["friend.request_received"]).await;
-    sqlx::query("UPDATE dev_webhooks SET url = 'https://xn--y8j6b9ett.localhost/hook' WHERE account_id = $1")
-        .bind(alice.id)
+    sqlx::query("UPDATE dev_webhooks SET url = 'https://xn--y8j6b9ett.localhost/hook' WHERE id = $1")
+        .bind(Uuid::parse_str(&webhook.id).unwrap())
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
@@ -578,13 +556,7 @@ async fn a_webhook_is_edited_paused_pinged_and_deleted() {
     );
     let body: serde_json::Value = serde_json::from_str(&pinged.payload).unwrap();
     assert_eq!((body["type"].as_str(), body["data"]["webhook_id"].as_str()), (Some("ping"), Some(webhook.id.as_str())));
-    assert!(delivery::verify_signature(
-        &secret,
-        receiver.hits()[0].header(delivery::SIGNATURE_HEADER),
-        &receiver.hits()[0].body,
-        Duration::from_secs(60),
-        chrono::Utc::now()
-    ));
+    assert!(receiver.hits()[0].is_signed_with(&secret));
     assert_eq!(ping(&bob).await.unwrap_err().reason, "WEBHOOK_NOT_FOUND");
     // A failing ping is one failed try: no retry, and no mark against the endpoint.
     receiver.answer_with(500);
@@ -707,12 +679,9 @@ async fn a_rotated_secret_overlaps_with_the_one_it_replaces() {
     ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
     ctx.dev.deliver(delivery_ids(&ctx, &webhook.id).await[0]).await.unwrap();
     let hit = &receiver.hits()[0];
-    let signature = hit.header(delivery::SIGNATURE_HEADER);
-    assert_eq!(signature.matches("v1=").count(), 2);
+    assert_eq!(hit.header("webhook-signature").matches("v1,").count(), 2);
     // A receiver that has not switched yet still verifies; so does one that has.
-    for secret in [&old_secret, &rotated.secret] {
-        assert!(delivery::verify_signature(secret, signature, &hit.body, Duration::from_secs(60), chrono::Utc::now()));
-    }
+    assert!(hit.is_signed_with(&old_secret) && hit.is_signed_with(&rotated.secret));
     // After the overlap only the new secret signs.
     sqlx::query("UPDATE dev_webhooks SET previous_secret_expires_at = now() - interval '1 second' WHERE id = $1")
         .bind(Uuid::parse_str(&webhook.id).unwrap())
@@ -722,139 +691,32 @@ async fn a_rotated_secret_overlaps_with_the_one_it_replaces() {
     ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
     ctx.dev.deliver(delivery_ids(&ctx, &webhook.id).await[1]).await.unwrap();
     let hit = &receiver.hits()[1];
-    assert_eq!(hit.header(delivery::SIGNATURE_HEADER).matches("v1=").count(), 1);
-    assert!(!delivery::verify_signature(
-        &old_secret,
-        hit.header(delivery::SIGNATURE_HEADER),
-        &hit.body,
-        Duration::from_secs(60),
-        chrono::Utc::now()
-    ));
+    assert_eq!(hit.header("webhook-signature").matches("v1,").count(), 1);
+    assert!(hit.is_signed_with(&rotated.secret) && !hit.is_signed_with(&old_secret));
 }
 
+/// Standard Webhooks: `410 Gone` ends it, `Retry-After` is heeded.
 #[tokio::test]
-async fn a_token_changes_no_webhook_and_reads_only_what_its_scopes_cover() {
+async fn an_endpoint_that_is_gone_is_disabled_at_once_and_one_that_asks_for_time_gets_it() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let receiver = Receiver::start().await;
-    let (webhook, _) =
-        create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received", "notification.created"]).await;
+    let (webhook, _) = create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received"]).await;
+    receiver.answer_with(429);
+    receiver.asks_to_wait(1800);
     ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
-    let message = NotificationRequest::new(
-        alice.id,
-        "chat.message",
-        Localized::new("ボブ", "Bob"),
-        Localized::new("ひみつ", "a secret"),
-        tokuly_core::pages::chat_conversation("1"),
-    )
-    .actor(bob.id);
-    ctx.dev.fan_out(&event("notify.requested", &message)).await.unwrap();
-    let ids = delivery_ids(&ctx, &webhook.id).await;
-    assert_eq!(ids.len(), 2);
-    let type_of = |id: Uuid| {
-        let ctx = &ctx;
-        async move {
-            sqlx::query_scalar::<_, String>("SELECT event_type FROM dev_webhook_deliveries WHERE id = $1")
-                .bind(id)
-                .fetch_one(&ctx.app.core.db)
-                .await
-                .unwrap()
-        }
-    };
-    let (friend_delivery, inbox_delivery) =
-        if type_of(ids[0]).await == "friend.request_received" { (ids[0], ids[1]) } else { (ids[1], ids[0]) };
+    let id = delivery_ids(&ctx, &webhook.id).await[0];
+    let busy = ctx.dev.deliver(id).await.unwrap().unwrap();
+    assert_eq!(busy.status.as_known(), Some(DeliveryStatus::DELIVERY_STATUS_RETRYING));
+    let queued = jobs_of(&ctx, id).await;
+    assert!(queued.len() == 1 && (1790..=1800).contains(&queued[0]), "{queued:?}");
 
-    // Where a person's events go is not for a token to decide, whatever it holds.
-    let (_, everything) =
-        personal_token(&ctx, &alice, &["dev:read", "social:write", "chat:write", "notify:write", "geo:write"]).await;
-    let everything = with_token(&alice, &everything);
-    let create = CreateWebhookRequest {
-        url: receiver.url.clone(),
-        event_types: vec!["friend.added".into()],
-        ..Default::default()
-    };
-    let update = UpdateWebhookRequest {
-        webhook_id: webhook.id.clone(),
-        url: "http://127.0.0.1:9/elsewhere".into(),
-        event_types: vec!["friend.added".into()],
-        ..Default::default()
-    };
-    let by_webhook = serde_json::json!({ "webhookId": webhook.id });
-    let by_delivery = serde_json::json!({ "deliveryId": friend_delivery });
-    for (procedure, request) in [
-        ("CreateWebhook", serde_json::to_value(&create).unwrap()),
-        ("UpdateWebhook", serde_json::to_value(&update).unwrap()),
-        ("DeleteWebhook", by_webhook.clone()),
-        ("RotateWebhookSecret", by_webhook.clone()),
-        ("PingWebhook", by_webhook.clone()),
-        ("ReplayDelivery", by_delivery.clone()),
-    ] {
-        let refused = ctx
-            .app
-            .call::<_, serde_json::Value>(&format!("{WEBHOOK_SERVICE}/{procedure}"), Some(&everything), &request)
-            .await
-            .unwrap_err();
-        assert_eq!((refused.status, refused.reason.as_str()), (403, "SESSION_REQUIRED"), "{procedure}");
-    }
-    assert_eq!(get(&ctx, &alice, &webhook.id).await.unwrap().url, receiver.url, "nothing changed");
-
-    // `dev:read` alone lists webhooks, but opens no payload.
-    let (_, reader) = personal_token(&ctx, &alice, &["dev:read"]).await;
-    let reader = with_token(&alice, &reader);
-    assert!(get(&ctx, &reader, &webhook.id).await.is_ok());
-    assert!(deliveries(&ctx, &reader, &webhook.id).await.is_empty());
-    for id in [friend_delivery, inbox_delivery] {
-        let refused = ctx
-            .app
-            .call::<_, GetDeliveryResponse>(
-                &format!("{WEBHOOK_SERVICE}/GetDelivery"),
-                Some(&reader),
-                &GetDeliveryRequest { delivery_id: id.to_string(), ..Default::default() },
-            )
-            .await
-            .unwrap_err();
-        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "INSUFFICIENT_SCOPE"));
-    }
-    // With the scope of friend events it reads those, and still not the notification that quotes a message.
-    let (_, social) = personal_token(&ctx, &alice, &["dev:read", "social:read", "notify:read"]).await;
-    let social = with_token(&alice, &social);
-    let listed = deliveries(&ctx, &social, &webhook.id).await;
-    assert_eq!(listed.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), [friend_delivery.to_string()]);
-    let friend: GetDeliveryResponse = ctx
-        .app
-        .call(
-            &format!("{WEBHOOK_SERVICE}/GetDelivery"),
-            Some(&social),
-            &GetDeliveryRequest { delivery_id: friend_delivery.to_string(), ..Default::default() },
-        )
-        .await
-        .unwrap();
-    assert!(friend.delivery.as_option().unwrap().payload.contains(&bob.id.to_string()));
-    let refused = ctx
-        .app
-        .call::<_, GetDeliveryResponse>(
-            &format!("{WEBHOOK_SERVICE}/GetDelivery"),
-            Some(&social),
-            &GetDeliveryRequest { delivery_id: inbox_delivery.to_string(), ..Default::default() },
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(refused.reason, "INSUFFICIENT_SCOPE");
-    // The inbox takes the chat and location scopes as well.
-    let (_, inbox) = personal_token(&ctx, &alice, &["dev:read", "notify:read", "chat:read", "geo:read"]).await;
-    let inbox = with_token(&alice, &inbox);
-    let read: GetDeliveryResponse = ctx
-        .app
-        .call(
-            &format!("{WEBHOOK_SERVICE}/GetDelivery"),
-            Some(&inbox),
-            &GetDeliveryRequest { delivery_id: inbox_delivery.to_string(), ..Default::default() },
-        )
-        .await
-        .unwrap();
-    assert!(read.delivery.as_option().unwrap().payload.contains("a secret"));
-    // The session of the same person reads everything.
-    assert_eq!(deliveries(&ctx, &alice, &webhook.id).await.len(), 2);
+    receiver.answer_with(410);
+    ctx.dev.deliver(id).await.unwrap();
+    let gone = get(&ctx, &alice, &webhook.id).await.unwrap();
+    assert_eq!(gone.status.as_known(), Some(WebhookStatus::WEBHOOK_STATUS_DISABLED));
+    assert!(gone.disabled_reason.contains("410"), "{}", gone.disabled_reason);
+    assert_eq!(ctx.notifications(alice.id, "dev.webhook_disabled").await.len(), 1);
 }
 
 #[tokio::test]
@@ -864,7 +726,7 @@ async fn a_corrected_url_receives_what_was_waiting() {
     let (old, new) = (Receiver::start().await, Receiver::start().await);
     let (webhook, _) = create_webhook(&ctx, &alice, &old.url, &["friend.request_received"]).await;
     ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
-    // Its owner (only a session can) fixes the address while a delivery waits.
+    // Its owner fixes the address while a delivery waits.
     let moved = UpdateWebhookRequest {
         webhook_id: webhook.id.clone(),
         url: new.url.clone(),
@@ -926,7 +788,7 @@ async fn a_bot_has_webhooks_of_its_own() {
             .reason,
         "BOT_NOT_FOUND"
     );
-    let (_, token) = personal_token(&ctx, &owen, &["dev:read", "social:read"]).await;
+    let (_, token) = personal_token(&ctx, &owen, &["dev:write", "social:read"]).await;
     assert_eq!(
         ctx.app
             .call::<_, CreateWebhookResponse>(

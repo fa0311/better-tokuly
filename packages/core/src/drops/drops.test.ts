@@ -52,7 +52,7 @@ describe("opening one", () => {
     // Nothing lately, the last street they walked through, an app that is off by now.
     "DROP_POSITION_STALE",
     "DROP_NOT_HERE",
-    "DROP_POSITION_MOCKED",
+    "LOCATION_MOCKED",
   ])("tells the server where the phone is now after %s, and asks once more", async (reason) => {
     const { queryClient, calls, open } = setUp(refusal(reason), opened);
     await open();

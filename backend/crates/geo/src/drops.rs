@@ -148,7 +148,9 @@ fn there(state: Option<&LiveState>, drop: Point, now: Time) -> AppResult<()> {
         .filter(|state| state.located() && state.pin.sharing)
         .filter(|state| now.timestamp_millis() - state.pin.recorded_ms <= FRESH.num_milliseconds())
         .ok_or_else(|| AppError::precondition("DROP_POSITION_STALE", "no position from the last two minutes"))?;
-    ensure!(!state.mocked, precondition, "DROP_POSITION_MOCKED", "the phone calls its position a mock one");
+    if state.mocked {
+        return Err(tokuly_social::claims::mocked());
+    }
     let reach = if state.pin.accuracy.is_finite() { state.pin.accuracy.clamp(REACH_M, MAX_REACH_M) } else { REACH_M };
     ensure!(
         math::distance(state.pin.position(), drop) <= reach,
@@ -1303,7 +1305,7 @@ mod tests {
         assert_eq!(refused(Some(reported(251.0, 2000.0, 0, now))), here, "no fix is that poor");
         assert_eq!(refused(Some(reported(0.0, 5.0, 121, now))), stale);
         assert_eq!(refused(Some(reported(500.0, 5.0, 121, now))), stale, "an old position says nothing about here");
-        let mocked = Some("DROP_POSITION_MOCKED".to_owned());
+        let mocked = Some("LOCATION_MOCKED".to_owned());
         for meters in [0.0, 500.0] {
             assert_eq!(refused(Some(LiveState { mocked: true, ..reported(meters, 5.0, 0, now) })), mocked);
         }

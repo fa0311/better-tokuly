@@ -570,6 +570,12 @@
     "atComment": null
   },
   {
+    "template": "/developers/bots/{id}",
+    "example": "/developers/bots/aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
     "template": "/miniapps/{id}",
     "example": "/miniapps/aB3-x_9",
     "webOnly": false,

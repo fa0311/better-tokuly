@@ -236,7 +236,7 @@ async fn only_who_is_there_finds_it() {
     assert_eq!(three.open(ren, &id).await.unwrap_err(), "DROP_NOT_HERE");
     let mocked = LocationSample { mocked: true, ..sample(*spot, next_fix_time(ren.id)) };
     ctx.report(ren, vec![mocked]).await;
-    assert_eq!(three.open(ren, &id).await.unwrap_err(), "DROP_POSITION_MOCKED");
+    assert_eq!(three.open(ren, &id).await.unwrap_err(), "LOCATION_MOCKED");
     assert_eq!((three.has(ren).await, three.held().await), ((0, 0), 100));
 }
 

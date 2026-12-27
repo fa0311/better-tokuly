@@ -1,6 +1,6 @@
 //! The secrets this domain hands out, and how to recognise them.
 //!
-//! Every secret has the shape `tkl_<kind>_<36 random base62><6 checksum>`:
+//! Every secret of ours has the shape `tkl_<kind>_<36 random base62><6 checksum>`:
 //! a fixed prefix so that secret scanners (and people) recognise a leaked
 //! Tokuly credential and what it is, about 214 bits of randomness, and a
 //! CRC32 of everything before it, so a scanner can tell a real secret from
@@ -14,6 +14,9 @@
 //! ([`unwrap`]) by the HTTP edge (`oauth_edge.rs`).
 //!
 //! Only a keyed hash of a secret is stored (`Keys::token_hash`).
+//!
+//! The signing secret of a webhook is none of these: its form is that of
+//! Standard Webhooks (`delivery.rs`), and it is stored sealed, not hashed.
 use tokuly_core::{api_tokens::API_TOKEN_PREFIX, ids::random_base62};
 
 const RANDOM_CHARS: usize = 36;
@@ -36,21 +39,11 @@ pub enum SecretKind {
     Device,
     /// OAuth client secret.
     ClientSecret,
-    /// Webhook signing secret.
-    Webhook,
 }
 
 impl SecretKind {
-    const ALL: [Self; 8] = [
-        Self::Personal,
-        Self::Bot,
-        Self::Access,
-        Self::Refresh,
-        Self::Code,
-        Self::Device,
-        Self::ClientSecret,
-        Self::Webhook,
-    ];
+    const ALL: [Self; 7] =
+        [Self::Personal, Self::Bot, Self::Access, Self::Refresh, Self::Code, Self::Device, Self::ClientSecret];
 
     fn tag(self) -> &'static str {
         match self {
@@ -61,7 +54,6 @@ impl SecretKind {
             Self::Code => "oac",
             Self::Device => "odc",
             Self::ClientSecret => "cs",
-            Self::Webhook => "whs",
         }
     }
 

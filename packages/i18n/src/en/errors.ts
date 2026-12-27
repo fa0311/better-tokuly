@@ -21,6 +21,7 @@ export default {
   fileUnreadable: "Couldn't read the file. Pick it again",
   LOCATION_NOT_VERIFIED: "We couldn't confirm where you are. Turn on location and try again.",
   LOCATION_TOO_COARSE: "Turn on precise location and try again.",
+  LOCATION_MOCKED: "Another app seems to be setting your location. Turn that app off and try again",
   INVALID_CREDENTIALS: "Wrong email, handle or password",
   INVALID_TOTP: "Wrong authentication code",
   ACCOUNT_BANNED: "This account is suspended. Sign in to see why and to appeal",
@@ -777,8 +778,6 @@ export default {
   DROPS_PER_DAY: "That's enough drops for today. Leave more tomorrow",
   DROP_GONE: "This drop is gone",
   DROP_POSITION_STALE: "We couldn't tell where you are. Turn on location sharing and try again",
-  DROP_POSITION_MOCKED:
-    "Another app seems to be setting your location. Turn that app off and try again",
   DROP_NOT_HERE: "You don't seem to be there yet. Open it where it lies",
   DROP_GIFTS_OFF: "Drops can't hold coins on this server",
   DROP_GIFT_AMOUNT: "A drop can't hold that many coins. Pick another amount",
