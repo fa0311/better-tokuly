@@ -174,14 +174,33 @@ impl Geo {
     /// path that takes a pin off a map or shows it another way comes through
     /// here (new samples do not: they change nothing about who sees what).
     pub(crate) async fn update_maps(&self, owner: Uuid, news: PinNews<'_>) -> AppResult<()> {
-        if let PinNews::Removed(viewers) = news {
-            self.push_removed(viewers, owner).await;
-            return self.tell_all_gone(viewers, owner).await;
-        }
         match news {
-            PinNews::Shown(recipients, cause) => self.fan_out(owner, recipients, cause).await,
-            _ => Ok(()),
+            PinNews::Removed(viewers) => {
+                self.push_removed(viewers, owner).await;
+                self.tell_all_gone(viewers, owner).await?;
+            }
+            // Nobody sees more or less of the owner than before.
+            PinNews::Shown(recipients, Cause::Live) => return self.fan_out(owner, recipients, Cause::Live).await,
+            PinNews::Shown(recipients, Cause::Refresh) => self.fan_out(owner, recipients, Cause::Refresh).await?,
+            PinNews::Still => {}
         }
+        self.settle_trips(owner).await
+    }
+
+    /// Which of `viewers` have something of the owner on their map under the
+    /// rules of `ctx` at `at`.
+    pub(crate) fn who_has_pin(
+        &self,
+        owner: Uuid,
+        ctx: &OwnerCtx,
+        pin: Option<&Pin>,
+        viewers: &[Uuid],
+        at: DateTime<Utc>,
+    ) -> Vec<Uuid> {
+        let subject = Subject { id: owner, pin, ctx, online: false, weather: None };
+        let env = self.view_env(at);
+        let shown = |viewer: &Uuid| visibility::friend_view(&env, &subject, Viewer { id: *viewer, ja: true }).is_some();
+        viewers.iter().copied().filter(shown).collect()
     }
 
     /// Tells the open maps of these people that something is gone for them,
@@ -195,7 +214,7 @@ impl Geo {
     /// Takes `user_id` off the maps of `viewers`. The removal is numbered
     /// for those who watch ([`Self::number_changes`]); the others have no
     /// snapshot on its way and get it unnumbered (0).
-    async fn push_removed(&self, viewers: &[Uuid], user_id: Uuid) {
+    pub(crate) async fn push_removed(&self, viewers: &[Uuid], user_id: Uuid) {
         let watching = self.watching(viewers).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "geo: removals not numbered");
             HashSet::new()
@@ -330,12 +349,9 @@ impl Geo {
         let counted: Vec<Uuid> = if refresh {
             // Only what is pushed is numbered: who has something to see now?
             let read = self.read_pin(owner, &recipients).await?;
-            let subject = read.subject(owner, online);
-            let now = Utc::now();
-            let env = self.view_env(now);
-            let shown =
-                |viewer: &Uuid| visibility::friend_view(&env, &subject, Viewer { id: *viewer, ja: true }).is_some();
-            read.friends.iter().copied().filter(|id| watching.contains(id) && shown(id)).collect()
+            let mut shown = self.who_has_pin(owner, &read.ctx, read.pin.as_ref(), &read.friends, Utc::now());
+            shown.retain(|viewer| watching.contains(viewer));
+            shown
         } else {
             friends.iter().copied().filter(|id| watching.contains(id)).collect()
         };
