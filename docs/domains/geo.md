@@ -307,6 +307,10 @@ shows its viewer and nothing else, so the glow tells nothing the things themselv
 count; the calm map has no glow. The map engine draws it on the ground, below every pin,
 and only the twelve strongest at once.
 
+**The layer moves for a moment, then rests** (`IDLE_MOTION_MS`, both clients): bubbles bob, a live ring beats and voices run
+along a line for a few seconds after something came or went or the map came into view. An open map on which nothing
+happens draws nothing: it costs no battery, and what goes on is told by shape and colour without the movement.
+
 **The newest thing takes its person's pin for a moment** and the pin then shows what it showed before; the pin itself
 neither moves nor grows. Only what is posted in front of the viewer pops: the first look at the map, and a person who
 comes (back) onto it, play nothing again. On a pin with a running SOS nothing is drawn, and nothing may cover it.
