@@ -119,6 +119,13 @@ async function walk(Server) {
        FROM federation_deliveries WHERE user_id = '${account.id}' ORDER BY id`,
     ).split("\n");
 
+  /** The same of what was said of one note. */
+  const ofNote = (note) =>
+    sql(
+      `SELECT kind || ' ' || status || ' ' || last_error FROM federation_deliveries
+       WHERE note_id = '${note.id}' ORDER BY id`,
+    ).split("\n");
+
   const everything = {
     async find() {
       await line("find", OUT, "yui is found by handle", async () => {
@@ -1592,6 +1599,66 @@ async function walk(Server) {
           return "there after the start";
         },
       );
+      await line(
+        "away",
+        OUT,
+        Server.title === "Misskey"
+          ? "yui narrows, edits and opens a note while the server is away (Misskey keeps what it has)"
+          : "yui narrows, edits and opens a note while the server is away",
+        async () => {
+          const before = mark("before");
+          const note = await yui.post(before);
+          const there = await arrives(bob, before);
+          const after = mark("after");
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            const show = (visibility) =>
+              yui.notes("SetNoteVisibility", { noteId: note.id, visibility });
+            await show("VISIBILITY_FRIENDS");
+            await until(() => ofNote(note).some((one) => one.startsWith("delete ")));
+            await yui.notes("EditNote", { noteId: note.id, text: after });
+            await show("VISIBILITY_PUBLIC");
+            await until(() => ofNote(note).some((one) => one.startsWith("update ")));
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          await until(() => ofNote(note).every((one) => !/ (pending|retrying) /.test(one)), 290);
+          const reads = Server.title === "Misskey" ? before : after;
+          const { html } = await until(async () => {
+            const now = await bob.get(there.id);
+            return now.html.includes(reads) && now;
+          });
+          return { html, sent: ofNote(note) };
+        },
+      );
+      await line(
+        "away",
+        OUT,
+        "ren stops following bob and follows again while the server is away",
+        async () => {
+          const actorUrl = await actorOf(bob);
+          const there = await thereOf(ren);
+          await ren.federation("FollowRemoteAccount", { actorUrl });
+          await followedBy(ren, bob);
+          await until(async () => (await bob.relation(there)).followed);
+          const service = Server.title.toLowerCase();
+          compose("stop", service);
+          try {
+            await ren.federation("UnfollowRemoteAccount", { actorUrl });
+            await pause(5);
+            await ren.federation("FollowRemoteAccount", { actorUrl });
+          } finally {
+            compose("up", "-d", "--wait", "--no-deps", service);
+          }
+          await until(() => sent(ren).every((one) => !/ (pending|retrying) /.test(one)), 290);
+          await followedBy(ren, bob);
+          await pause(10);
+          const relation = await bob.relation(there);
+          expect(relation.followed, "ren follows bob there", relation);
+          return sent(ren).slice(-3);
+        },
+      );
     },
 
     async server() {
@@ -1671,6 +1738,98 @@ async function walk(Server) {
         await kai.federation("UpdateFederationSettings", { enabled: false });
         return until(() => goneThere(there), 60);
       });
+    },
+
+    /** The last step: it ends every follow between the two servers. */
+    async suspended() {
+      const federates = async (name, shown) => {
+        const account = await tokulyAccount(`${name}${run}`, shown);
+        await account.federation("UpdateFederationSettings", { enabled: true });
+        const there = await thereOf(account);
+        await bob.follow(there);
+        await until(async () => (await bob.relation(there)).following);
+        const word = mark(name);
+        const note = await account.post(word);
+        return { account, there, note, shown: await arrives(bob, word) };
+      };
+      const isThere = (post) =>
+        bob.get(post.id).then(
+          () => true,
+          (error) => {
+            if (/404|NO_SUCH/.test(error.message)) return false;
+            throw error;
+          },
+        );
+      const aki = await federates("aki", "あき");
+      const nagi = await federates("nagi", "なぎ");
+      const admins = await tokulyStaff();
+      const decide = (policy) =>
+        admins.rpc("federation.v1.FederationAdminService/SetInstancePolicy", {
+          host: Server.host,
+          policy: `INSTANCE_POLICY_${policy}`,
+          reason: "walk",
+        });
+      await decide("SUSPEND");
+      try {
+        await line(
+          "suspended",
+          OUT,
+          "staff here suspend the server, and nagi turns federation off",
+          async () => {
+            await nagi.account.federation("UpdateFederationSettings", { enabled: false });
+            return { ...(await until(() => goneThere(nagi.there), 60)), sent: sent(nagi.account) };
+          },
+        );
+        await line(
+          "suspended",
+          OUT,
+          "aki replaces the key meanwhile and deletes a note, which that server cannot check yet",
+          async () => {
+            await aki.account.federation("RotateFederationKey");
+            await until(() => sent(aki.account).some((one) => one.startsWith("update_actor c")));
+            await aki.account.notes("DeleteNote", { noteId: aki.note.id });
+            await until(() => ofNote(aki.note).some((one) => one.startsWith("delete owed")));
+            await pause(10);
+            return { "still there": await isThere(aki.shown), sent: sent(aki.account) };
+          },
+        );
+      } finally {
+        await decide("UNSPECIFIED");
+      }
+      // What tells it runs once an hour.
+      sql(
+        `SELECT graphile_worker.add_job('federation.housekeeping', '{}'::json,
+           queue_name := 'federation.housekeeping', job_key := 'federation.housekeeping')`,
+      );
+      await Promise.all([
+        line(
+          "suspended",
+          OUT,
+          "the server is let back, hears of aki's key, and the note is gone",
+          async () => {
+            const began = Date.now();
+            await until(async () => !(await isThere(aki.shown)), 780).catch((error) => {
+              throw new Error(`${error.message}; sent: ${sent(aki.account).join(", ")}`);
+            });
+            return {
+              after: `${Math.round((Date.now() - began) / 1000)} s`,
+              sent: sent(aki.account),
+            };
+          },
+        ),
+        line("suspended", OUT, "bob follows aki again, and the next note is believed", async () => {
+          await until(() => sent(aki.account).some((one) => one.startsWith("update_actor d")), 90);
+          await bob.unfollow(aki.there);
+          await until(async () => !(await bob.relation(aki.there)).following);
+          await bob.follow(aki.there);
+          await until(async () => (await aki.account.followers()).length);
+          const word = mark("again");
+          const began = Date.now();
+          await aki.account.post(word);
+          await arrives(bob, word, 780);
+          return `after ${Math.round((Date.now() - began) / 1000)} s`;
+        }),
+      ]);
     },
   };
 
