@@ -266,6 +266,7 @@ function MapPanel({
   useTakesFocus(ref, Boolean(onClose));
   useBackToClose(Boolean(dismiss), () => dismiss?.(), { address });
   return (
+    // It comes up where it stays: what is in it can be there at once, and is pressed at once.
     <div className="pointer-events-none absolute inset-y-0 left-0 z-30 flex w-[25.5rem] p-4">
       <section
         ref={sheet}
@@ -281,7 +282,7 @@ function MapPanel({
           event.stopPropagation();
           dismiss();
         }}
-        className="glass sticker-lg pointer-events-auto flex h-full w-full animate-slide-up flex-col overflow-hidden rounded-[2rem] outline-none"
+        className="glass sticker-lg pointer-events-auto flex h-full w-full animate-fade-in flex-col overflow-hidden rounded-[2rem] outline-none"
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
         <div
