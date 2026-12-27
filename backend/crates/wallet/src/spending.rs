@@ -11,8 +11,11 @@
 //!   were paid, and while they wait for the payment whenever they were
 //!   started, so a purchase started before the month turned and paid after
 //!   it uses the new month's room. One that failed, was cancelled or
-//!   expired still counts until its checkout is voided at the provider
-//!   (`checkout_voided_at`): until then it may still be paid;
+//!   expired still counts while it may be paid all the same: until its
+//!   provider voided its checkout (`checkout_voided_at`) or said that there is
+//!   none (`checkout_absent_at`). None that is unpaid counts for longer than
+//!   its lifetime and the [`GRACE`] after it, whatever the provider leaves
+//!   unsaid: should it turn out to be paid later, it counts in that month;
 //! - `transfer` entries the account paid (gifts, stamp packs of creators),
 //!   unless refunded. There is no exchange rate for coins: one coin is ¥1;
 //! - gifts it made for whoever takes them (`gift_hold`), whole from the moment
@@ -38,7 +41,7 @@ use tokuly_core::{
 use tokuly_identity::age;
 use tokuly_proto::wallet::SpendingLimit;
 
-use crate::{Wallet, WalletConfig};
+use crate::{Wallet, WalletConfig, purchases::GRACE};
 
 /// Largest limit anyone may choose, in yen.
 const MAX_OWN_LIMIT_YEN: i64 = 100_000_000;
@@ -72,8 +75,9 @@ pub(crate) async fn spent_since(db: impl PgExecutor<'_>, user_id: Uuid, since: T
     Ok(sqlx::query_scalar(
         "SELECT ((SELECT COALESCE(sum(CASE WHEN currency = 'JPY' THEN price_minor ELSE coins END), 0) FROM wallet_purchases
                   WHERE user_id = $1
-                    AND (status = 'pending' OR (status = 'completed' AND completed_at >= $2)
-                         OR (status IN ('failed', 'cancelled', 'expired') AND provider_ref <> '' AND checkout_voided_at IS NULL)))
+                    AND ((status = 'completed' AND completed_at >= $2)
+                         OR (status <> 'completed' AND expires_at > $4 AND checkout_voided_at IS NULL
+                             AND (status = 'pending' OR provider_ref <> '' OR checkout_absent_at IS NULL))))
                + (SELECT COALESCE(sum(amount), 0) FROM wallet_entries
                   WHERE from_user_id = $1 AND id >= $3 AND created_at >= $2 AND kind = 'transfer' AND refunded_at IS NULL
                     AND hold_id IS NULL)
@@ -85,6 +89,7 @@ pub(crate) async fn spent_since(db: impl PgExecutor<'_>, user_id: Uuid, since: T
     .bind(user_id)
     .bind(since)
     .bind(first_id_at(since))
+    .bind(now() - GRACE)
     .fetch_one(db)
     .await?)
 }

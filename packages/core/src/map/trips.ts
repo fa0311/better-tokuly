@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, toMillis } from "@tokuly/api";
-import { type ClientSource, journal, pushAfter, pushTo } from "../query";
+import { type ClientSource, journal, pushAfter, pushTo, rememberGone, wasGone } from "../query";
 import { mapKeys } from "./keys";
 
 /** Trips ("on my way"), the same in both apps: whose are under way, starting and ending one, its arrival in words. */
@@ -46,12 +46,24 @@ export const directionsQuery = (client: Trips, userId: string, mode: geo.TravelM
   retry: false,
 });
 
-/** A trip as it is now: on the list while under way, off it once over. */
+/**
+ * A trip as it was told: on the list while under way, off it once over, which is for good. One that a
+ * later revision gave otherwise, or that is over by then, was only late
+ * (`docs/domains/realtime.md#client-contract`, rule 4).
+ */
 export function tripTold(queryClient: QueryClient, trip: geo.Trip): void {
-  const active = trip.status === geo.TripStatus.ACTIVE;
+  const { id, revision } = trip;
+  if (trip.status !== geo.TripStatus.ACTIVE) {
+    rememberGone(queryClient, id, revision);
+    pushTo<geo.Trip[]>(queryClient, mapKeys.trips, (list) => list.filter((held) => held.id !== id));
+    return;
+  }
+  if (wasGone(queryClient, id, revision)) return;
   pushTo<geo.Trip[]>(queryClient, mapKeys.trips, (list) => {
-    const rest = list.filter(({ id }) => id !== trip.id);
-    return active ? [...rest, trip] : rest;
+    const held = list.find((entry) => entry.id === id);
+    if (!held) return [...list, trip];
+    if (held.revision > revision) return list;
+    return list.map((entry) => (entry === held ? trip : entry));
   });
 }
 
@@ -76,8 +88,8 @@ export async function endTrip(
   client: Trips,
   trip: geo.Trip,
 ): Promise<void> {
-  await client().endTrip({ tripId: trip.id });
-  tripTold(queryClient, { ...trip, status: geo.TripStatus.CANCELLED });
+  const { trip: ended } = await client().endTrip({ tripId: trip.id });
+  tripTold(queryClient, ended ?? { ...trip, status: geo.TripStatus.CANCELLED });
 }
 
 /** Whether this trip goes there. */

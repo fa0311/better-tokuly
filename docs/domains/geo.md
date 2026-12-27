@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0315_geo_drops_client_key.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0316_geo_drops_client_key.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`, `DropService`; realtime `GeoEvent`). Depends on `identity`, `social`, `media`, `stamp` and `wallet`.
 
@@ -711,7 +711,13 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   gathering may end for a viewer and be there again, so both carry the number of their reading (`read_number`,
   `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
   shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
-- `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
+- `trip_updated` — to the traveller and the friends who may see it. A trip counts its changes (`revision`) and the later
+  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
+  [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
+  would tell them how much is read for others, a frozen friend among them.
+- `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
+  that knows its end takes no later word that it runs, and sounds no alarm.
+- `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
 A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered

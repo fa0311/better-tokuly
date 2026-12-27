@@ -4,11 +4,12 @@ import { useEventListener } from "expo";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Settings, Volume2, VolumeX } from "lucide-react-native";
+import { Radio, Settings, Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { SteadyText } from "#/components/steady-text";
 import { VideoStage } from "#/components/video-stage";
 import { mediaUrl } from "#/lib/config";
 import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
@@ -23,6 +24,8 @@ const STILL_ALONE_MS = 6000;
 /** How often the qualities are read again while a viewer who looks for them has the sheet open. */
 const LOOK_AGAIN_MS = 4000;
 
+/** A picture this many seconds behind is no longer live, as on the web. */
+const LIVE_EDGE_SECONDS = 4;
 /** How far behind the live edge a low-latency stream aims to play (iOS honours it). */
 const LOW_LATENCY_OFFSET_SECONDS = 2;
 
@@ -42,6 +45,10 @@ const LOW_LATENCY_OFFSET_SECONDS = 2;
  * The device's player reads the playlist once and chooses among its qualities
  * by the connection. A stream has its own alone until the server has made the
  * others: the gear says so, and offers them once they are there, as the web's.
+ *
+ * A picture that stood still is behind afterwards, and the device's player
+ * hardly catches up. Nothing jumps while somebody watches: what says that the
+ * picture is live becomes the way back to it, a new session at the live edge.
  */
 export function LivePlayer({
   playback,
@@ -69,7 +76,9 @@ export function LivePlayer({
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [muted, setMuted] = useState(startMuted);
   const [waiting, setWaiting] = useState(true);
+  /** Seconds behind the live edge; `null` until the session that opened last plays. */
   const [offset, setOffset] = useState<number | null>(null);
+  const opening = useRef(true);
   /** The qualities of the session that opened last; `null` until its playlist was read. */
   const [read, setRead] = useState<{ attempt: number; qualities: Quality[] } | null>(null);
   /** The qualities the server has made since: the next session has them. */
@@ -89,6 +98,8 @@ export function LivePlayer({
     // It is what a retry that still waits would open.
     clearTimeout(retry.current);
     setWaiting(true);
+    opening.current = true;
+    setOffset(null);
     void player.replaceAsync({ uri, contentType: "hls" }).then(() => {
       if (lowLatency) player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
       player.play();
@@ -151,7 +162,9 @@ export function LivePlayer({
 
   // How far behind live the picture is, once a second.
   useEffect(() => {
-    const timer = setInterval(() => setOffset(player.currentOffsetFromLive ?? null), 1000);
+    const timer = setInterval(() => {
+      if (!opening.current) setOffset(player.currentOffsetFromLive ?? null);
+    }, 1000);
     return () => clearInterval(timer);
   }, [player]);
 
@@ -160,6 +173,7 @@ export function LivePlayer({
   useEventListener(player, "statusChange", ({ status }) => {
     if (status === "readyToPlay") {
       failures.current = 0;
+      opening.current = false;
       setWaiting(false);
     } else if (status === "loading") {
       setWaiting(true);
@@ -174,6 +188,9 @@ export function LivePlayer({
       failures.current += 1;
     }
   });
+
+  const behind = offset !== null && offset >= LIVE_EDGE_SECONDS;
+  const edgeColor = behind ? "#17122b" : "#ffffff";
 
   return (
     <VideoStage testID="live-player">
@@ -190,6 +207,24 @@ export function LivePlayer({
           <ActivityIndicator color="#ffffff" />
         </View>
       )}
+      <Pressable
+        testID="live-edge"
+        accessibilityRole={behind ? "button" : "text"}
+        disabled={!behind}
+        onPress={() => setAttempt((value) => value + 1)}
+        hitSlop={8}
+        className={`absolute bottom-2 left-2 h-8 flex-row items-center gap-1.5 rounded-full px-3 ${behind ? "bg-white" : "bg-live"}`}
+      >
+        <Radio size={14} color={edgeColor} />
+        <SteadyText
+          single
+          others={[t("player.live"), t("player.jumpToLive")]}
+          className="text-xs font-black"
+          style={{ color: edgeColor }}
+        >
+          {t(behind ? "player.jumpToLive" : "player.live")}
+        </SteadyText>
+      </Pressable>
       <View className="absolute right-2 bottom-2 flex-row items-center gap-2">
         {offset !== null && !waiting && (
           <Text

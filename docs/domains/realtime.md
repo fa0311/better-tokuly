@@ -183,7 +183,7 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    frames may be dropped or overtake each other, or one value has several
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
    the `readNumber` of what is on it (happenings, gatherings) and the `goneReadNumber` of what leaves it
-   ([geo](geo.md#what-leaves-a-map-says-so)), wallet `revision`, chat `seq` /
+   ([geo](geo.md#what-leaves-a-map-says-so)), the `revision` of a trip and of the wallet, chat `seq` /
    `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
    catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the
    worker that writes it and whoever stops it push from different processes).
