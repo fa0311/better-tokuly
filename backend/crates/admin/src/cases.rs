@@ -31,7 +31,7 @@ const REVEAL_WINDOW: std::time::Duration = std::time::Duration::from_secs(3600);
 
 macro_rules! case_columns {
     () => {
-        "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, status, report_count, categories, \
+        "id, subject_type, subject_id, subject_owner_id, owner_hidden, subject_title, subject_path, reported_content, original_url, status, report_count, categories, \
          assignee_id, assigned_at, last_reported_at, resolution, content_removed, resolution_reason, resolved_by, \
          resolved_at, created_at, automatic, urgent, upload_held, upload_refused"
     };
@@ -52,6 +52,8 @@ pub(crate) struct CaseRow {
     /// What the reporters received, as kept for moderation (see `intake.rs`).
     /// Shown like the reports: in an opened case only ([`Admin::opened_case`]).
     pub reported_content: String,
+    /// Content of another server: its address there. Shown like `reported_content`.
+    pub original_url: String,
     pub status: String,
     pub report_count: i32,
     pub categories: Vec<String>,
@@ -330,6 +332,7 @@ impl Admin {
         // never in lists, and never in a case about the caller (`GetCase`
         // does not open those through this).
         case.reported_content = row.reported_content.clone();
+        case.original_url = row.original_url.clone();
         Ok((case, reveal && row.subject_owner_id.is_some()))
     }
 
@@ -503,6 +506,7 @@ mod tests {
             owner_hidden: false,
             subject_title: "こんにちは".into(),
             reported_content: String::new(),
+            original_url: String::new(),
             subject_path: "/notes/x".into(),
             status: STATUS_RESOLVED.into(),
             report_count: 2,

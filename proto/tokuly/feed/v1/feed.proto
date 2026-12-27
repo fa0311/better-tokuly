@@ -583,7 +583,7 @@ message NewsArticle {
   bool clicked = 10;
   // The reader's explicit feedback.
   NewsFeedback feedback = 11;
-  // Path of the article page in the app: `/news/articles/<id>`.
+  // Path of the article page in the app: `/news/<id>`.
   string path = 12;
   // How often the article was opened.
   int64 click_count = 13;

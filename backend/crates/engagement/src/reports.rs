@@ -202,6 +202,7 @@ impl Engagement {
             }
         }
         let chat_instructions = self.core.subjects.chat_instructions(&mut tx, key.subject_type(), key.id).await?;
+        let original_url = self.core.subjects.original_url(&mut tx, key.subject_type(), key.id).await?;
         let event = ReportCreated {
             report_id: report.id,
             reporter_id,
@@ -213,6 +214,7 @@ impl Engagement {
             subject_title: shown_title.to_owned(),
             subject_path: subject.info.path.clone(),
             reported_content: subject.info.title.clone(),
+            original_url,
             chat_instructions,
             forward_to_remote,
         };

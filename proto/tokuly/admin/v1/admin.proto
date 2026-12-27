@@ -257,6 +257,11 @@ message ModerationCase {
   // Goes before every other case, in every order of the queue: an upload on
   // the operator's list of known hashes.
   bool urgent = 24;
+  // The subject is from another server: its address there, captured with the
+  // report (`subject_path` is a page of this server, its author's). Shown like
+  // `reported_content`: only in `GetCase`, and not in a case about the caller.
+  // Opening it tells that server who looks.
+  string original_url = 25;
 }
 
 // An upload of a case, for the moderators working it: what screening asked
