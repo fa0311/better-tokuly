@@ -1337,6 +1337,9 @@ message Trip {
   repeated string shared_with_user_ids = 11;
   // The people the trip is shared with are notified on arrival.
   bool notify_on_arrival = 12;
+  // One more with every change of the trip: of two that arrive, in whatever
+  // order, the higher one is the later. A trip that ended never runs again.
+  int64 revision = 13;
 }
 
 message StartTripRequest {

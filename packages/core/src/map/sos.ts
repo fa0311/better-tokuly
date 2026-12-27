@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { create, geo, toMillis } from "@tokuly/api";
-import { journal, pushTo } from "../query";
+import { journal, pushTo, rememberGone, wasGone } from "../query";
 import { mapKeys } from "./keys";
 
 /**
@@ -72,21 +72,27 @@ function withoutSos(current: ActiveSos, sosId: string): ActiveSos {
 /**
  * The server told of an SOS (a push, the answer to sending one): it shows, or
  * goes, now and from what was told. It does not wait for a second request, which
- * may fail, and shows even when none has been answered yet.
+ * may fail, and shows even when none has been answered yet. One that is over never
+ * runs again: what says that it runs and arrives after its end was only late, and is
+ * no news (`false`; `docs/domains/realtime.md#client-contract`, rule 4).
  */
 export function sosTold(
   queryClient: QueryClient,
   sos: geo.Sos,
   viewerId: string | undefined,
-): void {
+): boolean {
+  if (sos.resolvedAt) rememberGone(queryClient, sos.id, 0n);
+  else if (wasGone(queryClient, sos.id, 0n)) return false;
   pushTo<ActiveSos>(queryClient, mapKeys.sos, (current) => withSos(current, sos, viewerId));
   if (!queryClient.getQueryData(mapKeys.sos))
     queryClient.setQueryData(mapKeys.sos, withSos(active(undefined, []), sos, viewerId));
   void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
+  return true;
 }
 
 /** The viewer ended their own SOS and the server said so. */
 export function sosEnded(queryClient: QueryClient, sosId: string): void {
+  rememberGone(queryClient, sosId, 0n);
   pushTo<ActiveSos>(queryClient, mapKeys.sos, (current) => withoutSos(current, sosId));
   void queryClient.invalidateQueries({ queryKey: mapKeys.sos });
 }
