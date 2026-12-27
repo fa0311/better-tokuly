@@ -291,14 +291,21 @@ async fn what_is_withdrawn_for_another_reason_meanwhile_is_withdrawn_at_once() {
     let (marked, _) = published(&ctx, &yui).await;
     let (removed, _) = published(&ctx, &yui).await;
     suspend(&ctx, &yui).await;
-    ctx.deliver_all(&yui).await;
+    for (update, ..) in ctx.pending(&yui).await {
+        ctx.fed.deliver(update).await.unwrap();
+    }
     let mark = |on: bool| {
         sqlx::query("UPDATE notes SET adults_only = $2 WHERE id = $1").bind(marked).bind(on).execute(&ctx.app.core.db)
     };
     mark(true).await.unwrap();
     ctx.fed.note_mark_changed(marked).await.unwrap();
     ctx.fed.note_deleted(removed, yui.id).await.unwrap();
-    assert_eq!(ctx.deliver_all(&yui).await, ["delete", "delete"]);
+    // The server took the second one just now: it is withdrawn at once all the same, and once more later.
+    for (delete, kind, _) in ctx.pending(&yui).await {
+        assert_eq!((kind.as_str(), ctx.fed.deliver(delete).await.unwrap()), ("delete", Some(Outcome::Delivered)));
+    }
+    ctx.time_passes(&yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);
     assert_eq!(ctx.get(&format!("/ap/notes/{marked}")).await.status, 410);
     // The mark goes again: the note goes out anew, after the suspension.
     mark(false).await.unwrap();

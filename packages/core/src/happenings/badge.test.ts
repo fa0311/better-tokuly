@@ -28,6 +28,7 @@ test.each([undefined, "/picture.webp"])(
       thing("plan", "📅"),
       thing("other", kindEmoji("geo")),
       thing("other", kindEmoji("geo.trip")),
+      ...["sealed", "opened", "found"].map((state) => thing("drop", kindEmoji(`drop.${state}`))),
     ].map((happening) => {
       const { shape, glyph } = badgeLook(happening);
       return `${shape} ${glyph}`;

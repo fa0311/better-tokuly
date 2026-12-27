@@ -771,6 +771,16 @@ export default {
   INVALID_LABEL: "この種類はえらべないよ",
   LABEL_TAKEN: "おうち・学校・職場は1つずつしか登録できないよ",
   TOO_MANY_PLACES: "場所がいっぱいだよ。使っていない場所を消してね",
+  DROP_EMPTY: "ひとこと、写真、スタンプのどれかを入れてね",
+  TOO_MANY_DROPS: "置けるドロップがいっぱいだよ。古いのを消すか、消えるのを待ってね",
+  DROPS_PER_DAY: "きょうはもうたくさん置いたよ。またあした置いてね",
+  DROP_GONE: "このドロップはもうないよ",
+  DROP_POSITION_STALE:
+    "いまの場所がわからなかったよ。位置情報の共有をオンにして、もう一度ためしてね",
+  DROP_POSITION_MOCKED:
+    "いまの場所は、ほかのアプリが決めてるみたい。そのアプリをオフにして、もう一度ためしてね",
+  DROP_NOT_HERE: "まだここにはいないみたい。ドロップのところでひらいてね",
+  DROP_IS_ITS_PLACE: "ドロップは地図から外せないよ。いらなくなったら消してね",
   TOO_MANY_SAVED: "お気に入りがいっぱいだよ",
   // plans
   ALREADY_CLAIMED: "もうほかの人が担当してるよ",

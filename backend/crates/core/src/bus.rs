@@ -53,6 +53,8 @@ pub struct Bus {
     dead_letter_retention: Duration,
     /// Where [`StartAt::New`] starts.
     connected_at: async_nats::datetime::DateTime,
+    /// Of the outbox relay that publishes here.
+    pub(crate) last_round: crate::events::relay::LastRound,
 }
 
 impl Bus {
@@ -75,7 +77,15 @@ impl Bus {
             js,
             prefix: prefix.to_owned(),
             dead_letter_retention: crate::dead_letters::DEFAULT_RETENTION,
+            last_round: Default::default(),
         })
+    }
+
+    /// Whether the outbox relay that publishes here got through a round within
+    /// `within` (the worker's health check). One that stands by goes round every
+    /// two seconds, the one at work far more often.
+    pub fn relay_running(&self, within: Duration) -> bool {
+        self.last_round.within(within)
     }
 
     /// Keeps buried messages for `retention` instead of

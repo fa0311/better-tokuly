@@ -201,7 +201,7 @@ async fn the_playlist_of_a_narrowed_video_ends_and_the_new_one_has_its_tracks() 
     };
     let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &narrow).await.unwrap();
     let file = id(&before.studio.as_option().unwrap().asset_id);
-    tokuly_media::assets::settle_files(&ctx.app.core, &[file]).await;
+    while !tokuly_media::assets::settle_files(&ctx.app.core, &[file]).await {}
     let told = ctx.app.events("media.asset.put_away").await;
     let told = told.into_iter().find(|event| event.data["asset_id"] == file.to_string()).expect("the files moved");
     ctx.video.handle_event(told).await.unwrap();

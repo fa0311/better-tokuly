@@ -21,6 +21,13 @@ jest.mock("#/features/spaces/hangout-form", () => ({
     return null;
   },
 }));
+const mockDrop = jest.fn();
+jest.mock("#/features/map/drops/leave", () => ({
+  LeaveDropForm: (props: unknown) => {
+    mockDrop(props);
+    return null;
+  },
+}));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 
 const open = async (subject: PageSubject = {}) => {
@@ -34,7 +41,7 @@ const choose = async (id: string) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useCreate.setState({ open: false, subject: {} });
+  useCreate.setState({ open: false, form: undefined, subject: {} });
   mockToday.mockReturnValue(undefined);
   mockHangouts.mockReturnValue(undefined);
 });
@@ -43,7 +50,18 @@ describe("the create sheet", () => {
   it("offers everything one can make, in the model's order", async () => {
     await open();
     const ids = screen.getAllByTestId(/^sheet-(?!outside)/).map((entry) => entry.props.testID);
-    expect(ids).toEqual(SUBJECT_ACTIONS.me.map(({ id }) => `sheet-${id}`));
+    // A drop is left at a spot of the map, and this page is not about one.
+    const every = SUBJECT_ACTIONS.me.filter(({ id }) => id !== "drop");
+    expect(ids).toEqual(every.map(({ id }) => `sheet-${id}`));
+  });
+
+  it("leaves a drop at the spot the map looks at", async () => {
+    await open({ here: { lat: 35.66, lng: 139.7 } });
+    await choose("drop");
+    expect(useCreate.getState().form).toBe("drop");
+    expect(mockDrop).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visible: true, spot: { lat: 35.66, lng: 139.7 } }),
+    );
   });
 
   it("starts a note at the spot the map looks at", async () => {
