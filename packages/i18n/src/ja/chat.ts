@@ -306,7 +306,7 @@ export default {
     fileTooLarge: "シークレットトークで送れるのは{{size}}までだよ",
     leaves: "保存や共有をすると、暗号化されたトークの外に出るよ",
     cannotShow: "表示できないよ",
-    damaged: "こわれていて表示できないよ",
+    damaged: "ファイルがこわれているよ",
     fileFailed: "読み込めなかったよ。タップでもう一度",
     devices: {
       open: "端末",

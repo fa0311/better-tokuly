@@ -649,7 +649,7 @@ test("a file of many records goes in parts and comes out the same, and a damaged
       await route.fulfill({ response, body: change(await response.body()) });
     });
     await file.click();
-    await expect(theirs.getByText("こわれていて表示できないよ")).toBeVisible();
+    await expect(theirs.getByText("ファイルがこわれているよ")).toBeVisible();
     expect(await keptFiles(theirs)).toEqual([]);
     await theirs.unroute(isStored);
     await theirs.reload();

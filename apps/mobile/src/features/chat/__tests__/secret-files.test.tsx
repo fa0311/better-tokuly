@@ -141,7 +141,7 @@ test("a photo has its room from the start and keeps it, shown or not", async () 
 
   for (const [state, words] of [
     ["gone", "表示できないよ"],
-    ["damaged", "こわれていて表示できないよ"],
+    ["damaged", "ファイルがこわれているよ"],
   ] as const) {
     await now("small", { state });
     expect(tile()).toHaveStyle(room);

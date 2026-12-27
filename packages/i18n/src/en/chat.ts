@@ -304,7 +304,7 @@ export default {
     fileTooLarge: "Files in secret talks can be up to {{size}}",
     leaves: "Saved or shared, it leaves the encrypted talk.",
     cannotShow: "Can't be shown",
-    damaged: "Damaged, so it can't be shown",
+    damaged: "This file is damaged",
     fileFailed: "Couldn't load. Tap to try again",
     devices: {
       open: "Devices",
