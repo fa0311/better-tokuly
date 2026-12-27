@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { localized } from "@tokuly/core/quest";
+import { ChevronRight } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
@@ -6,17 +8,37 @@ import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { NS, useUserCommunities } from "./api";
 import { CommunityIcon } from "./parts";
 
-/** The public communities a person chose to show on their profile, as a row of chips. */
-function ProfileCommunities({ user }: ProfileSectionProps) {
-  const { t } = useTranslation(NS);
+/**
+ * The public communities a person chose to show on their profile, as a row of chips, and the way to
+ * all of them. When the row does not arrive, the profile's own card still names a few.
+ */
+function ProfileCommunities({ profile, user }: ProfileSectionProps) {
+  const { t, i18n } = useTranslation(NS);
   const communities = useUserCommunities(user.id);
   if (communities.isLoading) return <Held />;
-  if (!communities.items?.length) return null;
+  const named = communities.isLoadingError
+    ? profile.cards.find((card) => card.kind === "community.memberships")
+    : undefined;
+  if (!communities.items?.length && !named) return null;
   return (
     <section className="mt-5" aria-label={t("profile.title")}>
-      <h3 className="px-1 pb-2 text-sm font-black text-ink-soft">{t("profile.title")}</h3>
+      <div className="flex min-h-11 items-center justify-between gap-3 px-1">
+        <h3 className="text-sm font-black text-ink-soft">{t("profile.title")}</h3>
+        <Link
+          to="/communities"
+          search={{ member: user.id }}
+          data-testid="profile-communities-all"
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-black text-brand"
+        >
+          {t("profile.all")}
+          <ChevronRight className="size-4" aria-hidden />
+        </Link>
+      </div>
+      {named && (
+        <p className="truncate px-1 text-sm font-bold">{localized(named.text, i18n.language)}</p>
+      )}
       <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {communities.items.map((c) => (
+        {communities.items?.map((c) => (
           <Link
             key={c.id}
             to="/g/$handle"

@@ -134,7 +134,13 @@ interface Arranged {
 /** An emoji a moderator put straight into the catalogue. */
 async function catalogEmoji(
   request: APIRequestContext,
-  options: { label?: string; aliases?: string[]; color?: Rgb } = {},
+  options: {
+    label?: string;
+    aliases?: string[];
+    color?: Rgb;
+    author?: Account;
+    sensitive?: boolean;
+  } = {},
 ): Promise<Arranged> {
   const admin = await adminAccount(request);
   const name = unique(options.label ?? "neko");
@@ -143,7 +149,14 @@ async function catalogEmoji(
   const added = await rpc<{ emoji: { emoji: { id: string } } }>(
     request,
     `${ADMIN}/AddEmoji`,
-    { name, assetId, aliases: options.aliases ?? [], license: "e2e" },
+    {
+      name,
+      assetId,
+      aliases: options.aliases ?? [],
+      license: "e2e",
+      authorId: options.author?.userId ?? "",
+      sensitive: options.sensitive ?? false,
+    },
     admin,
   );
   return { id: added.emoji.emoji.id, name, code: `:${name}:` };
@@ -390,6 +403,31 @@ test("a sensitive emoji is blurred on its own page too, until the visitor taps t
 });
 
 // ───────────────────────────── Submitting and reviewing ─────────────────────────────
+
+test("a profile counts the emoji its person made, blurs the sensitive one and leads to them all", async ({
+  page,
+  request,
+  me: _me,
+}) => {
+  const author = await createAccount(request, "author");
+  const other = await catalogEmoji(request, { label: "other" });
+  await page.goto(`/u/${author.handle}`);
+  await expect(page.getByRole("heading", { name: author.displayName })).toBeVisible();
+  await expect(page.getByTestId("profile-emoji")).toHaveCount(0);
+
+  const plain = await catalogEmoji(request, { label: "plain", author });
+  const sensitive = await catalogEmoji(request, { label: "hidden", author, sensitive: true });
+  await page.reload();
+  const card = page.getByTestId("profile-emoji");
+  await expect(card).toContainText("2");
+  await expect(card.locator("img")).toHaveCount(2);
+  await expect(card.locator("img[class*=blur]")).toHaveCount(1);
+  await card.click();
+  await expect(page).toHaveURL(`/emoji?author=${author.userId}`);
+  await expect(page.getByRole("link", { name: plain.code })).toBeVisible();
+  await expect(page.getByRole("link", { name: sensitive.code })).toBeVisible();
+  await expect(page.getByRole("link", { name: other.code })).toHaveCount(0);
+});
 
 test("a submitted emoji is approved by a moderator and reaches another account's catalogue without a reload", async ({
   page,

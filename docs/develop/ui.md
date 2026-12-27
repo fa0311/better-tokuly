@@ -73,6 +73,8 @@ two versions drift apart and the difference is what people notice.
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
   linked from one row, `ProfileLinks`; on じぶん the hub below holds them instead.
+- **What the person chose to show, or made, is a card** above the tabs that leads to all of it: 参加中のコミュニティ
+  (a row of them, with ぜんぶ見る) and 作った絵文字 (how many, and the newest). A person with none has no card.
 - **What the person wrote lives in tabs**, one rail from the shared `Tabs`: ノート, 返信, メディア, ショート,
   いいね, Q&A, リスト and ログ; the open tab is in the address (`?tab=`), and each tab says so when it is
   empty. A channel's tabs (ホーム and the areas') are the same rail.
@@ -359,6 +361,8 @@ nobody can see is not worth work.
   only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
   The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
+- An overlay that closes gives the focus back to where it was opened from, but never to what a dialog opened
+  meanwhile covers (Base UI is patched for it: `patches/@base-ui__react@*.patch`).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.

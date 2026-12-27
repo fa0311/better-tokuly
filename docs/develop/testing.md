@@ -38,8 +38,9 @@ tools/dev/infra.sh restart meili      # each one it names, once nobody uses it
 PostgreSQL runs without waiting for the disk here, as in `compose.dev.yaml` (`fsync=off` and what belongs to it):
 each `CREATE` and `DROP DATABASE` of a test waits for a checkpoint of the whole server, which took minutes while
 several runs wrote. What it costs: when the machine goes down, not only PostgreSQL, the data may be damaged. Then
-delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. A server started by an older script gets the settings
-at its next start; `infra.sh up` says so.
+delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. The settings are in
+`tokuly.conf` there, which `infra.sh up` writes; a running server reads it again and has them at once. Only the number of
+connections needs a start: `up` starts it again when nobody is connected, and otherwise says who is.
 
 The data stays: each service carries over what an earlier version wrote (Meilisearch is started with
 `--upgrade-db`), and there is no way back to the older one. If Meilisearch's upgrade fails, stop it, delete

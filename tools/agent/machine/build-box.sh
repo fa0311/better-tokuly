@@ -10,7 +10,27 @@
 # exit code. The backing services there are shared like here: a test takes its own database as usual.
 # The machine is the SSH host `tokuly-build` of ~/.ssh/config, or $TOKULY_BUILD_BOX; set up as
 # docs/agents/environments/linux.md says for a new machine. Exit code 255: the machine is not reachable.
+# The command there ends with its connection, however that ends (a `timeout` around this script, a
+# closed laptop): this side says every fifteen seconds that it is still there, and the other
+# (`--there`, run from the copy) stops the command and what it started after two minutes of silence.
 set -euo pipefail
+if [ "${1:-}" = --there ]; then # name, command line
+  name=$2 command=$3
+  exec 3<&0 </dev/null
+  # Job control gives the command a process group of its own, which is stopped as one.
+  set -m
+  bash -c "$command" 3<&- & job=$!
+  (
+    while read -r -t "${BUILD_BOX_SILENCE:-120}" _ <&3; do :; done
+    echo "$(date '+%F %T') build-box.sh stopped the run of $name (group $job): its connection is gone" >>"${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/kills.log"
+    kill -TERM -- "-$job"; sleep 5; kill -KILL -- "-$job"
+  ) >/dev/null 2>&1 & watch=$!
+  set +m
+  status=0; wait "$job" || status=$?
+  # Ended by itself: the watch goes. Cut off: it finishes what it does.
+  if kill -0 -- "-$job" 2>/dev/null; then wait "$watch" || true; else kill -TERM -- "-$watch" 2>/dev/null || true; fi
+  exit "$status"
+fi
 BOX=${TOKULY_BUILD_BOX:-tokuly-build}
 name=${1:?name}; shift
 case "$name" in *[!A-Za-z0-9._-]*|main|dev-api) echo "build-box: name must be [A-Za-z0-9._-]+ and not main or dev-api" >&2; exit 2;; esac
@@ -31,5 +51,6 @@ git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' 
 { git diff --name-only "$(git merge-base HEAD origin/main)"; git ls-files --others --exclude-standard; } \
   | ssh "$BOX" "cat > ~/tokuly-dev/wt/$name/.changed-files"
 cmd=$(printf '%q ' "$@")
+run="eval \"\$(tools/dev/infra.sh env)\" && cd backend && $cmd"
 exec ssh "$BOX" "export PATH=\$HOME/.cargo/bin:\$HOME/.local/bin:\$PATH TOKULY_DEV_HOME=\$HOME/tokuly-dev CARGO_TARGET_DIR=\$HOME/tokuly-dev/target/$name CARGO_INCREMENTAL=0
-cd ~/tokuly-dev/wt/$name && eval \"\$(tools/dev/infra.sh env)\" && cd backend && $cmd"
+cd ~/tokuly-dev/wt/$name && exec tools/agent/machine/build-box.sh --there $name $(printf %q "$run")" < <(while echo; do sleep "${BUILD_BOX_BEAT:-15}"; done 2>/dev/null)

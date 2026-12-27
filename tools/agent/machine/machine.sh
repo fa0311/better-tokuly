@@ -66,6 +66,7 @@ darwin*)
   process_report() { ps -axwwo pid,ppid,pgid,etime,stat,args; }
   proc_args() { ps -ww -o args= -p "$1" 2>/dev/null; }
   proc_matching() { pgrep -lf -- "$1"; } # regular expression: "pid command line"
+  proc_env() { ps -Eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n' | sed -n "s/^$2=//p" | tail -1; } # pid, variable
   TEST_CHROME=Google_Chrome
   # A person's own programs run here too, Chrome and other projects' builds among them. A process is ours
   # when it, or one that started it, was called with a path below $TOKULY_DEV_HOME or runs in a checkout.
@@ -156,6 +157,7 @@ darwin*)
   process_report() { ps -eo pid,ppid,sid,etimes,stat,args --sort=start_time; }
   proc_args() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null; }
   proc_matching() { pgrep -a -f -- "$1"; } # regular expression: "pid command line"
+  proc_env() { tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | tail -1; } # pid, variable
   TEST_CHROME=chrome
   ours() { :; } # the box is the agents'
   in_checkout() { :; }
