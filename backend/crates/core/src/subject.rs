@@ -168,6 +168,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(true)
     }
 
+    /// Whether only the people it was sent to can read what the subject says or
+    /// shows, and not this server: then a report about it may bring what the
+    /// reporter's device decrypted (`tokuly_engagement::reports`).
+    async fn is_sealed(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
+        Ok(false)
+    }
+
     /// What a report about the subject takes along of the chat it is in, read on the transaction that
     /// files the report. Never told to the reporter.
     async fn chat_instructions(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<ChatInstructions>> {
@@ -422,6 +429,12 @@ impl Subjects {
             return Ok(());
         }
         Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))
+    }
+
+    /// Whether this server cannot read the subject (see
+    /// [`SubjectResolver::is_sealed`]).
+    pub async fn is_sealed(&self, conn: &mut PgConnection, subject_type: SubjectType, id: Uuid) -> AppResult<bool> {
+        self.resolver(subject_type)?.is_sealed(conn, id).await
     }
 
     /// What a report about the subject takes along of its chat (see
