@@ -3,7 +3,6 @@
 //! Every change locks the conversation first, so the member count, the
 //! "exactly one owner" rule and the system messages that tell the story
 //! stay consistent under concurrent changes.
-use std::collections::HashMap;
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
@@ -85,7 +84,6 @@ impl Chat {
             "NOT_IN_SECRET_TALK",
             "Tokuly Bot has no device to read a secret talk with"
         );
-        let blocks = if secret { secret::blocks_of(core, &wanted).await? } else { HashMap::new() };
         let bot = if wanted.contains(&bot) && access::find_member(core, conversation_id, bot).await?.is_none() {
             Some(self.bot_for(user_id).await?)
         } else {
@@ -112,11 +110,6 @@ impl Chat {
             "NOT_FRIENDS",
             "you can only add your friends to a group"
         );
-        if secret {
-            let mut together = access::everyone_in_tx(&mut tx, conversation_id).await?;
-            together.extend(&new);
-            secret::ensure_together(&blocks, &together)?;
-        }
         if !me.manages() {
             let removed: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM chat_removed_members WHERE conversation_id = $1 AND user_id = ANY($2))",
