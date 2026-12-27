@@ -705,6 +705,7 @@ export default {
   ACTIVITY_NOT_FOUND: "This entry is already gone",
   ALT_TEXT_TOO_LONG: "An image description is at most 1500 characters",
   ATTACHMENTS_MIXED: "A video comes alone, not together with photos",
+  ATTACHMENTS_NOT_ALLOWED: "Files can't be added here",
   ATTACHMENT_UNSUPPORTED: "Only photos and videos can be attached",
   CW_TOO_LONG: "A content warning is at most 100 characters",
   DIRECT_NOT_ALLOWED: "Someone you picked doesn't accept messages from you",

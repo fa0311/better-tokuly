@@ -45,7 +45,7 @@ function setUp(server: Record<string, unknown> = {}) {
     change: (update) => {
       state = { ...state, ...update(state) };
     },
-    notReady: () => "not ready yet",
+    files: { download: async () => new Uint8Array(), address: () => "", release: () => {} },
   };
   return { talks: new SecretTalks(options), stores, kept, state: () => state };
 }
@@ -86,7 +86,7 @@ describe("an account's secret talks", () => {
     error.mockRestore();
   });
 
-  it("keeps the server's reason on what could not be sent, and has words for keys not there yet", async () => {
+  it("keeps the server's reason on what could not be sent, and says when the keys are not there yet", async () => {
     const refused = new ConnectError("no", undefined, new Headers({ "x-tokuly-error": "BLOCKED" }));
     const { talks } = setUp({
       getGroup: async () => {
@@ -97,9 +97,10 @@ describe("an account's secret talks", () => {
       .send(TALK, [ME], "c", { t: "text", text: "a" })
       .catch((error: unknown) => error);
     expect(errorReason(failed)).toBe("BLOCKED");
-    await expect(setUp().talks.send(TALK, [ME], "c", { t: "text", text: "a" })).rejects.toThrow(
-      "not ready yet",
-    );
+    const early = await setUp()
+      .talks.send(TALK, [ME], "c", { t: "text", text: "a" })
+      .catch((error: unknown) => error);
+    expect(errorReason(early)).toBe("SECRET_TALK_NOT_READY");
   });
 
   it("brings every talk it synced up to date when the connection is back", async () => {
