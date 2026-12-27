@@ -82,12 +82,6 @@ Emitted:
 
 - `spaces.room.started` — a room went live (created on the spot, or a
   scheduled one started); actor is the host.
-- `spaces.room.ended` — a live room is over, with the `SpaceEndReason`,
-  minutes, peak and total listeners.
-- `spaces.room.joined` — someone entered a room for the first time (not on
-  re-entering; not the host starting it).
-- `spaces.hangout.joined` — someone entered a hangout's voice room; `first`
-  when they opened it.
 - `subject.deleted` — a room or hangout was purged (`SUBJECT_TYPE_SPACE`), by
   the sweep after the retention or evidence period. A room its host deleted
   and a closed hangout stay reportable until then and are not announced

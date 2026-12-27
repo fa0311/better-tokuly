@@ -221,8 +221,6 @@ async fn rooms_close_after_standing_empty() {
     let heard_in_room = heard(&mut topic).await;
     let Some(Push::RoomClosed(event)) = heard_in_room.first() else { panic!("{:?}", kinds(&heard_in_room)) };
     assert_eq!(event.reason, RoomCloseReason::ROOM_CLOSE_REASON_EMPTY);
-    let events = ctx.app.events_by("school.room.closed", host.id).await;
-    assert_eq!((events.len(), events[0].data["reason"].as_i64()), (1, Some(2)));
     assert_eq!(ctx.join(&friend, &room.id).await.unwrap_err().reason, "ROOM_CLOSED");
 }
 
@@ -409,7 +407,6 @@ async fn several_workers_sweeping_at_once_do_each_thing_once() {
     let reports = futures::future::try_join_all((0..6).map(|_| ctx.school.sweep(at))).await.unwrap();
     assert_eq!(ctx.notifications_for(me.id, "school.class_soon").await.len(), 1);
     assert_eq!(ctx.notifications_for(me.id, "school.assignment_due").await.len(), 1);
-    assert_eq!(ctx.app.events_by("school.study.session_ended", me.id).await.len(), 1);
     assert_eq!(
         ctx.sessions(&me).await.iter().map(|s| (s.studied_seconds, s.auto_stopped)).collect::<Vec<_>>(),
         vec![(300, true)]

@@ -33,6 +33,7 @@ import {
   MoreAction,
   SaveAction,
   ShareAction,
+  TextLinkCard,
   useBurst,
 } from "#/features/engagement";
 import { type PlayerHandle, SubscribeButton } from "#/features/video";
@@ -544,6 +545,7 @@ function StreamInfo({
               <EmojiText text={stream.description} />
             </p>
           )}
+          <TextLinkCard text={stream.description} preview={stream.linkPreview} className="mt-2" />
           {stream.tags.length > 0 && (
             <p className="mt-1.5 flex flex-wrap gap-x-2 font-bold text-brand-strong">
               {stream.tags.map((tag) => (

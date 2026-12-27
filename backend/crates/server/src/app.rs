@@ -320,7 +320,7 @@ pub fn spawn_roles(core: &Core, domains: &Domains, roles: &[Process]) {
 
 /// Starts the outbox relay and every event consumer and timer: what the
 /// worker role does besides its jobs.
-fn spawn_workers(core: &Core, domains: &Domains) {
+pub(crate) fn spawn_workers(core: &Core, domains: &Domains) {
     tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     tokio::spawn(tokuly_core::backlog::report(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
     let bus = core.bus.clone();

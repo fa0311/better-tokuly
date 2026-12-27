@@ -407,11 +407,6 @@ async fn friends_count_the_days_since_they_met() {
     assert!(
         matches!(next_push(&mut yuis_phone).await, Some(Push::AnniversaryChanged(change)) if change.anniversary.as_option().is_some_and(|a| a.id == counter.id))
     );
-    let events = ctx.app.events_by("plans.anniversary.started", mika.id).await;
-    assert_eq!(
-        (events.len(), events[0].data["kind"].as_i64()),
-        (1, Some(AnniversaryKind::ANNIVERSARY_KIND_FRIENDSHIP as i64))
-    );
 
     // One per pair, whoever asks; and only between friends.
     assert_eq!(ctx.refusal(ANNIVERSARIES, "StartFriendshipCounter", yui, &with(mika, "")).await, "ANNIVERSARY_EXISTS");
@@ -515,7 +510,6 @@ async fn a_couple_counter_exists_once_both_agree() {
     assert_eq!((received.len(), received[0].invited_by_me, partner_id(&received[0])), (1, false, mika.id.to_string()));
     let told = ctx.notifications_for(yui.id, "plans.couple_invite").await;
     assert_eq!((told.len(), told[0].actor_id), (1, Some(mika.id)));
-    assert!(ctx.app.events_by("plans.anniversary.started", mika.id).await.is_empty());
 
     // One invitation at a time, one per pair, among friends.
     assert_eq!(ctx.refusal(ANNIVERSARIES, "InviteCouple", mika, &invite(sota)).await, "INVITE_PENDING");
@@ -559,7 +553,6 @@ async fn a_couple_counter_exists_once_both_agree() {
     assert_eq!((couple.upcoming[0].number, couple.upcoming[0].days_left), (100, 49));
     let told = ctx.notifications_for(mika.id, "plans.couple_accepted").await;
     assert_eq!((told.len(), told[0].actor_id), (1, Some(yui.id)));
-    assert_eq!(ctx.app.events_by("plans.anniversary.started", yui.id).await.len(), 1);
     assert_eq!(
         ctx.refusal(ANNIVERSARIES, "RespondCoupleInvite", yui, &respond(&invitation, true)).await,
         "ANNIVERSARY_NOT_FOUND"

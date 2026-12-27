@@ -175,7 +175,7 @@ async fn attendance_is_announced_once_the_plan_is_over() {
 
     // Nothing while the plan lies ahead.
     ctx.work().await;
-    assert!(ctx.app.events_by("plans.plan.attended", yui.id).await.is_empty());
+    assert!(ctx.activities_of(yui.id, "plans.attended").await.is_empty());
 
     assert_eq!(
         ctx.make_due("UPDATE plans SET attended_due_at = now() - interval '1 minute' WHERE id = $1", &[plan_id])
@@ -184,15 +184,7 @@ async fn attendance_is_announced_once_the_plan_is_over() {
         1
     );
     for (attendee, other) in [(mika, yui), (yui, mika)] {
-        // One event per person who was going...
-        let attended = ctx.app.events_by("plans.plan.attended", attendee.id).await;
-        assert_eq!(attended.len(), 1);
-        assert_eq!(
-            (attended[0].data["plan_id"].clone(), attended[0].data["host_id"].clone()),
-            (serde_json::json!(plan.id), serde_json::json!(mika.id))
-        );
-        assert_eq!(attended[0].data["attendee_ids"].as_array().unwrap().len(), 2);
-        // ...and an entry in their own log, naming the others: nobody outside the plan sees it.
+        // An entry in the log of each person who was going, naming the others: nobody outside the plan sees it.
         let logged = ctx.activities_of(attendee.id, "plans.attended").await;
         assert_eq!(logged.len(), 1);
         assert_eq!(logged[0].data["audience"], serde_json::json!("private"));
@@ -201,10 +193,10 @@ async fn attendance_is_announced_once_the_plan_is_over() {
         // Where it was is the geo domain's, never in the event (the server's `wheres` tests read it).
         assert!(!logged[0].data.to_string().contains("35.66"), "{}", logged[0].data);
     }
-    assert!(ctx.app.events_by("plans.plan.attended", sota.id).await.is_empty());
+    assert!(ctx.activities_of(sota.id, "plans.attended").await.is_empty());
     // Once.
     ctx.work().await;
-    assert_eq!(ctx.app.events_by("plans.plan.attended", yui.id).await.len(), 1);
+    assert_eq!(ctx.activities_of(yui.id, "plans.attended").await.len(), 1);
 
     // A plan written down after the fact counts nobody as having attended.
     let yesterday = ctx.create_plan(mika, plan_at("きのうのごはん", in_days(-1), &[yui])).await;

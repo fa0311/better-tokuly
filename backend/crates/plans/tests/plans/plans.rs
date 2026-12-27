@@ -351,7 +351,6 @@ async fn hosts_change_and_cancel_plans() {
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].data["body"]["ja"], serde_json::json!("「🎆 花火大会」が中止になったよ:雨予報のため"));
     assert!(ctx.notifications_for(sota.id, "plans.cancelled").await.is_empty());
-    assert_eq!(ctx.app.events_by("plans.plan.cancelled", mika.id).await.len(), 1);
 
     // A cancelled plan stays readable and is otherwise closed.
     assert_eq!(ctx.get_plan(yui, &plan.id).await.status, PlanStatus::PLAN_STATUS_CANCELLED);
@@ -595,12 +594,6 @@ async fn answers_fill_the_plan_and_then_the_waitlist() {
     let promoted = ctx.notifications_for(sota.id, "plans.promoted").await;
     assert_eq!(promoted.len(), 1);
     assert!(ctx.notifications_for(hana.id, "plans.promoted").await.is_empty());
-    // Other domains see each change of answer.
-    let changes = ctx.app.events_by("plans.plan.rsvp_changed", sota.id).await;
-    assert_eq!(
-        changes.iter().map(|event| event.data["rsvp"].as_i64().unwrap()).collect::<Vec<_>>(),
-        [Rsvp::RSVP_WAITLISTED as i64, Rsvp::RSVP_GOING as i64]
-    );
 
     // More room lets the rest in.
     let roomier =

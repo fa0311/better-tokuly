@@ -239,7 +239,7 @@ impl AccountService for Identity {
                     e
                 }
             })?;
-            user.link = text_links::edited(&mut tx, users::TEXTS.table, user.id, &user.bio).await?;
+            user.link = text_links::edited(&mut tx, &users::TEXTS, user.id, &user.bio).await?;
             // Keep the media assets behind the profile images alive (unheld
             // uploads are garbage-collected); the ones they replace are gone.
             let slots = [
