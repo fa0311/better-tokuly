@@ -383,6 +383,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListWelcomes", Session, SignedIn),
         ("DeleteWelcome", Session, SignedIn),
         ("SendEncrypted", Session, SignedIn),
+        ("GetEncryptedAttachments", Session, SignedIn),
         ("ListUnsent", Session, SignedIn),
     ]),
     ("tokuly.chat.v1.AssistAdminService", &[

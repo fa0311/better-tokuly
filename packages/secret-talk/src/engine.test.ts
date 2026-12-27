@@ -13,7 +13,8 @@ import {
   type WelcomeIn,
   type WireMessage,
 } from "./engine";
-import type { Payload } from "./payload";
+import { FileTooLarge, type PreparedFile, sendFile, UnreadableFile } from "./files";
+import { decodePayload, encodePayload, type MediaItem, type Payload } from "./payload";
 import type { SecretStore } from "./store";
 import { STORES } from "./testing/stores";
 
@@ -35,6 +36,14 @@ class FakeServer {
   private unsent = new Map<string, string[]>();
   private seq = 0;
   private ids = 0;
+  /** The object store: what was uploaded, by upload. */
+  readonly blobs = new Map<string, Uint8Array>();
+  /** message → its uploads. */
+  private attached = new Map<string, string[]>();
+  /** Everything a client told the server, in every call. */
+  readonly heard: unknown[] = [];
+  downloads = 0;
+  offline = false;
 
   private id(): string {
     this.ids += 1;
@@ -128,8 +137,28 @@ class FakeServer {
       }));
   }
 
+  upload = async (sealed: Uint8Array): Promise<string> => {
+    const id = this.id();
+    this.blobs.set(id, sealed);
+    this.heard.push(sealed);
+    return id;
+  };
+
   /** The API of one signed-in session. */
   session(userId: string, session: string): SecretApi {
+    const api = this.api(userId, session);
+    return Object.fromEntries(
+      Object.entries(api).map(([name, work]) => [
+        name,
+        (...told: unknown[]) => {
+          this.heard.push(structuredClone(told));
+          return (work as (...args: unknown[]) => unknown)(...told);
+        },
+      ]),
+    ) as unknown as SecretApi;
+  }
+
+  private api(userId: string, session: string): SecretApi {
     return {
       registerDevice: async (signatureKey) => {
         this.signOut(session);
@@ -223,7 +252,15 @@ class FakeServer {
         this.own(userId, deviceId);
         this.welcomes.delete(`${deviceId}|${conversationId}`);
       },
-      sendEncrypted: async (conversationId, clientId, deviceId, epoch, ciphertext, control) => {
+      sendEncrypted: async (
+        conversationId,
+        clientId,
+        deviceId,
+        epoch,
+        ciphertext,
+        control,
+        assetIds,
+      ) => {
         const group = this.group(conversationId, userId);
         this.own(userId, deviceId);
         const list = this.messages.get(conversationId) ?? [];
@@ -241,7 +278,20 @@ class FakeServer {
           encrypted: { ciphertext, epoch, deviceId, control },
         };
         list.push(message);
+        this.attached.set(message.id, assetIds);
         return message;
+      },
+      locateFiles: async (messageId) =>
+        (this.attached.get(messageId) ?? []).flatMap((assetId) => {
+          const blob = this.blobs.get(assetId);
+          return blob ? [{ assetId, url: assetId, size: blob.length }] : [];
+        }),
+      download: async (url) => {
+        this.downloads += 1;
+        if (this.offline) throw new Error("no connection");
+        const blob = this.blobs.get(url);
+        if (!blob) throw new UnreadableFile("gone");
+        return blob;
       },
       listUnsent: async (conversationId, after) => {
         this.group(conversationId, userId);
@@ -297,6 +347,8 @@ class FakeServer {
       this.unsent.set(conversationId, [...(this.unsent.get(conversationId) ?? []), messageId]);
       message.deleted = true;
       message.encrypted = undefined;
+      for (const assetId of this.attached.get(messageId) ?? []) this.blobs.delete(assetId);
+      this.attached.delete(messageId);
     }
   }
 }
@@ -800,6 +852,305 @@ function broken<K extends keyof SecretApi>(
     api[name] = right;
   };
 }
+
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+const LIMIT = 1_000_000;
+const FILES: PreparedFile[] = [
+  {
+    kind: "image",
+    content: bytesOf("a photo of the sea at dawn"),
+    contentType: "image/jpeg",
+    name: "IMG_20261224_Kyoto.jpg",
+    preview: bytesOf("the small photo of the sea"),
+    width: 1200,
+    height: 900,
+  },
+  {
+    kind: "video",
+    content: bytesOf("a video of the sea at dusk"),
+    contentType: "video/mp4",
+    preview: bytesOf("the poster of the sea video"),
+    width: 720,
+    height: 1280,
+    duration: 12.5,
+  },
+  {
+    kind: "audio",
+    content: bytesOf("a voice saying good night"),
+    contentType: "audio/webm;codecs=opus",
+    duration: 3.25,
+    waveform: new Uint8Array([0, 128, 255]),
+  },
+  {
+    kind: "file",
+    content: bytesOf("the plan for the surprise"),
+    contentType: "application/pdf",
+    name: "surprise.pdf",
+  },
+];
+
+/** Whether `secret` is somewhere in what the server was told, as bytes, as text or as base64. */
+function toldOf(heard: unknown, secret: Uint8Array): boolean {
+  if (typeof heard === "string")
+    return heard.includes(Buffer.from(secret).toString("base64")) || toldOf(bytesOf(heard), secret);
+  if (heard instanceof Uint8Array) {
+    const bytes = Buffer.from(heard);
+    return (
+      bytes.includes(Buffer.from(secret)) || bytes.includes(Buffer.from(secret).toString("base64"))
+    );
+  }
+  if (heard && typeof heard === "object")
+    return Object.values(heard).some((value) => toldOf(value, secret));
+  return false;
+}
+
+describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
+  beforeEach(() => {
+    newStore = store;
+  });
+
+  async function pair() {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    return { server, talk, alice, bob };
+  }
+
+  async function sendFiles(server: FakeServer, from: Client, files: PreparedFile[], text = "") {
+    const sealed = await Promise.all(files.map((file) => sendFile(file, server.upload, LIMIT)));
+    sent += 1;
+    const message = await from.engine.send(
+      from.conversationId,
+      from.members,
+      `client-${sent}`,
+      { t: "media", text, items: sealed.map(({ item }) => item) },
+      sealed.flatMap(({ contents }) => contents),
+    );
+    return { message, items: sealed.map(({ item }) => item) };
+  }
+
+  const open = async (c: Client, messageId: string, assetId = "") =>
+    (await c.engine.file(c.conversationId, messageId, assetId)).content;
+  const keptFiles = (c: Client) => c.store.keys("file/");
+
+  it.each(FILES.map((file) => [file.kind, file] as const))(
+    "carries a file of each kind to the other device: %s",
+    async (_kind, file) => {
+      const { server, alice, bob } = await pair();
+      const { message } = await sendFiles(server, alice, [file], "look");
+      await sync(bob);
+      const plain = await plainOf(bob, message.id);
+      const payload = plain?.kind === "message" ? plain.payload : undefined;
+      const item = payload?.t === "media" ? payload.items[0] : undefined;
+      expect(payload).toMatchObject({ t: "media", text: "look" });
+      expect(item).toMatchObject({
+        kind: file.kind,
+        file: {
+          contentType: file.contentType.split(";")[0],
+          size: file.content.length,
+          // A photo's own name can say where and when it was taken.
+          filename: file.kind === "file" ? file.name : "",
+        },
+      });
+      expect(item?.width).toBe(file.width);
+      expect(item?.height).toBe(file.height);
+      expect(item?.duration).toBe(file.duration);
+      expect(await open(bob, message.id, item?.file.url)).toEqual(file.content);
+      expect(item?.preview === undefined).toBe(file.preview === undefined);
+      if (item?.preview)
+        expect(await open(bob, message.id, item.preview.url)).toEqual(file.preview);
+
+      // Kept: neither device asks for it again, also after a reload.
+      const downloads = server.downloads;
+      const bobAgain = await client(server, BOB, "b1", bob.conversationId, bob.store);
+      expect(await open(bobAgain, message.id, item?.file.url)).toEqual(file.content);
+      expect(await open(alice, message.id, item?.file.url)).toEqual(file.content);
+      expect(server.downloads).toBe(downloads);
+    },
+  );
+
+  it("tells the server no key, no name and nothing of what the files hold", async () => {
+    const { server, talk, alice, bob } = await pair();
+    const { message, items } = await sendFiles(server, alice, FILES, "a caption");
+    await sync(bob);
+    for (const item of items) await open(bob, message.id, item.file.url);
+    const told = [server.heard, server.serverMessages(talk), [...server.blobs.values()]];
+    const secrets = [
+      ...FILES.flatMap(({ content, preview, name }) => [
+        content,
+        ...(preview ? [preview] : []),
+        ...(name ? [bytesOf(name)] : []),
+      ]),
+      ...items.flatMap(({ file, preview }) =>
+        [file, ...(preview ? [preview] : [])].map((part) => Buffer.from(part.key, "base64")),
+      ),
+      bytesOf("a caption"),
+      bytesOf("image/jpeg"),
+    ];
+    for (const secret of secrets) expect(toldOf(told, secret)).toBe(false);
+    // The check itself sees what was told.
+    expect(toldOf(told, bytesOf(items[0]?.file.url ?? "?"))).toBe(true);
+    // Each file has a key and a nonce of its own.
+    const parts = items.flatMap(({ file, preview }) => (preview ? [file, preview] : [file]));
+    expect(new Set(parts.map((part) => part.key)).size).toBe(parts.length);
+    expect(new Set(parts.map((part) => part.nonce)).size).toBe(parts.length);
+  });
+
+  it("shows nothing of a file that is not what its message says", async () => {
+    const { server, alice, bob } = await pair();
+    const { message, items } = await sendFiles(server, alice, [FILES[3] as PreparedFile]);
+    await sync(bob);
+    const assetId = items[0]?.file.url ?? "";
+    const sealed = server.blobs.get(assetId) ?? new Uint8Array();
+    const flipped = sealed.slice();
+    flipped[3] = (flipped[3] ?? 0) ^ 1;
+    for (const wrong of [
+      flipped,
+      sealed.slice(0, -1),
+      new Uint8Array(sealed.length),
+      new Uint8Array(),
+    ]) {
+      server.blobs.set(assetId, wrong);
+      await expect(open(bob, message.id, assetId)).rejects.toMatchObject({ why: "damaged" });
+    }
+    server.blobs.delete(assetId);
+    await expect(open(bob, message.id, assetId)).rejects.toMatchObject({ why: "gone" });
+    expect(await keptFiles(bob)).toEqual([]);
+    // What is there after all is shown.
+    server.blobs.set(assetId, sealed);
+    expect(await open(bob, message.id, assetId)).toEqual(FILES[3]?.content);
+  });
+
+  it("does not open a file with another key", async () => {
+    const { server, alice, bob } = await pair();
+    const { item, contents } = await sendFile(FILES[3] as PreparedFile, server.upload, LIMIT);
+    const other = await sendFile(FILES[3] as PreparedFile, server.upload, LIMIT);
+    const wrong: MediaItem = { ...item, file: { ...item.file, key: other.item.file.key } };
+    const message = await alice.engine.send(
+      alice.conversationId,
+      alice.members,
+      "wrong-key",
+      { t: "media", text: "", items: [wrong] },
+      contents,
+    );
+    await sync(bob);
+    await expect(open(bob, message.id, item.file.url)).rejects.toMatchObject({ why: "damaged" });
+  });
+
+  it("lets a file that could not be asked for be asked for again", async () => {
+    const { server, alice, bob } = await pair();
+    const { message, items } = await sendFiles(server, alice, [FILES[0] as PreparedFile]);
+    await sync(bob);
+    const assetId = items[0]?.file.url ?? "";
+    server.offline = true;
+    const failed = await open(bob, message.id, assetId).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(Error);
+    expect(failed).not.toBeInstanceOf(UnreadableFile);
+    server.offline = false;
+    await expect(open(bob, message.id, "someone-elses-upload")).rejects.toBeInstanceOf(
+      UnreadableFile,
+    );
+    expect(await open(bob, message.id, assetId)).toEqual(FILES[0]?.content);
+  });
+
+  it("drops the files with the message that is unsent, there or away", async () => {
+    const { server, talk, alice, bob } = await pair();
+    const first = await sendFiles(server, alice, [FILES[0] as PreparedFile]);
+    const second = await sendFiles(server, alice, [FILES[1] as PreparedFile]);
+    await sync(bob);
+    for (const { message, items } of [first, second])
+      for (const part of [items[0]?.file, items[0]?.preview])
+        await open(bob, message.id, part?.url);
+    expect(await keptFiles(bob)).toHaveLength(4);
+    server.unsend(talk, first.message.id);
+    await bob.engine.forget(talk, [first.message.id]);
+    expect((await keptFiles(bob)).every((key) => key.includes(second.message.id))).toBe(true);
+    expect(await keptFiles(bob)).toHaveLength(2);
+    server.unsend(talk, second.message.id);
+    await sync(bob);
+    expect(await keptFiles(bob)).toEqual([]);
+    await expect(open(bob, second.message.id, second.items[0]?.file.url)).rejects.toMatchObject({
+      why: "gone",
+    });
+    await sync(alice);
+    expect(await keptFiles(alice)).toEqual([]);
+  });
+
+  it("keeps the message when there is no room for its files", async () => {
+    const { server, alice } = await pair();
+    const write = alice.store.write.bind(alice.store);
+    vi.spyOn(alice.store, "write").mockImplementation(async (puts, deletes) => {
+      if (puts.some(([, value]) => value instanceof Uint8Array)) throw new Error("no room");
+      return write(puts, deletes);
+    });
+    const { message, items } = await sendFiles(server, alice, [FILES[3] as PreparedFile]);
+    expect(await plainOf(alice, message.id)).toMatchObject({ payload: { t: "media" } });
+    expect(await open(alice, message.id, items[0]?.file.url)).toEqual(FILES[3]?.content);
+    expect(server.downloads).toBe(1);
+  });
+});
+
+describe("what a message says of its files", () => {
+  const item = async () => {
+    const { item } = await sendFile(
+      FILES[0] as PreparedFile,
+      async () => "00000000-0000-4000-8000-000000000001",
+      LIMIT,
+    );
+    return item;
+  };
+  const read = (payload: unknown) =>
+    decodePayload(
+      new TextEncoder().encode(
+        JSON.stringify({ v: 1, t: "media", text: "", ...(payload as object) }),
+      ),
+    );
+
+  it("reads back what it wrote", async () => {
+    const payload: Payload = { t: "media", text: "hi", items: [await item()], reply: "a" };
+    expect(decodePayload(encodePayload(payload))).toEqual(payload);
+  });
+
+  it("refuses as a whole what it does not know, rather than reading half of it", async () => {
+    const good = await item();
+    expect(read({ items: [good] })).toBeDefined();
+    const part = (change: object) => ({ items: [{ ...good, file: { ...good.file, ...change } }] });
+    const unknown: Array<[string, unknown]> = [
+      ["another cipher (AES-256-GCM)", part({ encAlg: 2 })],
+      ["no encryption", part({ encAlg: 0 })],
+      ["another hash", part({ hashAlg: 7 })],
+      ["additional data", part({ aad: "AAAA" })],
+      ["an address that ends", part({ expires: 1_800_000_000 })],
+      ["a description", part({ description: "the sea" })],
+      ["an address of its own", part({ url: "https://tracker.test/pixel" })],
+      ["a short key", part({ key: "AAAA" })],
+      ["a field nobody knows", part({ partIndex: 1 })],
+      ["a kind nobody knows", { items: [{ ...good, kind: "model" }] }],
+      ["nothing", { items: [] }],
+      ["more beside the files", { items: [good], expires: 5 }],
+      ["one good and one not", { items: [good, { kind: "image" }] }],
+    ];
+    for (const [what, payload] of unknown) expect([what, read(payload)]).toEqual([what, undefined]);
+  });
+
+  it("does not take what the server would not", async () => {
+    const upload = vi.fn(async () => "id");
+    const file: PreparedFile = {
+      kind: "file",
+      content: new Uint8Array(85),
+      contentType: "text/plain",
+    };
+    await expect(sendFile(file, upload, 84)).rejects.toMatchObject({ limit: 84 });
+    await expect(sendFile(file, upload, 84)).rejects.toBeInstanceOf(FileTooLarge);
+    expect(upload).not.toHaveBeenCalled();
+    await sendFile({ ...file, content: new Uint8Array(84) }, upload, 84);
+    expect(upload).toHaveBeenCalledOnce();
+  });
+});
 
 describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_, store) => {
   beforeEach(() => {

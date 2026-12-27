@@ -96,7 +96,8 @@ import { useWho } from "./people";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
-import { closedText, contentText } from "./preview";
+import { attachmentsText, closedText, contentText, reportedText } from "./preview";
+import { SecretLightbox } from "./secret/files";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { type Missed, useSummary } from "./summary";
 import { useOnceViewer } from "./view-once";
@@ -239,7 +240,12 @@ function OpenConversation({
   );
   const [atEnd, setAtEnd] = useState(true);
   const [arrived, setArrived] = useState(0);
-  const [media, setMedia] = useState<{ items: LightboxItem[]; index: number | null }>({
+  const [media, setMedia] = useState<{
+    /** The message whose they are, when it is a secret talk's. */
+    sealed?: chat.Message;
+    items: LightboxItem[];
+    index: number | null;
+  }>({
     items: [],
     index: null,
   });
@@ -429,7 +435,14 @@ function OpenConversation({
       mine: personId(message.sender) === me.id,
       caption: [sender, message.text].filter(Boolean).join(" · "),
     }));
-    setMedia({ items, index });
+    setMedia({ sealed: message.encrypted ? message : undefined, items, index });
+  };
+
+  const lightbox = {
+    items: media.items,
+    index: media.index,
+    onIndexChange: (index: number) => setMedia((current) => ({ ...current, index })),
+    onClose: () => setMedia((current) => ({ ...current, index: null })),
   };
 
   const confirmRemove = async () => {
@@ -493,8 +506,14 @@ function OpenConversation({
     answerPov: setAnsweringPov,
   };
 
+  // One's own message that the server has and this browser did not read back yet: the bubble that is
+  // on its way stands for it, so it does not turn into a placeholder in between.
+  const underWay = new Set(secret ? outgoing.map((item) => item.clientId) : []);
+  const stored = messages.filter(
+    (message) => !underWay.has(message.clientId) || personId(message.sender) !== me.id,
+  );
   const shown = secret
-    ? showSecret(messages, {
+    ? showSecret(stored, {
         plain: secretPlain,
         status: talkStatus,
         myId: me.id,
@@ -503,6 +522,7 @@ function OpenConversation({
           unreadable: t("secret.unreadable"),
           before: t("secret.before"),
           decrypting: t("secret.decrypting"),
+          attachments: attachmentsText,
           device: (change, person) =>
             personId(person) === me.id
               ? t(`secret.devices.${change}You`)
@@ -520,7 +540,7 @@ function OpenConversation({
     pending: outgoing
       .filter(
         (item) =>
-          !messages.some(
+          !stored.some(
             (message) => message.clientId === item.clientId && personId(message.sender) === me.id,
           ),
       )
@@ -667,12 +687,11 @@ function OpenConversation({
           </SidePanel>
         )}
 
-        <Lightbox
-          items={media.items}
-          index={media.index}
-          onIndexChange={(index) => setMedia((current) => ({ ...current, index }))}
-          onClose={() => setMedia((current) => ({ ...current, index: null }))}
-        />
+        {media.sealed ? (
+          <SecretLightbox message={media.sealed} {...lightbox} />
+        ) : (
+          <Lightbox {...lightbox} />
+        )}
         {onceViewer.node}
         <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />
         <LocationViewDialog location={place} onClose={() => setPlace(null)} />
@@ -694,7 +713,7 @@ function OpenConversation({
             label={`${nameOf({ user: who(reporting.sender) })}: ${contentText(reporting, reader, reportedLink)}`}
             attached={
               reporting.encrypted
-                ? `${nameOf({ user: who(reporting.sender) })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+                ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
                 : undefined
             }
           />

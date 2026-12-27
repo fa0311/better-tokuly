@@ -1,20 +1,24 @@
 /**
  * A secret talk's messages as the screens draw them. The timeline holds what
  * the server has (ciphertext); this turns each message into the text or stamp
- * it says on this device, folds edits and reactions (sent as messages of their
+ * or files it says on this device, folds edits and reactions (sent as messages of their
  * own) into the messages they change, and leaves a placeholder where this
  * device cannot read. Nothing decrypted goes into the query cache.
  */
+import { base64Decode } from "@bufbuild/protobuf/wire";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, common, create, toMillis } from "@tokuly/api";
-import { bigEmojiCount, personId } from "@tokuly/core/chat";
+import { chat, common, create, media, toMillis } from "@tokuly/api";
+import { ATTACHMENT_ASSET_KIND, bigEmojiCount, personId } from "@tokuly/core/chat";
 import type { Plain, TalkDevices } from "./engine";
+import type { MediaItem, Payload } from "./payload";
 import type { TalkStatus } from "./state";
 
 export interface SecretWords {
   unreadable: string;
   before: string;
   decrypting: string;
+  /** What a message with files holds, in a word, for a reply to it. */
+  attachments(attachments: media.Attachment[]): string;
   /** A device of this person joined or left the talk. */
   device(change: "joined" | "left", person: chat.Person | undefined): string;
 }
@@ -26,6 +30,28 @@ function safeUrl(url: string, origins: readonly string[]): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * A file as the screens know attachments. It has no address: the one it is shown at comes and goes
+ * (`SecretState.files`), but the room it takes is known from the start.
+ */
+function attachmentOf({ kind, file, width, height, duration, waveform }: MediaItem) {
+  const size = { width: width ?? 0, height: height ?? 0 };
+  return create(media.AttachmentSchema, {
+    assetId: file.url,
+    kind: ATTACHMENT_ASSET_KIND[kind],
+    contentType: file.contentType,
+    sizeBytes: BigInt(file.size),
+    fileName: file.filename,
+    image: kind === "image" ? size : undefined,
+    video:
+      kind === "video" || kind === "audio"
+        ? { ...size, durationSeconds: duration ?? 0, hasAudio: true }
+        : undefined,
+    waveform: waveform ? base64Decode(waveform) : new Uint8Array(),
+    status: media.AssetStatus.READY,
+  });
 }
 
 interface Folded {
@@ -48,7 +74,7 @@ function fold(plain: Record<string, Plain>): Folded {
       if (
         target?.kind === "message" &&
         target.sender === change.sender &&
-        target.payload.t === "text"
+        (target.payload.t === "text" || target.payload.t === "media")
       )
         edits.set(payload.target, payload.text);
     } else if (payload.t === "react") {
@@ -62,6 +88,13 @@ function fold(plain: Record<string, Plain>): Folded {
   }
   return { edits, reactions };
 }
+
+/** The payloads that are messages, as the kinds the screens draw. */
+const KIND_OF: Partial<Record<Payload["t"], chat.MessageKind>> = {
+  text: chat.MessageKind.TEXT,
+  stamp: chat.MessageKind.STAMP,
+  media: chat.MessageKind.MEDIA,
+};
 
 export interface ShowOptions {
   plain: Record<string, Plain>;
@@ -95,12 +128,17 @@ export function showSecret(
     if (said?.kind !== "message" || stored?.deleted)
       return create(chat.ReplyReferenceSchema, { messageId: target, unavailable: true });
     const payload = said.payload;
+    const words =
+      payload.t === "text" || payload.t === "media" ? (edits.get(target) ?? payload.text) : "";
     return create(chat.ReplyReferenceSchema, {
       messageId: target,
       seq: BigInt(said.seq),
       sender: person(said.sender),
-      kind: payload.t === "stamp" ? chat.MessageKind.STAMP : chat.MessageKind.TEXT,
-      text: payload.t === "text" ? (edits.get(target) ?? payload.text).slice(0, 120) : "",
+      kind: KIND_OF[payload.t] ?? chat.MessageKind.TEXT,
+      text:
+        payload.t === "media" && !words
+          ? options.words.attachments(payload.items.map(attachmentOf))
+          : words.slice(0, 120),
       thumbnailUrl: payload.t === "stamp" ? safeUrl(payload.stamp.imageUrl, options.origins) : "",
     });
   };
@@ -160,13 +198,17 @@ export function showSecret(
       continue;
     }
     const said = plain[message.id];
-    if (said?.kind === "message" && (said.payload.t === "text" || said.payload.t === "stamp")) {
+    if (
+      said?.kind === "message" &&
+      (said.payload.t === "text" || said.payload.t === "stamp" || said.payload.t === "media")
+    ) {
       const payload = said.payload;
-      const edited = payload.t === "text" ? edits.get(message.id) : undefined;
+      const edited = payload.t === "stamp" ? undefined : edits.get(message.id);
       shown.push({
         ...message,
-        kind: payload.t === "text" ? chat.MessageKind.TEXT : chat.MessageKind.STAMP,
-        text: payload.t === "text" ? (edited ?? payload.text) : "",
+        kind: KIND_OF[payload.t] ?? chat.MessageKind.TEXT,
+        text: payload.t === "stamp" ? "" : (edited ?? payload.text),
+        attachments: payload.t === "media" ? payload.items.map(attachmentOf) : [],
         bigEmojiCount: payload.t === "text" ? bigEmojiCount(edited ?? payload.text) : 0,
         editedAt: edited !== undefined ? message.createdAt : undefined,
         stamp:

@@ -7,8 +7,10 @@
   "license": "MIT",
   "sideEffects": false,
   "exports": {
+    "./clean": "./src/clean.ts",
     "./client": "./src/client.ts",
     "./devices": "./src/devices.ts",
+    "./files": "./src/files.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
     "./safety": "./src/safety.ts",
@@ -27,7 +29,10 @@
     "@noble/hashes": "2.5.1",
     "@tokuly/api": "workspace:*",
     "@tokuly/core": "workspace:*",
-    "ts-mls": "2.0.0"
+    "mediabunny": "catalog:",
+    "picscrub": "1.2.0",
+    "ts-mls": "2.0.0",
+    "valibot": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
