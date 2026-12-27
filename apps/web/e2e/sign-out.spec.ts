@@ -131,5 +131,5 @@ test("a sign-in after such a sign-out ends the session before, and stays", async
   await expect(page).toHaveURL(/\/map/);
   expect(await refreshStatus(page, cookie)).toBe(401);
   await page.goto("/settings");
-  await expect(page.getByText(`@${next.handle}`).first()).toBeVisible();
+  await expect(page.getByText(`@${next.handle}`).filter({ visible: true }).first()).toBeVisible();
 });
