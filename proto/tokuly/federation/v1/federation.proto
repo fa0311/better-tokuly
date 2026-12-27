@@ -159,9 +159,10 @@ service FederationService {
 //   mentions reach only people who follow its accounts.
 // - LIMIT: that, and no new follows either way.
 // - SUSPEND: nothing from it is taken, nothing is fetched from it or sent
-//   to it but that a note or an account it holds is gone, and what there was
+//   to it but that a note it holds is gone, and what there was
 //   of it here goes (follows both ways, its posts, its interactions).
-//   Lifting it brings none of that back.
+//   Lifting it brings none of that back; within hours the server is told how
+//   every account known there stands, that one is gone too.
 service FederationAdminService {
   // Servers, most recently heard from first: those with `policy` (when
   // set), or whose host starts with `query`.
