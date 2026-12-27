@@ -76,6 +76,16 @@ MediaMTX records everything an encoder sends, including the owner's preview, but
 [rewinding](#rewinding) serves no fragment from before `started_at`, a stream not on air has no DVR, and clips and the
 archive are cut from `started_at`.
 
+**Sound that comes before the picture.** MediaMTX waits until every track a WHIP sender offered has sent something (up to
+`webrtcTrackGatherTimeout`), then lines the tracks up as if they had begun together. Sound that was sent first is then
+behind the picture in the recording for good by as much as the picture was late; from five seconds on, the recorder also
+begins anew and drops the picture (`received too late`) until it has caught up. After ten seconds the stream goes on
+without a picture. Upstream: [bluenviron/mediamtx#6701](https://github.com/bluenviron/mediamtx/issues/6701), open with
+1.23.0. So `publishOverWhip` (`packages/webrtc`, the one publisher of the web, the app and the Studio) sends the sound
+once the first picture has gone out, at once where there is no picture, and after three seconds without one, which it logs:
+such a recording can still be out of step. Other WHIP senders (OBS and the like) do as they do; what an operator can do
+is in [`hardware.md`](../operate/hardware.md#live-streams).
+
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
 credentials from `authHTTPAddress`, or `Bearer`); `?secret=` is refused so the secret stays out of access logs. A wrong
 secret is `403`; a peer that presents wrong secrets repeatedly gets `429` for the rest of the minute. The hook secret and
