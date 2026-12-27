@@ -49,6 +49,26 @@ export interface PlanFormValue {
   currency: string;
 }
 
+/** Whether who is on their way to it can be asked: it has a place, goes on, and the viewer is in it. */
+export const isGoneTo = (plan: plans.Plan): boolean =>
+  Boolean(plan.place?.location) &&
+  plan.status === plans.PlanStatus.ACTIVE &&
+  plan.myRsvp !== plans.Rsvp.UNSPECIFIED &&
+  plan.myRsvp !== plans.Rsvp.DECLINED;
+
+/** Where 「向かう」 of a plan leads: to the plan itself while one can set off to it, else to its place. */
+export const wayToPlan = (plan: plans.Plan) => {
+  const at = plan.place?.location;
+  return (
+    at && {
+      planId: isGoneTo(plan) && !plan.over ? plan.id : undefined,
+      lat: at.lat,
+      lng: at.lng,
+      name: plan.place?.name ?? "",
+    }
+  );
+};
+
 export const EMPTY_FORM: PlanFormValue = {
   title: "",
   emoji: "",
