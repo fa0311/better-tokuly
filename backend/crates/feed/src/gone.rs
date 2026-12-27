@@ -201,16 +201,14 @@ impl Feed {
     async fn recheck_one(&self, owner: Uuid, viewer: Uuid, where_ids: &[Uuid], left: &[Uuid]) -> AppResult<()> {
         let seen = self.still_on_map(viewer, left).await?;
         let gone: Vec<Uuid> = where_ids.iter().copied().filter(|id| !seen.contains(id)).collect();
-        self.geo.tell_gone(&[viewer], owner, &gone).await;
-        Ok(())
+        self.geo.tell_gone(&[viewer], owner, &gone).await
     }
 
     /// Too much of `owner`'s may have changed to name it: friends' open maps
     /// drop all of theirs and read again. `among`: only these people's.
     async fn drop_all_of(&self, owner: Uuid, among: Option<&[Uuid]>) -> AppResult<()> {
         let viewers = self.friends_among(owner, among).await?;
-        self.geo.tell_all_gone(&viewers, owner).await;
-        Ok(())
+        self.geo.tell_all_gone(&viewers, owner).await
     }
 
     async fn friends_among(&self, owner: Uuid, among: Option<&[Uuid]>) -> AppResult<Vec<Uuid>> {

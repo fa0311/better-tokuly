@@ -549,7 +549,11 @@ async fn a_stream_is_played_in_lower_qualities() {
     assert!(sound.contains("/source/"), "{playlist}");
     assert_eq!(get(format!("{base}/{sound}")).await.0, 200);
 
-    // One viewer: neither the maker of the qualities nor this server's own reading counts.
+    // One viewer: neither the maker of the qualities nor this server's own reading counts, nor who only
+    // looks which qualities there are.
+    for _ in 0..2 {
+        assert_eq!(get(format!("{base}/index.m3u8")).await.0, 200);
+    }
     ctx.live.reconcile().await.unwrap();
     assert_eq!(ctx.row(&stream).await.viewer_count, 1);
 
