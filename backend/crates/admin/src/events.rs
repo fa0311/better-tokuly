@@ -107,6 +107,9 @@ pub struct ReportCreated {
     /// `subject_title` is what the reporter could still see.
     #[serde(default)]
     pub reported_content: String,
+    /// Content of another server: its address there.
+    #[serde(default)]
+    pub original_url: Option<String>,
     /// What the members of the reported message's chat ask of the AI account there.
     #[serde(default)]
     pub chat_instructions: Option<ChatInstructions>,

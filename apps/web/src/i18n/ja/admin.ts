@@ -155,6 +155,7 @@ export default {
         clips: "クリップ",
         shorts: "ショート",
         comments: "コメント",
+        drops: "地図のドロップ",
         reactions: "リアクション",
         reports: "通報",
         stamp_packs: "スタンプパック",
@@ -264,6 +265,7 @@ export default {
     },
     case: {
       openInApp: "アプリで開く",
+      original: "元の投稿（開くと、見たことが相手のサーバーに伝わるよ）:",
       reportedContent: "通報された内容（編集・取り消し前の版も含む）",
       subjectId: "対象ID",
       ownerRecord: "投稿者の履歴",
@@ -1196,6 +1198,7 @@ export default {
       GROUP_INVITE: "グループへの招待",
       BIRTHDATE_REQUEST: "生年月日の変更",
       RECEIVED_QUESTION: "届いた質問",
+      DROP: "ドロップ",
     },
     birthdateState: {
       UNSPECIFIED: "不明",

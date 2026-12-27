@@ -16,7 +16,10 @@ use tokuly_core::jobs::{JobKind, Kind, Retries};
 use uuid::Uuid;
 
 pub use tokuly_core::{outbound::ACTIVITY_TOPIC, takedown::RESTORED_TOPIC};
-pub use tokuly_geo::wheres::{RECAP_DELETED, RecapDeleted};
+pub use tokuly_geo::{
+    drops::{DROP_OPENED, DROP_PLACED, DropOpened, DropPlaced},
+    wheres::{RECAP_DELETED, RecapDeleted},
+};
 pub use tokuly_social::events::{FRIEND_REMOVED, USER_BLOCKED};
 
 pub const USER_CREATED: &str = "identity.user.created";
@@ -43,6 +46,8 @@ pub const TOPICS: &[&str] = &[
     MOMENT_POSTED,
     VLOG_POSTED,
     RECAP_DELETED,
+    DROP_PLACED,
+    DROP_OPENED,
 ];
 
 /// Every topic the consumer subscribes to.

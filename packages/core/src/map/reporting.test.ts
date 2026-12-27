@@ -203,6 +203,13 @@ describe("deliveryState", () => {
 });
 
 describe("locationSample", () => {
+  it("passes on that the system calls the position made up", () => {
+    const context = { foreground: true, sequence: 1n };
+    expect(locationSample(fix({ mocked: true }), context).mocked).toBe(true);
+    expect(locationSample(fix({ mocked: false }), context).mocked).toBe(false);
+    expect(locationSample(fix(), context).mocked).toBe(false);
+  });
+
   it("keeps the moment the fix was taken and leaves out what the platform could not tell", () => {
     const sample = locationSample(fix({ speedMps: Number.NaN, headingDegrees: -1 }), {
       batteryPercent: 41.6,

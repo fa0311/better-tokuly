@@ -103,6 +103,12 @@ pub struct MapEntry {
     pub summary: Localized,
     pub path: PagePath,
     pub image_url: Option<String>,
+    /// Who else it is about.
+    pub with: Vec<Uuid>,
+    /// When it happened, if that is not when it was put on the map.
+    pub at: Option<Time>,
+    /// What an entry of that kind has as its `data`.
+    pub data: serde_json::Value,
 }
 
 /// What links show their reader: by the reference in the link (an ID, a short
@@ -165,6 +171,12 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// What a report about the subject takes along of the chat it is in, read on the transaction that
     /// files the report. Never told to the reporter.
     async fn chat_instructions(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<ChatInstructions>> {
+        Ok(None)
+    }
+
+    /// Where the original of a subject from another server is, on that server: what a report about it
+    /// takes along for the moderation team. An address outside, never a page of ours.
+    async fn original_url(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<String>> {
         Ok(None)
     }
 
@@ -421,6 +433,17 @@ impl Subjects {
         id: Uuid,
     ) -> AppResult<Option<ChatInstructions>> {
         self.resolver(subject_type)?.chat_instructions(conn, id).await
+    }
+
+    /// Where the original of a subject from another server is (see
+    /// [`SubjectResolver::original_url`]).
+    pub async fn original_url(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        id: Uuid,
+    ) -> AppResult<Option<String>> {
+        self.resolver(subject_type)?.original_url(conn, id).await
     }
 
     /// What a subject, by type number, says to `viewer` right now (see
