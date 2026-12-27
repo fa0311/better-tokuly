@@ -7,7 +7,7 @@
 //!
 //! | `action` | Allowed when |
 //! |---|---|
-//! | `publish` | the path is a stream that is not over or suspended, and the credential is its stream key |
+//! | `publish` | the path is a stream that is not over or suspended, the credential is one of its stream keys and belongs to an access that stands, and nobody publishes with another ([`crate::stream_keys`]) |
 //! | `publish` of `ladder/<short_id>/<height>p` | the credential is that of the run that makes the stream's lower qualities ([`crate::ladder`]) |
 //! | `read` | the stream is on air and open to everyone with the link, or the request carries a valid playback token |
 //! | `read` with the credential of that run | the stream is not over or suspended |
@@ -39,9 +39,9 @@
 //! that is already open has to be cut on the media server. Every session
 //! the hook lets in is remembered with its viewer (`live:sessions:<stream>`
 //! in Valkey, anonymous ones included) for [`Live::enforce_access`]. An
-//! encoder is asked about once too: with which key it was let in is remembered
-//! (`live:publishers:<stream>`), and the reconciler sends away one whose key
-//! was replaced since ([`Live::publishes_with_replaced_key`]).
+//! encoder is asked about once too: with which key it was let in is written
+//! down, and no other key opens the stream while it is there
+//! ([`crate::stream_keys`]).
 //!
 //! # Who may call the hook
 //!
@@ -70,7 +70,7 @@ use tokuly_core::{keys::secure_eq, prelude::*};
 use crate::{
     Live,
     access::{self, Viewer},
-    media_server::{API_USER, MediaPath},
+    media_server::API_USER,
     place::Place,
     streams::{self, StreamRow},
 };
@@ -107,6 +107,10 @@ pub enum Refusal {
     UnknownStream,
     StreamOver,
     WrongKey,
+    /// The key is of a credential that has no access for now.
+    NoAccess,
+    /// Somebody publishes with another key of the stream.
+    SomebodyPublishes,
     NotOnAir,
     NoToken,
     DvrOff,
@@ -148,10 +152,6 @@ impl From<&str> for Holder {
 /// key of every cached answer, so a change makes them all unreachable.
 fn access_epoch_key(owner_id: Uuid) -> String {
     format!("live:access-epoch:{owner_id}")
-}
-
-fn publishers_key(stream_id: Uuid) -> String {
-    format!("live:publishers:{stream_id}")
 }
 
 fn sessions_key(stream_id: Uuid) -> String {
@@ -215,56 +215,10 @@ impl Live {
         }
         let key = if request.token.is_empty() { &request.password } else { &request.token };
         if quality_of.is_some() {
-            // The stream key opens the stream, not what is made from it.
+            // A stream key opens the stream, not what is made from it.
             return Ok(if self.makes_ladder(stream.id, key).await? { Ok(()) } else { Err(Refusal::WrongKey) });
         }
-        if !streams::key_matches(&self.core, &stream, key) {
-            return Ok(Err(Refusal::WrongKey));
-        }
-        self.remember_publisher(&stream, request).await?;
-        Ok(Ok(()))
-    }
-
-    /// Remembers with which of the stream's keys a connection was let in: the
-    /// one of [`StreamRow::key_rotated_at`].
-    async fn remember_publisher(&self, stream: &StreamRow, request: &AuthRequest) -> AppResult<()> {
-        let Some(connection) = request.id.as_deref().filter(|id| !id.is_empty()) else { return Ok(()) };
-        let key = publishers_key(stream.id);
-        redis::pipe()
-            .cmd("HSET")
-            .arg(&key)
-            .arg(connection)
-            .arg(stream.key_rotated_at.timestamp_micros())
-            .ignore()
-            .cmd("EXPIRE")
-            .arg(&key)
-            .arg((self.cfg.max_hours + 1) * 3600)
-            .ignore()
-            .query_async::<()>(&mut self.core.cache.conn())
-            .await?;
-        Ok(())
-    }
-
-    /// Whether who publishes to a stream was let in with a key that has been
-    /// replaced since. The media server asks once per connection, so it does
-    /// not notice by itself. A connection that is not remembered is judged by
-    /// when it was first seen, which is a moment after it was let in.
-    pub(crate) async fn publishes_with_replaced_key(&self, stream: &StreamRow, path: &MediaPath) -> AppResult<bool> {
-        let let_in: Option<i64> = redis::cmd("HGET")
-            .arg(publishers_key(stream.id))
-            .arg(&path.source_id)
-            .query_async(&mut self.core.cache.conn())
-            .await?;
-        if let Some(let_in) = let_in {
-            return Ok(let_in != stream.key_rotated_at.timestamp_micros());
-        }
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM live_ingest_sessions WHERE stream_id = $1 AND ended_at IS NULL AND started_at < $2)",
-        )
-        .bind(stream.id)
-        .bind(stream.key_rotated_at)
-        .fetch_one(&self.core.db)
-        .await?)
+        self.open_to_publisher(&stream, key, request).await
     }
 
     async fn authorize_read(&self, request: &AuthRequest, dvr: bool) -> AppResult<Result<(), Refusal>> {

@@ -1,6 +1,5 @@
 //! Personal access tokens: creation, the scopes that limit them, and
 //! everything that ends them.
-use tokuly_core::api_tokens::Ended;
 use tokuly_dev::{DevConfig, secrets};
 use tokuly_proto::{dev::*, identity};
 use uuid::Uuid;
@@ -423,68 +422,51 @@ async fn usage_is_reported_per_token_by_day_and_method() {
 }
 
 #[tokio::test]
-async fn a_credential_stands_while_its_requests_would_be_let_in() {
+async fn a_credential_gives_what_its_requests_would_be_allowed() {
     let ctx = start().await;
     let (alice, dana) = (ctx.app.user("alice").await, ctx.app.user("dana").await);
-    // `None` while it stands.
-    let ended = async |id: Uuid, scope: &str| {
-        let unknown = Uuid::now_v7();
-        let ended = ctx.app.core.api_tokens.ended(&[id, unknown], scope).await.unwrap();
-        assert_eq!(ended.get(&unknown), Some(&Ended::WithoutThem), "one that never was");
-        ended.get(&id).copied()
-    };
-    let standing = async |id: Uuid, scope: &str| ended(id, scope).await.is_none();
+    let gives = async |id: Uuid, scope: &str| ctx.app.core.api_tokens.gives(id, scope).await.unwrap();
     let token = async |scopes: &[&str]| personal_token(&ctx, &alice, scopes).await.0.id.parse::<Uuid>().unwrap();
+    assert!(!gives(Uuid::now_v7(), "live:broadcast").await, "one that never was");
 
     let personal = token(&["live:broadcast", "chat:write"]).await;
-    assert!(standing(personal, "live:broadcast").await && standing(personal, "chat:read").await);
-    assert!(!standing(personal, "live:write").await);
-    let revoke = RevokeTokenRequest { token_id: personal.to_string(), ..Default::default() };
-    let _: RevokeTokenResponse =
-        ctx.app.call(&format!("{TOKEN_SERVICE}/RevokeToken"), Some(&alice), &revoke).await.unwrap();
-    assert_eq!(ended(personal, "live:broadcast").await, Some(Ended::ByThem), "revoked");
-    // Any other end is not theirs, whatever becomes of the row.
-    for (end, how) in [
-        ("expires_at = now() - interval '1 second'", Ended::WithoutThem),
-        ("revoked_at = now(), revoked_reason = 'operator'", Ended::WithoutThem),
-        ("revoked_at = now(), revoked_reason = 'banned'", Ended::WithoutThem),
-        ("revoked_at = now(), revoked_reason = 'password_changed'", Ended::ByThem),
-        // The password changed, and the event about it has not arrived.
-        ("password_mark = 'another'", Ended::ByThem),
-    ] {
+    assert!(gives(personal, "live:broadcast").await && gives(personal, "chat:read").await);
+    assert!(!gives(personal, "live:write").await);
+    for end in ["expires_at = now() - interval '1 second'", "revoked_at = now()", "password_mark = 'another'"] {
         let token = token(&["live:broadcast"]).await;
         sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE dev_tokens SET {end} WHERE id = $1")))
             .bind(token)
             .execute(&ctx.app.core.db)
             .await
             .unwrap();
-        assert_eq!(ended(token, "live:broadcast").await, Some(how), "{end}");
+        assert!(!gives(token, "live:broadcast").await, "{end}");
     }
 
-    // An authorization, by what was agreed to, not by whether an access token of it lives.
-    let app =
-        create_app(&ctx, &dana, &["live:broadcast", "live:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
-    let (access, _) = obtain_tokens(&ctx, &alice, &app, "live:broadcast").await;
+    // An authorization, whether or not an access token of it lives.
+    let confidential = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
+    let app = create_app(&ctx, &dana, &["live:broadcast", "live:write"], confidential).await;
+    let (access, _) = obtain_tokens(&ctx, &alice, &app, "live:broadcast live:write").await;
     let authorization = ctx.app.core.api_tokens.verify(&access).await.unwrap().id;
+    assert!(gives(authorization, "live:broadcast").await && !gives(authorization, "chat:read").await);
+
+    // What the application asks for bounds what its tokens hold, those it has already included.
+    let less = app_request("Less", &["live:read"], confidential);
+    let less = UpdateAppRequest {
+        app_id: app.id.clone(),
+        name: less.name,
+        redirect_uris: less.redirect_uris,
+        scopes: less.scopes,
+        ..Default::default()
+    };
+    let _: UpdateAppResponse = ctx.app.call(&format!("{APP_SERVICE}/UpdateApp"), Some(&dana), &less).await.unwrap();
+    let held = ctx.app.core.api_tokens.verify(&access).await.unwrap().scopes;
+    assert_eq!(held.as_slice(), ["live:read"], "at once, and of writing what is still asked for");
+    assert!(!gives(authorization, "live:broadcast").await && gives(authorization, "live:read").await);
     assert_eq!(ctx.form("/oauth/revoke", app.basic(), &[("token", &access)]).await.status, 200);
-    assert!(standing(authorization, "live:broadcast").await && !standing(authorization, "live:read").await);
+    assert!(gives(authorization, "live:read").await);
     // Not while the application's owner is suspended, and again afterwards: its tokens work again too.
     ctx.app.identity.set_banned(dana.id, Some("spam")).await.unwrap();
-    assert_eq!(ended(authorization, "live:broadcast").await, Some(Ended::WithoutThem));
+    assert!(!gives(authorization, "live:read").await);
     ctx.app.identity.set_banned(dana.id, None).await.unwrap();
-    assert!(standing(authorization, "live:broadcast").await);
-
-    // Withdrawn, also when it opened nothing at that moment; given again, it is another one.
-    ctx.app.identity.set_banned(dana.id, Some("spam")).await.unwrap();
-    let withdraw = RevokeAuthorizedAppRequest { app_id: app.id.clone(), ..Default::default() };
-    let _: RevokeAuthorizedAppResponse =
-        ctx.app.call("tokuly.dev.v1.AuthorizationService/RevokeAuthorizedApp", Some(&alice), &withdraw).await.unwrap();
-    assert_eq!(ended(authorization, "live:broadcast").await, Some(Ended::ByThem));
-    ctx.app.identity.set_banned(dana.id, None).await.unwrap();
-    let (access, _) = obtain_tokens(&ctx, &alice, &app, "live:broadcast").await;
-    let again = ctx.app.core.api_tokens.verify(&access).await.unwrap().id;
-    assert!(standing(again, "live:broadcast").await && again != authorization);
-    assert_eq!(ended(authorization, "live:broadcast").await, Some(Ended::ByThem));
-    ctx.app.identity.set_banned(alice.id, Some("spam")).await.unwrap();
-    assert_eq!(ended(again, "live:broadcast").await, Some(Ended::WithoutThem));
+    assert!(gives(authorization, "live:read").await);
 }

@@ -258,11 +258,8 @@ fit their order; "new" is an entity the transaction creates.
 | `chat.message.deleted` | `message` | the message |
 | `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
 | `community.thread.deleted` | `thread` | the thread |
-| `dev.app.deleted`, `dev.app.disabled` | `app` | the application |
-| `dev.authorization.revoked` | `user` | the consent |
 | `dev.bot.transferred` | `bot` | the bot's account |
 | `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
-| `dev.token.revoked` | `token` | the token |
 | `emoji.emoji.removed` | `emoji` | the emoji |
 | `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
@@ -278,6 +275,7 @@ fit their order; "new" is an entity the transaction creates.
 | `live.owner.suspended` | `user` | the streams of the account |
 | `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
+| `live.stream_key.ended` | `stream` | the access that ended, then its keys |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |

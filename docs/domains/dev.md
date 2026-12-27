@@ -49,14 +49,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   opened, or their age.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
-- **What was handed out ends with the access.** A credential of another kind that a token was given (a stream key) is
-  replaced by the domain that gave it once the token, or the person's authorization of the application, no longer
-  stands. That domain keeps the `ApiToken::id` it gave it to and asks `core.api_tokens.ended`, which judges by the rules
-  a request is judged by; this domain's events say when to ask, and a timer finds what ends without one (expiry, a
-  suspended owner). An authorization stands until the person withdraws it, also while no access token of it lives.
-  The answer says whether the person ended it themselves: a token by its `revoked_reason`, an authorization by
-  `dev_withdrawn_authorizations`, written in the transaction that removes the consent and kept 30 days. Whatever they
-  did not end themselves must not cost them something they are in the middle of (`live` waits for the end of a stream).
+- **What was handed out ends with the access**: a stream key, a webhook ([where an access ends](#where-an-access-ends)).
+- **What an application asks for bounds what its tokens hold.** A scope it stops asking for, at its registration or in its
+  mini app's manifest, is held by none of its tokens from then on, those issued before included; the consent keeps it.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
@@ -115,7 +110,7 @@ A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever ma
   tokens, in one transaction (the page of a public mini app holds a token of no family: with that token). The consent stays: with a new token the application sets them up again. A token the
   application itself gives back (`/oauth/revoke`) leaves them.
 - **A webhook is made while its credential is held** (the application, the consent and the access token, or the
-  token; `Dev::hold_webhooks`): whatever ends or narrows it at the same moment finds the webhook, or the request is
+  token; `core.api_tokens.hold`): whatever ends or narrows it at the same moment finds the webhook, or the request is
   refused.
 - **The person sees** an application's webhooks under the application in `/developers/authorized`, and a token's or
   bot token's on its card: the host, what is sent, whether it runs (`HeldWebhook`). The full address is the maker's: it
@@ -196,6 +191,25 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
 
 **Analytics** `dev.api.request`: one per request made with an API token (subject token, app or bot; `value` the
 milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage` reads it.
+
+### Where an access ends
+
+What a domain hands out to a credential and works without it afterwards (a stream key, a webhook's address) would outlive
+the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it:
+each domain that hands something out registers a `HandedOut` there (`when_access_ends`) and ends what it gave. No event
+and no timer is involved. It is told the credentials (`ApiToken::id`), what is left to them (nothing, nothing while
+suspended, or fewer scopes) and who did it, which decides only whether the person has to be told.
+
+| What ends | How |
+|---|---|
+| a personal or bot token | revoked, a changed password, a suspended or deleted account, the bot switched off (`Suspended`), deleted or handed over, `sessions revoke-all`, found past its time by the housekeeping |
+| an authorization | withdrawn, the application deleted, the person suspended or deleted, a mini app's consents narrowed |
+| what was given to one that stands | the application taken down or its owner suspended (`Suspended`); a scope no longer asked for; a refresh token or a code used twice, since it is in two hands and nobody can tell whose (RFC 9700, 4.14.2; RFC 6749, 4.1.2); `sessions revoke-all` |
+
+`tests/dev/access_ends.rs` goes through them; a way that does not pass is a bug. To hand something out, a domain holds the
+credential in its transaction first (`core.api_tokens.hold`), so that an end at the same moment finds it. What stops
+giving a scope without anything happening (a token past its time) it asks when what it handed out is used
+(`core.api_tokens.gives`).
 
 ## Payments
 
@@ -280,7 +294,7 @@ Worker bodies (`fan_out`, `on_account_event`, `deliver`) are public for tests. A
 event-type catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
 
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
-`refresh_token` with rotation, reuse revokes the family and [the consent's webhooks](#webhooks), and the device-code grant; a grant of a suspended account is
+`refresh_token` with rotation, reuse revokes the family and [what the consent was given](#where-an-access-ends), and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
 who signed in: it answers only for the client's own tokens with the scope `account`, with a per-app subject, never Tokuly's ID, and
 `active: false` while the person is suspended or held for their age or address),
@@ -300,18 +314,11 @@ Emitted:
   (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
   reached the owner, whether it was a trial, title, reference). No actor: the payload goes to the owner's webhooks as it is
   (`app_payment.paid`, `app_payment.refunded`).
-- `dev.token.revoked` — a personal or bot token was revoked; carries `user_id`, the account it acted as.
-  `dev.authorization.revoked` — a person's consent to an application was withdrawn; carries `user_id`, that person.
-  Not emitted for a token family revoked on its own (replayed code or refresh token), which leaves the consent, nor per
-  person when an application is deleted.
-- `dev.app.deleted`, `dev.app.disabled` — an application is gone, or moderation took it down; carries `app_id`.
-- These four have no actor and no reason: they say when whoever handed something out to a credential has to ask whether
-  it still stands, and how it ended (`live` for stream keys).
 - `dev.bot.transferred` — a bot was handed over to `to_id`, who accepted.
 - `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
 
 Why a token was revoked stays with it (`dev_tokens.revoked_reason`: `owner`, `password_changed`, `banned`,
-`bot_deleted`, `bot_transferred`, or `operator` for `tokuly sessions revoke-all`).
+`bot_deleted`, `bot_transferred`, `account_deleted`, or `operator` for `tokuly sessions revoke-all`).
 
 Consumed:
 

@@ -26,7 +26,7 @@ const HOOK_SECRET: &str = "test-hook-secret-0123456789";
 const API_SECRET: &str = "test-api-secret-9876543210";
 
 /// A media server that is configured (but, here, never reachable).
-fn with_media_server() -> LiveConfig {
+pub(crate) fn with_media_server() -> LiveConfig {
     LiveConfig {
         mediamtx_api_url: format!("http://{}", tokuly_testkit::nobody_listens()),
         hook_secret: HOOK_SECRET.into(),

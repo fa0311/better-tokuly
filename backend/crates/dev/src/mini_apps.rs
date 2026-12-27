@@ -14,9 +14,7 @@ use std::{
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
-    adults_only,
-    api_tokens::Ended,
-    db,
+    adults_only, db,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     staff_changes::{Change, ChangeKind},
@@ -446,6 +444,7 @@ impl Dev {
             kinds: &[ConsentKind::MiniApp],
             not_for_origin: None,
             not_adults_but: Some(&app.owner_id.to_string()),
+            by: None,
         };
         self.end_mini_app_consents(tx, which).await
     }
@@ -522,6 +521,7 @@ impl MiniAppService for Dev {
                     kinds: &[ConsentKind::MiniAppDraft],
                     not_for_origin: None,
                     not_adults_but: None,
+                    by: Some(user_id),
                 };
                 ended = self.end_mini_app_consents(&mut tx, which).await?;
             }
@@ -605,7 +605,7 @@ impl MiniAppService for Dev {
                     .await?;
             }
             let kind = ConsentKind::MiniAppDraft;
-            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes).await?;
+            let ended = self.mini_app_changed(&mut tx, app.id, kind, &launch_url, &scopes, Some(app.owner_id)).await?;
             tx.commit().await?;
             self.forget_tokens(&ended).await;
             ok(SetMiniAppManifestResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
@@ -676,6 +676,7 @@ impl MiniAppService for Dev {
                 kinds: &ConsentKind::MINI_APP,
                 not_for_origin: None,
                 not_adults_but: None,
+                by: None,
             };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;
             tx.commit().await?;
@@ -787,7 +788,7 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                self.revoke_authorization(app_id, user_id, Ended::ByThem).await?;
+                self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             }
             ok(RemoveMiniAppResponse::default())
         })
@@ -881,7 +882,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                self.revoke_authorization(app_id, user_id, Ended::ByThem).await?;
+                self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })
@@ -1082,7 +1083,7 @@ impl MiniAppReviewService for Dev {
             let mut ended = Vec::new();
             if request.approve {
                 let kind = ConsentKind::MiniApp;
-                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes).await?);
+                ended.extend(self.mini_app_changed(&mut tx, app_id, kind, &launch_url, &scopes, None).await?);
                 if adults_only {
                     ended.extend(self.end_for_minors(&mut tx, &app).await?);
                 }
@@ -1208,6 +1209,7 @@ impl MiniAppReviewService for Dev {
                 kinds: &[ConsentKind::MiniApp],
                 not_for_origin: None,
                 not_adults_but: None,
+                by: None,
             };
             let ended = self.end_mini_app_consents(&mut tx, which).await?;
             if let Ok(images) = self.images() {

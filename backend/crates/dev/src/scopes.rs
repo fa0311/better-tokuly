@@ -258,8 +258,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたの配信を始める、視聴者をほかの配信に送る（レイド）、配信キーを取得・再発行する。配信キーがあれば、あなたとして配信できるよ。連携やトークンを止めると配信キーは新しくなるから、配信ソフトに入れ直してね",
-            "Go on air on your streams, send your audience to another stream (a raid), and get or replace your stream key, which is all it takes to broadcast as you. When its access ends your stream key is replaced: put the new one into your own encoder",
+            "あなたの配信を始める、視聴者をほかの配信に送る（レイド）、専用の配信キーを取得・再発行する。配信キーがあれば、あなたとして配信できるよ。連携やトークンを止めると、そのキーはすぐに使えなくなるよ。あなたの配信キーは見られないし、変わらないよ",
+            "Go on air on your streams, send your audience to another stream (a raid), and get or replace a stream key of its own, which is all it takes to broadcast as you. That key stops working at once when its access ends. It never sees your own stream key, which stays the same",
         ),
     },
     Scope {
@@ -795,10 +795,10 @@ mod tests {
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
         assert!(en("identity:write").contains("linked services"));
-        // What going on air takes is in no other scope's words, and that ending it replaces the key is in its own.
+        // What going on air takes is in no other scope's words, and whose key it is and when that ends is in its own.
         assert!(en("live:write").contains("cannot go on air, get your stream key"));
         assert!(find("live:broadcast").unwrap().sensitive);
-        for said in ["Go on air", "raid", "stream key", "When its access ends your stream key is replaced"] {
+        for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));

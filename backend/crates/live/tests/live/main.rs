@@ -13,4 +13,5 @@ mod owner_locks;
 mod reconciler;
 mod revocation;
 mod standing;
+mod stream_keys_migration;
 mod streams;

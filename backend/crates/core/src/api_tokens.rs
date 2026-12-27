@@ -34,7 +34,6 @@
 //! After the response the verifier's [`ApiTokenVerifier::record`] hook is
 //! told what was called and how it ended (usage statistics, "last used").
 use std::{
-    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -42,8 +41,10 @@ use std::{
 use async_trait::async_trait;
 use chrono::Utc;
 use connectrpc::ConnectError;
+use http::HeaderMap;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
@@ -230,15 +231,43 @@ pub struct ApiCall {
     pub duration: Duration,
 }
 
-/// How the access of a credential ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ended {
-    /// The person ended it: revoked the token, withdrew the authorization.
-    /// For a bot's token the person is the bot's owner.
-    ByThem,
-    /// It ran out, or somebody else ended or suspended it: the application's
-    /// developer, the moderation, the system.
-    WithoutThem,
+/// What a credential whose access ended can still do.
+#[derive(Debug, Clone, Copy)]
+pub enum Left<'a> {
+    /// Nothing, for good.
+    Nothing,
+    /// Nothing for as long as it is suspended or switched off.
+    Suspended,
+    /// These scopes at most: it lost the others.
+    Scopes(&'a Scopes),
+}
+
+impl Left<'_> {
+    /// Whether a credential that had `scope` has it still.
+    pub fn allows(&self, scope: &str) -> bool {
+        match self {
+            Self::Nothing | Self::Suspended => false,
+            Self::Scopes(scopes) => scopes.allows(scope),
+        }
+    }
+}
+
+/// The access of credentials ends, all of it or a part ([`ApiTokens::end_access`]).
+#[derive(Debug, Clone, Copy)]
+pub struct AccessEnd<'a> {
+    /// [`ApiToken::id`] of each.
+    pub ids: &'a [Uuid],
+    pub left: Left<'a>,
+    /// Who ended it; `None` for the system, an operator or a moderator.
+    pub by: Option<Uuid>,
+}
+
+/// A domain that hands something out to credentials which works without them
+/// from then on (a key, an address that is called): it ends with the access.
+#[async_trait]
+pub trait HandedOut: Send + Sync + 'static {
+    /// Ends it, in the transaction that ends the access.
+    async fn access_ended(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()>;
 }
 
 /// Judges API tokens. Implemented by the domain that issues them.
@@ -248,23 +277,41 @@ pub trait ApiTokenVerifier: Send + Sync + 'static {
     /// made with a token, so the answer should come from a cache.
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection>;
 
-    /// Of the credentials `ids` ([`ApiToken::id`]), those a request with which
-    /// would no longer be let in and allowed `scope`, and how that came. For
-    /// whoever handed one of them something that has to end with its access.
-    /// Asks the stores, not a cache.
-    async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>>;
+    /// Whether a request with the credential `id` ([`ApiToken::id`]) would be
+    /// let in and allowed `scope` right now. Asks the stores, not a cache.
+    async fn gives(&self, _id: Uuid, _scope: &str) -> AppResult<bool> {
+        Ok(false)
+    }
+
+    /// See [`ApiTokens::hold`].
+    async fn hold(
+        &self,
+        _tx: &mut PgConnection,
+        _headers: &HeaderMap,
+        _token: &ApiToken,
+        _scope: &str,
+    ) -> AppResult<()> {
+        Err(not_held())
+    }
 
     /// A request made with `token` finished (or was refused by the
     /// middleware). Runs after the response, off the request path.
     async fn record(&self, _token: &ApiToken, _call: ApiCall) {}
 }
 
-/// Registry of the API token verifier (`core.api_tokens`). The domain that
-/// issues tokens registers itself when it is constructed; without one every
-/// API token is invalid.
+fn not_held() -> AppError {
+    AppError::unauthenticated(TokenRejection::Invalid.reason(), "nobody here holds API tokens")
+}
+
+/// Registry of the API token verifier (`core.api_tokens`), and the one place
+/// through which the access of a credential ends. The domain that issues
+/// tokens registers itself when it is constructed; without one every API token
+/// is invalid. The domains that hand something out to credentials register
+/// too ([`Self::when_access_ends`]).
 #[derive(Clone, Default)]
 pub struct ApiTokens {
     verifier: Arc<RwLock<Option<Arc<dyn ApiTokenVerifier>>>>,
+    handed_out: Arc<RwLock<Vec<Arc<dyn HandedOut>>>>,
 }
 
 impl ApiTokens {
@@ -286,11 +333,48 @@ impl ApiTokens {
         }
     }
 
-    /// See [`ApiTokenVerifier::ended`].
-    pub async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
+    /// `domain` ends what it handed out to a credential when its access ends.
+    pub fn when_access_ends(&self, domain: Arc<dyn HandedOut>) {
+        self.handed_out.write().push(domain);
+    }
+
+    /// Ends what credentials were given besides their access, in the
+    /// transaction that ends that. Whatever ends or narrows an access calls
+    /// this, whoever did it and however; the caller holds the credentials (or
+    /// what they hang on) locked, as [`Self::hold`] does from the other side.
+    pub async fn end_access(&self, tx: &mut PgConnection, end: &AccessEnd<'_>) -> AppResult<()> {
+        if end.ids.is_empty() {
+            return Ok(());
+        }
+        let domains = self.handed_out.read().clone();
+        for domain in domains {
+            domain.access_ended(tx, end).await?;
+        }
+        Ok(())
+    }
+
+    /// Holds the access of the `token` a request with these `headers` was made
+    /// with until `tx` ends, for whoever hands something out to it: taken back
+    /// at the same moment, it either finds that there and ends it, or is gone
+    /// here. Refuses when it no longer stands or no longer gives `scope`.
+    pub async fn hold(
+        &self,
+        tx: &mut PgConnection,
+        headers: &HeaderMap,
+        token: &ApiToken,
+        scope: &str,
+    ) -> AppResult<()> {
         match self.verifier() {
-            Some(verifier) => verifier.ended(ids, scope).await,
-            None => Ok(ids.iter().map(|id| (*id, Ended::WithoutThem)).collect()),
+            Some(verifier) => verifier.hold(tx, headers, token, scope).await,
+            None => Err(not_held()),
+        }
+    }
+
+    /// See [`ApiTokenVerifier::gives`].
+    pub async fn gives(&self, id: Uuid, scope: &str) -> AppResult<bool> {
+        match self.verifier() {
+            Some(verifier) => verifier.gives(id, scope).await,
+            None => Ok(false),
         }
     }
 }

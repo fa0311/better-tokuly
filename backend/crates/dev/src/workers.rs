@@ -42,13 +42,11 @@ impl Dev {
         let webhooks = self.purge_ended_webhooks().await;
         let bots = self.purge_bot_records().await;
         let payments = self.purge_unpaid_payments().await;
-        let withdrawn = self.purge_withdrawn_authorizations().await;
         deliveries?;
         tokens?;
         webhooks?;
         bots?;
         payments?;
-        withdrawn?;
         Ok(())
     }
 

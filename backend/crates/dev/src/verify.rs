@@ -9,15 +9,17 @@
 //! effect with the next request rather than when the entry expires, and a
 //! request that read the database a moment before cannot put its "valid"
 //! back. Without Valkey every token is judged against the database.
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::Utc;
+use http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Ended, Scopes, TokenRejection},
+    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Scopes, TokenRejection, included},
+    auth::presented_token,
     cache::{Json, Loaded, ReadThrough},
     prelude::*,
 };
@@ -26,9 +28,7 @@ use crate::{
     Dev,
     mini_app_consents::SIGN_IN_SCOPE,
     oauth_store::ConsentKind,
-    scopes::with_implied,
     secrets::{self, SecretKind},
-    tokens,
 };
 
 /// How long a valid answer is trusted before the database is asked again.
@@ -110,26 +110,6 @@ impl Judged {
     }
 }
 
-/// SQL: personal and bot tokens (`t`) as [`TokenLookup`] reads them.
-macro_rules! select_tokens {
-    () => {
-        "SELECT t.id, t.name, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
-         t.revoked_at IS NOT NULL AS revoked, t.revoked_reason,
-         (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
-         (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
-         c.password_hash AS creator_password_hash,
-         c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
-         c.email_verified_at IS NOT NULL AS creator_confirmed,
-         c.email::text AS creator_email,
-         COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
-         (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
-         FROM dev_tokens t
-         JOIN users u ON u.id = t.user_id
-         JOIN users c ON c.id = t.created_by
-         LEFT JOIN dev_bots b ON b.user_id = t.user_id"
-    };
-}
-
 #[derive(sqlx::FromRow)]
 struct TokenLookup {
     id: Uuid,
@@ -143,7 +123,6 @@ struct TokenLookup {
     password_mark: Option<String>,
     expires_at: Option<Time>,
     revoked: bool,
-    revoked_reason: String,
     account_gone: bool,
     creator_gone: bool,
     creator_password_hash: Option<String>,
@@ -159,17 +138,23 @@ struct TokenLookup {
     creator_not_owner: bool,
 }
 
-/// SQL: what [`AccessLookup`] reads of an authorization (`a`), its application
-/// (`p`), the person (`u`) and the application's owner (`w`).
-macro_rules! access_columns {
+/// The start of every reading of [`TokenLookup`]: a personal or bot token with its account and its creator.
+macro_rules! select_tokens {
     () => {
-        "a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.name AS app_name, p.rate_tier,
-         (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
-         u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
-         u.email_verified_at IS NOT NULL AS account_confirmed,
-         (w.banned_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS owner_gone,
-         w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone,
-         w.email_verified_at IS NOT NULL AS owner_confirmed "
+        "SELECT t.id, t.name, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
+                    t.revoked_at IS NOT NULL AS revoked,
+                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
+                    (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
+                    c.password_hash AS creator_password_hash,
+                    c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
+                    c.email_verified_at IS NOT NULL AS creator_confirmed,
+                    c.email::text AS creator_email,
+                    COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
+                    (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
+             FROM dev_tokens t
+             JOIN users u ON u.id = t.user_id
+             JOIN users c ON c.id = t.created_by
+             LEFT JOIN dev_bots b ON b.user_id = t.user_id"
     };
 }
 
@@ -180,6 +165,8 @@ struct AccessLookup {
     authorization_id: Option<Uuid>,
     app_active: bool,
     app_name: String,
+    /// What it asks for on the consent screen.
+    registered: Vec<String>,
     rate_tier: String,
     account_gone: bool,
     account_birthdate: Option<chrono::NaiveDate>,
@@ -314,7 +301,8 @@ impl Dev {
 
     /// Judges what `user_id` allowed the application in the consent of `kind`,
     /// for a use of `scopes` until `expires_at`, by the application, the person
-    /// and the consent as they are now.
+    /// and the consent as they are now. What the application asks for bounds
+    /// it: a scope it no longer asks for is held by nothing it was issued.
     async fn consent_verdict(
         &self,
         db: &mut PgConnection,
@@ -324,19 +312,25 @@ impl Dev {
         scopes: Scopes,
         expires_at: Option<Time>,
     ) -> AppResult<Verdict> {
-        let row: Option<AccessLookup> = sqlx::query_as(concat!(
-            "SELECT ",
-            access_columns!(),
-            "FROM dev_apps p
+        let row: Option<AccessLookup> = sqlx::query_as(
+            "SELECT a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.name AS app_name,
+                    p.scopes AS registered, p.rate_tier,
+                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
+                    u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
+                    u.email_verified_at IS NOT NULL AS account_confirmed,
+                    (w.banned_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS owner_gone,
+                    w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone,
+                    w.email_verified_at IS NOT NULL AS owner_confirmed
+             FROM dev_apps p
              JOIN users u ON u.id = $2
              JOIN users w ON w.id = p.owner_id
              LEFT JOIN dev_oauth_consents a ON a.client_id = p.id::text AND a.subject = u.id::text AND a.kind = $3
              WHERE p.id = $1",
-        ))
+        )
         .bind(app_id)
         .bind(user_id)
         .bind(kind.as_str())
-        .fetch_optional(db)
+        .fetch_optional(&mut *db)
         .await?;
         let Some(row) = row else { return Ok(Verdict::Revoked) };
         // No authorization: the person withdrew it.
@@ -346,9 +340,22 @@ impl Dev {
         if expires_at.is_some_and(|at| at <= Utc::now()) {
             return Ok(Verdict::Expired);
         }
-        if let Some(withheld) = self.withheld(&row) {
-            return Ok(withheld);
+        // The rule of `AppRow::is_usable`.
+        if !row.app_active
+            || row.owner_gone
+            || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
+            || self.identity.held_for_email(row.owner_confirmed)
+        {
+            return Ok(Verdict::AppSuspended);
         }
+        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
+            return Ok(Verdict::TooYoung);
+        }
+        if self.identity.held_for_email(row.account_confirmed) {
+            return Ok(Verdict::Unverified);
+        }
+        let asked = Scopes::new(self.asked_scopes(db, app_id, &row.registered, kind).await?);
+        let scopes = within(&scopes, &asked);
         Ok(Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,
             id: authorization_id,
@@ -375,18 +382,16 @@ impl Dev {
     /// person allowed of what the application (or its mini app) still asks
     /// for, as a token refreshed now would hold it. `None` when nothing.
     pub(crate) async fn scopes_of_consent(&self, db: &mut PgConnection, consent_id: Uuid) -> AppResult<Option<Scopes>> {
-        let row: Option<(Uuid, Uuid, String, Vec<String>, Vec<String>)> = sqlx::query_as(
-            "SELECT p.id, c.subject::uuid, c.kind, string_to_array(c.record->>'scope', ' '), p.scopes
-             FROM dev_oauth_consents c JOIN dev_apps p ON p.id::text = c.client_id WHERE c.listed_id = $1",
+        let row: Option<(Uuid, Uuid, String, Vec<String>)> = sqlx::query_as(
+            "SELECT client_id::uuid, subject::uuid, kind, string_to_array(record->>'scope', ' ')
+             FROM dev_oauth_consents WHERE listed_id = $1",
         )
         .bind(consent_id)
         .fetch_optional(&mut *db)
         .await?;
-        let Some((app_id, user_id, kind, allowed, registered)) = row else { return Ok(None) };
+        let Some((app_id, user_id, kind, allowed)) = row else { return Ok(None) };
         let kind = ConsentKind::read(&kind).map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        let asked = with_implied(&self.asked_scopes(db, app_id, &registered, kind).await?);
-        let scopes = Scopes::new(with_implied(&allowed).into_iter().filter(|scope| asked.contains(scope)));
-        let verdict = self.consent_verdict(db, app_id, user_id, kind, scopes, None).await?;
+        let verdict = self.consent_verdict(db, app_id, user_id, kind, Scopes::new(allowed), None).await?;
         Ok(verdict.into_result().ok().map(|token| token.scopes))
     }
 
@@ -405,87 +410,74 @@ impl Dev {
         }
     }
 
-    /// Why an authorization that stands opens nothing for now.
-    fn withheld(&self, row: &AccessLookup) -> Option<Verdict> {
-        // The rule of `AppRow::is_usable`.
-        if !row.app_active
-            || row.owner_gone
-            || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
-            || self.identity.held_for_email(row.owner_confirmed)
-        {
-            return Some(Verdict::AppSuspended);
+    /// Holds a personal or bot token until `tx` ends. By what its own row and
+    /// its bot's say; the request it came with was judged a moment ago, and
+    /// what else ends it (a ban, a changed password) comes to its row and
+    /// waits there.
+    async fn hold_token(tx: &mut PgConnection, token_id: Uuid) -> AppResult<bool> {
+        let held: Option<Uuid> = sqlx::query_scalar("SELECT id FROM dev_tokens WHERE id = $1 FOR SHARE")
+            .bind(token_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if held.is_none() {
+            return Ok(false);
         }
-        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
-            return Some(Verdict::TooYoung);
-        }
-        if self.identity.held_for_email(row.account_confirmed) {
-            return Some(Verdict::Unverified);
-        }
-        None
+        Ok(sqlx::query_scalar(
+            "SELECT t.revoked_at IS NULL AND b.disabled_at IS NULL AND (t.kind <> 'bot' OR u.bot_owner_id = t.created_by)
+             FROM dev_tokens t JOIN users u ON u.id = t.user_id LEFT JOIN dev_bots b ON b.user_id = t.user_id
+             WHERE t.id = $1",
+        )
+        .bind(token_id)
+        .fetch_one(&mut *tx)
+        .await?)
     }
 
-    /// Of the credentials `ids`, those that do not give `scope` right now, by
-    /// the rules their requests are judged by, and whether their person ended
-    /// them. An authorization gives what the person agreed to, whether or not
-    /// an access token of it lives.
-    async fn ended_credentials(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
-        // Whatever is not found below is gone, and not by the person.
-        let mut ended: HashMap<Uuid, Ended> = ids.iter().map(|id| (*id, Ended::WithoutThem)).collect();
-        let tokens: Vec<TokenLookup> = sqlx::query_as(concat!(select_tokens!(), " WHERE t.id = ANY($1)"))
-            .bind(ids)
-            .fetch_all(&self.core.db)
-            .await?;
-        for token in tokens {
-            let id = token.id;
-            let theirs = if token.revoked {
-                tokens::ENDED_BY_OWNER.contains(&token.revoked_reason.as_str())
-            } else {
-                // Refused as revoked before the row says so: the bot switched
-                // off or handed over, or the password changed.
-                !token.account_gone && !token.creator_gone
-            };
-            match self.token_verdict(token).await? {
-                Verdict::Valid(token) if token.scopes.allows(scope) => {
-                    ended.remove(&id);
-                }
-                Verdict::Revoked if theirs => {
-                    ended.insert(id, Ended::ByThem);
-                }
-                _ => {}
-            }
-        }
-        #[derive(sqlx::FromRow)]
-        struct Authorization {
-            #[sqlx(flatten)]
-            access: AccessLookup,
-            scopes: Vec<String>,
-        }
-        let authorizations: Vec<Authorization> = sqlx::query_as(concat!(
-            "SELECT ",
-            access_columns!(),
-            ", string_to_array(a.record->>'scope', ' ') AS scopes
-             FROM dev_oauth_consents a
-             JOIN dev_apps p ON p.id = a.client_id::uuid
-             JOIN users u ON u.id = a.subject::uuid
-             JOIN users w ON w.id = p.owner_id
-             WHERE a.listed_id = ANY($1)",
-        ))
-        .bind(ids)
-        .fetch_all(&self.core.db)
-        .await?;
-        for Authorization { access, scopes } in authorizations {
-            if !access.account_gone && self.withheld(&access).is_none() && Scopes::new(scopes).allows(scope) {
-                access.authorization_id.map(|id| ended.remove(&id));
-            }
-        }
-        let withdrawn: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT authorization_id FROM dev_withdrawn_authorizations WHERE authorization_id = ANY($1)",
+    /// Holds the application, the consent and the access token of a request
+    /// until `tx` ends, in the order everything that ends them takes them.
+    async fn hold_consent(&self, tx: &mut PgConnection, headers: &HeaderMap, consent_id: Uuid) -> AppResult<bool> {
+        let app: Option<Uuid> = sqlx::query_scalar(
+            "SELECT p.id FROM dev_oauth_consents c JOIN dev_apps p ON p.id::text = c.client_id
+             WHERE c.listed_id = $1 FOR SHARE OF p",
         )
-        .bind(ids)
-        .fetch_all(&self.core.db)
+        .bind(consent_id)
+        .fetch_optional(&mut *tx)
         .await?;
-        ended.extend(withdrawn.into_iter().map(|id| (id, Ended::ByThem)));
-        Ok(ended)
+        let consent: Option<Uuid> =
+            sqlx::query_scalar("SELECT listed_id FROM dev_oauth_consents WHERE listed_id = $1 FOR KEY SHARE")
+                .bind(consent_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let presented = presented_token(headers).unwrap_or_default();
+        let credential = secrets::unwrap(SecretKind::Access, &presented).unwrap_or_default();
+        let token: Option<String> =
+            sqlx::query_scalar("SELECT token_hash FROM dev_oauth_access_tokens WHERE token_hash = ANY($1) FOR SHARE")
+                .bind(self.core.keys.token_hashes(credential))
+                .fetch_optional(&mut *tx)
+                .await?;
+        Ok(app.is_some() && consent.is_some() && token.is_some())
+    }
+
+    /// See [`tokuly_core::api_tokens::ApiTokens::hold`].
+    async fn hold(&self, tx: &mut PgConnection, headers: &HeaderMap, token: &ApiToken, scope: &str) -> AppResult<()> {
+        let (held, scopes) = match token.kind {
+            ApiTokenKind::Personal | ApiTokenKind::Bot => {
+                (Self::hold_token(tx, token.id).await?, Some(token.scopes.clone()))
+            }
+            ApiTokenKind::OAuth => {
+                let held = self.hold_consent(tx, headers, token.id).await?;
+                (held, if held { self.scopes_of_consent(tx, token.id).await? } else { None })
+            }
+        };
+        if !held {
+            return Err(AppError::unauthenticated(TokenRejection::Revoked.reason(), "this token was taken back"));
+        }
+        ensure!(
+            scopes.is_some_and(|scopes| scopes.allows(scope)),
+            denied,
+            "INSUFFICIENT_SCOPE",
+            "this token no longer gives {scope}"
+        );
+        Ok(())
     }
 
     async fn verdict(&self, token: &str) -> AppResult<Verdict> {
@@ -582,6 +574,14 @@ impl Dev {
     }
 }
 
+/// What `asked` leaves of `scopes`: a power that includes another leaves that
+/// one where only that is asked for.
+fn within(scopes: &Scopes, asked: &Scopes) -> Scopes {
+    Scopes::new(scopes.as_slice().iter().filter_map(|scope| {
+        if asked.allows(scope) { Some(scope.clone()) } else { included(scope).filter(|less| asked.allows(less)) }
+    }))
+}
+
 /// What usage statistics are kept per: the personal token, the application
 /// (all of its users together) or the bot (all of its tokens together).
 pub(crate) fn usage_subject(token: &ApiToken) -> (&'static str, Uuid) {
@@ -606,8 +606,16 @@ impl ApiTokenVerifier for Verifier {
         }
     }
 
-    async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
-        self.0.ended_credentials(ids, scope).await
+    async fn gives(&self, id: Uuid, scope: &str) -> AppResult<bool> {
+        let scopes = match self.0.scopes_of_token(id).await? {
+            Some(scopes) => Some(scopes),
+            None => self.0.scopes_of_consent(&mut *self.0.core.db.acquire().await?, id).await?,
+        };
+        Ok(scopes.is_some_and(|scopes| scopes.allows(scope)))
+    }
+
+    async fn hold(&self, tx: &mut PgConnection, headers: &HeaderMap, token: &ApiToken, scope: &str) -> AppResult<()> {
+        self.0.hold(tx, headers, token, scope).await
     }
 
     async fn record(&self, token: &ApiToken, call: ApiCall) {
@@ -653,6 +661,15 @@ mod tests {
         assert!(Verdict::Valid(token(Some(30))).into_result().is_ok());
         assert_eq!(Verdict::Revoked.into_result(), Err(TokenRejection::Revoked));
         assert_eq!(Verdict::Invalid.into_result(), Err(TokenRejection::Invalid));
+    }
+
+    #[test]
+    fn what_is_no_longer_asked_for_is_not_held() {
+        let held = Scopes::new(["chat:write", "live:broadcast", "notes:read"]);
+        let left = |asked: &[&str]| within(&held, &Scopes::new(asked.iter().copied())).to_string();
+        assert_eq!(left(&["chat:write", "live:broadcast", "notes:write"]), held.to_string());
+        assert_eq!(left(&["chat:read", "live:write"]), "chat:read");
+        assert_eq!(left(&[]), "");
     }
 
     #[test]

@@ -38,8 +38,7 @@ use oauth_as::{
     store::{RevocationWindow, Storage, StorageError},
 };
 use tokuly_core::{
-    api_tokens::{Ended, Scopes},
-    events,
+    api_tokens::Scopes,
     host::Host,
     keys::{Keys, secure_eq},
     outbound::{self, Localized, NotificationRequest},
@@ -50,7 +49,6 @@ use tokuly_proto::dev::{AuthorizationRequest, Consent};
 use crate::{
     Dev, DevConfig, DevInner,
     apps::AppRow,
-    events::AccessEnded,
     mini_app_consents::{Opened, SIGN_IN_SCOPE},
     oauth_store::{ConsentKind, OAuthStore, Removed},
     scopes,
@@ -113,7 +111,7 @@ impl OAuth {
     }
 
     pub(crate) fn new(dev: Weak<DevInner>, core: &Core, cfg: &DevConfig) -> anyhow::Result<Self> {
-        let store = OAuthStore::new(core.db.clone(), core.keys.clone());
+        let store = OAuthStore::new(core.db.clone(), core.keys.clone(), core.api_tokens.clone());
         // Every server is built here and only here. Every hook, verifier or
         // setting one of them gets (an event sink, a rate limiter, a grant
         // of a feature) is added to this builder, so that they cannot
@@ -234,7 +232,7 @@ impl Storage for TokulyStore {
     }
 
     async fn delete_client(&self, client_id: &ClientId, window: RevocationWindow) -> Result<bool, StorageError> {
-        let removed = self.store.remove_client(client_id.as_str(), window).await?;
+        let removed = self.store.remove_client(client_id.as_str(), window, None).await?;
         self.forget(&removed).await?;
         Ok(removed.existed)
     }
@@ -729,49 +727,25 @@ impl Dev {
 
     /// Ends a user's authorization of an application, on the consent screen
     /// and inside its mini app, with everything issued from it. `false` when
-    /// there was none. That they withdrew it themselves is kept for a while:
-    /// whoever handed something out to it asks ([`Dev::ended_credentials`]).
-    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid, how: Ended) -> AppResult<bool> {
+    /// there was none. `by`: who ends it (`AccessEnd::by`).
+    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid, by: Option<Uuid>) -> AppResult<bool> {
         let (client_id, subject) = (app_id.to_string(), user_id.to_string());
-        let mut tx = self.core.db.begin().await?;
         let removed = self
             .oauth()
             .store
-            .withdraw_all(&mut tx, &client_id, &subject, self.revocation_window())
+            .withdraw_all(&client_id, &subject, self.revocation_window(), by)
             .await
             .map_err(storage)?;
-        // Of two withdrawals at once, the one that removed the consents tells.
-        if removed.existed {
-            if how == Ended::ByThem {
-                sqlx::query("INSERT INTO dev_withdrawn_authorizations (authorization_id) SELECT unnest($1::uuid[])")
-                    .bind(&removed.authorizations)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            let event = AccessEnded { user_id };
-            events::emit(&mut *tx, "dev.authorization.revoked", Key::of("user", user_id), None, &event).await?;
-        }
-        tx.commit().await?;
         self.forget_tokens(&removed.access_tokens).await;
         Ok(removed.existed)
     }
 
-    /// Forgets which authorizations their people withdrew: whoever handed
-    /// something out to one asks within minutes.
-    pub(crate) async fn purge_withdrawn_authorizations(&self) -> AppResult<u64> {
-        let done =
-            sqlx::query("DELETE FROM dev_withdrawn_authorizations WHERE withdrawn_at < now() - interval '30 days'")
-                .execute(&self.core.db)
-                .await?;
-        Ok(done.rows_affected())
-    }
-
-    /// Everything an application was issued goes with it.
-    pub(crate) async fn revoke_app_grants(&self, app_id: Uuid) -> AppResult<()> {
+    /// Everything an application of `owner_id` was issued goes with it.
+    pub(crate) async fn revoke_app_grants(&self, app_id: Uuid, owner_id: Uuid) -> AppResult<()> {
         let removed = self
             .oauth()
             .store
-            .remove_client(&app_id.to_string(), self.revocation_window())
+            .remove_client(&app_id.to_string(), self.revocation_window(), Some(owner_id))
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
@@ -791,8 +765,8 @@ impl Dev {
     }
 
     /// Revokes every token whose grant was made by `made_before`
-    /// (`tokuly sessions revoke-all`), and then every webhook an application
-    /// made; returns how many records of tokens went. The applications ask
+    /// (`tokuly sessions revoke-all`), and then what the applications were
+    /// given besides (webhooks, stream keys); returns how many records of tokens went. The applications ask
     /// again.
     pub(crate) async fn revoke_every_oauth_token(&self, made_before: Time) -> AppResult<u64> {
         let removed = self
@@ -802,7 +776,7 @@ impl Dev {
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
-        self.end_application_webhooks().await?;
+        self.oauth().store.end_what_consents_got().await.map_err(storage)?;
         Ok(removed.records)
     }
 

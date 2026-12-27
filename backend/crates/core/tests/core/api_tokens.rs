@@ -1,15 +1,12 @@
 //! Per-token rate limits of the auth middleware against a real Valkey
 //! (`TOKULY_VALKEY_URL`, as exported by `tools/dev/infra.sh env`).
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokuly_core::{
-    api_tokens::{
-        ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, ApiTokens, Ended, RateTier, Scopes, TokenRejection,
-    },
+    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, ApiTokens, RateTier, Scopes, TokenRejection},
     auth::{AuthLayer, Tokens, auth_middleware},
     cache::Cache,
-    error::AppResult,
     keys::Keys,
     proxies::TrustedProxies,
 };
@@ -28,10 +25,6 @@ struct OneToken {
 impl ApiTokenVerifier for OneToken {
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
         if token == "tkl_pat_limited" { Ok(self.token.clone()) } else { Err(TokenRejection::Invalid) }
-    }
-
-    async fn ended(&self, _ids: &[Uuid], _scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
-        Ok(HashMap::new())
     }
 
     async fn record(&self, _token: &ApiToken, call: ApiCall) {

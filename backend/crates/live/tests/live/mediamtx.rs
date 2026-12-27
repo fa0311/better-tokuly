@@ -230,41 +230,86 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     Some(Stack { ctx, http, host, api, hls, rtmp, recordings, _server, _turn })
 }
 
-/// An application's access ended without the person while they are on air:
-/// the key waits for the stream's end. Their encoder does not drop.
+/// The media server lets whoever may publish take a path over from its publisher (`overridePublisher`), so the hook has
+/// to say no: to an application whose access stands as to a former one, and to the person while an application is on.
+/// The same key takes over from its own stale connection.
 #[tokio::test]
-#[ignore = "#2885, to be decided: `overridePublisher` lets whoever knows the waiting key push the person's encoder out"]
-async fn who_knows_a_waiting_key_does_not_push_out_the_encoder_on_air() {
+async fn who_knows_another_key_does_not_push_out_the_encoder_on_air() {
     let Some(Stack { ctx, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else { return };
     let alice = ctx.app.user("alice").await;
     let channel = ctx.channel(&alice, "横取りch").await;
     let stream = ctx.stream(&alice, &channel, "横取り").await;
-    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
-    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
-    let url = info.ingest.as_option().unwrap().rtmp_url.clone();
-    let _own = Process(encoder(&url, 120).spawn().expect("ffmpeg starts"));
-    let on_air = eventually(30, || async {
-        ctx.live.reconcile().await.unwrap();
-        ctx.row(&stream).await.is_live()
-    })
-    .await;
-    assert!(on_air, "the stream did not go on air");
+    let url = async || {
+        let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+        let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+        info.ingest.as_option().unwrap().rtmp_url.clone()
+    };
     let row = ctx.row(&stream).await;
-    // A credential nobody knows any more, as after its application was deleted.
-    sqlx::query("INSERT INTO live_stream_key_holders (stream_id, access_id, name) VALUES ($1, $2, 'Studio')")
+    // The key of an application, as the person's own is made: theirs is another.
+    let of_app = url().await;
+    sqlx::query("UPDATE live_stream_keys SET access_id = $2, name = 'Studio' WHERE stream_id = $1")
         .bind(row.id)
         .bind(Uuid::now_v7())
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert_eq!(ctx.live.settle_keys(Some(row.owner_id)).await.unwrap(), 0, "the key waits");
+    ctx.app.core.api_tokens.register(std::sync::Arc::new(EveryAccessStands));
+    let own_url = url().await;
+    assert_ne!(own_url, of_app);
 
-    let publisher = || async { ctx.live.media_path(&row.media_path()).await.unwrap().map(|path| path.source_id) };
-    let own = publisher().await.expect("the person publishes");
-    let _former = Process(encoder(&url, 60).spawn().expect("ffmpeg starts"));
-    let pushed_out =
-        eventually(15, || async { publisher().await.is_some_and(|now| !now.is_empty() && now != own) }).await;
-    assert!(!pushed_out, "the former holder of the token is what the viewers see, and the person's encoder is gone");
+    let publisher = async || ctx.live.media_path(&row.media_path()).await.unwrap().map(|path| path.source_id);
+    let changed_from = async |before: &str, seconds: u64| {
+        eventually(seconds, || async {
+            ctx.live.reconcile().await.unwrap();
+            publisher().await.is_some_and(|now| !now.is_empty() && now != before)
+        })
+        .await
+    };
+    let own = Process(encoder(&own_url, 120).spawn().expect("ffmpeg starts"));
+    assert!(changed_from("", 30).await, "the person did not go on air");
+    let first = publisher().await.unwrap();
+    let refused = async |url: &str| {
+        let url = url.to_owned();
+        tokio::task::spawn_blocking(move || !encoder(&url, 5).status().unwrap().success()).await.unwrap()
+    };
+    assert!(refused(&of_app).await, "the application pushes the person out");
+    assert_eq!(publisher().await.as_deref(), Some(&*first));
+
+    // A second encoder with the same key, as one that comes back while its old connection is still there.
+    let again = Process(encoder(&own_url, 120).spawn().expect("ffmpeg starts"));
+    assert!(changed_from(&first, 15).await, "an encoder is refused by its own stale connection");
+    assert!(ctx.row(&stream).await.is_live());
+
+    // The other way round, once the person's encoders are gone.
+    drop((own, again));
+    let free = eventually(15, || async {
+        ctx.live.reconcile().await.unwrap();
+        !ctx.row(&stream).await.encoder_connected
+    })
+    .await;
+    assert!(free, "the encoders are still there");
+    let _app = Process(encoder(&of_app, 60).spawn().expect("ffmpeg starts"));
+    assert!(changed_from("", 30).await, "the application did not go on air");
+    let app = publisher().await.unwrap();
+    assert!(refused(&own_url).await, "the person's second encoder pushes the application out");
+    assert_eq!(publisher().await.as_deref(), Some(&*app));
+}
+
+/// The developer platform where nothing ends.
+struct EveryAccessStands;
+
+#[async_trait::async_trait]
+impl tokuly_core::api_tokens::ApiTokenVerifier for EveryAccessStands {
+    async fn verify(
+        &self,
+        _token: &str,
+    ) -> Result<tokuly_core::api_tokens::ApiToken, tokuly_core::api_tokens::TokenRejection> {
+        Err(tokuly_core::api_tokens::TokenRejection::Invalid)
+    }
+
+    async fn gives(&self, _id: Uuid, _scope: &str) -> tokuly_core::error::AppResult<bool> {
+        Ok(true)
+    }
 }
 
 /// Without lower qualities players read the media server itself.
@@ -326,16 +371,19 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     .await;
     assert!(connected, "the preview encoder did not connect");
     let preview_path = ctx.row(&preview).await.media_path();
-    // The connection the hook was asked about is the one the server lists:
-    // that is how the reconciler finds who came in with a key replaced since.
+    // The connection the hook was asked about is the one the server lists: that is how the reconciler finds who came
+    // with a key that ended.
     let publisher = ctx.live.media_path(&preview_path).await.unwrap().expect("the preview's path").source_id;
-    let let_in: Option<i64> = redis::cmd("HGET")
-        .arg(format!("live:publishers:{}", ctx.row(&preview).await.id))
-        .arg(&publisher)
-        .query_async(&mut ctx.app.core.cache.conn())
-        .await
-        .unwrap();
-    assert_eq!(let_in, Some(ctx.row(&preview).await.key_rotated_at.timestamp_micros()), "{publisher}");
+    let let_in: Option<bool> = sqlx::query_scalar(
+        "SELECT seen_at IS NOT NULL FROM live_publishers p JOIN live_stream_keys k ON k.id = p.key_id
+         WHERE p.stream_id = $1 AND p.connection = $2 AND p.protocol = 'rtmp' AND k.access_id IS NULL",
+    )
+    .bind(ctx.row(&preview).await.id)
+    .bind(&publisher)
+    .fetch_optional(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(let_in, Some(true), "{publisher}");
     let _: DeleteStreamResponse = ctx
         .call(
             STREAMS,
