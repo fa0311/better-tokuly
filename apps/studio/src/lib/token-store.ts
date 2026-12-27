@@ -68,7 +68,8 @@ export function keychainWithMemory(
       try {
         await inTurn(() => keychain.set(token));
         // The keychain holds this account's token now: nothing of the one before is left to delete.
-        forgetting.write(false);
+        // Unless signing out was asked while the keychain was busy with this write: that delete is still owed.
+        if (held === token) forgetting.write(false);
       } catch {
         unavailable();
       }

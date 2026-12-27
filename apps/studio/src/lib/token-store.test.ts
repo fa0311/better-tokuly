@@ -122,4 +122,28 @@ describe("signing out while the keychain cannot be reached", () => {
     await Promise.all([kept, out]);
     expect(chain.kept()).toBeNull();
   });
+
+  it("still owes the delete when the keychain goes away after such a write", async () => {
+    const chain = keychain();
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const set = chain.store.set;
+    chain.store.set = async (token) => {
+      await asked;
+      await set(token);
+      chain.reachable = false;
+    };
+    const forgetting = mark();
+    const store = keychainWithMemory(chain.store, () => {}, forgetting);
+    const kept = store.set("rotated");
+    const out = store.clear();
+    answer();
+    await Promise.all([kept, out]);
+    expect(chain.kept()).toBe("rotated");
+    expect(forgetting.on).toBe(true);
+    // The next start reads nothing until the delete has worked, and so does not sign back in.
+    expect(await keychainWithMemory(chain.store, () => {}, forgetting).get()).toBeNull();
+  });
 });
