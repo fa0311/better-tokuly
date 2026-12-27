@@ -6,7 +6,10 @@
 //! copy never switches a question back on, so a question staff disabled
 //! stays disabled across releases.
 use chrono::{DateTime, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 use tokuly_proto::{
     ask::{PollQuestion, PollQuestionEntry},
     common::{LocalizedText, PageInfo},
@@ -144,7 +147,7 @@ impl Ask {
     /// Adds a question written by staff.
     pub(crate) async fn add_bank_question(
         &self,
-        staff: Uuid,
+        staff: &Changer,
         ja: &str,
         en: &str,
         emoji: &str,
@@ -162,27 +165,41 @@ impl Ask {
             "the English text",
         )?);
         let emoji = text::emoji(emoji, "POLL_QUESTION_INVALID")?;
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let mut tx = self.core.db.begin().await?;
+        let row: QuestionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO ask_poll_questions (text_ja, text_en, emoji, created_by) VALUES ($1, $2, $3, $4) RETURNING {COLUMNS}"
         )))
         .bind(ja)
         .bind(en)
         .bind(emoji)
-        .bind(staff)
-        .fetch_one(&self.core.db)
-        .await?)
+        .bind(staff.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        staff.record(&mut tx, Change::to(ChangeKind::PollQuestionAdded, "poll_question", row.id)).await?;
+        tx.commit().await?;
+        Ok(row)
     }
 
     /// Switches a question on or off. Polls already drawn keep theirs.
-    pub(crate) async fn set_bank_question_enabled(&self, question_id: Uuid, enabled: bool) -> AppResult<QuestionRow> {
+    pub(crate) async fn set_bank_question_enabled(
+        &self,
+        staff: &Changer,
+        question_id: Uuid,
+        enabled: bool,
+    ) -> AppResult<QuestionRow> {
+        let mut tx = self.core.db.begin().await?;
         let row: Option<QuestionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE ask_poll_questions SET enabled = $2 WHERE id = $1 RETURNING {COLUMNS}"
         )))
         .bind(question_id)
         .bind(enabled)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut *tx)
         .await?;
-        row.or_not_found("POLL_QUESTION_NOT_FOUND", "poll question not found")
+        let row = row.or_not_found("POLL_QUESTION_NOT_FOUND", "poll question not found")?;
+        let change = Change::to(ChangeKind::PollQuestionSwitched, "poll_question", row.id);
+        staff.record(&mut tx, change.after(serde_json::json!({ "enabled": enabled }))).await?;
+        tx.commit().await?;
+        Ok(row)
     }
 }
 

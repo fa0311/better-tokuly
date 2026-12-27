@@ -374,7 +374,7 @@ impl AssistAdminService for Chat {
         request: ServiceRequest<'_, UpdateAssistProviderRequest>,
     ) -> ServiceResult<UpdateAssistProviderResponse> {
         handle(async {
-            let admin_id = ctx.require_role("admin")?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let provider = settings::known_provider(&request.provider)?;
             ensure!(
                 !request.allow_private_host || provider == AiProvider::AI_PROVIDER_OPENAI_COMPATIBLE,
@@ -413,7 +413,7 @@ impl AssistAdminService for Chat {
                 key,
                 allow_private_host: request.allow_private_host,
             };
-            self.save_ai_provider(admin_id, update).await?;
+            self.save_ai_provider(&admin, update).await?;
             ok(UpdateAssistProviderResponse {
                 instance: self.ai_instance().await?.to_proto().into(),
                 ..Default::default()
@@ -428,7 +428,7 @@ impl AssistAdminService for Chat {
         request: ServiceRequest<'_, SetDefaultAssistProviderRequest>,
     ) -> ServiceResult<SetDefaultAssistProviderResponse> {
         handle(async {
-            let admin_id = ctx.require_role("admin")?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let provider = match request.provider.as_known() {
                 None => bail!(invalid, "PROVIDER_INVALID", "unknown AI provider"),
                 Some(AiProvider::AI_PROVIDER_UNSPECIFIED) => None,
@@ -443,7 +443,7 @@ impl AssistAdminService for Chat {
                     "enable this provider before making it the default"
                 );
             }
-            self.save_ai_default(admin_id, provider).await?;
+            self.save_ai_default(&admin, provider).await?;
             ok(SetDefaultAssistProviderResponse {
                 instance: self.ai_instance().await?.to_proto().into(),
                 ..Default::default()
