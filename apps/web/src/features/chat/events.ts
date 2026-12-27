@@ -55,8 +55,7 @@ function noteLive(
     }
     case "readReceipt":
       // Without a reader it is a count (an anonymous group), which the messages hold.
-      if (event.value.userId)
-        live.setCursor(event.value.conversationId, event.value.userId, event.value.readSeq);
+      if (event.value.userId) live.setCursors(event.value.conversationId, [event.value]);
       break;
     case "typing":
       live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);

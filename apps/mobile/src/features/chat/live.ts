@@ -1,4 +1,5 @@
 import { chat } from "@tokuly/api";
+import { type CursorOf, type Cursors, withCursor } from "@tokuly/core/chat";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useFriends } from "#/features/friends/data";
@@ -10,7 +11,7 @@ interface LiveStore {
   /** conversation → user → when their typing indicator runs out. */
   typing: Record<string, Record<string, number>>;
   /** conversation → user → how far they have read (`seq`). */
-  cursors: Record<string, Record<string, bigint>>;
+  cursors: Record<string, Cursors>;
   /** conversation → who has it open right now. */
   present: Record<string, string[]>;
   /** conversation → the moment its `present` describes. */
@@ -29,7 +30,7 @@ interface LiveStore {
   povAsOf: Record<string, number>;
   setTyping(conversationId: string, userId: string, typing: boolean): void;
   /** Cursors only move forward: an answer that was on its way never takes back a newer event. */
-  moveCursor(conversationId: string, userId: string, readSeq: bigint): void;
+  setCursors(conversationId: string, cursors: CursorOf[]): void;
   /** Who has it open as of `asOf` (as `setOpenPov`): an older moment never undoes a newer. */
   setPresent(conversationId: string, userIds: string[], asOf?: number): void;
   setOnline(userId: string, online: boolean): void;
@@ -69,12 +70,13 @@ export const useLive = create<LiveStore>((set) => ({
         },
       };
     }),
-  moveCursor: (conversationId, userId, readSeq) =>
-    set((state) => {
-      const held = state.cursors[conversationId] ?? {};
-      if ((held[userId] ?? -1n) >= readSeq) return state;
-      return { cursors: { ...state.cursors, [conversationId]: { ...held, [userId]: readSeq } } };
-    }),
+  setCursors: (conversationId, cursors) =>
+    set((state) => ({
+      cursors: {
+        ...state.cursors,
+        [conversationId]: cursors.reduce<Cursors>(withCursor, state.cursors[conversationId] ?? {}),
+      },
+    })),
   setPresent: (conversationId, userIds, asOf = Date.now()) =>
     set((state) =>
       (state.presentAsOf[conversationId] ?? 0) > asOf
