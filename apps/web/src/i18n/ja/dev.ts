@@ -292,7 +292,7 @@ export default {
     description: "メモ",
     events: "受け取るイベント",
     eventCount: "{{count}}種類のイベント",
-    status: { 1: "受信中", 2: "一時停止", 3: "自動停止" },
+    status: { 1: "動作中", 2: "一時停止", 3: "自動停止" },
     failures: "{{count}}回つづけて失敗",
     secret: "署名シークレット",
     previousSecretUntil: "前のシークレットでも署名されるのは",
@@ -427,7 +427,7 @@ export default {
     },
     webhooks: {
       title: "Webhook",
-      body: 'Webhook は Standard Webhooks（standardwebhooks.com）の形で届くよ。`POST` の本文は `{ "id", "type", "timestamp", "data" }` の JSON で、ヘッダーの `webhook-id`・`webhook-timestamp`・`webhook-signature` で署名を確かめられるよ。各言語に公式ライブラリがあるので、それを使うのがおすすめ。\n\n2xx を返せば成功、失敗は間隔をあけて再送されるよ（`Retry-After` で待ち時間を伝えられる。`410` を返すとすぐに止まる）。届く順番はバラバラで、同じものが2回届くこともあるから、順番は `timestamp`、重複は `webhook-id` で見分けてね。\n\n`dev:write` を持つトークンなら、APIからWebhookを作れるよ。アプリのトークンで作ったWebhookは、その人の許可のもの。見たり変えたりできるのはそのアプリだけで、届くのは許可された範囲のイベントだけ、連携が解除されると消えるよ。個人用トークンやBotのトークンで作ったものも同じで、そのトークンと一緒に終わるよ。',
+      body: 'Webhook は Standard Webhooks（standardwebhooks.com）の形で届くよ。`POST` の本文は `{ "id", "type", "timestamp", "data" }` の JSON で、ヘッダーの `webhook-id`・`webhook-timestamp`・`webhook-signature` で署名を確かめられるよ。各言語に公式ライブラリがあるので、それを使うのがおすすめ。\n\n2xx を返せば成功、失敗は間隔をあけて再送されるよ（`Retry-After` で待ち時間を伝えられる。`410` を返すとすぐに止まる）。届く順番はバラバラで、同じものが2回届くこともあるから、順番は `timestamp`、重複は `webhook-id` で見分けてね。\n\n`dev:write` を持つトークンなら、APIからWebhookを作れるよ。アプリのトークンで作ったWebhookは、その人の許可のもの。見たり変えたりできるのはそのアプリだけで、届くのは許可された範囲のイベントだけ、連携が解除されたり、アプリが `dev:write` を求めなくなったりすると消えるよ。使用ずみのリフレッシュトークンがもう一度使われたときも消えるから、新しいトークンで作り直してね。個人用トークンやBotのトークンで作ったものも同じで、そのトークンと一緒に終わるよ。',
       events: "イベントの種類",
     },
     method: {

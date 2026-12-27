@@ -587,7 +587,7 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
   expect(await browserStorage(page)).not.toContain(secret);
 
   await expect(page).toHaveURL(/\/developers\/webhooks\/[0-9a-f-]+$/);
-  await expect(page.getByText("受信中")).toBeVisible();
+  await expect(page.getByText("動作中")).toBeVisible();
   await expect(page.getByText("まだなにも送られていないよ")).toBeVisible();
 
   // A test delivery: the dialog shows what was sent and how the endpoint answered.
