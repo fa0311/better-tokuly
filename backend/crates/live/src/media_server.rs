@@ -10,7 +10,8 @@
 //! | WHIP ingest | `<whip>/live/<short_id>/whip`, `Authorization: Bearer <stream key>` |
 //! | LL-HLS playback | `<hls>/live/<short_id>/index.m3u8[?t=<playback token>]`; with lower qualities [`crate::hls`]'s address |
 //! | WHEP playback | `<whep>/live/<short_id>/whep[?t=<playback token>]` |
-//! | DVR | `<playback>/list?path=live/<short_id>` and `/get?path=…&start=…&duration=…` |
+//!
+//! Rewinding is not the media server's: [`crate::dvr`] serves what it records.
 //!
 //! The media server asks [`crate::hooks`] about every one of these. Streams
 //! that anyone with the link may watch need no token; friends-only and
@@ -38,7 +39,8 @@ use crate::{
     Live,
     hooks::Holder,
     place::{Place, people},
-    streams::{self, StreamRow},
+    stream_keys::StreamKey,
+    streams::StreamRow,
 };
 
 /// User name the worker presents to the control API.
@@ -94,6 +96,18 @@ pub fn protocol_of(source_type: &str) -> &'static str {
         "srtConn" => "srt",
         "webRTCSession" => "webrtc",
         _ => "",
+    }
+}
+
+/// The types a connection that publishes with this protocol can have, as the
+/// hook is told the protocol.
+fn publishing_types(protocol: &str) -> &'static [&'static str] {
+    match protocol {
+        // Encrypted or not, it is the same protocol to the hook.
+        "rtmp" | "rtmps" => &["rtmpConn", "rtmpsConn"],
+        "srt" => &["srtConn"],
+        "webrtc" => &["webRTCSession"],
+        _ => &[],
     }
 }
 
@@ -292,11 +306,26 @@ impl Live {
             .await
             .map_err(unreachable)?;
         // 404: the connection went away by itself in the meantime.
-        Ok(response.status().is_success())
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        response.error_for_status().map(|_| true).map_err(unreachable)
     }
 
-    /// Disconnects a stream's encoder, without failing the caller: the
-    /// reconciler kicks whatever is left on the next tick anyway.
+    /// Disconnects a connection the hook let in to publish, whether or not it
+    /// has begun.
+    pub(crate) async fn kick_publishing(&self, protocol: &str, id: &str) -> AppResult<bool> {
+        for kind in publishing_types(protocol) {
+            if self.kick_connection(kind, id).await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Disconnects a stream's encoder, without failing the caller: every look
+    /// of the reconciler tries again with whoever publishes to a stream that
+    /// is over, suspended or gone, or with a key that ended.
     pub(crate) async fn kick_quietly(&self, stream: &StreamRow) {
         if !self.cfg.media_server_configured() {
             return;
@@ -421,8 +450,7 @@ impl Live {
             None => String::new(),
         };
         let named = !token.is_empty();
-        let (first, more) =
-            if named { (format!("?t={token}"), format!("&t={token}")) } else { (String::new(), String::new()) };
+        let first = if named { format!("?t={token}") } else { String::new() };
         let dvr = stream.dvr_enabled;
         let lower = !cfg.qualities().is_empty();
         Playback {
@@ -433,16 +461,7 @@ impl Live {
             },
             has_lower_qualities: lower,
             whep_url: format!("{}/{path}/whep{first}", cfg.whep_url.trim_end_matches('/')),
-            dvr_list_url: if dvr {
-                format!("{}/list?path={path}{more}", cfg.playback_url.trim_end_matches('/'))
-            } else {
-                String::new()
-            },
-            dvr_get_url: if dvr {
-                format!("{}/get?path={path}{more}", cfg.playback_url.trim_end_matches('/'))
-            } else {
-                String::new()
-            },
+            dvr_url: if dvr { format!("{}{first}", self.dvr_url(stream)) } else { String::new() },
             dvr_window_seconds: if dvr { cfg.dvr_window_seconds as i32 } else { 0 },
             token,
             expires_at: if named { ts(expires) } else { opt_ts(None) },
@@ -471,10 +490,11 @@ impl Live {
         Ok(people(&places, stream.owner_id))
     }
 
-    /// Where and with which key a stream's encoder publishes.
-    pub fn ingest_info(&self, stream: &StreamRow) -> AppResult<IngestInfo> {
+    /// Where an encoder publishes to a stream with this key.
+    pub(crate) fn ingest_info(&self, stream: &StreamRow, key: &StreamKey) -> AppResult<IngestInfo> {
         let cfg = &self.cfg;
-        let key = streams::open_stream_key(&self.core, stream)?;
+        let made_at = key.made_at;
+        let key = key.open(&self.core)?;
         let name = &stream.short_id;
         let rtmp = cfg.rtmp_url.trim_end_matches('/');
         Ok(IngestInfo {
@@ -489,7 +509,7 @@ impl Live {
             whip_url: format!("{}/live/{name}/whip", cfg.whip_url.trim_end_matches('/')),
             whip_bearer_token: key.clone(),
             stream_key: key,
-            key_rotated_at: ts(stream.key_rotated_at),
+            key_rotated_at: ts(made_at),
             ..Default::default()
         })
     }

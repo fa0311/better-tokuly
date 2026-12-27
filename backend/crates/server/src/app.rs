@@ -270,6 +270,7 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     tokuly_core::db::migrate(&core.db, &MIGRATOR).await?;
     tracing::info!("database migrations applied");
     domains.dev.read_earlier_oauth_records().await.map_err(|e| anyhow::anyhow!("OAuth records: {e}"))?;
+    domains.dev.place_webhooks().await.map_err(|e| anyhow::anyhow!("destinations of webhooks: {e}"))?;
     core.bus.ensure_streams().await?;
     core.storage.ensure_buckets().await?;
     tracing::info!("object storage buckets ready");
@@ -525,6 +526,8 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         // Live streams in several qualities: several requests a second from every viewer, each with a
         // playback session of its own, so nothing here asks who is signed in.
         .nest("/live/hls", domains.live.playback_routes())
+        // Their recordings, for rewinding, likewise.
+        .nest("/live/dvr", domains.live.dvr_routes())
         // Our own infrastructure calling in. Both prove who they are in
         // `Authorization` with something that is not a token of ours, so they
         // stay outside the auth middleware; the edge does not pass them on.
@@ -1037,18 +1040,20 @@ mod tests {
                     continue;
                 }
                 Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
-                Access::Scopes(scopes) => {
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
                         let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };
                         kept.chain([other.to_owned()]).collect::<Vec<_>>()
                     };
                     let mut too_little: Vec<_> = scopes.iter().map(without).collect();
-                    // Reading a domain does not write it.
-                    if let [scope] = scopes.as_slice()
-                        && let Some(domain) = scope.strip_suffix(":write")
-                    {
-                        too_little.push(vec![format!("{domain}:read")]);
+                    // Reading a domain does not write it, and neither gives a power with a name of its own.
+                    if let [scope] = scopes.as_slice() {
+                        match scope.split_once(':').expect("a domain and a power") {
+                            (_, "read") => {}
+                            (domain, "write") => too_little.push(vec![format!("{domain}:read")]),
+                            (domain, _) => too_little.push(vec![format!("{domain}:write")]),
+                        }
                     }
                     (scopes, too_little)
                 }

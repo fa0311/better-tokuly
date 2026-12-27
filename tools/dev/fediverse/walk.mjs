@@ -796,6 +796,20 @@ async function walk(Server) {
         expect(!(await left()), "not there", { create, first, second });
         return { create, first, "there after the first": between, second };
       });
+      await line("edits", OUT, "yui makes a note for friends public", async () => {
+        const word = mark("opened");
+        const note = await yui.post(word, { visibility: "VISIBILITY_FRIENDS" });
+        const has = async () =>
+          (await bob.postsOf(await thereOf(yui))).filter((one) => one.html?.includes(word));
+        await pause(10);
+        expect((await has()).length === 0, "not there while it is for friends", await has());
+        await yui.notes("SetNoteVisibility", { noteId: note.id, visibility: "VISIBILITY_PUBLIC" });
+        await until(async () => (await has()).length > 0);
+        await pause(10);
+        const posts = await has();
+        expect(posts.length === 1, "there once", posts);
+        return posts[0].html;
+      });
       await line("edits", OUT, "yui narrows a note to friends", async () => {
         const word = mark("narrow");
         const note = await yui.post(word);

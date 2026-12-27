@@ -284,7 +284,11 @@ impl Federation {
     ) -> Result<(RemoteActor, Verified), Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
-            (StatusCode::UNAUTHORIZED, "key")
+            match e {
+                // It may be had in a moment. Misskey, and a Tokuly, send nothing again after a 401.
+                FetchError::Failed(_) | FetchError::Limited => (StatusCode::SERVICE_UNAVAILABLE, "try again"),
+                FetchError::Refused(_) | FetchError::Gone | FetchError::Invalid(_) => (StatusCode::UNAUTHORIZED, "key"),
+            }
         };
         let actor = match self.actor_for_key(&signed.key_id, false, requester).await {
             Err(FetchError::Gone) if leaving => {
@@ -340,7 +344,7 @@ impl Federation {
                 answer => Ok(answer),
             },
             Some(kind @ ("Like" | "Announce")) => {
-                let Some(note_id) = id_of(object).and_then(|object| self.our_note(object)) else {
+                let Some(note) = id_of(object).and_then(|object| self.our_note(object)) else {
                     // A boost of someone else's post: a later step.
                     return Ok((StatusCode::ACCEPTED, "ignored"));
                 };
@@ -353,7 +357,7 @@ impl Federation {
                 let incoming = Incoming {
                     kind: if kind == "Like" { Kind::Like } else { Kind::Announce },
                     activity_id,
-                    note_id: Some(note_id),
+                    note: Some(note),
                     user_id: None,
                     url: "",
                     text: "",
@@ -434,9 +438,9 @@ impl Federation {
         // A vote is addressed to the poll's author alone, and is never a reply. It is final: no edit of one is taken.
         // What names itself and answers no note of ours (a picture with a title, say) is a post like any other.
         if let Some(choice) = polls::vote_of(object)
-            && let Some(note_id) = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent))
+            && let Some(note) = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent))
         {
-            if !edit && self.voted(signer, note_id, choice).await? == polls::Voted::TooOften {
+            if !edit && self.voted(signer, note, choice).await? == polls::Voted::TooOften {
                 return Ok((StatusCode::TOO_MANY_REQUESTS, "slow down"));
             }
             // The same whether it counts or not: why it does not (a block, say) is not told.
@@ -515,11 +519,11 @@ impl Federation {
         let url = self.original_url(signer, uri, object);
         let reply_to = id_of(&object["inReplyTo"]).and_then(|parent| self.our_note(parent));
         let mut told = Vec::new();
-        if let Some(note_id) = reply_to {
+        if let Some(note) = reply_to {
             let incoming = Incoming {
                 kind: Kind::Reply,
                 activity_id: uri,
-                note_id: Some(note_id),
+                note: Some(note),
                 user_id: None,
                 url: &url,
                 text: &text,
@@ -529,7 +533,7 @@ impl Federation {
             };
             self.interacted(signer, incoming).await?;
             let author: Option<Uuid> = sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1")
-                .bind(note_id)
+                .bind(note.note_id)
                 .fetch_optional(&self.core.db)
                 .await?;
             told.extend(author);
@@ -555,7 +559,7 @@ impl Federation {
             let incoming = Incoming {
                 kind: Kind::Mention,
                 activity_id: uri,
-                note_id: None,
+                note: None,
                 user_id: Some(user_id),
                 url: &url,
                 text: &text,

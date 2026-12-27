@@ -1,6 +1,6 @@
 # engagement — コメント・リアクション・通報
 
-Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1105_engagement_comments_apart_index.sql`, API `tokuly.engagement.v1` (`CommentService`,
+Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1107_engagement_reports_end_with_account.sql`, API `tokuly.engagement.v1` (`CommentService`,
 `CommentModerationService`, `ReactionService`, `BookmarkService`, `EngagementService`, `ReportService`), realtime
 `EngagementEvent`. Depends on `identity`, `media` (comment images), `stamp` (comment stamps), `social` (blocks) and
 `emoji` (custom emoji reactions).
@@ -63,8 +63,11 @@ subject and the erasure of the author forget them at once. Reports can ask for a
 to be reported there too (`forward_to_remote`, honoured by federation). In the transaction that stores a report,
 the report takes hold of every upload its subject shows (`tokuly_media::assets::keep_shown_by`, holder
 `engagement:report:<id>`), whatever kind it is, or fails with `SUBJECT_NOT_FOUND` because the subject went meanwhile
-(`lock_for_report`). The reporter's own copy of a chat message keeps none of its text
-once the message was unsent or disappeared.
+(`lock_for_report`). About a message the server cannot read (`SubjectResolver::is_sealed`), and nothing else
+(`EVIDENCE_NOT_TAKEN`), a report brings up to ten uploads of the reporter's own, made for it, under the same holder
+([chat](chat.md#secret-talk)). The reporter's own copy of a chat message keeps none of its text
+once the message was unsent or disappeared. A report about an account ends when that account is erased: it no longer
+says which one it was, and becomes `ACCOUNT_DELETED` if nobody had decided ([admin](admin.md#behaviour) tells the reporter).
 
 **Counters** are exact by construction: they move in the transaction that changes what they count. What is stored is
 what is open to everybody; `comment_count` counts published top-level comments plus their published replies (hiding a
@@ -192,9 +195,11 @@ reactions, the feed's entries, search results, one's own reports.
   the viewer right now: they may see it and find it without its link, and it was not removed. Search asks it for every
   page it shows and the map for every pin, through `tokuly_social::sight`, which adds blocks and suspended accounts.
   Override it when one question can answer for all.
-- `shown_now(ids, viewer)` (optional) answers for the parts of a subject that are content of third people (a playlist's picture is
-  a video of anyone's): search asks it for playlists instead of storing them, because whether they are open changes
+- `pictures_now(ids, viewer)` (optional) gives the picture of a subject that is content of third people (a playlist's is
+  a video of anyone's): search and link cards ask for it instead of storing it, because whether it is open changes
   without an event.
+- `numbers_now(ids, viewer)` (optional) gives the numbers that are another for each reader (replies, comments, items), as the
+  subject's own page says them. Search asks for them for each page of hits; its documents have none.
 - `resolve_for_report(id, viewer)` (optional, defaults to `resolve`) is what `CreateReport` asks instead. A domain
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer
   received, so a withdrawal does not prevent the report. Its `title` (e.g. every version of an edited message) goes to
@@ -279,10 +284,12 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
 - `subject.emptied` — what was attached to the subject until the event was committed is removed (threads that began by
   then whole; shares, which are only counted, start over); what came later is about what took its place, and stays.
   The removed comments can still be reported, like deleted ones. Reports are **not** answered.
-- `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`.
+- `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`, also if the account they were about
+  was erased since.
 - `identity.user.deleted` — erases the user's comments (threads with replies), reactions, bookmarks, collections,
   reports they filed, screening rules, comment blocks, mentions and kept texts; purges everything on subjects they
-  owned. Reports about them stay without the owner reference. Counters of other people's subjects follow.
+  owned. Reports about the account end; those about what it made stay without the owner reference.
+  Counters of other people's subjects follow.
 - `social.user.blocked` — hides what either wrote on the other's subjects (see Behaviour); a late event after the
   block was lifted changes nothing.
 - `social.friend.prefs_changed`, `notify.mute.changed` — mirrored into `engagement_mutes` by when the event was committed, so
@@ -310,7 +317,9 @@ re-check.
 **Nobody hears of anything across a block.** An event about a comment does not go to people in a block with its author
 or with the author of what it answers; who reacted is not told to those for whom the reaction is not there. A push of
 totals does not go to those for whom not all of it changed: they get `counters_outdated`, and so does alone the author
-of a comment that only they see. What a block or its end does to the reader's own numbers, their client reads again
+of a comment that only they see. That the numbers moved and who moved them is one value in Valkey
+(`engagement:push:due:…`), noted at once and taken at once by the push that tells of it; a push that finds it taken
+sends nothing. What a block or its end does to the reader's own numbers, their client reads again
 ([client contract](realtime.md#client-contract), rule 3); a mute shows with the next read.
 
 `comment_added` / `comment_updated` carry the comment without viewer state and with everybody's number of replies.

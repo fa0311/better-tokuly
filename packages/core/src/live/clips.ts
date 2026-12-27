@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import { live } from "@tokuly/api";
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
+import { recordingUrl } from "./player";
 
 /** How short and how long a clip may be, as the server checks it (`CreateClip`). */
 export const CLIP_MIN_SECONDS = 0.1;
@@ -82,11 +83,10 @@ export function liveClipWindow(at: number): ClipBounds {
   return { min: Math.max(0, max - CLIP_WINDOW_SECONDS), max };
 }
 
-/** The recording of a stretch of a stream on air (`Playback.dvr_get_url`), to look at before cutting. */
-export function clipRecordingUrl(dvrGetUrl: string, startedAtMs: number, range: ClipRange): string {
-  const from = encodeURIComponent(new Date(startedAtMs + range.start * 1000).toISOString());
-  const length = Math.max(CLIP_MIN_SECONDS, range.end - range.start).toFixed(1);
-  return `${dvrGetUrl}&start=${from}&duration=${length}`;
+/** The recording of a stretch of a stream on air (`Playback.dvr_url`), to look at before cutting. */
+export function clipRecordingUrl(dvrUrl: string, startedAtMs: number, range: ClipRange): string {
+  const length = round1(Math.max(CLIP_MIN_SECONDS, range.end - range.start));
+  return recordingUrl(dvrUrl, startedAtMs + range.start * 1000, length);
 }
 
 /**
@@ -97,7 +97,7 @@ export function clipSourceOf(stream: live.Stream): ClipSource | undefined {
   const { summary } = stream;
   if (!summary || !isOpenStreamVisibility(summary.visibility)) return undefined;
   if (summary.status === live.StreamStatus.LIVE)
-    return stream.playback?.dvrGetUrl ? { streamId: summary.id } : undefined;
+    return stream.playback?.dvrUrl ? { streamId: summary.id } : undefined;
   return stream.archiveStatus === live.ArchiveStatus.READY && stream.archiveVideoId
     ? { videoId: stream.archiveVideoId }
     : undefined;

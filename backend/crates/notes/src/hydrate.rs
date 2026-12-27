@@ -19,7 +19,9 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Notes, channels, editing, markup,
+    Notes,
+    answers::AnswerRow,
+    channels, editing, markup,
     model::{NOTE_COLUMNS, NoteRow},
     note_counts,
     visibility::{CIRCLE, FOLLOWERS, PRIVATE, Viewer, sees_note},
@@ -57,6 +59,9 @@ struct Context<'a> {
     stamps: HashMap<Uuid, StampRef>,
     channels: HashMap<Uuid, ChannelRef>,
     polls: HashMap<Uuid, Poll>,
+    /// What Tokuly Bot answers to them, and the bot.
+    answers: HashMap<Uuid, AnswerRow>,
+    bots: HashMap<Uuid, UserSummary>,
     emoji: HashMap<String, Image>,
     muted_threads: HashSet<Uuid>,
     /// Referenced notes (quoted, or replied to) the viewer may see.
@@ -170,6 +175,11 @@ impl Context<'_> {
             attachment_details: row.attachment_details(),
             body: self.body(row).into(),
             poll: self.polls.get(&row.id).cloned().into(),
+            bot_answer: self
+                .answers
+                .get(&row.id)
+                .map(|answer| answer.shown(pick(&self.bots, answer.bot_id), self.viewer.is(row.author_id)))
+                .into(),
             channel: row.shown_channel().and_then(|id| self.channels.get(&id).cloned()).into(),
             edited_at: opt_ts(row.edited_at),
             edit_count: row.edit_count,
@@ -257,11 +267,17 @@ impl Notes {
         let mut emoji_names: Vec<String> = shown.iter().flat_map(|row| markup::facts(&row.body()).emoji).collect();
         emoji_names.sort();
         emoji_names.dedup();
-        let (users, stamps, channels, polls, emoji, muted_threads, apart) = tokio::try_join!(
+        let (users, stamps, channels, polls, (answers, bots), emoji, muted_threads, apart) = tokio::try_join!(
             tokuly_identity::summaries(core, &user_ids),
             tokuly_stamp::stamp_refs(core, viewer.id.as_slice(), &stamp_ids),
             channels::refs(core, &channel_ids),
             self.poll_views(viewer, &shown),
+            async {
+                let answers = self.answers_to(&note_ids).await?;
+                let bots: HashSet<Uuid> = answers.values().map(|answer| answer.bot_id).collect();
+                let bots = tokuly_identity::summaries(core, &Vec::from_iter(bots)).await?;
+                Ok((answers, bots))
+            },
             async {
                 if emoji_names.is_empty() {
                     return Ok(HashMap::new());
@@ -298,6 +314,8 @@ impl Notes {
             stamps,
             channels,
             polls,
+            answers,
+            bots,
             emoji,
             muted_threads,
             referenced,

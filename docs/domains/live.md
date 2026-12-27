@@ -1,6 +1,6 @@
 # live — streaming
 
-Crate `tokuly-live`, migrations `0900_live.sql` to `0911_live_streams_link_pending_index.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
+Crate `tokuly-live`, migrations `0900_live.sql` to `0912_live_stream_keys.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
 `LivePollService`, `LiveGiftService`, `ClipService`, `OverlayService`, `LiveAnalyticsService`; realtime `LiveEvent`).
 Depends on `identity`, `social`, `media`, `stamp`, `wallet` and `video`. The media server is MediaMTX
 (`infra/mediamtx/mediamtx.yml`, pinned in `compose.yaml`).
@@ -12,7 +12,7 @@ becomes a video.
 
 - Streams: title, description, genre/game, thumbnail, audience (including friends-only), scheduled start with
   reminders, DVR, auto-archive to a video. Ingest over RTMP, SRT or WHIP through MediaMTX with a public path
-  `live/<short_id>` and a secret stream key (rotatable); playback over LL-HLS or WebRTC (WHEP). Lifecycle: upcoming →
+  `live/<short_id>` and a secret stream key (rotatable, [one per access](#stream-keys)); playback over LL-HLS or WebRTC (WHEP). Lifecycle: upcoming →
   on air → ended → archived. HLS has lower qualities beside the encoder's own, for connections too slow for it
   ([below](#lower-qualities)). Viewer counts (concurrent, peak), likes, per-stream analytics for the streamer.
 - Chat: guests read, members post; stamps, pinned message, slow mode, members-only, link policy, banned words,
@@ -63,19 +63,28 @@ becomes a video.
 
 ### The media server
 
-MediaMTX asks `POST /hooks/live/auth` (`authMethod: http`) before anyone publishes, reads, uses the playback server or
+MediaMTX asks `POST /hooks/live/auth` (`authMethod: http`) before anyone publishes, reads or uses
 its control API:
 
 | `action` | Allowed when |
 |---|---|
-| `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is its stream key; on `ladder/<short_id>/<height>p` the credential is the ID of the run that makes the stream's lower qualities now |
+| `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is one of its [stream keys](#stream-keys), with nobody publishing under another; on `ladder/<short_id>/<height>p` the credential is the ID of the run that makes the stream's lower qualities now |
 | `read` | the stream is on air and open to everyone (and its owner not locked); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now. The run that makes the lower qualities may read its source. A lower quality is read by no one but this server |
-| `playback` | as `read`, with DVR on, and `start` after `started_at` and within the DVR window |
 | `api`, `metrics`, `pprof` | user `tokuly` with `TOKULY_MEDIAMTX_API_SECRET` (the worker) |
 
-MediaMTX records everything an encoder sends, including the owner's preview, but rewinding never reaches that: a
-`start` before `started_at` (to the millisecond) is refused, a stream not on air has no DVR, and clips and the archive are cut from
-`started_at`.
+MediaMTX records everything an encoder sends, including the owner's preview, but nobody is ever given that:
+[rewinding](#rewinding) serves no fragment from before `started_at`, a stream not on air has no DVR, and clips and the
+archive are cut from `started_at`.
+
+**Sound that comes before the picture.** MediaMTX waits until every track a WHIP sender offered has sent something (up to
+`webrtcTrackGatherTimeout`), then lines the tracks up as if they had begun together. Sound that was sent first is then
+behind the picture in the recording for good by as much as the picture was late; from five seconds on, the recorder also
+begins anew and drops the picture (`received too late`) until it has caught up. After ten seconds the stream goes on
+without a picture. Upstream: [bluenviron/mediamtx#6701](https://github.com/bluenviron/mediamtx/issues/6701), open with
+1.23.0. So `publishOverWhip` (`packages/webrtc`, the one publisher of the web, the app and the Studio) sends the sound
+once the first picture has gone out, at once where there is no picture, and after eight seconds without one, which it logs:
+such a recording can still be out of step. Other WHIP senders (OBS and the like) do as they do; what an operator can do
+is in [`hardware.md`](../operate/hardware.md#live-streams).
 
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
 credentials from `authHTTPAddress`, or `Bearer`); `?secret=` is refused so the secret stays out of access logs. A wrong
@@ -105,12 +114,14 @@ cached. Open sessions are cut on the media server: MediaMTX asks the hook once p
 every session it lets in with its viewer, and `Live::enforce_access(&stream, cut_unknown)` kicks the sessions of viewers
 who may no longer watch (after a change also sessions it cannot attribute; those reconnect through the hook). Only the
 HLS path is proven against the real server (`tests/mediamtx.rs`); WebRTC, RTMP and SRT readers go through the same
-code. The DVR has no sessions: every request asks the hook. A token cannot be bound to a device, so a passed-on token
+code. Rewinding has no sessions: every request is checked by itself. A token cannot be bound to a device, so a passed-on token
 works for someone else for its lifetime and is cut with its viewer.
 
 Lifecycle comes from the control API, not from hooks: the reconciler compares MediaMTX's path list with stream state. A
 path that came online marks the encoder connected (and puts an `auto_start` stream on air); a path that went away
-starts the reconnect grace of a stream on air; a publisher on a path nobody may publish to is kicked. States are
+starts the reconnect grace of a stream on air; a publisher on a path nobody may publish to is kicked. So is one that was
+let in with a [stream key](#stream-keys) that ended since, at every look until it is gone: ending a key disconnects its
+publisher, but MediaMTX may not answer at that moment, or the publisher may be just coming in. States are
 compared, so a restart of MediaMTX or of the worker loses nothing; when MediaMTX is unreachable for minutes its
 encoders are taken for gone.
 
@@ -125,6 +136,28 @@ anonymous viewers per address count in one stream's audience, and directories ("
 by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move. An embed on
 another site (`/embed/live/<id>`) reports as a guest from the press on play on, with a `client_id` made for that page;
 a stream that ended shows its recording there when everyone may watch that, else that it is over.
+
+### Rewinding
+
+`src/dvr.rs` serves the recording of a stream on air as HLS, at `/live/dvr/<short_id>/index.m3u8` (`Playback.dvr_url`)
+with `start` and `duration`. The web rewinds in it, and the clip editors of the web, the app and the Studio show from it
+what will be cut. MediaMTX's own playback server is off: what it answers has no byte ranges, without which WebKit plays
+no file.
+
+- **What it is made of**: MediaMTX records fragmented MP4, one fragment a second. A segment of the playlist is a stretch
+  of such a file as it is, so nothing is muxed. `mp4-atom` reads where the fragments are; what was read of a file is
+  remembered, and a file that is still written is read on from there. A piece is about five seconds and has a key frame
+  where the encoder sends them that often. Each file has an `EXT-X-MAP` of its own and begins after a discontinuity.
+- **Where it begins**: at the key frame before `start`, with `EXT-X-START` for the exact moment. After a time without an
+  encoder it begins with what came next. `EXT-X-PROGRAM-DATE-TIME` says when a piece was, which the web counts how far
+  behind it is by. It ends with a whole fragment, up to a second after what was asked for.
+- **Who may**: `start` lies after `started_at` (to the millisecond) and within the DVR window, and the viewer passes
+  `may_read`, the check of the hook. The playlist's addresses carry a grant: a keyed hash of the stream, the viewer, where
+  the playlist begins and when it runs out (its length and an hour). Every piece asks `may_read` again, so a viewer who may
+  no longer watch stops with the next one. A piece must be made of whole fragments, none from before `started_at` or
+  before the grant's beginning; anything else in the file is refused, whatever the address says. The first fragment of a
+  broadcast is the first that began after `started_at`, so up to a second and the wait for a key frame are missing there.
+- **Where it runs**: the `api` role reads `TOKULY_LIVE_RECORDINGS_DIR`, which it needs read-only.
 
 ### Lower qualities
 
@@ -222,14 +255,40 @@ a publication can let that one line through.
 
 ### API tokens
 
-Developer-platform tokens carry `live:read` / `live:write` (sensitive), with `social:read`, `wallet:read` and
-`wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`, `ListReceivedGifts`,
-`SendGift`); the per-RPC table is `tokuly_core::api_access`. A session is required for the stream key and going on air
-(credentials to broadcast as the channel), raids (they send the audience to somebody else's stream, which the words of
-`live:write` do not say), appointing and dismissing moderators (power that outlasts the token) and managing overlays
-(whose answers contain the widget's secret). Playback tokens never go to an API token:
-`GetStream`, `ReportWatching` and owner answers carry `playback` for a token caller only when the stream is on air and
-open to everyone.
+Developer-platform tokens carry `live:read`, `live:write` and `live:broadcast` (all sensitive), with `social:read`,
+`wallet:read` and `wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`,
+`ListReceivedGifts`, `SendGift`); the per-RPC table is `tokuly_core::api_access`. `live:broadcast` is having a
+stream key, going on air and raids: what viewers are shown, which `live:write` says it does not touch. A
+bot's token may hold it, as `live:write`, for the bot's own channels. A session is required for appointing and
+dismissing moderators (power that outlasts the token) and managing overlays (whose answers contain the widget's
+secret). Playback tokens never go to an API token: `GetStream`, `ReportWatching` and owner answers carry `playback`
+for a token caller only when the stream is on air and open to everyone.
+
+### Stream keys
+
+Whoever has a stream key broadcasts as the streamer, so a key is a credential of its own and belongs to one access
+(`live_stream_keys`):
+
+- **Every access has its own.** The person has theirs. A token, and an authorization of an application, with
+  `live:broadcast` gets another the first time it calls `GetIngestInfo` for the stream. Neither is told the other's,
+  and `RotateStreamKey` replaces only the caller's.
+- **A key ends with its access, at once**, on air too and whoever ended it: `AccessKeys` is registered with
+  [the one place an access ends](dev.md#where-an-access-ends) and deletes the key in the same transaction. A suspended
+  access (a bot switched off, an application taken down) loses its key too and gets a new one afterwards. Who published
+  with it is disconnected (`live.stream_key.ended`, and the reconciler until it is done); to the stream that is an encoder
+  that dropped. What ends without anything happening (a token past its time) is asked about when somebody comes with the
+  key and at every look at who publishes.
+- **A running publisher is not replaced by another key**, the person's own included: while one is connected, a publish
+  with another key is refused, and the same key may connect again. MediaMTX can only allow taking over a path or forbid
+  it for everyone (`overridePublisher`), and forbidding it would shut out an encoder that comes back before its old
+  connection is gone. So it is allowed there and the hook decides, by the connections it let in and their keys
+  (`live_publishers`). One it let in that never came holds the stream for 30 seconds, one that dropped until the next look.
+  One whose key ended holds it against nobody. Only MediaMTX's own answer takes a connection off that list, not its
+  silence: after an outage it is still known with which key each came.
+
+The person is told (`live.stream_key`) when an application's or a token's key ended **on air** and they did not end it
+themselves: that it no longer broadcasts, and that they can go on with their own key, in the studio of the stream. For a
+bot its owner is told, who has no access to the stream itself: that the bot is off the air, and where its tokens are.
 
 ## For other domains
 
@@ -247,9 +306,9 @@ tokuly_live::access::can_watch(&viewer, &stream.facts()) -> bool
 ```
 
 `Live::new(core, identity, cfg, wallet, media.ffmpeg())` runs in every process (it registers the topic guards of `live:` and `overlay:`
-the gateway needs); `live.http_routes()` is mounted at `/hooks/live` on the API listener, served with connect info
+the gateway needs); `live.dvr_routes()` is mounted at `/live/dvr` and `live.http_routes()` at `/hooks/live` on the API listener, served with connect info
 because the hook counts wrong secrets per peer address; the media role needs `ffmpeg` and `ffprobe` (the media domain's, `TOKULY_MEDIA_FFMPEG_PATH`). Deployment (`compose.yaml`,
-`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker and `media`) is in those files.
+`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker, `media` and, read-only, `api`) is in those files.
 
 ## Events
 
@@ -298,6 +357,7 @@ what it names is gone:
 - `identity.user.deleted` — their streams are erased, clips they cut or that were cut from their channels deleted, chat
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
   bookkeeping with the user's ID nulled, once those an earlier release left unfinished are settled or dropped.
+- `live.stream_key.ended` — its own: disconnects who publishes with a key that ended.
 - `identity.user.banned` / `.unbanned` — only a signal to look: `live_streams.suspended` follows whether the account is
   banned now. Streams, and the clips cut from the account's channels, leave or return to search; a stream on air ends.
 - `social.user.blocked` — moderator appointments and reminders between the two are removed and the blocked person's
@@ -330,6 +390,7 @@ User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `
 | `live.started` | subscribers; friends of the owner for friends-only streams | per the subscriber's notify level (ALL inbox + push, PERSONALIZED inbox, NONE nothing); friends inbox + push | Same collapse key. Only PUBLIC streams and those shared with an audience, to the people in that audience; not to people who got the reminder. |
 | `live.gift` | the streamer | inbox + push | Only while their dashboard is closed, on every device; actor the sender; collapsed per stream. |
 | `live.moderator` | the appointed user | inbox + push | Once per appointment; collapsed per channel. |
+| `live.stream_key` | the streamer; a bot's owner | inbox + push | The [stream key](#stream-keys) of an application or a token ended on air and they did not end it themselves. Once per ended access, whatever number of streams; collapsed per access. |
 
 The wallet adds `wallet.received` for the transfer to the inbox, [without a push](wallet.md#notifications).
 

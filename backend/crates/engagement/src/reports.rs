@@ -5,20 +5,30 @@
 //! has one open report per subject (a partial unique index says so); an open
 //! report that has gone unanswered for `report_repeat_days` is superseded by
 //! the next one instead of blocking it.
+//!
+//! What a report is about stays for the moderation team: from its transaction
+//! on the report holds the uploads its subject shows ([`report_holder`]), and
+//! hands them to the case. The server cannot read a message of a secret talk,
+//! so the reporter's device may bring the message's files, decrypted
+//! ([`Filing::evidence`]). They are held by the same holder and go with the
+//! rest; from the report on nobody but the case has them
+//! (`assets::hand_in`).
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*, subject::SubjectInfo};
+use tokuly_identity::existing;
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::{PageInfo, SubjectType},
+    common::{PageInfo, SubjectRef, SubjectType},
     engagement::{Report, ReportCategory, ReportStatus},
+    media::AssetPurpose,
 };
 
 use crate::{
     Engagement,
     events::{REPORT_CATEGORIES, REPORT_CREATED, ReportCreated},
-    subjects::{Subject, SubjectKey},
+    subjects::{Subject, SubjectKey, not_found},
     text,
 };
 
@@ -26,10 +36,14 @@ const SUBMITTED: i32 = ReportStatus::REPORT_STATUS_SUBMITTED as i32;
 const ACTION_TAKEN: i32 = ReportStatus::REPORT_STATUS_ACTION_TAKEN as i32;
 const NO_ACTION: i32 = ReportStatus::REPORT_STATUS_NO_ACTION as i32;
 const SUPERSEDED: i32 = ReportStatus::REPORT_STATUS_SUPERSEDED as i32;
+const ACCOUNT_DELETED: i32 = ReportStatus::REPORT_STATUS_ACCOUNT_DELETED as i32;
+const ACCOUNT: i32 = SubjectType::SUBJECT_TYPE_USER as i32;
 
 const _: () = {
     // The migration's partial indexes are on `status = 1`.
     assert!(SUBMITTED == 1 && SUPERSEDED == 4);
+    // The constraint `reports_subject_known`.
+    assert!(ACCOUNT == 1);
     assert!(REPORT_CATEGORIES.len() == ReportCategory::REPORT_CATEGORY_OTHER as usize);
 };
 
@@ -37,7 +51,8 @@ const _: () = {
 pub(crate) struct ReportRow {
     pub id: Uuid,
     pub subject_type: i32,
-    pub subject_id: Uuid,
+    /// `None` of an account that is erased ([`end_about_account`]).
+    pub subject_id: Option<Uuid>,
     pub subject_title: String,
     pub subject_path: String,
     pub category: i32,
@@ -54,7 +69,12 @@ impl ReportRow {
     pub(crate) fn to_proto(&self) -> Report {
         Report {
             id: self.id.to_string(),
-            subject: SubjectKey { kind: self.subject_type, id: self.subject_id }.to_ref().into(),
+            subject: SubjectRef {
+                r#type: self.subject_type.into(),
+                id: self.subject_id.map(|id| id.to_string()).unwrap_or_default(),
+                ..Default::default()
+            }
+            .into(),
             subject_title: self.subject_title.clone(),
             subject_path: self.subject_path.clone(),
             category: self.category.into(),
@@ -97,6 +117,18 @@ pub(crate) fn category_name(category: ReportCategory) -> &'static str {
     REPORT_CATEGORIES.get((category as usize).wrapping_sub(1)).copied().unwrap_or("OTHER")
 }
 
+/// What a reporter says, and sends along, of the subject they report.
+pub(crate) struct Filing<'a> {
+    pub category: ReportCategory,
+    pub text: &'a str,
+    pub forward_to_remote: bool,
+    /// Uploads for `ASSET_PURPOSE_REPORT_EVIDENCE`: the files of a message that the server cannot read.
+    pub evidence: &'a [Uuid],
+}
+
+/// What a report may bring of what it is about.
+const EVIDENCE_PURPOSES: &[AssetPurpose] = &[AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE];
+
 impl Engagement {
     /// Files a report (`ReportService.CreateReport`). `subject` is what the
     /// reporter received (`SubjectResolver::resolve_for_report`, without
@@ -108,9 +140,7 @@ impl Engagement {
         reporter_id: Uuid,
         subject: &Subject,
         shown_title: &str,
-        category: ReportCategory,
-        text: &str,
-        forward_to_remote: bool,
+        Filing { category, text, forward_to_remote, evidence }: Filing<'_>,
     ) -> AppResult<ReportRow> {
         let text = text::report_text(text)?;
         ensure!(
@@ -128,8 +158,16 @@ impl Engagement {
             )
             .await?;
 
+        for asset_id in evidence {
+            assets::require_ready(&self.core, *asset_id, reporter_id, EVIDENCE_PURPOSES).await?;
+        }
+
         let key = subject.key;
         let mut tx = self.core.db.begin().await?;
+        // An account that is erased from here on takes this report with it (`end_about_account`).
+        if key.kind == ACCOUNT {
+            existing::account(&mut *tx, key.id).await?.ok_or_else(not_found)?;
+        }
         // An open report nobody answered for long enough gives way.
         sqlx::query(
             "UPDATE reports SET status = $4, resolved_at = now()
@@ -146,7 +184,7 @@ impl Engagement {
         .await?;
         let report: Option<ReportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO reports (reporter_id, subject_type, subject_id, subject_owner_id, subject_title, subject_path, category, text)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             VALUES ($1, $2, $3, existing_account($4), $5, $6, $7, $8)
              ON CONFLICT (reporter_id, subject_type, subject_id) WHERE status = 1 DO NOTHING
              RETURNING {REPORT_COLUMNS}"
         )))
@@ -167,6 +205,17 @@ impl Engagement {
         let holder = report_holder(report.id);
         self.core.subjects.lock_for_report(&mut tx, key.subject_type(), key.id).await?;
         assets::keep_shown_by(&mut tx, key.subject_type(), key.id, &holder).await?;
+        if !evidence.is_empty() {
+            ensure!(
+                self.core.subjects.is_sealed(&mut tx, key.subject_type(), key.id).await?,
+                precondition,
+                "EVIDENCE_NOT_TAKEN",
+                "the moderation team can look at this itself; a report about it brings no files"
+            );
+            for asset_id in evidence {
+                assets::hand_in(&mut tx, *asset_id, &holder).await?;
+            }
+        }
         let chat_instructions = self.core.subjects.chat_instructions(&mut tx, key.subject_type(), key.id).await?;
         let original_url = self.core.subjects.original_url(&mut tx, key.subject_type(), key.id).await?;
         let event = ReportCreated {
@@ -216,27 +265,47 @@ impl Engagement {
         .await?;
         let info = page.finish(&mut rows, |row| row.id);
         // The title is what it said then; a warning may be over that by now.
-        let subjects = rows.iter().map(|row| (row.subject_type, row.subject_id));
+        let subjects = rows.iter().filter_map(|row| Some((row.subject_type, row.subject_id?)));
         let warned = self.core.subjects.behind_warning(subjects, Some(reporter_id)).await?;
         for row in &mut rows {
-            if let Some(warning) = warned.get(&row.subject_id) {
+            if let Some(warning) = row.subject_id.and_then(|id| warned.get(&id)) {
                 row.subject_title = warning.pick(language).to_owned();
             }
         }
         Ok((rows, info))
     }
 
-    /// The moderation team decided about these reports.
+    /// The moderation team decided about these reports. That holds also for
+    /// one whose account was erased before the decision arrived here.
     pub(crate) async fn resolve_reports(&self, report_ids: &[Uuid], action_taken: bool) -> AppResult<u64> {
         let resolved =
-            sqlx::query("UPDATE reports SET status = $2, resolved_at = now() WHERE id = ANY($1) AND status = $3")
+            sqlx::query("UPDATE reports SET status = $2, resolved_at = now() WHERE id = ANY($1) AND status = ANY($3)")
                 .bind(report_ids)
                 .bind(if action_taken { ACTION_TAKEN } else { NO_ACTION })
-                .bind(SUBMITTED)
+                .bind([SUBMITTED, ACCOUNT_DELETED])
                 .execute(&self.core.db)
                 .await?;
         Ok(resolved.rows_affected())
     }
+}
+
+/// An account's erasure ends the reports about it: they no longer say which
+/// account it was, and those that were open are closed as nobody's decision.
+/// The admin domain ends its cases the same way and tells the reporters.
+pub(crate) async fn end_about_account(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE reports
+         SET subject_id = NULL, subject_owner_id = NULL, subject_title = '', subject_path = '',
+             status = CASE WHEN status = $3 THEN $4 ELSE status END, resolved_at = COALESCE(resolved_at, now())
+         WHERE subject_type = $1 AND subject_id = $2",
+    )
+    .bind(ACCOUNT)
+    .bind(user_id)
+    .bind(SUBMITTED)
+    .bind(ACCOUNT_DELETED)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// The content was taken down: every open report about it led to action.

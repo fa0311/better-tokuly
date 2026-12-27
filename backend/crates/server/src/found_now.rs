@@ -1,7 +1,8 @@
 //! What a search shows is what its viewer may see at that moment, whatever the
 //! index still says: every kind of document, posted by one account, is looked
 //! for after the account was locked, blocked somebody or was suspended, with
-//! no domain having heard of it and no document changed.
+//! no domain having heard of it and no document changed. The numbers of a hit
+//! are its viewer's in the same way.
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
@@ -276,4 +277,47 @@ async fn a_moderator_of_the_site_finds_what_anybody_finds() {
     assert_eq!(world.found(Some(&world.stranger)).await, open, "a stranger");
     assert_eq!(world.found(Some(&moderator)).await, open, "a moderator");
     assert_eq!(world.found(Some(&world.author)).await, world.kinds(|_| true), "their owner");
+}
+
+/// The number beside a hit is as long as the list its viewer opens behind it.
+#[tokio::test]
+async fn a_hit_counts_what_its_viewer_reads_behind_it() {
+    let world = World::start().await;
+    let (author, follower, stranger) = (&world.author, &world.follower, &world.stranger);
+    let id = |wanted: &str| world.posted.iter().find(|(kind, _)| *kind == wanted).unwrap().1.clone();
+    let (answer, thread, community, pack) = (id("ANSWER"), id("THREAD"), id("COMMUNITY"), id("STAMP_PACK"));
+    let answered = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": answer });
+    for who in [follower, stranger] {
+        let comment = json!({ "subject": answered, "text": "me too" });
+        world.call(who, "engagement.v1.CommentService/CreateComment", comment).await;
+        world.call(who, "community.v1.CommunityService/JoinCommunity", json!({ "communityId": community })).await;
+        let reply = json!({ "threadId": thread, "body": "me too" });
+        world.call(who, "community.v1.CommunityBoardService/CreateReply", reply).await;
+    }
+    world.call(stranger, "social.v1.FriendService/BlockUser", json!({ "userId": follower.id })).await;
+
+    for (name, viewer, count) in [
+        ("the author", Some(author), 2),
+        ("who blocked", Some(stranger), 1),
+        ("who is blocked", Some(follower), 1),
+        ("a visitor", None, 2),
+    ] {
+        let ask = async |procedure: &str, request: Value| -> Value {
+            let answer = world.app.call(&format!("tokuly.{procedure}"), viewer, &request).await;
+            answer.unwrap_or_else(|error| panic!("{procedure} for {name}: {error}"))
+        };
+        let search = json!({ "query": world.word, "skipHistory": true, "page": { "limit": 50 } });
+        let found = ask("search.v1.SearchService/Search", search).await;
+        let hit = |id: &str, number: &str| -> Value {
+            let hit = found["hits"].as_array().unwrap().iter().find(|hit| hit["id"] == id).expect("found");
+            serde_json::from_str::<Value>(hit["extraJson"].as_str().unwrap()).unwrap()[number].clone()
+        };
+        let comments = ask("engagement.v1.CommentService/ListComments", json!({ "subject": answered })).await;
+        assert_eq!(comments["comments"].as_array().unwrap().len(), count, "comments for {name}");
+        assert_eq!(hit(&answer, "comment_count"), count, "comments on the hit for {name}");
+        let replies = ask("community.v1.CommunityBoardService/ListReplies", json!({ "threadId": thread })).await;
+        assert_eq!(replies["replies"].as_array().unwrap().len(), count, "replies for {name}");
+        assert_eq!(hit(&thread, "reply_count"), count, "replies on the hit for {name}");
+        assert_eq!(hit(&pack, "stamp_count"), 8, "stamps for {name}");
+    }
 }

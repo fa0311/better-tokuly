@@ -9239,6 +9239,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "percent-encoding",
  "protovalidate-buffa",
+ "psl",
  "rand 0.10.5",
  "redis",
  "reqwest 0.13.5",
@@ -9584,7 +9585,6 @@ dependencies = [
  "ipnet",
  "parking_lot 0.13.0",
  "protovalidate-buffa",
- "psl",
  "rand 0.10.5",
  "redis",
  "reqwest 0.13.5",
@@ -9641,6 +9641,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tokuly-core",
  "tokuly-identity",
  "tokuly-media",
@@ -10504,6 +10505,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

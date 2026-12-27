@@ -53,7 +53,8 @@ service ModerationService {
   // with the audiences, but not what the owner keeps to themself ("only me"
   // fields, hidden cards). For an open case about an account. Written to the
   // audit log (`case.profile_viewed`). Role: `moderator`. Errors:
-  // CASE_NOT_FOUND, CASE_CLOSED, NOT_AN_ACCOUNT (the case is about content),
+  // CASE_NOT_FOUND, CASE_CLOSED, CASE_ACCOUNT_DELETED (as ReopenCase),
+  // NOT_AN_ACCOUNT (the case is about content),
   // CONFLICT_OF_INTEREST (the case is about the caller, or the caller
   // reported it).
   rpc GetReportedProfile(GetReportedProfileRequest) returns (GetReportedProfileResponse);
@@ -61,6 +62,7 @@ service ModerationService {
   // what was asked for. For an open case about an account or about a change of
   // its birthdate. Written to the audit log (`case.birthdate_viewed`) before
   // anything is shown. Role: `moderator`. Errors: CASE_NOT_FOUND, CASE_CLOSED,
+  // CASE_ACCOUNT_DELETED,
   // NOT_AN_ACCOUNT, CONFLICT_OF_INTEREST (as GetReportedProfile).
   rpc GetCaseBirthdate(GetCaseBirthdateRequest) returns (GetCaseBirthdateResponse);
   // One upload of a case, with URLs that work for the caller for a while, also
@@ -104,7 +106,8 @@ service ModerationService {
   // Errors: CASE_NOT_FOUND, CASE_NOT_RESOLVED, CASE_SUPERSEDED (a newer open
   // case exists for the same subject), CONFLICT_OF_INTEREST (the case is
   // about the caller's own content or account), ACTION_NOT_APPLICABLE (a
-  // decided change of a birthdate).
+  // decided change of a birthdate), CASE_ACCOUNT_DELETED (the case was about an
+  // account that is deleted, and ended with it).
   rpc ReopenCase(ReopenCaseRequest) returns (ReopenCaseResponse);
   // Takes content down by reference, without a report. The owning domain
   // removes it and the owner is notified. An open case about the same subject
@@ -189,6 +192,7 @@ enum CaseSort {
 // Reports about one subject, handled together.
 message ModerationCase {
   string id = 1;
+  // Without `id`: an account that is deleted. The case ended with it.
   tokuly.common.v1.SubjectRef subject = 2;
   // Title or excerpt of the subject, captured with the latest report.
   string subject_title = 3;
@@ -209,7 +213,8 @@ message ModerationCase {
   google.protobuf.Timestamp last_reported_at = 12;
   // The fields below are set once the case is resolved. `resolution` stays
   // UNSPECIFIED for a case that was closed automatically because the owner's
-  // account was deleted (`resolution_reason` then says so).
+  // account, or the account it is about, was deleted (`resolution_reason` then
+  // says so).
   ModerationActionKind resolution = 13;
   // Whether the content was taken down as part of the resolution.
   bool content_removed = 14;
@@ -268,7 +273,7 @@ message ModerationCase {
 // about, or the pictures and videos of reported content.
 message CaseUpload {
   string asset_id = 1;
-  // There is a picture or a video that ViewCaseUpload shows.
+  // ViewCaseUpload has something of it to show, play or save.
   bool viewable = 2;
   // Withheld from everyone but its owner and moderators until the case is
   // decided.
@@ -292,6 +297,15 @@ message CaseUpload {
   // It is from another server: its address there. It has no owner here, and
   // `shown_in` is empty. Opening the address tells that server who looks.
   string remote_url = 11;
+  // It came with a report about a message of a secret talk: the reporter's
+  // device says that this is a file of the message. The server cannot read what
+  // was sent, so nothing says whether it is.
+  bool from_reporter = 12;
+  // What it is: its content type and size, and for what was sent as a file its
+  // name.
+  string content_type = 13;
+  int64 size_bytes = 14;
+  string file_name = 15;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -342,7 +356,8 @@ message ModerationAction {
   // The account the action was taken against, when there is one. Unset
   // while `target_withheld` is set.
   tokuly.common.v1.UserSummary target_user = 4;
-  // The content concerned, when there is one.
+  // What it is about, when there is something. Without `id`: an account that
+  // is deleted.
   tokuly.common.v1.SubjectRef subject = 5;
   string subject_title = 6;
   // The case this action belongs to; empty for direct actions.
@@ -721,6 +736,10 @@ message ViewCaseUploadResponse {
   tokuly.common.v1.Image image = 1;
   // The video, when it can be played from one URL.
   string video_url = 2;
+  // The sound of an upload without a picture.
+  string audio_url = 3;
+  // The file itself, to save it, for what is kept as it was uploaded.
+  string file_url = 4;
 }
 
 message GetReportedProfileRequest {

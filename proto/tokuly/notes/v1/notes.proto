@@ -82,6 +82,13 @@ service NoteService {
   // CIRCLE_NOT_FOUND, TOO_MANY_RECIPIENTS, RECIPIENT_NOT_FOUND, RATE_LIMITED
   // (visibility changes have a limit of their own).
   rpc SetNoteVisibility(SetNoteVisibilityRequest) returns (SetNoteVisibilityResponse);
+  // Asks Tokuly Bot again what one of the caller's notes asks, where it has
+  // no answer or none any more (`NoteBotAnswer.can_ask_again`). It counts for
+  // the caller's hourly limit like the first time, and ends like it: used up,
+  // the answer FAILED as LIMITED. A note that is answered or waits for its
+  // answer is returned as it is.
+  // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, RATE_LIMITED.
+  rpc AskBotAgain(AskBotAgainRequest) returns (AskBotAgainResponse);
   // Pins one of the caller's notes to the top of their profile (up to five,
   // the latest pinned first). Pinning a pinned note changes nothing.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, TOO_MANY_PINNED.
@@ -290,6 +297,55 @@ message Note {
   // How far `counters` are from the numbers everybody gets, which are the ones
   // pushed (NotesEvent.counters_changed). Unset when they are the same.
   NoteCountersApart counters_apart = 30;
+  // Set when the note asked Tokuly Bot something: what it answers, a part of the
+  // note like its poll. Whoever sees the note sees it.
+  NoteBotAnswer bot_answer = 31;
+}
+
+// The answer of Tokuly Bot to a note whose author mentions it (`@tokuly_bot`)
+// and may be answered. The note has it from the moment it is posted, as ASKED,
+// so clients keep its place. The answer is REMOVED when this note or one
+// above it that was read for the answer changes, whoever changes it: edited,
+// shared with others, marked for adults, deleted or taken down, or its author
+// locked or suspended. It is asked again only by its author (AskBotAgain).
+message NoteBotAnswer {
+  NoteAnswerState state = 1;
+  // The bot's account, for its name, picture, badge and profile.
+  tokuly.common.v1.UserSummary bot = 2;
+  // ANSWERED only: plain text, no markup (at most 1500 characters).
+  string text = 3;
+  // The note's author only: notes above this one were not read for the
+  // answer, because not everybody who sees this one sees them, or because
+  // whoever wrote them does not let AI services read their words.
+  bool notes_left_out = 4;
+  // The note's author only, FAILED only: why.
+  NoteAnswerFailure failure = 5;
+  // The note's author only: there is no answer, and AskBotAgain asks for one.
+  bool can_ask_again = 6;
+}
+
+enum NoteAnswerState {
+  NOTE_ANSWER_STATE_UNSPECIFIED = 0;
+  // The answer is on its way (NotesEvent.bot_answer_changed_id says when it is there).
+  NOTE_ANSWER_STATE_ASKED = 1;
+  NOTE_ANSWER_STATE_ANSWERED = 2;
+  // There will be none.
+  NOTE_ANSWER_STATE_FAILED = 3;
+  // It was taken back, because the note or one above it changed.
+  NOTE_ANSWER_STATE_REMOVED = 4;
+}
+
+enum NoteAnswerFailure {
+  NOTE_ANSWER_FAILURE_UNSPECIFIED = 0;
+  // The author asked as often as one can within an hour.
+  NOTE_ANSWER_FAILURE_LIMITED = 1;
+  // The AI service did not answer.
+  NOTE_ANSWER_FAILURE_UNAVAILABLE = 2;
+  // The AI service declined to answer this.
+  NOTE_ANSWER_FAILURE_REFUSED = 3;
+  // The bot or the AI assistant was switched off meanwhile, or the author has
+  // not agreed to who would receive the note now.
+  NOTE_ANSWER_FAILURE_NOT_ALLOWED = 4;
 }
 
 // What a caller's numbers of a note have more (or, below zero, less) than
@@ -760,6 +816,14 @@ message SetNoteVisibilityRequest {
 }
 
 message SetNoteVisibilityResponse {
+  Note note = 1;
+}
+
+message AskBotAgainRequest {
+  string note_id = 1;
+}
+
+message AskBotAgainResponse {
   Note note = 1;
 }
 
@@ -2432,6 +2496,9 @@ message NotesEvent {
     // the note are from everybody's may have changed. The value is the note's
     // ID: read its counters again, with `counters_apart`.
     string counters_outdated_id = 10;
+    // Topic: Tokuly Bot answered the note, will not, or was asked anew. The
+    // value is the note's ID: read it again (`Note.bot_answer`).
+    string bot_answer_changed_id = 11;
   }
 }
 

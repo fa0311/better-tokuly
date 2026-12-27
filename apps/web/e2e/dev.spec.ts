@@ -1,7 +1,9 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { create, toBinary } from "@bufbuild/protobuf";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { consentTo, shopApplication } from "./app-payments";
 import { type Account, createAccount, expect, PASSWORD, RpcError, rpc, test } from "./support";
 
@@ -856,4 +858,133 @@ test("no page of the app can be framed by another site", async ({ page, request,
     ? await victim.evaluate(() => document.body?.textContent ?? "").catch(() => "")
     : "";
   expect(framedText).not.toContain("ログイン");
+});
+
+test("a host is confirmed with the answer to a challenge, for a webhook and for a whole app, and nothing moves", async ({
+  page,
+  request,
+  me,
+}) => {
+  // Answers like an endpoint that knows nothing of challenges until it holds a secret.
+  let secret = "";
+  let status = 204;
+  const server: Server = createServer((incoming, outgoing) => {
+    incoming.resume();
+    const challenge = String(incoming.headers["webhook-challenge"] ?? "");
+    const headers: Record<string, string> = {};
+    if (challenge && secret) {
+      // As the endpoint verification of Standard Webhooks says, written out here.
+      const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+      const derived = createHmac("sha256", key).update("wev-v1").digest();
+      headers["webhook-challenge-response"] =
+        `v1,${createHmac("sha256", derived).update(challenge).digest("base64")}`;
+    }
+    outgoing.writeHead(status, headers).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const url = `http://127.0.0.1:${port}/hook`;
+
+  /** Presses the check of `where` with an endpoint that fails in two ways, and then answers. */
+  const confirm = async (
+    where: Locator,
+    below: Locator,
+    itsSecret: string,
+    { ofAnApp }: { ofAnApp: boolean },
+  ) => {
+    await expect(where.getByText("未確認", { exact: true })).toBeVisible();
+    await below.scrollIntoViewIfNeeded();
+    const before = await below.boundingBox();
+    const check = where.getByRole("button", { name: "確認する" });
+    const dialog = page.getByRole("dialog");
+    const again = dialog.getByRole("button", { name: "もう一度確認する" });
+    await check.click();
+    await expect(dialog.getByText("まだ確認できなかったよ")).toBeVisible();
+    await expect(dialog.getByText(/ヘッダーがひとつだけ必要/)).toBeVisible();
+    const example = dialog.getByText("endpointVerificationResponse");
+    await expect(example).toBeVisible();
+    // An app's host may be asked through somebody else's webhook: only there is the way out of that said.
+    await expect(dialog.getByText(/自分でもアプリを許可して/)).toBeVisible({ visible: ofAnApp });
+    await dialog.evaluate((it) =>
+      Promise.all(it.getAnimations({ subtree: true }).map((motion) => motion.finished)),
+    );
+    const shown = await example.boundingBox();
+    status = 500;
+    await again.click();
+    await expect(dialog.getByText("HTTP 500")).toBeVisible();
+    expect(await example.boundingBox(), "another failure moves nothing").toEqual(shown);
+    status = 204;
+    secret = itsSecret;
+    await again.click();
+    await expect(dialog.getByText("確認できたよ！")).toBeVisible();
+    await dialog.getByRole("button", { name: "閉じる" }).last().click();
+    await expect(dialog).toBeHidden();
+    await expect(where.getByText("確認ずみ", { exact: true })).toBeVisible();
+    expect(await below.boundingBox(), "what is below stays where it was").toEqual(before);
+    secret = "";
+  };
+
+  try {
+    let made: { webhook: { id: string }; secret: string };
+    try {
+      made = await rpc(
+        request,
+        `${WEBHOOKS}/CreateWebhook`,
+        { url, eventTypes: ["friend.added"] },
+        me,
+      );
+    } catch (error) {
+      test.skip(
+        error instanceof RpcError && error.reason === "WEBHOOK_URL_INVALID",
+        "this API only delivers to public https addresses (TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE is off), so a receiver inside the test cannot be reached",
+      );
+      throw error;
+    }
+    const section = (title: string) =>
+      page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
+    await page.goto(`/developers/webhooks/${made.webhook.id}`);
+    await confirm(
+      section("届け先の確認"),
+      page.getByRole("heading", { name: "配信ログ", exact: true }),
+      made.secret,
+      { ofAnApp: false },
+    );
+
+    // The owner of an application, for everybody who allowed it.
+    const shop = await shopApplication(request, me, ["dev:write", "social:read"]);
+    const customer = await createAccount(request, "customer");
+    const token = await consentTo(request, shop, customer, ["dev:write", "social:read"]);
+    const theirs = await callWithToken(request, `${WEBHOOKS}/CreateWebhook`, token, {
+      url,
+      eventTypes: ["friend.added"],
+    });
+    await page.goto(`/developers/apps/${shop}`);
+    await confirm(
+      section("届け先の確認"),
+      page.getByRole("heading", { name: "コインの支払い", exact: true }),
+      String(theirs.json.secret),
+      { ofAnApp: true },
+    );
+    // Servers for these tests refuse nothing for being too much: the answer of one that does stands in.
+    await page.route("**/ProveAppWebhookHost", (route) => {
+      const refused = create(dev.ProveAppWebhookHostResponseSchema, {
+        result: dev.WebhookChallengeResult.OVER_BUDGET,
+        attempt: { overBudget: dev.WebhookBudget.PERSON },
+        retryAt: { seconds: BigInt(Math.floor(Date.now() / 1000) + 1800) },
+      });
+      return route.fulfill({
+        contentType: "application/proto",
+        body: Buffer.from(toBinary(dev.ProveAppWebhookHostResponseSchema, refused)),
+      });
+    });
+    await section("届け先の確認").getByRole("button", { name: "確認する" }).click();
+    const refusal = page.getByRole("dialog");
+    await expect(refusal.getByText(/1時間に3回まで.*\d:\d\d からまた確認できるよ/)).toBeVisible();
+    await expect(refusal.getByRole("button", { name: "もう一度確認する" })).toBeHidden();
+    await refusal.getByRole("button", { name: "閉じる" }).last().click();
+    const now = await callWithToken(request, `${WEBHOOKS}/ListWebhooks`, token);
+    expect(now.json.webhooks).toMatchObject([{ hostProvedAt: expect.any(String) }]);
+  } finally {
+    server.close();
+  }
 });

@@ -6,6 +6,7 @@ import {
   GROUP_NAME_MAX,
   groupMembersRule,
   groupNameRule,
+  secretGroupNameRule,
 } from "@tokuly/core/chat/rules";
 import { ChevronRight, Lock, type LucideIcon, UsersRound, VenetianMask } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,12 +20,14 @@ import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
+import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities, useFeature } from "./api";
 import { TalkToBotRow } from "./bot";
 import { putConversation } from "./conversations";
+import { errorMessage } from "./errors";
 import { FriendPicker } from "./friend-picker";
 import { GroupIconPicker } from "./group-icon";
 import { useOpenDirect } from "./open-direct";
@@ -272,13 +275,14 @@ function KindButton({
 
 /**
  * A new group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its field. Into an
- * anonymous one nobody is put: whoever comes joins by its link. A secret one has only its members:
- * the server would read a name and an icon.
+ * anonymous one nobody is put: whoever comes joins by its link. A secret one has no icon, which the
+ * server would read; its name, if it is given one, this browser gives it once its keys are there.
  */
 function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId: string): void }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
+  const myId = useMe()?.user?.id;
   const [icon, setIcon] = useState<{ assetId: string; url: string } | null>(null);
   const [error, setError] = useState<string>();
   // The creator is a member too.
@@ -303,6 +307,12 @@ function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId:
         putConversation(queryClient, conversation);
         toast.success(t("group.created"));
         onDone(conversation.id);
+        const name = kind === "secret" && v.parse(secretGroupNameRule, value.name);
+        // The group is there: that it has no name yet is said beside it.
+        if (name && myId)
+          loadNow(() => import("./secret/talk"))
+            .then(({ secretTalks }) => secretTalks.rename(conversation.id, myId, name))
+            .catch((refusal) => toast.error(errorMessage(refusal)));
       } catch (refusal) {
         setError(refuseFields(formApi, refusal, GROUP_FIELD_OF_REASON, "chat"));
       }
@@ -313,10 +323,22 @@ function CreateGroup({ kind, onDone }: { kind: GroupKind; onDone(conversationId:
     <form.AppForm>
       <form.Form className="flex flex-col gap-4">
         {kind === "secret" ? (
-          <p className="flex items-start gap-2.5 rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            <Lock className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
-            {t("secret.group.notice")}
-          </p>
+          <>
+            <p className="flex items-start gap-2.5 rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
+              <Lock className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
+              {t("secret.group.notice")}
+            </p>
+            <form.AppField name="name" validators={{ onChange: secretGroupNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="chat"
+                  label={t("secret.group.name")}
+                  placeholder={t("group.namePlaceholder")}
+                  maxLength={GROUP_NAME_MAX}
+                />
+              )}
+            </form.AppField>
+          </>
         ) : (
           <FieldRow className="flex items-center gap-4">
             <GroupIconPicker

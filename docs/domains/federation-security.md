@@ -234,6 +234,8 @@ Ed25519; `Content-Digest` of B.2).
   actor's server. A failing cached key is fetched again once (rotation on the
   other side). One exception: an account's own `Delete` is believed with the key last
   seen of it when its server answers that the account is not there (404 or 410).
+  When the key cannot be fetched just now (no usable answer, or that server's limit is reached), the inbox answers 503
+  instead of 401, and the sender tries again: Misskey and Tokuly give up on a delivery that got a 401.
 - An actor changes only by its own signed `Update`, checked like a fetched document. A
   `Move` counts only when the new account, read from its server then, names
   the old one (`alsoKnownAs`), so nobody is sent followers they did not ask for; one the new account

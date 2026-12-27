@@ -139,11 +139,13 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep,
-    keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
+    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_in, hand_over, is_attached,
+    keep, keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
-pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};
+pub use crate::screening::{
+    Evidence, Screening, authorship_of, cases_keeping, evidence, holders_of, known_handed_in, view,
+};
 pub use crate::timed::{address_image_until, address_until};
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 
@@ -285,6 +287,16 @@ impl AssetRow {
         self.has_kind(AssetKind::ASSET_KIND_FILE) && !crate::recipe::publishes_files(self.asset_purpose())
     }
 
+    /// Whether the asset is ciphertext that only the devices of a secret talk can open.
+    pub fn is_sealed(&self) -> bool {
+        crate::recipe::is_opaque(self.asset_purpose())
+    }
+
+    /// Whether the asset came with a report, for the moderation team alone ([`hand_in`]).
+    pub fn is_evidence(&self) -> bool {
+        crate::recipe::is_evidence(self.asset_purpose())
+    }
+
     /// Whether the server produced the asset itself
     /// ([`crate::create_asset_from_file`]) rather than a client uploading it.
     pub fn is_server_made(&self) -> bool {
@@ -336,7 +348,8 @@ impl AssetRow {
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             // Only the message says it to the two people of the talk.
-            && !crate::recipe::is_opaque(purpose)
+            && !self.is_sealed()
+            && !self.is_evidence()
             && (self.is_playable() || !crate::screening::waits(purpose))
     }
 
@@ -408,13 +421,14 @@ impl AssetRow {
         }
     }
 
-    /// Gives a ready private file its temporary download URL. One that is withheld gets none.
+    /// Gives a ready private file its temporary download URL. One that is withheld gets none, and
+    /// neither does what is for the moderation team ([`Self::is_evidence`]).
     pub(crate) async fn sign_private_url(&mut self, core: &Core) -> AppResult<()> {
         self.sign_private_url_for(core, PRIVATE_URL_TTL).await
     }
 
     async fn sign_private_url_for(&mut self, core: &Core, valid: Duration) -> AppResult<()> {
-        if self.is_ready() && self.is_private_file() && !self.is_withheld() {
+        if self.is_ready() && self.is_private_file() && !self.is_withheld() && !self.is_evidence() {
             self.url = store::presigner(core)
                 .presign_download(&self.original_key, &self.file_name, &self.content_type, valid)
                 .await?;
@@ -678,20 +692,34 @@ static SETTLING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 /// How long a request waits for its files; a long video is thousands of objects.
 const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 
+/// What [`settle_files`] can say about the files it was asked for. Whatever it is not done with, a
+/// worker finishes, by the event of the hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "public addresses of files that are not in place answer nothing yet"]
+pub enum Settled {
+    /// All of them are where they belong.
+    InPlace,
+    /// It takes longer than a request waits.
+    Moving,
+    /// The move of one at least failed. The others were tried all the same.
+    Failed,
+}
+
 /// Has the files of `asset_ids` be where they belong now: call it after the
 /// commit that attached without an end what was only shown until one
 /// ([`attach_until`]), before its public addresses are handed out. They are there when
-/// this returns, unless that takes more than a few seconds: the event of the
-/// hold, which does the same in a worker, finishes it then, and this says `false`.
-pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) -> bool {
+/// this says [`Settled::InPlace`]; it waits a few seconds for that.
+pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) -> Settled {
     if asset_ids.is_empty() {
-        return true;
+        return Settled::InPlace;
     }
+    let mut failed = false;
     let settle = async {
         let _turn = SETTLING.acquire().await;
         for asset_id in asset_ids {
             if let Err(error) = crate::screening::placement::place_now(core, *asset_id).await {
                 tracing::warn!(%asset_id, %error, "the files of an upload are moved a little later");
+                failed = true;
             }
         }
     };
@@ -699,7 +727,11 @@ pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) -> bool {
     if !in_time {
         tracing::info!(?asset_ids, "the files of an upload take long to move; a worker finishes it");
     }
-    in_time
+    match (failed, in_time) {
+        (true, _) => Settled::Failed,
+        (false, true) => Settled::InPlace,
+        (false, false) => Settled::Moving,
+    }
 }
 
 /// The uploaded bytes of an asset, for domains that parse small uploads

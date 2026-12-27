@@ -4,6 +4,7 @@ import { postMoment } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
   type Account,
+  adminAccount,
   befriend,
   createAccount,
   createSharingAccount,
@@ -1532,6 +1533,39 @@ test("a live share link shows my moving pin to someone signed out, until it is r
   });
 
   // The link stays dead on a fresh visit.
+  await visitor.reload();
+  await expect(visitor.getByTestId("share-ended")).toBeVisible();
+  await outside.close();
+});
+
+test("an open live share page is over at once when its owner is suspended", async ({
+  browser,
+  request,
+}) => {
+  const owner = await createAccount(request, "shared");
+  await report(request, owner, sample(HERE.lat, HERE.lng));
+  const { share } = await rpc<{ share: { url: string } }>(
+    request,
+    "tokuly.geo.v1.LocationService/CreateLiveShare",
+    { durationSeconds: 3600 },
+    owner,
+  );
+  // Someone without an account has the page open.
+  const outside = await browser.newContext({ locale: "ja-JP" });
+  const visitor = await outside.newPage();
+  await visitor.goto(share.url);
+  await expect(visitor.getByTestId("share-pin")).toBeVisible({ timeout: 30_000 });
+
+  await rpc(
+    request,
+    "tokuly.admin.v1.UserAdminService/SuspendUser",
+    { userId: owner.userId, reason: "e2e", permanent: true },
+    await adminAccount(request),
+  );
+  await expect(visitor.getByTestId("share-ended")).toContainText("この共有はおわったよ", {
+    timeout: 20_000,
+  });
+  await expect(visitor.getByTestId("share-pin")).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByTestId("share-ended")).toBeVisible();
   await outside.close();

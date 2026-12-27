@@ -6,23 +6,23 @@
 import type { chat } from "@tokuly/api";
 import { isSecret } from "@tokuly/core/chat";
 import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
-import { deleteSecretDatabases } from "@tokuly/secret-talk/idb";
+import { deleteSecretDatabases, IdbStore } from "@tokuly/secret-talk/idb";
+import { namesIn } from "@tokuly/secret-talk/name";
 import {
   noSecrets,
   type Plain,
-  type SecretState,
   type TalkDevices,
   type TalkStatus,
 } from "@tokuly/secret-talk/state";
 import { arriving, HELD_BACK_MS } from "@tokuly/secret-talk/view";
 import { useEffect, useRef, useState } from "react";
-import { create } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
+import { useSecret } from "./held";
 
 export { payloadOf, peopleOf, uploadsOf } from "@tokuly/secret-talk/client";
 
-export const useSecret = create<SecretState>(noSecrets);
+export { useSecret };
 
 const NONE: Record<string, Plain> = {};
 
@@ -61,6 +61,14 @@ export function useWaitedFor(
 
 export const secretTalks = new SecretClient({
   open: async (userId) => (await loadNow(() => import("./runtime"))).openTalks(userId),
+  names: async (userId) => {
+    const store = new IdbStore(userId);
+    try {
+      return await namesIn(store);
+    } finally {
+      await store.close();
+    }
+  },
   change: (update) => useSecret.setState(update),
 });
 

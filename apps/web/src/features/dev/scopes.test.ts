@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  allowedForBots,
   groupScopes,
   levelOf,
   type ScopeEntry,
   splitScopes,
   withLevel,
+  withScope,
   writesWithoutSpending,
 } from "./scopes";
 
 const entry = (scope: string, sensitive = false): ScopeEntry => {
-  const [domain = "", level] = scope.split(":");
-  return { scope, domain, write: level === "write", sensitive };
+  const [domain = "", power = ""] = scope.split(":");
+  return { scope, domain, power, sensitive };
 };
 
 const CATALOGUE = [
@@ -34,6 +34,9 @@ const CATALOGUE = [
   entry("social:read"),
   entry("social:write"),
   entry("realtime:read"),
+  entry("live:read"),
+  entry("live:write"),
+  entry("live:broadcast", true),
   entry("wallet:read", true),
   entry("wallet:write", true),
 ];
@@ -52,11 +55,20 @@ describe("groupScopes", () => {
       "chat",
       "social",
       "realtime",
+      "live",
       "wallet",
     ]);
     expect(groups[0]).toMatchObject({ sensitive: true });
     expect(groups[6]?.write?.scope).toBe("notes:write");
     expect(groups[9]?.write).toBeUndefined();
+    // A power with a name of its own is no level, and marks no other scope of its domain.
+    expect(groups[10]).toMatchObject({
+      read: { scope: "live:read" },
+      write: { scope: "live:write" },
+      powers: [{ scope: "live:broadcast", sensitive: true }],
+      sensitive: false,
+    });
+    expect(groups[6]?.powers).toEqual([]);
   });
 });
 
@@ -74,6 +86,18 @@ describe("levels", () => {
     ]);
     expect(withLevel(["notes:write", "geo:read"], "notes", "none")).toEqual(["geo:read"]);
   });
+
+  it("chooses a named power apart from the level of its domain", () => {
+    expect(levelOf(["live:broadcast"], "live")).toBe("none");
+    expect(withLevel(["live:broadcast", "live:write"], "live", "none")).toEqual(["live:broadcast"]);
+    expect(withScope(["live:write"], "live:broadcast", true)).toEqual([
+      "live:write",
+      "live:broadcast",
+    ]);
+    expect(withScope(["live:write", "live:broadcast"], "live:broadcast", false)).toEqual([
+      "live:write",
+    ]);
+  });
 });
 
 describe("writesWithoutSpending", () => {
@@ -82,59 +106,6 @@ describe("writesWithoutSpending", () => {
     expect(writesWithoutSpending(["stamp:write", "wallet:write"])).toBe(false);
     expect(writesWithoutSpending(["stamp:read", "wallet:read"])).toBe(false);
     expect(writesWithoutSpending([])).toBe(false);
-  });
-});
-
-describe("allowedForBots", () => {
-  it("offers bots every read but the wallet's, and writing in the domains the backend allows", () => {
-    const offered = CATALOGUE.filter(allowedForBots).map((scope) => scope.scope);
-    expect(offered).toEqual([
-      "geo:read",
-      "identity:read",
-      "identity:write",
-      "media:read",
-      "media:write",
-      "notify:read",
-      "notify:write",
-      "search:read",
-      "search:write",
-      "feed:read",
-      "feed:write",
-      "notes:read",
-      "notes:write",
-      "chat:read",
-      "chat:write",
-      "social:read",
-      "social:write",
-      "realtime:read",
-    ]);
-  });
-
-  it("allows writing where people write", () => {
-    for (const domain of [
-      "identity",
-      "feed",
-      "shorts",
-      "notes",
-      "chat",
-      "social",
-      "stamp",
-      "live",
-    ]) {
-      expect(allowedForBots(entry(`${domain}:write`))).toBe(true);
-    }
-  });
-
-  it("refuses writing location, school and federation, and anything of the wallet", () => {
-    for (const scope of [
-      "geo:write",
-      "school:write",
-      "federation:write",
-      "wallet:read",
-      "wallet:write",
-    ]) {
-      expect(allowedForBots(entry(scope))).toBe(false);
-    }
   });
 });
 

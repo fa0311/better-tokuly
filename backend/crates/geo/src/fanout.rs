@@ -17,6 +17,7 @@ use crate::{
     ctx::OwnerCtx,
     geocode::Gazetteer,
     math::Point,
+    sight,
     state::{Area, Pin, StayPlace},
     visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer, Weather},
     wheres::postable,
@@ -86,8 +87,11 @@ pub(crate) enum Recipients<'a> {
 /// What becomes of someone's pin on friends' maps ([`Geo::update_maps`]).
 pub(crate) enum PinNews<'a> {
     /// It leaves the maps of these people, and so does all the person did:
-    /// the two are friends no more, or the person is on nobody's map.
+    /// the two are friends no more.
     Removed(&'a [Uuid]),
+    /// The person is on nobody's map: it leaves those of all friends in the
+    /// same way, and the pages of their live shares are over.
+    OnNoMap,
     /// Friends get it as they see it now.
     Shown(Recipients<'a>, Cause),
     /// Nothing is said about it: a pin that is being frozen must not twitch.
@@ -114,6 +118,15 @@ pub(crate) struct VisitNews {
     pub arrived: bool,
     pub at: DateTime<Utc>,
     pub place: Option<StayPlace>,
+}
+
+/// Who is told of a visit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VisitAudience {
+    /// The friends who see the precise pin: the map noticed it.
+    Onlookers,
+    /// All friends: the person said so (a check-in).
+    Friends,
 }
 
 impl Geo {
@@ -178,6 +191,12 @@ impl Geo {
             PinNews::Removed(viewers) => {
                 self.push_removed(viewers, owner).await;
                 self.tell_all_gone(viewers, owner).await?;
+            }
+            PinNews::OnNoMap => {
+                self.end_shares_of(owner).await?;
+                let friends = graph::friend_ids(&self.core, owner).await?;
+                self.push_removed(&friends, owner).await;
+                self.tell_all_gone(&friends, owner).await?;
             }
             // Nobody sees more or less of the owner than before.
             PinNews::Shown(recipients, Cause::Live) => return self.fan_out(owner, recipients, Cause::Live).await,
@@ -467,55 +486,53 @@ impl Geo {
         self.update_maps(owner, PinNews::Shown(Recipients::Only(viewers), Cause::Refresh)).await
     }
 
-    /// Publishes the owner's pin on the topic of each of their live shares.
-    pub(crate) async fn publish_shares(&self, owner: Uuid, pin: &Pin, ctx: &OwnerCtx) {
-        let now = Utc::now();
-        let live: Vec<&str> = ctx
-            .shares
-            .iter()
-            .filter(|share| share.expires_ms > now.timestamp_millis())
-            .map(|share| share.token.as_str())
-            .collect();
-        if live.is_empty() {
-            return;
-        }
-        let subject = Subject { id: owner, pin: Some(pin), ctx, online: false, weather: None };
-        let Some(view) = visibility::share_view(&self.view_env(now), &subject, ctx.ja) else { return };
-        for token in live {
-            self.core
-                .rt
-                .notify_topic(&crate::shares::topic(token), &frame(Event::Location(Box::new(view.clone()))))
-                .await;
-        }
-    }
-
-    /// Tells friends that the owner arrived at or left a place — those who
-    /// see the precise pin, and only what each may know about the place.
-    pub(crate) async fn push_visit_news(&self, owner: Uuid, ctx: &OwnerCtx, news: &[VisitNews]) -> AppResult<()> {
-        if news.iter().all(|item| item.place.is_none()) {
+    /// Publishes the pin to everyone following a live share, by the rows of
+    /// this moment ([`crate::sight`]): nothing goes out after a ban, or to a
+    /// share that ended. `ctx` only says whether there is a share to look for.
+    pub(crate) async fn publish_shares(&self, owner: Uuid, pin: &Pin, ctx: &OwnerCtx) -> AppResult<()> {
+        if ctx.shares.is_empty() {
             return Ok(());
         }
-        let now = Utc::now();
-        let mut viewers = graph::friend_ids(&self.core, owner).await?;
-        viewers.retain(|viewer| visibility::sees_precisely(ctx, *viewer, now));
-        self.tell_visit_news(owner, ctx, news, &viewers).await
+        let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &[owner]).await?;
+        let onlookers = self.onlookers_in(&mut tx, &held).await?;
+        let Some(ctx) = onlookers.ctx(owner) else { return Ok(()) };
+        let now = onlookers.now();
+        let subject = Subject { id: owner, pin: Some(pin), ctx, online: false, weather: None };
+        let Some(view) = visibility::share_view(&self.view_env(now), &subject, ctx.ja) else { return Ok(()) };
+        for share in ctx.shares.iter().filter(|share| share.expires_ms > now.timestamp_millis()) {
+            self.core
+                .rt
+                .notify_topic(&crate::shares::topic(&share.token), &frame(Event::Location(Box::new(view.clone()))))
+                .await;
+        }
+        // Held until it is out.
+        tx.commit().await?;
+        Ok(())
     }
 
-    /// Tells `viewers`, who may know where the owner is, what each may know
-    /// about the place.
+    /// Tells `audience` of arrivals and departures at places they may know
+    /// about, by the rows of this moment ([`crate::sight`]).
     pub(crate) async fn tell_visit_news(
         &self,
         owner: Uuid,
-        ctx: &OwnerCtx,
         news: &[VisitNews],
-        viewers: &[Uuid],
+        audience: VisitAudience,
     ) -> AppResult<()> {
         let with_place: Vec<(&VisitNews, &StayPlace)> =
             news.iter().filter_map(|item| item.place.as_ref().map(|place| (item, place))).collect();
-        if with_place.is_empty() || !ctx.active {
+        if with_place.is_empty() {
             return Ok(());
         }
-        for &viewer in viewers {
+        let mut tx = self.core.db.begin().await?;
+        let held = sight::hold(&mut tx, &[owner]).await?;
+        let onlookers = self.onlookers_in(&mut tx, &held).await?;
+        let Some(ctx) = onlookers.ctx(owner).filter(|ctx| ctx.active) else { return Ok(()) };
+        let viewers = match audience {
+            VisitAudience::Onlookers => onlookers.of(owner),
+            VisitAudience::Friends => onlookers.friends(owner),
+        };
+        for viewer in viewers {
             let share_labels = ctx.privacy.share_place_labels || ctx.sos_for(viewer);
             for (item, place) in &with_place {
                 let Some(shown) = visibility::shown_place(owner, place, share_labels, Some(viewer), true) else {
@@ -532,6 +549,8 @@ impl Geo {
                 self.push(viewer, Event::Visit(Box::new(event))).await;
             }
         }
+        // Held until it is out.
+        tx.commit().await?;
         Ok(())
     }
 

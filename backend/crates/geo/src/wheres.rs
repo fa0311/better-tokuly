@@ -686,10 +686,9 @@ impl Geo {
         Ok(())
     }
 
-    /// Draws the next [`ReadNumber`]: the numbers follow the order they are
-    /// asked for in, whatever process asks.
+    /// Draws a [`ReadNumber`], higher than all before, whichever process drew them.
     pub async fn read_number(&self) -> AppResult<ReadNumber> {
-        Ok(ReadNumber(sqlx::query_scalar("SELECT nextval('geo_read_numbers')").fetch_one(&self.core.db).await?))
+        Ok(ReadNumber(self.core.cache.moment("geo:reading").await?))
     }
 
     /// Deletes these `Where`s, with the entries that showed them.

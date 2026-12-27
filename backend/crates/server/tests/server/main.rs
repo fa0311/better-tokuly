@@ -15,6 +15,7 @@ mod moments_on_map;
 mod outbox_relay;
 mod short_of_a_clip_on_map;
 mod stamp_sales_migrations;
+mod stream_keys;
 mod video_poster_migrations;
 mod wheres;
 mod withdrawn_uploads_migrations;

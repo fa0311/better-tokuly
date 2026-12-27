@@ -101,12 +101,17 @@ service LiveStreamService {
   // first, then the scheduled ones.
   rpc ListFriendStreams(ListFriendStreamsRequest) returns (ListFriendStreamsResponse);
   // Where and with which key the encoder of a stream of the caller
-  // publishes.
+  // publishes. The key is the caller's own: the person has one, and every
+  // API token or authorized application with the scope `live:broadcast`
+  // another, which ends at once when its access does (revoked, withdrawn,
+  // expired, or the scope no longer asked for). While somebody publishes, the
+  // media server refuses every other key. When a key ended on air without the
+  // person's doing, they get a notification of the kind `live.stream_key`.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED, MEDIA_SERVER_NOT_CONFIGURED
   // (unavailable).
   rpc GetIngestInfo(GetIngestInfoRequest) returns (GetIngestInfoResponse);
-  // Replaces the stream key; an encoder publishing with the old one is
-  // disconnected.
+  // Replaces the caller's stream key; an encoder publishing with the old one
+  // is disconnected. Other keys of the stream stay.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED.
   rpc RotateStreamKey(RotateStreamKeyRequest) returns (RotateStreamKeyResponse);
   // Puts a stream on air whose encoder is connected (needed with
@@ -271,11 +276,13 @@ message Playback {
   string hls_url = 1;
   // WebRTC playback endpoint (WHEP).
   string whep_url = 2;
-  // Rewinding (only with DVR on). `dvr_list_url` returns the recorded
-  // timespans as JSON; `dvr_get_url` plus `&start=<RFC 3339>&duration=<seconds>`
-  // plays a range as fragmented MP4.
-  string dvr_list_url = 3;
-  string dvr_get_url = 4;
+  reserved 3, 4;
+  reserved "dvr_list_url", "dvr_get_url";
+  // Rewinding (only with DVR on): the HLS playlist of the recording from
+  // `start=<RFC 3339>` on for `duration=<seconds>`, which a player adds to the
+  // query. It may begin seconds earlier, at a key frame: `EXT-X-START` names
+  // the moment asked for.
+  string dvr_url = 9;
   // How far back viewers may rewind; 0 without DVR.
   int32 dvr_window_seconds = 5;
   // The token inside the URLs above, for players that send `Authorization:

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { holdAnswers } from "./answers";
 import { expectOwnCard, tagsOf } from "./page-tags";
 import {
@@ -8,7 +8,10 @@ import {
   FAKE_CAMERA,
   getStream,
   goLiveFromBrowser,
+  goLiveFromEncoder,
+  holdPictureBack,
   type Stream,
+  spanOf,
 } from "./streams";
 import {
   type Account,
@@ -188,6 +191,84 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await expect(viewer.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await expect(viewer.getByText("この配信は終了したよ")).toBeVisible();
   await viewer.context().close();
+});
+
+/** Waits until the video shows another picture than it began with, and says where it is. */
+async function runs(video: Locator): Promise<void> {
+  const at = () => video.evaluate((element: HTMLVideoElement) => element.currentTime);
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth))
+    .toBeGreaterThan(0);
+  const before = await at();
+  await expect.poll(at).toBeGreaterThan(before + 1);
+}
+
+test("a viewer rewinds a stream on air, and a clip is looked at before it is cut", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  const stop = await goLiveFromEncoder(request, me, stream);
+  await signInAs(page, await createAccount(request, "watcher"));
+  await page.goto(`/live/${stream.shortId}`);
+  const player = page.getByTestId("live-player");
+  await runs(player.locator("video"));
+
+  const back = player.getByRole("button", { name: "10秒もどる" });
+  await expect(back).toBeVisible({ timeout: 40_000 });
+  const asked = page.waitForResponse(/\/live\/dvr\/.+\/index\.m3u8/);
+  await back.click();
+  expect((await asked).status()).toBe(200);
+  await runs(player.locator("video"));
+  // Counted from when the picture was recorded: it begins at a key frame, which may be earlier.
+  const [, minutes, seconds] =
+    /(\d+):(\d+)/.exec(await player.getByTestId("live-latency").innerText()) ?? [];
+  const behind = Number(minutes) * 60 + Number(seconds);
+  expect(behind).toBeGreaterThanOrEqual(8);
+  expect(behind).toBeLessThan(25);
+  await player.getByRole("button", { name: "ライブに戻る" }).click();
+  await runs(player.locator("video"));
+
+  await page.goto(`/live/clips/new?stream=${stream.id}&at=0`);
+  const preview = page.getByTestId("clip-preview");
+  await expect
+    .poll(() => preview.evaluate((element: HTMLVideoElement) => element.readyState))
+    .toBeGreaterThanOrEqual(2);
+  await preview.evaluate((element: HTMLVideoElement) => {
+    element.muted = true;
+    return element.play();
+  });
+  await runs(preview);
+  stop();
+});
+
+test("a picture that comes later than the sound is recorded in step with it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  await holdPictureBack(page, 5000);
+  await goLiveFromBrowser(page, request, me, stream);
+  const { summary, playback } = await rpc<{
+    stream: { summary: { startedAt: string }; playback: { dvrUrl: string } };
+  }>(request, `${STREAMS}/GetStream`, { streamId: stream.id }, me).then((read) => read.stream);
+  const recording = new URL(playback.dvrUrl);
+  recording.searchParams.set("start", summary.startedAt);
+  recording.searchParams.set("duration", "6");
+  // Its first piece holds what was sent first.
+  await expect(async () => {
+    const { video, audio } = await spanOf(recording.href);
+    baseExpect(audio[1] - audio[0], JSON.stringify({ video, audio })).toBeGreaterThan(3);
+  }).toPass({ timeout: 30_000 });
+  const { video, audio } = await spanOf(recording.href);
+  const said = JSON.stringify({ video, audio });
+  baseExpect(Math.abs(video[0] - audio[0]), said).toBeLessThan(0.7);
+  baseExpect(Math.abs(video[1] - audio[1]), said).toBeLessThan(0.7);
+  await endStream(page);
 });
 
 test("a stream on air plays in a lower quality the viewer picks, and nothing moves", async ({
