@@ -4,7 +4,15 @@ import { AssetFailedError, TransferError } from "@tokuly/core/errors";
 import { learnRecordingLimit, processed, type UploadRequest } from "@tokuly/core/media";
 import { type Account, ensureActive } from "#/features/session/account";
 import { SERVER_URL } from "#/lib/config";
-import { deleteFile, putFile, slicePart } from "#/platform/transfer";
+import { deleteFile, lookAt, putFile, slicePart } from "#/platform/transfer";
+
+/** A file on the phone (a photo from the library or the camera), as the pickers hand it over. */
+export interface LocalFile {
+  uri: string;
+  name: string;
+  /** Its content type; "" when nobody said. */
+  type: string;
+}
 
 /**
  * Where one file's upload stands. Kept with the post it belongs to, so an
@@ -48,6 +56,45 @@ export interface UploadOptions {
   /** How the asset is while it is processed and checked (`until: "ready"`). */
   onUpdate?(asset: media.Asset): void;
   signal: AbortSignal;
+}
+
+/** The upload of a file that has not begun; a `LocalFileError` when the file is gone. */
+export function newUpload({ uri, name, type }: LocalFile): UploadState {
+  const found = lookAt(uri);
+  const contentType = type || found.type || "application/octet-stream";
+  return { uri, name, contentType, size: found.size };
+}
+
+/**
+ * Uploads a file that nothing resumes (a profile picture, a stamp, an import): resolves once its asset can
+ * be used. One that ends half-way is taken off the server.
+ */
+export async function uploadPicked(
+  account: Account,
+  purpose: media.AssetPurpose,
+  file: LocalFile,
+  options: Partial<Pick<UploadOptions, "onProgress" | "onUpdate" | "signal">> = {},
+): Promise<media.Asset> {
+  let state = newUpload(file);
+  try {
+    return await uploadFile(account, purpose, state, {
+      until: "ready",
+      save: (now) => {
+        state = now;
+      },
+      onProgress: options.onProgress ?? (() => {}),
+      onUpdate: options.onUpdate,
+      signal: options.signal ?? new AbortController().signal,
+    });
+  } catch (error) {
+    const { uploadId, completed } = state;
+    if (uploadId && !completed)
+      void account.api
+        .service(media.MediaService)
+        .abortUpload({ uploadId })
+        .catch(() => {});
+    throw error;
+  }
 }
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);

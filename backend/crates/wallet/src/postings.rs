@@ -235,7 +235,7 @@ pub(crate) async fn post(
                 .bind(&parties)
                 .fetch_one(&mut **tx)
                 .await?;
-        ensure!(!closed, precondition, "ACCOUNT_CLOSED", "this account was deleted");
+        ensure!(!closed, precondition, crate::ledger::ACCOUNT_CLOSED, "this account was deleted");
     }
     let inserted: Result<Uuid, sqlx::Error> = sqlx::query_scalar(
         "INSERT INTO wallet_entries (kind, reason, idempotency_key, from_user_id, to_user_id, amount, fee, refund_of, memo)

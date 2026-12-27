@@ -205,6 +205,13 @@ pub struct LocalActor {
     pub also_known_as: Vec<String>,
 }
 
+impl LocalActor {
+    /// The actor it moved to.
+    pub(crate) fn moved_to(&self) -> Option<&str> {
+        self.moved.as_ref().map(|moved| moved.uri.as_str())
+    }
+}
+
 /// The actor an account moved to, and since when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovedTo {

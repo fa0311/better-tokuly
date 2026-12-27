@@ -59,6 +59,7 @@ const SKIPPED: i16 = 2;
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct RoundRow {
     id: Uuid,
+    user_id: Uuid,
     question_ids: Vec<Uuid>,
     answered: i32,
     votes: i32,
@@ -67,7 +68,7 @@ struct RoundRow {
     rewarded_at: Option<DateTime<Utc>>,
 }
 
-const ROUND_COLUMNS: &str = "id, question_ids, answered, votes, completed_at, reward_coins, rewarded_at";
+const ROUND_COLUMNS: &str = "id, user_id, question_ids, answered, votes, completed_at, reward_coins, rewarded_at";
 
 impl RoundRow {
     fn poll_count(&self) -> i32 {
@@ -407,11 +408,11 @@ impl Ask {
     pub(crate) async fn current_round(&self, user: Uuid) -> AppResult<Round> {
         self.limit_round_calls(user).await?;
         self.ensure_bank().await?;
-        // A reward that could not be paid when its round ended is paid now,
-        // whether or not the cooldown is over. While that fails the coins are
-        // late, and nothing else is.
-        if let Err(e) = self.settle_unpaid(user).await {
-            tracing::warn!(%user, error = %e, "the reward of a round is still unpaid; it will be retried");
+        // A reward that could not be paid when its round ended does not wait
+        // for the job (`settle_unpaid_rounds`) once the player looks. While it
+        // fails the coins are late, and nothing else is.
+        if let Err(e) = self.settle_unpaid_rounds_of(user).await {
+            tracing::warn!(%user, error = %e, "the reward of a round is still unpaid; the job tries again");
         }
         let ahead = self.look_ahead(user).await?;
         let repair = self.waiting_poll(user).await?.map(|poll| Self::repair(&ahead.table, &poll));
@@ -610,10 +611,10 @@ impl Ask {
         };
         events::emit(&mut *tx, ROUND_COMPLETED, Key::of("round", round.id), Some(user), &completed).await?;
         tx.commit().await?;
-        let round = match self.settle_reward(user, &round).await {
+        let round = match self.settle_reward(&round).await {
             Ok(settled) => settled,
             Err(e) => {
-                tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; it will be retried");
+                tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; the job tries again");
                 round
             }
         };
@@ -624,50 +625,72 @@ impl Ask {
 // ───────────────────────────── the reward ─────────────────────────────
 
 impl Ask {
-    /// Pays the reward of every completed round of `user` that has not
-    /// been paid: normally none, one after a round whose payment failed. Each
-    /// has its turn; the first failure is returned at the end.
-    async fn settle_unpaid(&self, user: Uuid) -> AppResult<()> {
-        let unpaid: Vec<RoundRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {ROUND_COLUMNS} FROM ask_rounds WHERE user_id = $1 AND completed_at IS NOT NULL AND rewarded_at IS NULL ORDER BY id"
+    /// Pays the reward of every completed round that has been waiting for it
+    /// for more than a minute, whether or not its player comes back: the wallet
+    /// was down when the round ended, or the process stopped. Returns how many
+    /// were settled; the first failure is returned once every round had its turn.
+    pub async fn settle_unpaid_rounds(&self) -> AppResult<usize> {
+        let unpaid = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {ROUND_COLUMNS} FROM ask_rounds
+             WHERE completed_at < now() - interval '1 minute' AND rewarded_at IS NULL ORDER BY completed_at"
+        )))
+        .fetch_all(&self.core.db)
+        .await?;
+        self.settle_rewards(unpaid).await
+    }
+
+    /// The same for the rounds of `user` alone, as soon as they look.
+    async fn settle_unpaid_rounds_of(&self, user: Uuid) -> AppResult<usize> {
+        let unpaid = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {ROUND_COLUMNS} FROM ask_rounds
+             WHERE user_id = $1 AND completed_at IS NOT NULL AND rewarded_at IS NULL ORDER BY completed_at"
         )))
         .bind(user)
         .fetch_all(&self.core.db)
         .await?;
+        self.settle_rewards(unpaid).await
+    }
+
+    /// Gives each its turn; the first failure is returned at the end.
+    async fn settle_rewards(&self, unpaid: Vec<RoundRow>) -> AppResult<usize> {
+        let mut settled = 0;
         let mut turns = Turns::new("paying the reward of a round");
         for round in unpaid {
-            turns.took(round.id, self.settle_reward(user, &round).await);
+            settled += usize::from(turns.took(round.id, self.settle_reward(&round).await).is_some());
         }
-        turns.end()
+        turns.end().map(|()| settled)
     }
 
     /// Pays the reward of a completed round, once. The grant is the
     /// wallet's own transaction and idempotent on the round, so this can be
     /// repeated (and run twice at once) until `rewarded_at` is set; a wallet
     /// that is down delays the coins and nothing else.
-    async fn settle_reward(&self, user: Uuid, round: &RoundRow) -> AppResult<RoundRow> {
+    async fn settle_reward(&self, round: &RoundRow) -> AppResult<RoundRow> {
         let mut unpaid = false;
         if round.reward_coins > 0 {
             // The memo is shown in the user's coin history: the round, and
             // nothing about who was picked in it.
             let memo = serde_json::json!({ "round_id": round.id });
             let key = format!("{REWARD_REASON}:{}", round.id);
-            match ledger::grant(&self.core, user, round.reward_coins, REWARD_REASON, &key, memo).await {
+            match ledger::grant(&self.core, round.user_id, round.reward_coins, REWARD_REASON, &key, memo).await {
                 Ok(_) => {}
-                // A bot plays for nothing: the round is settled without coins.
-                Err(e) if e.reason == ledger::NOT_FOR_BOTS => unpaid = true,
+                // A bot plays for nothing, and an erased account has no wallet
+                // to pay into: the round is settled without coins.
+                Err(e) if e.reason == ledger::NOT_FOR_BOTS || e.reason == ledger::ACCOUNT_CLOSED => unpaid = true,
                 Err(e) => return Err(e),
             }
         }
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let settled = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE ask_rounds SET rewarded_at = COALESCE(rewarded_at, now()),
                                    reward_coins = CASE WHEN $2 THEN 0 ELSE reward_coins END
              WHERE id = $1 RETURNING {ROUND_COLUMNS}"
         )))
         .bind(round.id)
         .bind(unpaid)
-        .fetch_one(&self.core.db)
-        .await?)
+        .fetch_optional(&self.core.db)
+        .await?;
+        // Gone by now, with the account that was erased meanwhile: nothing is left to mark.
+        Ok(settled.unwrap_or_else(|| round.clone()))
     }
 }
 

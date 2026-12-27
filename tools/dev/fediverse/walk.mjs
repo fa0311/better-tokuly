@@ -1049,7 +1049,7 @@ async function walk(Server) {
         expect(!JSON.stringify(await bob.postsOf(umeThere)).includes(quiet), "nothing new", posts);
         return { open, posts };
       });
-      // With Mastodon this fails until #2846: nobody there follows ume any more, and only followers' servers are told.
+      // With Mastodon nobody there follows ume any more: every server that knows the account is told, not only followers'.
       await line("moves", OUT, "ume takes the move back", async () => {
         await ume.undoMove();
         await goesTo(umeThere, undefined, 60);

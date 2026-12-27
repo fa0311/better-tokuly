@@ -211,3 +211,27 @@ async fn a_dropped_request_leaves_the_account_usable_and_its_choice_stored() {
     let settings = call(&ctx, &aoi, "LocationService/GetGhostSettings", json!({})).await.unwrap();
     assert_eq!(settings["everyone"]["mode"], "GHOST_MODE_FROZEN", "{settings}");
 }
+
+/// Entering a region for the first time asks for the audience setting inside the transaction that counts the cell:
+/// more people at once than the pool has connections must not wait for each other's.
+#[tokio::test]
+async fn many_people_entering_a_new_region_at_once_do_not_starve_the_pool() {
+    let ctx = start().await;
+    ctx.geo.seed_regions().await.expect("seed regions");
+    let mut users = Vec::new();
+    for index in 0..BURST {
+        let user = ctx.app.user(&format!("traveller{index}")).await;
+        // Somewhere else first: the regions an account starts in are no news.
+        ctx.report(&user, vec![sample((43.0621, 141.3544), Utc::now() - chrono::Duration::days(1))]).await;
+        users.push(user);
+    }
+    let (ctx, started) = (&ctx, Instant::now());
+    join_all(users.iter().map(|user| async move {
+        ctx.report(user, vec![sample((35.6812, 139.7671), Utc::now() - chrono::Duration::minutes(5))]).await;
+    }))
+    .await;
+    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+    for user in &users {
+        assert!(!ctx.activities_of(user.id, "geo.new_region").await.is_empty(), "a new region is news");
+    }
+}

@@ -11,7 +11,7 @@ use tokuly_core::{
     AppResult,
     outbound::{Localized, NotificationRequest, TellsWhere},
     time::Time,
-    wheres::{NamedPlace, Source, Spot, SubjectKey, Where, Whereabouts},
+    wheres::{NamedPlace, ReadNumber, Source, Spot, SubjectKey, Where, Whereabouts},
 };
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -24,6 +24,9 @@ struct Sight(Arc<Mutex<HashSet<(Uuid, Uuid)>>>);
 
 #[async_trait]
 impl Whereabouts for Sight {
+    async fn read_number(&self) -> AppResult<ReadNumber> {
+        unreachable!()
+    }
     async fn here(&self, _: Uuid, _: Time) -> AppResult<Option<Spot>> {
         unreachable!()
     }

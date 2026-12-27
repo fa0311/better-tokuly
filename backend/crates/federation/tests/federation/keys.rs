@@ -423,6 +423,45 @@ async fn a_key_replaced_while_the_account_moves_is_told_with_the_move() {
     }
 }
 
+/// The name changed, and the document that says so was made just before the move ended: made again, or its `Update` is
+/// not sent and nobody hears of the name.
+#[tokio::test]
+async fn a_profile_that_changes_while_a_move_ends_is_told() {
+    let ctx = start().await;
+    let _counted = no_pass().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let (yui, _) = followed_from(&ctx, &[&there]).await;
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    let mut row = ctx.app.core.db.begin().await.unwrap();
+    let holder: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
+            .bind(yui.id)
+            .fetch_one(&mut *row)
+            .await
+            .unwrap();
+    sqlx::query("UPDATE users SET display_name = 'ゆい' WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let (told, ()) = tokio::join!(ctx.fed.announce_profile(yui.id), async {
+        behind(&ctx, holder, 1).await;
+        sqlx::query("UPDATE account_moves SET undone_at = now() WHERE user_id = $1")
+            .bind(yui.id)
+            .execute(&mut *row)
+            .await
+            .unwrap();
+        row.commit().await.unwrap();
+    });
+    told.unwrap();
+    ctx.deliver_all(&yui).await;
+    let object = there.last_of("Update")["object"].clone();
+    assert_eq!(object["name"], "ゆい");
+    assert!(object.get("movedTo").is_none());
+}
+
 #[tokio::test]
 async fn an_update_that_fails_beside_one_that_was_taken_does_not_end_the_pause() {
     let ctx = start().await;
@@ -717,9 +756,20 @@ async fn known_by(conn: &mut sqlx::PgConnection, user: &TestUser) -> Vec<(String
 }
 
 /// The inboxes `user` is known by once the table was filled from what is there, `times` times over, sorted.
-/// Rolled back: it goes over every account of the database the tests share.
-async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize) -> Vec<String> {
+/// Rolled back: it goes over every account of the database the tests share. `told`: the inboxes the rows of
+/// `federation_key_handovers` had then (until 2638), in a table of that name that only this connection sees.
+async fn carried_over(ctx: &Ctx, user: &TestUser, times: usize, told: &[String]) -> Vec<String> {
     let mut tx = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("CREATE TEMP TABLE federation_key_handovers (user_id uuid, inbox text) ON COMMIT DROP")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO pg_temp.federation_key_handovers SELECT $1, unnest($2::text[])")
+        .bind(user.id)
+        .bind(told)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1").bind(user.id).execute(&mut *tx).await.unwrap();
     for _ in 0..times {
         sqlx::raw_sql(include_str!("../../../../migrations/2632_federation_known_to_before.sql"))
@@ -814,7 +864,7 @@ async fn the_servers_known_before_are_carried_over() {
     let mut all = [&only_asked, &follows, &got_a_note].map(|remote| format!("http://{}/inbox", remote.host()));
     all.sort();
     assert_eq!(known_inboxes(&ctx, &yui).await, all);
-    assert_eq!(carried_over(&ctx, &yui, 1).await, all);
+    assert_eq!(carried_over(&ctx, &yui, 1, &[]).await, all);
 }
 
 /// Each place that names a server is enough on its own, an inbox also when no account of its server is stored any
@@ -827,7 +877,7 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
     ctx.fed.note_posted(note, yui.id).await.unwrap();
     let db = &ctx.app.core.db;
     let run = Uuid::now_v7().simple();
-    let mut all = Vec::new();
+    let (mut all, mut told) = (Vec::new(), Vec::new());
     // $1: the account, $2: an account elsewhere, $3: its inbox, $4: its server, $5: the note.
     for (place, sql) in [
         ("follower", "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)"),
@@ -850,11 +900,8 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
             "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, status, batch)
              VALUES ($1, 'accept', $2, $3, '{}', 'delivered', gen_random_uuid())",
         ),
-        (
-            "told",
-            "INSERT INTO federation_key_handovers (user_id, host, inbox, ready_at)
-             VALUES ($1, $4, $3, now() + interval '1 hour')",
-        ),
+        // Its row had the inbox, which is given to the migration below.
+        ("told", "TABLE given"),
         ("holds-unstored", "INSERT INTO federation_note_inboxes (note_id, inbox) VALUES ($5, $3)"),
         (
             "sent-unstored",
@@ -904,13 +951,16 @@ async fn every_place_that_named_a_server_before_carries_it_over() {
             .execute(db)
             .await
             .unwrap();
+        if place == "told" {
+            told.push(inbox.clone());
+        }
         if place != "cancelled" {
             all.push(inbox);
         }
     }
     all.sort();
-    assert_eq!(carried_over(&ctx, &yui, 1).await, all);
-    assert_eq!(carried_over(&ctx, &yui, 2).await, all, "again changes nothing");
+    assert_eq!(carried_over(&ctx, &yui, 1, &told).await, all);
+    assert_eq!(carried_over(&ctx, &yui, 2, &told).await, all, "again changes nothing");
 }
 
 /// Whoever blocks an account read it for that.
@@ -1092,6 +1142,42 @@ async fn a_farewell_taken_after_it_was_turned_on_again_leaves_the_server_known()
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
 }
 
+/// Turned off, on and off again while the first farewell is on its way: its answer says nothing of the second, which is
+/// still owed there. Turned on once more before that one goes, the account is told there of what follows.
+#[tokio::test]
+async fn an_earlier_farewell_does_not_answer_for_the_one_that_is_owed_now() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    let set = async |enabled: bool| {
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+    };
+    set(false).await;
+    let first = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    remote.takes(Duration::from_secs(3));
+    tokio::join!(async { assert_eq!(deliver(&ctx, first).await, Outcome::Delivered) }, async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        set(true).await;
+        // It reads the actor anew.
+        let follow = remote.follow("alice", &ctx.actor_url(&yui).await);
+        assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 202);
+        set(false).await;
+    });
+    remote.takes(Duration::ZERO);
+    let second = pending_to(&ctx, &yui, &remote, "delete_actor").await;
+    assert_eq!(second.len(), 1, "owed again");
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+    set(true).await;
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, [format!("http://{}/inbox", remote.host())]);
+
+    set(false).await;
+    let last = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    ctx.time_passes(&yui).await;
+    assert_eq!(deliver(&ctx, last).await, Outcome::Delivered);
+    assert!(known_to(&ctx, &yui).await.is_empty(), "the one that was owed was taken");
+}
+
 /// Turning it off writes the known servers and then the notes; an edit going out has its note and then writes the
 /// known servers. Neither waits for the other's rows of the known servers, which say what they said before.
 #[tokio::test]
@@ -1179,6 +1265,36 @@ async fn a_server_told_at_two_inboxes_has_the_key_when_one_takes_it() {
         ctx.time_passes(&yui).await;
         assert_eq!(deliver(&ctx, note).await, Outcome::Delivered);
         assert!(remote.received().pop().unwrap().signed_by(&new));
+    }
+}
+
+/// What waits for a server told at two inboxes looks again after the first attempt at either, and at once for one
+/// that is due.
+#[tokio::test]
+async fn what_waits_looks_again_after_the_next_attempt_at_any_inbox() {
+    let ctx = start().await;
+    let (_remote, yui, _) = followed_and_blocked(&ctx).await;
+    replace_key(&ctx, &yui).await;
+    let note = post(&ctx, &yui).await[0];
+    for (alice, bob, minutes) in [(Some(60), Some(300), 60), (Some(300), Some(60), 60), (Some(300), None, 0)] {
+        for (name, after) in [("alice", alice), ("bob", bob)] {
+            sqlx::query("UPDATE federation_deliveries SET retry_at = now() + make_interval(mins => $2) WHERE id = $1")
+                .bind(pending_at(&ctx, &yui, name, "update_actor").await)
+                .bind(after)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        }
+        // As if its time had come.
+        sqlx::query("UPDATE federation_deliveries SET retry_at = NULL WHERE id = $1")
+            .bind(note)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let Outcome::Waits(until) = deliver(&ctx, note).await else { panic!("the server is not told yet") };
+        // Ten minutes after the attempt.
+        let wait = (until - chrono::Utc::now()).num_seconds();
+        assert!((wait - (minutes + 10) * 60).abs() < 60, "{alice:?} {bob:?}: {wait} s");
     }
 }
 
@@ -1404,7 +1520,7 @@ async fn a_follower_carried_over_is_told_where_it_is_when_its_server_shares_no_i
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    let carried = carried_over(&ctx, &yui, 1).await;
+    let carried = carried_over(&ctx, &yui, 1, &[]).await;
     sqlx::query("DELETE FROM federation_known_to WHERE user_id = $1")
         .bind(yui.id)
         .execute(&ctx.app.core.db)
