@@ -311,8 +311,8 @@ export default {
       title: "Secret group",
       createTitle: "New secret group",
       createLead: "Encrypted, for its members' eyes only!",
-      notice:
-        "It's encrypted: only its members' devices can read it. It has no name or icon, so it shows up by its members' names.",
+      notice: "It's encrypted: only its members' devices can read it, and its name too.",
+      name: "Group name (optional)",
     },
     devices: {
       open: "Devices",
@@ -396,6 +396,7 @@ export default {
     membersAdded: "{{actor}} added {{targets}}",
     memberLeft: "{{actor}} left",
     memberRemoved: "{{actor}} removed {{targets}}",
+    secretGroupRenamed: "{{actor}} changed the group's name",
     renamed: "{{actor}} renamed the group to “{{name}}”",
     iconChanged: "{{actor}} changed the group icon",
     ownerHanded: "{{actor}} handed the group over to {{targets}}",
@@ -955,6 +956,8 @@ export default {
     UNUSED_QUOTA_EXCEEDED:
       "Too many files waiting to be sent. Wait a bit or discard drafts you don't need",
     SECRET_TALK_NOT_READY: "The keys aren't ready yet. Wait a moment and send again!",
+    SECRET_NAME_NOT_YET:
+      "Someone's app is too old to show a group name. Try again once everyone has updated!",
     SECRET_FILE_TOO_LARGE: "That file is too large for a secret talk",
     SECRET_FILE_UNSUPPORTED:
       "Secret talks can't send this format. Try a JPEG photo or an MP4 video",
