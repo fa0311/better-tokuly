@@ -118,7 +118,7 @@ impl Audit {
     /// author, the entry is marked as being about them.
     pub fn for_case(mut self, case: Option<&CaseRow>) -> Self {
         if let Some(case) = case.filter(|case| case.owner_hidden) {
-            self.hidden_subject = Some((case.subject_type, case.subject_id));
+            self.hidden_subject = case.subject();
         }
         self
     }
@@ -201,10 +201,12 @@ impl Audit {
     }
 
     /// Writes the entry. Pass the open transaction of the change it describes.
+    /// An affected account that is erased is not named, and its ID is not written.
     pub async fn record<'e, E: PgExecutor<'e>>(self, executor: E) -> AppResult<()> {
         sqlx::query(
             "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id, untimed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+             SELECT $1, $2, $3, CASE WHEN $3 = 'user' AND person.id IS NULL THEN '' ELSE $4 END, person.id, $6, $7, $8, $9, $10, $11, $12, $13
+             FROM (SELECT existing_account($5) AS id) person",
         )
         .bind(self.actor_id)
         .bind(self.action)
@@ -253,10 +255,16 @@ pub(crate) struct Looks {
 /// One entry for the calls of an hour: the unique index `admin_audit_log_one_look` decides which are one look,
 /// also when they come at once. One at somebody hidden is never one with a look that names whose the thing is: a
 /// question has one ID as what its recipient answered and as what its hidden sender asked.
-/// A filter may name an account that never was; the target still says which.
+///
+/// Where there is no such account any more, the entry says that an account was
+/// opened that is erased, and not which: the log does not take back an ID that the
+/// erasure took out (`cleanup.rs`). Nothing tells two such looks for one, so each
+/// is an entry of its own.
 const LOOK: &str = "INSERT INTO admin_audit_log
         (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id, look_hour)
-     VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10, date_trunc('hour', now()))
+     SELECT $1, $2, $3, CASE WHEN person.unnamed THEN '' ELSE $4 END, person.id, $6, $7, $8, $9, $10,
+            CASE WHEN NOT person.unnamed THEN date_trunc('hour', now()) END
+     FROM (SELECT id, $3 = 'user' AND id IS NULL AS unnamed FROM (SELECT existing_account($5) AS id) account) person
      ON CONFLICT (target_type, target_id, actor_id, action, look_hour, ip, target_hidden, COALESCE(after, 'null'::jsonb))
         WHERE look_hour IS NOT NULL
      DO UPDATE SET times = admin_audit_log.times + 1, last_at = now()";

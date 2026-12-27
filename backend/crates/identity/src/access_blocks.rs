@@ -22,6 +22,7 @@ use std::net::IpAddr;
 use ipnet::IpNet;
 use sqlx::{PgConnection, PgExecutor, Postgres, QueryBuilder};
 use tokuly_core::{
+    host::Host,
     prelude::*,
     proxies::{network_of, parse_network},
 };
@@ -134,10 +135,9 @@ impl Target {
             "BLOCK_TARGET_INVALID",
             "enter the domain alone, without a name before the @"
         );
-        let Ok(url::Host::Domain(domain)) = url::Host::parse(domain) else { return Err(invalid()) };
+        let host = Host::parse(domain).ok_or_else(invalid)?;
         // `None`: a public suffix (`co.jp`), under which anybody registers.
-        let registrable = registrable(&domain).ok_or_else(invalid)?;
-        Ok(Self::Domain(registrable.to_owned()))
+        Ok(Self::Domain(host.registrable().ok_or_else(invalid)?.to_owned()))
     }
 
     /// Whether it stops someone from `address`, or with the mail address `email`.
@@ -154,11 +154,6 @@ impl Target {
             Self::Domain(domain) => (None, Some(domain)),
         }
     }
-}
-
-/// The part of a host name somebody registered (the Public Suffix List).
-fn registrable(domain: &str) -> Option<&str> {
-    psl::domain_str(domain)
 }
 
 /// The domain of a mail address and every domain above it: a block of any of

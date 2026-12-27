@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     api_access::{Caller, caller_for},
+    api_tokens::own_token_required,
     auth::{AuthContext, AuthState, ClientMeta},
     error::{AppError, AppResult},
 };
@@ -36,6 +37,15 @@ pub trait CtxExt {
         let auth = self.auth()?;
         auth.ensure_session()?;
         Ok(auth)
+    }
+    /// The caller, acting for themselves: with a session, or with a token they
+    /// made. Not an application they allowed something.
+    fn require_own_credential(&self) -> AppResult<&AuthContext> {
+        let auth = self.auth()?;
+        match &auth.api_token {
+            Some(token) if !token.kind.is_own() => Err(own_token_required()),
+            _ => Ok(auth),
+        }
     }
     /// Fails in an RPC that is not listed as one of staff: whether it shows
     /// somebody's data, and so leaves an entry, is said there.

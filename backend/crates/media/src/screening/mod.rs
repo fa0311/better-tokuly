@@ -28,7 +28,7 @@ use buffa::Enumeration as _;
 use chrono::{DateTime, Utc};
 use image::RgbImage;
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{events, prelude::*, subject::Authorship};
 use tokuly_proto::media::{AssetPurpose, AssetStatus};
 
 use crate::{
@@ -231,6 +231,9 @@ pub(crate) async fn settle(
         set_held(&mut *conn, asset_id, hold).await?;
     }
     if case {
+        if unnamed {
+            shown_unnamed(&mut *conn, &[asset_id]).await?;
+        }
         sqlx::query(
             "WITH kept AS (
                  INSERT INTO media_asset_holders (asset_id, holder, open, keeps) VALUES ($1, $2, false, true)
@@ -281,9 +284,10 @@ async fn flag(conn: &mut PgConnection, asset_id: Uuid, state: &State, how: Flagg
     Ok(())
 }
 
-/// These uploads are shown without their uploader's name now. That stays
-/// known when what shows them is gone: screening may look at one only then,
-/// and its case must not name the owner either ([`settle`]).
+/// These uploads are shown without their uploader's name now, or were to be
+/// when the gate stopped them. That stays known when what shows them is gone:
+/// screening may look at one only then, and its case must not name the owner
+/// either ([`settle`], [`authorship_of`]).
 pub(crate) async fn shown_unnamed(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<()> {
     sqlx::query("UPDATE media_assets SET shown_unnamed = true WHERE id = ANY($1) AND NOT shown_unnamed")
         .bind(assets)
@@ -622,14 +626,19 @@ pub async fn view(core: &Core, holders: &[String], asset_id: Uuid) -> AppResult<
     }
 }
 
-/// Whose upload a case is about, also after its content was deleted; nobody's when it is from another server.
-pub async fn owner_of(core: &Core, asset_id: Uuid) -> AppResult<Option<Uuid>> {
-    let owner: Option<Option<Uuid>> =
-        sqlx::query_scalar("SELECT owner_id FROM media_assets WHERE id = $1 AND purged_at IS NULL")
-            .bind(asset_id)
-            .fetch_optional(&core.db)
-            .await?;
-    Ok(owner.flatten())
+/// Whose upload a case is about, also after its content was deleted; nobody's when it is from another server. One that
+/// was shown without its uploader's name, or was to be, hides them for good, and so does what was handed in with a
+/// report: whose it is says who reported.
+pub async fn authorship_of(core: &Core, asset_id: Uuid) -> AppResult<Authorship> {
+    let known: Option<(bool, Option<Uuid>)> = sqlx::query_as(
+        "SELECT shown_unnamed OR purpose = $2, CASE WHEN purged_at IS NULL THEN owner_id END
+         FROM media_assets WHERE id = $1",
+    )
+    .bind(asset_id)
+    .bind(AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE as i32)
+    .fetch_optional(&core.db)
+    .await?;
+    Ok(known.map_or_else(Authorship::default, |(hidden, account)| Authorship { hidden, account }))
 }
 
 /// The cases that keep an asset as their evidence, by the ID in their holder.

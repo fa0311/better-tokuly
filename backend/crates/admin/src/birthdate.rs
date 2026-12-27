@@ -42,7 +42,7 @@ impl Admin {
         // The event is the case's ID, as for screening: no second case.
         sqlx::query(
             "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, last_reported_at, automatic)
-             SELECT $1, $2, $3, id, $5, true FROM users WHERE id = $4 AND deleted_at IS NULL
+             SELECT $1, $2, $3, owner, $5, true FROM existing_account($4) AS owner WHERE owner IS NOT NULL
              ON CONFLICT DO NOTHING",
         )
         .bind(event.id)
@@ -107,7 +107,8 @@ impl Admin {
             return Ok(None);
         }
         let accept = resolution.action == ModerationActionKind::MODERATION_ACTION_KIND_CHANGE_BIRTHDATE;
-        let decided = self.identity.decide_birthdate_on(&mut *conn, case.subject_id, staff.id, accept).await?;
+        let (_, request_id) = case.subject_to_act_on()?;
+        let decided = self.identity.decide_birthdate_on(&mut *conn, request_id, staff.id, accept).await?;
         let (Some(changed), Some(person)) = (decided, case.subject_owner_id) else {
             ensure!(!accept, precondition, "ACTION_NOT_APPLICABLE", "this change does not wait any more");
             return Ok(None);
@@ -133,7 +134,7 @@ impl Admin {
         NewAction::new(ModerationActionKind::MODERATION_ACTION_KIND_CHANGE_BIRTHDATE, Some(staff.id))
             .target(case.subject_owner_id)
             .case(Some(case.id))
-            .subject(case.subject_type, case.subject_id, "")
+            .subject(case.subject(), "")
             .texts("", &resolution.note)
     }
 

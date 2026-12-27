@@ -24,8 +24,8 @@ export function isSecret(conversation: Pick<chat.Conversation, "kind">): boolean
 }
 
 /**
- * Whether a group has a name and an icon of its own, and links that let people in. A secret one has
- * none of these: the server would know what it is called, and whoever holds a link could read it.
+ * Whether the server has a group's name and icon, and links that let people in. A secret one has none
+ * of these: what it is called only its devices know, and whoever holds a link could read it.
  */
 export const isNamedGroup = (conversation: Pick<chat.Conversation, "kind">): boolean =>
   isGroup(conversation) && !isSecret(conversation);

@@ -360,3 +360,37 @@ async fn looks_at_a_community_fold_like_others_and_the_log_names_it() {
     let log = app.call::<_, Value>("tokuly.admin.v1.SystemService/ListAuditLog", Some(&staff), &json!({})).await;
     assert_eq!(log.unwrap_err().reason, "FORBIDDEN");
 }
+
+/// The log does not take back the ID the erasure took out of it: it says that an erased account's page was opened, for
+/// each time, and not whose it was.
+#[tokio::test]
+async fn the_page_of_an_erased_account_is_on_record_without_its_id() {
+    let (app, _admin) = start().await;
+    let staff = app.user_with_roles("staff", &["admin"]).await;
+    let mut erased = Vec::new();
+    for name in ["one", "two"] {
+        let person = app.user(name).await.id;
+        sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+            .bind(person)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        let of_user = json!({ "userId": person });
+        app.call::<_, Value>("tokuly.admin.v1.UserAdminService/GetUser", Some(&staff), &of_user).await.unwrap();
+        let of_owner = json!({ "ownerId": person });
+        app.call::<_, Value>("tokuly.admin.v1.ModerationService/ListCases", Some(&staff), &of_owner).await.unwrap();
+        erased.push(person.to_string());
+    }
+    let look = |action: &str| (action.to_owned(), "user:".to_owned(), None);
+    let mut seen = on_record(&app, &staff).await;
+    seen.sort();
+    let cases = look("user.cases_viewed");
+    assert_eq!(seen, [cases.clone(), cases, look("user.viewed"), look("user.viewed")]);
+    let entries: Vec<String> =
+        sqlx::query_scalar("SELECT to_jsonb(l)::text FROM admin_audit_log l WHERE actor_id = $1")
+            .bind(staff.id)
+            .fetch_all(&app.core.db)
+            .await
+            .unwrap();
+    assert!(entries.iter().all(|entry| erased.iter().all(|id| !entry.contains(id))), "{entries:?}");
+}

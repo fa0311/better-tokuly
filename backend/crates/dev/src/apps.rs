@@ -459,6 +459,43 @@ impl AppService for Dev {
         .await
     }
 
+    async fn list_app_webhook_hosts(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListAppWebhookHostsRequest>,
+    ) -> ServiceResult<ListAppWebhookHostsResponse> {
+        handle(async {
+            let app = self.owned_app(parse_id(request.app_id)?, ctx.require_session()?.user_id).await?;
+            let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
+            let mut rows = self.app_webhook_hosts(app.id, None, page.decode()?, page.fetch()).await?;
+            let info = page.finish(&mut rows, |row| row.id);
+            let hosts = rows.iter().map(|row| row.to_proto()).collect();
+            ok(ListAppWebhookHostsResponse { hosts, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn prove_app_webhook_host(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ProveAppWebhookHostRequest>,
+    ) -> ServiceResult<ProveAppWebhookHostResponse> {
+        handle(async {
+            let owner = ctx.require_own_credential()?.user_id;
+            let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
+            ensure!(app.is_active(), precondition, "APP_DISABLED", "nothing is sent for a disabled application");
+            let (host, challenged) = self.challenge_app_host(app.id, owner, request.host).await?;
+            ok(ProveAppWebhookHostResponse {
+                result: challenged.result.into(),
+                attempt: challenged.attempt.to_proto().into(),
+                host: host.to_proto().into(),
+                retry_at: opt_ts(challenged.retry_at()),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn list_app_users(
         &self,
         ctx: RequestContext,
