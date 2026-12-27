@@ -7,6 +7,7 @@
   "license": "MIT",
   "sideEffects": false,
   "exports": {
+    "./blobs": "./src/blobs.ts",
     "./clean": "./src/clean.ts",
     "./client": "./src/client.ts",
     "./devices": "./src/devices.ts",
@@ -24,6 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@apeleghq/rfc8188": "1.0.9",
     "@bufbuild/protobuf": "catalog:",
     "@noble/curves": "2.5.1",
     "@noble/hashes": "2.5.1",
@@ -37,6 +39,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "fake-indexeddb": "6.2.9",
+    "http_ece": "1.2.3",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type NewCommit, SecretApiError, SecretEngine } from "./engine";
 import type { SecretStore } from "./store";
 import { type Client, client, FakeServer, plainOf, say, sync, texts } from "./testing/server";
-import { STORES } from "./testing/stores";
+import { desk, STORES } from "./testing/stores";
 
 const person = (n: number) => `0a000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const [HANA, SORA, RIKU, YUI] = [person(1), person(2), person(3), person(4)] as [
@@ -244,6 +244,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     for (const userId of people) {
       const store = newStore();
       const engine = await SecretEngine.create({
+        desk,
         api: server.session(userId, userId),
         store,
         userId,
@@ -319,6 +320,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     const [hana] = (await groupOf(HANA, SORA)) as [Client];
     const api = server.session(HANA, "s0");
     const engine = await SecretEngine.create({
+      desk,
       api: {
         ...api,
         sendEncrypted: async () => {

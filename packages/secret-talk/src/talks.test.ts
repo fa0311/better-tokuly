@@ -6,6 +6,7 @@ import { SecretEngine } from "./engine";
 import { noSecrets, type SecretState } from "./state";
 import { type DeviceStore, MemoryStore } from "./store";
 import { SecretTalks, type TalksOptions } from "./talks";
+import { desk } from "./testing/stores";
 
 const ME = "0a000000-0000-4000-8000-00000000000a";
 const TALK = "0c000000-0000-4000-8000-00000000000c";
@@ -46,7 +47,7 @@ function setUp(server: Record<string, unknown> = {}) {
     change: (update) => {
       state = { ...state, ...update(state) };
     },
-    files: { download: async () => new Uint8Array(), address: () => "", release: () => {} },
+    files: { desk, download: async () => new Blob(), address: async () => "", release: () => {} },
   };
   return { talks: new SecretTalks(options), stores, kept, state: () => state };
 }

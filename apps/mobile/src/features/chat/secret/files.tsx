@@ -64,9 +64,11 @@ function useSecretFile(sealed: SealedIn, assetId: string | undefined): Opened {
     busy: assetId !== undefined && (!file || file.state === "loading"),
     problem: failed
       ? t("secret.fileFailed")
-      : file?.state === "unreadable"
-        ? t("secret.cannotShow")
-        : undefined,
+      : file?.state === "damaged"
+        ? t("secret.damaged")
+        : file?.state === "gone"
+          ? t("secret.cannotShow")
+          : undefined,
     retry:
       failed && assetId
         ? () => {

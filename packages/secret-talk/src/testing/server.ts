@@ -1,3 +1,4 @@
+import { uploadsOf } from "../client";
 import {
   type Claimed,
   type MessagePage,
@@ -12,9 +13,13 @@ import {
   type When,
   type WireMessage,
 } from "../engine";
-import { UnreadableFile } from "../files";
+import { type PreparedFile, type SealedFile, sealFile, UnreadableFile } from "../files";
 import type { Payload } from "../payload";
 import type { SecretStore } from "../store";
+import { bytesOf, desk } from "./stores";
+
+/** The largest file these tests send, in bytes. */
+export const LIMIT = 1_000_000;
 
 /** The delivery service as the server runs it, in memory, with its rules. */
 export class FakeServer {
@@ -157,11 +162,15 @@ export class FakeServer {
       }));
   }
 
-  upload = async (sealed: Uint8Array): Promise<string> => {
-    const id = this.id();
-    this.blobs.set(id, sealed);
-    this.heard.push(sealed);
-    return id;
+  upload = async (file: PreparedFile): Promise<SealedFile> => {
+    const sealed = await sealFile(file, desk, LIMIT);
+    for (const upload of uploadsOf(sealed)) {
+      upload.assetId = this.id();
+      const bytes = await bytesOf(upload.bytes.stream());
+      this.blobs.set(upload.assetId, bytes);
+      this.heard.push(bytes);
+    }
+    return sealed;
   };
 
   /** The API of one signed-in session. */
@@ -320,7 +329,7 @@ export class FakeServer {
         if (this.offline) throw new Error("no connection");
         const blob = this.blobs.get(url);
         if (!blob) throw new UnreadableFile("gone");
-        return blob;
+        return new Blob([blob as Uint8Array<ArrayBuffer>]);
       },
       listUnsent: async (conversationId, after) => {
         this.group(conversationId, userId);
@@ -401,7 +410,12 @@ export async function client(
   store: SecretStore,
   people: People,
 ): Promise<Client> {
-  const engine = await SecretEngine.create({ api: server.session(userId, session), store, userId });
+  const engine = await SecretEngine.create({
+    desk,
+    api: server.session(userId, session),
+    store,
+    userId,
+  });
   return { userId, engine, store, people, conversationId };
 }
 

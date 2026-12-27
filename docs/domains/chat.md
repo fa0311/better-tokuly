@@ -564,11 +564,21 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   search, link previews, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
   (`NOT_IN_SECRET_TALK`).
 - **Files** are photos, videos, voice messages and any other file, up to `max_secret_file_mb` each and five in a message.
-  - *Format.* The device encrypts each file as a whole with a key and a nonce of its own (AES-128-GCM) and uploads the
-    ciphertext; the message carries where it is, its size, the key, the nonce and the ciphertext's SHA-256. The fields are
-    those of `ExternalPart` in MIMI content (`draft-ietf-mimi-content-10`), with its names and numbers; they travel as
-    JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the asset's ID.
-    What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not ignored.
+  - *Format.* The device encrypts each file with a key of its own in the `aes128gcm` content coding of RFC 8188
+    (`@apeleghq/rfc8188`), in records of 1 MiB, and uploads the ciphertext. A record's nonce is its number and the
+    last one is marked, so a file that is cut off, or whose records are swapped or left out, does not open. The message
+    carries where the file is, its size, its key, `contentEncoding: "aes128gcm"` and the ciphertext's SHA-256, which ties
+    it to this one ciphertext. The other fields are those of `ExternalPart` in MIMI content
+    (`draft-ietf-mimi-content-10`); that draft encrypts a file in one AEAD call, which needs all of it in memory. They
+    travel as JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the
+    asset's ID. What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not
+    ignored. Files sent before were encrypted whole, with the draft's `encAlg` and `nonce`: they are read, and none is written.
+    Such a file is opened in memory, and a preview is fetched without being asked for, so a message that names one of
+    either over 32 MiB is not read.
+  - *In pieces.* No step holds a file in memory: cleaning, encrypting, uploading, downloading and decrypting each go from
+    the disk to the disk a piece at a time (in a browser, from `Blob` to `Blob`, which it keeps on the disk; a private
+    window has no disk, so there the memory bounds the size). An upload that broke off goes on with the file as it was
+    encrypted: the app asks the server which parts it has, a browser sends the parts of that file again.
   - *Beside the file* the message says what a screen needs before it has it: kind, content type, width and height, length
     and waveform, a file's name. A photo and a video bring a small preview, a second upload encrypted the same way; a GIF
     has none and moves in its bubble. Every upload counts toward `max_attachments`, so half of that is the files in a message.
@@ -577,14 +587,15 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     a video or recording that cannot is refused (`SECRET_FILE_UNSUPPORTED`). What is sent as a file keeps its bytes.
     Nothing is converted: a video plays where the other device knows its codec.
   - *What the server knows*: that a message has uploads, how many, how large each is, who sent them and when. Not
-    their kind, name or dimensions. Nothing is padded, so a size is that of the file to the byte: whoever knows a file
-    can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
+    their kind, name or dimensions. Nothing is padded, and what the encryption adds follows from the size, so the size of the
+    file is known to the byte: whoever knows a file can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
     this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the members only
     (`GetEncryptedAttachments`). Unsending, erasing all their accounts and an upload no message named remove the bytes.
   - *Reading.* A device fetches a file when something shows it: a preview with its bubble, the rest when it is opened (a
-    browser loads a voice message with its bubble). It checks the hash, decrypts it and keeps it with what the message
-    said, so it stays readable there after the server's copy is gone and leaves when the message is unsent. One that is gone,
-    or is not what the message says, is said to be so in the room it takes; a failed download can be tried again.
+    browser loads a voice message with its bubble). It decrypts it, checks the hash, and keeps it, encrypted as it came,
+    with what the message said, so it stays readable there after the server's copy is gone and leaves when the message is
+    unsent. Nothing is shown before the last record and the hash are right. One that is gone, and one that is damaged,
+    are each said to be so in the room they take; a failed download can be tried again.
     A device that joined later reads the files of no message from before.
 - **Arriving.** A message that arrives while the talk is open shows once it is decrypted, so that what is above it moves
   once. After 1.5 seconds (`HELD_BACK_MS`), or when it cannot be read, a one-line placeholder stands for it; it counts as
@@ -618,10 +629,12 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
   the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in
   memory: they are lost on a switch and when the app is closed, never written down in the clear.
-  Files read are in the database too. Players, pictures and the share sheet read from the disk, so a file that is shown
+  Files read stay encrypted on the disk beside the database, which holds their names and, in the messages, their keys; one
+  that no row names goes when the store opens. Players, pictures and the share sheet read from the disk, so a file that is shown
   is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
-  little as 192 MB for the copies a file passes through, which is what bounds `max_secret_file_mb`.
+  little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
+  player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
 - **Later phases.** Mini-app cards, and a name for a group that only its members can read. The apps' screens offer no
   secret talk of a group yet.
 
