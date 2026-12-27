@@ -9,6 +9,7 @@ import {
   reportText,
   reportTextRule,
 } from "@tokuly/core/engagement/rules";
+import type { Evidence } from "@tokuly/secret-talk/evidence";
 import { Flag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -62,6 +63,11 @@ export interface ReportDialogProps {
    * dialog says so.
    */
   attached?: string;
+  /**
+   * The files of such a message, decrypted on this device: they go along when
+   * the person leaves the choice on, which says who will see them.
+   */
+  files?: Evidence;
 }
 
 /**
@@ -75,6 +81,7 @@ export function ReportDialog({
   label,
   remote,
   attached,
+  files,
 }: ReportDialogProps) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
@@ -85,14 +92,26 @@ export function ReportDialog({
       category: undefined as engagement.ReportCategory | undefined,
       text: "",
       forward: false,
+      withFiles: true,
     },
     onSubmit: async ({ value, formApi }) => {
+      let evidenceAssetIds: string[] = [];
+      if (files && value.withFiles) {
+        try {
+          evidenceAssetIds = await files.upload();
+        } catch (error) {
+          console.error("report: could not include the files", error);
+          toast.error(t("report.filesFailed"));
+          return;
+        }
+      }
       try {
         await reportClient().createReport({
           subject,
           category: value.category,
           text: reportText(value.text, attached),
           forwardToRemote: Boolean(remote) && value.forward,
+          evidenceAssetIds,
         });
         void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
         toast.success(t("report.sent"), {
@@ -122,6 +141,32 @@ export function ReportDialog({
         submitProps={{ disabled: category === undefined }}
         formClassName=""
       >
+        {/* Over the reasons: on a phone the rest is out of sight when one is picked and sent. */}
+        {(attached || files) && (
+          <div className="mb-4">
+            {attached && (
+              <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
+                {t("report.attached")}
+              </p>
+            )}
+            {files && (
+              <form.AppField name="withFiles">
+                {(field) => (
+                  <field.Control>
+                    {(on: boolean, change) => (
+                      <Agreed
+                        label={t("report.files", { count: files.count })}
+                        hint={t("report.filesHint")}
+                        checked={on}
+                        onChange={change}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            )}
+          </div>
+        )}
         <ChoiceGroup
           label={t("report.reason")}
           value={category}
@@ -162,28 +207,17 @@ export function ReportDialog({
             />
           )}
         </form.AppField>
-        {attached && (
-          <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
-            {t("report.attached")}
-          </p>
-        )}
         {remote && (
           <form.AppField name="forward">
             {(field) => (
               <field.Control>
-                {(forward: boolean, change) => (
-                  <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      checked={forward}
-                      onChange={(event) => change(event.target.checked)}
-                      className="mt-1 size-4 shrink-0 accent-brand"
-                    />
-                    <span>
-                      <span className="block text-sm font-bold">{t("report.forward")}</span>
-                      <span className="block text-xs text-ink-soft">{t("report.forwardHint")}</span>
-                    </span>
-                  </label>
+                {(on: boolean, change) => (
+                  <Agreed
+                    label={t("report.forward")}
+                    hint={t("report.forwardHint")}
+                    checked={on}
+                    onChange={change}
+                  />
                 )}
               </field.Control>
             )}
@@ -200,6 +234,34 @@ export function ReportDialog({
         </Link>
       </FormDialog>
     </form.AppForm>
+  );
+}
+
+/** Something that goes along with the report, or to somebody else, when the person agrees. */
+function Agreed({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange(checked: boolean): void;
+}) {
+  return (
+    <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-1 size-4 shrink-0 accent-brand"
+      />
+      <span>
+        <span className="block text-sm font-bold">{label}</span>
+        <span className="block text-xs text-ink-soft">{hint}</span>
+      </span>
+    </label>
   );
 }
 

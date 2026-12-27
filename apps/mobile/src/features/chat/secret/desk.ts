@@ -6,6 +6,7 @@ import { NetworkError, TransferError } from "@tokuly/core/errors";
 import { CustomSource, cleanMedia, type StreamTargetChunk } from "@tokuly/secret-talk/clean";
 import type { ExternalPart } from "@tokuly/secret-talk/client";
 import { type FileDesk, UnreadableFile } from "@tokuly/secret-talk/files";
+import { fileNameOf } from "@tokuly/secret-talk/names";
 import { File, FileMode } from "expo-file-system";
 import { createHash } from "react-native-quick-crypto";
 import { DiskFile } from "./disk-file";
@@ -40,32 +41,13 @@ async function writeAll(content: ReadableStream<Uint8Array>, file: File): Promis
 }
 
 export const diskDesk: FileDesk<DiskFile> = {
-  store: (content) => made("sealed", (file) => writeAll(content, file)),
+  store: (content) => made("content", (file) => writeAll(content, file)),
   sha256: () => createHash("sha256"),
 };
 
-const EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "video/mp4": "mp4",
-  "video/webm": "webm",
-  "audio/mp4": "m4a",
-  "audio/webm": "webm",
-  "audio/ogg": "ogg",
-  "audio/mpeg": "mp3",
-};
-
-/** A name the file systems of both platforms take; another app shows it when the file is handed over. */
-function nameOf({ filename, contentType }: ExternalPart): string {
-  const plain = filename.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").replace(/^\.+/, "");
-  return plain.slice(-100) || `Tokuly.${EXTENSIONS[contentType] ?? "bin"}`;
-}
-
 /** Writes a decrypted file for the screens to read, until `releaseFile`. */
 export const addressOf = async (content: ReadableStream<Uint8Array>, part: ExternalPart) =>
-  (await made(nameOf(part), (file) => writeAll(content, file))).uri;
+  (await made(fileNameOf(part), (file) => writeAll(content, file))).uri;
 
 /** The encrypted bytes at an address of the object store. */
 export async function download(url: string): Promise<DiskFile> {
