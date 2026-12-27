@@ -29,7 +29,7 @@ use crate::{
     Geo, claims,
     ctx::OwnerCtx,
     detect::{ProximityRules, StayEvent, StayRules, resolve_activity, speed_between},
-    fanout::{Cause, PinNews, Recipients, VisitNews},
+    fanout::{Cause, PinNews, Recipients, VisitAudience, VisitNews},
     footprints::Uncovered,
     gatherings::Changes,
     geocode::Gazetteer,
@@ -289,6 +289,14 @@ impl Geo {
             return Ok(0);
         }
 
+        // Recording takes a while: what others learn of it goes by the rules of
+        // now. An account banned meanwhile keeps what it recorded, and nobody
+        // hears of it. (A ban from here on waits for the lock, see `hide_user`.)
+        let ctx = self.ctx_of(user_id).await?;
+        if !ctx.active {
+            self.save_state_locked(user_id, &state, lock).await?;
+            return Ok(accepted);
+        }
         let pin_at = from_millis(state.pin.recorded_ms);
         // The true position goes into the shared index together with who
         // may be told anything about it: other domains ask the index.
@@ -317,11 +325,11 @@ impl Geo {
         }
         // (Arrivals and departures of a backlog are history, not news.)
         if live {
-            self.push_visit_news(user_id, &ctx, &effects.visits).await?;
+            self.tell_visit_news(user_id, &effects.visits, VisitAudience::Onlookers).await?;
         }
         if push {
             self.fan_out(user_id, Recipients::Friends, Cause::Live).await?;
-            self.publish_shares(user_id, &state.pin, &ctx).await;
+            self.publish_shares(user_id, &state.pin, &ctx).await?;
         }
         if let Some(changes) = effects.gatherings {
             self.publish_gathering_changes(changes).await?;
@@ -687,11 +695,11 @@ impl Geo {
             tracing::warn!(error = %e, "location history not written; will retry");
         }
         if let Some(news) = news {
-            self.push_visit_news(user_id, &ctx, &[news]).await?;
+            self.tell_visit_news(user_id, &[news], VisitAudience::Onlookers).await?;
         }
         if let Some(pin) = pin {
             self.refresh_friends_live(user_id).await?;
-            self.publish_shares(user_id, &pin, &ctx).await;
+            self.publish_shares(user_id, &pin, &ctx).await?;
         }
         Ok(())
     }
