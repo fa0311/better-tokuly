@@ -7,6 +7,7 @@ import {
   GROUP_NAME_MAX,
   groupMembersRule,
   groupNameRule,
+  secretGroupNameRule,
 } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -32,16 +33,20 @@ import type { LocalMedia } from "#/features/media/posts";
 import { openTab } from "#/features/navigation/tabs-under";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
+import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
 import { secretClient } from "./secret/start";
+import { secretTalks } from "./secret/talk";
 
 /**
  * A new group: its picture, its name and who is in it, by the rules of `@tokuly/core/chat/rules`.
  * What is refused is said under its field. Into an anonymous one nobody is put: whoever comes joins
- * by its link. A secret one has only its members: the server would read a name and a picture.
+ * by its link. A secret one has no picture, which the server would read; its name, if it is given one,
+ * this phone gives it once its keys are there.
  */
 export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous" | "secret" }) {
   const anonymous = kind === "anonymous";
@@ -49,6 +54,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const myId = useMe()?.user?.id ?? "";
   const { maxGroupMembers, maxSecretGroupMembers } = useCapabilities();
   // The creator is a member too.
   const room = (secret ? maxSecretGroupMembers : maxGroupMembers) - 1;
@@ -79,7 +85,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
     onSubmit: async ({ value, formApi }) => {
       try {
         const memberIds = value.members.map((user) => user.id);
-        const answer = await asAccount(async () => {
+        const answer = await asAccount(async (account) => {
           const { conversation } = secret
             ? await secretClient().startSecretGroup({ memberIds })
             : await conversationClient().createGroup({
@@ -88,7 +94,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
                 iconAssetId: icon?.assetId ?? "",
                 anonymous,
               });
-          return { conversation };
+          return { conversation, account };
         });
         if (!answer?.conversation) return;
         putConversation(queryClient, answer.conversation);
@@ -96,6 +102,13 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
         // Back leads from the group to the list, not to the steps that made it.
         openTab("chats");
         router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });
+        const { id } = answer.conversation;
+        const name = secret && v.parse(secretGroupNameRule, value.name);
+        // The group is there: that it has no name yet is said beside it.
+        if (name)
+          asAccount(() => secretTalks.rename(id, myId, name), answer.account).catch((refusal) =>
+            toast.error(errorMessage(refusal, { namespace: "chat" })),
+          );
       } catch (error) {
         showRefusal(formApi, error, GROUP_FIELD_OF_REASON, "chat");
       }
@@ -115,11 +128,24 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
         <FormScrollView contentContainerClassName="pb-6" stickyHeaderIndices={anonymous ? [] : [1]}>
           <View className="px-4 pt-4 pb-3">
             {secret ? (
-              <View className="flex-row items-start gap-2.5 rounded-2xl bg-surface-2 px-4 py-3">
-                <Lock size={16} color={colors.ink} style={{ marginTop: 2 }} />
-                <Text className="min-w-0 flex-1 text-sm leading-5 text-ink-soft">
-                  {t("secret.group.notice")}
-                </Text>
+              <View className="gap-3">
+                <View className="flex-row items-start gap-2.5 rounded-2xl bg-surface-2 px-4 py-3">
+                  <Lock size={16} color={colors.ink} style={{ marginTop: 2 }} />
+                  <Text className="min-w-0 flex-1 text-sm leading-5 text-ink-soft">
+                    {t("secret.group.notice")}
+                  </Text>
+                </View>
+                <form.AppField name="name" validators={{ onChange: secretGroupNameRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace="chat"
+                      testID="group-name"
+                      label={t("secret.group.name")}
+                      placeholder={t("group.namePlaceholder")}
+                      maxLength={GROUP_NAME_MAX}
+                    />
+                  )}
+                </form.AppField>
               </View>
             ) : (
               <FieldRow className="flex-row items-center gap-4">

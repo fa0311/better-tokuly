@@ -4,13 +4,13 @@ use tokuly_core::{
     prelude::*,
     staff_looks::{Look, LookKind, at_nobody},
 };
-use tokuly_proto::{admin::*, common::SubjectType};
+use tokuly_proto::admin::*;
 
 use crate::{
     Admin,
     actions::ActionFilter,
     audit::Audit,
-    cases::{CaseFilter, CaseRow, NoteRow, case_columns, category_to_str, note_to_proto},
+    cases::{CaseFilter, CaseRow, NoteRow, account_deleted, case_columns, category_to_str, note_to_proto},
     first_page,
     resolution::Resolution,
     staff::{NOTE_MAX_CHARS, Staff, note_text, reason_text},
@@ -45,15 +45,11 @@ impl Admin {
         Ok(())
     }
 
-    /// The reported account of a case about one, or `NOT_AN_ACCOUNT`.
+    /// The reported account of a case about one, or `NOT_AN_ACCOUNT`;
+    /// `CASE_ACCOUNT_DELETED` once it is erased.
     pub(crate) fn account_to_look_into(&self, case: &CaseRow) -> AppResult<Uuid> {
-        ensure!(
-            case.subject_type == SubjectType::SUBJECT_TYPE_USER as i32,
-            invalid,
-            "NOT_AN_ACCOUNT",
-            "this case is about content, not an account"
-        );
-        Ok(case.subject_id)
+        ensure!(case.is_about_account(), invalid, "NOT_AN_ACCOUNT", "this case is about content, not an account");
+        Ok(case.subject_to_act_on()?.1)
     }
 
     /// Whether `staff` may look at what the account of `case` shows nobody.
@@ -152,13 +148,14 @@ impl ModerationService for Admin {
             // The content as its reporters can still see it, also after its
             // owner hid it; not for a moderator involved in a hidden author's post.
             if !involved
-                && let Some(subject) = self.reported_subject(&staff, case.subject_type, case.subject_id).await?
+                && let Some((subject_type, subject_id)) = case.subject()
+                && let Some(subject) = self.reported_subject(&staff, subject_type, subject_id).await?
             {
                 moderation_case.current_subject =
                     CaseSubject { title: subject.title, path: subject.path.into(), ..Default::default() }.into();
             }
             // The owner's record counts their anonymous posts only where this view named them: this one.
-            let revealed = case.owner_hidden.then_some((case.subject_type, case.subject_id)).filter(|_| owner_named);
+            let revealed = case.subject().filter(|_| case.owner_hidden && owner_named);
             let owner_record = match case.subject_owner_id.filter(|_| owner_named) {
                 Some(owner_id) => Some(self.moderation_summary(&staff, owner_id, revealed).await?),
                 None => None,
@@ -187,12 +184,12 @@ impl ModerationService for Admin {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
             let case = self.case(parse_id(request.case_id)?).await?;
-            self.account_to_look_into(&case)?;
+            let account = self.account_to_look_into(&case)?;
             self.may_look_into(&staff, &case).await?;
             // On record before anything is shown.
             self.core.staff_looks.record(&ctx, case.look(LookKind::CaseProfile)).await?;
-            let extras = self.identity.extras_for_moderation(case.subject_id).await?;
-            let user = tokuly_identity::summary(&self.core, case.subject_id).await?;
+            let extras = self.identity.extras_for_moderation(account).await?;
+            let user = tokuly_identity::summary(&self.core, account).await?;
             ok(GetReportedProfileResponse { user: user.into(), extras: extras.into(), ..Default::default() })
         })
         .await
@@ -371,12 +368,17 @@ impl ModerationService for Admin {
                 "ACTION_NOT_APPLICABLE",
                 "a decided change of a birthdate is not opened again"
             );
+            // Nobody is left to decide about, also while the erasure is on its way here.
+            let (subject_type, subject_id) = case.subject_to_act_on()?;
+            if case.is_about_account() {
+                tokuly_identity::existing::account(&mut *tx, subject_id).await?.ok_or_else(account_deleted)?;
+            }
             // Only one case per subject may be open; reports that arrived
             // since the resolution already opened a newer one.
             let superseded: bool =
                 sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2 AND status = 'open')")
-                    .bind(case.subject_type)
-                    .bind(case.subject_id)
+                    .bind(subject_type)
+                    .bind(subject_id)
                     .fetch_one(&mut *tx)
                     .await?;
             ensure!(!superseded, precondition, "CASE_SUPERSEDED", "a newer open case exists for the same subject");

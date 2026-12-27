@@ -8,7 +8,7 @@ use std::sync::{
 
 use image::{Rgb, RgbImage};
 use parking_lot::Mutex;
-use tokuly_core::{error::AppResult, events::Event, jobs::JobKind, storage::Bucket};
+use tokuly_core::{error::AppResult, events::Event, jobs::JobKind, storage::Bucket, subject::Authorship};
 use tokuly_media::{
     MediaConfig,
     assets::{self, Audience, Shown},
@@ -1166,6 +1166,11 @@ async fn showing_openly_what_the_score_forbids_is_refused_and_one_case() {
     let readers = Audience::OPEN.unnamed_if(true);
     assert!(assets::admit(core, &[asset_id(&anonymous)], readers).await.is_err());
     assert_eq!(s.flagged(&anonymous).await[0].owner_id, None);
+    for (asset, about) in
+        [(&anonymous, Authorship::hidden(Some(s.owner.id))), (&asset, Authorship::named(Some(s.owner.id)))]
+    {
+        assert_eq!(assets::authorship_of(core, asset_id(asset)).await.unwrap(), about);
+    }
 }
 
 /// The message is unsent, or the group has another picture, before screening looks: what showed the upload hid whose it

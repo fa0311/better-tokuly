@@ -71,7 +71,7 @@ impl Ctx {
     }
 
     /// An open secret talk of two friends.
-    async fn open_secret(&self) -> (TestUser, TestUser, String) {
+    pub(crate) async fn open_secret(&self) -> (TestUser, TestUser, String) {
         let (a, b) = self.friends("hana", "sora").await;
         let conversation = self.secret(&a, &b).await;
         self.accept(&b, &conversation.id).await;

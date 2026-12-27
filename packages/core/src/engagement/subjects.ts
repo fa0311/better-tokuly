@@ -65,6 +65,11 @@ export type SubjectTypeKey =
   | "drop"
   | "other";
 
+/** Whether a case or a report is about an account that was deleted since: it no longer says which. */
+export function isDeletedAccount(subject: common.SubjectRef | undefined): boolean {
+  return subject?.type === common.SubjectType.USER && subject.id === "";
+}
+
 /** The name of a subject type in the `engagement` strings (`subjects.<key>`), with a catch-all. */
 export function subjectTypeKey(type: common.SubjectType | undefined): SubjectTypeKey {
   return (type !== undefined && TYPE_KEYS[type]) || "other";

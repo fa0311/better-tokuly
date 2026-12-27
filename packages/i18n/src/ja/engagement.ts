@@ -123,11 +123,14 @@ export default {
       actionTaken: "対応済み",
       noAction: "問題なしと判断",
       superseded: "新しい通報に置きかえ",
+      accountDeleted: "アカウント削除で終了",
     },
     mine: {
       empty: "通報したものはないよ",
       emptyBody: "困った投稿を見つけたら、メニューの「通報する」から教えてね。",
       resolvedOn: "{{date}}に確認が終わったよ",
+      endedOn: "{{date}}に終了したよ",
+      deletedAccount: "削除済みのアカウント",
     },
   },
   link: {
