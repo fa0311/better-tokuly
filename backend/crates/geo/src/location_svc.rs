@@ -1,7 +1,7 @@
 //! `LocationService`: uploads, the friend map, ghost settings, gatherings
 //! and live shares. Thin handlers over the pipeline, fan-out, ghost and share
 //! modules.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use buffa::Message as _;
 use chrono::Utc;
@@ -122,6 +122,8 @@ impl LocationService for Geo {
                 }
                 let timeout = tokio::time::sleep(MAX_WATCH);
                 tokio::pin!(timeout);
+                // The last numbered change told of each friend: a pin read before it was overtaken.
+                let mut changed: HashMap<String, i64> = HashMap::new();
                 let mut still_watching = tokio::time::interval(crate::fanout::WATCHING_TTL / 3);
                 loop {
                     let frame = tokio::select! {
@@ -139,6 +141,19 @@ impl LocationService for Geo {
                     let Some(frame) = frame else { return };
                     let Ok(frame) = ServerFrame::decode_from_slice(&frame.payload) else { continue };
                     let Some(event) = frame.event::<GeoEvent>() else { continue };
+                    let (number, read) = (event.removal_sequence, event.location_read_sequence);
+                    let about = match &event.event {
+                        Some(Event::Location(location)) => &location.user_id,
+                        Some(Event::LocationRemovedUserId(user_id)) => user_id,
+                        _ => continue,
+                    };
+                    let last = changed.get(about).copied().unwrap_or(0);
+                    if read != 0 && read < last {
+                        continue;
+                    }
+                    if number > last {
+                        changed.insert(about.clone(), number);
+                    }
                     let update = match event.event {
                         Some(Event::Location(location)) => Update::Location(location),
                         Some(Event::LocationRemovedUserId(user_id)) => Update::RemovedUserId(user_id),

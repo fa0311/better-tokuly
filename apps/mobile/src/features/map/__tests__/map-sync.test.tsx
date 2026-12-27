@@ -37,9 +37,9 @@ const pin = (userId: string) =>
     position: { lat: 35.68, lng: 139.76 },
     recordedAt: timestampFromMs(Date.UTC(2026, 10, 28, 12)),
   });
-const pushed = (event: geo.GeoEvent["event"], removalSequence = 0n) =>
+const pushed = (event: geo.GeoEvent["event"], removalSequence = 0n, locationReadSequence = 0n) =>
   act(async () => {
-    const value = create(geo.GeoEventSchema, { event, removalSequence });
+    const value = create(geo.GeoEventSchema, { event, removalSequence, locationReadSequence });
     for (const listener of mockListeners) listener({ topic: "", body: { case: "geo", value } });
     // The store puts what arrives together on the map with the next frame.
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -82,6 +82,9 @@ it("an open map shows a friend who starts sharing, whenever its snapshot answers
   expect(mockAnswers).toHaveLength(0);
 
   await pushed({ case: "locationRemovedUserId", value: "aoi" }, 2n);
+  expect(there()).toEqual(["ren"]);
+  // Read before the removal, and overtaken by it.
+  await pushed({ case: "location", value: pin("aoi") }, 0n, 1n);
   expect(there()).toEqual(["ren"]);
   await unmount();
 });
