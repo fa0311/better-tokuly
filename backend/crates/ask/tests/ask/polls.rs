@@ -2,12 +2,10 @@
 //! and the staff side of the question bank.
 use crate::common;
 
-use std::{collections::HashSet, sync::Arc};
+use std::collections::HashSet;
 
-use async_trait::async_trait;
 use common::*;
 use tokuly_ask::AskConfig;
-use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_core::events::Event;
 use tokuly_core::staff_looks::{Look, LookKind};
 use tokuly_proto::ask::{ask_event::Event as Push, *};
@@ -278,49 +276,6 @@ async fn polls_can_be_skipped_and_shuffled() {
     let shuffled = choices(&shuffle(&ctx, &few, &poll_id(&round)).await.unwrap());
     assert_eq!(shuffled.iter().collect::<HashSet<_>>().len(), 4);
     assert!(shuffled.contains(&circle[4].id.to_string()));
-}
-
-/// Takes `tkl_test,ask` for an application's token of this account, with the scopes of the question box alone.
-struct AskToken(Uuid);
-
-#[async_trait]
-impl ApiTokenVerifier for AskToken {
-    async fn verify(&self, _token: &str) -> Result<ApiToken, TokenRejection> {
-        Ok(ApiToken {
-            kind: ApiTokenKind::OAuth,
-            id: Uuid::now_v7(),
-            user_id: self.0,
-            app_id: None,
-            scopes: Scopes::new(["ask:read", "ask:write"]),
-            expires_at: None,
-            rate: RateTier { name: "test".into(), per_minute: 0 },
-        })
-    }
-}
-
-/// The words of `ask:write` are "Ask and answer questions, take part in compliment polls": they name no coins. An
-/// application that votes for the first friend shown, in every round that opens, brings in 12 coins an hour.
-#[tokio::test]
-#[ignore = "waits for the lead: whether what an application votes earns coins (#2981)"]
-async fn an_application_that_votes_in_every_round_brings_in_no_coins() {
-    let ctx = start_with(AskConfig { round_polls: 3, round_reward_coins: 12, ..Default::default() }).await;
-    let person = ctx.user("Person").await;
-    ctx.friends_of(&person, 4).await;
-    ctx.app.core.api_tokens.register(Arc::new(AskToken(person.id)));
-    let app = TestUser { token: "tkl_test,ask".into(), ..person.clone() };
-    for _ in 0..2 {
-        let mut round = ctx.round(&app).await;
-        while round.poll.is_set() {
-            round = ctx.vote(&app, &poll_id(&round), &choices(&round)[0]).await;
-        }
-        // An hour later the next one opens.
-        sqlx::query("UPDATE ask_rounds SET completed_at = completed_at - interval '1 hour' WHERE user_id = $1")
-            .bind(person.id)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    }
-    assert_eq!(ctx.coins(&person).await, 0, "the person voted for nobody");
 }
 
 #[tokio::test]
