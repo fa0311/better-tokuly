@@ -24,8 +24,11 @@ interface LocationsStore extends LiveLocations {
   /** Notes that a snapshot is asked for; returns the ticket its answer is applied with. */
   askSnapshot(): number;
   setSnapshot(snapshot: geo.ListFriendLocationsResponse, ticket: number): void;
-  /** `removalSequence`: set when the pin shows someone who just became visible. */
-  upsert(location: geo.FriendLocation, removalSequence?: bigint): void;
+  /**
+   * `removalSequence`: set when the pin follows a change of who is on the map or how;
+   * `readSequence`: the count it was read at. An overtaken pin changes nothing (`withLocation`).
+   */
+  upsert(location: geo.FriendLocation, removalSequence?: bigint, readSequence?: bigint): void;
   /** `removalSequence`: the number of the pushed removal, if it has one. */
   remove(userId: string, removalSequence?: bigint): void;
   setOnline(userId: string, online: boolean): void;
@@ -44,8 +47,8 @@ export const useLocations = create<LocationsStore>((set, get) => ({
     return get().asked;
   },
   setSnapshot: (snapshot, ticket) => set((state) => withSnapshot(state, snapshot, ticket)),
-  upsert: (location, removalSequence) =>
-    set((state) => withLocation(state, location, removalSequence)),
+  upsert: (location, removalSequence, readSequence) =>
+    set((state) => withLocation(state, location, removalSequence, readSequence)),
   remove: (userId, removalSequence) =>
     set((state) => withoutFriend(state, userId, removalSequence)),
   setOnline: (userId, online) => set((state) => withPresence(state, userId, online)),

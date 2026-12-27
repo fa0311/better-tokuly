@@ -341,7 +341,7 @@ its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
 It is absent while the setting `share_posts_on_map` is off, and starts on, but off while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
 the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
-fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
+fresh position at all that no other app made up, from the check that decides it at the post (`postable`); without one the choice is dimmed and
 says why. While a composer is open the client
 takes one fix as it opens and one a minute and sends it (`postingFixQuery` with each client's `reportFreshFix`), then
 asks again: what is posted goes where the author is now, not where the last map left them. Only a device that already
@@ -523,7 +523,7 @@ browser or by a changed client opens a drop like a true one.
 
 | Reason | When |
 |---|---|
-| `DROP_POSITION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
+| `LOCATION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
 | `DROP_NOT_HERE` | they are somewhere else. Nothing says how far |
 | `DROP_POSITION_STALE` | no position, an old one, or sharing is off. With sharing off the sheet says so and leads to the setting |
 | `DROP_GONE` | see above |
@@ -582,10 +582,14 @@ A place is public, for friends or private (home, work and school always private)
 
 Claimed positions (`tokuly_geo::claims`): social matches nearby discovery and bumps on a position the client sends and
 asks this domain first (`tokuly_social::claims::PositionCheck`, plugged in by `Geo::new`). The answer is a verdict on
-the caller's own claim (plausible, not verified, too coarse), never a position or distance; ghost rules play no part.
+the caller's own claim (plausible, not verified, too coarse, mocked), never a position or distance; ghost rules play no part.
 The real fix is the newest accurate, unmocked sample that follows from the last one at a plausible speed; a jump
 becomes real only after consecutive consistent fixes over a couple of minutes, and a mock sample drops it (the app passes
-on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). The limit:
+on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). While the newest position is
+such a one, every place that needs a true one refuses in the same words, never with "turn on location":
+`LOCATION_MOCKED` (`tokuly_social::claims::mocked`) for nearby, a bump and opening a drop, `POSTED_PLACE_MOCKED` for
+the place of a post. Footprints and trails leave it out without a message each time; the setting that keeps them,
+`record_history`, says so. The limit:
 samples are the device's word, so a device that fakes a believable track moves its real fix there.
 
 ## For other domains
@@ -680,10 +684,18 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 - `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
-A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered
-per recipient (`removal_sequence`) when their app watches, and a snapshot carries the count it was read at, so a
-snapshot that answers after such a push neither brings back the removed user nor drops the new one. Any other pin (a
-friend's first position too) has no number: a client keeps it against a snapshot that was on its way when it came.
+A removal, and the `location` that follows a change of who is on the recipient's map or how they are seen (a new
+friend, a lifted ban, another ghost rule), are numbered per recipient (`removal_sequence`) when their app watches. A
+snapshot carries the count it was read at, so one that answers after such a push neither brings back the removed user
+nor drops the new one. Any other pin (a friend's first position too) has no number: a client keeps it against a
+snapshot that was on its way when it came.
+
+Every pin says at which count it was read (`location_read_sequence`), and a client drops one read before the last
+numbered push about the same user: a precise position that was on its way does not come back after the blur or the end
+of the friendship. The number is drawn before the reading it is pushed with, and the pin is read before the rules it
+goes out under (`Geo::fan_out`). The count is the recipient's own and moves only with what they are sent; one that
+began when an unseen friend moved would tell them so, so only a push to them or their own snapshot begins it. It begins
+at the clock's milliseconds, above any count that was lost.
 What these pushes do to a map is `friendsTold` and `keepSnapshots` (`packages/core/src/map/sync.ts`), in both apps.
 A friend who stops sharing is pushed as a pin that says so, where they were last seen; freezing pushes nothing.
 

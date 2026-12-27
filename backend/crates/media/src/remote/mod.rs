@@ -64,7 +64,7 @@ use crate::{
     Media,
     assets::AssetRow,
     link_preview::{
-        fetch::{retry_after, status_is_of_the_site, status_may_pass},
+        fetch::{status_is_of_the_site, status_may_pass},
         image_proxy::{Origin, client_key, origin_of},
     },
 };
@@ -555,7 +555,7 @@ impl Media {
         egress::check_peer(&response, self.streams.policy).map_err(|_| Refused::Nothing)?;
         let status = response.status();
         if status_may_pass(status) {
-            let wait = retry_after(response.headers(), SystemTime::now());
+            let wait = egress::retry_after(response.headers(), SystemTime::now());
             return Err(self.unreachable(url, status_is_of_the_site(status), wait, &status).await);
         }
         pauses::answered(&self.core.cache, url).await;

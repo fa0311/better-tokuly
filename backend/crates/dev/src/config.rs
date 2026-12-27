@@ -109,7 +109,7 @@ pub struct DevConfig {
         id = "dev_webhook_timeout_seconds",
         long = "dev-webhook-timeout-seconds",
         env = "TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS",
-        default_value_t = 10
+        default_value_t = 15
     )]
     pub webhook_timeout_seconds: u64,
 
@@ -123,7 +123,7 @@ pub struct DevConfig {
     pub webhook_max_attempts: i32,
 
     /// Pause before the first retry, in seconds; each further one waits four
-    /// times longer, up to a day.
+    /// times longer, up to a day, and each up to a tenth more, by chance.
     #[arg(
         id = "dev_webhook_retry_seconds",
         long = "dev-webhook-retry-seconds",
@@ -265,7 +265,7 @@ impl Default for DevConfig {
             device_code_seconds: 900,
             device_poll_seconds: 5,
             secret_overlap_hours: 24,
-            webhook_timeout_seconds: 10,
+            webhook_timeout_seconds: 15,
             webhook_max_attempts: 8,
             webhook_retry_seconds: 60,
             webhook_disable_after_failures: 20,
@@ -338,8 +338,17 @@ impl DevConfig {
         Duration::from_secs(self.webhook_timeout_seconds)
     }
 
-    /// How long to wait after the `attempt`-th failed attempt (1-based).
-    pub(crate) fn retry_delay(&self, attempt: i32) -> chrono::Duration {
+    /// How long to wait after the `attempt`-th failed attempt (1-based): the
+    /// pause of [`Self::retry_delay`] and a little more by chance, so that what
+    /// failed together does not come back together; longer when the endpoint
+    /// `asked` for that (`Retry-After`), up to a day.
+    pub(crate) fn retry_wait(&self, attempt: i32, asked: Option<Duration>) -> chrono::Duration {
+        let pause = self.retry_delay(attempt).num_seconds();
+        let asked = asked.map_or(0, |wait| wait.as_secs().min(24 * 3600) as i64);
+        chrono::Duration::seconds((pause + rand::random_range(0..=pause / 10)).max(asked))
+    }
+
+    fn retry_delay(&self, attempt: i32) -> chrono::Duration {
         let factor = 4i64.saturating_pow((attempt - 1).clamp(0, 12) as u32);
         chrono::Duration::seconds(self.webhook_retry_seconds.max(1).saturating_mul(factor).min(24 * 3600))
     }
@@ -437,6 +446,17 @@ mod tests {
         let cfg = DevConfig::default();
         let seconds: Vec<i64> = (1..=8).map(|attempt| cfg.retry_delay(attempt).num_seconds()).collect();
         assert_eq!(seconds, [60, 240, 960, 3840, 15360, 61440, 86400, 86400]);
+    }
+
+    #[test]
+    fn an_endpoint_that_asks_for_time_gets_it_up_to_a_day() {
+        let cfg = DevConfig::default();
+        let wait = |asked: Option<u64>| cfg.retry_wait(1, asked.map(Duration::from_secs)).num_seconds();
+        for _ in 0..50 {
+            assert!((60..=66).contains(&wait(None)) && (60..=66).contains(&wait(Some(5))), "never sooner than ours");
+        }
+        assert_eq!(wait(Some(3600)), 3600);
+        assert_eq!(wait(Some(u64::MAX)), 86400);
     }
 
     #[test]

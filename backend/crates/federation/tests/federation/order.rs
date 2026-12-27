@@ -174,6 +174,33 @@ async fn an_older_profile_does_not_replace_a_newer_one() {
         .unwrap();
     say(&ctx, &remote, "Update", &named("まえ"), None).await;
     assert_eq!(shown().await, "いま");
+    // Unless its server says that it said this one later: two that arrive at once are read here in either order.
+    say(&ctx, &remote, "Update", &named("さいご"), Some("2026-12-04T10:00:00Z")).await;
+    assert_eq!(shown().await, "さいご");
+}
+
+#[tokio::test]
+async fn an_account_that_changes_while_it_accepts_a_follow_is_shown_as_it_is_now() {
+    let ctx = start().await;
+    let (_, remote, _) = asked(&ctx).await;
+    let mio = ctx.federating("mio").await;
+    ctx.rpc("FollowRemoteAccount", Some(&mio), json!({ "actorUrl": remote.actor("alice") })).await.unwrap();
+    ctx.deliver_all(&mio).await;
+    let accept = remote.accept("alice", &remote.last_of("Follow"));
+    let mut document = remote.document("alice");
+    document["name"] = json!("あたらしい");
+    // The answer has read alice as she was, and waits.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM federation_following WHERE user_id = $1 FOR UPDATE")
+        .bind(mio.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let accepting = ctx.send(remote.signed("alice", "/ap/inbox", &accept));
+    let changing = say(&ctx, &remote, "Update", &document, None);
+    assert_eq!(ctx.app.once_it_waits(held, accepting, changing).await.status, 202);
+    let note = ctx.timeline(&mio).await.remove(0);
+    assert_eq!(note["author"]["displayName"], "あたらしい");
 }
 
 #[tokio::test]

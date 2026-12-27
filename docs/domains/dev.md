@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2416` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2417` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -17,9 +17,9 @@ inside Tokuly: [mini apps](../develop/miniapps.md)).
 (`tokuly_core::api_tokens`) to this crate's verifier (Valkey, then PostgreSQL), then a per-credential rate limit and
 the scope check of the RPC, and the handler sees an `AuthContext` with the account's ID, no roles and the token.
 
-- Secrets are `tkl_<kind>_<body><checksum>`: `pat` personal access token, `bot` bot token, `cs` client secret, `whs`
-  webhook signing secret; OAuth credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed
-  hash is stored (webhook secrets encrypted; OAuth records sealed).
+- Secrets are `tkl_<kind>_<body><checksum>`: `pat` personal access token, `bot` bot token, `cs` client secret; OAuth
+  credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed hash is stored (OAuth records
+  sealed). A webhook's signing secret has the standard's form (`whsec_…`) and is stored encrypted.
 - **Scopes** are `<domain>:read` / `<domain>:write`. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
@@ -32,8 +32,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
   or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
   an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
-  talks, location history from before Tokuly, running applications, bots and webhooks (reading webhooks and usage is
-  `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  talks, location history from before Tokuly, running applications and bots (webhooks a token
+  sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
   public card, the scope catalogues, the reference. It also reads the mini app store, which takes an account and is
@@ -69,36 +69,77 @@ account it is (`GetCurrentToken`: Tokuly's ID, name and handle;
 [mini apps](../develop/miniapps.md#security-model)), which the consent screen, the device page and the mini app's sheet
 say in one sentence. An application without a mini app meets the ID of its own only in its payments.
 
-**Webhooks.** A webhook belongs to an account (person or bot) and receives that account's events. The catalogue is
-`tokuly_dev::webhooks::EVENT_TYPES` (notifications, friends, chat, map alerts, channels, notes, comments, reactions,
-wallet balance, account updates, `ping`); each type names its source topic or notification kind and the scopes needed
-to read its deliveries. Creating, changing, deleting, pinging and replaying take a session; a token with `dev:read`
-lists webhooks and reads deliveries of event types whose scopes it holds. A delivery goes to the webhook's current URL,
-so a corrected address receives what was waiting.
+### Webhooks
 
-- A delivery is `POST <url>` with `{ id, type, time, data }`; for a domain event `data` is its payload as documented
+The catalogue is `tokuly_dev::webhooks::EVENT_TYPES` (notifications, friends, chat, map alerts, channels, notes, comments, reactions, wallet balance, account updates, `ping`); each type names its source topic
+or notification kind and the scopes that reading the same through the API takes.
+
+A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever made it:
+
+| Made with | Holder | Is told of | Ends with |
+|---|---|---|---|
+| a session | the account, or a bot of its owner (`bot_id`) | every event type it subscribes to | the account, the bot, the bot's hand-over |
+| an application's token | what the person allowed the application (the consent) | events whose scopes the consent holds and the application still asks for | the consent: withdrawn, the application deleted, or anything else that ends a consent ([mini apps](../develop/miniapps.md#scopes-and-consent)); the loss of `dev:write`; a replayed refresh token |
+| a personal or bot token | the token | events whose scopes the token holds | the token: revoked, run out, or dead with its password, owner or bot |
+
+- **Each holder sees and changes only its own**: for an application or a token no webhook of the account, of another
+  application or of another token exists (`WEBHOOK_NOT_FOUND`), and a session manages the account's own only. Setting up
+  and changing takes `dev:write`, looking `dev:read`; subscribing, and reading or replaying a delivery, also takes the
+  scopes of the event type (`INSUFFICIENT_SCOPE`).
+- **What a credential's webhook is told is what the credential could read at that moment** (`Dev::hears`, by the same
+  verdict its requests get), asked when an event comes in and again before every attempt. A scope taken away stops
+  its events, those already waiting too (settled as failed, "not sent"); a suspended application or person is told
+  nothing meanwhile. A request that is on its way when the person withdraws arrives; nothing is sent after it.
+- **Without `dev:write` nothing is sent**, whatever other scopes are left: the same verdict is asked for it. When an
+  application stops asking for it, at its registration or in its mini app's manifest, the webhooks go in the
+  transaction of that change, and a token from before sets up no more (`INSUFFICIENT_SCOPE`). A personal or bot token
+  keeps the scopes it was made with. What a credential loses by a rule of Tokuly's own the hourly housekeeping
+  removes. An account's own webhook needs no scope.
+- **A refresh token or a code used a second time** is in two hands, so the consent's webhooks go with the family of
+  tokens, in one transaction (the page of a public mini app holds a token of no family: with that token). The consent stays: with a new token the application sets them up again. A token the
+  application itself gives back (`/oauth/revoke`) leaves them.
+- **A webhook is made while its credential is held** (the application, the consent and the access token, or the
+  token; `Dev::hold_webhooks`): whatever ends or narrows it at the same moment finds the webhook, or the request is
+  refused.
+- **The person sees** an application's webhooks under the application in `/developers/authorized`, and a token's or
+  bot token's on its card: the host, what is sent, whether it runs (`HeldWebhook`). The full address is the maker's: it
+  may carry a secret. Their data export names the maker of each.
+- `tokuly sessions revoke-all` leaves the consents and, once the old tokens are gone, deletes every webhook an
+  application made: the token that made one may be the leaked one, and a webhook does not say which it was.
+- A delivery goes to the webhook's current URL, so a corrected address receives what was waiting.
+
+Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
+1.0.0, signed by its Rust library (`standardwebhooks`):
+
+- A delivery is `POST <url>` with `{ id, type, timestamp, data }`; for a domain event `data` is its payload as documented
   by the emitting domain, for a notification it is the request (kind, actor, title and body in both languages, path,
   image, subject, data); one that says where somebody was (a check-in's) comes without the place, since a delivery is
   kept, listed and repeated without asking again who may know it ([geo](geo.md#check-ins)). Notifications are taken **before** notify applies the recipient's mutes and category
   switches: a webhook hears every notification addressed to its account, but for those about something kept from it
   ([for adults only](../develop/backend/cross-domain.md#content-for-adults-only)).
-- Headers: `Tokuly-Event`, `Tokuly-Delivery`, `User-Agent: Tokuly-Webhooks/1.0` and `Tokuly-Signature:
-  t=<unix seconds>,v1=<hex>[,v1=<hex>]` with `v1 = HMAC-SHA256(secret, "<t>.<body>")` (two while a rotated secret
-  overlaps). Receivers verify one `v1` and refuse timestamps more than minutes off;
-  `tokuly_dev::delivery::verify_signature` is the reference.
+- Headers: `webhook-id` (the delivery, or the one it replays: the same for every attempt; not the event's `id`, since one
+  event can be two messages of different types), `webhook-timestamp` (of the attempt), `webhook-signature`
+  (`v1,<base64>`, two while a rotated secret overlaps) and `User-Agent: Tokuly-Webhooks/1.0`. A receiver checks them with
+  the library of its language.
+- A secret is `whsec_` and 48 random bytes in base64. One from before Tokuly followed the standard (`tkl_whs_…`) still
+  signs, its characters being the key: written as `whsec_` and the base64 of the whole old secret, every library takes
+  it; or rotate it.
 - Any 2xx in time is success; redirects are failures and never followed. A failed attempt is retried with a
-  fourfold-growing pause up to a maximum number of attempts. A webhook whose recent attempts all failed over a long
-  enough time is disabled: waiting deliveries are settled as failed and its owner notified, exactly once.
+  fourfold-growing pause (up to a tenth more by chance, so that what failed together does not return together), or
+  after the time `Retry-After` names if that is longer, up to a day, up to a maximum number of attempts. A webhook
+  whose recent attempts all failed over a long enough time is disabled, and one that answers `410` at once: waiting
+  deliveries are settled as failed and its owner notified, exactly once. An application is not notified; it reads the
+  state of its webhook (`GetWebhook`).
 - Deliveries come in no particular order (several go to one endpoint at a time, and a retried one comes after newer
-  ones), and one may arrive twice. Receivers go by `time` for the order and `id` for what they have seen. Neither was
-  promised before.
+  ones), and one may arrive twice. Receivers go by `timestamp` for the order and `webhook-id` for what they have seen.
 - Only `https` URLs, connected to an address verified public when resolved (no loopback, private, link-local, CGNAT,
-  multicast or reserved ranges), without proxy. All webhooks of one person (bots included) may send a capped number of
+  multicast or reserved ranges), without proxy. All webhooks about one person (their bots' and those of
+  the applications they use included) may send a capped number of
   deliveries a minute to one host; the rest are dropped, not queued, so webhooks cannot be aimed at someone's server
   as a flood.
-- Webhooks of suspended accounts, accounts held until they confirm their address, switched-off bots and bots whose
-  owner is suspended or held receive nothing. The fan-out keeps the set of subscribed event types in memory, so an
-  event nobody subscribes to costs no query.
+- An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
+  address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
+  event types in memory, so an event nobody subscribes to costs no query.
 
 **Bots.** A bot is an account in identity's `users` table (no email, no password; created through
 `tokuly_identity::bots::create_bot_account`) plus a `dev_bots` row with what is this domain's own: the owner's switch
@@ -124,8 +165,8 @@ or declines (`CancelBotTransfer`, which also withdraws an offer).
   owner at the same moment either goes first (the offer is then `TRANSFER_NOT_FOUND`) or finds the bot no longer theirs.
 - From the commit on, the bot carries the new owner's blocks instead of the previous owner's (the social graph's
   caches are told through `SocialGraph::bot_owner_changed`; so are they when a bot is made).
-- **The previous owner loses control at once:** the bot's webhooks are deleted, every token of the bot is revoked
-  (`bot_transferred`), and a bot token whose creator is not the bot's owner is never accepted. Profile, followers and
+- **The previous owner loses control at once:** the bot's webhooks are deleted (its tokens' too), every token of the bot is
+  revoked (`bot_transferred`), and a bot token whose creator is not the bot's owner is never accepted. Profile, followers and
   posts stay with the bot.
 - **The new owner inherits what the bot received** (direct messages, inbox, notes); the offer and accept screens say
   so, and every direct conversation of the bot gets a server notice once per hand-over (「このボットの持ち主が変わったよ」 /
@@ -219,11 +260,11 @@ dev.set_app_rate_tier(app_id, "standard" | "elevated") -> AppResult<()>
 ```
 
 Worker bodies (`fan_out`, `on_account_event`, `deliver`) are public for tests. Also public:
-`tokuly_dev::{scopes, secrets, delivery, webhooks}` (scope catalogue, secret formats, signatures, the event-type
-catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
+`tokuly_dev::{scopes, secrets, delivery, webhooks}` (scope catalogue, secret formats, where a delivery may go, the
+event-type catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
 
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
-`refresh_token` with rotation, reuse revokes the family, and the device-code grant; a grant of a suspended account is
+`refresh_token` with rotation, reuse revokes the family and [the consent's webhooks](#webhooks), and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
 who signed in: it answers only for the client's own tokens with the scope `account`, with a per-app subject, never Tokuly's ID, and
 `active: false` while the person is suspended or held for their age or address),
@@ -274,7 +315,7 @@ Consumed:
   - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
     once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
-    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, its webhooks with logs, and its bots (whose
+    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, the webhooks about it with their logs, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.
   - `dev.bot.transferred` — its own event: every direct conversation of the bot gets the new-owner notice, keyed on the
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.
@@ -294,7 +335,7 @@ System notices (no actor, inbox + push):
 | `dev.token_created` | the account | A personal access token was created for it. |
 | `dev.app_authorized` | the user | They gave an application access for the first time. |
 | `dev.app_disabled` | the application's owner | Moderation disabled the application. |
-| `dev.webhook_disabled` | the webhook's owner (a bot's owner) | Deliveries kept failing and the webhook was disabled. |
+| `dev.webhook_disabled` | the webhook's owner (a bot's owner) | Deliveries kept failing and the webhook was disabled; one made with a token names the token, one an application made is not announced. |
 | `dev.mini_app_reviewed` | the application's owner | Staff approved or rejected their mini app (the note says why). |
 | `dev.mini_app_taken_down` | the application's owner | Staff took their approved mini app down (the reason says why). |
 | `dev.mini_app_marked` | the application's owner | Staff marked their mini app adults only, or took that mark off. |
@@ -304,8 +345,8 @@ System notices (no actor, inbox + push):
 
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
-records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention, OAuth token pairs that are used up, the
-ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
+records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention,
+OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations
