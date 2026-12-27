@@ -22,7 +22,6 @@ describe("deploymentFrom", () => {
       TOKULY_LIVE_WHIP_URL: "https://live.tokuly.example:8889",
       TOKULY_LIVE_WHEP_URL: "https://live.tokuly.example:8889",
       TOKULY_LIVE_HLS_URL: "https://live.tokuly.example:8888",
-      TOKULY_LIVE_PLAYBACK_URL: "https://live.tokuly.example:9996",
       TOKULY_S3_PUBLIC_ENDPOINT: "https://s3.tokuly.example",
       TOKULY_MEDIA_URL: "https://cdn.tokuly.example/media",
     });
@@ -33,13 +32,9 @@ describe("deploymentFrom", () => {
       "https://lk.tokuly.example",
       "https://live.tokuly.example:8889",
       "https://live.tokuly.example:8888",
-      "https://live.tokuly.example:9996",
       "https://s3.tokuly.example",
     ]);
-    expect(deployment.media).toEqual([
-      "https://live.tokuly.example:8888",
-      "https://live.tokuly.example:9996",
-    ]);
+    expect(deployment.media).toEqual(["https://live.tokuly.example:8888"]);
     expect(deployment.files).toEqual(["https://cdn.tokuly.example"]);
     // What is withheld for review comes from the object store itself, under signed URLs.
     const policy = contentSecurityPolicy(deployment, "n");
@@ -58,7 +53,6 @@ describe("deploymentFrom", () => {
       "ws://tokuly.example:8082",
       "http://localhost:8889",
       "http://localhost:8888",
-      "http://localhost:9996",
       "http://localhost:9000",
     ]);
   });
