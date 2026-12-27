@@ -500,7 +500,7 @@ async fn servers_let_back_before_and_what_the_switch_cancelled_before_are_carrie
     let mut tx = alone_with(&ctx.app.core.db, "federation_known_to, federation_instances").await;
     sqlx::raw_sql(concat!(
         "ALTER TABLE federation_known_to DROP COLUMN missed_since; ALTER TABLE federation_instances DROP COLUMN let_back_at;",
-        include_str!("../../../../migrations/2639_federation_missed.sql")
+        include_str!("../../../../migrations/2640_federation_missed.sql")
     ))
     .execute(&mut *tx)
     .await
