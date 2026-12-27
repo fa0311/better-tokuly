@@ -194,9 +194,11 @@ reactions, the feed's entries, search results, one's own reports.
   the viewer right now: they may see it and find it without its link, and it was not removed. Search asks it for every
   page it shows and the map for every pin, through `tokuly_social::sight`, which adds blocks and suspended accounts.
   Override it when one question can answer for all.
-- `shown_now(ids, viewer)` (optional) answers for the parts of a subject that are content of third people (a playlist's picture is
-  a video of anyone's): search asks it for playlists instead of storing them, because whether they are open changes
+- `pictures_now(ids, viewer)` (optional) gives the picture of a subject that is content of third people (a playlist's is
+  a video of anyone's): search and link cards ask for it instead of storing it, because whether it is open changes
   without an event.
+- `numbers_now(ids, viewer)` (optional) gives the numbers that are another for each reader (replies, comments, items), as the
+  subject's own page says them. Search asks for them for each page of hits; its documents have none.
 - `resolve_for_report(id, viewer)` (optional, defaults to `resolve`) is what `CreateReport` asks instead. A domain
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer
   received, so a withdrawal does not prevent the report. Its `title` (e.g. every version of an edited message) goes to

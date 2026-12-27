@@ -127,7 +127,7 @@ async fn answers_emoji_communities_threads_and_rooms_have_tabs_of_their_own() {
 
     let mut answer = doc("answer", Some(owner.id), &format!("{word} 好きな食べ物は？"));
     answer.text = "ラーメン！".into();
-    answer.extra = serde_json::json!({ "anonymous": true, "comment_count": 2 });
+    answer.extra = serde_json::json!({ "anonymous": true });
     // An emoji belongs to nobody: it must not come and go with its author.
     let mut emoji = doc("emoji", None, &format!("{word}_party"));
     emoji.tags = vec!["パーティー".into()];
@@ -137,8 +137,7 @@ async fn answers_emoji_communities_threads_and_rooms_have_tabs_of_their_own() {
     community.extra = serde_json::json!({ "handle": format!("{word}club"), "category": 3, "visibility": 1, "member_count": 12, "school_name": null });
     // A thread of an anonymous channel names no owner.
     let mut thread = doc("thread", None, &format!("{word} 文化祭どうする？"));
-    thread.extra =
-        serde_json::json!({ "community_handle": format!("{word}club"), "anonymous": true, "reply_count": 4 });
+    thread.extra = serde_json::json!({ "community_handle": format!("{word}club"), "anonymous": true });
     let mut space = doc("space", Some(host.id), &format!("{word} 雑談ルーム"));
     space.extra =
         serde_json::json!({ "state": 2, "language": "ja", "scheduled_at": null, "started_at": 1_750_000_000 });

@@ -78,7 +78,7 @@ pub async fn sync_video(tx: &mut Tx<'_>, was_public: bool, video: &VideoRow, cha
 
 /// Like [`sync_video`], for a playlist. The document says nothing of the
 /// videos in it, which are anyone's: its picture and their number are asked
-/// when a hit is shown (`SubjectResolver::shown_now`).
+/// when a hit is shown (`SubjectResolver::pictures_now`, `numbers_now`).
 pub async fn sync_playlist(tx: &mut Tx<'_>, was_public: bool, playlist: &PlaylistRow) -> AppResult<()> {
     if !(playlist.is_public() || was_public) {
         return Ok(());
