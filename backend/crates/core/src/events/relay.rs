@@ -1,16 +1,14 @@
 //! The outbox relay: moves rows from the outbox to the bus, in order.
 use std::{
     collections::HashMap,
-    sync::{
-        Arc,
-        atomic::{AtomicI64, Ordering},
-    },
-    time::Duration,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
+use parking_lot::Mutex;
 use sqlx::{Connection as _, PgConnection, PgPool};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -48,20 +46,20 @@ pub(super) const DEFAULT_MAX_PAYLOAD: usize = 1024 * 1024;
 /// Room left for the headers that go with a message.
 const HEADER_ROOM: usize = 4096;
 
-/// When the relay that publishes to a [`Bus`] last got through a round (Unix
-/// milliseconds; 0 before the first): a round that finds nothing to move
-/// counts, and one that finds another relay at work; one that fails does not.
+/// When the relay that publishes to a [`Bus`] last got through a round (`None`
+/// before the first): a round that finds nothing to move counts, and one that
+/// finds another relay at work; one that fails does not. An [`Instant`]: a
+/// clock that is set makes no relay look stopped, and no stopped one at work.
 #[derive(Clone, Default)]
-pub(crate) struct LastRound(Arc<AtomicI64>);
+pub(crate) struct LastRound(Arc<Mutex<Option<Instant>>>);
 
 impl LastRound {
-    fn is(&self, at: i64) {
-        self.0.store(at, Ordering::Relaxed);
+    fn done(&self) {
+        *self.0.lock() = Some(Instant::now());
     }
 
     pub(crate) fn within(&self, within: Duration) -> bool {
-        let at = self.0.load(Ordering::Relaxed);
-        at > 0 && Utc::now().timestamp_millis() - at <= within.as_millis() as i64
+        self.0.lock().is_some_and(|at| at.elapsed() <= within)
     }
 }
 
@@ -115,7 +113,7 @@ pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
         };
         let pause = match round {
             Ok(round) => {
-                last_round.is(Utc::now().timestamp_millis());
+                last_round.done();
                 match round {
                     Round::Moved(count) if count >= BATCH => continue, // more waiting
                     Round::Moved(_) => {
@@ -321,13 +319,12 @@ mod tests {
 
     #[test]
     fn the_relay_runs_while_its_rounds_are_recent() {
-        let now = Utc::now().timestamp_millis();
-        let (last_round, limit) = (LastRound::default(), Duration::from_secs(30));
-        assert!(!last_round.within(limit), "it never went round");
-        last_round.is(now - 5_000);
-        assert!(last_round.within(limit));
-        last_round.is(now - 60_000);
-        assert!(!last_round.within(limit), "stuck or failing for a minute");
+        let last_round = LastRound::default();
+        assert!(!last_round.within(Duration::MAX), "it never went round");
+        last_round.done();
+        assert!(last_round.within(Duration::from_secs(30)));
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(!last_round.within(Duration::from_millis(4)), "stuck or failing for longer");
     }
 
     #[test]

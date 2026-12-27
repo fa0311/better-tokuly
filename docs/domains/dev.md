@@ -197,6 +197,8 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
   application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly
   housekeeping after the last webhook to the host is gone, but not within a day of the last one that was pointed there.
+  A proof does not end when the host changes hands: a server its name comes to point at, without a certificate for that
+  name, gets TLS connections that fail and no request.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.
