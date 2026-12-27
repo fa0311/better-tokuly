@@ -1,6 +1,8 @@
 //! Report intake: turns `engagement.report.created` events into the
 //! moderation queue.
 use tokuly_core::{events::Event, prelude::*, text::shorten};
+use tokuly_identity::existing;
+use tokuly_proto::common::SubjectType;
 
 use crate::{Admin, cases::normalize_category, chat_instructions, events::ReportCreated};
 
@@ -110,6 +112,12 @@ impl Admin {
         // One that was faster than this handler did not either: the report held them.
         self.take_over_evidence(&mut tx, case_id, report.report_id).await?;
         self.hold_evidence(&mut tx, case_id, report.subject_type, report.subject_id).await?;
+        // Reported before the erasure and filed after it: the case ends as those that were there did.
+        if report.subject_type == SubjectType::SUBJECT_TYPE_USER as i32
+            && existing::account(&mut *tx, report.subject_id).await?.is_none()
+        {
+            self.end_cases_about_account(&mut tx, report.subject_id).await?;
+        }
         tx.commit().await?;
         Ok(())
     }

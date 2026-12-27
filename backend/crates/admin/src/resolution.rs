@@ -185,6 +185,7 @@ impl Admin {
         let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
+        let (subject_type, subject_id) = case.subject_to_act_on()?;
 
         let sanction = Sanction {
             case: Some(&case),
@@ -206,7 +207,7 @@ impl Admin {
                     .target(case.subject_owner_id.filter(|_| !case.owner_hidden))
                     .hidden_target(case.owner_hidden)
                     .case(Some(case.id))
-                    .subject(case.subject_type, case.subject_id, &case.subject_title)
+                    .subject(case.subject(), &case.subject_title)
                     .texts("", &resolution.note);
                 actions.push(dismissal.insert(&mut *tx).await?);
             }
@@ -219,8 +220,8 @@ impl Admin {
         let birthdate = self.decide_birthdate(&mut *tx, staff, &case, resolution).await?;
         if resolution.remove_content {
             let removal = Removal {
-                subject_type: case.subject_type,
-                subject_id: case.subject_id,
+                subject_type,
+                subject_id,
                 owner_id: case.subject_owner_id,
                 owner_hidden: case.owner_hidden,
                 title: &case.subject_title,
@@ -363,7 +364,7 @@ impl Admin {
             "you are involved in this post; another moderator has to handle the case"
         );
         ensure!(
-            !(resolution.remove_content && case.subject_type == SubjectType::SUBJECT_TYPE_USER as i32),
+            !(resolution.remove_content && case.is_about_account()),
             invalid,
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
@@ -409,27 +410,28 @@ impl Admin {
         resolution: &Resolution,
     ) -> AppResult<ActionRow> {
         let gone = || AppError::precondition("ACTION_NOT_APPLICABLE", "the content no longer exists");
+        let subject = case.subject_to_act_on()?;
         let (subject_type, marks) = self.marks_of(case.subject_type).ok_or_else(gone)?;
-        if !adults_only::mark_by_staff(&mut *conn, marks, subject_type, case.subject_id, true).await? {
+        if !adults_only::mark_by_staff(&mut *conn, marks, subject_type, subject.1, true).await? {
             return Err(gone());
         }
         let action = NewAction::new(MARK_ADULTS_ONLY, Some(staff.id))
             .target(case.subject_owner_id)
             .hidden_target(case.owner_hidden)
-            .subject(case.subject_type, case.subject_id, &case.subject_title)
+            .subject(Some(subject), &case.subject_title)
             .case(Some(case.id))
             .texts(&resolution.reason, &resolution.note)
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        if let Some(owner_id) = case.subject_owner_id {
-            let subject = (case.subject_type, case.subject_id);
+        // Who the entry names: they may be erased since the case was read.
+        if let Some(owner_id) = action.target_user_id {
             let notice =
                 notices::marked_adults_only(owner_id, action.id, subject, &case.subject_title, &resolution.reason);
             outbound::notify(&mut *conn, &notice).await?;
         }
         Audit::by(staff, "content.marked_adults_only")
-            .subject(case.subject_type, case.subject_id, case.subject_owner_id, case.owner_hidden)
+            .subject(subject.0, subject.1, case.subject_owner_id, case.owner_hidden)
             .reason(resolution.reason.clone())
             .after(serde_json::json!({ "title": case.subject_title, "case_id": case.id, "note": resolution.note }))
             .record(&mut *conn)
@@ -448,7 +450,7 @@ impl Admin {
         let action = NewAction::new(REMOVE_CONTENT, Some(staff.id))
             .target(removal.owner_id)
             .hidden_target(removal.owner_hidden)
-            .subject(removal.subject_type, removal.subject_id, removal.title)
+            .subject(Some((removal.subject_type, removal.subject_id)), removal.title)
             .case(removal.case_id)
             .texts(removal.reason, removal.note)
             .appealable(self.cfg.moderation_appeal_days)
@@ -501,7 +503,7 @@ impl Admin {
         action_taken: bool,
     ) -> AppResult<()> {
         let reports: Vec<(Uuid, Option<Uuid>)> =
-            sqlx::query_as("SELECT id, reporter_id FROM moderation_reports WHERE case_id = $1 ORDER BY created_at, id")
+            sqlx::query_as("SELECT id, existing_account(reporter_id) FROM moderation_reports WHERE case_id = $1 ORDER BY created_at, id")
                 .bind(case_id)
                 .fetch_all(&mut *conn)
                 .await?;

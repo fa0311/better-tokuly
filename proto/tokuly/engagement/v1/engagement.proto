@@ -1181,12 +1181,16 @@ enum ReportStatus {
   REPORT_STATUS_NO_ACTION = 3;
   // Replaced by a newer report of the same user about the same subject.
   REPORT_STATUS_SUPERSEDED = 4;
+  // The reported account was deleted before the moderation team decided: there
+  // is nothing left to decide, and nobody did.
+  REPORT_STATUS_ACCOUNT_DELETED = 5;
 }
 
 // A report the caller filed.
 message Report {
   string id = 1;
-  // What was reported (`id` is the subject's UUID).
+  // What was reported (`id` is the subject's UUID; empty for an account that
+  // was deleted since, as are `subject_title` and `subject_path` then).
   tokuly.common.v1.SubjectRef subject = 2;
   // Title and path of the subject when it was reported, as the reporter
   // could see it then; it may be gone by now. Content withdrawn or hidden

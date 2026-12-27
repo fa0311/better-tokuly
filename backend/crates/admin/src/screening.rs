@@ -120,7 +120,7 @@ impl Admin {
             .target(Some(owner_id))
             .hidden_target(owner_hidden)
             .case(Some(case_id))
-            .subject(UPLOAD, asset_id, "")
+            .subject(Some((UPLOAD, asset_id)), "")
             .appealable(self.cfg.moderation_appeal_days)
             .insert(conn)
             .await?;
@@ -175,10 +175,8 @@ impl Admin {
         case: &CaseRow,
         tell: bool,
     ) -> AppResult<()> {
-        if case.subject_type != UPLOAD {
-            return Ok(());
-        }
-        let released = ContentReleased { subject_type: UPLOAD, subject_id: case.subject_id };
+        let Some(subject @ (UPLOAD, subject_id)) = case.subject() else { return Ok(()) };
+        let released = ContentReleased { subject_type: UPLOAD, subject_id };
         core_events::emit(
             &mut *conn,
             CONTENT_RELEASED,
@@ -187,8 +185,12 @@ impl Admin {
             &released,
         )
         .await?;
-        let subject = (UPLOAD, case.subject_id);
-        let notice = match case.subject_owner_id.filter(|_| tell) {
+        // Not the one the case was read with: they may be erased since.
+        let owner_id = match case.subject_owner_id.filter(|_| tell) {
+            Some(owner_id) => tokuly_identity::existing::account(&mut *conn, owner_id).await?,
+            None => None,
+        };
+        let notice = match owner_id {
             Some(owner_id) if case.upload_held => Some(notices::content_released(owner_id, subject)),
             Some(owner_id) if case.upload_refused => Some(notices::content_open_now(owner_id, subject)),
             _ => None,

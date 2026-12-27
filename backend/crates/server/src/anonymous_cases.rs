@@ -2105,7 +2105,6 @@ async fn cases_about_erased_accounts_that_hid_nobody_are_carried_over() {
 /// Until #2886 a post that names its author, taken down without a case after they were erased, was put on record as one
 /// that hides them. Carried over, the decision and the log's entry about it hide nobody, as new ones do.
 #[tokio::test]
-#[ignore = "no migration puts these right yet (#2886)"]
 async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carried_over() {
     let _alone = CARRYING_OVER.lock().await;
     let board = board().await;
@@ -2129,7 +2128,7 @@ async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carrie
     sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
     for migration in [
         include_str!("../../../migrations/1620_admin_without_erased.sql"),
-        include_str!("../../../migrations/2316_community_moderated_without_erased.sql"),
+        include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql"),
     ] {
         sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
     }
@@ -2147,25 +2146,258 @@ async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carrie
     assert_eq!(hides(&thread).await, [false, false]);
 }
 
-/// A case about the account itself, reported before it was erased, opened again and decided after: what is written then
-/// does not name it.
-#[tokio::test]
-#[ignore = "a case about an account has its ID as its subject, and so has every decision about it (#2886)"]
-async fn a_case_about_an_account_decided_after_its_erasure_does_not_name_it() {
-    let (app, domains) = every_domain().await;
-    let (person, reporter) = (app.user("person").await, app.user("reporter").await);
-    let staff = app.user_with_roles("staff", &["moderator"]).await;
-    let subject = json!({ "type": "SUBJECT_TYPE_USER", "id": person.id });
-    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
-    done(&app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
-    for event in app.events("engagement.report.created").await {
-        domains.admin.handle_event(event).await.unwrap();
+/// Somebody who was reported by their profile, with a moderator of site moderation.
+struct Reported {
+    app: TestApp,
+    domains: Domains,
+    person: TestUser,
+    staff: TestUser,
+}
+
+impl Reported {
+    async fn new() -> Self {
+        let (app, domains) = every_domain().await;
+        let person = app.user("person").await;
+        let staff = app.user_with_roles("staff", &["moderator"]).await;
+        Self { app, domains, person, staff }
     }
-    let case = case_of(&app, person.id).await;
-    erase(&app, &domains, &person).await;
-    let reopen = json!({ "caseId": case, "note": "もう一度" });
-    done(&app, &staff, &format!("{MODERATION}/ReopenCase"), reopen).await;
-    let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
-    done(&app, &staff, &format!("{MODERATION}/ResolveCase"), dismiss).await;
-    assert_eq!(named_in(&app, &person).await, NOWHERE);
+
+    async fn report_by(&self, reporter: &TestUser) {
+        let subject = json!({ "type": "SUBJECT_TYPE_USER", "id": self.person.id });
+        let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(&self.app, reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    }
+
+    async fn file_reports(&self) {
+        for event in self.app.events("engagement.report.created").await {
+            self.domains.admin.handle_event(event).await.unwrap();
+        }
+    }
+
+    async fn open_case(&self) -> String {
+        let open = "SELECT id FROM moderation_cases WHERE subject_id = $1 AND status = 'open'";
+        let id: Uuid = sqlx::query_scalar(open).bind(self.person.id).fetch_one(&self.app.core.db).await.unwrap();
+        id.to_string()
+    }
+
+    async fn dismiss(&self, case: &str) -> Result<Value, String> {
+        let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        ask(&self.app, &self.staff, &format!("{MODERATION}/ResolveCase"), dismiss).await
+    }
+
+    async fn reopen(&self, case: &str) -> Result<Value, String> {
+        ask(&self.app, &self.staff, &format!("{MODERATION}/ReopenCase"), json!({ "caseId": case, "note": "" })).await
+    }
+
+    /// What `reporter` was told about their report: whether it was that the account is deleted.
+    async fn told(&self, reporter: &TestUser) -> Vec<bool> {
+        let notices = self.app.events("notify.requested").await.into_iter().map(|event| event.data);
+        notices
+            .filter(|notice| notice["user_id"] == json!(reporter.id) && notice["kind"] == "system.report_resolved")
+            .map(|notice| notice["data"]["account_deleted"] == json!(true))
+            .collect()
+    }
+
+    /// The one report of `reporter`, as they see it.
+    async fn report_of(&self, reporter: &TestUser) -> Value {
+        for event in self.app.events("admin.report.resolved").await {
+            self.domains.engagement.handle_event(event).await.unwrap();
+        }
+        let mine = done(&self.app, reporter, "engagement.v1.ReportService/ListMyReports", json!({})).await;
+        let [report] = mine["reports"].as_array().unwrap().as_slice() else { panic!("{mine}") };
+        report.clone()
+    }
+}
+
+/// An account's erasure ends the cases about it: none says any more which account it was, none is opened again, and
+/// what was decided before stays decided. Who reported it hears once, and of no verdict.
+#[tokio::test]
+async fn an_erasure_ends_the_cases_about_the_account() {
+    let of = Reported::new().await;
+    let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+    of.report_by(&early).await;
+    of.file_reports().await;
+    let decided = of.open_case().await;
+    of.dismiss(&decided).await.unwrap();
+    of.report_by(&late).await;
+    of.file_reports().await;
+    let waiting = of.open_case().await;
+
+    for _ in 0..2 {
+        erase(&of.app, &of.domains, &of.person).await;
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE);
+    for (case, resolution) in [(&decided, json!("MODERATION_ACTION_KIND_DISMISS")), (&waiting, Value::Null)] {
+        assert_eq!(of.reopen(case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+        assert_eq!(of.dismiss(case).await.unwrap_err(), "CASE_ALREADY_RESOLVED");
+        let request = json!({ "caseId": case });
+        let profile = ask(&of.app, &of.staff, &format!("{MODERATION}/GetReportedProfile"), request.clone()).await;
+        assert_eq!(profile.unwrap_err(), "CASE_ACCOUNT_DELETED");
+        let shown = done(&of.app, &of.staff, &format!("{MODERATION}/GetCase"), request).await;
+        let shown = &shown["moderationCase"];
+        assert_eq!(shown["subject"], json!({ "type": "SUBJECT_TYPE_USER" }));
+        assert_eq!(shown["status"], "CASE_STATUS_RESOLVED");
+        assert_eq!(shown["resolution"], resolution);
+        assert_eq!(shown["resolvedBy"].is_null(), resolution.is_null(), "nobody decided about the open one");
+        assert_eq!(shown["categories"], json!(["REPORT_CATEGORY_HARASSMENT"]));
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE, "looked at");
+    assert_eq!((of.told(&early).await, of.told(&late).await), (vec![false], vec![true]));
+    for (reporter, status) in [(&early, "REPORT_STATUS_NO_ACTION"), (&late, "REPORT_STATUS_ACCOUNT_DELETED")] {
+        let report = of.report_of(reporter).await;
+        assert_eq!(report["status"], status);
+        assert_eq!(report["subject"], json!({ "type": "SUBJECT_TYPE_USER" }));
+        assert!(report["subjectTitle"].is_null() && report["subjectPath"].is_null());
+    }
+}
+
+/// The erasure has begun and has not come to moderation yet: the case is not opened again either. A report that was on
+/// its way meanwhile comes to a case that has ended, once.
+#[tokio::test]
+async fn a_case_does_not_go_on_while_the_account_is_being_erased() {
+    let of = Reported::new().await;
+    let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+    of.report_by(&early).await;
+    of.file_reports().await;
+    let decided = of.open_case().await;
+    of.dismiss(&decided).await.unwrap();
+    of.report_by(&late).await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(of.person.id)
+        .execute(&of.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(of.reopen(&decided).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+
+    erase(&of.app, &of.domains, &of.person).await;
+    for _ in 0..2 {
+        of.file_reports().await;
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE);
+    assert_eq!((of.told(&early).await, of.told(&late).await), (vec![false], vec![true]));
+    let case: Uuid = sqlx::query_scalar("SELECT case_id FROM moderation_reports WHERE reporter_id = $1")
+        .bind(late.id)
+        .fetch_one(&of.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(of.reopen(&case.to_string()).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+}
+
+/// Waits until `count` sessions queue behind the one with this process ID.
+async fn queued(app: &TestApp, behind: i32, count: i64) {
+    for _ in 0..500 {
+        let waiting: i64 = sqlx::query_scalar(
+            "WITH RECURSIVE queue AS (
+                 SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+                 UNION SELECT a.pid FROM pg_stat_activity a JOIN queue q ON q.pid = ANY(pg_blocking_pids(a.pid)))
+             SELECT count(*) FROM queue",
+        )
+        .bind(behind)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+        if waiting >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("{count} did not come to wait");
+}
+
+/// A moderator decides about the case while the erasure comes to it: whichever is first, the case ends once, the
+/// reporter hears once, and the account is named nowhere.
+#[tokio::test]
+async fn a_decision_and_an_erasure_at_once_end_the_case_once() {
+    for moderator_first in [true, false] {
+        let of = Reported::new().await;
+        let reporter = of.app.user("reporter").await;
+        of.report_by(&reporter).await;
+        of.file_reports().await;
+        let case = of.open_case().await;
+
+        let mut held = of.app.core.db.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM moderation_cases WHERE id = $1::uuid FOR UPDATE OF moderation_cases",
+        )
+        .bind(&case)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+        let (decide_after, erase_after) = if moderator_first { (0, 1) } else { (1, 0) };
+        let (decision, (), ()) = tokio::join!(
+            async {
+                queued(&of.app, holder, decide_after).await;
+                of.dismiss(&case).await
+            },
+            async {
+                queued(&of.app, holder, erase_after).await;
+                erase(&of.app, &of.domains, &of.person).await;
+            },
+            async {
+                queued(&of.app, holder, 2).await;
+                held.commit().await.unwrap();
+            },
+        );
+        assert_eq!(named_in(&of.app, &of.person).await, NOWHERE, "moderator first: {moderator_first}");
+        assert_eq!(of.told(&reporter).await, [!moderator_first]);
+        let status = of.report_of(&reporter).await["status"].clone();
+        if moderator_first {
+            decision.unwrap();
+            assert_eq!(status, "REPORT_STATUS_NO_ACTION");
+        } else {
+            assert_eq!(decision.unwrap_err(), "CASE_ALREADY_RESOLVED");
+            assert_eq!(status, "REPORT_STATUS_ACCOUNT_DELETED");
+        }
+        assert_eq!(of.reopen(&case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+    }
+}
+
+/// The cases and reports there are about erased accounts end as well, and those about everybody else stay as they are.
+#[tokio::test]
+async fn cases_about_accounts_erased_before_are_ended() {
+    let _alone = CARRYING_OVER.lock().await;
+    let (gone, stays) = (Reported::new().await, Reported::new().await);
+    let mut reporters = Vec::new();
+    let mut cases = Vec::new();
+    for of in [&gone, &stays] {
+        let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+        of.report_by(&early).await;
+        of.file_reports().await;
+        cases.push(of.open_case().await);
+        of.dismiss(cases.last().unwrap()).await.unwrap();
+        of.report_by(&late).await;
+        of.file_reports().await;
+        cases.push(of.open_case().await);
+        reporters.push((early, late));
+    }
+    let db = &gone.app.core.db;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(gone.person.id).execute(db).await.unwrap();
+    let everywhere = named_in(&stays.app, &stays.person).await;
+    assert_eq!(everywhere, ["reports", "moderation_cases", "moderation_actions", "admin_audit_log"]);
+    assert_eq!(named_in(&gone.app, &gone.person).await, everywhere);
+    for (before, migration) in [
+        ("", include_str!("../../../migrations/1620_admin_without_erased.sql")),
+        (
+            "ALTER TABLE reports DROP CONSTRAINT reports_subject_known;",
+            include_str!("../../../migrations/1107_engagement_reports_end_with_account.sql"),
+        ),
+        (
+            "ALTER TABLE moderation_cases DROP CONSTRAINT moderation_cases_subject_known;",
+            include_str!("../../../migrations/1622_admin_cases_end_with_account.sql"),
+        ),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("{before} {migration}"))).execute(db).await.unwrap();
+    }
+    assert_eq!(named_in(&gone.app, &gone.person).await, NOWHERE);
+    assert_eq!(named_in(&stays.app, &stays.person).await, everywhere);
+    for case in &cases[..2] {
+        assert_eq!(gone.reopen(case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+    }
+    assert_eq!(stays.open_case().await, cases[3]);
+    let (early, late) = &reporters[0];
+    assert_eq!((gone.told(early).await, gone.told(late).await), (vec![false], vec![true]));
+    assert_eq!(gone.report_of(late).await["status"], "REPORT_STATUS_ACCOUNT_DELETED");
+    let (early, late) = &reporters[1];
+    assert_eq!((stays.told(early).await, stays.told(late).await), (vec![false], vec![]));
+    assert_eq!(stays.report_of(late).await["status"], "REPORT_STATUS_SUBMITTED");
 }

@@ -113,7 +113,7 @@ impl Audit {
     /// author, the entry is marked as being about them.
     pub fn for_case(mut self, case: Option<&CaseRow>) -> Self {
         if let Some(case) = case.filter(|case| case.owner_hidden) {
-            self.hidden_subject = Some((case.subject_type, case.subject_id));
+            self.hidden_subject = case.subject();
         }
         self
     }

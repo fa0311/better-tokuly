@@ -53,7 +53,8 @@ service ModerationService {
   // with the audiences, but not what the owner keeps to themself ("only me"
   // fields, hidden cards). For an open case about an account. Written to the
   // audit log (`case.profile_viewed`). Role: `moderator`. Errors:
-  // CASE_NOT_FOUND, CASE_CLOSED, NOT_AN_ACCOUNT (the case is about content),
+  // CASE_NOT_FOUND, CASE_CLOSED, CASE_ACCOUNT_DELETED (as ReopenCase),
+  // NOT_AN_ACCOUNT (the case is about content),
   // CONFLICT_OF_INTEREST (the case is about the caller, or the caller
   // reported it).
   rpc GetReportedProfile(GetReportedProfileRequest) returns (GetReportedProfileResponse);
@@ -61,6 +62,7 @@ service ModerationService {
   // what was asked for. For an open case about an account or about a change of
   // its birthdate. Written to the audit log (`case.birthdate_viewed`) before
   // anything is shown. Role: `moderator`. Errors: CASE_NOT_FOUND, CASE_CLOSED,
+  // CASE_ACCOUNT_DELETED,
   // NOT_AN_ACCOUNT, CONFLICT_OF_INTEREST (as GetReportedProfile).
   rpc GetCaseBirthdate(GetCaseBirthdateRequest) returns (GetCaseBirthdateResponse);
   // One upload of a case, with URLs that work for the caller for a while, also
@@ -104,7 +106,8 @@ service ModerationService {
   // Errors: CASE_NOT_FOUND, CASE_NOT_RESOLVED, CASE_SUPERSEDED (a newer open
   // case exists for the same subject), CONFLICT_OF_INTEREST (the case is
   // about the caller's own content or account), ACTION_NOT_APPLICABLE (a
-  // decided change of a birthdate).
+  // decided change of a birthdate), CASE_ACCOUNT_DELETED (the case was about an
+  // account that is deleted, and ended with it).
   rpc ReopenCase(ReopenCaseRequest) returns (ReopenCaseResponse);
   // Takes content down by reference, without a report. The owning domain
   // removes it and the owner is notified. An open case about the same subject
@@ -189,6 +192,7 @@ enum CaseSort {
 // Reports about one subject, handled together.
 message ModerationCase {
   string id = 1;
+  // Without `id`: an account that is deleted. The case ended with it.
   tokuly.common.v1.SubjectRef subject = 2;
   // Title or excerpt of the subject, captured with the latest report.
   string subject_title = 3;
@@ -209,7 +213,8 @@ message ModerationCase {
   google.protobuf.Timestamp last_reported_at = 12;
   // The fields below are set once the case is resolved. `resolution` stays
   // UNSPECIFIED for a case that was closed automatically because the owner's
-  // account was deleted (`resolution_reason` then says so).
+  // account, or the account it is about, was deleted (`resolution_reason` then
+  // says so).
   ModerationActionKind resolution = 13;
   // Whether the content was taken down as part of the resolution.
   bool content_removed = 14;
@@ -342,7 +347,8 @@ message ModerationAction {
   // The account the action was taken against, when there is one. Unset
   // while `target_withheld` is set.
   tokuly.common.v1.UserSummary target_user = 4;
-  // The content concerned, when there is one.
+  // What it is about, when there is something. Without `id`: an account that
+  // is deleted.
   tokuly.common.v1.SubjectRef subject = 5;
   string subject_title = 6;
   // The case this action belongs to; empty for direct actions.

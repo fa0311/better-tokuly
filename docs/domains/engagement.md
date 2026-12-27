@@ -1,6 +1,6 @@
 # engagement — コメント・リアクション・通報
 
-Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1106_engagement_reports_without_erased.sql`, API `tokuly.engagement.v1` (`CommentService`,
+Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1107_engagement_reports_end_with_account.sql`, API `tokuly.engagement.v1` (`CommentService`,
 `CommentModerationService`, `ReactionService`, `BookmarkService`, `EngagementService`, `ReportService`), realtime
 `EngagementEvent`. Depends on `identity`, `media` (comment images), `stamp` (comment stamps), `social` (blocks) and
 `emoji` (custom emoji reactions).
@@ -64,7 +64,8 @@ to be reported there too (`forward_to_remote`, honoured by federation). In the t
 the report takes hold of every upload its subject shows (`tokuly_media::assets::keep_shown_by`, holder
 `engagement:report:<id>`), whatever kind it is, or fails with `SUBJECT_NOT_FOUND` because the subject went meanwhile
 (`lock_for_report`). The reporter's own copy of a chat message keeps none of its text
-once the message was unsent or disappeared.
+once the message was unsent or disappeared. A report about an account ends when that account is erased: it no longer
+says which one it was, and becomes `ACCOUNT_DELETED` if nobody had decided ([admin](admin.md#behaviour) tells the reporter).
 
 **Counters** are exact by construction: they move in the transaction that changes what they count. `comment_count`
 counts published top-level comments plus their published replies (hiding a thread subtracts its replies).
@@ -263,10 +264,12 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
   numbers are counted again from the rows that came back, without accounts erased meanwhile.
 - `subject.deleted` — everything kept about the subject is purged and its realtime topic closed. Reports are **not**
   answered: a deletion by the owner is no moderation decision. Ignored for `SUBJECT_TYPE_COMMENT`.
-- `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`.
+- `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`, also if the account they were about
+  was erased since.
 - `identity.user.deleted` — erases the user's comments (threads with replies), reactions, bookmarks, collections,
   reports they filed, screening rules, comment blocks, mentions and kept texts; purges everything on subjects they
-  owned. Reports about them stay without the owner reference. Counters of other people's subjects follow.
+  owned. Reports about the account end; those about what it made stay without the owner reference.
+  Counters of other people's subjects follow.
 - `social.user.blocked` — hides what either wrote on the other's subjects (see Behaviour); a late event after the
   block was lifted changes nothing.
 - `social.friend.prefs_changed`, `notify.mute.changed` — mirrored into `engagement_mutes` by when the event was committed, so

@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1620_admin_without_erased.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1622_admin_cases_end_with_account.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -24,6 +24,19 @@ Every reporter is told the outcome. Everything a resolution does commits in one 
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
 notifications, so suspension and lift go by mail, in the account's
 locale: a [job](../develop/backend/jobs.md#mail) queued in the transaction of the decision.
+
+**An account's erasure ends the cases about it** (`Admin::end_cases_about_account`), open or decided, in the transaction
+in which this domain forgets the account.
+
+- The case and the decisions in it no longer hold the account's ID, title or path. The rest stays: the categories, the
+  reports, the times, who decided and how. The console shows "deleted user" where the account was.
+- An open one is closed with the reason "account deleted", without a resolution and by nobody. It is no dismissal. Who
+  reported the account is told once that it is deleted, and hears no verdict.
+- No such case is opened again (`CASE_ACCOUNT_DELETED`), from the moment the account is erased. A report that arrives
+  later is filed in a case that ends at once.
+- The ID is not kept in case the person comes back: an erased account does not, and a new account is a new account.
+
+A case about *content* of an erased account goes on knowing which content it was, and can be reopened; it is about nobody.
 
 **Decisions and appeals** (`appeals.rs`, `appeals_svc.rs`). An entry of the moderation log against a person (a removal, a
 warning, a suspension, a ban, a mark for adults only, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of
@@ -419,11 +432,12 @@ Consumed (durable consumer `admin`, `Admin::handle_event`):
 - `engagement.report.created` — files the report into the open case, opening one if needed; idempotent on
   `report_id`. An unknown `category` is stored as `OTHER`; reporter or owner IDs matching no live account are stored
   as unknown: content reported after its author was erased has a case about nobody, which can take the content down and
-  sanctions no one. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
-  is erased. `chat_instructions` likewise.
+  sanctions no one. One about an account that was erased meanwhile ends at once.
+  `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account is erased. `chat_instructions` likewise.
 - `media.asset.flagged` — opens the case about an upload; idempotent on the event.
 - `identity.user.created`, `identity.user.email_verified` — runs the admin bootstrap.
-- `identity.user.deleted` — reports they filed lose reporter and text; cases about them lose owner, title, path and
+- `identity.user.deleted` — reports they filed lose reporter and text; the cases about the account
+  [end](#behaviour); cases about what they made lose owner, title, path and
   chat instructions, as do cases whose chat instructions they had a part in,
   and open ones close ("account deleted"); the moderation log keeps its rows with the user reference nulled; the
   audit log nulls them as the affected account but keeps them as the actor; their suspension rows and feature-flag
@@ -441,7 +455,7 @@ Through `outbound::notify`, no actor, Japanese and English.
 | `system.content_held` | the upload's owner | inbox + push | screening withheld it (path `/decisions/<id>`), or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
 | `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
 | `system.appeal_answered` | who appealed | inbox + push, mail when suspended | an appeal was answered; path `/decisions/<id>` |
-| `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
+| `system.report_resolved` | each distinct reporter | inbox only | a case was resolved, or ended with the account it was about; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |
 

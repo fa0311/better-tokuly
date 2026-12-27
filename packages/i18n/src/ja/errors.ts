@@ -123,6 +123,8 @@ export default {
   BLOCK_RISK_NOT_CONFIRMED: "あなたかサーバーのアドレスが入っているよ。もう一度たしかめてね",
   CANNOT_DEMOTE_SELF: "自分の管理者ロールは外せないよ",
   CANNOT_SANCTION_SELF: "自分自身には使えないよ",
+  CASE_ACCOUNT_DELETED:
+    "対象のアカウントが削除されて、このケースは終わったよ。再オープンはできないよ",
   CASE_ALREADY_RESOLVED: "このケースはもう解決済みだよ",
   CASE_CLOSED: "解決済みのケースだよ。見直すには再オープンしてね",
   CASE_UPLOAD_NOT_FOUND: "このケースの画像・動画ではないか、ファイルがもう残っていないよ",
