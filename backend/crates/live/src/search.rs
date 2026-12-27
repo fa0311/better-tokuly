@@ -32,7 +32,7 @@ pub async fn sync_stream(tx: &mut Tx<'_>, stream: &StreamRow, channel: Option<&C
         owner_id: Some(stream.owner_id),
         public: true,
         image_url: stream.thumbnail_url(),
-        path: stream.path(),
+        path: Some(stream.path()),
         created_at: stream.started_at.or(stream.scheduled_at).unwrap_or(stream.created_at).timestamp(),
         // Signed-in viewers: the number that cannot be made up (see `audience`).
         score: stream.ranked_viewer_count as f64,
@@ -66,7 +66,7 @@ pub async fn sync_clip(tx: &mut Tx<'_>, clip: &ClipRow, source_public: bool) -> 
         owner_id: Some(clip.creator_id),
         public: true,
         image_url: clip.thumbnail_url(),
-        path: clip.path(),
+        path: Some(clip.path()),
         created_at: clip.created_at.timestamp(),
         score: clip.like_count as f64,
         extra: serde_json::json!({

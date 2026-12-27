@@ -184,7 +184,7 @@ impl Dev {
 
     /// Tokuly's page where the person answers a payment.
     fn confirm_url(&self, id: Uuid) -> String {
-        self.core.web_url(&format!("/pay/{id}"))
+        self.core.web_url(&tokuly_core::pages::pay(id))
     }
 
     /// Where the payer goes after their answer. The address was the application's when it asked; it is held

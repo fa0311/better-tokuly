@@ -200,7 +200,7 @@ impl Geo {
                 kind,
                 title.clone(),
                 Localized::default(),
-                format!("/map?friend={}", row.user_id),
+                tokuly_core::pages::map_friend(row.user_id),
             )
             .actor(row.user_id)
             .collapse(format!("geo.trip:{}", row.id))

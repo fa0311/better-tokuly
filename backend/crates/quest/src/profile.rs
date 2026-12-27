@@ -219,7 +219,7 @@ fn level_card(handle: &str, profile: &ProfileRow, showcase: &[pb::Badge]) -> Pro
             .map(|badge| badge.emoji.clone())
             .filter(|emoji| !emoji.is_empty())
             .unwrap_or_else(|| "⭐".to_owned()),
-        path: format!("/quest/u/{handle}"),
+        path: tokuly_core::pages::quest_of(handle).into(),
         data: data.into_iter().collect(),
         order: LEVEL_CARD_ORDER,
         ..Default::default()
@@ -252,7 +252,7 @@ fn streak_card(streak: &pb::Streak) -> Option<ProfileCard> {
         title: localized_text(format!("{}日連続", streak.days), format!("{}-day streak", streak.days)).into(),
         text: text.into(),
         emoji: if expiring { "⌛" } else { "🔥" }.to_owned(),
-        path: "/quest/streaks".to_owned(),
+        path: tokuly_core::pages::QUEST_STREAKS.into(),
         data: data.into_iter().collect(),
         order: STREAK_CARD_ORDER,
         ..Default::default()

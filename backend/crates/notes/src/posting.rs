@@ -310,7 +310,7 @@ pub(crate) fn search_doc(note: &NoteRow, author: &UserSummary) -> SearchDoc {
         owner_id: Some(note.author_id),
         public: note.is_listed(),
         image_url: note.image_url().filter(|_| !note.content_warning),
-        path: note_path(note.id),
+        path: Some(note_path(note.id)),
         created_at: note.created_at.timestamp(),
         score: (note.like_count + 2 * note.renote_count + note.reply_count + note.quote_count) as f64,
         extra: serde_json::json!({

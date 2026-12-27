@@ -144,7 +144,7 @@ impl StampSubjects {
             id: view.id,
             owner_id: view.responsible_user().unwrap_or(NO_OWNER),
             title: if view.name.is_empty() { "スタンプ".to_owned() } else { view.name.clone() },
-            path: path.unwrap_or_else(|| "/stamps".to_owned()),
+            path: path.unwrap_or(tokuly_core::pages::STAMPS),
             image_url: Some(view.image_url.clone()).filter(|url| !url.is_empty()),
             // A single stamp can be reported, not liked or commented on.
             interactions_enabled: false,

@@ -668,9 +668,11 @@ impl ReportEvidence for EvidenceOfReports {
             if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
                 for (kind, id) in found.used_by.iter().filter_map(|holder| shown_by(holder)) {
                     match core.subjects.resolve_asked_for(kind, &id.to_string(), Some(staff_id), role).await {
-                        Ok(info) => {
-                            shown_in.push(CaseSubject { title: info.title, path: info.path, ..Default::default() })
-                        }
+                        Ok(info) => shown_in.push(CaseSubject {
+                            title: info.title,
+                            path: info.path.into(),
+                            ..Default::default()
+                        }),
                         Err(error) if error.is_not_found() => {}
                         Err(error) => return Err(error),
                     }

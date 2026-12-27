@@ -127,7 +127,7 @@ impl PurchaseRow {
             coins: self.total_coins(),
             price_minor: self.price_minor,
             currency: self.currency.clone(),
-            return_url: core.web_url(&format!("/wallet/purchases/{}", self.id)),
+            return_url: core.web_url(&tokuly_core::pages::wallet_purchase(self.id)),
         })
     }
 }
@@ -378,7 +378,7 @@ impl Wallet {
                 format!("{}コインがウォレットに追加されたよ！", format_coins(total)),
                 format!("{} coins were added to your wallet.", format_coins(total)),
             ),
-            "/wallet",
+            tokuly_core::pages::WALLET,
         )
         .collapse(format!("wallet.purchase:{}", purchase.id))
         .data(serde_json::json!({ "purchase_id": purchase.id, "coins": total }));

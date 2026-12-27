@@ -59,7 +59,7 @@ const ON_PAGE_FOR_ANYONE: &[i16] = &[PUBLIC];
 pub(crate) const MAX_PAGE: i64 = 50;
 
 /// Path of a question's page in the web app.
-pub(crate) fn question_path(id: Uuid) -> String {
+pub(crate) fn question_path(id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::QUESTION.path(id)
 }
 
@@ -211,7 +211,7 @@ impl Renderer {
             .into(),
             like_count: if answered { row.like_count } else { 0 },
             comment_count: if answered { row.comment_count } else { 0 },
-            path: question_path(row.id),
+            path: question_path(row.id).into(),
             ..Default::default()
         }
     }

@@ -69,8 +69,8 @@ pub struct PushMessage {
     pub title: String,
     pub body: String,
     pub image_url: Option<String>,
-    /// Path in the app, e.g. `/chat/<id>`.
-    pub path: String,
+    /// The page it opens, e.g. `/chat/<id>`.
+    pub path: tokuly_core::pages::PagePath,
     /// The same destination as an absolute web URL (what a browser opens).
     pub url: String,
     /// Language the title and body are written in.
@@ -291,7 +291,7 @@ pub(crate) fn sample_message() -> PushMessage {
         title: "ありす".into(),
         body: "やっほー！".into(),
         image_url: Some("https://cdn.example/a.webp".into()),
-        path: "/chat/42".into(),
+        path: tokuly_core::pages::chat_conversation("42"),
         url: "https://tokuly.example/chat/42".into(),
         locale: "ja".into(),
         collapse_key: Some("chat:42".into()),

@@ -36,7 +36,7 @@ describe("the topic a card follows", () => {
     expect(linkCardTopic(card(SubjectType.PLAN, SubjectState.UPCOMING))).toBeUndefined();
     expect(linkCardTopic(card(SubjectType.WATCH_PARTY, SubjectState.ON_AIR))).toBeUndefined();
     expect(linkCardTopic(card(SubjectType.SPACE, SubjectState.UNSPECIFIED, false))).toBeUndefined();
-    const hangout = card(SubjectType.SPACE, SubjectState.ON_AIR, true, "/hangouts/id-1");
+    const hangout = card(SubjectType.SPACE, SubjectState.ON_AIR, true, "/spaces/hangouts/id-1");
     expect(linkCardTopic(hangout)).toBeUndefined();
     expect(linkCardTopic(undefined)).toBeUndefined();
   });

@@ -101,7 +101,7 @@ impl OverlayRow {
     pub fn to_proto(&self, core: &Core, with_secret: bool) -> AppResult<Overlay> {
         let (token, url) = if with_secret {
             let token = self.token(core)?;
-            let url = core.web_url(&format!("/overlay/{token}"));
+            let url = core.web_url(&tokuly_core::pages::overlay(&token));
             (token, url)
         } else {
             Default::default()

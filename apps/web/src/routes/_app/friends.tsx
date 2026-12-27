@@ -1,13 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FriendsScreen } from "#/features/friends/friends-screen";
-import { FRIENDS_TABS, type FriendsTab } from "#/features/friends/tabs";
+import { parseFriendsSearch } from "#/features/friends/tabs";
 
 export const Route = createFileRoute("/_app/friends")({
-  // `?tab=find`: where every "add friends" of the app leads.
-  validateSearch: (search: Record<string, unknown>): { tab?: FriendsTab } => {
-    const tab = FRIENDS_TABS.find((known) => known === search.tab);
-    return tab && tab !== "friends" ? { tab } : {};
-  },
+  validateSearch: parseFriendsSearch,
   component: FriendsPage,
 });
 

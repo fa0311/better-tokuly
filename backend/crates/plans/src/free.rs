@@ -47,7 +47,7 @@ const ALERT_PAUSE_MINUTES: i32 = 60;
 /// "Tonight" begins at this local hour.
 const TONIGHT_HOUR: u32 = 18;
 /// Where free statuses live in the app.
-const FREE_PATH: &str = "/plans/free";
+const FREE_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::PLANS_FREE;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct FreeRow {
