@@ -20,10 +20,7 @@ export function botAnswerSays(answer: notes.NoteBotAnswer) {
 const WHY: Partial<
   Record<
     notes.NoteAnswerFailure,
-    | "bot.why.limited"
-    | "bot.why.unavailable"
-    | "bot.why.refused"
-    | "bot.why.notAllowed"
+    "bot.why.limited" | "bot.why.unavailable" | "bot.why.refused" | "bot.why.notAllowed"
   >
 > = {
   [notes.NoteAnswerFailure.LIMITED]: "bot.why.limited",

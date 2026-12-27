@@ -201,12 +201,14 @@ async fn a_note_is_answered_once_with_nothing_but_its_words_and_labels() {
     let wrote = "SELECT count(*) FROM notes n JOIN users u ON u.id = n.author_id WHERE u.handle = 'tokuly_bot'";
     assert_eq!(sqlx::query_scalar::<_, i64>(wrote).fetch_one(&bot.app.core.db).await.unwrap(), 0);
 
-    // An edit asks anew; deleted, the note takes along what the bot kept about it.
+    // Edited, it is asked again when its author says so; deleted, the note takes along what the bot kept about it.
     let edit =
         EditNoteRequest {
             note_id: note.id.clone(), text: "@tokuly_bot 雨だったら？".into(), ..Default::default()
         };
     let _: Value = bot.call(&aoi, "notes.v1.NoteService/EditNote", &edit).await;
+    assert_eq!(bot.questions(&note).await.len(), 1);
+    bot.ask_again(&aoi, &note).await;
     let (_, prompt) = bot.answered(&aoi, &note).await;
     assert!(prompt.contains("雨だったら？") && !prompt.contains("カフェ"), "{prompt}");
     let kept = async || {
@@ -366,6 +368,11 @@ impl<'a> Thread<'a> {
         self.share(&self.note, Visibility::VISIBILITY_FOLLOWERS).await;
     }
 
+    async fn edit(&mut self) {
+        self.note.text.push_str("ねえ");
+        self.mark(&self.note, self.note.adults_only).await;
+    }
+
     async fn mark(&self, note: &Note, adults_only: bool) {
         let edit = EditNoteRequest {
             note_id: note.id.clone(),
@@ -397,7 +404,8 @@ impl<'a> Thread<'a> {
             self.bot.chat.answer_note(asking).await.unwrap();
         }
         let answer = self.bot.note(self.aoi, &self.note).await.bot_answer;
-        assert!(answer.state == NOTE_ANSWER_STATE_REMOVED && answer.text.is_empty() && answer.can_ask_again);
+        let says = (answer.state.as_known(), answer.text.as_str(), answer.can_ask_again);
+        assert_eq!(says, (Some(NOTE_ANSWER_STATE_REMOVED), "", true), "{}", self.aoi.handle);
         assert_eq!(self.bot.questions(&self.note).await.len(), askings);
         assert!(self.bot.sent.lock().unwrap().is_empty());
     }
@@ -450,10 +458,7 @@ async fn whoever_changes_what_an_answer_was_read_from_removes_it_and_asks_and_ch
         thread.is_answered().await;
         match act {
             "wider" => thread.share_wider().await,
-            "edit" => {
-                thread.note.text.push_str("ねえ");
-                thread.mark(&thread.note, false).await;
-            }
+            "edit" => thread.edit().await,
             "unmark" => thread.mark(&thread.note, false).await,
             "delete above" => thread.delete_above().await,
             "narrow above" => thread.share(&thread.above, Visibility::VISIBILITY_PRIVATE).await,
@@ -473,7 +478,7 @@ async fn whoever_changes_what_an_answer_was_read_from_removes_it_and_asks_and_ch
         // The second of the hour is the one the asker asks for, and then there is none.
         thread.ask_again().await;
         thread.is_answered().await;
-        thread.share_wider().await;
+        thread.edit().await;
         thread.is_removed(2).await;
         thread.is_over_the_limit().await;
     }

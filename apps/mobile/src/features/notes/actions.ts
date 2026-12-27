@@ -30,6 +30,7 @@ import {
   muteClient,
   noteClient,
 } from "./data";
+import { readCardAgain } from "./live";
 
 /**
  * What the viewer does with a note. Each action takes its client before

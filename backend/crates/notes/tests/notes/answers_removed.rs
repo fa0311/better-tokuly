@@ -1,13 +1,13 @@
 //! Nobody reads in an answer of Tokuly Bot what they may not see: when a note comes to reach somebody it did not, or a
 //! note its answer was read from is gone or for fewer, the answer is removed. Nothing is asked for that: its author may. The bot of these tests
 //! repeats what it read ([`Ctx::repeats`]).
-use tokuly_core::{adults_only, error::AppResult};
+use tokuly_core::adults_only;
 use tokuly_notes::answers::Outcome;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     notes::{NoteAnswerFailure::*, NoteAnswerState::*, notes_event::Event as Push, *},
 };
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{RpcError, TestUser};
 
 use crate::{
     answers::{Bot, said},
@@ -67,7 +67,7 @@ impl Ctx {
         text
     }
 
-    pub async fn ask_again(&self, user: &TestUser, note: &Note) -> AppResult<Note> {
+    pub async fn ask_again(&self, user: &TestUser, note: &Note) -> Result<Note, RpcError> {
         let request = AskBotAgainRequest { note_id: note.id.clone(), ..Default::default() };
         let response: AskBotAgainResponse = self.note("AskBotAgain", Some(user), &request).await?;
         Ok(response.note.as_option().cloned().unwrap())
@@ -154,9 +154,10 @@ async fn one_more_person_named_does_not_read_what_the_others_did() {
     assert_eq!(shown.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED), "the author is told at once");
     // Whoever is looking at it reads it again.
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", note.id)).await;
-    let removed = ctx.app.events("notes.note.answer_removed").await;
-    assert!(removed.len() == 1 && removed[0].data["note_id"] == note.id);
-    ctx.notes.handle_event(removed[0].clone()).await.unwrap();
+    let mut removed = ctx.app.events("notes.note.answer_removed").await;
+    removed.retain(|event| event.data["note_id"] == note.id);
+    assert_eq!(removed.len(), 1);
+    ctx.notes.handle_event(removed.remove(0)).await.unwrap();
     let pushed = pushes(&mut watching, std::time::Duration::from_millis(500)).await;
     assert!(matches!(&pushed[..], [Push::BotAnswerChangedId(changed)] if *changed == note.id), "{pushed:?}");
     ctx.is_removed_and_asked_again(&bob, &alice, &note).await;

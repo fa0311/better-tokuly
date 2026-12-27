@@ -4,6 +4,8 @@ import { StyleSheet } from "react-native";
 import "#/lib/i18n";
 import { BotAnswer } from "../bot-answer";
 
+const mockAskAgain = jest.fn();
+jest.mock("../actions", () => ({ useAskBotAgain: () => mockAskAgain }));
 jest.mock("#/components/identity", () => ({ UserFace: () => null, UserName: () => null }));
 
 const { NoteAnswerState: State, NoteAnswerFailure: Failure } = notes;
@@ -11,9 +13,11 @@ type AnswerInit = Pick<notes.NoteBotAnswer, "state"> & {
   text?: string;
   failure?: notes.NoteAnswerFailure;
   notesLeftOut?: boolean;
+  canAskAgain?: boolean;
 };
 const card = (answer: AnswerInit) => (
   <BotAnswer
+    noteId="note"
     answer={create(notes.NoteBotAnswerSchema, {
       bot: { id: "bot", handle: "tokuly_bot", displayName: "Tokuly Bot", bot: true },
       ...answer,
@@ -63,13 +67,29 @@ it("tells the asker what the server tells them alone", async () => {
   await rerender(card({ state: State.FAILED }));
   expect(screen.getByText("答えられなかったよ")).toBeTruthy();
   expect(screen.queryByTestId("note-bot-answer-settings")).toBeNull();
-  // An answer was there, and the limit leaves no other: in the same place.
-  const failed = heights();
-  await rerender(card({ state: State.FAILED, failure: Failure.LIMITED_ANEW }));
-  expect(screen.getByText(/前の答えは消したよ/)).toBeTruthy();
-  expect(heights()).toEqual(failed);
-
   await rerender(card({ state: State.ANSWERED, text: "うん", notesLeftOut: true }));
   await fireEvent.press(screen.getByTestId("note-bot-answer-more"));
   expect(screen.getByText(/見せられないノートは/)).toBeTruthy();
+});
+
+it("offers to ask again where there is no answer, to whom the server lets, in the same place", async () => {
+  const { rerender } = await render(card({ state: State.ANSWERED, text: "うん" }));
+  const answered = heights();
+  // Somebody else.
+  await rerender(card({ state: State.REMOVED }));
+  expect(screen.getByText("答えを消したよ")).toBeTruthy();
+  expect(screen.queryByText(/ノートが変わった/)).toBeNull();
+  expect(screen.queryByTestId("note-bot-answer-again")).toBeNull();
+  expect(heights()).toEqual(answered);
+
+  await rerender(card({ state: State.REMOVED, canAskAgain: true }));
+  expect(screen.getByText("このノートか、上のノートが変わったから")).toBeTruthy();
+  expect(heights()).toEqual(answered);
+  await fireEvent.press(screen.getByTestId("note-bot-answer-again"));
+  expect(mockAskAgain.mock.calls).toEqual([["note"]]);
+
+  await rerender(card({ state: State.FAILED, failure: Failure.LIMITED, canAskAgain: true }));
+  expect(screen.getByText(/ひとやすみ/)).toBeTruthy();
+  expect(screen.getByTestId("note-bot-answer-again")).toBeTruthy();
+  expect(heights()).toEqual(answered);
 });

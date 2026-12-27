@@ -102,17 +102,22 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
     await expect(answer(short).getByRole("button")).toBeHidden();
     await expect(answer(short).getByTestId("bot-badge")).toBeVisible();
 
-    // Shown to more people it is asked again, in the same place, which its author is told where they change that.
+    // Shown to more people the answer goes, and nothing is asked until its author says so, in the same place.
     await card(short).getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
     const audiences = page.getByRole("dialog", { name: "公開範囲を変える" });
-    await expect(audiences.getByTestId("bot-asked-again")).toBeVisible();
     await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
-    await shot("audience");
     const height = (await box(short))?.height;
     await audiences.getByRole("button", { name: "変更する" }).click();
     await expect(audiences).toBeHidden();
+    await expect(answer(short)).toContainText("答えを消したよ");
+    await expect(answer(short)).toContainText("ノートが変わったから");
+    expect((await box(short))?.height).toBe(height);
+    await shot("removed");
+    expect(stub.requests.length).toBe(asks);
+    await answer(short).getByRole("button", { name: "もう一度聞く" }).dblclick();
     await expect(answer(short)).toContainText("答えを考えてるよ");
+    await expect(answer(short).getByRole("button")).toBeHidden();
     expect((await box(short))?.height).toBe(height);
     await expect.poll(() => stub.requests.length).toBe(++asks);
     give();
@@ -183,18 +188,18 @@ test("a note that mentions Tokuly Bot has the answer in it, and nothing moves wh
   }
 });
 
-test("an answer taken back while the hour is used up says so in the place it had", async ({
+test("asked again with the hour used up, it says so in the place it had", async ({
   page,
   request,
   me,
 }, testInfo) => {
+  const shot = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
   const release = await holdAiProvider();
   const admin = await adminAccount(request);
   // The stack of the tests has no limits: what the server keeps when there is none left is written instead.
   let give = () => {};
-  let asked = 0;
   const stub = await startBotStub(async () => {
-    if (++asked > 1) {
+    if (stub.requests.length > 1) {
       await new Promise<void>((resolve) => {
         give = resolve;
       });
@@ -212,51 +217,38 @@ test("an answer taken back while the hour is used up says so in the place it had
     );
     const agreed = { enabled: true, agreedRecipient: settings.recipient, agreedWording: 7 };
     await call(`${ASSIST}/SetBotEnabled`, agreed);
-
-    const ask = async (text: string) => {
-      const body = { text, visibility: "VISIBILITY_FRIENDS" };
+    const post = async (text: string, more: object = {}) => {
+      const body = { text, visibility: "VISIBILITY_FRIENDS", ...more };
       return (await call<{ note: Note }>(`${NOTES}/CreateNote`, body)).note;
     };
-    const failure = async (note: Note): Promise<string | undefined> => {
-      type Asked = { note: { botAnswer: { state: string; failure?: string } } };
-      let answer: Asked["note"]["botAnswer"] | undefined;
-      await expect
-        .poll(async () => {
-          answer = (await call<Asked>(`${NOTES}/GetNote`, { noteId: note.id })).note.botAnswer;
-          return answer.state;
-        })
-        .not.toBe("NOTE_ANSWER_STATE_ASKED");
-      return answer?.failure;
-    };
-    const note = await ask("@tokuly_bot 駅でおすすめある？");
-    expect(await failure(note)).toBeUndefined();
+    const above = await post("あしたの駅のはなし");
+    const note = await post("@tokuly_bot おすすめある？", { replyToId: above.id });
+
     await signInAs(page, me);
     await page.goto(`/notes/${note.id}`);
-    const card = page.locator(`[data-note-id="${note.id}"]`);
-    const answer = card.getByTestId("note-bot-answer");
+    const answer = page.locator(`[data-note-id="${note.id}"]`).getByTestId("note-bot-answer");
     await expect(answer).toContainText(SHORT);
     const height = (await answer.boundingBox())?.height;
-    await page.screenshot({ path: testInfo.outputPath("before-taken-back.png") });
-    await card.getByRole("button", { name: "メニュー" }).click();
-    await page.getByRole("menuitem", { name: "公開範囲を変える" }).click();
-    const audiences = page.getByRole("dialog", { name: "公開範囲を変える" });
-    await audiences.getByRole("radio", { name: /^フォロワー/ }).click();
-    await audiences.getByRole("button", { name: "変更する" }).click();
+    const isWhole = async () => {
+      expect((await answer.boundingBox())?.height).toBe(height);
+      const words = answer.locator("[aria-live]");
+      expect(await words.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
+    };
+    // While the page is open.
+    await call(`${NOTES}/DeleteNote`, { noteId: above.id });
+    await expect(answer).toContainText("答えを消したよ");
+    await isWhole();
+    await shot("removed");
+    await answer.getByRole("button", { name: "もう一度聞く" }).click();
     await expect(answer).toContainText("答えを考えてるよ");
-    await expect.poll(() => asked).toBe(2);
-    const used = sql(
-      `UPDATE note_answers SET state = 3, failure = 5 WHERE note_id = '${note.id}' AND taken_back RETURNING state`,
-    );
-    expect(used).toContain("3");
+    await isWhole();
+    await expect.poll(() => stub.requests.length).toBe(2);
+    sql(`UPDATE note_answers SET state = 3, failure = 1 WHERE note_id = '${note.id}'`);
     await page.reload();
-    await expect(answer).toContainText("前の答えは消したよ");
-    await expect(answer).not.toContainText(SHORT);
-    await expect(audiences).toBeHidden();
-    expect((await answer.boundingBox())?.height).toBe(height);
-    // All of it is seen.
-    const words = answer.locator("[aria-live]");
-    expect(await words.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath("taken-back.png") });
+    await expect(answer).toContainText("たくさん聞いたから");
+    await expect(answer.getByRole("button", { name: "もう一度聞く" })).toBeVisible();
+    await isWhole();
+    await shot("limited");
   } finally {
     give();
     await withdrawStub(request, admin);

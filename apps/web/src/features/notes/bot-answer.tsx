@@ -13,13 +13,7 @@ import { useAskBotAgain } from "./actions";
  * shows all of a longer one. Why there is none, that notes were left out and that one can
  * ask again, the server tells the asker alone.
  */
-export function BotAnswer({
-  noteId,
-  answer,
-}: {
-  noteId: string;
-  answer: notes.NoteBotAnswer;
-}) {
+export function BotAnswer({ noteId, answer }: { noteId: string; answer: notes.NoteBotAnswer }) {
   const { t } = useTranslation("notes");
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
