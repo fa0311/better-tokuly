@@ -398,6 +398,29 @@ async fn reactions_are_counted_as_listed() {
     stage.followed("an account erased").await;
 }
 
+/// A push that was to follow, when another has told everything before its time, tells nothing: to who is in a block
+/// with a commenter it would be everybody's numbers, without a word that theirs moved otherwise.
+#[tokio::test]
+async fn a_push_with_nothing_left_to_tell_is_not_sent() {
+    let (mut stage, [_, writes, answers, ..]) = stage(true).await;
+    // The first is told of at once, the second when the quiet time after it is over.
+    stage.ctx.comment(&answers, &stage.subject, "first").await;
+    stage.ctx.comment(&answers, &stage.subject, "second").await;
+    // The quiet time ends before whoever waits for it has woken: the third is told of at once, with the second.
+    let quiet = format!("engagement:push:lead:{}:{}", stage.subject.kind as i32, stage.subject.id);
+    assert!(stage.ctx.app.core.cache.exists(&quiet).await.unwrap());
+    stage.ctx.app.core.cache.del(&quiet).await.unwrap();
+    stage.ctx.comment(&writes, &stage.subject, "third").await;
+    let now = stage.followed("three comments").await;
+    assert_eq!((now["a visitor"].0, now["in a block"].0), (3, 2));
+
+    let after = stage.heard("in a block").iter().skip_while(|event| !matches!(event, Pushed::CountersOutdated(_)));
+    let after: Vec<_> = after.filter(|event| matches!(event, Pushed::CountersChanged(_))).collect();
+    assert!(after.is_empty(), "everybody's numbers after the word to read again: {after:?}");
+    let blocked = stage.screens.iter().find(|screen| screen.name == "in a block").unwrap();
+    assert!(blocked.shows.comments <= 2, "a comment across the block is counted before they read again");
+}
+
 /// An emoji only people who are not there for the reader used is not listed, yet the limit counts it.
 #[tokio::test]
 async fn the_limit_counts_every_emoji_and_the_list_only_those_there() {

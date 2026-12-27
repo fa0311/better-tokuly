@@ -29,7 +29,7 @@ use tokuly_notes::remote_polls::RemoteVotes;
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
-    media::{AssetKind, AssetPurpose},
+    media::{Asset, AssetKind, AssetPurpose},
 };
 use tokuly_quest::DirectChats;
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
@@ -543,10 +543,17 @@ fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str, 
     holders
 }
 
-/// Whether the asset is a picture sent as a file: it has no renditions and is
-/// shown from the file itself.
-fn is_picture_file(asset: &assets::AssetRow) -> bool {
-    asset.has_kind(AssetKind::ASSET_KIND_FILE) && asset.content_type.starts_with("image/")
+/// A file has no renditions: it is shown or played from itself where a browser
+/// can, and can be saved in any case.
+fn kept_as_uploaded(asset: Asset) -> ViewCaseUploadResponse {
+    let mut shown = ViewCaseUploadResponse { file_url: asset.url.clone(), ..Default::default() };
+    match asset.content_type.split('/').next() {
+        Some("image") => shown.image = Image { asset_id: asset.id, url: asset.url, ..Default::default() }.into(),
+        Some("video") => shown.video_url = asset.url,
+        Some("audio") => shown.audio_url = asset.url,
+        _ => {}
+    }
+    shown
 }
 
 #[async_trait]
@@ -572,6 +579,14 @@ impl ReportEvidence for EvidenceOfReports {
 
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()> {
         assets::hand_over(conn, &tokuly_engagement::reports::report_holder(report_id), holder).await
+    }
+
+    async fn known_handed_in(&self, conn: &mut PgConnection, holder: &str) -> AppResult<bool> {
+        assets::known_handed_in(conn, holder).await
+    }
+
+    async fn cases_keeping(&self, conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Vec<Uuid>> {
+        assets::cases_keeping(conn, asset_id).await
     }
 
     async fn keep_taken_down(
@@ -626,7 +641,11 @@ impl ReportEvidence for EvidenceOfReports {
             let screening = found.screening;
             uploads.push(CaseUpload {
                 asset_id: asset.id.to_string(),
-                viewable: asset.image.is_some() || asset.video().is_some() || is_picture_file(asset),
+                viewable: asset.image.is_some() || asset.video().is_some() || asset.is_private_file(),
+                from_reporter: asset.is_evidence(),
+                content_type: asset.content_type.clone(),
+                size_bytes: asset.size_bytes,
+                file_name: if asset.is_private_file() { asset.file_name.clone() } else { String::new() },
                 held: found.held,
                 refused: screening.as_ref().is_some_and(|s| s.refused),
                 screened_at: opt_ts(screening.as_ref().map(|s| s.screened_at)),
@@ -652,10 +671,15 @@ impl ReportEvidence for EvidenceOfReports {
     ) -> AppResult<Option<ViewCaseUploadResponse>> {
         let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
+        if row.is_sealed() {
+            return Ok(None);
+        }
         let asset = row.to_proto();
-        if is_picture_file(&row) {
-            let image = Image { asset_id: asset.id, url: asset.url, ..Default::default() };
-            return Ok(Some(ViewCaseUploadResponse { image: image.into(), ..Default::default() }));
+        if row.is_private_file() {
+            return Ok(Some(kept_as_uploaded(asset)));
+        }
+        if row.has_kind(AssetKind::ASSET_KIND_AUDIO) {
+            return Ok(Some(ViewCaseUploadResponse { audio_url: asset.url, ..Default::default() }));
         }
         let video = asset.video.as_option();
         // A long video has no MP4: its playlist, or the uploaded file while it is held.

@@ -685,7 +685,10 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
-  gatherings, samples ignored; unbanned: the pin is pushed again.
+  gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
+  not hold the removal up, of the pin or from a gathering that is on a map, and brings nothing back: the index and the
+  gathering's rows are cleared under the account's pipeline lock, after it, and news of a visit or a share goes by the
+  rows of the moment it is told (`tokuly_geo::sight`).
 - `plans.plan.people_changed` — the trips to the plan follow who is in it.
 - `social.friend.accepted` — each gets the other's pin at once, and the other's trip to a plan both are in.
 - `social.friend.removed` — removal pushed to both; ghost overrides, place alerts and trips between them dropped; each

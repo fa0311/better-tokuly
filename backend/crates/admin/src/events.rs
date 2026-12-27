@@ -69,6 +69,10 @@ pub struct AssetFlagged {
     /// the chosen people who see it.
     #[serde(default)]
     pub refused: bool,
+    /// A file that came with a report: about the case that keeps it, not one
+    /// of its own.
+    #[serde(default)]
+    pub evidence: bool,
     pub sexual: Option<f32>,
     pub violence: Option<f32>,
 }

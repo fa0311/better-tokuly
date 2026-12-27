@@ -282,7 +282,7 @@ export default {
     },
     uploads: {
       untitled: "Picture or video to review",
-      title: "Pictures and videos ({{count}})",
+      title: "Pictures, videos and files ({{count}})",
       urgent: "Urgent",
       automatic: "Found by screening",
       held: "Withheld for review",
@@ -292,6 +292,10 @@ export default {
       violence: "Violent",
       show: "Show",
       pictureAlt: "The picture under review",
+      save: "Save",
+      fromReporter: "Sent by the reporter",
+      unverified:
+        "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
       gone: "The file is gone",
       shownIn: "Where it is used",
       elsewhere: "From another server (opening it tells that server who looks):",
