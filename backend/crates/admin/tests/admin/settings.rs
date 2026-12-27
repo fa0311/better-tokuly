@@ -261,9 +261,6 @@ async fn live_settings_apply_at_once_and_others_on_restart() {
         audit[0],
         ("demo.limit".to_owned(), serde_json::json!({ "value": null }), serde_json::json!({ "value": "7" }))
     );
-    let events = app.events_by("admin.server_setting.changed", boss.id).await;
-    assert_eq!(events.len(), 4);
-    assert_eq!(events[0].data, serde_json::json!({ "section": "demo", "key": "limit", "secret": false, "live": true }));
 
     // Saving the value in force again changes nothing and records nothing.
     reset(&app, &boss, "demo", "limit").await;
@@ -426,12 +423,7 @@ async fn secrets_are_write_only() {
     .fetch_all(&app.core.db)
     .await
     .unwrap();
-    let outbox: Vec<String> =
-        sqlx::query_scalar("SELECT data::text FROM outbox WHERE topic = 'admin.server_setting.changed'")
-            .fetch_all(&app.core.db)
-            .await
-            .unwrap();
-    for text in [listing, export.toml, history.clone()].iter().chain(&audit).chain(&outbox) {
+    for text in [listing, export.toml, history.clone()].iter().chain(&audit) {
         assert!(!text.contains("supersecret"), "{text}");
     }
     assert!(history.contains("••••"));

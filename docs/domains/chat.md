@@ -171,8 +171,8 @@ writing assistant and Tokuly Bot.
     clients read the settings again and ask (`withAgreement` in `@tokuly/core/chat`); what is sent again without a
     tap (an edited message under its shown translation) never asks, its place closes instead.
   - Every request goes through `tokuly_core::egress` (public addresses, default ports). The one exception is the
-    compatible provider's host when the operator grants `allow_private_host`, recorded in
-    `chat.assist.provider_updated`.
+    compatible provider's host when the operator grants `allow_private_host`; who
+    saved the settings last stays with them (`chat_ai_providers.updated_by`), and the exception is logged.
   - Consent of the people quoted: only a yes the author gave counts (「AI に自分のメッセージなどを使ってもいい」,
     `SetAiMessageConsent`); there is no default at any age. It is one answer per person, not per recipient, since
     whoever asks chooses the recipient: the question says so. It is kept with its time and the version of the
@@ -627,15 +627,10 @@ Payload structs live in `tokuly_chat::events` and are written in the transaction
 Emitted:
 
 - `chat.conversation.created` — a direct conversation was opened or a group created (no actor for `open_direct`).
-- `chat.member.joined` — a user was added to a group (once per initial member of a new group) or joined by an invite
-  (no `added_by`).
 - `chat.member.left` — a user left, was removed, or lost the membership with their account.
 - `chat.message.deleted` — deleted for everyone: by its sender, a manager above them, moderation (`moderated`), or
   because its last upload was taken down (no `deleted_by`); also when it disappeared (no `deleted_by`).
-- `chat.call.started` / `chat.call.ended` — ringing began / the call ended with its end reason, duration and
-  everyone who was ever connected.
-- `chat.assist.provider_updated` / `chat.assist.default_changed` — an admin saved an AI provider's operator settings
-  or chose the default provider; the record of who changed the AI configuration (the API key itself is never in it).
+- `chat.call.ended` — a call ended, with its end reason, duration and everyone who was ever connected.
 - `subject.deleted` — shared event ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md))
   for each deleted message, so saves and share counts elsewhere go; deleting a conversation announces every
   message in it in the deleting transaction. The message stays reportable from what this domain keeps.

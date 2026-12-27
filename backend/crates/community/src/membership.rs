@@ -198,14 +198,6 @@ impl Community {
             .bind(user_id)
             .execute(&mut **tx)
             .await?;
-        core_events::emit(
-            &mut **tx,
-            events::MEMBER_JOINED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &MemberChanged { community_id: community.id, user_id, public: community.is_public(), cause: String::new() },
-        )
-        .await?;
         outbound::activity(&mut **tx, &notices::joined_activity(user_id, community, false, false)).await?;
         Ok(true)
     }

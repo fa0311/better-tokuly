@@ -674,8 +674,6 @@ async fn a_user_lists_and_withdraws_what_applications_may_do() {
         .await
         .unwrap();
     assert!(listed.apps.is_empty());
-    let events = ctx.app.events_by("dev.authorization.revoked", user.id).await;
-    assert_eq!((events.len(), events[0].data["reason"].as_str()), (1, Some("user")));
     assert_eq!(ctx.security_events(user.id, "APP_ACCESS_REVOKED").await, 1);
 }
 

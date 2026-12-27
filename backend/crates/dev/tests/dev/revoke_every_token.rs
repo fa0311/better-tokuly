@@ -84,8 +84,11 @@ async fn every_token_that_existed_stops_working_and_one_made_meanwhile_does_not(
         .await;
     assert_eq!(collected.error(), "expired_token", "a device alice's old session let in");
     assert!(whoami(&elsewhere, &with_token(&carol, &meanwhile)).await.is_ok(), "made while it ran");
-    let told = ctx.app.events("dev.token.revoked").await;
-    assert!(
-        told.iter().any(|event| event.data["user_id"] == alice.id.to_string() && event.data["reason"] == "operator")
-    );
+    let reason: String =
+        sqlx::query_scalar("SELECT DISTINCT revoked_reason FROM dev_tokens WHERE created_by = $1 AND kind = 'pat'")
+            .bind(alice.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(reason, "operator");
 }

@@ -514,10 +514,6 @@ async fn an_endpoint_that_keeps_failing_is_disabled_and_its_owner_told() {
     assert!(disabled.disabled_reason.contains("HTTP 500"), "{}", disabled.disabled_reason);
     let notices = ctx.notifications(alice.id, "dev.webhook_disabled").await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(
-        ctx.app.events("dev.webhook.disabled").await.iter().filter(|e| e.data["webhook_id"] == webhook.id).count(),
-        1
-    );
 
     // What was waiting is settled as failed, and nothing more is sent or queued.
     let statuses: Vec<_> =
