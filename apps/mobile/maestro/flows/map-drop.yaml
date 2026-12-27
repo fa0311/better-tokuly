@@ -74,6 +74,18 @@ env:
 - inputText: "look behind the bench"
 - runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: map-drop-04-form
+# More than one has: the way to the shop is where the button was, until fewer are chosen.
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env:
+      ID: drop-gift-coins-1000
+- scrollUntilVisible:
+    element: { id: "drop-gift-buy" }
+- waitForAnimationToEnd
+- takeScreenshot: map-drop-04-short
+- scrollUntilVisible:
+    element: { id: "drop-gift-coins-300" }
+    direction: UP
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env:
