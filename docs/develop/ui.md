@@ -359,6 +359,8 @@ nobody can see is not worth work.
   only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
   The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
+- An overlay that closes gives the focus back to where it was opened from, but never to what a dialog opened
+  meanwhile covers (Base UI is patched for it: `patches/@base-ui__react@*.patch`).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.

@@ -2,7 +2,13 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { forAdults, type shorts } from "@tokuly/api";
-import { type FeedContext, ledBy, playbackSource } from "@tokuly/core/shorts";
+import {
+  type FeedContext,
+  type LoadedPage,
+  pageOf,
+  playbackSource,
+  slidesOf,
+} from "@tokuly/core/shorts";
 import { Bookmark, Clapperboard, Hash, LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { AdultsRating } from "#/components/adults-rating";
@@ -18,11 +24,11 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { useShort } from "../api";
-import { type FeedEntry, listQuery } from "../lists";
+import { listQuery } from "../lists";
 import { FEED_TABS, type FeedSearch, type FeedTab } from "./feed-search";
 import { ShortPager } from "./pager";
 import { setFeedMuted, useFeedSound } from "./use-short-video";
-import { type FeedWindow, moveWindow, type PageInWindow } from "./window";
+import { type FeedWindow, moveWindow } from "./window";
 
 /** Where the viewer was in each feed, so coming back from a hashtag page lands on the same short. */
 const positions = new Map<string, number>();
@@ -231,10 +237,9 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   const { t } = useTranslation("shorts");
   const canSkipSeen = context.kind === "following" || context.kind === "friends";
   const [skipSeen, setSkipSeen] = useState(canSkipSeen);
-  const options = listQuery(context, { skipSeen });
+  const options = listQuery(context, { skipSeen }, startId);
   const query = useInfiniteQuery(options);
   const start = useShort(startId);
-  const entries = query.data?.pages.flatMap((page) => page.entries) ?? [];
   const positionKey = JSON.stringify(options.queryKey);
 
   if (startId && start.isPending) return <Loading />;
@@ -275,11 +280,10 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
         key={positionKey}
         context={context}
         start={start.data}
-        entries={entries}
         positionKey={positionKey}
         pages={(query.data?.pages ?? []).map((page, index) => ({
           param: query.data?.pageParams[index] as string,
-          length: page.entries.length,
+          entries: page.entries,
         }))}
         hasMore={query.hasNextPage}
         loadingMore={query.isFetchingNextPage || query.isPending}
@@ -297,7 +301,6 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
 function ReadyFeed({
   context,
   start,
-  entries: listEntries,
   positionKey,
   pages,
   hasMore,
@@ -311,10 +314,8 @@ function ReadyFeed({
 }: {
   context: FeedContext;
   start?: shorts.Short;
-  entries: FeedEntry[];
   positionKey: string;
-  /** The loaded pages, by the cursor each was asked with, and how many entries each holds now. */
-  pages: PageInWindow[];
+  pages: LoadedPage[];
   hasMore: boolean;
   loadingMore: boolean;
   loadMore(): void;
@@ -326,50 +327,49 @@ function ReadyFeed({
 }) {
   const { t } = useTranslation("shorts");
   const queryClient = useQueryClient();
+  // Decided once, when the feed opens: a list that moved under the viewer would be a different feed. In the
+  // list it was tapped in, the opened short keeps its place (and what comes before it); otherwise it leads.
+  const [leads] = useState(
+    () => start !== undefined && (context.kind === "link" || pageOf(pages, start.id) === undefined),
+  );
+  const [own, setOwn] = useState<string>();
+  const found = own ?? (leads && start ? pageOf(pages, start.id) : undefined);
+  if (found !== own) setOwn(found);
+  const loaded = slidesOf(
+    pages,
+    // Marked "not interested", it is in no list any more, and leads none.
+    leads && start && !start.viewer?.notInterested ? { short: start, own: found } : undefined,
+  );
+  const slides = loaded.flatMap((page) => page.slides);
   // Where the loaded pages sit in the whole feed: they move on as pages far behind are let go.
+  const inWindow = loaded.map((page) => ({ param: page.param, length: page.slides.length }));
   const [feedWindow, setFeedWindow] = useState<FeedWindow>(() => {
-    const kept = windows.get(positionKey);
-    return kept && kept.pages[0]?.param === pages[0]?.param ? kept : { pages, offset: 0 };
+    const kept = leads ? undefined : windows.get(positionKey);
+    return kept && kept.pages[0]?.param === inWindow[0]?.param
+      ? kept
+      : { pages: inWindow, offset: 0 };
   });
-  const moved = moveWindow(feedWindow, pages);
+  const moved = moveWindow(feedWindow, inWindow);
   if (moved !== feedWindow) setFeedWindow(moved);
+  const { offset } = moved;
   useEffect(() => {
-    windows.set(positionKey, feedWindow);
-  }, [positionKey, feedWindow]);
+    if (!leads) windows.set(positionKey, feedWindow);
+  }, [leads, positionKey, feedWindow]);
 
-  // Decided once, when the feed opens: a list that moved under the viewer would be a different feed.
-  const [arrangement] = useState(() => {
-    if (!start) {
-      const remembered = positions.get(positionKey) ?? 0;
-      const first = feedWindow.offset;
-      return {
-        pin: false,
-        index: Math.min(Math.max(remembered, first), first + Math.max(0, listEntries.length - 1)),
-      };
-    }
-    const found =
-      context.kind === "link" ? -1 : listEntries.findIndex((entry) => entry.short.id === start.id);
-    // In the list it was tapped in, the short keeps its place (and what comes before it); otherwise it leads.
-    return found >= 0 ? { pin: false, index: found } : { pin: true, index: 0 };
+  const [startIndex] = useState(() => {
+    if (leads) return 0;
+    if (start) return offset + slides.findIndex(({ entry }) => entry.short.id === start.id);
+    const remembered = positions.get(positionKey) ?? 0;
+    return Math.min(Math.max(remembered, offset), offset + Math.max(0, slides.length - 1));
   });
-  // A short opened by its link leads the feed, until the pages after it are let go too.
-  const pinned = arrangement.pin && start && feedWindow.offset === 0;
-  const offset =
-    arrangement.pin && feedWindow.offset > 0 ? feedWindow.offset + 1 : feedWindow.offset;
-  const entries =
-    pinned && start
-      ? start.viewer?.notInterested
-        ? listEntries.filter((entry) => entry.short.id !== start.id)
-        : ledBy(start, listEntries)
-      : listEntries;
-  const [current, setCurrent] = useState(arrangement.index);
+  const [current, setCurrent] = useState(startIndex);
 
   useEffect(() => {
     if (!start) positions.set(positionKey, current);
   }, [start, positionKey, current]);
 
   // The next page is asked for a few shorts before the end, so the swipe never waits; the same going back.
-  const nearEnd = current >= offset + entries.length - 3;
+  const nearEnd = current >= offset + slides.length - 3;
   useEffect(() => {
     if (nearEnd && hasMore && !loadingMore) loadMore();
   }, [nearEnd, hasMore, loadingMore, loadMore]);
@@ -395,7 +395,7 @@ function ReadyFeed({
         </Button>
         {toForYou}
       </Message>
-    ) : entries.length === 0 && offset === 0 ? (
+    ) : slides.length === 0 && offset === 0 ? (
       context.kind === "following" ? (
         <Message emoji="📡" title={t("feed.emptyFollowing")} body={t("feed.emptyFollowingBody")}>
           {toForYou}
@@ -430,10 +430,10 @@ function ReadyFeed({
 
   return (
     <ShortPager
-      entries={entries}
+      slides={slides}
       offset={offset}
       source={playbackSource(context)}
-      startIndex={arrangement.index}
+      startIndex={startIndex}
       onIndexChange={setCurrent}
       end={end}
     />

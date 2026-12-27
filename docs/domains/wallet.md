@@ -199,7 +199,8 @@ produce no `wallet.received`.
 - `wallet.checkouts`, every minute — purchases past their expiry: ask the provider one last time,
   then complete, fail or expire them (an unreachable provider is retried for a
   day first); then void the checkouts of unpaid purchases the provider could not
-  void when they closed.
+  void when they closed. Every purchase has its turn each round, whichever fails; a round in which the provider failed
+  for one of them ends in an error, so a checkout that can never be voided is seen, and no other waits behind it.
 - `wallet.housekeeping`, hourly — erase the encrypted destination of payout requests closed long ago;
   prune the notice markers.
 

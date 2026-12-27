@@ -337,12 +337,13 @@ overrides:
   '@types/jsdom@21>parse5': ^8.1.1
 
 patchedDependencies:
-  '@base-ui/react@1.9.0': 112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9
+  '@base-ui/react@1.9.0': 1820bf9cc957e80e41eebf20b8ce6003d1fb6f42f040e5abe2682245c7b42721
   '@maplibre/maplibre-react-native@11.5.1': 0b25193725275d688b5c8b4a5dc5db180a30a73ae359a9967fc158cbd47b4a4a
   '@react-native-segmented-control/segmented-control@2.6.0': 432187596b717fc6b3bb184f677f4b951c5d0aed1329264a469cbec71be03790
   '@tanstack/form-core@1.33.6': 8410ba626aec2f64129184fbe5fd00e98a71634ab285ceec54f946a5cfeba478
   expo-modules-autolinking@58.1.0: fa7a0b212083550e323849c0f99ea50116b1fc40f6d5a9cf224985532fb5f867
   expo@58.1.3: 309c3dcbd213ec327d40489deabac4b743a6e1f6ca49d5a65a732b84a27db377
+  hls.js@1.7.5: fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0
   react-native-screens@4.30.1: bfd84edbf44b78bd0d6b511c9bd73b1f56c0c9feddb4264d3a0260cc1c47e74e
   react-native-webview@14.0.1: 3aecabf78cf00286dc9fd4fe2ed7c8e8d4e1b9935cbc3646424fe282127b7718
   sonner-native@0.28.0: 4a5d96d28c78b469858795a50666d8fa445e8f38d6a20d3e502235717d58f895
@@ -786,7 +787,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.9.0(patch_hash=1820bf9cc957e80e41eebf20b8ce6003d1fb6f42f040e5abe2682245c7b42721)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0
@@ -825,7 +826,7 @@ importers:
         version: 2.1.1
       hls.js:
         specifier: 'catalog:'
-        version: 1.7.5
+        version: 1.7.5(patch_hash=fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0)
       i18next:
         specifier: 'catalog:'
         version: 27.2.15(typescript@7.1.2)
@@ -892,7 +893,7 @@ importers:
     dependencies:
       '@base-ui/react':
         specifier: 'catalog:'
-        version: 1.9.0(patch_hash=112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.9.0(patch_hash=1820bf9cc957e80e41eebf20b8ce6003d1fb6f42f040e5abe2682245c7b42721)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0
@@ -988,7 +989,7 @@ importers:
         version: 18.0.0(emojibase@18.0.0)
       hls.js:
         specifier: 'catalog:'
-        version: 1.7.5
+        version: 1.7.5(patch_hash=fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0)
       i18next:
         specifier: 'catalog:'
         version: 27.2.15(typescript@7.1.2)
@@ -11050,7 +11051,7 @@ snapshots:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
 
-  '@base-ui/react@1.9.0(patch_hash=112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@base-ui/react@1.9.0(patch_hash=1820bf9cc957e80e41eebf20b8ce6003d1fb6f42f040e5abe2682245c7b42721)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@babel/runtime': 8.1.2
       '@base-ui/utils': 0.5.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -15644,7 +15645,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.36.1
 
-  hls.js@1.7.5: {}
+  hls.js@1.7.5(patch_hash=fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0): {}
 
   hoist-non-react-statics@3.3.2:
     dependencies:

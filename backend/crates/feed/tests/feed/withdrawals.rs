@@ -279,6 +279,75 @@ async fn a_video_back_in_draft_or_private_is_the_owners_until_published_again() 
     assert!(seen(&ctx, &friend, owner.id, &id).await, "for friends again");
 }
 
+fn emoji_removed(emoji_id: Uuid, author: Uuid, because: tokuly_emoji::events::RemovedBecause) -> Event {
+    let removed =
+        tokuly_emoji::events::EmojiRemoved { emoji_id, name: "blobcat".into(), author_id: Some(author), because };
+    produced(tokuly_emoji::events::EMOJI_REMOVED, None, &removed)
+}
+
+#[tokio::test]
+async fn an_emoji_that_left_the_catalogue_leaves_the_feed() {
+    use tokuly_emoji::events::RemovedBecause;
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    let made = |emoji: Uuid| {
+        entry(&author, "emoji.added", ActivityAudience::Public)
+            .subject(SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, emoji)
+            .image("https://cdn.example/blobcat.webp")
+    };
+    for (minutes_ago, because) in
+        [(30, RemovedBecause::Disabled), (20, RemovedBecause::Deleted), (10, RemovedBecause::AssetDeleted)]
+    {
+        let emoji = Uuid::now_v7();
+        let id = ctx.record(made(emoji), minutes_ago).await.to_string();
+        assert_eq!(ids(&ctx.profile(None, author.id).await.unwrap()), vec![id.clone()]);
+        ctx.feed.handle_event(emoji_removed(emoji, author.id, because)).await.unwrap();
+        assert!(ctx.profile(None, author.id).await.unwrap().is_empty(), "{because:?}");
+        assert!(!ids(&ctx.my_log(&author).await).contains(&id), "{because:?}");
+        let late = ctx.deliver(&made(emoji), Utc::now() - Duration::minutes(minutes_ago)).await;
+        assert_eq!(late, IngestOutcome::Dropped, "{because:?}: told late");
+    }
+    // A takedown has its own event, and may be reversed before this one comes.
+    let emoji = Uuid::now_v7();
+    let id = ctx.record(made(emoji), 5).await.to_string();
+    ctx.feed.handle_event(emoji_removed(emoji, author.id, RemovedBecause::TakenDown)).await.unwrap();
+    assert_eq!(ids(&ctx.profile(None, author.id).await.unwrap()), vec![id]);
+}
+
+#[tokio::test]
+async fn a_pack_out_of_the_store_is_its_creators_until_it_is_back() {
+    let ctx = start().await;
+    let creator = ctx.app.user("creator").await;
+    let pack_id = Uuid::now_v7();
+    let pack = |topic: &str, creator_id: Option<Uuid>| {
+        let official = creator_id.is_none();
+        produced(topic, creator_id, &tokuly_stamp::events::PackEvent { pack_id, creator_id, official })
+    };
+    let published = entry(&creator, "stamp.pack.published", ActivityAudience::Public)
+        .subject(SubjectType::SUBJECT_TYPE_STAMP_PACK, pack_id);
+    let id = ctx.record(published, 5).await.to_string();
+    let in_store = pack("stamp.pack.published", Some(creator.id));
+    ctx.feed.handle_event(in_store.clone()).await.unwrap();
+    assert_eq!(ids(&ctx.profile(None, creator.id).await.unwrap()), vec![id.clone()]);
+
+    ctx.feed.handle_event(pack("stamp.pack.unpublished", Some(creator.id))).await.unwrap();
+    assert!(ctx.profile(None, creator.id).await.unwrap().is_empty(), "taken out of the store");
+    assert_eq!(ids(&ctx.my_log(&creator).await), vec![id.clone()], "the creator keeps it");
+    ctx.feed.handle_event(in_store).await.unwrap(); // the first publication, redriven
+    assert!(ctx.profile(None, creator.id).await.unwrap().is_empty(), "an older event does not bring it back");
+
+    ctx.feed.handle_event(pack("stamp.pack.published", Some(creator.id))).await.unwrap();
+    assert_eq!(ids(&ctx.profile(None, creator.id).await.unwrap()), vec![id.clone()], "published again");
+    // An official pack is nobody's: nothing to change, and nothing wrong with the event.
+    let official = pack("stamp.pack.unpublished", None);
+    assert_eq!(
+        tokuly_feed::withdrawals::subject_change(&official).unwrap().change,
+        tokuly_feed::withdrawals::Change::Nothing
+    );
+    ctx.feed.handle_event(official).await.unwrap();
+    assert_eq!(ids(&ctx.profile(None, creator.id).await.unwrap()), vec![id]);
+}
+
 #[tokio::test]
 async fn a_deleted_answer_withdraws_its_entries_but_the_question_can_be_answered_again() {
     let ctx = start().await;

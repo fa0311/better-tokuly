@@ -1,0 +1,54 @@
+appId: app.tokuly.mobile
+name: Pay an application that is no mini app on Tokuly's own page, and go back to it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/pay-page.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# More than there is: nothing to press but no. Without an address the page itself says how it ended.
+- openLink: ${output.tooMuch}
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "mini-app-payment-buy" }
+    timeout: 20000
+- assertVisible: { id: "mini-app-pay", enabled: false }
+- waitForAnimationToEnd
+- takeScreenshot: 01-short
+- tapOn: { id: "mini-app-payment-cancel" }
+- extendedWaitUntil:
+    visible: { id: "pay-declined" }
+    timeout: 15000
+- assertNotVisible: { id: "pay-to-app" }
+- waitForAnimationToEnd
+- takeScreenshot: 02-declined
+- runFlow: ../subflows/back.yaml
+
+# Paid: the phone opens the application's address, and the page says so when the person returns.
+- openLink: ${output.fifty}
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "mini-app-pay", enabled: true }
+    timeout: 20000
+- assertVisible: { id: "mini-app-payment-after", text: ".*50" }
+- waitForAnimationToEnd
+- takeScreenshot: 03-pay
+- tapOn: { id: "mini-app-pay" }
+- extendedWaitUntil:
+    notVisible: { id: "pay-screen" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 04-application
+- launchApp: { stopApp: false }
+- extendedWaitUntil:
+    visible: { id: "pay-paid" }
+    timeout: 20000
+- assertVisible: { id: "pay-to-app" }
+- waitForAnimationToEnd
+- takeScreenshot: 05-paid

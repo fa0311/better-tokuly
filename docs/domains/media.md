@@ -116,6 +116,9 @@ pictures and videos as media assets.
   measured last, or what the browser estimates; the app limits its player to what the screen shows, and to 1080p on
   mobile data. A player that takes the first rung listed gets the best one up to 1080p whose measured average is at
   most 5 Mbit/s.
+- **A video that is over ends**, also when its clock got there before a picture was shown (a busy machine, a jump to
+  the end of a video just opened). hls.js is patched for it (`patches/hls.js@*.patch`): it did not end a stream
+  before a piece of the sound had played, so the video loaded for ever.
 - **Photos** (chats, notes, stories, moments, places, day memos) get renditions of up to 3072 pixels, enough to
   fill a 3x phone at twice the size; avatars, banners, thumbnails and posters up to 2048. `Image.url` is the largest:
   clients take a variant that fits for everything smaller than the screen (`imageUrl` in `@tokuly/core/media`).

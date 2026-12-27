@@ -1581,7 +1581,8 @@ message TakeDownMiniAppResponse {
 // ───────────────────────────── payments ─────────────────────────────
 
 // Payments in coins from a person to an application's owner. The application
-// asks for one, the person confirms it in Tokuly's own sheet, and the coins
+// asks for one, the person confirms it with Tokuly itself (in the sheet over a
+// mini app, or on the page any other application sends them to), and the coins
 // reach the owner's earnings, minus the platform fee. Tokuly keeps no
 // catalogue and no record of what was bought: a payment is a title, an amount
 // and a reference of the developer's own.
@@ -1599,10 +1600,13 @@ service AppPaymentService {
   // the application (scope `wallet:write`), or by Tokuly's own client for a
   // mini app the person has open and has granted `wallet:write`. The same
   // `idempotency_key` answers the same payment. It can be confirmed for 15
-  // minutes.
+  // minutes: in the mini app's sheet, or on Tokuly's page for it
+  // (`confirm_url`), to which an application without a mini app sends the
+  // person's browser.
   // Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED,
   // AMOUNT_INVALID, TITLE_INVALID, REFERENCE_INVALID, IDEMPOTENCY_KEY_INVALID,
-  // IDEMPOTENCY_KEY_REUSED (for a different payment), OWN_APPLICATION (an
+  // IDEMPOTENCY_KEY_REUSED (for a different payment), REDIRECT_URI_MISMATCH
+  // (`redirect_uri` is not registered for the application), OWN_APPLICATION (an
   // application's owner does not pay themselves, but for a trial in their
   // draft), DEVELOPER_MODE_OFF (`draft` without it), RATE_LIMITED.
   rpc RequestAppPayment(RequestAppPaymentRequest) returns (RequestAppPaymentResponse);
@@ -1706,10 +1710,18 @@ message RequestAppPaymentRequest {
   // the payment is a trial. Nobody else has a draft (MINI_APP_NOT_FOUND).
   // Not read with an OAuth token.
   bool draft = 6;
+  // Where the person goes after they answered on `confirm_url`: one of the
+  // application's registered redirect addresses, exactly as registered (the
+  // port of a loopback address is free). Tokuly adds the payment's ID and state
+  // to its query: `payment_id`, and `payment_state`, one of `paid`,
+  // `declined`, `expired`, `refunded`. Empty: the page leads nowhere.
+  string redirect_uri = 7;
 }
 
 message RequestAppPaymentResponse {
   AppPayment payment = 1;
+  // Tokuly's page where the person confirms the payment or says no.
+  string confirm_url = 2;
 }
 
 message GetAppPaymentRequest {
@@ -1718,6 +1730,17 @@ message GetAppPaymentRequest {
 
 message GetAppPaymentResponse {
   AppPayment payment = 1;
+  // The rest is for the page the person confirms it on: to the payer, signed
+  // in, and to nobody else.
+  //
+  // Who asks. Unset once the application is deleted or disabled.
+  PublicApp app = 2;
+  // Where the person goes after their answer: another site's host, or the
+  // scheme of an app's own address. Empty when they go nowhere.
+  string redirect_host = 3;
+  // The address itself, with the payment's ID and state (`payment_id`,
+  // `payment_state`), once there is an answer or the time ran out.
+  string redirect_url = 4;
 }
 
 message ConfirmAppPaymentRequest {
@@ -1726,6 +1749,8 @@ message ConfirmAppPaymentRequest {
 
 message ConfirmAppPaymentResponse {
   AppPayment payment = 1;
+  // As in `GetAppPaymentResponse`.
+  string redirect_url = 2;
 }
 
 message DeclineAppPaymentRequest {
@@ -1734,6 +1759,8 @@ message DeclineAppPaymentRequest {
 
 message DeclineAppPaymentResponse {
   AppPayment payment = 1;
+  // As in `GetAppPaymentResponse`.
+  string redirect_url = 2;
 }
 
 message RefundAppPaymentRequest {

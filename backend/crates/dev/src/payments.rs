@@ -12,6 +12,11 @@
 //! Tokuly does not know what was bought: a payment is a title, an amount and
 //! a reference of the developer's own.
 //!
+//! A mini app's person confirms in a sheet over it. Any other application sends
+//! the person to Tokuly's page for the payment ([`Dev::confirm_url`]), which
+//! shows the same and sends them back to a redirect address the application
+//! registered ([`Dev::way_back`]).
+//!
 //! In their own draft, in developer mode, an owner tries a payment: a trial
 //! goes the same way and never reaches the ledger. Whether a payment is one is
 //! decided once, when it is asked for ([`Dev::is_trial`]), and the table holds
@@ -29,7 +34,7 @@ use tokuly_identity::users;
 use tokuly_proto::dev::*;
 use tokuly_wallet::ledger_tx::{self, Hides, Transfer};
 
-use crate::{Dev, apps::AppRow, events::PaymentEvent, scopes};
+use crate::{Dev, apps::AppRow, events::PaymentEvent, oauth::leads_to, scopes};
 
 /// How long a payment that was asked for can be confirmed.
 const CONFIRM_MINUTES: i32 = 15;
@@ -60,10 +65,11 @@ struct PaymentRow {
     paid_at: Option<Time>,
     refunded_at: Option<Time>,
     trial: bool,
+    redirect_uri: Option<String>,
 }
 
 const COLUMNS: &str = "p.id, p.app_id, p.app_name, p.owner_id, p.payer_id, p.app_user_id, p.amount, p.title, p.reference, \
-     p.state, p.entry_id, p.net, p.created_at, p.expires_at, p.paid_at, p.refunded_at, p.trial";
+     p.state, p.entry_id, p.net, p.created_at, p.expires_at, p.paid_at, p.refunded_at, p.trial, p.redirect_uri";
 
 /// Which side of a payment reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +118,32 @@ struct Asked<'a> {
     title: &'a str,
     reference: &'a str,
     key: &'a str,
+    /// Where the person goes after their answer, if anywhere.
+    redirect_uri: Option<&'a str>,
+}
+
+/// Where a payment leads once the person answered it on Tokuly's page.
+#[derive(Default)]
+struct WayBack {
+    /// What the page says before they answer. Empty: nowhere.
+    host: String,
+    /// The address, once there is an answer or the time ran out.
+    url: String,
+}
+
+/// `redirect_uri` with what became of the payment, beside any query of its own (RFC 6749 section 3.1.2).
+/// `None` while the payment waits for the person.
+fn with_outcome(redirect_uri: &str, payment: Uuid, state: AppPaymentState) -> Option<String> {
+    let state = match state {
+        AppPaymentState::APP_PAYMENT_STATE_PAID => "paid",
+        AppPaymentState::APP_PAYMENT_STATE_DECLINED => "declined",
+        AppPaymentState::APP_PAYMENT_STATE_EXPIRED => "expired",
+        AppPaymentState::APP_PAYMENT_STATE_REFUNDED => "refunded",
+        AppPaymentState::APP_PAYMENT_STATE_REQUESTED | AppPaymentState::APP_PAYMENT_STATE_UNSPECIFIED => return None,
+    };
+    let mut url = url::Url::parse(redirect_uri).ok()?;
+    url.query_pairs_mut().append_pair("payment_id", &payment.to_string()).append_pair("payment_state", state);
+    Some(url.into())
 }
 
 impl Dev {
@@ -150,6 +182,28 @@ impl Dev {
         Ok(self.payment_protos(std::slice::from_ref(row), reader).await?.remove(0))
     }
 
+    /// Tokuly's page where the person answers a payment.
+    fn confirm_url(&self, id: Uuid) -> String {
+        self.core.web_url(&format!("/pay/{id}"))
+    }
+
+    /// Where the payer goes after their answer. The address was the application's when it asked; it is held
+    /// against what is registered now, so one that was taken out since, as after a break-in, leads nobody there.
+    async fn way_back(&self, row: &PaymentRow) -> AppResult<WayBack> {
+        let (Some(app_id), Some(uri)) = (row.app_id, row.redirect_uri.as_deref()) else {
+            return Ok(WayBack::default());
+        };
+        match self.check_redirect(app_id, uri).await {
+            Ok(()) => {
+                Ok(WayBack { host: leads_to(uri), url: with_outcome(uri, row.id, row.state()).unwrap_or_default() })
+            }
+            Err(error) if matches!(error.reason.as_ref(), "REDIRECT_URI_MISMATCH" | "CLIENT_NOT_FOUND") => {
+                Ok(WayBack::default())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     async fn find_payment(&self, id: Uuid) -> AppResult<Option<PaymentRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM dev_app_payments p WHERE p.id = $1")))
             .bind(id)
@@ -183,14 +237,17 @@ impl Dev {
         let (title, reference) = (asked.title.trim(), asked.reference.trim());
         ensure!(!title.is_empty(), invalid, "TITLE_INVALID", "a payment has a title");
         let trial = Self::is_trial(app, payer, draft)?;
+        if let Some(uri) = asked.redirect_uri {
+            self.check_redirect(app.id, uri).await?;
+        }
         // Each one opens a sheet in front of the person.
         self.core
             .cache
             .rate_limit(&format!("dev-app-payment:{payer}"), REQUESTS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let written: Option<PaymentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO dev_app_payments AS p (app_id, app_name, owner_id, payer_id, app_user_id, amount, title, reference, client_key, expires_at, trial)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), $11)
+            "INSERT INTO dev_app_payments AS p (app_id, app_name, owner_id, payer_id, app_user_id, amount, title, reference, client_key, expires_at, trial, redirect_uri)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), $11, $12)
              ON CONFLICT (app_id, payer_id, client_key) DO NOTHING RETURNING {COLUMNS}"
         )))
         .bind(app.id)
@@ -204,6 +261,7 @@ impl Dev {
         .bind(asked.key)
         .bind(CONFIRM_MINUTES)
         .bind(trial)
+        .bind(asked.redirect_uri)
         .fetch_optional(&self.core.db)
         .await?;
         if let Some(row) = written {
@@ -220,7 +278,10 @@ impl Dev {
         .await?
         .ok_or_else(not_found)?;
         ensure!(
-            before.amount == asked.amount && before.title == title && before.reference == reference,
+            before.amount == asked.amount
+                && before.title == title
+                && before.reference == reference
+                && before.redirect_uri.as_deref() == asked.redirect_uri,
             already_exists,
             "IDEMPOTENCY_KEY_REUSED",
             "this idempotency key was used for a different payment"
@@ -457,9 +518,11 @@ impl AppPaymentService for Dev {
                 title: request.title,
                 reference: request.reference,
                 key: request.idempotency_key,
+                redirect_uri: (!request.redirect_uri.is_empty()).then_some(request.redirect_uri),
             };
             let row = self.request_payment(&app, payer, draft, asked).await?;
             ok(RequestAppPaymentResponse {
+                confirm_url: self.confirm_url(row.id),
                 payment: self.payment_proto(&row, Reader::Payer).await?.into(),
                 ..Default::default()
             })
@@ -493,7 +556,19 @@ impl AppPaymentService for Dev {
             } else {
                 return Err(not_found());
             };
-            ok(GetAppPaymentResponse { payment: self.payment_proto(&row, reader).await?.into(), ..Default::default() })
+            let mut answer =
+                GetAppPaymentResponse { payment: self.payment_proto(&row, reader).await?.into(), ..Default::default() };
+            if reader == Reader::Payer && auth.api_token.is_none() {
+                let app = match row.app_id {
+                    Some(app_id) => self.find_public_app(app_id).await?,
+                    None => None,
+                };
+                let back = self.way_back(&row).await?;
+                answer.app = app.into();
+                answer.redirect_host = back.host;
+                answer.redirect_url = back.url;
+            }
+            ok(answer)
         })
         .await
     }
@@ -508,6 +583,7 @@ impl AppPaymentService for Dev {
             let id = Uuid::parse_str(request.id).map_err(|_| not_found())?;
             let row = self.confirm_payment(id, payer).await?;
             ok(ConfirmAppPaymentResponse {
+                redirect_url: self.way_back(&row).await?.url,
                 payment: self.payment_proto(&row, Reader::Payer).await?.into(),
                 ..Default::default()
             })
@@ -525,6 +601,7 @@ impl AppPaymentService for Dev {
             let id = Uuid::parse_str(request.id).map_err(|_| not_found())?;
             let row = self.decline_payment(id, payer).await?;
             ok(DeclineAppPaymentResponse {
+                redirect_url: self.way_back(&row).await?.url,
                 payment: self.payment_proto(&row, Reader::Payer).await?.into(),
                 ..Default::default()
             })

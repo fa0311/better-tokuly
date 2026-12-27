@@ -1,3 +1,36 @@
+diff --git a/.npmignore b/.npmignore
+deleted file mode 100644
+index 43370fa915f41f8f30bc80824ea230c03a680192..0000000000000000000000000000000000000000
+diff --git a/floating-ui-react/components/FloatingFocusManager.js b/floating-ui-react/components/FloatingFocusManager.js
+index 2f60849ba336ae72a6aab12053538f7813e7a498..0233ab8970711ea5724037be4ce799f3e770b1c8 100644
+--- a/floating-ui-react/components/FloatingFocusManager.js
++++ b/floating-ui-react/components/FloatingFocusManager.js
+@@ -530,7 +530,9 @@ function FloatingFocusManager(props) {
+         const hasExplicitReturnFocus =
+         // eslint-disable-next-line react-hooks/exhaustive-deps
+         explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
+-        if (!job.cancelled && returnFocusValueOrFn && !preventReturnFocusRef.current && (0, _dom.isHTMLElement)(tabbableReturnElement) && (
++        // A modal that opened while this was closing covers what the focus would go back to.
++        const isCovered = returnElement?.closest?.('[aria-hidden="true"], [inert]') != null;
++        if (!job.cancelled && !isCovered && returnFocusValueOrFn && !preventReturnFocusRef.current && (0, _dom.isHTMLElement)(tabbableReturnElement) && (
+         // If the focus moved somewhere else after mount, avoid returning focus
+         // since it likely entered a different element which should be
+         // respected: https://github.com/floating-ui/floating-ui/issues/2607
+diff --git a/floating-ui-react/components/FloatingFocusManager.mjs b/floating-ui-react/components/FloatingFocusManager.mjs
+index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..7ea81b92ce81166620502b3a426c237faf622f9c 100644
+--- a/floating-ui-react/components/FloatingFocusManager.mjs
++++ b/floating-ui-react/components/FloatingFocusManager.mjs
+@@ -524,7 +524,9 @@ export function FloatingFocusManager(props) {
+         const hasExplicitReturnFocus =
+         // eslint-disable-next-line react-hooks/exhaustive-deps
+         explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
+-        if (!job.cancelled && returnFocusValueOrFn && !preventReturnFocusRef.current && isHTMLElement(tabbableReturnElement) && (
++        // A modal that opened while this was closing covers what the focus would go back to.
++        const isCovered = returnElement?.closest?.('[aria-hidden="true"], [inert]') != null;
++        if (!job.cancelled && !isCovered && returnFocusValueOrFn && !preventReturnFocusRef.current && isHTMLElement(tabbableReturnElement) && (
+         // If the focus moved somewhere else after mount, avoid returning focus
+         // since it likely entered a different element which should be
+         // respected: https://github.com/floating-ui/floating-ui/issues/2607
 diff --git a/utils/useSwipeDismiss.js b/utils/useSwipeDismiss.js
 index d535ad719e04b198443540c95b7742851fe43cb3..02297e6bf50213f9fe7582eb61b63176a8c18699 100644
 --- a/utils/useSwipeDismiss.js

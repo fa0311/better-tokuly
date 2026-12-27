@@ -71,11 +71,7 @@ impl Social {
                 > 0;
         let were_friends = end_friendship(&mut tx, user_id, target).await?;
         let follows = end_follows_between(&mut tx, user_id, target).await?;
-        sqlx::query("DELETE FROM friend_requests WHERE (from_user_id = $1 AND to_user_id = $2) OR (from_user_id = $2 AND to_user_id = $1)")
-            .bind(user_id)
-            .bind(target)
-            .execute(&mut *tx)
-            .await?;
+        Self::drop_requests_between(&mut tx, user_id, target).await?;
         sqlx::query("DELETE FROM friend_suggestions WHERE (user_id = $1 AND suggested_id = $2) OR (user_id = $2 AND suggested_id = $1)")
             .bind(user_id)
             .bind(target)

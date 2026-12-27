@@ -29,6 +29,9 @@ export const PAYMENT_REFUSALS: Readonly<Record<string, ErrorCode>> = {
   IDEMPOTENCY_KEY_REUSED: "INVALID_REQUEST",
   PAYMENT_REFUNDED: "INVALID_REQUEST",
   OWN_APPLICATION: "INVALID_REQUEST",
+  // Of an application that sends the person to a page: a mini app's sheet leads nowhere.
+  REDIRECT_URI_MISMATCH: "INVALID_REQUEST",
+  CLIENT_NOT_FOUND: "UNAVAILABLE",
   NOT_FOR_BOTS: "UNAVAILABLE",
   APP_NOT_FOUND: "UNAVAILABLE",
   MINI_APP_NOT_FOUND: "UNAVAILABLE",

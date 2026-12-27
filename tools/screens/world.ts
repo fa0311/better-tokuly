@@ -108,6 +108,9 @@ export interface World {
     bot: string;
     webhook: string;
     miniApp: string;
+    /** Somebody else's application that is no mini app, and a payment it asked the main person for (15 minutes long). */
+    shop: string;
+    payment: string;
   };
   /** Steps that failed, with the error: their screens show what is missing. */
   gaps: { step: string; error: string }[];

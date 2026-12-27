@@ -376,6 +376,43 @@ async fn a_grouped_entry_loses_only_the_deleted_comment() {
     assert!(entry(ctx.inbox(&alice).await).is_none());
 }
 
+/// A person's requests share one entry, of which only the newest can wait for an answer.
+#[tokio::test]
+async fn a_request_taken_back_takes_its_whole_entry_and_an_older_one_does_not() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let asks = |request_id: Uuid| {
+        notice(&alice, "social.friend_request", "Bob")
+            .actor(bob.id)
+            .subject(SubjectType::SUBJECT_TYPE_USER, bob.id)
+            .collapse(format!("social.friend_request:{}", bob.id))
+            .data(serde_json::json!({ "request_id": request_id }))
+    };
+    let withdrawn = |request_id: Uuid| {
+        let data = serde_json::json!({ "request_id": request_id, "from_user_id": bob.id, "to_user_id": alice.id });
+        withdraw_event(&ctx, "social.friend.request_withdrawn", data)
+    };
+    // Told twice of the same one (declined, and put before them again by a bump).
+    let first = Uuid::now_v7();
+    ctx.deliver_to_inbox(&asks(first)).await;
+    ctx.deliver_to_inbox(&asks(first)).await;
+    withdrawn(first).await;
+    assert!(kinds(&ctx, &alice).await.is_empty());
+
+    // The older of two, handled after the newer was told: the entry says what it said.
+    let (older, newer) = (Uuid::now_v7(), Uuid::now_v7());
+    ctx.deliver_to_inbox(&asks(older)).await;
+    ctx.deliver_to_inbox(&asks(newer)).await;
+    withdrawn(older).await;
+    assert_eq!(ctx.inbox(&alice).await.notifications[0].title, "Bob");
+    withdrawn(newer).await;
+    assert!(kinds(&ctx, &alice).await.is_empty());
+
+    // Told late, after it was taken back.
+    let late = ctx.notify.handle_request(&request_event(&asks(newer))).await.unwrap();
+    assert!(matches!(late, RequestOutcome::Dropped(_)));
+}
+
 #[tokio::test]
 async fn content_with_thousands_of_recipients_is_withdrawn_in_batches() {
     let ctx = start().await;
