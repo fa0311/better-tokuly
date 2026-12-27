@@ -301,7 +301,9 @@ export default {
     unreadable: "🔒 This device can't read this message",
     before: "🔒 Sent before this device joined",
     decrypting: "🔒 Decrypting…",
-    notReady: "The keys aren't ready yet. Wait a moment and send again!",
+    fileTooLarge: "Files in secret talks can be up to {{size}}",
+    cannotShow: "Can't be shown",
+    fileFailed: "Couldn't load. Tap to try again",
     devices: {
       open: "Devices",
       title: "Devices that can read this talk",
@@ -941,6 +943,10 @@ export default {
     UNSUPPORTED_CONTENT: "That file couldn't be sent",
     UNUSED_QUOTA_EXCEEDED:
       "Too many files waiting to be sent. Wait a bit or discard drafts you don't need",
+    SECRET_TALK_NOT_READY: "The keys aren't ready yet. Wait a moment and send again!",
+    SECRET_FILE_TOO_LARGE: "That file is too large for a secret talk",
+    SECRET_FILE_UNSUPPORTED:
+      "Secret talks can't send this format. Try a JPEG photo or an MP4 video",
     DAILY_UPLOAD_LIMIT_EXCEEDED:
       "You've reached today's limit for sending files. Send again tomorrow!",
   },

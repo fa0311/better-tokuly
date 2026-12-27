@@ -120,6 +120,7 @@ impl Live {
     pub fn new(core: Core, identity: Identity, cfg: LiveConfig, wallet: Wallet, media: Media) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
+        core.text_tables.register(streams::TEXTS);
         core.copies.register(&[
             Copied::json("live_streams", "live:stream:", &["thumbnail"]),
             Copied::json("live_clips", "live:clip:", &["thumbnail"]),

@@ -301,6 +301,10 @@ message Community {
   int32 max_members = 20;
   // The caller's relation to the community. Unset for anonymous callers.
   CommunityViewer viewer = 21;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 22;
 }
 
 // The caller's relation to a community.

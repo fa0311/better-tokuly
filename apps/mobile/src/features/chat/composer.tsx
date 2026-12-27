@@ -49,6 +49,7 @@ import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
+import { sizeOf } from "#/platform/transfer";
 import { PostAsChoice, SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
@@ -143,11 +144,13 @@ export function Composer({
   const { colors } = useTheme();
   const icon = (Icon: typeof Camera) => <Icon size={20} color={colors.ink} />;
   const queryClient = useQueryClient();
-  const { maxTextLength, maxAttachments } = useCapabilities();
+  const capabilities = useCapabilities();
+  const { maxTextLength, maxSecretFileBytes } = capabilities;
+  const maxAttachments = secret ? capabilities.maxSecretFiles : capabilities.maxAttachments;
   const { has: assists, reading: readingAssists } = useFeature("assistEnabled");
   const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
   const anonymous = among !== undefined;
-  const textOnly = requestLeft >= 0 || secret;
+  const textOnly = requestLeft >= 0 || (secret && maxSecretFileBytes === 0);
   const draftKey = secret ? secretDraft(conversationId) : conversationId;
   const [text, setText] = useState(() => loadDraft(draftKey));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
@@ -194,15 +197,14 @@ export function Composer({
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
         toast.error(t("composer.tooManyFiles", { count: maxAttachments }));
-      setFiles(
-        handed.files.slice(0, maxAttachments).map((file) => ({
-          kind: file.kind,
-          uri: file.uri,
-          name: file.name,
-          type: file.contentType,
-          size: file.size,
-        })),
-      );
+      const shared = handed.files.map((file) => ({
+        kind: file.kind,
+        uri: file.uri,
+        name: file.name,
+        type: file.contentType,
+        size: file.size,
+      }));
+      setFiles(fitting(shared).slice(0, maxAttachments));
     }
   }, [conversationId]);
 
@@ -265,9 +267,20 @@ export function Composer({
   // Photos and videos through the camera or the library, and the editor, as everywhere (useAddMedia).
   const room = Math.max(0, maxAttachments - files.length);
   const mediaRules = { kinds: ["image", "video"] as const, max: room };
+  // In a secret talk a file goes up as it is, so one that is too large is told of before it is sent.
+  const fitting = (added: OutgoingFile[]) => {
+    if (!secret) return added;
+    const fit = added.filter((file) => (file.size ?? sizeOf(file.uri)) <= maxSecretFileBytes);
+    if (fit.length < added.length)
+      toast.error(t("secret.fileTooLarge", { size: byteSize(maxSecretFileBytes, i18n.language) }));
+    return fit;
+  };
   const adder = useAddMedia({
     rules: mediaRules,
-    onAdd: (added) => setFiles((held) => [...held, ...added.map(fileOf)].slice(0, maxAttachments)),
+    onAdd: (added) => {
+      const fit = fitting(added.map(fileOf));
+      setFiles((held) => [...held, ...fit].slice(0, maxAttachments));
+    },
   });
   const limits = useLimitsText(mediaRules);
 
@@ -285,20 +298,16 @@ export function Composer({
       toast.error(tm("chat.photoFromLibrary"));
       return;
     }
-    setFiles((held) =>
-      held.length >= maxAttachments
-        ? held
-        : [
-            ...held,
-            {
-              kind: classifyAttachment(type),
-              uri: picked.uri,
-              name: picked.name,
-              type,
-              size: picked.size,
-            },
-          ],
-    );
+    const fit = fitting([
+      {
+        kind: classifyAttachment(type),
+        uri: picked.uri,
+        name: picked.name,
+        type,
+        size: picked.size,
+      },
+    ]);
+    setFiles((held) => [...held, ...fit].slice(0, maxAttachments));
   };
 
   const trimmed = text.trim();
@@ -703,20 +712,24 @@ export function Composer({
             disabled: room <= 0,
             onPress: () => void addFile(),
           },
-          {
-            key: "place",
-            label: t("composer.place"),
-            icon: icon(MapPin),
-            disabled: mustWait,
-            onPress: () => setPlace(true),
-          },
-          {
-            key: "miniApp",
-            label: t("composer.miniApp"),
-            icon: icon(LayoutGrid),
-            disabled: mustWait,
-            onPress: () => setMiniApps(true),
-          },
+          ...(secret
+            ? []
+            : [
+                {
+                  key: "place",
+                  label: t("composer.place"),
+                  icon: icon(MapPin),
+                  disabled: mustWait,
+                  onPress: () => setPlace(true),
+                },
+                {
+                  key: "miniApp",
+                  label: t("composer.miniApp"),
+                  icon: icon(LayoutGrid),
+                  disabled: mustWait,
+                  onPress: () => setMiniApps(true),
+                },
+              ]),
           ...(onRequestPov
             ? [
                 {

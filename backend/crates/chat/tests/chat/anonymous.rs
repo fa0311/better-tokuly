@@ -327,6 +327,7 @@ fn every_rpc(group: &Group, theirs: &str, own: &str, persona: &str) -> Vec<(&'st
         ("SecretTalk", "ListWelcomes", json!({})),
         ("SecretTalk", "DeleteWelcome", json!({})),
         ("SecretTalk", "SendEncrypted", conv()),
+        ("SecretTalk", "GetEncryptedAttachments", json!({ "messageId": own })),
         ("SecretTalk", "ListUnsent", json!({})),
         ("GroupInvite", "CreateGroupInvite", conv()),
         ("GroupInvite", "ListGroupInvites", conv()),

@@ -356,6 +356,10 @@ message Stream {
   string realtime_topic = 17;
   // How often players call ReportWatching.
   int32 report_interval_seconds = 18;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 19;
 }
 
 // Wrapper so "replace the tags" can be told apart from "leave them".

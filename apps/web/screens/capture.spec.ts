@@ -1,17 +1,17 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { test } from "@playwright/test";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { expect, test } from "@playwright/test";
 import { wanted } from "../../../tools/screens/command";
 import {
   readJson,
   runDir,
   type ShotRecord,
-  shotName,
+  shotFiles,
   writeJson,
 } from "../../../tools/screens/run-files";
 import type { World } from "../../../tools/screens/world";
 import { signInAs } from "../e2e/support";
-import { type Entry, isScreen, type Screen, WEB_SCREENS } from "./catalogue";
+import { type Entry, isScreen, renewalOf, type Screen, WEB_SCREENS } from "./catalogue";
 import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
 import { asAccount, renewals } from "./world";
@@ -19,7 +19,7 @@ import { asAccount, renewals } from "./world";
 /**
  * One test per screen of the catalogue and per project (phone, desktop): opens it as its viewer in
  * the seeded world, waits until it has settled, photographs it and writes what it saw. A broken
- * screen is photographed and marked; the test passes either way, so one screen never stops the run.
+ * screen is photographed and marked, and the test passes: it fails only without a picture.
  */
 
 const dir = runDir();
@@ -66,9 +66,10 @@ function shoot(file: string, screen: Screen, variant: string): void {
         problems.push(`could not sign in: ${String(error).split("\n")[0]}`),
       );
     let world = seeded;
-    if (screen.renew) {
+    const renewal = renewalOf(screen, variant);
+    if (renewal) {
       world = structuredClone(seeded);
-      await renewals[screen.renew](request, world).catch((error: unknown) =>
+      await renewals[renewal](request, world).catch((error: unknown) =>
         problems.push(`could not renew the world: ${String(error).split("\n")[0]}`),
       );
     }
@@ -99,12 +100,19 @@ function shoot(file: string, screen: Screen, variant: string): void {
       (failure) => !screen.expectedFailures?.test(failure),
     ).length;
     if (unexpected) problems.push(`${unexpected} failed requests`);
-    const folder = join(dir, "shots", client);
-    mkdirSync(folder, { recursive: true });
-    const name = shotName(id);
-    await page
-      .screenshot({ path: join(folder, `${name}.png`), animations: "disabled", timeout: 20_000 })
-      .catch((error) => problems.push(`no screenshot: ${String(error).split("\n")[0]}`));
+    const files = shotFiles(client, id);
+    mkdirSync(dirname(join(dir, files.record)), { recursive: true });
+    // A picture an earlier run left there is not this one's.
+    rmSync(join(dir, files.image), { force: true });
+    const taken = await page
+      .screenshot({ path: join(dir, files.image), animations: "disabled", timeout: 20_000 })
+      .then(
+        () => true,
+        (error) => {
+          problems.push(`no screenshot: ${String(error).split("\n")[0]}`);
+          return false;
+        },
+      );
     const record: ShotRecord = {
       client,
       screen: id,
@@ -112,7 +120,7 @@ function shoot(file: string, screen: Screen, variant: string): void {
       viewer: screen.viewer,
       url,
       finalUrl,
-      image: `shots/${client}/${name}.png`,
+      image: taken ? files.image : "",
       note: screen.note,
       problems,
       consoleErrors,
@@ -120,7 +128,9 @@ function shoot(file: string, screen: Screen, variant: string): void {
       failedRequests,
       milliseconds: Date.now() - started,
     };
-    writeJson(join(folder, `${name}.json`), record);
+    writeJson(join(dir, files.record), record);
+    // A broken screen is photographed all the same; a run that took no picture of one says so.
+    expect(taken, `a picture of ${id}`).toBe(true);
   });
 }
 

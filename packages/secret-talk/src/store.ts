@@ -4,6 +4,7 @@ export const DEVICE = "device";
 /**
  * Where a device keeps its secret-talk keys and what it decrypted: one store
  * per account (IndexedDB in a browser, see `idb.ts`), a map in tests.
+ * A value that is a `Uint8Array` itself is a file; it can be large.
  * Writes are atomic, so a group's state never moves on without the messages
  * it decrypted on the way (or the other way round).
  */

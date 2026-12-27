@@ -1,4 +1,4 @@
-import type { World } from "../../../tools/screens/world.ts";
+import { conversationOf, type World } from "../../../tools/screens/world.ts";
 
 /**
  * Every screen of the app, for the screenshot gallery (`pnpm --filter @tokuly/mobile screens`, see
@@ -133,8 +133,8 @@ export const APP_SCREENS: Record<string, Entry> = {
   ...area("chat", {
     "(app)/(pages)/(tabs)/chats.tsx": member("_app/chat.index.tsx"),
     "(app)/chat/[id]/index.tsx": member((variant) => `_app/chat.$conversationId.tsx#${variant}`, {
-      variants: ["direct", "group", "links"],
-      params: (w, variant) => ({ id: w.chat[variant as "direct" | "group" | "links"] }),
+      variants: ["direct", "group", "links", "upcoming", "onAir", "over"],
+      params: (w, variant) => ({ id: conversationOf(w, variant) }),
     }),
     "(app)/(pages)/chat/[id]/info.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),

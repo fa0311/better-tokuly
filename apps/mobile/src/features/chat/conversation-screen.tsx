@@ -110,7 +110,7 @@ import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
 import { useShown } from "./secret/shown";
 import { SummaryButton, useSummary } from "./summary";
-import { closedText, dayLabel, useTitleOf } from "./text";
+import { closedText, dayLabel, reportedText, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -1136,7 +1136,7 @@ function Open({
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
           attached={
             reporting?.encrypted
-              ? `${nameOf({ user: who(reporting.sender) })}: ${reporting.stamp ? `[${reporting.stamp.name}]` : reporting.text}`
+              ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
               : undefined
           }
           onClose={() => setReporting(null)}

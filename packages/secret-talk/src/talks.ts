@@ -4,7 +4,7 @@
  * its own storage, and only when a secret talk is opened or changes: this file brings the
  * cryptography with it.
  */
-import { ConnectError, type chat, errorReason, fromDate } from "@tokuly/api";
+import { type chat, errorReason, fromDate } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import type { ClientSource } from "@tokuly/core/query";
 import {
@@ -18,8 +18,11 @@ import {
   type TalkDevices,
   type WireMessage,
 } from "./engine";
-import type { Payload } from "./payload";
+import { type PreparedFile, type SealedFile, sendFile } from "./files";
+import { type ExternalPart, type Payload, partOf } from "./payload";
+import { Refusal } from "./refusal";
 import type { SafetyNumber } from "./safety";
+import { type FileRef, ShownFiles } from "./shown-files";
 import type { SecretState, TalkStatus } from "./state";
 import type { DeviceStore } from "./store";
 
@@ -33,8 +36,13 @@ export interface TalksOptions {
   lock?: <T>(work: () => Promise<T>) => Promise<T>;
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
-  /** What a person is told who sends before the keys are there. */
-  notReady(): string;
+  files: {
+    /** The bytes at an address; rejects with an `UnreadableFile` when there are none. */
+    download(url: string): Promise<Uint8Array>;
+    /** Puts a decrypted file where the screens can read it, until it is let go. */
+    address(content: Uint8Array, part: ExternalPart): string | Promise<string>;
+    release(address: string): void;
+  };
 }
 
 /** How often a device that stays open looks after its KeyPackages. */
@@ -69,7 +77,7 @@ function wire(message: chat.Message): WireMessage {
 
 /** The server as the engine sees it; `sent` gets each stored message as the server answered. */
 function serverApi(
-  { talks, messages }: Pick<TalksOptions, "talks" | "messages">,
+  { talks, messages, files }: Pick<TalksOptions, "talks" | "messages" | "files">,
   sent: Map<string, chat.Message>,
 ): SecretApi {
   return {
@@ -162,7 +170,7 @@ function serverApi(
       call(async () => {
         await talks().deleteWelcome({ deviceId, conversationId });
       }),
-    sendEncrypted: (conversationId, clientId, deviceId, epoch, ciphertext, control) =>
+    sendEncrypted: (conversationId, clientId, deviceId, epoch, ciphertext, control, assetIds) =>
       call(async () => {
         const { message } = await talks().sendEncrypted({
           conversationId,
@@ -171,11 +179,21 @@ function serverApi(
           epoch: BigInt(epoch),
           ciphertext,
           control,
+          attachmentAssetIds: assetIds,
         });
         if (!message) throw new Error("no message in the answer");
         sent.set(message.id, message);
         return wire(message);
       }),
+    locateFiles: (messageId) =>
+      call(async () =>
+        (await talks().getEncryptedAttachments({ messageId })).attachments.map((found) => ({
+          assetId: found.assetId,
+          url: found.url,
+          size: Number(found.sizeBytes),
+        })),
+      ),
+    download: files.download,
     listUnsent: (conversationId, after) =>
       call(async () => {
         const page = await talks().listUnsent({ conversationId, after: BigInt(after) });
@@ -218,7 +236,17 @@ export class SecretTalks {
   /** Syncs running, and whether another was asked for meanwhile. */
   private readonly running = new Map<string, { again: boolean }>();
 
-  constructor(private readonly options: TalksOptions) {}
+  private readonly files: ShownFiles;
+
+  constructor(private readonly options: TalksOptions) {
+    this.files = new ShownFiles({
+      open: async ({ conversationId, messageId, assetId }) =>
+        (await this.engine()).file(conversationId, messageId, assetId),
+      address: options.files.address,
+      release: options.files.release,
+      change: (update) => this.change(update),
+    });
+  }
 
   /** Brings a talk up to date; how far it is stands in the state. */
   async sync(conversationId: string, members: string[]): Promise<void> {
@@ -268,6 +296,7 @@ export class SecretTalks {
    */
   resynchronize(): void {
     for (const conversationId of this.members.keys()) this.syncAgain(conversationId);
+    this.files.retryAll();
   }
 
   /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
@@ -285,36 +314,70 @@ export class SecretTalks {
     return (await this.engine()).compare(conversationId, scanned);
   }
 
-  /** Encrypts and sends; resolves with the message as the server stored it. */
+  /** A file of a message is on the screen until `hideFile`; how far it is stands in the state. */
+  showFile(ref: FileRef): Promise<string | undefined> {
+    return this.closed ? Promise.resolve(undefined) : this.files.show(ref);
+  }
+
+  hideFile(ref: FileRef): void {
+    this.files.hide(ref);
+  }
+
+  /** Lets go of the decrypted files nothing shows; the encrypted store still has them. */
+  dropHiddenFiles(): void {
+    this.files.dropHidden();
+  }
+
+  retryFile(ref: FileRef): Promise<string | undefined> {
+    return this.closed ? Promise.resolve(undefined) : this.files.retry(ref);
+  }
+
+  /** Encrypts a file and uploads it, for a message to name. */
+  sendFile(
+    file: PreparedFile,
+    upload: (sealed: Uint8Array) => Promise<string>,
+    limit: number,
+  ): Promise<SealedFile> {
+    return sendFile(file, upload, limit);
+  }
+
+  /**
+   * Encrypts and sends; resolves with the message as the server stored it. `files` are those the
+   * payload names, with what they hold.
+   */
   async send(
     conversationId: string,
     members: string[],
     clientId: string,
     payload: Payload,
+    files: readonly SealedFile[] = [],
   ): Promise<chat.Message> {
     this.members.set(conversationId, members);
     const engine = await this.device();
     try {
-      const message = await engine.send(conversationId, members, clientId, payload);
+      const contents = files.flatMap((file) => file.contents);
+      const message = await engine.send(conversationId, members, clientId, payload, contents);
+      // The pictures its message shows at once are there with it.
+      const atOnce = files.flatMap(({ item }) => (item.preview ? [item.preview.url] : []));
+      for (const [assetId, content] of contents) {
+        const part = atOnce.includes(assetId) && partOf(payload, assetId);
+        if (part && !this.closed)
+          await this.files
+            .remember({ conversationId, messageId: message.id, assetId }, content, part)
+            .catch(() => {});
+      }
       const stored = this.sent.get(message.id);
       this.sent.delete(message.id);
       if (!stored) throw new Error("the sent message went missing");
       return stored;
     } catch (error) {
-      if (error instanceof SecretApiError && error.reason === "SECRET_TALK_NOT_READY")
-        throw new Error(this.options.notReady());
-      if (error instanceof SecretApiError)
-        throw new ConnectError(
-          error.message,
-          undefined,
-          new Headers({ "x-tokuly-error": error.reason }),
-        );
-      throw error;
+      throw error instanceof SecretApiError ? new Refusal(error.reason, error.message) : error;
     }
   }
 
   /** Lets go of the store, so it can be deleted. Nothing is shown or kept from here on. */
   async close(): Promise<void> {
+    this.files.close();
     this.closed = true;
     const held = this.open;
     this.open = undefined;
@@ -363,6 +426,7 @@ export class SecretTalks {
   }
 
   private publish(conversationId: string, puts: Array<[string, Plain]>, removed: string[]): void {
+    this.files.forget(removed);
     this.change((state) => {
       const next = { ...(state.plain[conversationId] ?? {}) };
       for (const [id, plain] of puts) next[id] = plain;

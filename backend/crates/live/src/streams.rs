@@ -13,8 +13,12 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
+    text_tables::TextTable,
 };
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_media::{
+    assets::{self, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType},
     live::{ArchiveStatus, ChatAudience, ChatSettings, LinkPolicy, StreamSummary},
@@ -116,7 +120,22 @@ pub struct StreamRow {
     pub deleted_at: Option<Time>,
     pub created_at: Time,
     pub updated_at: Time,
+    /// Of its description.
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The descriptions of streams among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "live_streams",
+    key: "id",
+    rows: "live_streams",
+    text: "description",
+    author: "owner_id",
+    live: "deleted_at IS NULL",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! stream_columns {
     () => {
@@ -128,7 +147,7 @@ macro_rules! stream_columns {
          s.gift_count, s.new_subscribers, s.pinned_message_id, s.archive_status, s.archive_asset_id, \
          s.archive_video_id, s.archive_error, s.raid_target_id, s.announced_at, s.suspended, s.circle_id, s.owner_locked, \
          s.adults_only, s.adults_only_by_staff, s.deleted_at, s.created_at, \
-         s.updated_at"
+         s.updated_at, s.link_url, s.link_preview, s.link_checked_at"
     };
 }
 pub(crate) use stream_columns;
@@ -687,6 +706,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .bind(edit.adults_only.unwrap_or(false))
     .execute(&mut *tx)
     .await?;
+    text_links::posted(&mut tx, &TEXTS, stream_id, &description).await?;
     if let Some(thumbnail) = &thumbnail {
         assets::attach(&mut *tx, thumbnail.asset_id, &holder(stream_id), shown).await?;
     }
@@ -807,6 +827,9 @@ pub async fn update(core: &Core, stream: &StreamRow, edit: StreamEdit) -> AppRes
     .bind(circle_id)
     .execute(&mut *tx)
     .await?;
+    if let Some(description) = &description {
+        text_links::edited(&mut tx, &TEXTS, stream.id, description).await?;
+    }
     adults_only::mark_by_owner(&mut tx, MARKS, SUBJECT, stream.id, edit.adults_only).await?;
     if let Some(scheduled_at) = scheduled_at {
         sqlx::query("UPDATE live_streams SET scheduled_at = $2 WHERE id = $1")
