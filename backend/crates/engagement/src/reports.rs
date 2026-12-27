@@ -5,6 +5,14 @@
 //! has one open report per subject (a partial unique index says so); an open
 //! report that has gone unanswered for `report_repeat_days` is superseded by
 //! the next one instead of blocking it.
+//!
+//! What a report is about stays for the moderation team: from its transaction
+//! on the report holds the uploads its subject shows ([`report_holder`]), and
+//! hands them to the case. The server cannot read a message of a secret talk,
+//! so the reporter's device may bring the message's files, decrypted
+//! ([`Filing::evidence`]). They are held by the same holder and go with the
+//! rest; from the report on nobody but the case has them
+//! (`assets::hand_in`).
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -13,6 +21,7 @@ use tokuly_media::assets;
 use tokuly_proto::{
     common::{PageInfo, SubjectType},
     engagement::{Report, ReportCategory, ReportStatus},
+    media::AssetPurpose,
 };
 
 use crate::{
@@ -97,6 +106,18 @@ pub(crate) fn category_name(category: ReportCategory) -> &'static str {
     REPORT_CATEGORIES.get((category as usize).wrapping_sub(1)).copied().unwrap_or("OTHER")
 }
 
+/// What a reporter says, and sends along, of the subject they report.
+pub(crate) struct Filing<'a> {
+    pub category: ReportCategory,
+    pub text: &'a str,
+    pub forward_to_remote: bool,
+    /// Uploads for `ASSET_PURPOSE_REPORT_EVIDENCE`: the files of a message that the server cannot read.
+    pub evidence: &'a [Uuid],
+}
+
+/// What a report may bring of what it is about.
+const EVIDENCE_PURPOSES: &[AssetPurpose] = &[AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE];
+
 impl Engagement {
     /// Files a report (`ReportService.CreateReport`). `subject` is what the
     /// reporter received (`SubjectResolver::resolve_for_report`, without
@@ -108,9 +129,7 @@ impl Engagement {
         reporter_id: Uuid,
         subject: &Subject,
         shown_title: &str,
-        category: ReportCategory,
-        text: &str,
-        forward_to_remote: bool,
+        Filing { category, text, forward_to_remote, evidence }: Filing<'_>,
     ) -> AppResult<ReportRow> {
         let text = text::report_text(text)?;
         ensure!(
@@ -127,6 +146,10 @@ impl Engagement {
                 Duration::from_secs(3600),
             )
             .await?;
+
+        for asset_id in evidence {
+            assets::require_ready(&self.core, *asset_id, reporter_id, EVIDENCE_PURPOSES).await?;
+        }
 
         let key = subject.key;
         let mut tx = self.core.db.begin().await?;
@@ -167,6 +190,17 @@ impl Engagement {
         let holder = report_holder(report.id);
         self.core.subjects.lock_for_report(&mut tx, key.subject_type(), key.id).await?;
         assets::keep_shown_by(&mut tx, key.subject_type(), key.id, &holder).await?;
+        if !evidence.is_empty() {
+            ensure!(
+                self.core.subjects.is_sealed(&mut tx, key.subject_type(), key.id).await?,
+                precondition,
+                "EVIDENCE_NOT_TAKEN",
+                "the moderation team can look at this itself; a report about it brings no files"
+            );
+            for asset_id in evidence {
+                assets::hand_in(&mut tx, *asset_id, &holder).await?;
+            }
+        }
         let chat_instructions = self.core.subjects.chat_instructions(&mut tx, key.subject_type(), key.id).await?;
         let event = ReportCreated {
             report_id: report.id,

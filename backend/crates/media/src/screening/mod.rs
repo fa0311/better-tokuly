@@ -24,6 +24,7 @@
 //!   ([`placement`]), so that every URL any domain stored stops answering at
 //!   once and answers again after a release.
 use async_trait::async_trait;
+use buffa::Enumeration as _;
 use chrono::{DateTime, Utc};
 use image::RgbImage;
 use sqlx::{PgConnection, Postgres, Transaction};
@@ -35,6 +36,7 @@ use crate::{
     config::MediaConfig,
     events::{ASSET_FLAGGED, ASSET_HOLD_CHANGED, AssetFlagged, AssetRef, Became, push_update, tell},
     gate::{Audience, Stop, forbidden, score_forbids},
+    recipe,
 };
 
 pub mod hashes;
@@ -124,6 +126,8 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
         | ASSET_PURPOSE_CHAT_FILE
         // Ciphertext: nothing in it can be screened.
         | ASSET_PURPOSE_CHAT_SECRET
+        // Nobody is shown it but who looks into the report.
+        | ASSET_PURPOSE_REPORT_EVIDENCE
         | ASSET_PURPOSE_STORY
         | ASSET_PURPOSE_DAY_MEMO
         | ASSET_PURPOSE_MOMENT
@@ -163,6 +167,7 @@ struct State {
     verdict: i16,
     owner_id: Option<Uuid>,
     kind: i32,
+    purpose: i32,
     model: String,
     sexual: Option<f32>,
     violence: Option<f32>,
@@ -183,13 +188,14 @@ struct State {
 /// | hold | chosen people, and opening it was refused | yes | no: they keep it |
 /// | review | open | yes | no |
 /// | review, hold | chosen people only, or no one yet | no | no |
+/// | a known hash | the moderation team, with a report ([`recipe::is_evidence`]) | that of the report, told of it | no: nobody else has it |
 pub(crate) async fn settle(
     conn: &mut PgConnection,
     asset_id: Uuid,
     stopped: Option<(Audience, Stop)>,
 ) -> AppResult<()> {
     let state: Option<State> = sqlx::query_as(
-        "SELECT a.held_at IS NOT NULL AS held, a.shown_unnamed, s.matched, s.verdict, a.owner_id, a.kind, s.model, s.sexual, s.violence
+        "SELECT a.held_at IS NOT NULL AS held, a.shown_unnamed, s.matched, s.verdict, a.owner_id, a.kind, a.purpose, s.model, s.sexual, s.violence
          FROM media_assets a JOIN media_screenings s ON s.asset_id = a.id
          WHERE a.id = $1 AND a.deleted_at IS NULL AND a.taken_down_by IS NULL
            AND s.case_opened_at IS NULL AND s.decided_at IS NULL
@@ -200,6 +206,13 @@ pub(crate) async fn settle(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(state) = state else { return Ok(()) };
+    if AssetPurpose::from_i32(state.purpose).is_some_and(recipe::is_evidence) {
+        // Whoever handed it in reports it. A case about the upload would be one about them.
+        if state.matched {
+            flag(&mut *conn, asset_id, &state, Flagged { evidence: true, ..Default::default() }).await?;
+        }
+        return Ok(());
+    }
     // Holds from before screening do not say who they show it to: not open.
     let (used, open): (bool, bool) = sqlx::query_as(
         "SELECT COALESCE(bool_or(NOT keeps), false), COALESCE(bool_or(open), false)
@@ -217,10 +230,6 @@ pub(crate) async fn settle(
         set_held(&mut *conn, asset_id, hold).await?;
     }
     if case {
-        sqlx::query("UPDATE media_screenings SET case_opened_at = now() WHERE asset_id = $1")
-            .bind(asset_id)
-            .execute(&mut *conn)
-            .await?;
         sqlx::query(
             "WITH kept AS (
                  INSERT INTO media_asset_holders (asset_id, holder, open, keeps) VALUES ($1, $2, false, true)
@@ -233,20 +242,41 @@ pub(crate) async fn settle(
         .bind(REVIEW_HOLDER)
         .execute(&mut *conn)
         .await?;
-        let flagged = AssetFlagged {
-            asset_id,
-            owner_id: state.owner_id.filter(|_| !unnamed),
-            kind: state.kind,
-            matched: state.matched,
-            held: hold,
-            refused: !hold && stopped.is_some(),
-            model: state.model,
-            sexual: state.sexual,
-            violence: state.violence,
-        };
-        // Nobody did this: the server noticed.
-        events::emit(&mut *conn, ASSET_FLAGGED, Key::of("asset", asset_id), None, &flagged).await?;
+        let flagged = Flagged { unnamed, held: hold, refused: !hold && stopped.is_some(), evidence: false };
+        flag(&mut *conn, asset_id, &state, flagged).await?;
     }
+    Ok(())
+}
+
+/// How an upload is flagged, beside what was found.
+#[derive(Default)]
+struct Flagged {
+    unnamed: bool,
+    held: bool,
+    refused: bool,
+    evidence: bool,
+}
+
+/// Tells the moderation team what was found, once: from now on the case decides.
+async fn flag(conn: &mut PgConnection, asset_id: Uuid, state: &State, how: Flagged) -> AppResult<()> {
+    sqlx::query("UPDATE media_screenings SET case_opened_at = now() WHERE asset_id = $1")
+        .bind(asset_id)
+        .execute(&mut *conn)
+        .await?;
+    let flagged = AssetFlagged {
+        asset_id,
+        owner_id: state.owner_id.filter(|_| !how.unnamed),
+        kind: state.kind,
+        matched: state.matched,
+        held: how.held,
+        refused: how.refused,
+        evidence: how.evidence,
+        model: state.model.clone(),
+        sexual: state.sexual,
+        violence: state.violence,
+    };
+    // Nobody did this: the server noticed.
+    events::emit(&mut *conn, ASSET_FLAGGED, Key::of("asset", asset_id), None, &flagged).await?;
     Ok(())
 }
 
@@ -596,6 +626,31 @@ pub async fn owner_of(core: &Core, asset_id: Uuid) -> AppResult<Option<Uuid>> {
             .fetch_optional(&core.db)
             .await?;
     Ok(owner.flatten())
+}
+
+/// The cases that keep an asset as their evidence, by the ID in their holder.
+pub async fn cases_keeping(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Vec<Uuid>> {
+    let holders: Vec<String> =
+        sqlx::query_scalar("SELECT holder FROM media_asset_holders WHERE asset_id = $1 AND holder LIKE $2")
+            .bind(asset_id)
+            .bind(EVIDENCE_HOLDERS[0])
+            .fetch_all(conn)
+            .await?;
+    Ok(holders.iter().filter_map(|holder| holder.rsplit(':').next()?.parse().ok()).collect())
+}
+
+/// Whether what was handed in with a report and `holder` keeps is on the list of known hashes.
+pub async fn known_handed_in(conn: &mut PgConnection, holder: &str) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM media_asset_holders h JOIN media_assets a ON a.id = h.asset_id
+             JOIN media_screenings s ON s.asset_id = a.id
+             WHERE h.holder = $1 AND a.purpose = $2 AND s.matched)",
+    )
+    .bind(holder)
+    .bind(AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE as i32)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// The holders that show an asset (not those that only keep it for a case).

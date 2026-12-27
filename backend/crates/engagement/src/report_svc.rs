@@ -5,7 +5,7 @@ use tokuly_proto::engagement::*;
 
 use crate::{
     Engagement,
-    reports::{self, ReportRow},
+    reports::{self, Filing, ReportRow},
     subjects::is_absent,
 };
 
@@ -37,16 +37,15 @@ impl ReportService for Engagement {
                 Err(error) if is_absent(&error) => reports::withheld_title(subject.key.subject_type()).to_owned(),
                 Err(error) => return Err(error),
             };
-            let report = Engagement::create_report(
-                self,
-                user_id,
-                &subject,
-                &shown_title,
+            let evidence =
+                request.evidence_asset_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
+            let filing = Filing {
                 category,
-                &request.text,
-                request.forward_to_remote,
-            )
-            .await?;
+                text: &request.text,
+                forward_to_remote: request.forward_to_remote,
+                evidence: &evidence,
+            };
+            let report = Engagement::create_report(self, user_id, &subject, &shown_title, filing).await?;
             ok(CreateReportResponse { report: report.to_proto().into(), ..Default::default() })
         })
         .await

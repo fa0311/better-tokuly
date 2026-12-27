@@ -1,5 +1,6 @@
 //! The screening job, done by `tokuly models`: it reads what the recipe made
-//! of an upload (never the upload itself, except a picture sent as a file),
+//! of an upload (never the upload itself, except a picture sent as a file and
+//! what was handed in with a report),
 //! takes the pictures in it, and has them compared and scored.
 //!
 //! While the server cannot screen (no model, no storage), an asset stays
@@ -21,14 +22,14 @@ use tokuly_core::{
     prelude::*,
     storage::Bucket,
 };
-use tokuly_proto::media::{AssetKind, AssetStatus};
+use tokuly_proto::media::{AssetKind, AssetPurpose, AssetStatus};
 
 use super::{Finding, Scores, hashes, placement, record};
 use crate::{
     Media,
     assets::{AssetRow, STORED_COLUMNS},
     janitor::each,
-    process::{image::decode_within, storyboard},
+    process::{ProcessError, image::decode_within, storyboard},
     recipe::{self, ContentClass},
     store,
 };
@@ -92,6 +93,8 @@ const ENOUGH_EDGE: i32 = 512;
 const ANIMATION_FRAMES: usize = 16;
 /// Frames of a video looked at, spread over it.
 const VIDEO_FRAMES: usize = 120;
+/// The longest side of a frame taken from a file: all of them are in memory at once.
+const FRAME_EDGE: u32 = 320;
 /// From this many frames on, one frame alone does not decide: a single
 /// misjudged frame of a long video would hold it.
 const FRAMES_FOR_SECOND: usize = 10;
@@ -131,11 +134,16 @@ pub struct Backfill {
 
 /// Whether there is a picture in the asset to look at. A dotLottie stamp is a
 /// drawing program, not a picture, and what is inside archives and videos
-/// sent as files is not opened.
-pub(crate) fn has_pictures(kind: AssetKind, content_type: &str) -> bool {
+/// sent as files is not opened; only a video handed in with a report is, which
+/// was sent as a video.
+pub(crate) fn has_pictures(purpose: AssetPurpose, kind: AssetKind, content_type: &str) -> bool {
     match kind {
         AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION | AssetKind::ASSET_KIND_VIDEO => true,
-        AssetKind::ASSET_KIND_FILE => recipe::classify_declared(content_type, "").class == ContentClass::Image,
+        AssetKind::ASSET_KIND_FILE => match recipe::classify_declared(content_type, "").class {
+            ContentClass::Image => true,
+            ContentClass::AvContainer => recipe::is_evidence(purpose),
+            _ => false,
+        },
         AssetKind::ASSET_KIND_AUDIO | AssetKind::ASSET_KIND_UNSPECIFIED => false,
     }
 }
@@ -358,6 +366,11 @@ impl Media {
     /// claims to be a picture.
     async fn pictures(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
         match row.asset_kind() {
+            AssetKind::ASSET_KIND_FILE
+                if recipe::classify_declared(&row.content_type, "").class == ContentClass::AvContainer =>
+            {
+                self.frames_of_file(row).await
+            }
             AssetKind::ASSET_KIND_FILE => {
                 let bytes = self
                     .core
@@ -380,6 +393,30 @@ impl Media {
                 Ok(pictures)
             }
             _ => self.still(row).await,
+        }
+    }
+
+    /// Frames spread over a video that is kept as the file it was uploaded as.
+    /// None when nothing in it can be drawn: it is only sound, or broken.
+    async fn frames_of_file(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
+        let scratch = self.scratch_dir(row.id).map_err(ProcessError::into_app_error)?;
+        let source = scratch.path().join("source");
+        let key = placement::place_of(row, Bucket::Private, &row.original_key).1;
+        self.core.storage.download(Bucket::Private, &key, &source).await?;
+        match self.sample_frames(&source, scratch.path(), VIDEO_FRAMES as u32, FRAME_EDGE).await {
+            Ok(files) => {
+                let mut frames = Vec::with_capacity(files.len());
+                for file in files {
+                    let bytes = tokio::fs::read(&file).await.map_err(AppError::internal)?;
+                    frames.extend(read(move || Ok(decode(&bytes))).await?);
+                }
+                Ok(frames)
+            }
+            Err(ProcessError::Rejected { reason, detail }) => {
+                tracing::info!(asset_id = %row.id, reason, detail, "no picture in a video handed in with a report");
+                Ok(Vec::new())
+            }
+            Err(error) => Err(error.into_app_error()),
         }
     }
 
@@ -479,7 +516,7 @@ impl Media {
             tracing::info!("the screening backfill is through");
             return Ok(());
         };
-        for row in rows.iter().filter(|row| has_pictures(row.asset_kind(), &row.content_type)) {
+        for row in rows.iter().filter(|row| has_pictures(row.asset_purpose(), row.asset_kind(), &row.content_type)) {
             match self.screen(row).await {
                 Err(error) if error.reason == UNREADABLE => {
                     tracing::warn!(asset_id = %row.id, %error, "the backfill skips an upload it cannot read");
@@ -594,10 +631,14 @@ mod tests {
 
     #[test]
     fn pictures_are_told_from_other_files() {
-        assert!(has_pictures(AssetKind::ASSET_KIND_FILE, "image/png"));
-        assert!(!has_pictures(AssetKind::ASSET_KIND_FILE, "application/zip"));
-        assert!(!has_pictures(AssetKind::ASSET_KIND_FILE, recipe::LOTTIE_CONTENT_TYPE));
-        assert!(!has_pictures(AssetKind::ASSET_KIND_AUDIO, "audio/mp4"));
+        let (chat, report) = (AssetPurpose::ASSET_PURPOSE_CHAT_FILE, AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE);
+        assert!(has_pictures(chat, AssetKind::ASSET_KIND_FILE, "image/png"));
+        assert!(!has_pictures(chat, AssetKind::ASSET_KIND_FILE, "video/mp4"));
+        assert!(has_pictures(report, AssetKind::ASSET_KIND_FILE, "video/mp4"));
+        assert!(!has_pictures(report, AssetKind::ASSET_KIND_FILE, "audio/mpeg"));
+        assert!(!has_pictures(chat, AssetKind::ASSET_KIND_FILE, "application/zip"));
+        assert!(!has_pictures(chat, AssetKind::ASSET_KIND_FILE, recipe::LOTTIE_CONTENT_TYPE));
+        assert!(!has_pictures(chat, AssetKind::ASSET_KIND_AUDIO, "audio/mp4"));
     }
 
     #[test]

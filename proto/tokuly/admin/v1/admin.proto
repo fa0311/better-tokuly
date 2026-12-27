@@ -263,7 +263,7 @@ message ModerationCase {
 // about, or the pictures and videos of reported content.
 message CaseUpload {
   string asset_id = 1;
-  // There is a picture or a video that ViewCaseUpload shows.
+  // ViewCaseUpload has something of it to show, play or save.
   bool viewable = 2;
   // Withheld from everyone but its owner and moderators until the case is
   // decided.
@@ -287,6 +287,15 @@ message CaseUpload {
   // It is from another server: its address there. It has no owner here, and
   // `shown_in` is empty. Opening the address tells that server who looks.
   string remote_url = 11;
+  // It came with a report about a message of a secret talk: the reporter's
+  // device says that this is a file of the message. The server cannot read what
+  // was sent, so nothing says whether it is.
+  bool from_reporter = 12;
+  // What it is: its content type and size, and for what was sent as a file its
+  // name.
+  string content_type = 13;
+  int64 size_bytes = 14;
+  string file_name = 15;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.
@@ -716,6 +725,10 @@ message ViewCaseUploadResponse {
   tokuly.common.v1.Image image = 1;
   // The video, when it can be played from one URL.
   string video_url = 2;
+  // The sound of an upload without a picture.
+  string audio_url = 3;
+  // The file itself, to save it, for what is kept as it was uploaded.
+  string file_url = 4;
 }
 
 message GetReportedProfileRequest {

@@ -162,6 +162,12 @@ enum AssetPurpose {
   // `sha256` is that of the encrypted bytes. Stored untouched as
   // ASSET_KIND_FILE: never looked into, never public.
   ASSET_PURPOSE_CHAT_SECRET = 30;
+  // A file of a secret talk that the device of whoever reports its message
+  // decrypted, for the report (`CreateReportRequest.evidence_asset_ids`): any
+  // type, at most as large as a file of a secret talk. Kept as it is. Nobody is
+  // given an address of it, its uploader included; from the report on it is
+  // there for the moderation team only.
+  ASSET_PURPOSE_REPORT_EVIDENCE = 31;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).
