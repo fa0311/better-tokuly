@@ -891,7 +891,7 @@ async fn a_secret_message_takes_only_its_senders_encrypted_uploads() {
 
     let capabilities: GetCapabilitiesResponse =
         ctx.call("Conversation", "GetCapabilities", &a, &GetCapabilitiesRequest::default()).await.unwrap();
-    assert_eq!(capabilities.capabilities.max_secret_attachment_bytes, 32 * 1024 * 1024);
+    assert_eq!(capabilities.capabilities.max_secret_attachment_bytes, 1024 * 1024 * 1024);
 }
 
 #[tokio::test]

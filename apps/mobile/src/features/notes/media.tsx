@@ -15,7 +15,7 @@ import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
-import { useRenditionLimit } from "#/lib/playback";
+import { RECORDED_BUFFER, useRenditionLimit } from "#/lib/playback";
 import { useOwnPicture } from "#/lib/withheld";
 
 const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
@@ -332,7 +332,10 @@ export function PlayerModal({
   onPlaying?(): void;
   onClose(): void;
 }) {
-  const player = useVideoPlayer(source, (created) => created.play());
+  const player = useVideoPlayer(source, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
+    created.play();
+  });
   useRenditionLimit(player, video);
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>

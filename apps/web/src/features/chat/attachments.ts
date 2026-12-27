@@ -32,7 +32,7 @@ export interface OutgoingFile {
   /** Set once the bytes are on the server. */
   assetId?: string;
   /** In a secret talk instead: the file as it is on the server, encrypted. */
-  sealed?: SealedFile;
+  sealed?: SealedFile<Blob>;
 }
 
 /** A photo this browser cannot decode (e.g. HEIC outside Safari), so it cannot be sent. */
