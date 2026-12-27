@@ -61,7 +61,10 @@ const BEFORE: &str = "
 #[tokio::test]
 async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_stays() {
     let app =
-        TestApp::start(&["0001", "0100", "0200", "0300", "0400", "1100", "1600", "1800"], |_, _, router| router).await;
+        TestApp::start(&["0001", "0100", "0200", "0300", "0400", "1100", "1400", "1600", "1800"], |_, _, router| {
+            router
+        })
+        .await;
     let mut conn = sqlx::PgConnection::connect(&app.core.cfg.database_url).await.unwrap();
     let tables = [
         "ask_questions",
