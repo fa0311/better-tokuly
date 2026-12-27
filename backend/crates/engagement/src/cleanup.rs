@@ -147,6 +147,7 @@ pub(crate) const KEPT: &[Kept] = &[
     Kept {
         holders: COMMENT_HOLDERS,
         ends: &["pinned_at"],
+        owner: Some("author_id"),
         ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT)
     },
     Kept { rows_are: Some(SubjectType::SUBJECT_TYPE_COMMENT), ..Kept::hanging("engagement", "comments") },

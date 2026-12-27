@@ -127,6 +127,9 @@ pub struct Kept {
     /// Columns that a takedown of the row itself empties for good: the pin of a
     /// comment, whose place another one may take.
     pub ends: &'static [&'static str],
+    /// The column with whose a row is, where a takedown may be about one that is
+    /// kept with other content by then ([`owner_kept`]).
+    pub owner: Option<&'static str>,
 }
 
 impl Kept {
@@ -141,6 +144,7 @@ impl Kept {
             except: &[],
             marked: false,
             ends: &[],
+            owner: None,
         }
     }
 
@@ -155,6 +159,7 @@ impl Kept {
             except: &[],
             marked: false,
             ends: &[],
+            owner: None,
         }
     }
 }
@@ -408,6 +413,33 @@ async fn holding(conn: &mut PgConnection, subjects: &Subjects, subject: (i32, Uu
     .bind(subject.1)
     .fetch_all(conn)
     .await?)
+}
+
+/// Whose this is, as the row says that a takedown of other content keeps: its
+/// domain does not know it while it is away with that content.
+pub async fn owner_kept(
+    takedowns: &Takedowns,
+    conn: &mut PgConnection,
+    subject: (i32, Uuid),
+) -> AppResult<Option<Uuid>> {
+    for kept in of_type(&takedowns.tables(), subject.0) {
+        let Some(column) = kept.owner else { continue };
+        let owner: Option<Uuid> = sqlx::query_scalar(
+            "SELECT (r.data ->> $4)::uuid FROM content_takedown_rows r JOIN content_takedowns t ON t.action_id = r.action_id
+             WHERE r.table_name = $1 AND r.data ->> 'id' = $3::text AND NOT r.is_link AND r.data ->> $4 IS NOT NULL
+               AND (t.subject_type, t.subject_id) <> ($2, $3) LIMIT 1",
+        )
+        .bind(kept.table)
+        .bind(subject.0)
+        .bind(subject.1)
+        .bind(column)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if owner.is_some() {
+            return Ok(owner);
+        }
+    }
+    Ok(None)
 }
 
 /// Whether a takedown of other content has this among what it kept, and would

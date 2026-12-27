@@ -261,7 +261,7 @@ async fn what_is_taken_down_by_itself_is_no_part_of_what_the_content_brings_back
     }
 }
 
-/// Nobody reported it, and what it is on is down: whose it is is not known, so nobody can appeal, and nothing waits.
+/// Whose it was has no account any more, and what it is on is down: nobody can appeal, and nothing waits.
 #[tokio::test]
 async fn what_nobody_can_appeal_for_does_not_come_back_with_the_content() {
     let _others = CARRYING_OVER.read().await;
@@ -270,8 +270,14 @@ async fn what_nobody_can_appeal_for_does_not_come_back_with_the_content() {
     let kind = SubjectType::SUBJECT_TYPE_VIDEO;
     let id = scene.content(kind).await;
     let bad = scene.comment((kind, &id), "ひどいこと").await;
+    let gone = std::mem::replace(&mut scene.author, scene.app.user("other").await);
     scene.comment((kind, &id), "ふつうのこと").await;
     let of_content = scene.take_down(kind, &id, false).await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(gone.id)
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
     scene.take_down(COMMENT, &bad, false).await;
     scene.give_back(&owner, &of_content).await;
     assert_eq!(scene.under((kind, &id)).await, found(&["ふつうのこと"]));
@@ -287,7 +293,6 @@ async fn what_nobody_can_appeal_for_does_not_come_back_with_the_content() {
 /// The writer is known all the same: the row that is kept with the content names them. A removal of the same comment
 /// while its content is there tells them, and they may appeal.
 #[tokio::test]
-#[ignore = "to be decided (#3012): what they wrote goes for good, without a notice and without an appeal"]
 async fn who_wrote_what_is_taken_down_with_its_content_away_is_told_and_may_appeal() {
     let _others = CARRYING_OVER.read().await;
     let mut scene = Scene::new().await;

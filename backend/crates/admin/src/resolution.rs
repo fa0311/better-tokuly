@@ -565,7 +565,7 @@ impl Admin {
                 "the item was not found; private content must be referenced by its UUID",
             )
         })?;
-        // Earlier reports are the only other place its owner and title are known.
+        // Earlier reports know its owner and title.
         let known: Option<(Option<Uuid>, bool, String)> =
             sqlx::query_as("SELECT subject_owner_id, owner_hidden, subject_title FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2 ORDER BY id DESC LIMIT 1")
                 .bind(subject_type as i32)
@@ -578,7 +578,12 @@ impl Admin {
             Some(_) => Authorship { hidden: was_hidden, account: owner_id },
             // A case that hid somebody still does, whom nobody knows any more.
             None => {
-                let now = self.authorship(None, subject_type as i32, id).await?;
+                // Away with other content that was taken down: the row kept with that says whose it is.
+                let subject = (subject_type as i32, id);
+                let mut conn = self.core.db.acquire().await?;
+                let kept = takedown::owner_kept(&self.core.takedowns, &mut conn, subject).await?;
+                drop(conn);
+                let now = self.authorship(kept, subject.0, id).await?;
                 Authorship { hidden: was_hidden || now.hidden, ..now }
             }
         };

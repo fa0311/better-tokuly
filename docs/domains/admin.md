@@ -108,8 +108,9 @@ before its video, or while that is down, stays away when the video comes back, a
 the video is still down, it goes over to the takedown of the video and comes back with that. Its uploads go the same
 way. `takedown::reverse` says which of the two happened (`Reversal`), and only what is given back is announced with
 `admin.content.restored`, naming what waited for it (`with`). Whose appeal was granted while the content is down is told
-that theirs comes back if that does. A thing that is taken down while what it hangs on is down, without anybody known to whom it
-belongs, goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
+that theirs comes back if that does. Whose a thing is that is taken down while what it hangs on is
+down is read from the row kept with that (`takedown::owner_kept`), so they are told and may appeal as ever; one whose
+owner has no account any more goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
 mark of its own on each row, which does the same.
 
 **Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
