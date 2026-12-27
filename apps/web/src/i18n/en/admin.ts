@@ -266,6 +266,7 @@ export default {
     },
     case: {
       openInApp: "Open in the app",
+      original: "The original post (opening it tells that server who looks):",
       reportedContent: "What was reported (including versions from before edits or withdrawal)",
       subjectId: "Subject ID",
       ownerRecord: "Owner's record",

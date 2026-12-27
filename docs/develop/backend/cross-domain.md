@@ -456,6 +456,8 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
   unit test of the web holds every entry against the routes, asking for a whole match, and one of the app
   against its screens. Entries that only a browser opens (a link in a mail, an address for another program) say
   so and are not asked of the app.
+- A comment is published at its page's address with `?comment=<id>` (`PagePath::at_comment`). An entry whose page
+  shows comments carries that address too (`atComment`), and both tests hold it: the same page, with the comment.
 - A field that may name no page is an `Option<PagePath>`; where it is kept, the empty string still stands for
   none (`pages::or_none`).
 - An address read back from where it was kept (an event, a job, a row) is the one value not made from the
