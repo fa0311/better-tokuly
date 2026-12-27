@@ -57,7 +57,7 @@ to bound what minors buy ([CESA](https://cesa.or.jp/uploads/guideline/guideline2
 
 A gift for whoever comes for it (one in a [drop](geo.md#a-gift-in-a-drop)) is paid when it is made and given later.
 `ledger_tx::hold_gift` moves its coins from the giver's to `system:gift_hold`; `give_held` pays a part of them to somebody as a
-`transfer` from the giver, less the platform fee; `return_held` gives what is left back to the giver's coins, as a `refund`, or to
+`transfer` from the giver, less the part of the platform's fee the caller says is in it; `return_held` gives what is left back to the giver's coins, as a `refund`, or to
 `system:forfeited` when their account was erased. The entries name the hold they are paid from (`hold_id`), and what is
 left is counted from them while the hold is locked: no caller can give more than was held (`GIFT_HOLD_EMPTY`), nor
 return anything twice. The limit counts the hold, whole, in the month it was made, never the giving of it, and no

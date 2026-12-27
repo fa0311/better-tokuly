@@ -160,26 +160,52 @@ async fn openers_at_once_share_what_is_there_and_never_more() {
     assert_eq!(three.entries(aoi).await[0], "geo.drop.returned");
 }
 
-/// Thirty coins as one gift, in a live or in a drop for the first, carry a fee of 9. Among ten they are 3 each, and
-/// 30 % of 3 is rounded down to nothing: the same coins become earnings, which are paid out, without any fee.
+/// Splitting a gift changes nothing of its fee: fifty coins among ten pay the 15 they pay as one gift.
 #[tokio::test]
-#[ignore = "waits for the lead: how the fee of a split gift is rounded (#2943)"]
 async fn a_split_gift_carries_the_fee_of_a_whole_one() {
     let three = funded().await;
     let Three { ctx, aoi, ren, kai, .. } = &three;
-    let id = three.leave(gift(30, 10)).await.unwrap();
+    let id = three.leave(gift(50, 10)).await.unwrap();
     let mut finders = vec![ren.clone(), kai.clone()];
     for n in 0..8 {
         let friend = ctx.app.user(&format!("friend{n}")).await;
         ctx.befriend(aoi, &friend).await;
         finders.push(friend);
     }
-    let mut found = 0;
+    let mut found = Vec::new();
     for finder in &finders {
-        three.find(finder, &id).await;
-        found += three.has(finder).await.1;
+        let opened = three.find(finder, &id).await;
+        found.push(three.has(finder).await.1);
+        assert_eq!(opened["gift"]["foundCoins"], found.last().unwrap().to_string());
     }
-    assert_eq!((found, three.account("system:fees").await, three.held().await), (21, 9, 0));
+    assert_eq!(found, [4, 4, 4, 4, 4, 3, 3, 3, 3, 3], "the first ones do best");
+    assert_eq!((three.account("system:fees").await, three.held().await), (15, 0));
+}
+
+/// What nobody found goes back whole, the fee in it too, whatever the server's fee is by then.
+#[tokio::test]
+async fn a_drop_found_by_some_pays_their_fee_and_returns_the_rest_whole() {
+    let three = funded().await;
+    let Three { ctx, aoi, ren, kai, .. } = &three;
+    for (coins, shares, found, fees) in [(50, 10, [4, 4], 2), (103, 3, [25, 24], 20), (77, 5, [11, 11], 10)] {
+        let before = (three.has(ren).await.1, three.has(kai).await.1, three.account("system:fees").await);
+        let has = three.has(aoi).await.0;
+        let id = three.leave(gift(coins, shares)).await.unwrap();
+        three.find(ren, &id).await;
+        three.find(kai, &id).await;
+        three.time_is_up(&id).await;
+        let paid = [three.has(ren).await.1 - before.0, three.has(kai).await.1 - before.1];
+        let fee = three.account("system:fees").await - before.2;
+        assert_eq!((paid, fee), (found, fees), "{coins} among {shares}");
+        let back = coins - (has - three.has(aoi).await.0);
+        assert_eq!((paid[0] + paid[1] + fee + back, three.held().await), (coins, 0), "{coins} among {shares}");
+        let kept: Vec<i64> = sqlx::query_scalar("SELECT unnest(gift_fees) FROM geo_drops WHERE id = $1::uuid")
+            .bind(&id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(kept.iter().sum::<i64>(), coins * 30 / 100, "that of one gift: {kept:?}");
+    }
 }
 
 #[tokio::test]
@@ -205,7 +231,7 @@ async fn what_cannot_be_given_is_refused_and_leaves_no_drop() {
     let Three { ctx, aoi, .. } = &three;
     let key = "attempt-1";
     for (with, reason) in [
-        (gift(9, 1), "DROP_GIFT_AMOUNT"),
+        (gift(49, 1), "DROP_GIFT_AMOUNT"),
         (gift(0, 1), "DROP_GIFT_AMOUNT"),
         (gift(2001, 1), "DROP_GIFT_AMOUNT"),
         (gift(100, 0), "DROP_GIFT_SHARES"),
@@ -230,7 +256,7 @@ async fn what_cannot_be_given_is_refused_and_leaves_no_drop() {
     let terms = three.call("GetDropGiftTerms", aoi, json!({})).await.unwrap();
     assert_eq!(
         terms,
-        json!({ "minCoins": "10", "maxCoins": "2000", "shares": [1, 3, 5, 10], "platformFeePercent": 30 })
+        json!({ "minCoins": "50", "maxCoins": "2000", "shares": [1, 3, 5, 10], "platformFeePercent": 30 })
     );
 }
 
@@ -635,7 +661,7 @@ async fn whatever_happens_no_coin_is_made_or_lost() {
         three.fund(&author, FUND).await;
         three.aoi = author;
         let (ctx, aoi) = (&three.ctx, &three.aoi);
-        let (coins, shares) = (rng.random_range(10..=FUND), [1, 3, 5, 10][rng.random_range(0..4)]);
+        let (coins, shares) = (rng.random_range(50..=FUND), [1, 3, 5, 10][rng.random_range(0..4)]);
         let id = three.leave(gift(coins, shares)).await.unwrap();
         let hold: Uuid = sqlx::query_scalar("SELECT gift_hold_id FROM geo_drops WHERE id = $1::uuid")
             .bind(&id)

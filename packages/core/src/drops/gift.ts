@@ -11,7 +11,10 @@ export const dropGiftTermsQuery = (client: Drops) => ({
   persister: journal,
 });
 
-/** The amounts the form offers, of those the server takes; none where it has no gifts in drops. */
+/**
+ * The amounts the form offers, of those the server takes; none where it has no gifts in drops. The
+ * smallest is the least the server takes (`MIN_GIFT_COINS` of `geo`).
+ */
 const AMOUNTS = [50, 100, 300, 500, 1000];
 
 export function giftAmounts({

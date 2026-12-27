@@ -607,8 +607,12 @@ not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactio
 
 Coins for the first who open it (`Gift` in `drops.rs`), beside what else is in the drop and never instead, so that who is late opens something
 too. It is a gift as a live one is: coins of one person that become the earnings of another, less the platform's fee. Its author
-chooses how many coins (10 to `drop_gift_max_coins`) and among how many of the first they are split: 1, 3, 5 or 10. The split is
+chooses how many coins (50, the smallest the form offers, to `drop_gift_max_coins`) and among how many of the first they are split: 1, 3, 5 or 10. The split is
 even, and what does not divide goes one coin each to the first ones.
+
+**The fee is that of the whole gift**, as a live gift of as many coins carries it, so splitting never makes it smaller. It is worked out
+when the drop is made and spread over the shares (`Gift::fees`: largest remainder, of equal ones the last found), and each share keeps
+its own (`gift_fees`). A finder gets the share less that; what nobody found goes back whole.
 
 **A drop promises no coins that are not there.** They are the ledger's from the transaction that makes the drop to the one that ends it
 ([wallet](wallet.md#held-gifts)), and count toward the author's monthly limit when it is made. A drop with a gift is made under an

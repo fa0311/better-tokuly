@@ -225,6 +225,11 @@ pub enum Hides {
     Payer,
 }
 
+/// The platform's fee of `amount` coins at `percent` (0-100), rounded down.
+pub fn fee_of(amount: i64, percent: u32) -> i64 {
+    amount * i64::from(percent) / 100
+}
+
 /// Coins of one user that become the earnings of another, minus the platform
 /// fee: what [`transfer`] moves.
 #[derive(Debug, Clone, Copy)]
@@ -232,7 +237,7 @@ pub struct Transfer<'a> {
     pub from: Uuid,
     pub to: Uuid,
     pub amount: i64,
-    /// 0-100, of `amount`, rounded down.
+    /// 0-100, of `amount` ([`fee_of`]).
     pub fee_percent: u32,
     pub reason: &'a str,
     pub key: &'a str,
@@ -272,7 +277,7 @@ pub async fn transfer(
 ) -> AppResult<TransferReceipt> {
     transfer.check()?;
     let Transfer { from, to, amount, fee_percent, reason, key, memo, hides } = transfer;
-    let fee = amount * i64::from(fee_percent) / 100;
+    let fee = fee_of(amount, fee_percent);
     let net = amount - fee;
     // Lock both accounts in a stable order so opposite transfers cannot deadlock.
     let (first, second) = if from < to { (from, to) } else { (to, from) };
@@ -396,8 +401,8 @@ async fn paid_from(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, hold_id: 
     Ok(())
 }
 
-/// Gives `amount` of a held gift to `to`: their earnings, minus the platform
-/// fee, as a transfer from the giver with the memo of the hold. Both are told
+/// Gives `amount` of a held gift to `to`: their earnings, minus the platform's
+/// `fee` in it, as a transfer from the giver with the memo of the hold. Both are told
 /// who the other is. It is no spending of the giver's: the hold was.
 ///
 /// Never more than is left of it (`GIFT_HOLD_EMPTY`), and nothing of a giver who
@@ -407,13 +412,13 @@ pub async fn give_held(
     hold_id: Uuid,
     to: Uuid,
     amount: i64,
-    fee_percent: u32,
+    fee: i64,
     reason: &str,
     key: &str,
 ) -> AppResult<TransferReceipt> {
     check_amount(amount)?;
     check_key(key)?;
-    ensure!(fee_percent <= 100, invalid, "FEE_INVALID", "fee must be 0-100 percent");
+    ensure!((0..=amount).contains(&fee), invalid, "FEE_INVALID", "the fee is a part of what is given");
     let hold = lock_gift(tx, hold_id).await?;
     let from =
         hold.from.ok_or_else(|| AppError::precondition(ledger::ACCOUNT_CLOSED, "the giver's account was deleted"))?;
@@ -429,12 +434,9 @@ pub async fn give_held(
         });
     }
     ensure!(hold.rest >= amount, precondition, "GIFT_HOLD_EMPTY", "less than that is left of this gift");
-    let fee = amount * i64::from(fee_percent) / 100;
     let net = amount - fee;
-    let mut postings = vec![(system::GIFT_HOLD.to_owned(), -amount), (Account::Earnings.of(to), net)];
-    if fee > 0 {
-        postings.push((system::FEES.to_owned(), fee));
-    }
+    let mut postings = vec![(system::GIFT_HOLD.to_owned(), -amount)];
+    postings.extend([(Account::Earnings.of(to), net), (system::FEES.to_owned(), fee)].into_iter().filter(|p| p.1 > 0));
     let entry = NewEntry {
         kind: "transfer",
         reason,

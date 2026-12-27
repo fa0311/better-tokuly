@@ -1876,7 +1876,8 @@ message GetDropGiftTermsResponse {
   int64 max_coins = 2;
   // Among how many a gift may be split.
   repeated int32 shares = 3;
-  // What the platform keeps of what somebody finds, as of any gift.
+  // What the platform keeps of a whole gift, as of any gift, spread over its
+  // shares. What nobody finds goes back without it.
   int32 platform_fee_percent = 4;
 }
 

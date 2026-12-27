@@ -286,7 +286,7 @@ mod tests {
         assert!(GeoConfig { pipeline_lanes: 0, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { drop_days: 32, ..Default::default() }.validate().is_err());
         assert!(GeoConfig { drop_gift_max_coins: 0, ..Default::default() }.validate().is_ok());
-        for bad in [-1, 9, 100_000_001] {
+        for bad in [-1, 49, 100_000_001] {
             assert!(GeoConfig { drop_gift_max_coins: bad, ..Default::default() }.validate().is_err());
         }
         assert!(GeoConfig { import_concurrency: 0, ..Default::default() }.validate().is_err());

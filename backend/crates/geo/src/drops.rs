@@ -98,8 +98,9 @@ const NOTIFICATION: &str = "geo.drop";
 const MAX_OPENINGS: i64 = 100;
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// The least a gift may be: that of a live gift. (The most is a setting.)
-pub(crate) const MIN_GIFT_COINS: i64 = 10;
+/// The least a gift may be: the smallest the form offers (`AMOUNTS` in `packages/core/src/drops/gift.ts`). (The most
+/// is a setting.)
+pub(crate) const MIN_GIFT_COINS: i64 = 50;
 /// Among how many a gift may be split.
 const GIFT_SHARES: [i32; 4] = [1, 3, 5, 10];
 /// What the wallet's entries of a gift are for: put in, and found.
@@ -180,7 +181,7 @@ struct DropRow {
 }
 
 const DROP_COLUMNS: &str = "d.id, d.user_id, d.text, d.pictures, d.stamp_id, d.audience, d.circle_id, d.people,
-     d.placed_at, d.ends_at, d.ended_at, d.gift_coins, d.gift_shares, d.gift_found, d.gift_hold_id, d.gift_returned_at";
+     d.placed_at, d.ends_at, d.ended_at, d.gift_coins, d.gift_shares, d.gift_fees, d.gift_found, d.gift_hold_id, d.gift_returned_at";
 
 /// The gift of coins in a drop, as its row has it. Without one, no shares.
 #[derive(Debug, Clone, Default, sqlx::FromRow)]
@@ -190,18 +191,62 @@ struct Gift {
     /// Among how many it is split, and how many of them found theirs.
     gift_shares: i32,
     gift_found: i32,
+    /// The platform's fee in each share, in the order they are found ([`Gift::fees`]).
+    gift_fees: Vec<i64>,
     /// The wallet's entry that holds the coins.
     gift_hold_id: Option<Uuid>,
     gift_returned_at: Option<Time>,
 }
 
+/// What one of those who open a drop takes out of its gift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Share {
+    /// The platform's fee among them.
+    coins: i64,
+    fee: i64,
+}
+
 impl Gift {
-    /// What the next who opens the drop finds, if there is something: an even
+    /// A gift of `coins` among `shares`, not paid yet, on a server that takes `fee_percent`.
+    fn new(coins: i64, shares: i32, fee_percent: u32) -> Self {
+        Self {
+            gift_coins: coins,
+            gift_shares: shares,
+            gift_fees: Self::fees(coins, shares, fee_percent),
+            ..Default::default()
+        }
+    }
+
+    /// The coins of the share that is found after `found` others: an even
     /// share, and one coin more for the first ones when it does not divide.
-    fn next(&self) -> Option<(Uuid, i64)> {
+    fn share(coins: i64, shares: i32, found: i32) -> i64 {
+        let shares = i64::from(shares);
+        coins / shares + i64::from(i64::from(found) < coins % shares)
+    }
+
+    /// The fee of the whole gift, which is that of a live gift of as many
+    /// coins, spread over its shares: splitting a gift never changes what it
+    /// costs in fee. Each share carries its part rounded down, and the coins
+    /// that leaves over go one each to the shares that lost most by it, of
+    /// equal ones to those found last.
+    fn fees(coins: i64, shares: i32, fee_percent: u32) -> Vec<i64> {
+        let parts: Vec<i64> = (0..shares).map(|nth| Self::share(coins, shares, nth) * i64::from(fee_percent)).collect();
+        let mut fees: Vec<i64> = parts.iter().map(|part| part / 100).collect();
+        let over = ledger_tx::fee_of(coins, fee_percent) - fees.iter().sum::<i64>();
+        let mut order: Vec<usize> = (0..parts.len()).collect();
+        order.sort_by_key(|nth| std::cmp::Reverse((parts[*nth] % 100, *nth)));
+        for nth in order.into_iter().take(over as usize) {
+            fees[nth] += 1;
+        }
+        fees
+    }
+
+    /// What the next who opens the drop finds, if there is something, and the
+    /// entry that holds it.
+    fn next(&self) -> Option<(Uuid, Share)> {
         let hold_id = self.gift_hold_id.filter(|_| self.gift_returned_at.is_none())?;
-        let (shares, found) = (i64::from(self.gift_shares), i64::from(self.gift_found));
-        (found < shares).then(|| (hold_id, self.gift_coins / shares + i64::from(found < self.gift_coins % shares)))
+        let fee = *self.gift_fees.get(self.gift_found as usize)?;
+        Some((hold_id, Share { coins: Self::share(self.gift_coins, self.gift_shares, self.gift_found), fee }))
     }
 
     fn state(&self) -> DropGiftState {
@@ -357,7 +402,7 @@ impl Geo {
             "DROP_GIFT_AMOUNT",
             "a gift in a drop is {MIN_GIFT_COINS} to {most} coins"
         );
-        Ok(Gift { gift_coins: gift.coins, gift_shares: gift.shares, ..Default::default() })
+        Ok(Gift::new(gift.coins, gift.shares, tokuly_wallet::platform_fee_percent(&self.core)))
     }
 
     async fn drop_content(&self, user_id: Uuid, request: &CreateDropRequest) -> AppResult<Content> {
@@ -521,8 +566,8 @@ impl Geo {
         };
         sqlx::query(
             "INSERT INTO geo_drops (id, user_id, text, pictures, picture_asset_ids, stamp_id, audience, circle_id, people,
-                                    placed_at, ends_at, client_key, gift_coins, gift_shares, gift_hold_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+                                    placed_at, ends_at, client_key, gift_coins, gift_shares, gift_fees, gift_hold_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(row.id)
         .bind(user_id)
@@ -538,6 +583,7 @@ impl Geo {
         .bind(key)
         .bind(gift.gift_coins)
         .bind(gift.gift_shares)
+        .bind(&gift.gift_fees)
         .bind(held)
         .execute(&mut *tx)
         .await?;
@@ -713,7 +759,7 @@ impl Geo {
         ledger_tx::bound(&mut tx).await?;
         // Two who open it at once come one after the other, and so does its end.
         let standing: Option<Gift> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.gift_coins, d.gift_shares, d.gift_found, d.gift_hold_id, d.gift_returned_at
+            "SELECT d.gift_coins, d.gift_shares, d.gift_fees, d.gift_found, d.gift_hold_id, d.gift_returned_at
              FROM geo_drops d WHERE d.id = $1 AND {STANDING} FOR UPDATE"
         )))
         .bind(row.id)
@@ -764,11 +810,10 @@ impl Geo {
         drop_id: Uuid,
         viewer: Uuid,
         hold_id: Uuid,
-        share: i64,
+        share: Share,
     ) -> AppResult<()> {
-        let fee_percent = tokuly_wallet::platform_fee_percent(&self.core);
         let key = format!("{GIFT}:{drop_id}:{viewer}");
-        let found = match ledger_tx::give_held(tx, hold_id, viewer, share, fee_percent, GIFT, &key).await {
+        let found = match ledger_tx::give_held(tx, hold_id, viewer, share.coins, share.fee, GIFT, &key).await {
             Ok(receipt) => receipt.net,
             // Refused before anything was written: a bot opens the drop, and leaves the coins to people.
             Err(error) if error.reason == ledger::NOT_FOR_BOTS => return Ok(()),
@@ -1239,16 +1284,47 @@ mod tests {
         }
     }
 
-    /// What each who opens it finds, one after the other.
-    fn found(coins: i64, shares: i32) -> Vec<i64> {
-        let mut gift =
-            Gift { gift_coins: coins, gift_shares: shares, gift_hold_id: Some(Uuid::nil()), ..Default::default() };
-        let mut found = Vec::new();
+    /// What each who opens it takes out, one after the other: the coins, and the fee among them.
+    fn taken(coins: i64, shares: i32, fee_percent: u32) -> (Vec<i64>, Vec<i64>) {
+        let mut gift = Gift { gift_hold_id: Some(Uuid::nil()), ..Gift::new(coins, shares, fee_percent) };
+        let (mut taken, mut fees) = (Vec::new(), Vec::new());
         while let Some((_, share)) = gift.next() {
-            found.push(share);
+            taken.push(share.coins);
+            fees.push(share.fee);
             gift.gift_found += 1;
         }
-        found
+        (taken, fees)
+    }
+
+    fn found(coins: i64, shares: i32) -> Vec<i64> {
+        taken(coins, shares, 30).0
+    }
+
+    #[test]
+    fn a_split_gift_carries_the_fee_of_a_whole_one() {
+        // Each coin that is left over goes to a share of its own, the last ones first.
+        assert_eq!(taken(30, 10, 30), (vec![3; 10], vec![0, 1, 1, 1, 1, 1, 1, 1, 1, 1]));
+        assert_eq!(taken(50, 10, 30).1, [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
+        assert_eq!(taken(1, 1, 30), (vec![1], vec![0]));
+        // 10.2, 9.9 and 9.9 of a fee of 30: those that lose most by rounding.
+        assert_eq!(taken(100, 3, 30), (vec![34, 33, 33], vec![10, 10, 10]));
+        assert_eq!(taken(103, 3, 30), (vec![35, 34, 34], vec![10, 10, 10]));
+        for coins in 1..400 {
+            for shares in GIFT_SHARES.into_iter().filter(|shares| i64::from(*shares) <= coins) {
+                for percent in [0, 1, 7, 30, 50, 99, 100] {
+                    let (taken, fees) = taken(coins, shares, percent);
+                    assert_eq!(
+                        fees.iter().sum::<i64>(),
+                        ledger_tx::fee_of(coins, percent),
+                        "{coins} {shares} {percent}"
+                    );
+                    assert!(
+                        taken.iter().zip(&fees).all(|(coins, fee)| (0..=*coins).contains(fee)),
+                        "{taken:?} {fees:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -1271,6 +1347,7 @@ mod tests {
         let gift = Gift {
             gift_coins: 300,
             gift_shares: 3,
+            gift_fees: vec![30; 3],
             gift_found: 1,
             gift_hold_id: Some(Uuid::nil()),
             gift_returned_at: None,

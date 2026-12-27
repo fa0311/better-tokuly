@@ -26,7 +26,9 @@ async fn hold(app: &TestApp, giver: &TestUser, coins: i64, key: &str) -> AppResu
 async fn give(app: &TestApp, hold_id: Uuid, to: &TestUser, coins: i64) -> AppResult<TransferReceipt> {
     let mut tx = app.core.db.begin().await?;
     let key = format!("geo.drop.gift:{hold_id}:{}", to.id);
-    let given = ledger_tx::give_held(&mut tx, hold_id, to.id, coins, FEE, "geo.drop.gift", &key).await?;
+    let given =
+        ledger_tx::give_held(&mut tx, hold_id, to.id, coins, ledger_tx::fee_of(coins, FEE), "geo.drop.gift", &key)
+            .await?;
     tx.commit().await?;
     Ok(given)
 }
