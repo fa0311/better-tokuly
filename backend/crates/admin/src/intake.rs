@@ -27,13 +27,7 @@ impl Admin {
         // Content that hides its author is reported without an owner; whoever
         // keeps it says who answers for it. Asked before the transaction, so
         // this handler never waits for a second connection while holding one.
-        let (owner_id, owner_hidden) = match report.subject_owner_id.filter(|owner_id| !owner_id.is_nil()) {
-            Some(owner_id) => (Some(owner_id), false),
-            None => {
-                let hidden = self.hidden_owner(report.subject_type, report.subject_id).await?;
-                (hidden, hidden.is_some())
-            }
-        };
+        let author = self.authorship(report.subject_owner_id, report.subject_type, report.subject_id).await?;
 
         let mut tx = self.core.db.begin().await?;
         let known: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM moderation_reports WHERE id = $1)")
@@ -47,10 +41,11 @@ impl Admin {
         // that has been erased since is not written down, and the case is
         // about nobody.
         // Whose the subject is and whether the case hides them are one: the report
-        // gives an open case both or neither (`theirs`). It does when the case
-        // knew nobody. It never puts one person in the place of another where
-        // either is hidden: what was reported before was not theirs.
-        // By name, what was handed on is its new owner's.
+        // gives an open case both or neither (`theirs`). It never puts one person in
+        // the place of another where either is hidden: what was reported before was
+        // not theirs. A case that hides somebody goes on doing so, also when it
+        // knows nobody any more; one that knew nobody by name takes what is known
+        // now. By name, what was handed on is its new owner's.
         let case_id: Uuid = sqlx::query_scalar(
             "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content)
              VALUES ($1, $2, existing_account($3), $4, $5, 1, ARRAY[$6], $7, $8, $9)
@@ -62,10 +57,9 @@ impl Admin {
                  (subject_owner_id, owner_hidden) = (
                      SELECT CASE WHEN theirs THEN EXCLUDED.subject_owner_id ELSE moderation_cases.subject_owner_id END,
                             CASE WHEN theirs THEN EXCLUDED.owner_hidden ELSE moderation_cases.owner_hidden END
-                     FROM (SELECT CASE WHEN moderation_cases.subject_owner_id IS NULL
-                                       THEN EXCLUDED.subject_owner_id IS NOT NULL OR EXCLUDED.owner_hidden
-                                       ELSE EXCLUDED.subject_owner_id IS NOT NULL
-                                            AND NOT (EXCLUDED.owner_hidden OR moderation_cases.owner_hidden) END AS theirs) o),
+                     FROM (SELECT CASE WHEN EXCLUDED.owner_hidden THEN moderation_cases.subject_owner_id IS NULL
+                                       ELSE EXCLUDED.subject_owner_id IS NOT NULL AND NOT moderation_cases.owner_hidden
+                                  END AS theirs) o),
                  subject_title    = CASE WHEN EXCLUDED.subject_title <> '' THEN EXCLUDED.subject_title ELSE moderation_cases.subject_title END,
                  subject_path     = CASE WHEN EXCLUDED.subject_path <> '' THEN EXCLUDED.subject_path ELSE moderation_cases.subject_path END,
                  reported_content = CASE WHEN EXCLUDED.reported_content <> '' THEN EXCLUDED.reported_content ELSE moderation_cases.reported_content END
@@ -73,12 +67,12 @@ impl Admin {
         )
         .bind(report.subject_type)
         .bind(report.subject_id)
-        .bind(owner_id)
+        .bind(author.account)
         .bind(&title)
         .bind(&path)
         .bind(category)
         .bind(event.occurred_at)
-        .bind(owner_hidden)
+        .bind(author.hidden)
         .bind(&content)
         .fetch_one(&mut *tx)
         .await?;

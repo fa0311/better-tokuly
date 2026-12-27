@@ -11,7 +11,7 @@
 //! - Likes, comments, bookmarks and reports work through the subject types
 //!   `COMMUNITY`, `COMMUNITY_THREAD`, `COMMUNITY_REPLY` and `COMMUNITY_EVENT`
 //!   (resolvers registered in [`Community::new`]).
-//! - [`Community::author_for_moderation`] tells site moderation who is
+//! - [`Community::authorship_for_moderation`] tells site moderation who is
 //!   behind a subject — including a post in an anonymous channel, which
 //!   belongs to nobody as far as the subject resolvers say.
 //!
@@ -38,7 +38,6 @@ use std::{ops::Deref, sync::Arc, time::Duration};
 
 use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
-use tokuly_proto::common::SubjectType;
 
 mod access;
 mod board_svc;
@@ -145,35 +144,6 @@ impl Community {
         window: Duration,
     ) -> AppResult<()> {
         self.core.cache.rate_limit(&format!("community:{what}:{who}"), max, window).await
-    }
-
-    /// Who answers for a subject of this domain: the author of a thread or
-    /// a reply, the organiser of an event, the owner of a community —
-    /// removed ones included while they are retained. `None` when there is
-    /// no such subject (any more).
-    ///
-    /// **For site moderation only.** For a post in an anonymous channel this
-    /// is the one way to its author besides `RevealAuthor`: the subject
-    /// resolvers name nobody, so that nothing a member can do (liking,
-    /// blocking, watching counters) depends on who wrote it. Never pass the
-    /// answer to anything a member can read.
-    pub async fn author_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
-        let query = match subject_type {
-            SubjectType::SUBJECT_TYPE_COMMUNITY => {
-                "SELECT owner_id FROM communities WHERE id = $1 AND purged_at IS NULL"
-            }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => {
-                "SELECT author_id FROM community_threads WHERE id = $1 AND purged_at IS NULL"
-            }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY => {
-                "SELECT author_id FROM community_replies WHERE id = $1 AND purged_at IS NULL"
-            }
-            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
-                "SELECT organizer_id FROM community_events WHERE id = $1 AND purged_at IS NULL"
-            }
-            _ => return Ok(None),
-        };
-        Ok(sqlx::query_scalar(query).bind(subject_id).fetch_optional(&self.core.db).await?)
     }
 
     /// Whether `user_id` is a member of the community.

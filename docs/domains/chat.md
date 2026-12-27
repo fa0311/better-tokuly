@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0642`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0647`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -431,7 +431,8 @@ disappearing messages, moderation.
   without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
   themselves and sent there. `chat_moderated` keeps what a case needs (the author, and who has been there) after the
   message and the group are gone, for as long as the case, which has no end; no RPC shows it, and an erased account is taken
-  out of it and not written down again by a case opened later. A message is written down when it is reported or taken down; an upload, the group's picture and a
+  out of it and not written down again by a case opened later, which hides its author all the same: `src/moderated.rs` says
+  apart that the message hides its author and who that is. A message is written down when it is reported or taken down; an upload, the group's picture and a
   self-made stamp when they are sent, since they can be unsent before screening or a report asks. One that no case was
   asked about (`chat_moderated_asked`) is forgotten once the upload or the stamp is gone.
   Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to

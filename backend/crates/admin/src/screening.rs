@@ -49,13 +49,7 @@ impl Admin {
     pub(crate) async fn on_asset_flagged(&self, event: &Event) -> AppResult<()> {
         debug_assert_eq!(event.topic, ASSET_FLAGGED);
         let flagged: AssetFlagged = event.data()?;
-        let (owner_id, owner_hidden) = match flagged.owner_id {
-            Some(owner_id) => (Some(owner_id), false),
-            None => {
-                let hidden = self.hidden_owner(UPLOAD, flagged.asset_id).await?;
-                (hidden, hidden.is_some())
-            }
-        };
+        let author = self.authorship(flagged.owner_id, UPLOAD, flagged.asset_id).await?;
         let mut tx = self.core.db.begin().await?;
         // The event is the case's ID, so a delivery that comes twice, also
         // after the case was decided, opens nothing. One that is open keeps its
@@ -75,8 +69,8 @@ impl Admin {
         .bind(event.id)
         .bind(UPLOAD)
         .bind(flagged.asset_id)
-        .bind(owner_id)
-        .bind(owner_hidden)
+        .bind(author.account)
+        .bind(author.hidden)
         .bind(category(&flagged))
         .bind(event.occurred_at)
         .bind(flagged.matched)

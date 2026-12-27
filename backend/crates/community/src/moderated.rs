@@ -12,7 +12,7 @@
 //! A post outlives the account of its author. An account that is erased is not
 //! written down (`existing_account`), and is taken out ([`ERASE`]).
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::common::SubjectType;
 
 use crate::{Community, moderation::PARTIES};
@@ -123,6 +123,56 @@ impl Community {
         };
         sqlx::query(keep).bind(subject_type as i32).bind(subject_id).execute(&self.core.db).await?;
         Ok(())
+    }
+
+    /// Who answers for a subject of this domain: the author of a thread or
+    /// a reply, the organiser of an event, the owner of a community, removed
+    /// ones included while they are retained. A post in an anonymous channel
+    /// hides its author, also after it was purged and nothing says who they were.
+    ///
+    /// **For site moderation only.** For a post in an anonymous channel this
+    /// is the one way to its author besides `RevealAuthor`: the subject
+    /// resolvers name nobody, so that nothing a member can do (liking,
+    /// blocking, watching counters) depends on who wrote it. Never pass the
+    /// answer to anything a member can read.
+    pub async fn authorship_for_moderation(
+        &self,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+    ) -> AppResult<Authorship> {
+        let named = async |owner: &'static str| -> AppResult<Authorship> {
+            let owner = sqlx::query_scalar(owner).bind(subject_id).fetch_optional(&self.core.db).await?;
+            Ok(Authorship::named(owner))
+        };
+        let post = match subject_type {
+            SubjectType::SUBJECT_TYPE_COMMUNITY => {
+                return named("SELECT owner_id FROM communities WHERE id = $1 AND purged_at IS NULL").await;
+            }
+            SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => {
+                return named("SELECT organizer_id FROM community_events WHERE id = $1 AND purged_at IS NULL").await;
+            }
+            THREAD => {
+                "SELECT anonymous, CASE WHEN purged_at IS NULL THEN author_id END FROM community_threads WHERE id = $1"
+            }
+            REPLY => {
+                "SELECT anonymous, CASE WHEN purged_at IS NULL THEN author_id END FROM community_replies WHERE id = $1"
+            }
+            _ => return Ok(Authorship::default()),
+        };
+        let there: Option<(bool, Option<Uuid>)> =
+            sqlx::query_as(post).bind(subject_id).fetch_optional(&self.core.db).await?;
+        if let Some((hidden, account)) = there {
+            return Ok(Authorship { hidden, account });
+        }
+        // Gone with its community. Only anonymous posts are written down.
+        let hidden = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM community_moderated WHERE subject_type = $1 AND subject_id = $2)",
+        )
+        .bind(subject_type as i32)
+        .bind(subject_id)
+        .fetch_one(&self.core.db)
+        .await?;
+        Ok(Authorship { hidden, account: None })
     }
 
     /// [`Self::is_party`] for site moderation, which knows a post or an upload

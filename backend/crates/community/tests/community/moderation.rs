@@ -634,6 +634,34 @@ async fn enough_reports_hide_a_post_until_the_staff_looked() {
     ctx.report(&reporters[0], SubjectType::SUBJECT_TYPE_NOTE, &thread.id).await;
 }
 
+/// A report is counted while its reporter is being erased: the erasure is over, and this domain has not heard of it yet,
+/// so they are still a member. It is not written down who they were, and nothing the erasure comes to later is missed.
+#[tokio::test]
+async fn a_report_counted_during_the_erasure_of_its_reporter_does_not_name_them() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let author = ctx.member(&owner, &community, "Author").await;
+    let (gone, stays) = (ctx.member(&owner, &community, "Gone").await, ctx.member(&owner, &community, "Stays").await);
+    let general = ctx.general(&owner, &community).await;
+    let thread = ctx.thread(&author, &general, "あやしい書き込み", "x").await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(gone.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for reporter in [&gone, &stays] {
+        ctx.report(reporter, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await;
+    }
+    let counted: Vec<uuid::Uuid> =
+        sqlx::query_scalar("SELECT reporter_id FROM community_reports WHERE subject_id = $1::uuid")
+            .bind(&thread.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(counted, [stays.id]);
+}
+
 #[tokio::test]
 async fn a_community_sets_its_own_report_threshold() {
     let ctx = start().await;

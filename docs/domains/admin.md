@@ -104,14 +104,18 @@ it has not kept up (`screening_stalled_since`). An upload shown without its auth
 **Content without an owner.** A post in an anonymous community channel and a message in an anonymous group of
 [chat](chat.md#anonymous-groups) resolve with nobody as their owner, and so does a
 [stamp somebody made themselves](stamp.md#registrations). The case
-asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
-lookup, and when the author was erased, such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
+asks the bridged `HiddenOwners` lookup two questions apart (`tokuly_core::subject::Authorship`, read in `owners.rs` only):
+whether the content hides its author, which the content says (`moderation_cases.owner_hidden`), and who that is, which is
+nobody once the account is erased. Who is kept out goes by the first alone, so a case about an erased author keeps out
+whoever is involved like any other; it has no owner and cannot sanction anyone. Without a lookup nothing is known of
+either. A hidden owner is handled as the community does
 (see [community](community.md)). Where an upload or a stamp was shown without a name is written down when it is sent, by
 the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
 opened:
 
 - The owner of an open case and whether the case hides them are one: a later report of the same subject gives the case
-  both when it knew nobody, and never puts one person in the place of another where either is hidden. The report counts
+  both when it knew nobody by name, and never puts one person in the place of another where either is hidden. A case
+  that hides somebody goes on doing so when the account is erased. The report counts
   and is kept all the same. By name, a subject that was handed on is its new owner's.
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
@@ -305,6 +309,9 @@ about no person ([emoji](emoji.md)). A stamp pack in the review queue is there f
 - **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)` in an RPC for staff, and the caller's `SiteRole`
   in every other ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before
   anything is read for the answer, and an answer whose look is not on record is not given out.
+- **An erased account is not named again.** Who opens the page of one, or lists what is about it, is on record as having
+  opened an erased account's: the entry has no ID (`target_id`), as the erasure leaves the older ones, and each call is an
+  entry of its own. No entry of any kind takes back an ID the erasure took out.
 - **A look at a community names no person**: its target is the community, shown by the name it has now, hidden and closed
   ones too (`target_name`).
 - **What runs for a moderator without their asking has no role**: subject resolvers behind links, reactions and

@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2313_communities_link_pending_index.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2316_community_moderated_without_erased.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -112,8 +112,8 @@ community.spawn_workers()                                           // worker pr
 community.is_member(community_id, user_id) -> AppResult<bool>
 community.role_of(community_id, user_id) -> AppResult<Option<tokuly_community::Role>>
 // Site moderation only: who answers for a subject of this domain (author, organiser, owner), removed ones
-// included while retained. The one way to the author of an anonymous post besides RevealAuthor.
-community.author_for_moderation(subject_type, subject_id) -> AppResult<Option<Uuid>>
+// included while retained, and whether it hides them, purged ones included. The one way to the author of an anonymous post besides RevealAuthor.
+community.authorship_for_moderation(subject_type, subject_id) -> AppResult<Authorship>
 // Site moderation only: is `user_id` involved in this thread or reply (the question RevealAuthor asks)?
 community.is_party_for_moderation(subject_type, subject_id, user_id) -> AppResult<bool>
 ```

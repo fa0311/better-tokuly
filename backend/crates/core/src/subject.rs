@@ -53,6 +53,35 @@ pub struct SubjectInfo {
     pub own_replies: bool,
 }
 
+/// Who answers for a subject, as the domain that keeps it tells site moderation
+/// where the subject's resolver names nobody.
+///
+/// Two answers, and neither follows from the other: content that hides its
+/// author goes on hiding them once their account is erased, when nobody can be
+/// named any more, and whoever is involved in it is kept out of its case all
+/// the same. The default is what nothing is known about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Authorship {
+    /// The content does not say who made it (an anonymous group or post, a
+    /// question without a name): asked of the content, never of the account.
+    pub hidden: bool,
+    /// Whose it is, as far as the domain still knows. The account may be erased
+    /// since: whoever writes it down asks that (`existing_account`).
+    pub account: Option<Uuid>,
+}
+
+impl Authorship {
+    /// Content that hides its author, who is `account`.
+    pub fn hidden(account: Option<Uuid>) -> Self {
+        Self { hidden: true, account }
+    }
+
+    /// Content that names its author, who is `account`.
+    pub fn named(account: Option<Uuid>) -> Self {
+        Self { hidden: false, account }
+    }
+}
+
 /// What the members of a chat ask of the AI account in it, as it stood when a message of the chat
 /// was reported: what the account said may have come of it. For the moderation team only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

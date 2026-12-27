@@ -7,3 +7,7 @@ WHERE EXISTS (SELECT 1 FROM users u
 -- An entry about an anonymous post keeps the key of its pseudonym, as the post does.
 UPDATE community_moderation_log SET target_user_id = NULL
 WHERE NOT target_anonymous AND target_user_id IN (SELECT id FROM users WHERE deleted_at IS NOT NULL);
+
+-- A report counted while its reporter was erased kept their ID; as their erasure does (`cleanup.rs`).
+UPDATE community_reports SET reporter_id = uuidv7()
+WHERE reporter_id IN (SELECT id FROM users WHERE deleted_at IS NOT NULL);

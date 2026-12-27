@@ -8,7 +8,7 @@
 use buffa::{EnumValue, Enumeration as _};
 use chrono::Utc;
 use sqlx::PgConnection;
-use tokuly_core::{adults_only, events as core_events, outbound, prelude::*, takedown};
+use tokuly_core::{adults_only, events as core_events, outbound, prelude::*, subject::Authorship, takedown};
 use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{admin::ModerationActionKind, common::SubjectType};
 
@@ -124,7 +124,7 @@ struct Removal<'a> {
     subject_type: i32,
     subject_id: Uuid,
     owner_id: Option<Uuid>,
-    /// `owner_id` is the hidden author of anonymous content.
+    /// The content hides its author, who is `owner_id` if anybody (`owners.rs`).
     owner_hidden: bool,
     title: &'a str,
     reason: &'a str,
@@ -135,9 +135,7 @@ struct Removal<'a> {
 /// What we could find out about a subject referenced in a takedown.
 struct LocatedSubject {
     id: Uuid,
-    owner_id: Option<Uuid>,
-    /// `owner_id` is the hidden author of anonymous content (`owners.rs`).
-    owner_hidden: bool,
+    author: Authorship,
     title: String,
 }
 
@@ -319,7 +317,7 @@ impl Admin {
         // Taking the post down tells its author, and the moderation log names
         // them: not something for a moderator who is involved in it.
         ensure!(
-            !(subject.owner_hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
+            !(subject.author.hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to handle it"
@@ -329,8 +327,8 @@ impl Admin {
         let removal = Removal {
             subject_type: subject_type as i32,
             subject_id: subject.id,
-            owner_id: subject.owner_id,
-            owner_hidden: subject.owner_hidden,
+            owner_id: subject.author.account,
+            owner_hidden: subject.author.hidden,
             title: &subject.title,
             reason: &resolution.reason,
             note: &resolution.note,
@@ -550,11 +548,8 @@ impl Admin {
                 Err(e) => return Err(e),
             };
             if let Some(info) = found {
-                let (owner_id, owner_hidden) = match self.existing_user(info.owner_id).await? {
-                    Some(owner_id) => (Some(owner_id), false),
-                    None => self.existing_hidden_owner(subject_type, info.id).await?,
-                };
-                return Ok(LocatedSubject { id: info.id, owner_id, owner_hidden, title: info.title });
+                let author = self.authorship(Some(info.owner_id), subject_type as i32, info.id).await?;
+                return Ok(LocatedSubject { id: info.id, author, title: info.title });
             }
         }
 
@@ -572,33 +567,24 @@ impl Admin {
                 .fetch_optional(&self.core.db)
                 .await?;
         let was_reported = known.is_some();
-        let (owner_id, owner_hidden, title) = known.unwrap_or_default();
-        let (owner_id, owner_hidden) = match owner_id {
-            Some(owner_id) => (Some(owner_id), owner_hidden),
-            None => self.existing_hidden_owner(subject_type, id).await?,
+        let (owner_id, was_hidden, title) = known.unwrap_or_default();
+        let author = match owner_id {
+            Some(_) => Authorship { hidden: was_hidden, account: owner_id },
+            // A case that hid somebody still does, whom nobody knows any more.
+            None => {
+                let now = self.authorship(None, subject_type as i32, id).await?;
+                Authorship { hidden: was_hidden || now.hidden, ..now }
+            }
         };
         // The decision would be about nobody and nothing: a question nobody
         // answered, given for an answer.
         ensure!(
-            was_reported || owner_hidden || !self.core.subjects.open_to_staff(subject_type),
+            was_reported || author != Authorship::default() || !self.core.subjects.open_to_staff(subject_type),
             not_found,
             "SUBJECT_NOT_FOUND",
             "the item was not found"
         );
-        Ok(LocatedSubject { id, owner_id, owner_hidden, title })
-    }
-
-    /// The owner of content that names none (see `owners.rs`), if that
-    /// account still exists, and whether there is such a hidden owner.
-    async fn existing_hidden_owner(
-        &self,
-        subject_type: SubjectType,
-        subject_id: Uuid,
-    ) -> AppResult<(Option<Uuid>, bool)> {
-        match self.hidden_owner(subject_type as i32, subject_id).await? {
-            Some(owner_id) => Ok((self.existing_user(owner_id).await?, true)),
-            None => Ok((None, false)),
-        }
+        Ok(LocatedSubject { id, author, title })
     }
 
     /// `user_id` if that account exists and is not deleted.

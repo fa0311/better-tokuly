@@ -143,7 +143,7 @@ pub use crate::holders::{
     keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
-pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};
+pub use crate::screening::{Evidence, Screening, authorship_of, evidence, holders_of, view};
 pub use crate::timed::address_until;
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 
