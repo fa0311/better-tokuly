@@ -251,7 +251,7 @@ test("a picture that comes later than the sound is recorded in step with it", as
 }) => {
   await createChannel(request, me);
   const stream = await createStream(request, me);
-  await holdPictureBack(page, 2000);
+  await holdPictureBack(page, 5000);
   await goLiveFromBrowser(page, request, me, stream);
   const { summary, playback } = await rpc<{
     stream: { summary: { startedAt: string }; playback: { dvrUrl: string } };
