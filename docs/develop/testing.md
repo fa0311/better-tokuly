@@ -68,7 +68,9 @@ RPC is called in-process through the real authentication middleware.
 - Each module has an environment of its own (database, streams, buckets, indexes), and the tests of
   one module share it: create fresh users per test. So a test that reaches everything there is (a
   migration over every account, a worker that takes every job, a table it locks or drops) is a file
-  with that one test, and its header says so. Only Valkey is shared by all modules: a test that
+  with that one test, and its header says so. So is one that hands every event to the domains
+  (`app.events("")`) and says that nobody is told of something that was so before: a test beside it
+  hands out the same events, and what it read a moment ago arrives late. Only Valkey is shared by all modules: a test that
   empties keys there names its own.
 - A test about the end of the process starts its own program again for one test by name
   (`testkit/tests/testkit/at_exit.rs`).
