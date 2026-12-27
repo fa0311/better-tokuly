@@ -13,22 +13,22 @@
 //! domain, whose job reads the question ([`Notes::question_of`]) and hands the
 //! answer back ([`Notes::keep_answer`]).
 //!
-//! **Nobody reads in an answer what they may not see.** The bot reads of the
-//! notes above only what everybody who sees the question sees ([`as_wide`]), and
-//! an answer may repeat all of it. So when that is no longer so the answer goes
-//! ([`take_back`]), and one being made is not taken:
+//! **An answer stands on the notes that were read for it**: the question, and
+//! those above it that went to the AI service (`made_from`), with what an earlier
+//! answer among them was read from. Whatever changes one of them removes the
+//! answer at once, whoever does it, and one being made is not taken: other
+//! words, warning, pictures or their descriptions, another audience, the mark for
+//! adults, a lock or a suspension of its author, its deletion. So no answer
+//! repeats what somebody corrected or took back, or tells somebody what they may
+//! not see. **The database does it** (`note_answers_take_back`, called by the
+//! triggers of migration 0739 on `notes`), whatever writes the note, so a new way
+//! of changing one needs nothing here. A note back from a takedown has lost its
+//! answer the same way ([`take_back`]).
 //!
-//! - the note comes to reach somebody it did not reach (from
-//!   [`crate::audience`], the one place where that changes);
-//! - a note it was read from is gone or for fewer ([`sources_left`]). Only the
-//!   author's own that are not everybody's are kept track of (`made_from`): of
-//!   those everybody could read, everybody could;
-//! - the note says something else ([`edited`]).
-//!
-//! The second is what lets an audience grow by itself (another follower, a
-//! friend, somebody new in a circle, an account unlocked): such an audience is
-//! the list as it is now, for the note as for those it was read from, so whoever
-//! comes in sees them all.
+//! The bot reads of the notes above only what everybody who sees the question
+//! sees ([`as_wide`]). A list a note is for (followers, friends, a circle) may
+//! grow without a change of the note: whoever comes in sees the question and all
+//! it was answered from alike.
 //!
 //! **Nothing is asked by itself.** Each asking is a call of the AI service that
 //! counts for the hourly limit of the note's author, so only what they do to ask
@@ -47,7 +47,7 @@ use tokuly_proto::{
 
 use crate::{
     Notes,
-    events::{NOTE_ANSWER_REMOVED, NOTE_ASKED, NoteAnswerRemoved, NoteAsked},
+    events::{NOTE_ASKED, NoteAsked},
     model::{NOTE_COLUMNS, NoteRow, note_topic},
     posting::Mentioned,
     visibility::{PUBLIC, Viewer},
@@ -101,6 +101,8 @@ pub struct Above {
     pub pictured: bool,
     /// What the bot answered to it, and at which asking.
     pub answer: Option<(i64, String)>,
+    /// The notes that answer was read from.
+    pub answer_from: Vec<Uuid>,
 }
 
 /// How a question ended.
@@ -147,13 +149,17 @@ fn stored(state: NoteAnswerState) -> i16 {
     state as i16
 }
 
-/// The note asks `bot`: its answer has its place from now on (in the transaction that writes the note's words).
+/// The note asks `bot`: its answer has its place from now on (in the transaction that writes the note's words). One that
+/// asked before asks nothing by this.
 pub(crate) async fn ask(conn: &mut PgConnection, note: &NoteRow, bot: Uuid) -> AppResult<()> {
-    let asking = sqlx::query_scalar("INSERT INTO note_answers (note_id, bot_id) VALUES ($1, $2) RETURNING asking")
-        .bind(note.id)
-        .bind(bot)
-        .fetch_one(&mut *conn)
-        .await?;
+    let asking: Option<i64> = sqlx::query_scalar(
+        "INSERT INTO note_answers (note_id, bot_id) VALUES ($1, $2) ON CONFLICT (note_id) DO NOTHING RETURNING asking",
+    )
+    .bind(note.id)
+    .bind(bot)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(asking) = asking else { return Ok(()) };
     tell_asked(conn, NoteAsked { note_id: note.id, author_id: note.author_id, asking }).await
 }
 
@@ -161,74 +167,33 @@ async fn tell_asked(conn: &mut PgConnection, asked: NoteAsked) -> AppResult<()> 
     events::emit(&mut *conn, NOTE_ASKED, Key::of("note", asked.note_id), Some(asked.author_id), &asked).await
 }
 
-/// What was answered to these notes goes, and so does what is being answered: it may say what not everybody who sees
-/// them now may read, or answers other words. One that failed says nothing of anybody and stays. Their authors may ask
-/// again ([`Notes::ask_again`]).
-pub(crate) async fn take_back(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
-    let removed: Vec<Uuid> = sqlx::query_scalar(
-        "WITH held AS (
-             SELECT note_id FROM note_answers WHERE note_id = ANY($1) AND state IN ($2, $3) ORDER BY note_id FOR UPDATE
-         )
-         UPDATE note_answers a SET state = $4, text = '', made_from = '{}', left_out = false, answered_at = NULL
-         FROM held WHERE a.note_id = held.note_id RETURNING a.note_id",
-    )
-    .bind(note_ids)
-    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ANSWERED))
-    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_REMOVED))
-    .fetch_all(&mut *conn)
-    .await?;
-    for note_id in removed {
-        let gone = NoteAnswerRemoved { note_id };
-        events::emit(&mut *conn, NOTE_ANSWER_REMOVED, Key::of("note", note_id), None, &gone).await?;
+/// The note says other words, and asks `bot` with them or nobody. What was answered to the words before is gone by now
+/// (see the module), and is asked again only by the author.
+pub(crate) async fn edited(conn: &mut PgConnection, note: &NoteRow, bot: Option<Uuid>) -> AppResult<()> {
+    if let Some(bot) = bot {
+        return ask(conn, note, bot).await;
     }
+    sqlx::query("DELETE FROM note_answers WHERE note_id = $1").bind(note.id).execute(conn).await?;
     Ok(())
 }
 
-/// The note says something else, and asks `bot` with it or nobody.
-pub(crate) async fn edited(conn: &mut PgConnection, note: &NoteRow, bot: Option<Uuid>) -> AppResult<()> {
-    let Some(bot) = bot else {
-        sqlx::query("DELETE FROM note_answers WHERE note_id = $1").bind(note.id).execute(conn).await?;
-        return Ok(());
-    };
-    let asked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM note_answers WHERE note_id = $1)")
-        .bind(note.id)
-        .fetch_one(&mut *conn)
-        .await?;
-    match asked {
-        true => take_back(conn, &[note.id]).await,
-        false => ask(conn, note, bot).await,
-    }
+/// The answer to `note_id`, which is back from a takedown, does not come back with it.
+pub(crate) async fn take_back(conn: &mut PgConnection, note_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT note_answers_take_back(ARRAY[$1::uuid])").bind(note_id).execute(conn).await?;
+    Ok(())
 }
 
-/// `note_ids` are gone or for fewer: the answers read from them go. Whoever calls it holds the notes, which
-/// [`Notes::question_of`] waits for.
-pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
-    let from: Vec<Uuid> =
-        sqlx::query_scalar("SELECT note_id FROM note_answers WHERE made_from <> '{}' AND made_from && $1")
-            .bind(note_ids)
-            .fetch_all(&mut *conn)
-            .await?;
-    match from.is_empty() {
-        true => Ok(()),
-        false => take_back(conn, &from).await,
-    }
-}
-
-/// `note` is back from a takedown with its answer, for the same people as before. What became of the notes that was
-/// read from meanwhile was not said to it.
-pub(crate) async fn back_with(conn: &mut PgConnection, note: &NoteRow) -> AppResult<()> {
-    let made_from: Option<Vec<Uuid>> =
-        sqlx::query_scalar("SELECT made_from FROM note_answers WHERE note_id = $1 AND made_from <> '{}'")
-            .bind(note.id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some(made_from) = made_from else { return Ok(()) };
-    let there = held(conn, &made_from).await?;
-    if made_from.iter().all(|id| there.get(id).is_some_and(|source| as_wide(source, note, true))) {
-        return Ok(());
-    }
-    take_back(conn, &[note.id]).await
+/// Locks the answers that stand on `notes`, in the order everything does that takes several, for whoever changes those
+/// notes one by one. Notes and channels are locked before, counts and hashtags after.
+pub(crate) async fn lock_standing_on(conn: &mut PgConnection, notes: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "SELECT 1 FROM note_answers WHERE note_id = ANY($1) OR (made_from <> '{}' AND made_from && $1)
+         ORDER BY note_id FOR UPDATE",
+    )
+    .bind(notes)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Those of `ids` that are there, as they are until the transaction is over.
@@ -292,9 +257,8 @@ impl Notes {
         Ok(answer.map(|answer| format!("\n🤖 Tokuly Bot: {}", answer.text)).unwrap_or_default())
     }
 
-    /// The question a note asks at `asking`, while it waits for its answer; `None` once it is gone, was
-    /// answered or taken back. Keeps which of the author's notes it is read from (`made_from`), while they are held:
-    /// if one of them goes or is for fewer from then on, the answer does.
+    /// The question a note asks at `asking`, while it waits for its answer; `None` once it is gone, was answered or
+    /// taken back. The answer stands on all of it from then on, until [`Self::reads`] says what of it was read.
     pub async fn question_of(&self, note_id: Uuid, asking: i64) -> AppResult<Option<Question>> {
         let core = &self.core;
         let sql = format!(
@@ -329,31 +293,28 @@ impl Notes {
             Viewer::anonymous().newly_locked(core, above.iter().map(|note| (note.author_id, note.listed))).await?;
         let reaches_all =
             |one: &NoteRow| as_wide(one, &note, answered.as_ref().is_none_or(|seen| seen.contains_key(&one.id)));
-        let mut above: Vec<NoteRow> = above
+        let above: Vec<Uuid> = above
             .into_iter()
             .filter(|one| !(one.listed && locked.contains(&one.author_id)) && reaches_all(one))
+            .map(|one| one.id)
             .collect();
-        let ids: Vec<Uuid> = above.iter().map(|note| note.id).collect();
 
-        // What may still be for fewer is held and looked at again, with what the answers above were read from.
-        let own = |note: &NoteRow| !note.is_listed();
-        let mut sources: Vec<Uuid> = above.iter().filter(|note| own(note)).map(|note| note.id).collect();
-        sources.extend(self.answers_to(&ids).await?.into_values().flat_map(|answer| answer.made_from));
-        sources.sort_unstable();
-        sources.dedup();
+        // Read again while they are held, with what the answers above were read from: what changes from then on finds
+        // this answer by them.
+        let mut sources = above.clone();
+        sources.extend(self.answers_to(&above).await?.into_values().flat_map(|answer| answer.made_from));
         let mut tx = core.db.begin().await?;
-        let there_now = held(&mut tx, &sources).await?;
-        above.retain(|note| !own(note) || there_now.get(&note.id).is_some_and(&reaches_all));
+        let mut there_now = held(&mut tx, &sources).await?;
         // One that lost what it was read from meanwhile was taken back, and has no text.
-        let mut answers = answers_in(&mut *tx, &ids).await?;
+        let mut answers = answers_in(&mut *tx, &above).await?;
         answers.retain(|_, answer| {
             !answer.text.is_empty() && answer.made_from.iter().all(|source| there_now.contains_key(source))
         });
-        let mut made_from: Vec<Uuid> = above.iter().filter(|note| own(note)).map(|note| note.id).collect();
+        let above: Vec<NoteRow> =
+            above.iter().filter_map(|id| there_now.remove(id)).filter(|note| reaches_all(note)).collect();
+        let mut made_from: Vec<Uuid> = above.iter().map(|note| note.id).collect();
         made_from.extend(above.iter().filter_map(|note| answers.get(&note.id)).flat_map(|answer| &answer.made_from));
-        made_from.sort_unstable();
-        made_from.dedup();
-        // Read again while its answer is made, it may find less (the thread broke): what was read before stays.
+        // Read again while its answer is made, it may find less (somebody blocks the asker): what was read before stays.
         let waits = sqlx::query(
             "UPDATE note_answers a SET made_from = ARRAY(SELECT DISTINCT id FROM unnest(a.made_from || $3) id)
              WHERE note_id = $1 AND asking = $2 AND state = $4",
@@ -379,15 +340,37 @@ impl Notes {
             left_out: above.len() < there,
             above: above
                 .into_iter()
-                .map(|note| Above {
-                    id: note.id,
-                    author_id: note.author_id,
-                    pictured: !shown_in(&note).0.is_empty(),
-                    answer: answers.remove(&note.id).map(|answer| (answer.asking, answer.text)),
-                    text: note.text,
+                .map(|note| {
+                    let answer = answers.remove(&note.id);
+                    Above {
+                        id: note.id,
+                        author_id: note.author_id,
+                        pictured: !shown_in(&note).0.is_empty(),
+                        answer_from: answer.as_ref().map(|answer| answer.made_from.clone()).unwrap_or_default(),
+                        answer: answer.map(|answer| (answer.asking, answer.text)),
+                        text: note.text,
+                    }
                 })
                 .collect(),
         }))
+    }
+
+    /// Of the notes [`Self::question_of`] gave, `read` are what goes to the AI service: the answer stands on them alone.
+    /// False when `asking` is not waited for any more.
+    pub async fn reads(&self, note_id: Uuid, asking: i64, read: &[Uuid]) -> AppResult<bool> {
+        let waits = sqlx::query(
+            "UPDATE note_answers SET made_from = ARRAY(SELECT DISTINCT unnest($3::uuid[]))
+             WHERE note_id = $1 AND asking = $2 AND state = $4",
+        )
+        .bind(note_id)
+        .bind(asking)
+        .bind(read)
+        .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+        .execute(&self.core.db)
+        .await?
+        .rows_affected()
+            == 1;
+        Ok(waits)
     }
 
     /// `user_id` asks again what their note asks, where it has no answer (any more). One that has one or waits for it
@@ -458,8 +441,12 @@ impl Notes {
     /// its answer is on its way. Returns how many.
     pub async fn close_answers(&self) -> AppResult<usize> {
         let closed: Vec<Uuid> = sqlx::query_scalar(
-            "UPDATE note_answers SET state = $1, failure = $2, answered_at = now()
-             WHERE state = $3 AND asked_at < now() - make_interval(secs => $4) RETURNING note_id",
+            "WITH due AS (
+                 SELECT note_id FROM note_answers WHERE state = $3 AND asked_at < now() - make_interval(secs => $4)
+                 ORDER BY note_id FOR UPDATE SKIP LOCKED
+             )
+             UPDATE note_answers a SET state = $1, failure = $2, answered_at = now()
+             FROM due WHERE a.note_id = due.note_id RETURNING a.note_id",
         )
         .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_FAILED))
         .bind(NoteAnswerFailure::NOTE_ANSWER_FAILURE_UNAVAILABLE as i16)

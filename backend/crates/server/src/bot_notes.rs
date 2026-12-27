@@ -364,7 +364,7 @@ impl<'a> Thread<'a> {
         let _: Value = self.bot.call(self.aoi, "notes.v1.NoteService/SetNoteVisibility", &share).await;
     }
 
-    /// The asker shows the question to fewer, which leaves its answer, and to more.
+    /// The asker shows the question to fewer, and to more.
     async fn share_wider(&self) {
         self.share(&self.note, Visibility::VISIBILITY_FRIENDS).await;
         self.share(&self.note, Visibility::VISIBILITY_FOLLOWERS).await;
@@ -487,6 +487,28 @@ async fn whoever_changes_what_an_answer_was_read_from_removes_it_and_asks_and_ch
 }
 
 #[tokio::test]
+async fn a_note_above_that_was_not_sent_changes_nothing() {
+    let bot = Asked::start(|_| ()).await;
+    let (aoi, ren, yui) = (bot.asker("aoi").await, bot.member("ren").await, bot.member("yui").await);
+    bot.allows(&ren, false).await;
+    bot.allows(&yui, true).await;
+    let quiet = bot.post(&ren, "ひみつにして", |_| {}).await;
+    let open = bot.reply(&yui, &quiet, "いいよ").await;
+    let note = bot.reply(&aoi, &open, "@tokuly_bot どう思う？").await;
+    let (answer, prompt) = bot.answered(&aoi, &note).await;
+    assert!(answer.notes_left_out && prompt.contains("いいよ") && !prompt.contains("ひみつにして"));
+    let edit = async |user: &TestUser, note: &Note| {
+        let edit = EditNoteRequest { note_id: note.id.clone(), text: "なおした".into(), ..Default::default() };
+        let _: Value = bot.call(user, "notes.v1.NoteService/EditNote", &edit).await;
+    };
+    edit(&ren, &quiet).await;
+    assert_eq!(bot.note(&aoi, &note).await.bot_answer.text, answer.text);
+    edit(&yui, &open).await;
+    let removed = bot.note(&aoi, &note).await.bot_answer;
+    assert!(removed.state == NOTE_ANSWER_STATE_REMOVED && removed.can_ask_again);
+}
+
+#[tokio::test]
 async fn twenty_questions_under_a_note_that_goes_ask_and_charge_nothing() {
     let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 21).await;
     let aoi = bot.asker("aoi").await;
@@ -514,7 +536,7 @@ async fn twenty_questions_under_a_note_that_goes_ask_and_charge_nothing() {
 }
 
 #[tokio::test]
-async fn a_question_back_from_a_takedown_without_what_it_was_read_from_is_not_asked() {
+async fn a_question_back_from_a_takedown_is_not_asked() {
     let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
     let aoi = bot.asker("aoi").await;
     let thread = Thread::of(&bot, &aoi, false).await;
@@ -524,7 +546,6 @@ async fn a_question_back_from_a_takedown_without_what_it_was_read_from_is_not_as
     for gone in bot.app.events("notes.note.deleted").await {
         bot.chat.handle_event(&gone).await.unwrap();
     }
-    thread.delete_above().await;
     bot.app.reverse_takedown(&takedown).await;
     bot.notes.handle_event(said_by_staff("admin.content.restored", takedown.restored.clone())).await.unwrap();
     thread.is_removed(1).await;

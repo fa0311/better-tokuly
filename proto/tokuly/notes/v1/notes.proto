@@ -304,11 +304,10 @@ message Note {
 
 // The answer of Tokuly Bot to a note whose author mentions it (`@tokuly_bot`)
 // and may be answered. The note has it from the moment it is posted, as ASKED,
-// so clients keep its place. The answer is REMOVED when the note's text is
-// edited, when the note comes to reach somebody it did not (a wider audience,
-// its mark for adults taken off), and when a note of its author the answer was
-// read from is gone or for fewer people. It is asked again only by its author
-// (AskBotAgain).
+// so clients keep its place. The answer is REMOVED when this note or one
+// above it that was read for the answer changes, whoever changes it: edited,
+// shared with others, marked for adults, deleted or taken down, or its author
+// locked or suspended. It is asked again only by its author (AskBotAgain).
 message NoteBotAnswer {
   NoteAnswerState state = 1;
   // The bot's account, for its name, picture, badge and profile.

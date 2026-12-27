@@ -10,8 +10,8 @@ CREATE TABLE note_answers (
     -- 1 asked, 2 answered, 3 failed, 4 taken back (`tokuly.notes.v1.NoteAnswerState`).
     state       smallint    NOT NULL DEFAULT 1 CHECK (state BETWEEN 1 AND 4),
     text        text        NOT NULL DEFAULT '',
-    -- The author's own notes that were read for it and are not everybody's: once one of them is gone or for fewer, it
-    -- is taken back.
+    -- The notes above that were read for it, with those an earlier answer among them was read from. A change of one of
+    -- them, or of the note itself, takes it back.
     made_from   uuid[]      NOT NULL DEFAULT '{}',
     -- Notes above it were not read for the answer. Told to the author alone.
     left_out    boolean     NOT NULL DEFAULT false,
@@ -27,3 +27,56 @@ CREATE TABLE note_answers (
 CREATE INDEX note_answers_asked ON note_answers (asked_at) WHERE state = 1;
 CREATE INDEX note_answers_made_from ON note_answers USING gin (made_from) WHERE made_from <> '{}';
 CREATE INDEX note_answers_bot ON note_answers (bot_id);
+
+-- What Tokuly Bot answered to these notes or read from them goes, and so does what is being answered: no answer
+-- repeats what somebody corrected or took back. One that failed says nothing of anybody and stays. The authors may ask again.
+CREATE FUNCTION note_answers_take_back(changed uuid[]) RETURNS void
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    WITH held AS (
+        SELECT note_id FROM note_answers
+        WHERE (note_id = ANY (changed) OR (made_from <> '{}' AND made_from && changed)) AND state IN (1, 2)
+        ORDER BY note_id FOR UPDATE
+    ), removed AS (
+        UPDATE note_answers a SET state = 4, text = '', made_from = '{}', left_out = false, answered_at = NULL
+        FROM held WHERE a.note_id = held.note_id RETURNING a.note_id
+    )
+    INSERT INTO outbox (topic, key, data)
+    SELECT 'notes.note.answer_removed', note_id, jsonb_build_object('note_id', note_id) FROM removed;
+END
+$$;
+
+CREATE FUNCTION note_sources_moved() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    PERFORM note_answers_take_back(ARRAY[NEW.id]);
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION note_sources_gone() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    PERFORM note_answers_take_back((SELECT array_agg(id) FROM before));
+    RETURN NULL;
+END
+$$;
+
+-- Whatever changes a note, whoever did: what it says and shows, its warning, whom it is for, its mark for adults, and
+-- its author locked or suspended. Its numbers, its pin, its card, its channel and what is read out of its text are none
+-- of it. The names sort after the triggers of 0729 and before those of 0721, so that answers are locked after notes and
+-- channels and before the counts of 0720 and the hashtags, as `note_counts::lock_around` does.
+CREATE TRIGGER note_sources_moved AFTER UPDATE ON notes
+    FOR EACH ROW
+    WHEN ((OLD.text, OLD.content_warning, OLD.content_warning_text, OLD.asset_ids, OLD.attachment_details,
+           OLD.visibility, OLD.circle_id, OLD.listed, OLD.author_locked, OLD.adults_only)
+          IS DISTINCT FROM
+          (NEW.text, NEW.content_warning, NEW.content_warning_text, NEW.asset_ids, NEW.attachment_details,
+           NEW.visibility, NEW.circle_id, NEW.listed, NEW.author_locked, NEW.adults_only)
+          OR NOT (OLD.direct_user_ids @> NEW.direct_user_ids AND OLD.direct_user_ids <@ NEW.direct_user_ids))
+    EXECUTE FUNCTION note_sources_moved();
+CREATE TRIGGER note_sources_gone AFTER DELETE ON notes
+    REFERENCING OLD TABLE AS before FOR EACH STATEMENT EXECUTE FUNCTION note_sources_gone();

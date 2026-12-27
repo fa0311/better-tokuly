@@ -88,6 +88,8 @@ pub struct NoteAbove {
     pub pictured: bool,
     /// What the bot answered to it, and at which asking.
     pub answer: Option<(i64, String)>,
+    /// The notes that answer was read from.
+    pub answer_from: Vec<Uuid>,
 }
 
 /// Why a note gets no answer, for its author.
@@ -119,6 +121,9 @@ pub enum NoteAnswered {
 pub trait NoteQuestions: Send + Sync {
     /// The question of a note while it waits for its answer.
     async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>>;
+    /// `read` of what [`Self::question`] gave goes to the AI service: when one of these notes changes, the answer goes.
+    /// False when the question is not waited for any more.
+    async fn reads(&self, note_id: Uuid, asking: i64, read: &[Uuid]) -> AppResult<bool>;
     /// Keeps the answer. One that is waited for no more is dropped.
     async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()>;
 }
@@ -210,10 +215,12 @@ impl Chat {
         let answers = allowed.sort(answers, |note| made_from.get(&note.id).cloned());
 
         let mut read = Origin::from(vec![asker]);
+        let mut read_notes = Vec::new();
         let mut speakers = Speakers::new(asker, bot, false);
         let mut lines = Vec::new();
         for note in &above.kept {
             read.add(words_of(note));
+            read_notes.push(note.id);
             let mark = if note.pictured { "[picture] " } else { "" };
             lines.push(format!(
                 "{}: {mark}{}",
@@ -223,6 +230,7 @@ impl Chat {
             if let Some((_, answer)) = note.answer.as_ref().filter(|_| answers.kept.iter().any(|one| one.id == note.id))
             {
                 read.add(made_from.get(&note.id).cloned().unwrap_or_default());
+                read_notes.extend(&note.answer_from);
                 lines.push(format!("{}: {}", speakers.name(Some(bot)), excerpt(answer, CONTEXT_CHARS)));
             }
         }
@@ -237,6 +245,9 @@ impl Chat {
         let looks = run.looks_at_pictures().await;
         let attached = self.attached(vec![showing], false, looks, &mut speakers).await;
         let prompt = asked_with(&before, attached, &question.text);
+        if !notes.reads(job.note_id, job.asking, &read_notes).await? {
+            return Ok(NoteAnswered::Not(Unavailable));
+        }
         // At once and last: what ends before the AI service is asked counts for nothing.
         let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
         let hits = pictures.saturating_mul(PICTURE_COUNTS).saturating_add(1);
@@ -266,7 +277,7 @@ impl Chat {
         if self.run_for(bot, asker).await?.is_none() {
             return Ok(NoteAnswered::Not(NotAllowed));
         }
-        if notes.question(job.note_id, job.asking).await?.is_none() {
+        if !notes.reads(job.note_id, job.asking, &read_notes).await? {
             return Ok(NoteAnswered::Not(Unavailable));
         }
         let left_out = question.left_out || above.left_out || answers.left_out;

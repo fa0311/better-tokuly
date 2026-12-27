@@ -32,7 +32,7 @@ use tokuly_social::{InteractionKind, graph, lock_copies::Hold, reach};
 use tokuly_stamp::SendContext;
 
 use crate::{
-    Notes, answers, audience, authors, channels, content, copy,
+    Notes, answers, authors, channels, content, copy,
     events::{
         NOTE_CREATED, NOTE_DELETED, NOTE_VISIBILITY_CHANGED, NoteCreated, NoteDeleted, NoteVisibilityChanged,
         RemovalReason,
@@ -958,10 +958,6 @@ impl Notes {
             )
             .await?;
         }
-        // An account that goes takes its questions along, all of them.
-        if !matches!(reason, RemovalReason::AccountDeleted) {
-            answers::sources_left(&mut *tx, note_ids).await?;
-        }
         let uncounted: Vec<_> = gone
             .iter()
             .filter(|note| note.listed)
@@ -1067,7 +1063,20 @@ impl Notes {
         // Taken with the lock held, so consumers can order racing changes
         // (the event's own time is when the transaction began).
         let changed_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
-        let updated = audience::share_with(&mut tx, &note, &applied, state).await?;
+        let sql = format!(
+            "UPDATE notes AS n SET visibility = $2, circle_id = $3, direct_user_ids = $4, listed = n.listed AND $2 = {public},
+                    author_locked = $5
+             WHERE n.id = $1 RETURNING {NOTE_COLUMNS}",
+            public = visibility::PUBLIC,
+        );
+        let updated: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(note.id)
+            .bind(applied.visibility)
+            .bind(applied.circle_id)
+            .bind(&applied.direct)
+            .bind(public && state.locked)
+            .fetch_one(&mut *tx)
+            .await?;
         assets::set_shown(&mut tx, &note_holder(updated.id), shown).await?;
         // Hashtag counts and the search index only know listed notes. (Only
         // a public note may carry the mark, so the update dropped it from a

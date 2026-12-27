@@ -261,7 +261,8 @@ writing assistant and Tokuly Bot.
     (notes says which), each only with the yes of its author and across no block (`Chat::ai_message_use_allowed`, as for
     messages), labelled `asker`, `member1`, never by name. An earlier answer of the bot goes with its note while all
     whose words it may repeat still say yes. A picture above is only named. The asker alone is told that notes were left
-    out; their authors are not asked, for there is no conversation to ask them in.
+    out; their authors are not asked, for there is no conversation to ask them in. Which notes go is told to notes before
+    they do (`NoteQuestions::reads`), so that the answer goes when one of them changes.
   - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
     instructions of a conversation.
   - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one

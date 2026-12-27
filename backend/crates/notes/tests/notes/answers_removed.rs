@@ -1,7 +1,7 @@
-//! Nobody reads in an answer of Tokuly Bot what they may not see: when a note comes to reach somebody it did not, or a
-//! note its answer was read from is gone or for fewer, the answer is removed. Nothing is asked for that: its author may. The bot of these tests
+//! An answer of Tokuly Bot stands on the notes that were read for it, the question and those above it: whatever changes
+//! one of them removes it, and nothing else does. Nothing is asked for that: the asker may. The bot of these tests
 //! repeats what it read ([`Ctx::repeats`]).
-use tokuly_core::adults_only;
+use tokuly_core::{adults_only, events::Event};
 use tokuly_notes::answers::Outcome;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -88,6 +88,17 @@ impl Ctx {
         assert!(all.len() == before.len() + 1 && all.is_sorted_by(|a, b| a < b), "{all:?}");
     }
 
+    async fn says(&self, topic: &str, data: serde_json::Value) {
+        let event = Event {
+            id: uuid::Uuid::now_v7(),
+            topic: topic.into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data,
+        };
+        self.notes.handle_event(event).await.unwrap();
+    }
+
     async fn staff_mark(&self, note: &Note, adults_only: bool) {
         let kind = SubjectType::SUBJECT_TYPE_NOTE;
         let marks = self.app.core.subjects.marks(kind).unwrap();
@@ -125,14 +136,11 @@ async fn the_mark_for_adults_goes_and_with_it_what_was_read_under_it() {
     ctx.edited(&alice, &note, |request| request.adults_only = Some(false)).await;
     ctx.is_removed_and_asked_again(&young, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("おとなのはなし"));
-    // Marked again it reaches fewer.
-    ctx.edited(&alice, &note, |request| request.adults_only = Some(true)).await;
-    assert!(ctx.answer_for(Some(&bob), &note).await.unwrap().text.starts_with("よんだよ"));
 
     // By staff.
     let note = ask().await;
     ctx.staff_mark(&note, true).await;
-    assert!(ctx.answer_for(Some(&bob), &note).await.unwrap().text.contains("おとなのはなし"), "as before");
+    assert!(ctx.answer_for(Some(&bob), &note).await.unwrap().text.contains("おとなのはなし"), "it was marked before");
     ctx.staff_mark(&note, false).await;
     ctx.is_removed_and_asked_again(&young, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("おとなのはなし"));
@@ -260,42 +268,33 @@ async fn a_note_deleted_while_it_is_read_for_an_answer_is_in_none() {
 }
 
 #[tokio::test]
-async fn an_answer_is_removed_only_when_somebody_comes_into_the_audience() {
+async fn another_audience_removes_the_answer_and_the_same_again_leaves_it() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
-    let (alice, friend, fan) = (ctx.member("alice").await, ctx.member("friend").await, ctx.member("fan").await);
+    let (alice, friend, other) = (ctx.member("alice").await, ctx.member("friend").await, ctx.member("other").await);
     ctx.befriend(&alice, &friend).await;
-    ctx.follow(&fan, &alice).await;
+    ctx.befriend(&alice, &other).await;
     bot.on_for(&alice);
-    let one = For(CIRCLE, ctx.circle(&alice, "クラス", &[&friend]).await, Vec::new());
-    let other = For(CIRCLE, ctx.circle(&alice, "ぶかつ", &[&friend]).await, Vec::new());
-    let friend_alone = named(&[&friend]);
+    let class = For(CIRCLE, ctx.circle(&alice, "クラス", &[&friend]).await, Vec::new());
+    let club = For(CIRCLE, ctx.circle(&alice, "ぶかつ", &[&friend]).await, Vec::new());
     let cases = [
-        (all(PUBLIC), all(FOLLOWERS), false),
-        (all(PUBLIC), friend_alone.clone(), false),
-        (all(FOLLOWERS), all(FRIENDS), false),
-        (all(FOLLOWERS), all(CLOSE), false),
-        (all(FOLLOWERS), one.clone(), false),
-        (all(FRIENDS), friend_alone.clone(), false),
-        (one.clone(), friend_alone.clone(), false),
-        (friend_alone.clone(), all(PRIVATE), false),
-        (all(PRIVATE), friend_alone.clone(), true),
-        (friend_alone.clone(), all(FRIENDS), true),
-        // Followers may be among them.
-        (all(FRIENDS), all(CLOSE), true),
-        (one.clone(), other, true),
-        (one, all(FRIENDS), true),
-        (all(CLOSE), all(FOLLOWERS), true),
-        (all(CLOSE), friend_alone, true),
-        (all(FRIENDS), all(FOLLOWERS), true),
+        (all(PUBLIC), all(PUBLIC), false),
+        (class.clone(), class.clone(), false),
+        (named(&[&friend, &other]), named(&[&other, &friend]), false),
+        (all(PUBLIC), all(FOLLOWERS), true),
         (all(FOLLOWERS), all(PUBLIC), true),
+        (all(FRIENDS), all(CLOSE), true),
+        (class, club, true),
+        (named(&[&friend, &other]), named(&[&friend]), true),
+        (named(&[&friend]), named(&[&friend, &other]), true),
+        (named(&[&friend]), all(PRIVATE), true),
     ];
-    for (n, (before, after, anew)) in cases.into_iter().enumerate() {
+    for (n, (before, after, removed)) in cases.into_iter().enumerate() {
         let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), None, &before).await;
         ctx.answered(&note, said("これだよ")).await;
         ctx.share(&alice, &note, &after).await;
         let says = ctx.answer_for(Some(&alice), &note).await.unwrap().text;
-        assert_eq!(says.is_empty(), anew, "case {n}: {:?} to {:?}", before.0, after.0);
+        assert_eq!(says.is_empty(), removed, "case {n}: {:?} to {:?}", before.0, after.0);
     }
 
     // One that failed has nothing to take back.
@@ -344,43 +343,10 @@ async fn an_audience_that_grows_by_itself_sees_all_the_answer_was_read_from() {
     ctx.staff_mark(&above, true).await;
     ctx.is_removed_and_asked_again(&late, &alice, &first).await;
     ctx.is_removed_and_asked_again(&late, &alice, &second).await;
-
-    // A locked account's notes are its followers', and everybody's once it is unlocked: with what was read for them.
-    ctx.set_locked(&alice, true).await;
-    ctx.deliver_lock_change(&alice).await;
-    let (_, _, second) = thread("鍵のなかのはなし", &all(PUBLIC)).await;
-    assert!(ctx.get_note(None, &second.id).await.is_err());
-    let (gone, _, last) = thread("けしたはなし", &all(PUBLIC)).await;
-    ctx.delete_note(&alice, &gone).await;
-    ctx.set_locked(&alice, false).await;
-    ctx.deliver_lock_change(&alice).await;
-    assert!(ctx.answer_for(None, &second).await.unwrap().text.contains("鍵のなかのはなし"));
-    ctx.is_removed_and_asked_again(&alice, &alice, &last).await;
 }
 
 #[tokio::test]
-async fn a_note_back_from_a_takedown_has_its_answer_unless_that_was_read_from_what_is_gone() {
-    let ctx = start().await;
-    let bot = Bot::of(&ctx).await;
-    let alice = ctx.member("alice").await;
-    bot.on_for(&alice);
-    let above = ctx.post_for(&alice, "フォロワーのはなし", None, &all(FOLLOWERS)).await;
-    let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), Some(&above), &all(FOLLOWERS)).await;
-    let text = ctx.repeats(&note).await;
-
-    let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.id).await;
-    ctx.give_back(&takedown).await;
-    assert_eq!(ctx.answer_for(Some(&alice), &note).await.unwrap().text, text);
-    assert_eq!(ctx.askings(&note).await.len(), 1);
-
-    let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.id).await;
-    ctx.delete_note(&alice, &above).await;
-    ctx.give_back(&takedown).await;
-    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
-}
-
-#[tokio::test]
-async fn what_was_read_is_kept_track_of_though_the_thread_breaks_before_the_answer_is_there() {
+async fn a_note_that_was_not_read_changes_nothing_though_the_thread_breaks_at_it() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
@@ -427,8 +393,25 @@ async fn only_the_author_asks_again_and_so_does_nothing_but_them() {
     assert!(ctx.ask_again(&alice, &ctx.post(&alice, "ひとりごと").await).await.unwrap().bot_answer.is_unset());
 }
 
+/// What becomes of the note above.
+#[derive(Debug, Clone, Copy)]
+enum Above {
+    Edited,
+    Warned,
+    Described,
+    Deleted,
+    Narrowed,
+    Widened,
+    Marked,
+    MarkedByStaff,
+    TakenDown,
+    PictureGone,
+    AuthorLocked,
+    AuthorSuspended,
+    AuthorErased,
+}
+
 #[tokio::test]
-#[ignore = "waits for a decision: an edit of a note above leaves the answer (#2838)"]
 async fn an_edit_of_a_note_above_removes_the_answer_that_was_read_from_it() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
@@ -437,11 +420,153 @@ async fn an_edit_of_a_note_above_removes_the_answer_that_was_read_from_it() {
     for (author, whom) in [(&alice, all(FOLLOWERS)), (&alice, all(PUBLIC)), (&bob, all(PUBLIC))] {
         let above = ctx.post_for(author, "5時にあつまる", None, &whom).await;
         let note = ctx.post_for(&alice, &format!("{}なんじ？", bot.at), Some(&above), &whom).await;
-        assert!(ctx.repeats(&note).await.contains("5時"));
+        let says = ctx.repeats(&note).await;
+        assert!(says.contains("5時"));
+        ctx.edited(author, &above, |_| ()).await;
+        assert_eq!(ctx.answer_for(Some(&alice), &note).await.unwrap().text, says, "it says the same");
         ctx.edited(author, &above, |request| request.text = "6時にあつまる".into()).await;
-        let answer = ctx.answer_for(Some(&alice), &note).await.unwrap();
-        assert_eq!(answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED), "{:?} {}", whom.0, author.handle);
-        assert_eq!(ctx.askings(&note).await.len(), 1, "nothing is asked by itself");
+        ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
+        assert!(ctx.repeats(&note).await.contains("6時"));
+    }
+}
+
+#[tokio::test]
+async fn every_change_of_a_note_above_removes_the_answers_read_from_it_and_no_other() {
+    use Above::*;
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let ask = format!("{}どう？", bot.at);
+    let kinds = [
+        Edited,
+        Warned,
+        Described,
+        Deleted,
+        Narrowed,
+        Widened,
+        Marked,
+        MarkedByStaff,
+        TakenDown,
+        PictureGone,
+        AuthorLocked,
+        AuthorSuspended,
+        AuthorErased,
+    ];
+    for (n, kind) in kinds.into_iter().enumerate() {
+        let (alice, bob) = (ctx.member(&format!("alice{n}")).await, ctx.member(&format!("bob{n}")).await);
+        for grown in [&alice, &bob] {
+            ctx.app.aged(grown, Some(30)).await;
+        }
+        bot.on_for(&alice);
+        // Of what is for fewer than everybody, the bot reads the asker's own alone.
+        let (writer, whom) = if matches!(kind, Widened) { (&alice, FOLLOWERS) } else { (&bob, PUBLIC) };
+        let picture = ctx.note_image(writer).await;
+        let root = ctx.post_for(&alice, "はじめ", None, &all(whom)).await;
+        let above = ctx
+            .post_with(writer, "上のノート", |request| {
+                request.reply_to_id = root.id.clone();
+                request.visibility = whom.into();
+                request.asset_ids = vec![picture.clone()];
+            })
+            .await;
+        let note = ctx.post_for(&alice, &ask, Some(&above), &all(whom)).await;
+        assert!(ctx.repeats(&note).await.contains("上のノート"));
+        // Read from that answer and so from the note; and one in another branch.
+        let next = ctx.post_for(&alice, &ask, Some(&note), &all(whom)).await;
+        ctx.repeats(&next).await;
+        let beside = ctx.post_for(&alice, &ask, Some(&root), &all(whom)).await;
+        let says = ctx.repeats(&beside).await;
+
+        match kind {
+            Edited => drop(ctx.edited(&bob, &above, |request| request.text = "なおした".into()).await),
+            Warned => drop(ctx.edited(&bob, &above, |request| request.content_warning = true).await),
+            Described => {
+                let details =
+                    AttachmentDetailsInput { asset_id: picture, alt_text: "ねこ".into(), ..Default::default() };
+                ctx.edited(&bob, &above, |request| request.attachment_details = vec![details]).await;
+            }
+            Deleted => ctx.delete_note(&bob, &above).await,
+            Narrowed => drop(ctx.share(&bob, &above, &all(FOLLOWERS)).await),
+            Widened => {
+                ctx.share(&alice, &root, &all(PUBLIC)).await;
+                // The answer beside is read from that one.
+                ctx.ask_again(&alice, &beside).await.unwrap();
+                assert_eq!(ctx.repeats(&beside).await, says);
+                ctx.share(&alice, &above, &all(PUBLIC)).await;
+            }
+            Marked => drop(ctx.edited(&bob, &above, |request| request.adults_only = Some(true)).await),
+            MarkedByStaff => ctx.staff_mark(&above, true).await,
+            TakenDown => drop(ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &above.id).await),
+            PictureGone => ctx.says("media.asset.deleted", serde_json::json!({ "asset_id": picture })).await,
+            AuthorLocked => {
+                ctx.set_locked(&bob, true).await;
+                ctx.deliver_lock_change(&bob).await;
+            }
+            AuthorSuspended => {
+                let ban = "UPDATE users SET banned_at = now() WHERE id = $1";
+                sqlx::query(ban).bind(bob.id).execute(&ctx.app.core.db).await.unwrap();
+                ctx.says("identity.user.banned", serde_json::json!({ "user_id": bob.id })).await;
+            }
+            AuthorErased => ctx.says("identity.user.deleted", serde_json::json!({ "user_id": bob.id })).await,
+        }
+        for note in [&note, &next] {
+            let answer = ctx.answer_for(Some(&alice), note).await.unwrap();
+            let is = (answer.state.as_known(), answer.text.as_str(), answer.can_ask_again);
+            assert_eq!(is, (Some(NOTE_ANSWER_STATE_REMOVED), "", true), "{kind:?}");
+            assert_eq!(ctx.askings(note).await.len(), 1, "{kind:?}: nothing is asked by itself");
+        }
+        assert_eq!(ctx.answer_for(Some(&alice), &beside).await.unwrap().text, says, "{kind:?}: another branch");
+    }
+}
+
+#[tokio::test]
+async fn what_changes_no_note_that_was_read_leaves_the_answer() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
+    bot.on_for(&alice);
+    let above = ctx.post(&bob, "上のノート").await;
+    let note = ctx.reply(&alice, &above, &format!("{}どう？", bot.at)).await;
+    let says = ctx.repeats(&note).await;
+    let (below, beside) = (ctx.reply(&bob, &note, "下").await, ctx.reply(&bob, &above, "となり").await);
+    for other in [&below, &beside] {
+        ctx.edited(&bob, other, |request| request.text = "なおした".into()).await;
+        ctx.share(&bob, other, &all(FOLLOWERS)).await;
+        ctx.delete_note(&bob, other).await;
+    }
+    // Numbers, a pin, and an edit and an audience that are as they were.
+    ctx.renote(&bob, &note).await;
+    ctx.renote(&alice, &above).await;
+    ctx.reply(&bob, &above, "もうひとつ").await;
+    let pin = PinNoteRequest { note_id: above.id.clone(), ..Default::default() };
+    let _: PinNoteResponse = ctx.note("PinNote", Some(&bob), &pin).await.unwrap();
+    ctx.edited(&bob, &above, |_| ()).await;
+    ctx.share(&bob, &above, &all(PUBLIC)).await;
+    assert_eq!(ctx.answer_for(None, &note).await.unwrap().text, says);
+}
+
+#[tokio::test]
+async fn changes_of_two_notes_above_at_once_do_not_wait_for_each_other() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let (alice, bob, carol) = (ctx.member("alice").await, ctx.member("bob").await, ctx.member("carol").await);
+    bot.on_for(&alice);
+    for _ in 0..3 {
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            let bobs = ctx.post(&bob, "ボブ").await;
+            let carols = ctx.reply(&carol, &bobs, "キャロル").await;
+            let note = ctx.reply(&alice, &carols, &format!("{}どう？", bot.at)).await;
+            ctx.repeats(&note).await;
+            asked.push(note);
+        }
+        for locked in [true, false] {
+            tokio::join!(ctx.set_locked(&bob, locked), ctx.set_locked(&carol, locked));
+            let (one, other) = tokio::join!(ctx.notes.sync_author(bob.id), ctx.notes.sync_author(carol.id));
+            assert!(one.is_ok() && other.is_ok(), "{one:?} {other:?}");
+        }
+        for note in &asked {
+            assert_eq!(ctx.answer_for(Some(&alice), note).await.unwrap().text, "");
+        }
     }
 }
 

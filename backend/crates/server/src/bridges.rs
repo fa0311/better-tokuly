@@ -101,9 +101,14 @@ impl NoteQuestions for NotesForBot {
                     text: note.text,
                     pictured: note.pictured,
                     answer: note.answer,
+                    answer_from: note.answer_from,
                 })
                 .collect(),
         }))
+    }
+
+    async fn reads(&self, note_id: Uuid, asking: i64, read: &[Uuid]) -> AppResult<bool> {
+        self.notes.reads(note_id, asking, read).await
     }
 
     async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()> {

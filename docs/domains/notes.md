@@ -37,20 +37,17 @@ Posts and stories:
     own composer tells them.
   - `note_answers` holds one row a note: asked, answered, failed or removed, at one `asking`, a number every asking gets
     anew. An answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
-  - **Nobody reads in an answer what they may not see.** An answer may repeat all the bot read. So it is removed at
-    once, and one being made is not taken (`take_back`):
-    - when the note's text is edited (one that does not mention the bot any more loses the place of the answer too);
-    - when the note comes to reach somebody it did not: `share_with` or `follow_mark` in `tokuly_notes::audience`, the
-      one place where the audience of a note (`visibility`, `circle_id`, `direct_user_ids`) and its mark for adults,
-      taken off by its author or by staff, change. What else changes them goes through there;
-    - when one of the author's own notes it was read from (`made_from`: those not everybody sees) is deleted, taken down,
-      marked for adults or shared with fewer.
-
-    A narrower audience, a restored takedown and an edit of anything else leave the answer. So do the audiences that grow
-    by themselves, for they are lists as they are now: another follower or friend, somebody new in a circle, a lifted
-    block, an account unlocked. Whoever comes in that way sees the note and all of its author's that the answer was read
-    from. **What everybody could read when the bot read it stays in the answer**, also when its author deletes it, hides
-    it or marks it for adults later, as in a note somebody wrote about it.
+  - **An answer stands on the notes that were read for it, and any change to one of them removes it at once**, whoever
+    makes it; one being made is not taken. These notes are the question and those above it that went to the AI service
+    (`note_answers.made_from`, with what an earlier answer among them was read from). A change is an edit (words,
+    warning, descriptions), another audience, the mark for adults, a picture taken away, the author's lock or
+    suspension or the end of it, and a deletion: by the author, by a takedown or with the account. A question back from a
+    takedown has lost its answer. What leaves the note as it was (an edit with the same words, the same audience again)
+    removes nothing, and neither do its numbers, a pin, a channel it is taken out of, or a list it is for that grows
+    (another follower or friend, somebody new in a circle): whoever comes in that way sees the question and all it was
+    answered from alike. The database does it, in the transaction of the change (`note_answers_take_back`, called by the
+    triggers of migration 0739 on `notes`), whatever writes the note. A question edited to mention the bot no more loses
+    the place of the answer too.
   - **Nothing is asked by itself.** A question is asked as the note is posted, or edited to be one, and again only when
     its author says so on the card (`AskBotAgain`), which they can wherever there is no answer: removed or failed. That
     counts for their hourly limit like the first time. So nobody else can use it up, and what they do to a note above
@@ -60,7 +57,7 @@ Posts and stories:
   - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
     sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only
     with a question marked so. Whether its author lets an AI service read it is the chat domain's to ask.
-  - It goes where the note goes and nowhere else: deleted, taken down, restored, erased and exported with it, and a
+  - It goes where the note goes and nowhere else: deleted, taken down, erased and exported with it, and a
     report quotes it with the note's words. The search, hashtags, trends, antennas, the activity log, echoes on the map,
     link cards, notifications and other servers have the note without it: they read the note's own text.
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's

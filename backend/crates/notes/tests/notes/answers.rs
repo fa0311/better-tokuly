@@ -165,7 +165,8 @@ async fn exactly_the_people_who_see_the_note_see_its_answer() {
     };
     let _: SetNoteVisibilityResponse = ctx.note("SetNoteVisibility", Some(&alice), &narrow).await.unwrap();
     assert!(ctx.get_note(Some(&fan), &note.id).await.is_err(), "narrowed with its note");
-    assert_eq!(ctx.answer_for(Some(&friend), &note).await.unwrap().text, "ひみつだね");
+    let answer = ctx.answer_for(Some(&friend), &note).await.unwrap();
+    assert_eq!(answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED), "it is another note now");
 }
 
 #[tokio::test]
@@ -210,7 +211,7 @@ async fn why_it_failed_and_what_was_left_out_the_asker_alone_is_told() {
 }
 
 #[tokio::test]
-async fn an_edit_of_the_words_removes_the_answer_and_one_of_anything_else_leaves_the_answer() {
+async fn an_edit_removes_the_answer_and_one_that_changes_nothing_leaves_it() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let alice = ctx.member("alice").await;
@@ -226,24 +227,33 @@ async fn an_edit_of_the_words_removes_the_answer_and_one_of_anything_else_leaves
     let note = ctx
         .edited(&alice, &note, |request| {
             request.content_warning = true;
+            request.content_warning_text = "映画のはなし".into();
+        })
+        .await;
+    assert_eq!(note.bot_answer.text, "最初の答え", "it says the same");
+    let note = ctx
+        .edited(&alice, &note, |request| {
+            request.content_warning = true;
             request.content_warning_text = "アニメのはなし".into();
         })
         .await;
-    assert_eq!(note.bot_answer.text, "最初の答え", "it answers the same words");
+    assert_eq!(note.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED));
+    ctx.ask_again(&alice, &note).await.unwrap();
+    ctx.answered(&note, said("アニメの答え")).await;
 
     let note = ctx.edited(&alice, &note, |request| request.text = format!("{}べつのこと", bot.at)).await;
     assert_eq!(
         (note.bot_answer.state.as_known(), note.bot_answer.text.as_str()),
         (Some(NOTE_ANSWER_STATE_REMOVED), "")
     );
-    assert_eq!(ctx.askings(&note).await.len(), 1, "nothing is asked by itself");
+    assert_eq!(ctx.askings(&note).await.len(), 2, "nothing is asked by itself");
     ctx.ask_again(&alice, &note).await.unwrap();
     let askings = ctx.askings(&note).await;
-    assert!(askings.len() == 2 && askings[0] < askings[1], "{askings:?}");
-    assert!(ctx.notes.question_of(id(&note.id), askings[0]).await.unwrap().is_none());
+    assert!(askings.len() == 3 && askings.is_sorted_by(|a, b| a < b), "{askings:?}");
+    assert!(ctx.notes.question_of(id(&note.id), askings[1]).await.unwrap().is_none());
     assert_eq!(ctx.question(&note).await.unwrap().text, note.text);
     assert!(
-        !ctx.answered_at(&note, askings[0], said("まえの言葉への答え")).await,
+        !ctx.answered_at(&note, askings[1], said("まえの言葉への答え")).await,
         "a late one is to words that are gone"
     );
     ctx.answered(&note, said("つぎの答え")).await;
@@ -334,7 +344,7 @@ async fn the_bot_reads_of_the_notes_above_what_everybody_who_sees_the_question_s
 }
 
 #[tokio::test]
-async fn the_answer_goes_and_comes_back_with_its_note() {
+async fn the_answer_goes_with_its_note_and_does_not_come_back_with_it() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
@@ -352,12 +362,14 @@ async fn the_answer_goes_and_comes_back_with_its_note() {
     let reported =
         subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_NOTE, &note.id, Some(bob.id)).await.unwrap().title;
     assert!(reported.contains(&"あ".repeat(300)) && reported.contains("Tokuly Bot"), "{reported}");
-    // Taken down with it, and back with it.
-    let seen = ctx.answer_for(Some(&alice), &note).await;
+    // Taken down with it; back, the note has the place of it.
     let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.id).await;
     assert_eq!(rows().await, 0);
     ctx.give_back(&takedown).await;
-    assert_eq!(ctx.answer_for(Some(&alice), &note).await, seen);
+    let back = ctx.answer_for(Some(&alice), &note).await.unwrap();
+    assert!(back.state == NOTE_ANSWER_STATE_REMOVED && back.text.is_empty() && back.can_ask_again);
+    ctx.ask_again(&alice, &note).await.unwrap();
+    ctx.answered(&note, said("長い答え")).await;
 
     // It is among what one takes along.
     let exporters = ctx.app.core.exporters.all();

@@ -18,8 +18,8 @@ use tokuly_media::assets::preview_url;
 use tokuly_proto::{common::SubjectType, identity::Profile};
 
 use crate::{
-    Notes, audience, counts,
-    hashtags::FoundHashtags,
+    Notes, counts,
+    hashtags::{self, FoundHashtags},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, TITLE_CHARS, named, note_path, story_path},
     remote::RemoteRow,
     visibility::{Viewer, sees_note, sees_story},
@@ -42,7 +42,7 @@ struct NoteSubjects(Notes);
 
 /// Where a note and a story are marked as for adults only.
 pub const NOTE_MARKS: Marks =
-    Marks { table: "notes", owner: "author_id", from_cases: true, follow: Some(audience::follow_mark) };
+    Marks { table: "notes", owner: "author_id", from_cases: true, follow: Some(hashtags::follow_mark) };
 pub const STORY_MARKS: Marks = Marks { table: "stories", owner: "owner_id", from_cases: true, follow: None };
 
 #[async_trait]
