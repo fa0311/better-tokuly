@@ -1857,6 +1857,24 @@ async fn a_known_hash_in_what_came_with_a_report_is_told_to_its_case_and_holds_n
     }
 }
 
+/// It may be as large as a video: one that only says it is a picture is not read into memory.
+#[tokio::test]
+async fn a_picture_as_large_as_a_video_that_came_with_a_report_is_not_read() {
+    let s = start_screening().await;
+    for (size, looked_at) in [(128 * 1024 * 1024_i64, true), (1024 * 1024 * 1024, false)] {
+        *s.told.asked.lock() = 0;
+        let file = s.upload(AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE, 40.0).await;
+        sqlx::query("UPDATE media_assets SET size_bytes = $2 WHERE id = $1")
+            .bind(asset_id(&file))
+            .bind(size)
+            .execute(&s.h.app.core.db)
+            .await
+            .unwrap();
+        s.h.media.screen_waiting(asset_id(&file)).await.unwrap();
+        assert_eq!(*s.told.asked.lock() > 0, looked_at, "{size} bytes");
+    }
+}
+
 /// A video of a secret talk comes as the file it is: its frames are looked at all the same.
 #[tokio::test]
 async fn frames_of_a_video_that_came_with_a_report_are_looked_at() {

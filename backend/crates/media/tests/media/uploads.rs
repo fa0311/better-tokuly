@@ -549,7 +549,7 @@ async fn an_encrypted_upload_is_stored_unread() {
     for (content_type, size, expected) in [
         ("image/jpeg", 1000, "UNSUPPORTED_CONTENT_TYPE"),
         ("application/pdf", 1000, "UNSUPPORTED_CONTENT_TYPE"),
-        ("application/octet-stream", 32 * 1024 * 1024 + 1, "FILE_TOO_LARGE"),
+        ("application/octet-stream", 1024 * 1024 * 1024 + 1, "FILE_TOO_LARGE"),
     ] {
         let refused =
             h.rpc::<_, CreateUploadResponse>("CreateUpload", Some(&alice), &declare(content_type, size)).await;

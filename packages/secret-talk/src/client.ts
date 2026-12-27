@@ -6,26 +6,26 @@
 import type { chat } from "@tokuly/api";
 import { type OutgoingMessage, personId } from "@tokuly/core/chat";
 import type { DecryptedFile } from "./evidence";
-import type { PreparedFile, SealedFile } from "./files";
+import type { PreparedFile, SealedFile, SealedUpload, StoredBytes } from "./files";
 import type { ExternalPart, MediaItem, Payload } from "./payload";
 import type { SafetyNumber } from "./safety";
 import type { FileRef } from "./shown-files";
 import type { SafetyComparison, SecretState } from "./state";
 import type { SecretTalks } from "./talks";
 
-export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile };
+export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile, SealedUpload };
 
-export interface SecretClientOptions {
+export interface SecretClientOptions<Stored extends StoredBytes = StoredBytes> {
   /** Loads the cryptography and makes the account's talks; asked again after a failure. */
-  open(userId: string): Promise<SecretTalks>;
+  open(userId: string): Promise<SecretTalks<Stored>>;
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
 }
 
-export class SecretClient {
-  private current: { userId: string; talks: Promise<SecretTalks> } | undefined;
+export class SecretClient<Stored extends StoredBytes = StoredBytes> {
+  private current: { userId: string; talks: Promise<SecretTalks<Stored>> } | undefined;
 
-  constructor(private readonly options: SecretClientOptions) {}
+  constructor(private readonly options: SecretClientOptions<Stored>) {}
 
   /** Brings a secret talk up to date; `members` are its two people. */
   sync(conversationId: string, members: string[], myId: string): void {
@@ -73,16 +73,11 @@ export class SecretClient {
   }
 
   /**
-   * Encrypts a file, and its preview, and uploads them with `upload`, which answers the ID of the
-   * stored bytes; `limit` is the most a file may have (`maxSecretFileBytes`).
+   * Encrypts a file and its preview, to be uploaded (`uploadsOf`); `limit` is the most a file may
+   * have (`maxSecretFileBytes`).
    */
-  async sendFile(
-    myId: string,
-    file: PreparedFile,
-    upload: (sealed: Uint8Array) => Promise<string>,
-    limit: number,
-  ): Promise<SealedFile> {
-    return (await this.talks(myId)).sendFile(file, upload, limit);
+  async sealFile(myId: string, file: PreparedFile, limit: number): Promise<SealedFile<Stored>> {
+    return (await this.talks(myId)).sealFile(file, limit);
   }
 
   /** A file of a message is on the screen until `hideFile`: `SecretState.files` says how far it is. */
@@ -100,7 +95,7 @@ export class SecretClient {
   }
 
   /** A file of a message, decrypted (`evidenceOf`); none when it is gone or is not what the message says. */
-  async readFile(ref: FileRef, myId: string): Promise<DecryptedFile | undefined> {
+  async readFile(ref: FileRef, myId: string): Promise<DecryptedFile<Stored> | undefined> {
     return (await this.talks(myId)).readFile(ref);
   }
 
@@ -124,7 +119,7 @@ export class SecretClient {
     await held?.talks.then((talks) => talks.close()).catch(() => {});
   }
 
-  private talks(userId: string): Promise<SecretTalks> {
+  private talks(userId: string): Promise<SecretTalks<Stored>> {
     if (this.current?.userId === userId) return this.current.talks;
     void this.close();
     const talks = this.options.open(userId);
@@ -139,6 +134,24 @@ export class SecretClient {
 /** The two people of a talk. */
 export function membersOf(conversation: chat.Conversation): string[] {
   return conversation.members.map((member) => personId(member) ?? "");
+}
+
+/** What an encrypted upload is declared as, whatever it holds. */
+export const SEALED_TYPE = "application/octet-stream";
+
+/** What of a file goes to the server: its preview first, which is small. */
+export const uploadsOf = <Stored extends StoredBytes>({
+  file,
+  preview,
+}: SealedFile<Stored>): SealedUpload<Stored>[] => (preview ? [preview, file] : [file]);
+
+/** What a message says of a file, once the server has all of it. */
+export function itemOf({ about, file, preview }: SealedFile): MediaItem {
+  const placed = ({ part, assetId }: SealedUpload) => {
+    if (!assetId) throw new Error("the file is not uploaded");
+    return { ...part, url: assetId };
+  };
+  return { ...about, file: placed(file), ...(preview && { preview: placed(preview) }) };
 }
 
 /**
@@ -171,7 +184,7 @@ export function payloadOf(
     return {
       t: "media",
       text: item.text,
-      items: sealed.map((file) => file.item),
+      items: sealed.map(itemOf),
       ...(reply ? { reply } : {}),
     };
   return { t: "text", text: item.text, ...(reply ? { reply } : {}) };

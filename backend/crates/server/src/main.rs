@@ -67,6 +67,8 @@ mod person_reach;
 mod reported_files;
 mod settings;
 #[cfg(test)]
+mod staff_changes;
+#[cfg(test)]
 mod stories_of_things;
 #[cfg(test)]
 mod testing;

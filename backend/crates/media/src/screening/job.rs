@@ -102,6 +102,9 @@ const FRAMES_FOR_SECOND: usize = 10;
 /// beside the model within the smallest `MODELS_MEM_LIMIT`
 /// (`compose.small.yaml`), since one asset is read at a time.
 const MAX_DECODED: u64 = 256 * 1024 * 1024;
+/// The largest file read as a picture, which takes all of it into memory. What comes with a report may
+/// be as large as a video, whatever it claims to be.
+const MAX_PICTURE_FILE: i64 = 128 * 1024 * 1024;
 /// Readings of one asset that may end with the process before it is given up
 /// on. Fewer than the tries of a job.
 const MOST_READS: i32 = 3;
@@ -370,6 +373,10 @@ impl Media {
                 if recipe::classify_declared(&row.content_type, "").class == ContentClass::AvContainer =>
             {
                 self.frames_of_file(row).await
+            }
+            AssetKind::ASSET_KIND_FILE if row.size_bytes > MAX_PICTURE_FILE => {
+                tracing::info!(asset_id = %row.id, size = row.size_bytes, "a file too large for a picture is not looked at");
+                Ok(Vec::new())
             }
             AssetKind::ASSET_KIND_FILE => {
                 let bytes = self

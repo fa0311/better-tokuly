@@ -1,11 +1,13 @@
 import { chat, create, media } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { type DecryptedFile, evidenceOf } from "./evidence";
+import { streamOf } from "./files";
 import { fileNameOf } from "./names";
 import type { ExternalPart } from "./payload";
 
+const discard = vi.fn();
 const file = (id: string): DecryptedFile => ({
-  content: new Uint8Array([1]),
+  content: { size: 1, stream: () => streamOf(new Uint8Array([1])), discard },
   part: { url: id, filename: `${id}.jpg`, contentType: "image/jpeg" } as ExternalPart,
 });
 
@@ -39,7 +41,9 @@ describe("the files of a reported message", () => {
     expect(await evidence.upload()).toEqual(["up-a", "up-b"]);
     expect(await evidence.upload()).toEqual(["up-a", "up-b"]);
     expect(send.mock.calls.map(([{ part }]) => part.url)).toEqual(["a", "b", "b"]);
-    expect(send.mock.calls[0]).toEqual([file("a"), media.AssetPurpose.REPORT_EVIDENCE]);
+    expect(send.mock.calls[0]?.[1]).toBe(media.AssetPurpose.REPORT_EVIDENCE);
+    // No decrypted copy stays, also of one that could not be sent.
+    expect(discard).toHaveBeenCalledTimes(3);
   });
 
   it("go without one that is broken, but never as if they were there", async () => {

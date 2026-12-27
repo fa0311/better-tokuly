@@ -10,9 +10,7 @@ export const reportedFiles = (message: chat.Message, myId: string): Evidence | u
     message,
     (ref) => secretTalks.readFile(ref, myId),
     async ({ content, part }, purpose) => {
-      const file = new File([content as Uint8Array<ArrayBuffer>], fileNameOf(part), {
-        type: part.contentType,
-      });
+      const file = new File([content], fileNameOf(part), { type: part.contentType });
       return (await uploadAndProcess(file, { purpose })).id;
     },
   );

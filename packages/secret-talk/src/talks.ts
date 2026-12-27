@@ -7,6 +7,7 @@
 import { type chat, errorReason, fromDate } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import type { ClientSource } from "@tokuly/core/query";
+import { uploadsOf } from "./client";
 import {
   type Claimed,
   type MessagePage,
@@ -19,15 +20,22 @@ import {
   type WireMessage,
 } from "./engine";
 import type { DecryptedFile } from "./evidence";
-import { type PreparedFile, type SealedFile, sendFile, UnreadableFile } from "./files";
-import { type ExternalPart, type Payload, partOf } from "./payload";
+import {
+  type FileDesk,
+  type PreparedFile,
+  type SealedFile,
+  type StoredBytes,
+  sealFile,
+  UnreadableFile,
+} from "./files";
+import type { ExternalPart, Payload } from "./payload";
 import { Refusal } from "./refusal";
 import type { SafetyNumber } from "./safety";
 import { type FileRef, ShownFiles } from "./shown-files";
 import type { SecretState, TalkStatus } from "./state";
 import type { DeviceStore } from "./store";
 
-export interface TalksOptions {
+export interface TalksOptions<Stored extends StoredBytes = StoredBytes> {
   /** The signed-in account. */
   userId: string;
   talks: ClientSource<typeof chat.SecretTalkService>;
@@ -38,10 +46,14 @@ export interface TalksOptions {
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
   files: {
+    desk: FileDesk<Stored>;
     /** The bytes at an address; rejects with an `UnreadableFile` when there are none. */
-    download(url: string): Promise<Uint8Array>;
-    /** Puts a decrypted file where the screens can read it, until it is let go. */
-    address(content: Uint8Array, part: ExternalPart): string | Promise<string>;
+    download(url: string): Promise<StoredBytes>;
+    /**
+     * Puts a decrypted file where the screens can read it, until it is let go. The stream fails when
+     * the file is not what its message says, also at its end: then nothing of it stays.
+     */
+    address(content: ReadableStream<Uint8Array>, part: ExternalPart): Promise<string>;
     release(address: string): void;
   };
 }
@@ -223,7 +235,7 @@ function serverApi(
   };
 }
 
-export class SecretTalks {
+export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
   private open:
     | { engine: Promise<SecretEngine>; store: DeviceStore; preparedAt: number }
     | undefined;
@@ -239,7 +251,7 @@ export class SecretTalks {
 
   private readonly files: ShownFiles;
 
-  constructor(private readonly options: TalksOptions) {
+  constructor(private readonly options: TalksOptions<Stored>) {
     this.files = new ShownFiles({
       open: async ({ conversationId, messageId, assetId }) =>
         (await this.engine()).file(conversationId, messageId, assetId),
@@ -334,33 +346,33 @@ export class SecretTalks {
   }
 
   /**
-   * A file of a message, decrypted, for whoever asked: it is not put on the screen. None when there
-   * is none to have; a failure may pass.
+   * A file of a message, decrypted to where the platform keeps files, for whoever asked: it is not put
+   * on the screen, and whoever asked discards it. None when there is none to have, which may only
+   * show at its last byte; another failure may pass.
    */
   async readFile({
     conversationId,
     messageId,
     assetId,
-  }: FileRef): Promise<DecryptedFile | undefined> {
+  }: FileRef): Promise<DecryptedFile<Stored> | undefined> {
     const engine = await this.engine();
-    return engine.file(conversationId, messageId, assetId).catch((error) => {
+    try {
+      const { content, part } = await engine.file(conversationId, messageId, assetId);
+      return { content: await this.options.files.desk.store(content), part };
+    } catch (error) {
       if (error instanceof UnreadableFile) return undefined;
       throw error;
-    });
+    }
   }
 
-  /** Encrypts a file and uploads it, for a message to name. */
-  sendFile(
-    file: PreparedFile,
-    upload: (sealed: Uint8Array) => Promise<string>,
-    limit: number,
-  ): Promise<SealedFile> {
-    return sendFile(file, upload, limit);
+  /** Encrypts a file and its preview, to be uploaded. */
+  sealFile(file: PreparedFile, limit: number): Promise<SealedFile<Stored>> {
+    return sealFile(file, this.options.files.desk, limit);
   }
 
   /**
    * Encrypts and sends; resolves with the message as the server stored it. `files` are those the
-   * payload names, with what they hold.
+   * payload names, as they were uploaded.
    */
   async send(
     conversationId: string,
@@ -372,17 +384,22 @@ export class SecretTalks {
     this.members.set(conversationId, members);
     const engine = await this.device();
     try {
-      const contents = files.flatMap((file) => file.contents);
-      const message = await engine.send(conversationId, members, clientId, payload, contents);
+      const uploads = files.flatMap(uploadsOf);
+      const message = await engine.send(
+        conversationId,
+        members,
+        clientId,
+        payload,
+        uploads.map(({ assetId = "", bytes }) => [assetId, bytes]),
+      );
       // The pictures its message shows at once are there with it.
-      const atOnce = files.flatMap(({ item }) => (item.preview ? [item.preview.url] : []));
-      for (const [assetId, content] of contents) {
-        const part = atOnce.includes(assetId) && partOf(payload, assetId);
-        if (part && !this.closed)
-          await this.files
-            .remember({ conversationId, messageId: message.id, assetId }, content, part)
-            .catch(() => {});
-      }
+      for (const { preview } of files)
+        if (preview?.assetId && !this.closed)
+          await this.files.remember({
+            conversationId,
+            messageId: message.id,
+            assetId: preview.assetId,
+          });
       const stored = this.sent.get(message.id);
       this.sent.delete(message.id);
       if (!stored) throw new Error("the sent message went missing");
@@ -409,6 +426,7 @@ export class SecretTalks {
     const engine = SecretEngine.create({
       api: serverApi(this.options, this.sent),
       store,
+      desk: this.options.files.desk,
       userId: this.options.userId,
       lock: this.options.lock,
       onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),

@@ -399,7 +399,7 @@ sent anywhere.
 - **Not readable.** One asset is read at a time, decoded in at most 256 MiB. One whose stored pictures cannot be read,
   or that ended the process three times, is given up on: what waits fails like any other broken file
   (`PROCESSING_FAILED`), what was shown at once stays, unscreened. A picture sent as a file that does not decode within
-  that size is not looked at.
+  that size, or is itself over 128 MiB, is not looked at.
 - **Held.** The one mechanism: the objects move from the public bucket to `held/` in the private one,
   so every URL any domain stored stops answering at once, for everybody. Domains do nothing for it and have no flag
   of their own. The owner gets presigned URLs, and so does a moderator who opens it from its case

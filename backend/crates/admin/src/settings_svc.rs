@@ -126,6 +126,8 @@ impl Admin {
                 .after(serde_json::json!({ "value": change.new }))
                 .record(&mut *tx)
                 .await?;
+        } else {
+            staff.change.set();
         }
         tx.commit().await?;
         if change.is_some() {
