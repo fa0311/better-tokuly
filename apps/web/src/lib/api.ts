@@ -1,5 +1,6 @@
 import { type Api, createApi, identity } from "@tokuly/api";
 import i18n from "#/lib/i18n";
+import { owedSignOut } from "#/lib/owed-sign-out";
 
 /**
  * The single API instance of the web app.
@@ -17,6 +18,7 @@ export function api(): Api {
     instance = createApi({
       baseUrl: `${window.location.origin}${API_PATH}`,
       client: "web",
+      owedSignOut,
       language: () => i18n.language,
     });
   }

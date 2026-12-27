@@ -20,6 +20,31 @@ export interface RefreshTokenStore {
    * account. A store without it is never switched back to.
    */
   beside?(): Promise<string[]>;
+  /**
+   * The person signs out, and the server is about to be told. From now on the store gives nothing
+   * out to go on with, but keeps the token until the session is over: `clear` follows once the
+   * server said so. Without that the store owes the ending and tries it again itself. A store
+   * without it only forgets the token; the app keeps what it owes on its own.
+   */
+  leave?(): Promise<void>;
+}
+
+/** What was to end with a sign-out: the session, and what else. */
+export interface SignOutScope {
+  /** Every session of the account. */
+  allSessions: boolean;
+  /** Every account of the browser. */
+  allAccountsOnDevice: boolean;
+}
+
+/**
+ * Where a client without a store of its own (the web, whose refresh token is a cookie it cannot see
+ * or delete) notes a sign-out the server has not answered yet. It outlives the page and is shared
+ * by the tabs, as the cookie is.
+ */
+export interface OwedSignOut {
+  read(): SignOutScope | null;
+  write(owed: SignOutScope | null): void;
 }
 
 export type SessionState =
@@ -65,6 +90,12 @@ const REFRESH_WAIT_MS = 10_000;
 const REFRESH_LIMIT_MS = 30_000;
 
 /**
+ * The longest a sign-out waits for the server. Then the person is signed out here all the same, and
+ * the ending is owed.
+ */
+const SIGN_OUT_WAIT_MS = 10_000;
+
+/**
  * How long a start waits for the server before it shows the account the app remembers. Shorter than
  * a call waits: on a connection that brings nothing the app opens with what it kept, and the answer
  * still counts when it comes.
@@ -104,6 +135,25 @@ function after(ms: number, giveUp: () => void): () => void {
     else giveUp();
   }, ms);
   return () => clearTimeout(timer);
+}
+
+/** `call`, whose signal it is given, answered within `ms`; past that it fails like a refused connection. */
+async function answeredWithin<T>(
+  ms: number,
+  request: AbortController,
+  call: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const { signal } = request;
+  // Raced, not only aborted: not every `fetch` settles when it is aborted.
+  const aborted = new Promise<never>((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+  const cancel = after(ms, () => request.abort(noAnswer()));
+  try {
+    return await Promise.race([call(signal), aborted]);
+  } finally {
+    cancel();
+  }
 }
 
 /** Refusals that are about the session itself: it ended, or is parked. */
@@ -147,6 +197,7 @@ export class Session {
   private expiresAtMs = 0;
   private refreshing: Promise<Refreshed> | null = null;
   private restoring: Promise<boolean> | null = null;
+  private settlingOwed: Promise<void> | null = null;
   private current: SessionState = { status: "unknown" };
   private readonly listeners = new Set<Listener>();
   private readonly accountListeners = new Set<AccountChangeListener>();
@@ -179,10 +230,12 @@ export class Session {
   /**
    * @param transport A transport WITHOUT the auth interceptor (refresh must
    *   not recurse into itself).
+   * @param owed For a client without a `store`.
    */
   constructor(
     transport: Transport,
     private readonly store?: RefreshTokenStore,
+    private readonly owed?: OwedSignOut,
   ) {
     this.auth = createClient(AuthService, transport);
   }
@@ -221,7 +274,11 @@ export class Session {
    * the session goes stale (see `onAccountChange`) and nothing is sent.
    */
   async adopt(response: AuthResponse): Promise<boolean> {
-    if (response.accessToken && response.me) this.signIns++;
+    if (response.accessToken && response.me) {
+      this.signIns++;
+      // The browser's cookie is this session's now: nothing is left to end the one before with.
+      this.owed?.write(null);
+    }
     return this.adoptUnlessOver(response, this.signOuts, this.signIns);
   }
 
@@ -248,9 +305,9 @@ export class Session {
     }
     if (response.refreshToken && this.store) {
       await this.store.set(response.refreshToken);
-      // Signed out while it was being kept: the store forgets it again.
+      // Signed out while it was being kept: the store forgets it again, or ends what it owes with it.
       if (signOuts !== this.signOuts) {
-        await this.store.clear();
+        if (!this.store.leave) await this.store.clear();
         return false;
       }
       // Signed in anew while it was being kept: the store has that sign-in's token to keep now.
@@ -294,6 +351,7 @@ export class Session {
    */
   assumeSignedOut(): void {
     if (this.current.status === "unknown") this.setState({ status: "signedOut" });
+    if (this.owed?.read()) void this.settleOwed();
   }
 
   /**
@@ -433,25 +491,17 @@ export class Session {
    */
   private async requestTokens(refreshToken: string): Promise<AuthResponse> {
     const request = new AbortController();
-    const { signal } = request;
-    // Raced, not only aborted: not every `fetch` settles when it is aborted.
-    const aborted = new Promise<never>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason));
-    });
-    const cancel = after(REFRESH_LIMIT_MS, () => request.abort(noAnswer()));
     this.requests.add(request);
     try {
-      const refreshed = this.auth
-        .refreshToken({ refreshToken }, { signal })
-        .catch(async (error) => {
+      return await answeredWithin(REFRESH_LIMIT_MS, request, (signal) =>
+        this.auth.refreshToken({ refreshToken }, { signal }).catch(async (error) => {
           const inUse = !this.store || this.store.beside;
           if (!inUse || errorReason(error) !== "SWITCH_REQUIRED") throw error;
           const parkedRefreshTokens = (await this.store?.beside?.()) ?? [];
           return this.auth.switchAccount({ refreshToken, parkedRefreshTokens }, { signal });
-        });
-      return await Promise.race([refreshed, aborted]);
+        }),
+      );
     } finally {
-      cancel();
       this.requests.delete(request);
     }
   }
@@ -460,6 +510,7 @@ export class Session {
     const { signOuts, signIns, adoptions } = this;
     /** Other tokens came meanwhile: a sign-in, or an earlier refresh answered late. */
     const superseded = () => signIns !== this.signIns || adoptions !== this.adoptions;
+    if (this.signedOutOnDevice()) return false;
     try {
       const refreshToken = this.store ? ((await this.store.get()) ?? "") : "";
       // The store may wait for the person (a keychain that asks for a password): what they did
@@ -472,6 +523,7 @@ export class Session {
       }
       const response = await this.requestTokens(refreshToken);
       if (superseded()) return this.peekAccessToken() !== null;
+      if (this.signedOutOnDevice()) return false;
       if (response.mfaRequired) {
         if (signOuts === this.signOuts) this.forget(response.sessionId);
         return false;
@@ -514,7 +566,11 @@ export class Session {
     if (this.accessTokenValue && Date.now() < this.expiresAtMs - REFRESH_MARGIN_MS) {
       return this.accessTokenValue;
     }
-    if (this.current.status === "signedOut") return null;
+    if (this.current.status === "signedOut") {
+      // Before whatever is asked: a sign-in would put its cookie in the place of the one that is left.
+      if (this.owed?.read()) await this.settleOwed();
+      return null;
+    }
     if (this.accessTokenValue && Date.now() < this.expiresAtMs) {
       // Still valid: refresh in the background, use the current one now.
       void this.refresh();
@@ -547,20 +603,69 @@ export class Session {
    * Signs out on the server and locally. `allAccountsOnDevice`: every
    * account of this browser too (a shared computer; native clients sign
    * their parked accounts out with the tokens they hold).
+   *
+   * The session is named by its refresh token as well, which outlives the access token: a sign-out
+   * long after the last request ends it all the same. Resolves to whether the server said that it
+   * is over. Without that the person is signed out here nonetheless, and the ending is owed: by
+   * the store (`leave`), or as `OwedSignOut`.
    */
-  async signOut(allSessions = false, allAccountsOnDevice = false): Promise<void> {
+  async signOut(allSessions = false, allAccountsOnDevice = false): Promise<boolean> {
     this.signOuts++;
     this.abortRequests();
-    const token = this.peekAccessToken();
-    try {
-      await this.auth.signOut(
-        { allSessions, allAccountsOnDevice },
-        { headers: token ? { authorization: `Bearer ${token}` } : undefined },
-      );
-    } catch {
-      // Signing out locally must always succeed.
-    }
-    await this.store?.clear();
+    const scope = { allSessions, allAccountsOnDevice };
+    const accessToken = this.peekAccessToken();
+    // A store that does not give it out (the app has moved it by then) leaves the access token.
+    const refreshToken = (await this.store?.get().catch(() => null)) ?? "";
+    // Noted before the server is asked: the window may close before it answers.
+    this.owed?.write(scope);
+    await this.store?.leave?.();
+    const ended = await this.endSession(scope, refreshToken, accessToken);
+    if (ended) this.owed?.write(null);
+    if (ended || !this.store?.leave) await this.store?.clear();
     this.forget();
+    return ended;
+  }
+
+  /** Tells the server that the session is left; whether it said that it is over. */
+  private async endSession(
+    scope: SignOutScope,
+    refreshToken: string,
+    accessToken: string | null,
+  ): Promise<boolean> {
+    // Without either the server would say yes and end nothing. (A browser's cookie is not seen here.)
+    if (this.store && !refreshToken && !accessToken) return false;
+    const headers = accessToken ? { authorization: `Bearer ${accessToken}` } : undefined;
+    try {
+      await answeredWithin(SIGN_OUT_WAIT_MS, new AbortController(), (signal) =>
+        this.auth.signOut({ ...scope, refreshToken }, { signal, headers }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Ends on the server what a sign-out left owed; it stays owed when that is not answered either. */
+  private settleOwed(): Promise<void> {
+    this.settlingOwed ??= this.payOwed().finally(() => {
+      this.settlingOwed = null;
+    });
+    return this.settlingOwed;
+  }
+
+  private async payOwed(): Promise<void> {
+    const scope = this.owed?.read();
+    if (scope && (await this.endSession(scope, "", null))) this.owed?.write(null);
+  }
+
+  /**
+   * Whether this browser was signed out, here or in another tab, and the server has not heard of it:
+   * the cookie is still good and is not gone on with. This tab is signed out then too.
+   */
+  private signedOutOnDevice(): boolean {
+    if (!this.owed?.read()) return false;
+    this.forget();
+    void this.settleOwed();
+    return true;
   }
 }
