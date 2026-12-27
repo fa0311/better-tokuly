@@ -260,7 +260,8 @@ impl Ask {
                 // Nothing is left of the answer: the question is unanswered again.
                 sqlx::query(
                     "UPDATE ask_questions
-                     SET folder = 1, answer_image = NULL, answer_image_asset_id = NULL, answer_audience = 0, answered_at = NULL, answer_edited_at = NULL
+                     SET folder = 1, answer_image = NULL, answer_image_asset_id = NULL, answer_audience = 0, answered_at = NULL, answer_edited_at = NULL,
+                         like_count = 0, comment_count = 0
                      WHERE id = $1",
                 )
                 .bind(answer.id)
@@ -268,6 +269,7 @@ impl Ask {
                 .await?;
                 if answer.is_answered() {
                     self.retract_answer(&mut tx, &answer, None).await?;
+                    outbound::subject_emptied(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, answer.id).await?;
                 }
             } else {
                 let updated: QuestionRow = sqlx::query_as(concat!(

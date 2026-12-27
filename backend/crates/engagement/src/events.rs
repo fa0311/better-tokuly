@@ -187,6 +187,7 @@ pub const CONTENT_REMOVED: &str = "admin.content.removed";
 /// The owning domain deleted a subject for good. Payload:
 /// `tokuly_core::outbound::SubjectDeleted`.
 pub const SUBJECT_DELETED: &str = tokuly_core::outbound::SUBJECT_DELETED_TOPIC;
+pub const SUBJECT_EMPTIED: &str = tokuly_core::outbound::SUBJECT_EMPTIED_TOPIC;
 /// A moderator resolved the case the reports were filed into. Payload:
 /// [`ReportResolved`].
 pub const REPORT_RESOLVED: &str = "admin.report.resolved";

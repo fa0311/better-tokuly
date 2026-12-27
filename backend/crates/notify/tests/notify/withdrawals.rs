@@ -274,6 +274,9 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
     )
     .data(serde_json::json!({ "question_id": question }));
     ctx.deliver_to_inbox(&asked).await;
+    // Who likes the answer is told of under the question's ID.
+    let subject = (SubjectType::SUBJECT_TYPE_QUESTION, question);
+    ctx.deliver_to_inbox(&about(&bob, "engagement.like", subject, serde_json::json!({}))).await;
     assert_eq!(ctx.inbox(&alice).await.notifications.len(), 4);
 
     withdraw_event(&ctx, "video.video.deleted", serde_json::json!({ "video_id": video, "owner_id": bob.id })).await;
@@ -291,8 +294,11 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         .await;
     assert!(kinds(&ctx, &alice).await.is_empty());
     assert_eq!(kinds(&ctx, &bob).await, ["ask.question"], "the question itself is still there");
-    // The question can be answered again, and that is announced.
+    // The question can be answered again, and that is announced. The first event handled again changes nothing of it.
+    let earlier = event("ask.answer.deleted", serde_json::json!({ "question_id": question, "owner_id": bob.id }));
     ctx.deliver_to_inbox(&answered).await;
+    ctx.notify.handle_event(earlier).await.unwrap();
+    assert_eq!(kinds(&ctx, &alice).await, ["ask.answered"]);
 }
 
 /// A prompt that is taken down takes what its owner was told of the responses along: there is no page to open. A

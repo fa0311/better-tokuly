@@ -257,6 +257,9 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
             .iter()
             .any(|e| e.topic == "ask.answer.deleted" && e.data["question_id"] == serde_json::json!(image_only.id))
     );
+    let emptied: Vec<_> =
+        events.iter().filter(|e| e.topic == "subject.emptied").map(|e| e.data["subject_id"].clone()).collect();
+    assert_eq!(emptied, [serde_json::json!(image_only.id)], "what people gave it went too; the other lost a picture");
     // The second keeps its text.
     let kept: GetQuestionResponse = ctx
         .call(

@@ -80,6 +80,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped`. What is remembered of an answer is only what the site said; a site that could not be asked is left alone for a while with `egress::pauses` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
+| How many comments your content has, for the reader | your copy of the number, moved by `core.comment_counts.apart(reader, kind, ids)`, asked once for a page ([below](#content-only-some-may-see)) |
 | Personal data export | a `DataExporter` in `core.exporters` |
 | A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
 | The card of the first link in a text of yours | `core.text_tables.register(…)` and `tokuly_media::text_links` ([media](../../domains/media.md#links-in-texts)) |
@@ -295,6 +296,7 @@ fit their order; "new" is an entity the transaction creates.
 | `spaces.room.started` | `space` | the room |
 | `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.removed`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
+| `subject.emptied` | `subject` | the subject's row, which stays |
 | `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
 | `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
@@ -424,6 +426,7 @@ These topics are requests to the generic domains, written through `tokuly_core::
 | `activity.recorded` | `outbound::activity` | feed |
 | `search.changed` | `outbound::index` / `unindex` | search |
 | `subject.deleted` | `outbound::subject_deleted` / `subjects_deleted` | engagement |
+| `subject.emptied` | `outbound::subject_emptied` | engagement |
 | `subject.restricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation, feed, live, video |
 | `subject.unrestricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation |
 
@@ -438,6 +441,14 @@ that the generic domains drop what they attached to it:
 - **Next to the domain's own deletion event**, not instead of it: notify and feed withdraw by
   `notes.note.deleted`, `video.video.deleted` and the like.
 - No actor; consumers treat a subject they know nothing about as done.
+
+What takes the place of another thing starts with nothing: no likes, comments, saves, shares, entries or
+notifications of the one before. A new thing gets a new ID, which gives that by itself. Where an ID outlives what
+it named (an answer has the ID of its question, and the question can be answered again), the domain emits
+`subject.emptied` in the transaction that takes the thing away, next to its own deletion event, and sets its own
+copies of the counters to 0. Consumers of these two events drop what was there **until the event was committed**
+(`Event::committed_at`) and nothing later: when they handle it, the next thing may be there already. An edit, a
+replaced file or a new date is the same thing, and keeps what people gave it.
 
 ## Addresses of pages
 

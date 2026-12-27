@@ -201,8 +201,9 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
 - `admin.content.restored` — what comes later about the content is delivered again; withdrawn entries stay away.
 - Deleted: `chat.message.deleted`, `engagement.comment.deleted`, `notes.note.deleted`, `notes.story.deleted`,
   `community.thread.deleted`, `video.playlist.deleted`, `video.video.deleted`, `shorts.short.deleted`,
-  `live.stream.deleted` — withdraw that ID. `ask.answer.deleted` withdraws the asker's `ask.answered` entries for
-  the question (not remembered: it can be answered again). `federation.interaction.withdrawn` withdraws that
+  `live.stream.deleted` — withdraw that ID. `ask.answer.deleted` withdraws what was told about the answer until then:
+  the asker's `ask.answered` entries and those of likes and comments on it, not that the question was asked (not
+  remembered: it can be answered again, and what is told of the next answer stays). `federation.interaction.withdrawn` withdraws that
   interaction's notifications, not the others about the note it answered.
 - Taken back: `social.friend.request_withdrawn`, `social.follow.request_withdrawn`,
   `federation.follow_request.withdrawn` — withdraw the notification of that `request_id`.

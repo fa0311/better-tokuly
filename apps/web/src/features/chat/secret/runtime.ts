@@ -4,6 +4,7 @@
  */
 import { chat } from "@tokuly/api";
 import { TransferError } from "@tokuly/core/errors";
+import { blobDesk, blobOf } from "@tokuly/secret-talk/blobs";
 import { UnreadableFile } from "@tokuly/secret-talk/files";
 import { IdbStore } from "@tokuly/secret-talk/idb";
 import { SecretTalks } from "@tokuly/secret-talk/talks";
@@ -12,11 +13,11 @@ import { messageClient } from "../api";
 import { useSecret } from "./talk";
 
 /** A file's encrypted bytes. The object store has no name for one that was removed. */
-async function download(url: string): Promise<Uint8Array> {
+async function download(url: string): Promise<Blob> {
   const response = await fetch(url, { cache: "no-store", credentials: "omit" });
   if (response.status === 404) throw new UnreadableFile("gone");
   if (!response.ok) throw new TransferError(response.status);
-  return new Uint8Array(await response.arrayBuffer());
+  return response.blob();
 }
 
 /**
@@ -26,7 +27,7 @@ async function download(url: string): Promise<Uint8Array> {
  */
 const SHOWN = /^(image\/(jpeg|png|gif|webp)|(video|audio)\/[\w.-]+)$/;
 
-export function openTalks(userId: string): SecretTalks {
+export function openTalks(userId: string): SecretTalks<Blob> {
   return new SecretTalks({
     userId,
     talks: () => api().service(chat.SecretTalkService),
@@ -39,12 +40,16 @@ export function openTalks(userId: string): SecretTalks {
         : work(),
     change: (update) => useSecret.setState(update),
     files: {
+      desk: blobDesk,
       download,
-      address: (content, { contentType }) =>
+      address: async (content, { contentType, size }) =>
         URL.createObjectURL(
-          new Blob([content as Uint8Array<ArrayBuffer>], {
-            type: SHOWN.test(contentType) ? contentType : "application/octet-stream",
-          }),
+          // The same bytes, not a copy of them, as what they are.
+          (await blobOf(content)).slice(
+            0,
+            size,
+            SHOWN.test(contentType) ? contentType : "application/octet-stream",
+          ),
         ),
       release: (address) => URL.revokeObjectURL(address),
     },

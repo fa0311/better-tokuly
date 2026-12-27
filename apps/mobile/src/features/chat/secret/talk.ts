@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
 import { forgetFetched } from "#/platform/fetched";
+import type { DiskFile } from "./disk-file";
 import { sweepShownFiles } from "./shown-files";
 import { removeSecretTalks } from "./storage";
 
@@ -56,7 +57,7 @@ export function useWaitedFor(
   return waitedFor;
 }
 
-export const secretTalks = new SecretClient({
+export const secretTalks = new SecretClient<DiskFile>({
   open: async (userId) => {
     const account = currentAccount();
     if (account?.userId !== userId) throw new AccountChanged();

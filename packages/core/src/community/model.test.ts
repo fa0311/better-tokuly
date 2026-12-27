@@ -99,9 +99,8 @@ describe("events", () => {
     expect(checkInOpen({ ...event, cancelled: true }, 11 * 3_600_000)).toBe(false);
   });
   it("counts the places left", () => {
-    expect(placesLeft({ capacity: 0, goingCount: 9 })).toBeUndefined();
-    expect(placesLeft({ capacity: 3, goingCount: 1 })).toBe(2);
-    expect(placesLeft({ capacity: 3, goingCount: 5 })).toBe(0);
+    expect(placesLeft({ placesLeft: undefined })).toBeUndefined();
+    expect(placesLeft({ placesLeft: 0 })).toBe(0);
   });
 });
 
