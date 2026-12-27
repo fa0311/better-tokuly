@@ -27,6 +27,7 @@ impl MomentService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let settings = self.settings_of(user_id).await?.to_proto();
             let Some(day) = self.today_of(&self.core.db, user_id).await?.map(|today| today.day) else {
                 return ok(GetTodayResponse { settings: settings.into(), ..Default::default() });
@@ -43,7 +44,7 @@ impl MomentService for Moments {
             };
             let unlocked = live.is_some();
             let rendered = match &live {
-                Some(moment) => self.render(user_id, true, std::slice::from_ref(moment)).await?.pop(),
+                Some(moment) => self.render(user_id, true, std::slice::from_ref(moment), read).await?.pop(),
                 None => None,
             };
             ok(GetTodayResponse {
@@ -65,8 +66,9 @@ impl MomentService for Moments {
     ) -> ServiceResult<PostMomentResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
+            let read = self.core.wheres.read_number().await?;
             let moment = self.post(user_id, request.to_owned_message()).await?;
-            let shown = self.render(user_id, true, std::slice::from_ref(&moment)).await?.pop();
+            let shown = self.render(user_id, true, std::slice::from_ref(&moment), read).await?.pop();
             ok(PostMomentResponse { moment: shown.into(), ..Default::default() })
         })
         .await
@@ -92,9 +94,10 @@ impl MomentService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let moment = self.require_visible(user_id, parse_id(request.moment_id)?).await?;
             let unlocked = moment.user_id == user_id || self.unlocked(user_id).await?;
-            let shown = self.render(user_id, unlocked, std::slice::from_ref(&moment)).await?.pop();
+            let shown = self.render(user_id, unlocked, std::slice::from_ref(&moment), read).await?.pop();
             ok(GetMomentResponse { moment: shown.into(), ..Default::default() })
         })
         .await
@@ -108,13 +111,14 @@ impl MomentService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<Cursor> = page.decode()?;
             let mut rows = self.friend_moments(user_id, after, page.fetch()).await?;
             let info = page.finish(&mut rows, |m| Cursor { posted_at: m.posted_at, id: m.id });
             let unlocked = self.unlocked(user_id).await?;
             ok(ListFriendMomentsResponse {
-                moments: self.render(user_id, unlocked, &rows).await?,
+                moments: self.render(user_id, unlocked, &rows, read).await?,
                 page: info.into(),
                 unlocked,
                 ..Default::default()
@@ -131,11 +135,13 @@ impl MomentService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_reads(user_id).await?;
+            let read = self.core.wheres.read_number().await?;
             if !self.unlocked(user_id).await? {
                 return ok(ListMapMomentsResponse::default());
             }
             let rows = self.friend_moments(user_id, None, MAP_LIMIT).await?;
-            let moments = self.render(user_id, true, &rows).await?.into_iter().filter(|m| m.r#where.is_set()).collect();
+            let moments =
+                self.render(user_id, true, &rows, read).await?.into_iter().filter(|m| m.r#where.is_set()).collect();
             ok(ListMapMomentsResponse { moments, unlocked: true, ..Default::default() })
         })
         .await

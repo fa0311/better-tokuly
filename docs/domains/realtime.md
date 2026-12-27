@@ -173,14 +173,16 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    does the `blockedUserId` push on the blocker's other tabs and devices;
    `friendRemovedUserId` never does: to the blocked person a block looks like
    an unfriend, and only the blocker hears of a block.
-4. **Versions only where order is lost.** Frames on one connection are in
-   order, so rules 1 and 2 need nothing from the server. A version is needed
-   where frames may be dropped or overtake each other, or one value has several
+4. **Versions only where order is lost.** Frames on one connection are in order,
+   so rules 1 and 2 need nothing from the server. A version is needed where
+   frames may be dropped or overtake each other, or one value has several
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
-   wallet `revision`, chat `seq` / `readSeq` and
-   `ReadState.version`, watch-party `sequence`, the emoji
-   catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the worker that writes it and whoever stops
-   it push from different processes). Where it exists, compare it on pushes and on reads.
+   the `readNumber` of what is on it and the `goneReadNumber` of what leaves it
+   ([geo](geo.md#what-leaves-a-map-says-so)), wallet `revision`, chat `seq` /
+   `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
+   catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the
+   worker that writes it and whoever stops it push from different processes).
+   Where it exists, compare it on pushes and on reads.
 5. **A value that many rows show is held once, by ID, with a version.** The rows
    carry the ID. Answers and pushes bring the values beside the rows, each once,
    for every ID the rows name. Whatever draws a row looks the value up, so a

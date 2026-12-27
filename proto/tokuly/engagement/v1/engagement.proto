@@ -1019,6 +1019,8 @@ message SubjectEngagement {
   // Empty says nothing about why. Only for a signed-in session: an application
   // never gets it.
   string where_id = 9;
+  // Of `where_id`, as in tokuly.common.v1.Where.read_number. 0 without one.
+  int64 where_read_number = 10;
 }
 
 message ShareTargetCount {

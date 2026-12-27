@@ -187,9 +187,9 @@ Everyone else gets the thing without a word that a position exists. Recording no
 ### What leaves a map says so
 
 Two events of the feed domain (`FeedEvent`) take happenings off an open map: `gone_where_id`, one of them, and
-`gone_user_id`, everything of a person. Each is the ID and nothing else, the same bytes whatever the cause. A block
-between friends sends what the end of a friendship sends; what goes besides are friends' things that name the other
-person or were made from their videos, which the list withholds from both as well.
+`gone_user_id`, everything of a person. Each is the ID and the number of the reading that found it gone, and nothing
+else, whatever the cause. A block between friends sends what the end of a friendship sends; what goes besides are
+friends' things that name the other person or were made from their videos, which the list withholds from both as well.
 
 They go to the open maps of the owner's friends who may not have it now, whether or not they did before: nothing
 remembers which map was given what, and a client ignores an ID it does not know.
@@ -213,6 +213,15 @@ remembers which map was given what, and a client ignores an ID it does not know.
   whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
   missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
   two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
+- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every reading
+  of the map's things has a number (`Geo::read_number`, the sequence `geo_read_numbers`), and a later one a higher number.
+  One that gives a `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each
+  `Where` carries it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone
+  draws it when it has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with
+  the higher number was therefore read from start to end after the other reading, and stays; one of a reading that was
+  still going on goes, which is the safe side: it is back when the map is read next. The number says nothing about the
+  cause or about anybody. It is not a version of the thing's row, because what a viewer gets hangs on much besides it:
+  blocks, friendships, circles, ages, suspensions.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale.
 
@@ -266,11 +275,13 @@ until the server takes it back, it is over, or the friendship ends. No pin is as
 **What the server takes back leaves the screen at once** (`applyFeedEvent` in `listing.ts`, the one place that handles
 the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing goes, `along` a recap and in a reel
 too; on `gone_user_id` everything of the person goes, and the lists are read again, since some of it may still be the
-viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
-ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
-list keeps its height and closes with its last line; a stack with one thing left is a bubble), its line in what
-happened at a place or a point (that sheet is about the spot and stays), and a reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read again if it is
-there, and keeps its room when its last face leaves.
+viewer's to see (they do not pop a second time). Both go through the read journal, an ID nothing here has is ignored,
+and what a [later reading](#what-leaves-a-map-says-so) gave stays. A `happened` that was read before its thing was
+found gone and arrives after it is not taken in. What is open on the thing closes with it and nothing else moves: its
+bubble, its line in a stack's list (the list keeps its height and closes with its last line; a stack with one thing
+left is a bubble), its line in what happened at a place or a point (that sheet is about the spot and stays), and a
+reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read
+again if it is there, and keeps its room when its last face leaves.
 
 An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
 front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
