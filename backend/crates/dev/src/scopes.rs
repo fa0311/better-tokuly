@@ -485,8 +485,8 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "ミッションの入れ替え、バッジと称号の表示設定（報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
-            "Reroll missions, choose the badges and title you show (claiming rewards and restoring a streak also need the coin permission)",
+            "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
+            "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
         ),
     },
     Scope {
@@ -802,6 +802,7 @@ mod tests {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
+        assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
 
