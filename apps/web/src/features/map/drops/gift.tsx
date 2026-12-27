@@ -16,6 +16,9 @@ export function useGiftChoice(coins: number) {
   return { terms, balance, short: balance !== undefined && balance < BigInt(coins) };
 }
 
+/** Two lines, whichever of the notes is in it: coins that arrive meanwhile move nothing below. */
+const NOTE = "min-h-10 px-1 text-xs leading-relaxed";
+
 /** Coins for the first who come: how many, among how many, and what becomes of them. */
 export function GiftFields({
   coins,
@@ -74,14 +77,14 @@ export function GiftFields({
             })}
           />
           {short ? (
-            <p role="alert" className="px-1 text-xs leading-relaxed font-bold text-danger">
+            <p role="alert" className={`${NOTE} font-bold text-danger`}>
               {t("drops.gift.short")}{" "}
               <Link to="/wallet/buy" className="text-brand underline underline-offset-2">
                 {t("drops.gift.buy")}
               </Link>
             </p>
           ) : (
-            <p className="px-1 text-xs leading-relaxed text-ink-soft">
+            <p className={`${NOTE} text-ink-soft`}>
               {terms.platformFeePercent > 0
                 ? t("drops.gift.terms", { fee: terms.platformFeePercent })
                 : t("drops.gift.termsFree")}

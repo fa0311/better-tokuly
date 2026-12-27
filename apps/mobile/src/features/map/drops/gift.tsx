@@ -74,29 +74,32 @@ export function GiftFields({
               return { value, label: t(key, count) };
             })}
           />
-          {short ? (
-            <View className="flex-row flex-wrap items-center gap-x-3 px-1">
-              <Text accessibilityRole="alert" className="text-xs font-bold text-danger">
-                {t("drops.gift.short")}
-              </Text>
-              <Pressable
-                testID="drop-gift-buy"
-                accessibilityRole="link"
-                onPress={onBuy}
-                className="min-h-11 justify-center active:opacity-70"
-              >
-                <Text className="text-xs font-black text-brand underline">
-                  {t("drops.gift.buy")}
+          {/* As high whichever of the two is in it: coins that arrive meanwhile move nothing below. */}
+          <View className="min-h-11 px-1">
+            {short ? (
+              <View className="flex-row flex-wrap items-center gap-x-3">
+                <Text accessibilityRole="alert" className="text-xs font-bold text-danger">
+                  {t("drops.gift.short")}
                 </Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Text className="px-1 text-xs leading-5 text-ink-soft">
-              {terms.platformFeePercent > 0
-                ? t("drops.gift.terms", { fee: terms.platformFeePercent })
-                : t("drops.gift.termsFree")}
-            </Text>
-          )}
+                <Pressable
+                  testID="drop-gift-buy"
+                  accessibilityRole="link"
+                  onPress={onBuy}
+                  className="min-h-11 justify-center active:opacity-70"
+                >
+                  <Text className="text-xs font-black text-brand underline">
+                    {t("drops.gift.buy")}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text className="text-xs leading-5 text-ink-soft">
+                {terms.platformFeePercent > 0
+                  ? t("drops.gift.terms", { fee: terms.platformFeePercent })
+                  : t("drops.gift.termsFree")}
+              </Text>
+            )}
+          </View>
         </>
       )}
     </View>
