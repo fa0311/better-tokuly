@@ -1920,7 +1920,7 @@ mod tests {
                 "chat.v1.SecretTalkService",
                 "StartSecretTalk RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
                  ClaimKeyPackages Commit ReportEpoch ListCommits ListWelcomes DeleteWelcome SendEncrypted \
-                 ListUnsent",
+                 GetEncryptedAttachments ListUnsent",
             ),
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
             ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
