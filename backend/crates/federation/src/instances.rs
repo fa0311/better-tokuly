@@ -405,7 +405,7 @@ impl Federation {
         let cancelled: Vec<(Option<Uuid>, String, String)> = sqlx::query_as(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2,
                     retry_at = NULL, completed_at = now(),
-                    activity = CASE WHEN kind = 'vote'
+                    activity = CASE WHEN kind IN ('update_actor', 'vote')
                                     THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
                AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)

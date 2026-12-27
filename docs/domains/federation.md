@@ -463,8 +463,8 @@ What other servers do, seen with Mastodon 5.0.4 and Misskey 2026.12.0:
 ## What could not be sent
 
 Nothing goes to a server that staff suspended, and nothing to any while the operator's switch is off, but what takes
-something back: the withdrawal of a note and the farewell of an account, at once and signed [with the key that server
-knows](#a-replaced-key). An `Update` of an account that meets this is cancelled, and its address marked in the same
+something back, at once: the withdrawal of a note, signed with the account's own key, and the farewell of an account,
+signed [with the key that server knows](#a-replaced-key). An `Update` of an account that meets this is cancelled, and its address marked in the same
 transaction (`federation_known_to.missed_since`, `missed.rs`).
 
 - The hourly housekeeping tells the marked addresses that can be reached again how the account stands then, whatever

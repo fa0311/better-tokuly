@@ -102,23 +102,29 @@ impl Federation {
         }
         let mut known: Vec<String> =
             sqlx::query_scalar("SELECT DISTINCT inbox FROM federation_known_to").fetch_all(&self.core.db).await?;
-        known.retain(|inbox| {
-            let covering = host_of(inbox).map(|host| covering_hosts(&host)).unwrap_or_default();
-            let_back.iter().any(|(host, _)| covering.contains(host))
-        });
-        let known = self.those_not_suspended(known).await?;
+        let is_of = |inbox: &str, servers: &[String]| {
+            host_of(inbox).is_some_and(|host| covering_hosts(&host).iter().any(|name| servers.contains(name)))
+        };
         let (hosts, times): (Vec<String>, Vec<Time>) = let_back.into_iter().unzip();
+        known.retain(|inbox| is_of(inbox, &hosts));
+        let mut known = self.those_not_suspended(known).await?;
         let mut tx = self.core.db.begin().await?;
-        known_to::missed_at(&mut tx, &known).await?;
-        // Suspended and let back again meanwhile, it has another turn.
-        sqlx::query(
-            "UPDATE federation_instances i SET let_back_at = NULL
-             FROM unnest($1::text[], $2::timestamptz[]) AS t (host, at) WHERE i.host = t.host AND i.let_back_at = t.at",
+        // Taken before anything is marked, in the order a decision about a server locks the two. Of two passes at once
+        // one marks: the other would mark again what the first has told by then. Suspended and let back again meanwhile,
+        // a server has another turn.
+        let taken: Vec<String> = sqlx::query_scalar(
+            "UPDATE federation_instances i SET let_back_at = NULL FROM (
+                 SELECT f.host FROM federation_instances f
+                 JOIN unnest($1::text[], $2::timestamptz[]) AS t (host, at) ON f.host = t.host AND f.let_back_at = t.at
+                 ORDER BY f.host FOR UPDATE OF f) locked
+             WHERE i.host = locked.host RETURNING i.host",
         )
         .bind(hosts)
         .bind(times)
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
+        known.retain(|inbox| is_of(inbox, &taken));
+        known_to::missed_at(&mut tx, &known).await?;
         tx.commit().await?;
         Ok(())
     }

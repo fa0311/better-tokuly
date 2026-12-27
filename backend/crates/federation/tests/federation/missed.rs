@@ -78,6 +78,14 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     // One key was replaced just before: its `Update` still waits.
     replace_key(&ctx, &rekeyed).await;
     decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    let profiles: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM federation_deliveries WHERE user_id = $1 AND status = 'cancelled' AND activity ? 'object'",
+    )
+    .bind(rekeyed.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(profiles, 0, "of an `Update` that will not go the profile is not kept");
     let before = remote.received().len();
     let key = replace_key(&ctx, &rekeyed).await;
     replace_key(&ctx, &left).await;
@@ -409,6 +417,36 @@ async fn an_account_known_at_many_addresses_is_told_over_several_passes_and_two_
     .unwrap();
     assert_eq!((all, addresses), (3000, 3000));
     assert_eq!(missed(&ctx, &yui).await, 0);
+}
+
+/// A pass that comes late to a server another one has seen to by then marks nothing there again.
+#[tokio::test]
+async fn of_two_passes_at_once_one_marks_the_addresses_of_a_server_that_was_let_back() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    known_at(&ctx, &yui, &host, &["/inbox"]).await;
+    let _alone = only_pass().await;
+    decide(&ctx, &staff, &host, "SUSPEND").await;
+    decide(&ctx, &staff, &host, "UNSPECIFIED").await;
+    // The other pass: it has the server, and has told everyone when it is done.
+    let mut other = ctx.app.core.db.begin().await.unwrap();
+    let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *other).await.unwrap();
+    let sees_to_it = "UPDATE federation_instances SET let_back_at = NULL WHERE host = $1";
+    sqlx::query(sees_to_it).bind(&host).execute(&mut *other).await.unwrap();
+    let ends = async {
+        let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+        while !sqlx::query_scalar::<_, bool>(waits).bind(pid).fetch_one(&ctx.app.core.db).await.unwrap() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        other.commit().await.unwrap();
+    };
+    let both = async { tokio::join!(ctx.fed.tell_missed(), ends) };
+    let (late, ()) = tokio::time::timeout(std::time::Duration::from_secs(60), both).await.expect("it waits");
+    late.unwrap();
+    assert_eq!(missed(&ctx, &yui).await, 0);
+    assert_eq!(queued(&ctx, &yui, &host).await, 0, "the other one told");
 }
 
 /// A decision covers the names below a server, and a name is one however it is written.
