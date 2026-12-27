@@ -29,14 +29,14 @@ Posts and stories:
   ([federation.md](federation.md#polls)); who did is kept until the poll ends (`note_poll_remote_votes`).
 - Tokuly Bot (`tokuly_notes::answers`): a note that mentions `@tokuly_bot` and whose author the bot answers has the
   answer on it (`Note.bot_answer`). **It is a part of the note, as a poll is, and no note of the bot's**: exactly the
-  people who see the note see it, no count moves, and nobody who follows the bot is shown anything. It has no likes and no replies; what is said about it answers the note, and a reply
-  that mentions the bot is the next question.
+  people who see the note see it, no count moves, and nobody who follows the bot is shown anything. It has no likes and
+  no replies; what is said about it answers the note, and a reply that mentions the bot is the next question.
   - Whether a note asks is decided before its transaction (`AskedBot`, which the [chat](chat.md) domain answers through a
     bridge: only it knows who switched the bot on and agreed to what) and written in it, so the note is born with the
     place of its answer. A mention that asks nothing says so to nobody: it would tell about the author's settings. Their
     own composer tells them.
-  - `note_answers` holds one row a note: asked, answered, failed or removed, at one `asking`, a number every asking gets anew. An
-    answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
+  - `note_answers` holds one row a note: asked, answered, failed or removed, at one `asking`, a number every asking gets
+    anew. An answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
   - **Nobody reads in an answer what they may not see.** An answer may repeat all the bot read. So it is removed at
     once, and one being made is not taken (`take_back`):
     - when the note's text is edited (one that does not mention the bot any more loses the place of the answer too);
@@ -55,7 +55,8 @@ Posts and stories:
     its author says so on the card (`AskBotAgain`), which they can wherever there is no answer: removed or failed. That
     counts for their hourly limit like the first time. So nobody else can use it up, and what they do to a note above
     costs nothing. Of two at once one asks.
-  - That an answer failed or was removed everybody sees; why, that one can ask again, and that notes above were not read for it, the author alone.
+  - That an answer failed or was removed everybody sees; why, that one can ask again, and that notes above were not read
+    for it, the author alone.
   - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
     sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only
     with a question marked so. Whether its author lets an AI service read it is the chat domain's to ask.
@@ -176,9 +177,9 @@ Emitted:
 - `notes.note.created` — a note, reply or quote note was posted.
 - `notes.note.deleted` — gone for good; `reason` is `author`, `moderation`, `account_deleted` or `media_deleted`.
 - `notes.note.edited` — the author changed a note's words within the edit window. Audience and media do not change.
-- `notes.note.asked` — a note asks Tokuly Bot, for the `asking`-th of all times one did: as it is posted, and each
-  time its author asks again. Consumed by chat, which answers it, and by notes itself, which has whoever is looking at the note
-  read it again.
+- `notes.note.asked` — a note asks Tokuly Bot, under the number `asking`: as it is posted or edited to ask, and
+  each time its author asks again. Consumed by chat, which answers it, and by notes itself, which has whoever is looking
+  at the note read it again.
 - `notes.note.answer_removed` — what Tokuly Bot answered to a note is taken back. Consumed by notes itself, for
   whoever is looking at the note.
 - `notes.note.visibility_changed` — the author changed who may see a note, or locked or unlocked their account
@@ -270,8 +271,8 @@ the reader muted count.
   nothing, and others who may see it have the new number with their next read.
 - `note_deleted_id`, `note_edited` (read again), `link_preview_resolved` (to the topic only when the note is listed;
   always to the author).
-- `bot_answer_changed_id` — what Tokuly Bot answers to the note is there, failed, was removed, or is asked for again: read the note again. It carries no
-  text, so whoever may not see the note any more learns nothing.
+- `bot_answer_changed_id` — what Tokuly Bot answers to the note is there, failed, was removed, or is asked for
+  again: read the note again. It carries no text, so whoever may not see the note any more learns nothing.
 - `poll_updated` — someone voted (coalesced) or the poll closed. Carries whether it closed and, only when everyone may
   see results, the voter count; clients read the note again.
 

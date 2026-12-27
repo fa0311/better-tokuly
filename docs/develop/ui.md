@@ -309,7 +309,7 @@ nobody can see is not worth work.
   first word. Who is at the end of the conversation stays at the end; for who reads further up nothing moves. The
   one control it has, to stop it, stands where its time comes to, in room of the same size.
 - **An answer that comes later has its room from the start**: what Tokuly Bot answers to a note stands on the note's card
-  at one height, asked, answered or failed; only the reader's own tap makes a long one grow.
+  at one height, asked, answered, failed or removed; only the reader's own tap makes a long one grow.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
   new badge or level, which comes up once they are done (`personBusy` of the web's `lib/page-held.ts`).

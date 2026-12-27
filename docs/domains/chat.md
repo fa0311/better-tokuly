@@ -185,7 +185,8 @@ writing assistant and Tokuly Bot.
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
     Wording 6 names the notes one wrote that somebody asks Tokuly Bot below, besides messages, the pictures one sent that
-    somebody shows it, and all else others can ask it about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    somebody shows it, and all else others can ask it about (the timetable and the pin on the map one shows them, with
+    what one is doing and one's name, and the places one
     made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
@@ -264,9 +265,10 @@ writing assistant and Tokuly Bot.
   - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
     instructions of a conversation.
   - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
-    asking of a note (notes numbers them; it asks again only when the asker does). A note's row goes when the note is deleted.
-  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is
-    one, with its pictures. The whole answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
+    asking of a note (notes numbers them; it asks again only when the asker does). A note's row goes when the note is
+    deleted.
+  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is one, with its pictures.
+    The whole answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
   the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.

@@ -6,8 +6,8 @@
 //! mark for adults, which `tokuly_core::adults_only` writes for the author and
 //! for staff, and says so to [`follow_mark`]. A note that reaches somebody new by
 //! either loses what Tokuly Bot answered to it, and answers read from a note that
-//! reaches fewer go ([`crate::answers`]). **Whatever else comes to change those columns goes
-//! through here.**
+//! reaches fewer go ([`crate::answers`]). **Whatever else comes to change those
+//! columns goes through here.**
 //!
 //! What changes who sees a note without changing for whom it is, needs nothing
 //! here: the lists themselves (followers, friends, circles, blocks), the lock

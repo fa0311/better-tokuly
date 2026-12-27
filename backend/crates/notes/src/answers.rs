@@ -32,8 +32,8 @@
 //!
 //! **Nothing is asked by itself.** Each asking is a call of the AI service that
 //! counts for the hourly limit of the note's author, so only what they do to ask
-//! makes one: to post the note, and [`Notes::ask_again`] where there is no
-//! answer (any more). Each has a number of its own.
+//! makes one: to post the note or write the bot into it, and
+//! [`Notes::ask_again`] where there is no answer (any more). Each has a number of its own.
 use std::{collections::HashMap, time::Duration};
 
 use async_trait::async_trait;
@@ -293,8 +293,8 @@ impl Notes {
     }
 
     /// The question a note asks at `asking`, while it waits for its answer; `None` once it is gone, was
-    /// answered or taken back. Keeps which of the author's notes it is read from (`made_from`), while they are held: if one of them
-    /// goes or is for fewer from then on, the answer does.
+    /// answered or taken back. Keeps which of the author's notes it is read from (`made_from`), while they are held:
+    /// if one of them goes or is for fewer from then on, the answer does.
     pub async fn question_of(&self, note_id: Uuid, asking: i64) -> AppResult<Option<Question>> {
         let core = &self.core;
         let sql = format!(
