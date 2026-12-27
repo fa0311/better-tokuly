@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2638_federation_handover_is_a_host.sql`, API `tokuly.federation.v1`
+`2639_federation_actor_said_at.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -75,6 +75,22 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - Likes, boosts, public replies and mentions from elsewhere count on our notes and
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
+
+## Which version stands
+
+Servers send what changed (`Update`), several at once and again later when a delivery failed, so an older version can
+arrive last. It never replaces a newer one:
+
+| What | What tells the order |
+|---|---|
+| A post, with its poll | `updated` of the post; then `published` of the activity (Misskey sets it on each); a post without `updated` is older than an edited one, as Mastodon takes it. Of two edits nothing orders, the last to arrive stands |
+| Counts of a poll nothing above orders (Mastodon says no time) | the greater total: neither Mastodon nor Misskey takes a vote back. A poll that is over does not open again |
+| What a notification quotes of a reply or mention | `updated`, else `published`; an `Update` with neither tells of no edit |
+| An account | `published` of the activity, and a document its server was asked for before the kept one was asked for or told is not taken. Mastodon says no time: the last to arrive stands until the account is read again |
+| Likes, boosts and replies of our notes | nothing is said: they are counted here, one change of a note after the other |
+
+These times are the other server's own, at most as far ahead of ours as a signature's may be (`signatures::MAX_SKEW`);
+one further ahead counts as now.
 
 ## Polls
 
@@ -371,7 +387,7 @@ Emitted:
 - `federation.interaction.edited` — the post of a reply or mention was edited
   there and is still public: `body` is what its notifications quote now, `emojis` the
   custom emoji of its server that the body names (name and picture, served here),
-  `edited_at` the post's `updated` (never later than its arrival).
+  `edited_at` which version that is ([Which version stands](#which-version-stands)).
 
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
 `federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or

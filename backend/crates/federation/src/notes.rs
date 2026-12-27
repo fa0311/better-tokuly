@@ -194,10 +194,20 @@ pub enum RemoteMediaKind {
     Audio,
 }
 
+/// When its server said something, by that server's own clock: what orders two versions of a post.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Said {
+    /// `updated` of the post.
+    pub updated: Option<Time>,
+    /// `published` of the activity that brought it.
+    pub sent: Option<Time>,
+}
+
 /// A public post from another server, its text sanitised ([`crate::html`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemotePost {
-    pub author: RemoteAuthor,
+    /// Its author's actor.
+    pub author_uri: String,
     /// Its ActivityPub object ID.
     pub uri: String,
     /// The post on its own server.
@@ -216,6 +226,7 @@ pub struct RemotePost {
     pub poll: Polled,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+    pub said: Said,
 }
 
 /// What a post from another server asks ([`crate::polls`]).
@@ -289,7 +300,7 @@ pub enum Taken {
 /// Where posts from other servers go. Every method writes in `tx`.
 #[async_trait]
 pub trait RemoteTimeline: Send + Sync + 'static {
-    /// `user_id` reads `author` from now on.
+    /// `user_id` reads `author` from now on: as its row, which `tx` holds, says it is.
     async fn add_reader(&self, tx: &mut PgConnection, user_id: Uuid, author: &RemoteAuthor) -> AppResult<()>;
     /// `user_id` no longer reads the author of `actor_uri` (`None`: anyone).
     async fn remove_reader(&self, tx: &mut PgConnection, user_id: Uuid, actor_uri: Option<&str>) -> AppResult<()>;

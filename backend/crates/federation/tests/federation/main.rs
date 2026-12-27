@@ -18,6 +18,7 @@ mod media;
 mod moderation;
 mod moving;
 mod on_its_way;
+mod order;
 mod own_polls;
 mod polls;
 mod publishing;
