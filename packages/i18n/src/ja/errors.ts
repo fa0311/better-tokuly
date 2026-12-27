@@ -22,6 +22,8 @@ export default {
   fileUnreadable: "ファイルを読み込めなかったよ。もう一度えらんでね",
   LOCATION_NOT_VERIFIED: "今いる場所を確認できなかったよ！位置情報をオンにしてね",
   LOCATION_TOO_COARSE: "正確な位置情報をオンにしてね！",
+  LOCATION_MOCKED:
+    "いまの場所は、ほかのアプリが決めてるみたい。そのアプリをオフにして、もう一度ためしてね",
   INVALID_CREDENTIALS: "メールアドレス、ハンドル、またはパスワードがちがうよ",
   INVALID_TOTP: "認証コードがちがうよ",
   ACCOUNT_BANNED:
@@ -779,8 +781,6 @@ export default {
   DROP_GONE: "このドロップはもうないよ",
   DROP_POSITION_STALE:
     "いまの場所がわからなかったよ。位置情報の共有をオンにして、もう一度ためしてね",
-  DROP_POSITION_MOCKED:
-    "いまの場所は、ほかのアプリが決めてるみたい。そのアプリをオフにして、もう一度ためしてね",
   DROP_NOT_HERE: "まだここにはいないみたい。ドロップのところでひらいてね",
   DROP_IS_ITS_PLACE: "ドロップは地図から外せないよ。いらなくなったら消してね",
   TOO_MANY_SAVED: "お気に入りがいっぱいだよ",

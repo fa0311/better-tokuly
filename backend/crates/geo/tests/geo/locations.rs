@@ -711,6 +711,54 @@ async fn watch_friend_locations_streams_a_snapshot_then_updates() {
     assert_eq!(anonymous.unwrap_err().reason, "SIGN_IN_REQUIRED");
 }
 
+/// A stream has no numbers to order its updates by: it leaves out the pin a removal overtook.
+#[tokio::test]
+async fn a_watched_stream_leaves_out_a_pin_read_before_the_removal() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    let request = WatchFriendLocationsRequest::default();
+    let watch = ctx.app.stream::<_, WatchFriendLocationsResponse>(
+        "tokuly.geo.v1.LocationService/WatchFriendLocations",
+        Some(&ren),
+        &request,
+        6,
+        SOON * 3,
+    );
+    tokio::pin!(watch);
+    let pin = |accuracy_meters: f64, read: i64| GeoEvent {
+        event: Some(Push::Location(Box::new(FriendLocation {
+            user_id: aoi.id.to_string(),
+            accuracy_meters,
+            ..Default::default()
+        }))),
+        location_read_sequence: read,
+        ..Default::default()
+    };
+    let (overtaken, later) = (1.0, 2.0);
+    let mut number = 10;
+    let messages = loop {
+        tokio::select! {
+            messages = &mut watch => break messages.unwrap(),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                number += 1;
+                let removal = GeoEvent {
+                    event: Some(Push::LocationRemovedUserId(aoi.id.to_string())),
+                    removal_sequence: number,
+                    ..Default::default()
+                };
+                for event in [removal, pin(overtaken, number - 1), pin(later, number)] {
+                    ctx.app.core.rt.notify_user(ren.id, &event).await;
+                }
+            }
+        }
+    };
+    let removal = messages.iter().position(|message| matches!(message.update, Some(Update::RemovedUserId(_))));
+    let Some(Update::Location(next)) = &messages[removal.expect("a removal") + 1].update else {
+        panic!("the pin read after the removal follows it: {messages:?}")
+    };
+    assert_eq!(next.accuracy_meters, later);
+}
+
 #[tokio::test]
 async fn friendship_changes_show_and_remove_pins() {
     let ctx = start().await;
@@ -865,7 +913,99 @@ async fn changes_to_who_is_on_the_map_are_numbered_against_the_snapshot() {
     assert_eq!(change(&mut rens).await, Some((aoi_id, true, 0)));
     // aoi never watched: the removal and the pin they were sent are not
     // numbered, so the count moves with nothing their app was not sent.
-    assert_eq!(snapshot(&ctx, &aoi).await, 0, "only what a watching app is sent is numbered");
+    assert_eq!(stored_count(&ctx, &aoi).await, None, "only what a watching app is sent is numbered");
+}
+
+/// Pushes overtake each other on their way: a pin says by the viewer's own
+/// count what it was read after, and a change of how the owner is seen is
+/// numbered, so an app can tell that a precise pin is from before the blur.
+#[tokio::test]
+async fn a_pin_says_which_changes_it_was_read_after() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let mut rens = ctx.open_app(&ren).await;
+    ctx.at(&aoi, somewhere()).await;
+    assert_eq!(numbered_pins(&mut rens).await.len(), 1);
+    // When it began would tell a viewer who is sent nothing that somebody moved.
+    assert_eq!(stored_count(&ctx, &ren).await, None, "an ordinary pin begins no count");
+    let read: ListFriendLocationsResponse =
+        ctx.location("ListFriendLocations", &ren, &ListFriendLocationsRequest::default()).await.unwrap();
+    let before = read.removal_sequence;
+    assert!(before > 0, "a count that is known is never 0");
+
+    ctx.at(&aoi, offset(somewhere(), 0.0, 60.0)).await;
+    let precise = numbered_pins(&mut rens).await;
+    assert!(!precise.is_empty());
+    assert!(precise.iter().all(|pin| (pin.number, pin.read) == (0, before)), "{precise:?}");
+
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    let blurred = numbered_pins(&mut rens).await;
+    assert_eq!(blurred.len(), 1, "{blurred:?}");
+    assert!(blurred[0].blurred && blurred[0].number == before + 1 && blurred[0].read == before + 1, "{blurred:?}");
+
+    // The count is lost: it goes on above what the app holds.
+    ctx.app.core.cache.del(&format!("geo:removals:{}", ren.id.simple())).await.unwrap();
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    let again = numbered_pins(&mut rens).await;
+    assert!(again.len() == 1 && !again[0].blurred && again[0].number > before + 1, "{again:?}");
+}
+
+/// A sample can take a while to record: who may see it is read when it is
+/// pushed, not when it came, or the pin would follow the removal.
+#[tokio::test]
+async fn a_sample_being_recorded_when_its_owner_is_banned_shows_nobody_a_pin() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let mut rens = ctx.open_app(&ren).await;
+
+    // Whoever uncovers a cell waits.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("LOCK TABLE geo_cells IN SHARE MODE").execute(&mut *held).await.unwrap();
+    let banned = async {
+        sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+            .bind(aoi.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        ctx.deliver("identity.user.banned", aoi.id, serde_json::json!({ "user_id": aoi.id })).await;
+    };
+    let samples = vec![sample(somewhere(), Utc::now())];
+    ctx.app.once_it_waits(held, ctx.report(&aoi, samples), banned).await;
+
+    let told = pushes(&mut rens, QUIET).await;
+    assert!(told.iter().any(|event| matches!(event, Push::LocationRemovedUserId(_))), "{told:?}");
+    assert!(!told.iter().any(|event| matches!(event, Push::Location(_))), "{told:?}");
+}
+
+/// The viewer's count of changes, if one has begun.
+async fn stored_count(ctx: &Ctx, viewer: &TestUser) -> Option<i64> {
+    let key = format!("geo:removals:{}", viewer.id.simple());
+    redis::cmd("GET").arg(key).query_async(&mut ctx.app.core.cache.conn()).await.unwrap()
+}
+
+/// A pin as its push numbers it.
+#[derive(Debug)]
+struct NumberedPin {
+    blurred: bool,
+    number: i64,
+    read: i64,
+}
+
+/// The pins pushed until nothing comes any more.
+async fn numbered_pins(listener: &mut FrameListener) -> Vec<NumberedPin> {
+    let mut found = Vec::new();
+    while let Some(frame) = listener.next(QUIET).await {
+        let Some(event) = frame.event::<GeoEvent>() else { continue };
+        let Some(Push::Location(pin)) = event.event else { continue };
+        found.push(NumberedPin {
+            blurred: pin.precision == GhostMode::GHOST_MODE_BLURRED,
+            number: event.removal_sequence,
+            read: event.location_read_sequence,
+        });
+    }
+    found
 }
 
 /// A viewer whose app is not open but who has a snapshot on its way is

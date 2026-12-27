@@ -3,14 +3,15 @@
 //! One durable consumer hears the topics the catalogue draws on. For each
 //! event it works out which webhook event types it is and for which
 //! accounts, and stores a delivery for every active webhook of those
-//! accounts that subscribed to the type.
+//! accounts that subscribed to the type and may hear it
+//! ([`Dev::hears`]).
 //!
 //! Almost all events concern nobody with a webhook, so the common case is
 //! made free: the set of event types that *any* active webhook subscribes
 //! to is kept in memory, and an event of no subscribed type is dropped
 //! without touching the database.
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, hash_map::Entry},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -26,6 +27,7 @@ use tokuly_core::{
 use crate::{
     Dev,
     delivery::envelope,
+    webhook_holders::{Hears, Holder},
     webhooks::{EVENT_TYPES, EventType, Source},
 };
 
@@ -132,8 +134,8 @@ fn notification_data(request: &NotificationRequest) -> serde_json::Value {
 
 impl Dev {
     /// Whether one more delivery may go to the host of `url` on behalf of
-    /// `owner` this minute. All webhooks of one person — their bots'
-    /// included — share the budget per host, so that subscribing many of
+    /// `owner` this minute. All webhooks about one person (their bots' and
+    /// those of the applications they use included) share the budget per host, so that subscribing many of
     /// them to a busy event cannot turn Tokuly into a flood aimed at
     /// somebody's server. Events over the budget are dropped, not queued.
     async fn within_delivery_budget(&self, owner: Uuid, url: &str) -> AppResult<bool> {
@@ -185,6 +187,7 @@ impl Dev {
         }
         let subscribed = self.subscribed_types().await?;
         let mut stored = 0;
+        let mut heard: HashMap<Holder, Hears> = HashMap::new();
         for event_type in candidates.into_iter().filter(|event_type| subscribed.contains(event_type.name)) {
             let (accounts, data) = match event_type.source {
                 Source::Topic { accounts, .. } => (accounts_in(&event.data, accounts), event.data.clone()),
@@ -203,34 +206,40 @@ impl Dev {
             if accounts.is_empty() {
                 continue;
             }
-            // Suspended and deleted accounts, and bots that are switched off
-            // or whose owner is suspended, stay silent; so do accounts under
-            // the minimum age or held until they confirm their address, and
-            // their bots.
-            let webhooks: Vec<(Uuid, String, Uuid, Option<chrono::NaiveDate>, String, bool)> = sqlx::query_as(
-                "SELECT w.id, w.url, COALESCE(u.bot_owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone),
-                        CASE WHEN o.id IS NULL THEN u.email_verified_at ELSE o.email_verified_at END IS NOT NULL
-                 FROM dev_webhooks w
-                 JOIN users u ON u.id = w.account_id
-                 LEFT JOIN dev_bots b ON b.user_id = w.account_id
-                 LEFT JOIN users o ON o.id = u.bot_owner_id
-                 WHERE w.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]
-                   AND u.banned_at IS NULL AND u.deleted_at IS NULL AND b.disabled_at IS NULL AND o.banned_at IS NULL",
+            #[derive(sqlx::FromRow)]
+            struct Subscription {
+                id: Uuid,
+                url: String,
+                #[sqlx(flatten)]
+                holder: Holder,
+                /// The person behind the account.
+                owner: Uuid,
+            }
+            let subscriptions: Vec<Subscription> = sqlx::query_as(
+                "SELECT w.id, w.url, h.account_id, h.consent_id, h.token_id, COALESCE(u.bot_owner_id, u.id) AS owner
+                 FROM dev_webhook_holders h
+                 JOIN dev_webhooks w ON w.holder_id = h.id
+                 JOIN users u ON u.id = h.account_id
+                 WHERE h.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]",
             )
             .bind(&accounts)
             .bind(event_type.name)
             .fetch_all(&self.core.db)
             .await?;
             let payload = envelope(event.id, event_type.name, event.occurred_at, data);
-            for (webhook_id, url, owner, birthdate, time_zone, confirmed) in webhooks {
-                if self.identity.too_young(birthdate, &time_zone) || self.identity.held_for_email(confirmed) {
+            for Subscription { id, url, holder, owner } in subscriptions {
+                let hears = match heard.entry(holder) {
+                    Entry::Occupied(known) => known.into_mut(),
+                    Entry::Vacant(new) => new.insert(self.hears(&holder).await?),
+                };
+                if !hears.allows(event_type) {
                     continue;
                 }
                 if !self.within_delivery_budget(owner, &url).await? {
-                    tracing::debug!(%webhook_id, "webhook delivery dropped: too many events for this host in a minute");
+                    tracing::debug!(webhook_id = %id, "webhook delivery dropped: too many events for this host in a minute");
                     continue;
                 }
-                if self.queue_delivery(webhook_id, event.id, event_type.name, &payload, None).await?.is_some() {
+                if self.queue_delivery(id, event.id, event_type.name, &payload, None).await?.is_some() {
                     stored += 1;
                 }
             }

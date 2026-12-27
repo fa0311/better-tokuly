@@ -44,7 +44,7 @@ function sample(lat: number, lng: number, minutesAgo = 0, extra: Record<string, 
 async function report(
   request: APIRequestContext,
   who: Account,
-  ...samples: ReturnType<typeof sample>[]
+  ...samples: (ReturnType<typeof sample> & { mocked?: boolean })[]
 ) {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, who);
 }
@@ -429,6 +429,12 @@ test("a composer says why a post would not be on the map, and lets it be once it
   await expect(page.getByText("いまの場所がとどいてないよ")).toBeVisible();
   await expect(onTheMap).toBeDisabled();
   await expect(onTheMap).not.toBeChecked();
+
+  // One that another app made up.
+  await report(request, me, { ...sample(HERE.lat, HERE.lng), mocked: true });
+  await compose();
+  await expect(page.getByText("ほかのアプリが場所を決めてるみたい")).toBeVisible();
+  await expect(onTheMap).toBeDisabled();
 
   await report(request, me, sample(HERE.lat, HERE.lng));
   await compose();

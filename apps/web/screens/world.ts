@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { APIRequestContext } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
-import { askPayment, consentToPay, shopApplication } from "../e2e/app-payments";
+import { askPayment, consentTo, shopApplication } from "../e2e/app-payments";
 import {
   createCommunity,
   createThread,
@@ -1507,7 +1507,18 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { appId: mini.id, revision: review.revision, approve: true },
         admin,
       );
-      const shop = await shopApplication(request, stranger);
+      const shop = await shopApplication(request, stranger, SHOP_SCOPES);
+      // What the person sees of an application they allowed: that it has things sent on.
+      const hook = await request.post(`/api/${DEV}.WebhookService/CreateWebhook`, {
+        data: {
+          url: "https://hooks.example.com/tokuly",
+          eventTypes: ["friend.added", "chat.message_received"],
+        },
+        headers: {
+          authorization: `Bearer ${await consentTo(request, shop, me, SHOP_SCOPES)}`,
+        },
+      });
+      if (!hook.ok()) throw new Error(await hook.text());
       return {
         app: app.id,
         clientId: app.clientId ?? app.id,
@@ -1832,9 +1843,12 @@ async function renewParty(request: APIRequestContext, world: World): Promise<voi
   world.video.partyCode = session.party.code;
 }
 
+/** What the application of the payments may do besides: be told of friends and messages. */
+const SHOP_SCOPES = ["wallet:write", "dev:write", "social:read", "chat:read"];
+
 /** A payment the application asks `person` for; it waits 15 minutes for their answer. */
 async function payment(request: APIRequestContext, shop: string, person: Account): Promise<string> {
-  const token = await consentToPay(request, shop, person);
+  const token = await consentTo(request, shop, person);
   return (await askPayment(request, token, `screens-${Date.now()}`)).payment.id;
 }
 

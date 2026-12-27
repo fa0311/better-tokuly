@@ -54,21 +54,24 @@ async fn a_bot_is_handed_over_once_the_receiver_accepts() {
     let request = CreateBotTokenRequest {
         bot_id: bot.clone(),
         name: "runner".into(),
-        scopes: vec!["identity:read".into()],
+        scopes: vec!["identity:read".into(), "dev:write".into(), "social:read".into()],
         ..Default::default()
     };
     let token: CreateBotTokenResponse =
         ctx.app.call(&format!("{BOT_SERVICE}/CreateBotToken"), Some(&owen), &request).await.unwrap();
     let as_bot = with_token(&owen, &token.secret);
     whoami(&ctx, &as_bot).await.expect("the token works before");
-    sqlx::query(
-        "INSERT INTO dev_webhooks (account_id, url, event_types, secret_sealed, secret_hint)
-         VALUES ($1, 'https://owen.example/hook', '{}', '\\x00', 'x')",
-    )
-    .bind(bot_uuid)
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
+    // One its owner made at a screen, one made with the token.
+    let request = CreateWebhookRequest {
+        url: "https://hooks.example.com/owen".into(),
+        event_types: vec!["friend.added".into()],
+        bot_id: bot.clone(),
+        ..Default::default()
+    };
+    let _: CreateWebhookResponse =
+        ctx.app.call(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(&owen), &request).await.unwrap();
+    create_webhook(&ctx, &as_bot, "https://hooks.example.com/runner", &["friend.added"]).await;
+    assert_eq!(webhooks_about(&ctx, bot_uuid).await, 2);
     let before = chrono::Utc::now();
 
     let offered = offer(&ctx, &owen, &bot, &rita.id.to_string()).await.unwrap();
@@ -93,12 +96,7 @@ async fn a_bot_is_handed_over_once_the_receiver_accepts() {
     assert!(whoami(&ctx, &as_bot).await.is_err(), "the previous owner's token is refused");
     assert_eq!(get_bot(&ctx, &owen, &bot).await.unwrap_err().reason, "BOT_NOT_FOUND");
     get_bot(&ctx, &rita, &bot).await.unwrap();
-    let hooks: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE account_id = $1")
-        .bind(bot_uuid)
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(hooks, 0, "webhooks pointing at the previous owner's server are gone");
+    assert_eq!(webhooks_about(&ctx, bot_uuid).await, 0, "webhooks pointing at the previous owner's server are gone");
     let revoked: String = sqlx::query_scalar("SELECT revoked_reason FROM dev_tokens WHERE user_id = $1")
         .bind(bot_uuid)
         .fetch_one(&ctx.app.core.db)

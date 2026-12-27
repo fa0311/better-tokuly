@@ -16,7 +16,7 @@ use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRem
 
 use crate::{
     Geo,
-    fanout::{PinNews, Recipients},
+    fanout::PinNews,
     geocode::Gazetteer,
     places::{PLACE_COLUMNS, PlaceRow},
 };
@@ -155,8 +155,8 @@ impl Geo {
 
     /// Two users became friends: each sees the other's pin at once.
     async fn became_friends(&self, a: Uuid, b: Uuid) -> AppResult<()> {
-        self.show_appeared(a, Recipients::Only(&[b])).await?;
-        self.show_appeared(b, Recipients::Only(&[a])).await
+        self.refresh_viewers(a, &[b]).await?;
+        self.refresh_viewers(b, &[a]).await
     }
 
     /// A friendship ended (unfriended or blocked): the two disappear from
@@ -200,7 +200,7 @@ impl Geo {
     /// A lifted ban: the account is back on its friends' maps.
     async fn unhide_user(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
-        self.show_appeared(user_id, Recipients::Friends).await
+        self.refresh_friends(user_id).await
     }
 
     /// A banned account disappears from its friends' maps.
