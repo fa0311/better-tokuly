@@ -413,7 +413,6 @@ async fn muted_words_hold_a_post_for_review() {
     assert_eq!(ctx.thread_titles(Some(&author), &community).await, vec!["おまえﾊﾞｶだろ"]);
     assert_eq!(ctx.get_thread(Some(&moderator), &held.id).await.unwrap().state, PostState::POST_STATE_HIDDEN);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 0);
-    assert!(ctx.community_events("community.thread.created", &community.id).await.is_empty());
     assert!(ctx.search_changes("thread", &held.id).await.is_empty());
     assert!(!pushes(&mut topic).await.iter().any(|push| matches!(push, Pushed::ThreadCreated(_))));
     // The author is told it waits; the staff is told there is something to look at.
@@ -503,7 +502,6 @@ async fn muted_words_hold_a_post_for_review() {
     review(&ctx, &moderator, thread_post(&held), ReviewDecision::REVIEW_DECISION_RESTORE, "").await.unwrap();
     assert_eq!(ctx.get_thread(Some(&reader), &held.id).await.unwrap().state, PostState::POST_STATE_VISIBLE);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 2);
-    assert_eq!(ctx.app.events_by("community.thread.created", author.id).await.len(), 1);
     assert_eq!(ctx.search_changes("thread", &held.id).await.last().unwrap()["doc"]["title"], "おまえﾊﾞｶだろ");
     assert!(
         pushes(&mut topic)
@@ -620,11 +618,6 @@ async fn enough_reports_hide_a_post_until_the_staff_looked() {
     // Restored by the staff, the same crowd cannot hide it again.
     review(&ctx, &moderator, thread_post(&thread), ReviewDecision::REVIEW_DECISION_RESTORE, "").await.unwrap();
     assert!(visible(&reporters[3]).await);
-    assert_eq!(
-        ctx.app.events_by("community.thread.created", author.id).await.len(),
-        1,
-        "it was announced once, when it was written"
-    );
     for reporter in &reporters {
         ctx.report(reporter, kind, &thread.id).await;
     }

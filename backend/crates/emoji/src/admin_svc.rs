@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
-    events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -15,7 +14,7 @@ use crate::{
     catalog_svc::MODERATOR,
     categories,
     emojis::{self, Admission, Edit, Effects, NewEmoji, Tx},
-    events::{AddedVia, RemovedBecause, SUBMITTER_TRUST_CHANGED, SubmitterTrust},
+    events::RemovedBecause,
     export, import,
     model::{EmojiRow, Viewer, emoji_columns},
     validate::{self, MAX_ALIASES, MAX_BULK_IDS},
@@ -274,9 +273,10 @@ impl EmojiAdminService for Emoji {
                 local_only: request.local_only,
                 author_id,
             };
-            let emoji = emojis::create(&mut tx, &mut fx, &new, Admission::Catalog(AddedVia::Staff), Some(moderator_id))
-                .await?
-                .ok_or_else(name_taken)?;
+            let emoji =
+                emojis::create(&mut tx, &mut fx, &new, Admission::Catalog(emojis::AddedVia::Staff), Some(moderator_id))
+                    .await?
+                    .ok_or_else(name_taken)?;
             self.commit(tx, fx).await?;
             ok(AddEmojiResponse {
                 emoji: self.detail(&emoji, Viewer::moderator(moderator_id)).await?.into(),
@@ -478,22 +478,18 @@ impl EmojiAdminService for Emoji {
                 .execute(&mut *tx)
                 .await?
             };
-            if changed.rows_affected() == 1 {
-                let change = SubmitterTrust { user_id, trusted, moderator_id };
-                events::emit(&mut *tx, SUBMITTER_TRUST_CHANGED, Key::of("user", user_id), Some(moderator_id), &change).await?;
-                if trusted {
-                    let notice = NotificationRequest::new(
-                        user_id,
-                        "emoji.trusted",
-                        Localized::new("認定絵文字クリエイターになったよ！", "You are now a trusted emoji creator!"),
-                        Localized::new(
-                            "これからは審査なしで絵文字を追加できるよ！",
-                            "Your emoji now join the catalogue without review.",
-                        ),
-                        "/emoji/submissions",
-                    );
-                    outbound::notify(&mut *tx, &notice).await?;
-                }
+            if changed.rows_affected() == 1 && trusted {
+                let notice = NotificationRequest::new(
+                    user_id,
+                    "emoji.trusted",
+                    Localized::new("認定絵文字クリエイターになったよ！", "You are now a trusted emoji creator!"),
+                    Localized::new(
+                        "これからは審査なしで絵文字を追加できるよ！",
+                        "Your emoji now join the catalogue without review.",
+                    ),
+                    "/emoji/submissions",
+                );
+                outbound::notify(&mut *tx, &notice).await?;
             }
             tx.commit().await?;
             ok(SetSubmitterTrustedResponse::default())

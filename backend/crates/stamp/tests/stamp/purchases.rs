@@ -45,9 +45,6 @@ async fn buying_a_pack_moves_coins_once_and_installs_it() {
     assert_eq!(again.charged, 0);
     assert_eq!(ctx.balance(&buyer).await.coins, 150);
 
-    let purchases = ctx.app.events_by("stamp.pack.purchased", buyer.id).await;
-    assert_eq!(purchases.len(), 1);
-    assert_eq!((purchases[0].data["price"].as_i64(), purchases[0].data["net"].as_i64()), (Some(100), Some(70)));
     let sold = ctx.notifications(&creator, "stamp.pack.sold").await;
     assert_eq!(sold.len(), 1);
     assert!(sold[0]["body"]["ja"].as_str().unwrap().contains("+70コイン"));
@@ -177,7 +174,6 @@ async fn concurrent_purchases_of_the_same_pack_charge_once() {
     let pack = ctx.get_pack(Some(&buyer), &id).await.unwrap();
     assert_eq!(pack.summary.install_count, 1);
     assert!(pack.summary.viewer.owned && pack.summary.viewer.installed);
-    assert_eq!(ctx.app.events_by("stamp.pack.purchased", buyer.id).await.len(), 1, "the sale is announced once");
     assert_eq!(ctx.notifications(&creator, "stamp.pack.sold").await.len(), 1);
 }
 
@@ -225,9 +221,6 @@ async fn official_paid_packs_are_paid_to_the_platform() {
     assert_eq!(bought.charged, 50);
     assert!(bought.pack.viewer.owned);
     assert_eq!(ctx.balance(&buyer).await.coins, 10);
-    let purchases = ctx.app.events_by("stamp.pack.purchased", buyer.id).await;
-    assert!(purchases[0].data["creator_id"].is_null());
-    assert_eq!(purchases[0].data["net"].as_i64(), Some(0));
 }
 
 /// The state a crash between the payment and the purchase row leaves: the
@@ -501,7 +494,6 @@ async fn retries_and_the_worker_settle_a_paid_order_once() {
         .unwrap();
     assert_eq!(purchases, 1);
     assert_eq!((ctx.balance(&buyer).await.coins, ctx.balance(&creator).await.earnings), (200, 70), "paid once, kept");
-    assert_eq!(ctx.app.events_by("stamp.pack.purchased", buyer.id).await.len(), 1);
     assert_eq!(open_orders(&ctx, &id).await, 0);
 }
 

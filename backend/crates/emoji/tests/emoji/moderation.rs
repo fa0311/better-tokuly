@@ -96,8 +96,6 @@ async fn moderators_add_emoji_straight_to_the_catalogue() {
     assert_eq!(added.history[0].actor.id, moderator.id.to_string());
     assert_eq!(ctx.holders(&picture).await, 1);
     assert!(catalog::exists(&ctx.app.core, &reserved).await.unwrap());
-    let events = ctx.emoji_events("emoji.emoji.added", &added.emoji.id).await;
-    assert_eq!((events.len(), events[0]["via"].as_str()), (1, Some("staff")));
     assert!(
         ctx.app.events_by("activity.recorded", artist.id).await.is_empty(),
         "a credit given by staff is not the artist's own activity"
@@ -184,12 +182,6 @@ async fn a_moderators_edit_reaches_the_catalogue_decks_and_recently_used_lists()
     assert_eq!(recent.items[0].emoji, format!(":{new_name}:"));
     assert_eq!(recent.items[0].custom.id, id);
 
-    let changes = ctx.emoji_events("emoji.emoji.updated", &id).await;
-    assert_eq!(changes.len(), 1);
-    assert_eq!(
-        (changes[0]["name"].as_str(), changes[0]["previous_name"].as_str()),
-        (Some(new_name.as_str()), Some(old_name.as_str()))
-    );
     let doc = ctx.search_changes(&id).await.last().unwrap().clone().unwrap();
     assert_eq!(doc["title"], new_name);
     let pushed = next_matching(&mut inbox, |frame| match emoji_event(frame)? {
@@ -313,8 +305,6 @@ async fn a_disabled_emoji_keeps_its_name_and_can_come_back() {
     );
     assert!(named(&ctx.catalog().await.emojis, &name).is_some());
     assert!(catalog::exists(&ctx.app.core, &name).await.unwrap());
-    let added = ctx.emoji_events("emoji.emoji.added", &id).await;
-    assert_eq!(added.iter().map(|event| event["via"].as_str().unwrap()).collect::<Vec<_>>(), ["review", "enabled"]);
     assert!(ctx.search_changes(&id).await.last().unwrap().is_some());
     assert_eq!(
         ctx.app.events_by("activity.recorded", author.id).await.len(),

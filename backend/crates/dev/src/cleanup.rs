@@ -3,7 +3,7 @@
 //! report subject for applications; the personal data export.
 use async_trait::async_trait;
 use tokuly_core::{
-    events::{self, Event},
+    events::Event,
     export::DataExporter,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -14,7 +14,7 @@ use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 use crate::{
     Dev,
     apps::{AppRow, select_apps},
-    events::{AppEvent, AssetDeleted, BotEvent, ContentRemoved, UserRef},
+    events::{AssetDeleted, ContentRemoved, UserRef},
 };
 
 /// Topics the account consumer follows.
@@ -78,10 +78,7 @@ impl Dev {
         .bind(&id)
         .execute(&mut *tx)
         .await?;
-        for (bot_id, owner_id) in tokuly_identity::bots::drop_bot_avatar(&mut tx, asset.asset_id).await? {
-            events::emit(&mut *tx, "dev.bot.updated", Key::of("bot", bot_id), None, &BotEvent { bot_id, owner_id })
-                .await?;
-        }
+        tokuly_identity::bots::drop_bot_avatar(&mut tx, asset.asset_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -103,7 +100,7 @@ impl Dev {
                 .fetch_all(&self.core.db)
                 .await?;
         for app_id in apps {
-            self.revoke_authorization(app_id, user_id, "banned", None).await?;
+            self.revoke_authorization(app_id, user_id).await?;
         }
         self.judge_afresh(user_id).await
     }
@@ -146,14 +143,14 @@ impl Dev {
                 .fetch_all(&self.core.db)
                 .await?;
         for bot_id in bots {
-            self.delete_bot(bot_id, user_id, None).await?;
+            self.delete_bot(bot_id, user_id).await?;
         }
         let apps: Vec<AppRow> = sqlx::query_as(concat!(select_apps!(), " WHERE p.owner_id = $1"))
             .bind(user_id)
             .fetch_all(&self.core.db)
             .await?;
         for app in apps {
-            self.delete_app(&app, None).await?;
+            self.delete_app(&app).await?;
         }
         let mut tx = self.core.db.begin().await?;
         if let Ok(images) = self.images() {
@@ -212,8 +209,6 @@ impl Dev {
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;
-        events::emit(&mut *tx, "dev.app.disabled", Key::of("app", app_id), None, &AppEvent { app_id, owner_id })
-            .await?;
         tx.commit().await?;
         self.forget_app_tokens(app_id).await
     }
