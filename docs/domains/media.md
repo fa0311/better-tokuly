@@ -30,8 +30,8 @@ pictures and videos as media assets.
 - **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read, decrypted
   by the reporter's device. A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
   uploader included. The report takes it with `assets::hand_in`: from then on it is
-  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. One that no
-  report took goes like every unused upload.
+  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. The moderation logs do not
+  name its owner (`authorship_of`): that would say who reported. One that no report took goes like every unused upload.
 - **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
   picture of at most 1024 pixels on a side with a segmentation model
   (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the

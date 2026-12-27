@@ -4,9 +4,10 @@
 -- decision, the answer to an appeal against it, what was given back or decided instead.
 --
 -- The thing itself says whether it hides somebody: a thread (22 of tokuly.common.v1.SubjectType) and a reply (23) by
--- `anonymous`, an upload (31) by `shown_unnamed` (0426 completes it) or by being what a reporter handed in (purpose 32 of
--- tokuly.media.v1.AssetPurpose); a community (21) and an event (24) never do. What is anonymous, or is gone and says nothing, keeps what it has, and so does what a case hides, as a new decision about
--- it would. (Tests build this domain without communities or media.)
+-- `anonymous`, an upload (31) by `shown_unnamed` (0426 completes it) or by being what a reporter handed in (purpose 32
+-- of tokuly.media.v1.AssetPurpose); a community (21) and an event (24) never do. What is anonymous, or is gone and says
+-- nothing, keeps what it has, and so does what a case hides, as a new decision about it would. (Tests build this domain
+-- without communities or media.)
 DO $$
 BEGIN
     CREATE TEMPORARY TABLE said_hidden ON COMMIT DROP AS
