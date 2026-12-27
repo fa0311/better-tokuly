@@ -24,7 +24,6 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use tokuly_core::{
     egress::{self, is_public},
-    events,
     host::Host,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     keys::secure_eq,
@@ -35,7 +34,7 @@ use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus};
 
 use crate::{
     Dev, DevConfig,
-    events::{DeliverJob, WebhookDisabled},
+    events::DeliverJob,
     webhooks::{PING, WEBHOOK_COLUMNS, WebhookRow},
 };
 
@@ -550,15 +549,7 @@ impl Dev {
             format!("/developers/webhooks/{}", webhook.id),
         )
         .data(serde_json::json!({ "webhook_id": webhook.id }));
-        outbound::notify(&mut *tx, &notice).await?;
-        events::emit(
-            &mut *tx,
-            "dev.webhook.disabled",
-            Key::of("webhook", webhook.id),
-            None,
-            &WebhookDisabled { webhook_id: webhook.id, account_id: webhook.account_id },
-        )
-        .await
+        outbound::notify(&mut *tx, &notice).await
     }
 
     /// Sends a `ping` now and returns how the endpoint answered.

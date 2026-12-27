@@ -35,7 +35,7 @@ use tokuly_social::{InteractionKind, graph, reachable::ReachAnswers as _};
 use crate::{
     Chat,
     access::{self, Audience, conversation_not_found},
-    events::{CALL_ENDED, CALL_STARTED, CallEnded, CallStarted},
+    events::{CALL_ENDED, CallEnded},
     livekit::{self, JOIN_TOKEN_TTL},
     model::{
         CALL, CONV, CallRow, ConversationRow, ParticipantRow, call, call_end, kind, msg, muted_now, party, request,
@@ -488,7 +488,6 @@ impl Chat {
                 let when_it_is_up = EnqueueOptions { run_at: Some(call.ring_expires_at) };
                 jobs::enqueue(&mut tx, Ringing, &RingingJob { call_id }, when_it_is_up).await?;
             }
-            events::emit(&mut *tx, CALL_STARTED, Key::of("call", call_id), Some(user_id), &CallStarted { call_id, conversation_id, started_by: user_id, video }).await?;
             for (callee, muted) in &callees {
                 // A direct call always rings through. In a group, members who
                 // muted it see the call in the app but get no push.

@@ -482,23 +482,6 @@ impl Chat {
         .bind(keep)
         .execute(&mut *tx)
         .await?;
-        let event = crate::events::AssistProviderUpdated {
-            provider: update.provider as i32,
-            enabled: update.enabled,
-            model: update.model.clone(),
-            base_url: update.base_url.clone(),
-            api_key: update.key.name().to_owned(),
-            allow_private_host: update.allow_private_host,
-            private_host: private_host.clone(),
-        };
-        tokuly_core::events::emit(
-            &mut *tx,
-            crate::events::ASSIST_PROVIDER_UPDATED,
-            Key::none(),
-            Some(admin_id),
-            &event,
-        )
-        .await?;
         tx.commit().await?;
         tracing::info!(provider = ?update.provider, enabled = update.enabled, model = %update.model, base_url = %update.base_url, api_key = update.key.name(), %admin_id, "AI provider settings saved");
         if let Some(host) = private_host {
@@ -519,9 +502,6 @@ impl Chat {
         .bind(admin_id)
         .execute(&mut *tx)
         .await?;
-        let event = crate::events::AssistDefaultChanged { provider: i32::from(number) };
-        tokuly_core::events::emit(&mut *tx, crate::events::ASSIST_DEFAULT_CHANGED, Key::none(), Some(admin_id), &event)
-            .await?;
         tx.commit().await?;
         Ok(())
     }

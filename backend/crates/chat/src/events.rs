@@ -11,10 +11,8 @@ use uuid::Uuid;
 // ── emitted ──
 
 pub const CONVERSATION_CREATED: &str = "chat.conversation.created";
-pub const MEMBER_JOINED: &str = "chat.member.joined";
 pub const MEMBER_LEFT: &str = "chat.member.left";
 pub const MESSAGE_DELETED: &str = "chat.message.deleted";
-pub const CALL_STARTED: &str = "chat.call.started";
 pub const CALL_ENDED: &str = "chat.call.ended";
 
 /// `chat.conversation.created`: a direct conversation was opened or a group
@@ -26,16 +24,6 @@ pub struct ConversationCreated {
     /// `tokuly.chat.v1.ConversationKind` as its number.
     pub kind: i32,
     pub member_ids: Vec<Uuid>,
-}
-
-/// `chat.member.joined`: a user became a member of a group: added by a
-/// member (`added_by`, also the manager who approved a request to join), or
-/// by an invite on their own (`added_by` unset).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MemberJoined {
-    pub conversation_id: Uuid,
-    pub user_id: Uuid,
-    pub added_by: Option<Uuid>,
 }
 
 /// `chat.member.left`: a user left a group (`removed_by` unset), was removed
@@ -59,15 +47,6 @@ pub struct MessageDeleted {
     pub moderated: bool,
 }
 
-/// `chat.call.started`: a call began ringing.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CallStarted {
-    pub call_id: Uuid,
-    pub conversation_id: Uuid,
-    pub started_by: Uuid,
-    pub video: bool,
-}
-
 /// `chat.call.ended`: a call ended.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallEnded {
@@ -78,34 +57,6 @@ pub struct CallEnded {
     pub duration_seconds: i32,
     /// Everyone who was connected at some point.
     pub participant_ids: Vec<Uuid>,
-}
-
-/// `chat.assist.provider_updated`: an admin saved an AI provider's
-/// operator settings (the actor). The record of who changed what; the key
-/// itself is never in it.
-pub const ASSIST_PROVIDER_UPDATED: &str = "chat.assist.provider_updated";
-/// `chat.assist.default_changed`: an admin chose the default provider.
-pub const ASSIST_DEFAULT_CHANGED: &str = "chat.assist.default_changed";
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AssistProviderUpdated {
-    /// `tokuly.chat.v1.AiProvider` as its number.
-    pub provider: i32,
-    pub enabled: bool,
-    pub model: String,
-    pub base_url: String,
-    /// `kept`, `set` or `cleared`.
-    pub api_key: String,
-    /// The outbound guard's exception for the base URL's host.
-    pub allow_private_host: bool,
-    /// The host the exception covers, when it is on.
-    pub private_host: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AssistDefaultChanged {
-    /// `tokuly.chat.v1.AiProvider` as its number; 0: the first enabled one.
-    pub provider: i32,
 }
 
 // ── consumed ──

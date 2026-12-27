@@ -3,7 +3,6 @@ use std::collections::HashMap;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
-    events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -13,7 +12,6 @@ use crate::{
     Stamp,
     access::Viewer,
     creators,
-    events::{CREATOR_TRUST_CHANGED, CreatorTrust},
     lifecycle::{self, Approval},
     model::{PackRow, pack_columns, status},
     packs, validate,
@@ -174,28 +172,18 @@ impl StampReviewService for Stamp {
             ensure!(active.contains(&user_id), not_found, "USER_NOT_FOUND", "user not found");
 
             let mut tx = self.core.db.begin().await?;
-            if creators::set_trusted(&mut tx, user_id, trusted, moderator_id).await? {
-                events::emit(
-                    &mut *tx,
-                    CREATOR_TRUST_CHANGED,
-                    Key::of("user", user_id),
-                    Some(moderator_id),
-                    &CreatorTrust { user_id, trusted, moderator_id },
-                )
-                .await?;
-                if trusted {
-                    let notice = NotificationRequest::new(
-                        user_id,
-                        "stamp.creator.trusted",
-                        Localized::new("認定クリエイターになったよ！", "You are now a trusted creator!"),
-                        Localized::new(
-                            "これからは審査なしでスタンプを公開できるよ！",
-                            "Your stamp packs are now published without review.",
-                        ),
-                        "/stamps/studio",
-                    );
-                    outbound::notify(&mut *tx, &notice).await?;
-                }
+            if creators::set_trusted(&mut tx, user_id, trusted, moderator_id).await? && trusted {
+                let notice = NotificationRequest::new(
+                    user_id,
+                    "stamp.creator.trusted",
+                    Localized::new("認定クリエイターになったよ！", "You are now a trusted creator!"),
+                    Localized::new(
+                        "これからは審査なしでスタンプを公開できるよ！",
+                        "Your stamp packs are now published without review.",
+                    ),
+                    "/stamps/studio",
+                );
+                outbound::notify(&mut *tx, &notice).await?;
             }
             tx.commit().await?;
             ok(SetCreatorTrustedResponse::default())

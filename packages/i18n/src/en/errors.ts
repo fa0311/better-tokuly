@@ -1184,7 +1184,8 @@ export default {
   ALIAS_LIMIT_REACHED: "That's as many as you can add. Remove one you don't use",
   MOVE_TOO_SOON: "It's too soon after your last move. Wait a little longer",
   MOVE_TARGET_IS_SELF: "That's the account you're using. Enter the one you're moving to",
-  MOVE_TARGET_NOT_LINKED: "The new account doesn't name this one yet. Add it there first",
+  MOVE_TARGET_NOT_LINKED:
+    "The new account doesn't name this one yet. Add it there first. If you just did, try again in a few minutes",
   MOVE_TARGET_MOVED: "That account has moved too. Enter the one that's in use",
   REMOTE_UNAVAILABLE: "That file could not be fetched from its server",
   REMOTE_UNREACHABLE: "The server that file is on cannot be reached right now",

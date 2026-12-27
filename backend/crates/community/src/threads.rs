@@ -21,7 +21,7 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, Caller, permission_denied},
-    events::{self, PostCreated, PostDeleted},
+    events::{self, PostDeleted},
     model::{
         ChannelRow, CommunityRow, MAX_EDITS, THREAD_TEXTS, ThreadRow, community_columns, hidden, revised, state,
         thread_columns, to_json,
@@ -69,24 +69,6 @@ pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
             "reply_count": thread.reply_count,
         }),
     }
-}
-
-/// The event payload of a thread entering public view. Anonymous threads
-/// carry no author and the event no actor.
-pub(crate) fn created_event(community: &CommunityRow, thread: &ThreadRow) -> (Option<Uuid>, PostCreated) {
-    let author = (!thread.anonymous).then_some(thread.author_id);
-    (
-        author,
-        PostCreated {
-            community_id: community.id,
-            channel_id: thread.channel_id,
-            thread_id: thread.id,
-            reply_id: None,
-            author_id: author,
-            anonymous: thread.anonymous,
-            public: community.is_public(),
-        },
-    )
 }
 
 /// Keyset of the three list orders.
@@ -363,9 +345,6 @@ impl Community {
                 .await?;
             if visible {
                 count_thread(&mut tx, &thread, 1, true).await?;
-                let (actor, event) = created_event(community, &thread);
-                core_events::emit(&mut *tx, events::THREAD_CREATED, Key::of("thread", thread.id), actor, &event)
-                    .await?;
                 outbound::index(&mut *tx, search_doc(community, &thread)).await?;
                 for recipient in recipients {
                     outbound::notify(&mut *tx, &notices::mention(recipient, &speaker, community, &thread, None))

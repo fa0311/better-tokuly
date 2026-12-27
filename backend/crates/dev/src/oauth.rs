@@ -39,7 +39,6 @@ use oauth_as::{
 };
 use tokuly_core::{
     api_tokens::Scopes,
-    events,
     host::Host,
     keys::{Keys, secure_eq},
     outbound::{self, Localized, NotificationRequest},
@@ -50,7 +49,6 @@ use tokuly_proto::dev::{AuthorizationRequest, Consent};
 use crate::{
     Dev, DevConfig, DevInner,
     apps::AppRow,
-    events::AuthorizationEvent,
     mini_app_consents::{Opened, SIGN_IN_SCOPE},
     oauth_store::{ConsentKind, OAuthStore, Removed},
     scopes,
@@ -496,12 +494,10 @@ impl Dev {
         self.announce_consent(app, user_id, scopes.as_slice()).await
     }
 
-    /// Puts it on record that `user_id` allowed `app` `scopes`, and tells
-    /// them the first time, wherever they allowed it.
+    /// Tells `user_id` that they allowed `app` `scopes`: the first time,
+    /// wherever they allowed it.
     pub(crate) async fn announce_consent(&self, app: &AppRow, user_id: Uuid, scopes: &[String]) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        let event = AuthorizationEvent { app_id: app.id, user_id, scopes: scopes.to_vec(), reason: String::new() };
-        events::emit(&mut *tx, "dev.authorization.granted", Key::of("user", user_id), Some(user_id), &event).await?;
         let first = sqlx::query(
             "WITH held AS (SELECT consent_id, noticed_at FROM dev_oauth_consents
                            WHERE client_id = $1 AND subject = $2 ORDER BY consent_id FOR UPDATE)
@@ -712,40 +708,12 @@ impl Dev {
 
     /// Withdraws a user's authorization of an application, on the consent
     /// screen and inside its mini app, with everything issued from it. `false` when there was none.
-    pub(crate) async fn revoke_authorization(
-        &self,
-        app_id: Uuid,
-        user_id: Uuid,
-        reason: &str,
-        actor: Option<Uuid>,
-    ) -> AppResult<bool> {
+    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid) -> AppResult<bool> {
         let (client_id, subject) = (app_id.to_string(), user_id.to_string());
-        let scopes: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT unnest(string_to_array(record->>'scope', ' ')) FROM dev_oauth_consents
-             WHERE client_id = $1 AND subject = $2 ORDER BY 1",
-        )
-        .bind(&client_id)
-        .bind(&subject)
-        .fetch_all(&self.core.db)
-        .await?;
         let removed =
             self.oauth().store.withdraw_all(&client_id, &subject, self.revocation_window()).await.map_err(storage)?;
         self.forget_tokens(&removed.access_tokens).await;
-        // Of two withdrawals at once, the one that removed the consents tells.
-        if !removed.existed {
-            return Ok(false);
-        }
-        let mut tx = self.core.db.begin().await?;
-        events::emit(
-            &mut *tx,
-            "dev.authorization.revoked",
-            Key::of("user", user_id),
-            actor,
-            &AuthorizationEvent { app_id, user_id, scopes, reason: reason.to_owned() },
-        )
-        .await?;
-        tx.commit().await?;
-        Ok(true)
+        Ok(removed.existed)
     }
 
     /// Everything an application was issued goes with it.
