@@ -350,6 +350,7 @@ mod tests {
             handle: "club".into(),
             name: "Club".into(),
             description: String::new(),
+            link: Default::default(),
             icon: None,
             icon_asset_id: None,
             banner: None,

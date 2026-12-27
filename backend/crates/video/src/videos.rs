@@ -31,8 +31,12 @@ use tokuly_core::{
     outbound,
     prelude::*,
     takedown,
+    text_tables::TextTable,
 };
-use tokuly_media::assets::{self, AssetRow, image_from_json};
+use tokuly_media::{
+    assets::{self, AssetRow, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     common::{Image, SubjectType, Visibility},
     media::{AssetKind, AssetStatus, VideoInfo},
@@ -50,7 +54,7 @@ use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
     captioned,
     channels::{self, ChannelRow},
-    events::{VIDEO_CREATED, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
+    events::{VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
     games, locks, party, playlists, search, subtitles, validate,
 };
 
@@ -123,7 +127,22 @@ pub struct VideoRow {
     pub retired_at: Option<Time>,
     pub created_at: Time,
     pub updated_at: Time,
+    /// Of its description.
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// The descriptions of videos among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "videos",
+    key: "id",
+    rows: "videos",
+    text: "description",
+    author: "owner_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! video_columns {
     () => {
@@ -133,7 +152,7 @@ macro_rules! video_columns {
          v.published_at, v.announced_at, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
          v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.replacement_asset_id, v.replacement_processing, \
          v.replacement_error, v.replacement_requested_at, v.replaced_at, v.retired_asset_id, v.retired_at, v.created_at, \
-         v.updated_at"
+         v.updated_at, v.link_url, v.link_preview, v.link_checked_at"
     };
 }
 pub(crate) use video_columns;
@@ -519,6 +538,7 @@ pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult
     Ok(Video {
         summary: summaries_of(core, viewer, std::slice::from_ref(row), &playback).await?.pop().into(),
         description: row.description.clone(),
+        link_preview: row.link.shown(core).into(),
         tags: row.tags.clone(),
         game: row.game.clone(),
         chapters: row.chapters(),
@@ -747,19 +767,12 @@ impl CheckedVideo {
             let error = AppError::from(e);
             if error.is_already_exists() { AppError::already_exists("ASSET_ALREADY_USED", "this upload already belongs to a video") } else { error }
         })?;
+        text_links::posted(tx, &TEXTS, video_id, &new.description).await?;
         assets::attach(&mut **tx, asset.id, &holder(video_id), shown).await?;
         if let Some(thumbnail_asset_id) = new.thumbnail_asset_id {
             assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id), shown).await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
-        core_events::emit(
-            &mut **tx,
-            VIDEO_CREATED,
-            Key::of("video", row.id),
-            Some(channel.owner_id),
-            &row.event(false),
-        )
-        .await?;
         if new.publish {
             request_publish_in(core, tx, &row, None).await?;
         }

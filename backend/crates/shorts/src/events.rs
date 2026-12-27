@@ -5,7 +5,6 @@
 //!
 //! | Topic | Payload | When |
 //! |---|---|---|
-//! | `shorts.short.created` | [`ShortEvent`] | a draft was created |
 //! | `shorts.short.published` | [`ShortEvent`] | a short went live, or reached an audience for the first time |
 //! | `shorts.short.deleted` | [`ShortEvent`] | a short is gone (owner, channel or account deletion, takedown, deleted upload) |
 //! | `shorts.short.visibility_changed` | [`ShortVisibilityChanged`] | a published short got another audience, or its owner locked or unlocked their account |
@@ -18,7 +17,6 @@ use tokuly_core::{
     prelude::*,
 };
 
-pub const SHORT_CREATED: &str = "shorts.short.created";
 pub const SHORT_PUBLISHED: &str = "shorts.short.published";
 pub const SHORT_DELETED: &str = "shorts.short.deleted";
 pub const SHORT_VISIBILITY_CHANGED: &str = "shorts.short.visibility_changed";

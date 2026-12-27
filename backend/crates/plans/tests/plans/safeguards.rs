@@ -269,10 +269,9 @@ async fn attendance_is_counted_once_even_if_the_plan_moves() {
     const OVER: &str = "UPDATE plans SET attended_due_at = now() - interval '1 minute' WHERE id = $1";
 
     assert_eq!(ctx.make_due(OVER, &[plan_id]).await.plans_attended, 1);
-    assert_eq!(ctx.app.events_by("plans.plan.attended", yui.id).await.len(), 1);
+    assert_eq!(ctx.activities_of(yui.id, "plans.attended").await.len(), 1);
 
-    // The host moves the plan to next week. Other domains reward attendance
-    // (quests, streaks); doing it again must not pay twice.
+    // The host moves the plan to next week: nobody attended it twice.
     let moved = UpdatePlanRequest {
         plan_id: plan.id.clone(),
         time: PlanTime { start: Some(plan_time::Start::StartAt(Box::new(in_days(7).into()))), ..Default::default() }
@@ -286,7 +285,6 @@ async fn attendance_is_counted_once_even_if_the_plan_moves() {
     // Even a pass that finds the plan due again leaves it alone.
     assert_eq!(ctx.make_due(OVER, &[plan_id]).await.plans_attended, 0);
     for attendee in [mika, yui] {
-        assert_eq!(ctx.app.events_by("plans.plan.attended", attendee.id).await.len(), 1);
         assert_eq!(ctx.activities_of(attendee.id, "plans.attended").await.len(), 1);
     }
 }

@@ -108,12 +108,15 @@ the link is read, from the domain's `state(id, viewer)`:
 | Audio room | scheduled | open | over, or called off |
 | Study room | | open | closed (its host only; gone for everyone else) |
 | Watch party | | open | over, for as long as it is kept |
+| Hangout | | somebody is inside, for its members | |
 
-A plan without a date and a hangout, which has no beginning and no end, have none. A card on screen
+A plan without a date and a hangout nobody is in have none. The domain answers from what the thing's own page
+shows the same viewer: a person asked into a hangout sees the invitation, which does not say that somebody is
+inside, and their card does not either. A card on screen
 follows its thing where an event tells of a change (`@tokuly/core/link-cards`: `linkCardTopic`,
 `changedLinkTarget`): the topics `live:`, `space:` and `study:` while the thing is to come or on, and what
 the connection brings anyway (a plan's change to the people in it, a party's end to those inside, a
-community's event where its page is followed). The link is then read again. What happens by the clock alone is
+community's event where its page is followed, who enters and leaves a hangout to its members). The link is then read again. What happens by the clock alone is
 right at the next read: a card shown after a minute or more is read again.
 
 A link to a watch party (`/party/<code>`, `/join/party/<code>`) shows what its invite page shows, to whoever

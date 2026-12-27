@@ -334,6 +334,21 @@ pub struct Ctx {
     reader: Mutex<Option<TestUser>>,
 }
 
+/// The hourly pass goes over every account of the database the tests share, and waits for a row that one of them
+/// holds. A test that counts who waits for its row keeps the pass out for that time ([`no_pass`]).
+static PASS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+/// The hourly pass, alone.
+pub async fn hourly_pass(fed: &Federation) -> tokuly_core::error::AppResult<()> {
+    let _alone = PASS.write().await;
+    fed.purge().await
+}
+
+/// No hourly pass runs while this is held.
+pub async fn no_pass() -> tokio::sync::RwLockReadGuard<'static, ()> {
+    PASS.read().await
+}
+
 /// Federation on, loopback allowed (the fake server lives there).
 pub fn config() -> FederationConfig {
     FederationConfig { enabled: true, allow_loopback: true, ..Default::default() }
@@ -544,6 +559,11 @@ impl Ctx {
         }
     }
 
+    /// The hourly pass.
+    pub async fn purge(&self) {
+        hourly_pass(&self.fed).await.unwrap();
+    }
+
     /// Makes every pending delivery of `user`; the kinds sent.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
@@ -647,6 +667,12 @@ struct RemoteState {
     asked: Mutex<Vec<String>>,
     /// Its inboxes answer 503.
     away: AtomicBool,
+    /// Its accounts share no inbox.
+    apart: AtomicBool,
+    /// The accounts that share another inbox than its own: the path of it.
+    sharing: Mutex<HashMap<String, String>>,
+    /// The accounts whose own inboxes answer 403.
+    refusing: Mutex<Vec<String>>,
     /// How long its inboxes take to answer.
     takes: Mutex<Duration>,
     /// Its inboxes answer 401 to what this key did not sign.
@@ -693,6 +719,9 @@ impl Remote {
             busy: Mutex::default(),
             asked: Mutex::default(),
             away: AtomicBool::default(),
+            apart: AtomicBool::default(),
+            sharing: Mutex::default(),
+            refusing: Mutex::default(),
             takes: Mutex::default(),
             believes: Mutex::default(),
             received: Mutex::default(),
@@ -702,6 +731,7 @@ impl Remote {
             .route("/.well-known/webfinger", get(remote_webfinger))
             .route("/users/{name}/inbox", post(remote_inbox))
             .route("/inbox", post(remote_inbox_shared))
+            .route("/sites/{site}/inbox", post(remote_inbox_of_site))
             .with_state(state.clone());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         Self { state }
@@ -796,6 +826,25 @@ impl Remote {
     /// The server does not answer, or (`away` false) is there again.
     pub fn away(&self, away: bool) {
         self.state.away.store(away, Ordering::Relaxed);
+    }
+
+    /// Each of its accounts has an inbox of its own and names no shared one, as on GoToSocial.
+    pub fn apart(&self) {
+        self.state.apart.store(true, Ordering::Relaxed);
+    }
+
+    /// `name` names the inbox at `path` as the one it shares: that of its site (`/sites/{site}/inbox`) on a host that
+    /// has several, or its own on a server that has one for everything.
+    pub fn shares(&self, name: &str, path: &str) {
+        self.state.sharing.lock().unwrap().insert(name.to_owned(), path.to_owned());
+    }
+
+    /// The inbox of `name` refuses everything, as GoToSocial does with what comes from an account `name` blocked, or
+    /// (`refuses` false) no longer.
+    pub fn refuse(&self, name: &str, refuses: bool) {
+        let mut state = self.state.refusing.lock().unwrap();
+        state.retain(|other| other != name);
+        state.extend(refuses.then(|| name.to_owned()));
     }
 
     /// From now on it takes this long to answer what it is sent.
@@ -997,6 +1046,12 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
         ],
         "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
     });
+    if let Some(path) = remote.state.sharing.lock().unwrap().get(name) {
+        document["endpoints"]["sharedInbox"] = json!(format!("{}{path}", remote.state.base));
+    }
+    if remote.state.apart.load(Ordering::Relaxed) {
+        document.as_object_mut().unwrap().remove("endpoints");
+    }
     if let Some((property, actor)) = remote.state.successors.lock().unwrap().get(name) {
         document[*property] = json!(actor);
     }
@@ -1046,11 +1101,23 @@ async fn remote_inbox(
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
+    if state.refusing.lock().unwrap().contains(&name) {
+        return StatusCode::FORBIDDEN;
+    }
     Remote { state }.take(Received { path: format!("/users/{name}/inbox"), headers, body }).await
 }
 
 async fn remote_inbox_shared(State(state): State<Arc<RemoteState>>, headers: HeaderMap, body: Bytes) -> StatusCode {
     Remote { state }.take(Received { path: "/inbox".into(), headers, body }).await
+}
+
+async fn remote_inbox_of_site(
+    State(state): State<Arc<RemoteState>>,
+    Path(site): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    Remote { state }.take(Received { path: format!("/sites/{site}/inbox"), headers, body }).await
 }
 
 /// `name` follows `user`, accepted and told so.

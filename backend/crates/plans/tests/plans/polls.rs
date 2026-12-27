@@ -93,8 +93,6 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
         assert_eq!(told[0].data["title"]["ja"], serde_json::json!("Mikaさんから日程調整のお願い！"));
         assert_eq!(told[0].data["path"], serde_json::json!(format!("/plans/polls/{}", poll.short_id)));
     }
-    let created = ctx.app.events_by("plans.poll.created", mika.id).await;
-    assert_eq!((created.len(), created[0].data["slot_count"].as_i64()), (1, Some(3)));
 
     // ○ △ × from everyone; the tallies are live.
     let mut mikas_phone = ctx.app.listen_user(mika.id).await;
@@ -190,8 +188,6 @@ async fn a_poll_finds_the_day_and_becomes_a_plan() {
         assert_eq!(ctx.notifications_for(invited.id, "plans.invited").await.len(), 1);
         assert_eq!(ctx.get_plan(invited, &plan.id).await.poll_id, poll.id);
     }
-    let finalized = ctx.app.events_by("plans.poll.finalized", mika.id).await;
-    assert_eq!((finalized.len(), finalized[0].data["answered_count"].as_i64()), (1, Some(3)));
     assert_eq!(ctx.app.events_by("plans.plan.created", mika.id).await.len(), 1);
 
     // A finalized poll is over.

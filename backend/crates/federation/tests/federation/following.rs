@@ -342,7 +342,8 @@ async fn leaving_or_losing_the_account_ends_the_follows() {
     ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": false })).await.unwrap();
     let mut kinds = ctx.deliver_all(&yui).await;
     kinds.sort();
-    assert_eq!(kinds, ["undo_follow"], "carol is told; nobody followed yui");
+    // Nobody followed yui, but the server she followed someone on has her actor: it hears the farewell too.
+    assert_eq!(kinds, ["delete_actor", "undo_follow"]);
     assert!(ctx.timeline(&yui).await.is_empty());
 }
 

@@ -23,6 +23,7 @@ import type { MenuAction } from "#/components/ui/menu";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
+import { TextLinkCard } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
@@ -91,7 +92,14 @@ export function CommunityProfile({
           {c.schoolName && <Chip>🏫 {c.schoolName}</Chip>}
         </>
       }
-      bio={c.description && <EmojiText text={c.description} />}
+      bio={
+        c.description && (
+          <>
+            <EmojiText text={c.description} />
+            <TextLinkCard text={c.description} preview={c.linkPreview} className="mt-2" />
+          </>
+        )
+      }
       counts={
         <ProfileCounts>
           <ProfileCount value={c.memberCount} label={t("profile.members")} />

@@ -456,8 +456,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetMiniAppManifest", Session, SignedIn),
         ("SubmitMiniApp", Session, SignedIn),
         ("DeleteMiniApp", Session, SignedIn),
-        ("GetMiniApp", Session, SignedIn),
-        ("ListMiniApps", Session, SignedIn),
+        // The store, to a token without anything of its person (their grants, their use, their side of 18).
+        ("GetMiniApp", Any, SignedIn),
+        ("ListMiniApps", Any, SignedIn),
         ("OpenMiniApp", Session, SignedIn),
         ("ListMyMiniApps", Session, SignedIn),
         ("RemoveMiniApp", Session, SignedIn),
@@ -1895,6 +1896,9 @@ mod tests {
         assert_eq!(access_for("/tokuly.admin.v1.AnnouncementService/ListAnnouncements"), Some(Access::AnyToken));
         assert_eq!(access_for("/tokuly.dev.v1.AuthorizationService/GetPublicApp"), Some(Access::AnyToken));
         assert_eq!(scopes("/tokuly.identity.v1.AuthService/CheckHandle"), ["identity:read"]);
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/ListMiniApps"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/GetMiniApp"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/ListMyMiniApps"), Some(Access::SessionOnly));
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
     }
 
@@ -1936,7 +1940,7 @@ mod tests {
             (
                 "dev.v1.MiniAppService",
                 "GetDeveloperMode SetDeveloperMode GetMiniAppReview SetMiniAppManifest SubmitMiniApp \
-                 DeleteMiniApp GetMiniApp ListMiniApps OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
+                 DeleteMiniApp OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
                  GrantMiniApp RevokeMiniAppGrant GetMiniAppPeople",
             ),
             ("dev.v1.AppPaymentService", "ConfirmAppPayment DeclineAppPayment"),

@@ -225,17 +225,13 @@ Emitted:
 - `social.follow.removed` — `reason` is `unfollowed`, `removed` or `blocked`
   (one event per direction that existed). Account deletion emits none: every
   domain reacts to `identity.user.deleted` itself.
-- `social.follow.requested` / `social.follow.request_withdrawn` — someone
-  asked to follow a locked account; a request the followee could still answer
+- `social.follow.request_withdrawn` — a request the followee could still answer
   is gone unanswered (withdrawn, unfollowed, dropped by a block; not for
   declines or approvals), and its notification with it.
-- `social.follow.prefs_changed` — the follower's mute (optionally timed) or
-  post-notification level for one account; private to the follower.
 - `social.follow.settings_changed` — the account was locked or unlocked. This
   domain consumes it too: an unlock starts `social.approve_waiting`.
-- `social.circle.created` / `.updated` / `.deleted` — a custom circle was
-  made, renamed or recoloured, or deleted (content shared with it is then the
-  owner's alone). The close-friends circle is made silently on first use.
+- `social.circle.deleted` — a custom circle was deleted (content shared with it
+  is then the owner's alone).
 - `social.circle.members_changed` — people were added or removed, by the owner
   or because their tie ended. Never shown to members.
 

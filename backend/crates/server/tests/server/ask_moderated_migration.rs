@@ -1,6 +1,6 @@
 //! Migration 1808: who sent something without their name is the hidden owner of
 //! the cases, decisions and log entries that were there. 1809 puts right what
-//! was written wrong since, and 1810 makes a subject of its own of what is
+//! was written wrong since, and 1812 makes a subject of its own of what is
 //! about them. They run here on temporary tables of the same names, which come
 //! first in the search path.
 use sqlx::Connection as _;
@@ -8,7 +8,7 @@ use tokuly_testkit::TestApp;
 
 const MIGRATION: &str = include_str!("../../../../migrations/1808_ask_moderated.sql");
 const PUT_RIGHT: &str = include_str!("../../../../migrations/1809_ask_moderated_put_right.sql");
-const RECEIVED: &str = include_str!("../../../../migrations/1810_ask_received_questions.sql");
+const RECEIVED: &str = include_str!("../../../../migrations/1812_ask_received_questions.sql");
 
 /// Numbers say which is meant: 1 sent everything, 2 got it, 3 is staff; 1x to 2x are items, 1xx the case and 2xx the
 /// decision about item xx.
@@ -81,8 +81,8 @@ async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_s
     ]
     .map(|table| format!("CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL);"))
     .concat();
-    // As they were before 1810, which took the column away; and nobody but who the rows name.
-    let before_1810 = "
+    // As they were before 1812, which took the column away; and nobody but who the rows name.
+    let before_1812 = "
         ALTER TABLE ask_moderated ADD COLUMN asked boolean NOT NULL DEFAULT false;
         CREATE TEMP TABLE users (id uuid, deleted_at timestamptz);";
     let triggers = "
@@ -94,7 +94,7 @@ async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_s
             FOR EACH ROW EXECUTE FUNCTION admin_audit_log_untimed();";
     let before = BEFORE.replace("u(", "pg_temp.u(");
     let carry_over = &MIGRATION[MIGRATION.find("DO $$").unwrap()..];
-    for sql in [tables, before_1810.into(), triggers.into()] {
+    for sql in [tables, before_1812.into(), triggers.into()] {
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut conn).await.unwrap();
     }
     // A database without any of it is left as it is.
