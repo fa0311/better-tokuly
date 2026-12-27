@@ -785,8 +785,8 @@ impl Federation {
     }
 
     /// Keeps what an actor document said, also on its posts in the
-    /// timelines; the account as it is kept. That is not this document when a newer one is known: one its server was
-    /// asked for later, or says it said later.
+    /// timelines; the account as it is kept. That is not this document when a newer one is known: of two its server said
+    /// a time for, the one it said later (they may be read here in the other order); of others, the one read later.
     async fn store_actor(&self, actor: RemoteActor) -> AppResult<RemoteActor> {
         self.seen(&actor.host).await?;
         let mut tx = self.core.db.begin().await?;
@@ -825,14 +825,15 @@ impl Federation {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
                      CASE WHEN $17 THEN now() END, $18, $19, CASE WHEN $20 THEN now() END, $21)
              ON CONFLICT (uri) DO UPDATE SET inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
-                 username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
+                 username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11,
+                 fetched_at = GREATEST(federation_remote_actors.fetched_at, $12),
                  avatar_url = $13, header_url = $14, fields = $15, emojis = $16,
                  moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END,
                  moved_to = $18, also_known_as = $19,
                  suspended_there_at = CASE WHEN $20 THEN COALESCE(federation_remote_actors.suspended_there_at, now()) END,
                  said_at = COALESCE($21, federation_remote_actors.said_at)
-             WHERE federation_remote_actors.fetched_at <= $12
-               AND ($21 IS NULL OR federation_remote_actors.said_at IS NULL OR federation_remote_actors.said_at <= $21)
+             WHERE CASE WHEN federation_remote_actors.said_at <> $21 THEN federation_remote_actors.said_at < $21
+                        ELSE federation_remote_actors.fetched_at <= $12 END
              RETURNING {ACTOR_COLUMNS}"
         )))
         .bind(&actor.uri)

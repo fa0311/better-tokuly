@@ -246,8 +246,8 @@ message ListFriendLocationsRequest {}
 message ListFriendLocationsResponse {
   repeated FriendLocation locations = 1;
   google.protobuf.Timestamp server_time = 2;
-  // How many changes to who is on the map the caller had been sent when
-  // this snapshot was read (see `GeoEvent.removal_sequence`). A change
+  // The caller's count of changes to who is on the map and how when this
+  // snapshot was read (see `GeoEvent.removal_sequence`). A change
   // numbered higher came after it: a snapshot that answers late neither
   // brings back a user removed since nor drops one who appeared since.
   int64 removal_sequence = 3;
@@ -1596,16 +1596,23 @@ message GeoEvent {
     // The recipient uncovered new footprint cells.
     FootprintProgress footprint_progress = 10;
   }
-  // The recipient's running count of changes to who is on their map, which
-  // `ListFriendLocationsResponse.removal_sequence` is compared with. Set on
-  // `location_removed_user_id`, and on the `location` of someone who just
-  // became visible (a new friend, a lifted ban); 0 on every other event, on
-  // a `share:<token>` topic, and for a recipient whose app is not watching
-  // (no snapshot of theirs is on its way). Named after its first use.
+  // The recipient's running count of changes to who is on their map and how
+  // they are seen, which `ListFriendLocationsResponse.removal_sequence` and
+  // `location_read_sequence` are compared with. Set on
+  // `location_removed_user_id`, and on a `location` that follows such a change
+  // (a new friend, a lifted ban, a ghost rule or a status that changed); 0 on
+  // every other event, on a `share:<token>` topic, and for a recipient whose
+  // app is not watching (no snapshot of theirs is on its way). Named after its
+  // first use.
   int64 removal_sequence = 11;
   // On `gathering_ended_id`: which reading found it gone. A `Gathering` with a
   // higher `read_number` was read after that and stays. 0 on every other event.
   int64 gone_read_number = 12;
+  // On `location`: the recipient's count (`removal_sequence`) when the pin and
+  // who may see it were read. A pin read before the last change the recipient
+  // was told about the same user was overtaken by it and is dropped. 0 on every
+  // other event, on a `share:<token>` topic, and when the count is not known.
+  int64 location_read_sequence = 13;
 }
 
 message PlaceAlertFired {

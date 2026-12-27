@@ -724,10 +724,18 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 - `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
-A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered
-per recipient (`removal_sequence`) when their app watches, and a snapshot carries the count it was read at, so a
-snapshot that answers after such a push neither brings back the removed user nor drops the new one. Any other pin (a
-friend's first position too) has no number: a client keeps it against a snapshot that was on its way when it came.
+A removal, and the `location` that follows a change of who is on the recipient's map or how they are seen (a new
+friend, a lifted ban, another ghost rule), are numbered per recipient (`removal_sequence`) when their app watches. A
+snapshot carries the count it was read at, so one that answers after such a push neither brings back the removed user
+nor drops the new one. Any other pin (a friend's first position too) has no number: a client keeps it against a
+snapshot that was on its way when it came.
+
+Every pin says at which count it was read (`location_read_sequence`), and a client drops one read before the last
+numbered push about the same user: a precise position that was on its way does not come back after the blur or the end
+of the friendship. The number is drawn before the reading it is pushed with, and the pin is read before the rules it
+goes out under (`Geo::fan_out`). The count is the recipient's own and moves only with what they are sent; one that
+began when an unseen friend moved would tell them so, so only a push to them or their own snapshot begins it. It begins
+at the clock's milliseconds, above any count that was lost.
 What these pushes do to a map is `friendsTold` and `keepSnapshots` (`packages/core/src/map/sync.ts`), in both apps.
 A friend who stops sharing is pushed as a pin that says so, where they were last seen; freezing pushes nothing.
 
