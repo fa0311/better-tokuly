@@ -154,6 +154,7 @@ export {
   signed,
 } from "./posting";
 export { chatSentences, type Reader } from "./preview";
+export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
 export {
   canSearchAll,
   conversationHits,
