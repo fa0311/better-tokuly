@@ -80,7 +80,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   question. The recipient may answer again after their answer was taken down. A reversal undoes exactly what that takedown
   did ([admin](admin.md#behaviour)): an answer taken down on its own stays down when its question comes back, and one that
   was given back while its question is down comes with the question. An answer in whose place a newer one stands, or whose
-  question the recipient deleted meanwhile, does not come back, and the appeal says so. A signed question that waits does
+  question the recipient deleted meanwhile, does not come back, and the appeal says so. A response whose prompt is down is shown
+  again with the prompt, and one whose prompt was deleted never: the appeal says that too. A signed question that waits does
   not come back past a block between the two. Whose answer comes back with its question is told once, by this domain
   (`ask.answer_back`; of a response's place on the page, `ask.response_back`), whether or not they had appealed
   themselves: they were told when it went. Of an answer given back by its own appeal, the answer to the appeal has said

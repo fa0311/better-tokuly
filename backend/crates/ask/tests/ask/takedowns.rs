@@ -609,3 +609,30 @@ async fn a_removal_heard_of_too_late_takes_nothing() {
         s.assert_stands(&id, "回答").await;
     }
 }
+
+/// The same where two takedowns took the answer: the one reversed first handed what it kept to the other, and its own
+/// removal is as much undone as that of the other.
+#[tokio::test]
+async fn a_removal_heard_of_too_late_takes_nothing_that_two_takedowns_took() {
+    let s = scene().await;
+    let id = s.answered("質問", "回答").await;
+    for answer_first in [true, false] {
+        let answer = s.take_down(ANSWER, &id).await;
+        let at = Uuid::now_v7();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let question = s.take_down(QUESTION, &id).await;
+        let order = if answer_first { [&answer, &question] } else { [&question, &answer] };
+        for takedown in order {
+            s.reverse(takedown).await;
+        }
+        let late = tokuly_core::events::Event {
+            id: at,
+            topic: "admin.content.removed".to_owned(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: answer.removed.clone(),
+        };
+        s.ctx.ask.handle_event(late).await.unwrap();
+        s.assert_stands(&id, "回答").await;
+    }
+}

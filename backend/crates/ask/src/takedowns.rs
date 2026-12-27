@@ -20,7 +20,8 @@
 //! whose copy is kept. Reversed, exactly that is undone. An answer whose
 //! question got another one meanwhile, or was deleted by its recipient, does not
 //! come back: core sees that and says so to whoever answers the appeal. An
-//! answer whose question is still down waits for it, and comes back with it.
+//! answer whose question is still down waits for it, and comes back with it. A
+//! response comes back to its place while its prompt is down, and is shown with it.
 //!
 //! Down is not gone: while an answer may still be given back, its question
 //! counts as answered to everybody but its recipient ([`counts_as_answered!`]).
@@ -32,7 +33,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
-    takedown::{self, Kept, Restored, Within},
+    takedown::{self, Kept, Restored, StandsOn, Within},
 };
 use tokuly_media::{assets, text_links};
 use tokuly_proto::common::SubjectType;
@@ -64,20 +65,36 @@ const DOMAIN: &str = "ask";
 /// does not go with whoever asked.
 const NAMELESS: &[&str] = &["sender_id"];
 
-/// The row `t` of `$table` is there to take back what it held: it was not
-/// deleted by its recipient or taken back by its sender, and where it is down
-/// itself, that can still be undone and it was there before.
+/// The row of `$table` with the ID `$id` is there to take back what it held: it
+/// was not deleted by its recipient or taken back by its sender (`$removed_at`),
+/// and where it is down itself, that can still be undone and it was there before.
 macro_rules! still_there {
-    ($table:literal) => {
+    ($table:literal, $subject_type:literal, $id:literal, $removed_at:literal) => {
         concat!(
-            "t.removed_at IS NULL
+            $removed_at,
+            " IS NULL
              OR EXISTS (SELECT 1 FROM content_takedowns k JOIN content_takedown_rows r ON r.action_id = k.action_id
-                        WHERE k.subject_type = 35 AND k.subject_id = t.id AND r.table_name = '",
+                        WHERE k.subject_type = ",
+            $subject_type,
+            " AND k.subject_id = ",
+            $id,
+            " AND r.table_name = '",
             $table,
             "' AND r.data ->> 'removed_at' IS NULL)"
         )
     };
 }
+
+/// A response is read on its prompt, by whoever asked for it as by everybody else.
+const ON_ITS_PROMPT: Option<StandsOn> = Some(StandsOn {
+    subject_type: SHOWN,
+    column: "prompt_id",
+    there: concat!(
+        "EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = t.prompt_id AND (",
+        still_there!("ask_prompts", 18, "p.id", "p.removed_at"),
+        "))"
+    ),
+});
 
 const fn marked(table: &'static str, subject_type: SubjectType) -> Kept {
     Kept { marked: true, without: NAMELESS, ..Kept::content(DOMAIN, table, subject_type) }
@@ -85,14 +102,21 @@ const fn marked(table: &'static str, subject_type: SubjectType) -> Kept {
 
 const KEPT: &[Kept] = &[
     Kept { holders: &["ask:question:"], ..marked("ask_questions", RECEIVED) },
-    Kept { holders: &["ask:response:"], ..marked("ask_prompt_responses", RECEIVED) },
+    Kept { holders: &["ask:response:"], stands_on: ON_ITS_PROMPT, ..marked("ask_prompt_responses", RECEIVED) },
     Kept {
         holders: &["ask:answer:"],
-        within: Some(Within { version: "answered_at", takes_back: still_there!("ask_questions") }),
+        within: Some(Within {
+            version: "answered_at",
+            takes_back: still_there!("ask_questions", 35, "t.id", "t.removed_at"),
+        }),
         ..marked("ask_questions", SHOWN)
     },
     Kept {
-        within: Some(Within { version: "published_at", takes_back: still_there!("ask_prompt_responses") }),
+        within: Some(Within {
+            version: "published_at",
+            takes_back: still_there!("ask_prompt_responses", 35, "t.id", "t.removed_at"),
+        }),
+        stands_on: ON_ITS_PROMPT,
         ..marked("ask_prompt_responses", SHOWN)
     },
     marked("ask_prompts", SHOWN),

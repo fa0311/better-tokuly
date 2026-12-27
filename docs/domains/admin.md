@@ -89,8 +89,11 @@ before answering, and the person in the notification, in the mail and on the pag
 | | When | Said |
 |---|---|---|
 | `SHOWN_AGAIN` | nothing else keeps it down | it comes back |
-| `WAITS` | another takedown of it stands: of what it is a part of (`content_stands_on`), or a second one of itself | it comes back when that does |
+| `WAITS` | another takedown stands: of what it is a part of or is shown on (`content_stands_on`), or a second one of itself | it comes back when that does |
 | `NEVER` | it was not kept, its place is taken, or what it stands on is gone | it cannot be brought back |
+
+Content that is shown on other content with an ID of its own (`Kept::stands_on`: a response to a prompt) is back in its row at
+once and is seen when the other is.
 
 `moderation_appeals.content_waits_on` is the takedown it waits for. When that is reversed the appeal says `SHOWN_AGAIN` from
 then on; when it is final or goes with an erased account, `NEVER`. Nobody reads `NEVER` about something that can still come

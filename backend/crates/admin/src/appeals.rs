@@ -68,8 +68,9 @@ macro_rules! appeal_columns {
         "id, action_id, appellant_id, text, created_at, assignee_id, taken_at, answered_at, answered_by, outcome, \
          answer, note, \
          CASE WHEN content_return = 2 AND content_waits_on IS NULL THEN 3 ELSE content_return END AS content_return, \
-         (SELECT whole.subject_type FROM content_takedowns has \
-          JOIN content_takedowns whole ON whole.action_id = has.part_of \
+         (SELECT CASE WHEN has.subject_id = decided.subject_id THEN whole.subject_type ELSE has.subject_type END \
+          FROM content_takedowns has JOIN moderation_actions decided ON decided.id = moderation_appeals.action_id \
+          LEFT JOIN content_takedowns whole ON whole.action_id = has.part_of \
           WHERE has.action_id = moderation_appeals.content_waits_on) AS content_stands_on"
     };
 }
@@ -637,13 +638,13 @@ impl Admin {
         }
         for content in &reversal.given_back {
             // Whoever is to be told of it is told by its domain, once it is there again.
-            sqlx::query(
-                "UPDATE moderation_appeals SET content_return = $2, content_waits_on = NULL WHERE id = ANY($1)",
-            )
-            .bind(waited_on(content.action_id))
-            .bind(ContentReturn::CONTENT_RETURN_SHOWN_AGAIN as i32)
-            .execute(&mut *conn)
-            .await?;
+            let comes_to = reversal.comes_to(content.action_id);
+            sqlx::query("UPDATE moderation_appeals SET content_return = $2, content_waits_on = $3 WHERE id = ANY($1)")
+                .bind(waited_on(content.action_id))
+                .bind(content_return(comes_to) as i32)
+                .bind(waits_on(comes_to))
+                .execute(&mut *conn)
+                .await?;
             let id = content.subject_id;
             core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
         }
@@ -651,7 +652,7 @@ impl Admin {
             let id = content.subject_id;
             core_events::emit(&mut *conn, EXPUNGED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
         }
-        if reversal.itself() != Return::Now {
+        if !reversal.given_back.iter().any(|content| content.action_id == decision.id) {
             return Ok(reversal.itself());
         }
         Audit::by(staff, "content.restored")
@@ -659,7 +660,7 @@ impl Admin {
             .after(serde_json::json!({ "action_id": decision.id }))
             .record(conn)
             .await?;
-        Ok(Return::Now)
+        Ok(reversal.itself())
     }
 
     /// Writes the answer to the open appeal against `decision` and tells the
@@ -683,10 +684,7 @@ impl Admin {
         .bind(answer.answer)
         .bind(answer.note)
         .bind(answer.content.map(|content| content_return(content) as i32))
-        .bind(match answer.content {
-            Some(Return::Waits(waits)) => Some(waits.on),
-            _ => None,
-        })
+        .bind(answer.content.and_then(waits_on))
         .fetch_optional(&mut *conn)
         .await?;
         let Some((appeal_id, appellant_id)) = answered else { return Ok(None) };
@@ -836,6 +834,14 @@ pub(crate) fn content_return(content: Return) -> ContentReturn {
         Return::Now => ContentReturn::CONTENT_RETURN_SHOWN_AGAIN,
         Return::Waits(_) => ContentReturn::CONTENT_RETURN_WAITS,
         Return::Never => ContentReturn::CONTENT_RETURN_NEVER,
+    }
+}
+
+/// The takedown it waits for.
+fn waits_on(content: Return) -> Option<Uuid> {
+    match content {
+        Return::Waits(waits) => Some(waits.on),
+        Return::Now | Return::Never => None,
     }
 }
 

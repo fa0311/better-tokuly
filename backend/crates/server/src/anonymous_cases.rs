@@ -920,6 +920,15 @@ impl Asked {
         id.to_string()
     }
 
+    async fn prompt_of(&self, response: &str) -> String {
+        let prompt: Uuid = sqlx::query_scalar("SELECT prompt_id FROM ask_prompt_responses WHERE id = $1::uuid")
+            .bind(response)
+            .fetch_one(&self.app.core.db)
+            .await
+            .unwrap();
+        prompt.to_string()
+    }
+
     /// A 🔥 from the asker for who was asked.
     async fn flame(&self) -> String {
         let flame: Uuid = sqlx::query_scalar(
@@ -1826,6 +1835,80 @@ async fn who_asked_cannot_undo_an_appeal_that_was_granted() {
     scene.hear(&question, &mut heard).await;
     assert!(!scene.lost(&scene.asked, &answer).await);
     assert!(scene.liked(&question).await.is_some());
+}
+
+/// A response stands on its prompt, which has a decision of its own: given back while the prompt is down, whoever
+/// wrote it and whoever showed it read that it waits, and both read that it is shown once the prompt is.
+#[tokio::test]
+async fn a_response_waits_for_its_prompt() {
+    let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_QUESTION".to_owned()));
+    let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+    let never = ("CONTENT_RETURN_NEVER".to_owned(), None);
+    for comes_back in [true, false] {
+        let scene = asked().await;
+        let mut heard = Vec::new();
+        let response = scene.response().await;
+        scene.publish(&response).await;
+        let prompt = scene.prompt_of(&response).await;
+        scene.hear(&response, &mut heard).await;
+        // Its place on the page, the response itself, and the prompt.
+        scene.take_down(&scene.outside, SHOWN, &response).await.unwrap();
+        let place = scene.decision_about(&scene.asked).await;
+        scene.take_down(&scene.outside, RECEIVED, &response).await.unwrap();
+        let sent = scene.decision_about(&scene.asker).await;
+        scene.take_down(&scene.outside, SHOWN, &prompt).await.unwrap();
+        let whole = scene.decision_about(&scene.asked).await;
+        scene.hear(&response, &mut heard).await;
+        scene.hear(&prompt, &mut heard).await;
+
+        // First for the response it is the page of, then for the prompt both are of.
+        scene.appealed(&scene.asked, &place).await;
+        let for_response = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_RECEIVED_QUESTION".to_owned()));
+        assert_eq!(scene.came_to(&scene.asked, &place).await, for_response);
+        let taken = scene.appealed(&scene.asker, &sent).await;
+        assert_eq!(taken["appeal"]["contentReturn"], json!(waits.0), "{taken}");
+        assert_eq!(taken["appeal"]["contentStandsOn"].as_str(), waits.1.as_deref(), "{taken}");
+        scene.hear(&response, &mut heard).await;
+        for (by, decision) in [(&scene.asker, &sent), (&scene.asked, &place)] {
+            assert_eq!(scene.came_to(by, decision).await, waits);
+        }
+
+        let outcome = if comes_back { "APPEAL_OUTCOME_REVERSED" } else { "APPEAL_OUTCOME_UPHELD" };
+        scene.appeal_answered(&scene.asked, &whole, outcome).await;
+        scene.hear(&response, &mut heard).await;
+        scene.hear(&prompt, &mut heard).await;
+        let came_to = if comes_back { &shown_again } else { &never };
+        for (by, decision) in [(&scene.asker, &sent), (&scene.asked, &place)] {
+            assert_eq!(scene.came_to(by, decision).await, *came_to, "the prompt comes back: {comes_back}");
+        }
+        let page = json!({ "promptId": prompt });
+        let page = ask(&scene.app, &scene.asked, "ask.v1.PromptService/ListPublishedResponses", page).await;
+        assert_eq!(page.is_ok_and(|page| page["responses"][0]["id"] == json!(response)), comes_back);
+    }
+}
+
+/// Nothing comes back to a prompt that its owner deleted, or to a box that went with its owner's account.
+#[tokio::test]
+async fn what_was_sent_does_not_come_back_to_what_is_gone() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let response = scene.response().await;
+    let prompt = scene.prompt_of(&response).await;
+    scene.hear(&response, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &response).await.unwrap();
+    let sent = scene.decision_about(&scene.asker).await;
+    scene.hear(&response, &mut heard).await;
+    done(&scene.app, &scene.asked, "ask.v1.PromptService/DeletePrompt", json!({ "promptId": prompt })).await;
+    scene.appealed(&scene.asker, &sent).await;
+    assert!(scene.lost(&scene.asker, &sent).await, "its prompt is deleted");
+
+    let question = scene.question().await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let sent = scene.decision_about(&scene.asker).await;
+    scene.hear(&question, &mut heard).await;
+    scene.app.erase_from_takedowns(scene.asked.id).await;
+    scene.appealed(&scene.asker, &sent).await;
+    assert!(scene.lost(&scene.asker, &sent).await, "the box is gone with the account");
 }
 
 /// What a migration does to the rows that were there, from its first statement of the kind on.
