@@ -355,10 +355,16 @@ impl<'a> Thread<'a> {
         let _: Value = self.bot.call(self.aoi, "notes.v1.NoteService/SetNoteVisibility", &share).await;
     }
 
-    async fn mark(&self, adults_only: bool) {
+    /// The asker shows the question to fewer, which leaves its answer, and to more.
+    async fn share_wider(&self) {
+        self.share(&self.note, Visibility::VISIBILITY_FRIENDS).await;
+        self.share(&self.note, Visibility::VISIBILITY_FOLLOWERS).await;
+    }
+
+    async fn mark(&self, note: &Note, adults_only: bool) {
         let edit = EditNoteRequest {
-            note_id: self.note.id.clone(),
-            text: self.note.text.clone(),
+            note_id: note.id.clone(),
+            text: note.text.clone(),
             adults_only: Some(adults_only),
             ..Default::default()
         };
@@ -366,12 +372,34 @@ impl<'a> Thread<'a> {
     }
 
     async fn staff(&self, note: &Note, adults_only: bool) {
+        self.staff_acts(note, adults_only).await.commit().await.unwrap();
+    }
+
+    /// What staff do to a mark, not over yet.
+    async fn staff_acts(&self, note: &Note, adults_only: bool) -> sqlx::Transaction<'static, sqlx::Postgres> {
         let (core, kind) = (&self.bot.app.core, SubjectType::SUBJECT_TYPE_NOTE);
         let marks = core.subjects.marks(kind).unwrap();
         let mut tx = core.db.begin().await.unwrap();
         let id = note.id.parse().unwrap();
         assert!(adults_only::mark_by_staff(&mut tx, marks, kind, id, adults_only).await.unwrap());
-        tx.commit().await.unwrap();
+        tx
+    }
+
+    /// `second` begins while `first` is not over, and waits for it.
+    async fn at_once(&self, first: sqlx::Transaction<'static, sqlx::Postgres>, second: impl Future<Output = ()>) {
+        let db = &self.bot.app.core.db;
+        let waits = "SELECT EXISTS (SELECT FROM pg_stat_activity
+                                    WHERE datname = current_database() AND wait_event_type = 'Lock')";
+        let over = async {
+            for _ in 0..500 {
+                if sqlx::query_scalar::<_, bool>(waits).fetch_one(db).await.unwrap() {
+                    return first.commit().await.unwrap();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            panic!("the second does not wait for the first");
+        };
+        tokio::join!(second, over);
     }
 
     /// The bot answers the latest of `askings`.
@@ -381,87 +409,161 @@ impl<'a> Thread<'a> {
         assert_eq!((failed(&answer), answer.text.as_str()), (None, "カフェがいいよ"));
     }
 
-    async fn is_over_the_limit(&self, askings: usize) {
+    /// The limit is used up: the latest of `askings` says `why`, and nothing left for it.
+    async fn is_over_the_limit(&self, askings: usize, why: NoteAnswerFailure) {
         assert_eq!(self.bot.questions(&self.note).await.len(), askings);
         let (answer, prompt) = self.bot.answered(self.aoi, &self.note).await;
-        assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
+        assert_eq!((failed(&answer), answer.text.as_str(), prompt.as_str()), (Some(why), "", ""));
+    }
+
+    /// Staff mark the question and take that back: somebody else's act, for which it asks anew.
+    async fn staff_mark_and_unmark(&self) {
+        self.staff(&self.note, true).await;
+        self.staff(&self.note, false).await;
+    }
+
+    async fn take_down_above(&self) {
+        let takedown = self.bot.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &self.above.id).await;
+        self.bot.notes.handle_event(said_by_staff("admin.content.removed", takedown.removed)).await.unwrap();
+    }
+}
+
+fn said_by_staff(topic: &str, data: Value) -> Event {
+    Event { id: Uuid::now_v7(), topic: topic.into(), actor_id: None, occurred_at: chrono::Utc::now(), data }
+}
+
+#[tokio::test]
+async fn what_the_asker_does_themselves_counts_whichever_note_of_theirs_they_do_it_to() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
+    for act in ["wider", "delete above", "narrow above", "mark above", "unmark"] {
+        let aoi = bot.asker(&act.replace(' ', "")).await;
+        bot.app.aged(&aoi, Some(30)).await;
+        let thread = Thread::of(&bot, &aoi, act == "unmark").await;
+        thread.is_answered(1).await;
+        match act {
+            "wider" => thread.share_wider().await,
+            "delete above" => thread.delete_above().await,
+            "narrow above" => thread.share(&thread.above, Visibility::VISIBILITY_PRIVATE).await,
+            "mark above" => thread.mark(&thread.above, true).await,
+            _ => thread.mark(&thread.note, false).await,
+        }
+        thread.is_over_the_limit(2, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
+        // Why, the asker alone is told.
+        let fan = bot.member(&format!("fan{}", act.replace(' ', ""))).await;
+        bot.app.aged(&fan, Some(30)).await;
+        let follow = json!({ "userId": aoi.id.to_string() });
+        let _: Value = bot.call(&fan, "social.v1.FollowService/Follow", &follow).await;
+        assert!(bot.note(&fan, &thread.note).await.bot_answer.failure.to_i32() == 0, "{act}");
     }
 }
 
 #[tokio::test]
-async fn a_note_its_author_shows_to_more_people_is_asked_again_and_that_counts() {
-    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
-    let aoi = bot.asker("aoi").await;
-    let thread = Thread::of(&bot, &aoi, false).await;
-    thread.is_answered(1).await;
-    thread.share(&thread.note, Visibility::VISIBILITY_FRIENDS).await;
-    thread.share(&thread.note, Visibility::VISIBILITY_FOLLOWERS).await;
-    thread.is_over_the_limit(2).await;
-}
-
-#[tokio::test]
-async fn an_asking_its_author_did_not_choose_does_not_count() {
+async fn what_somebody_else_does_is_free_and_a_question_is_charged_once() {
     // One question for each thread, and none more.
-    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 6).await;
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 4).await;
     let aoi = bot.asker("aoi").await;
     bot.app.aged(&aoi, Some(30)).await;
 
-    let deleted = Thread::of(&bot, &aoi, false).await;
-    deleted.is_answered(1).await;
-    deleted.delete_above().await;
-    deleted.is_answered(2).await;
-
     let taken_down = Thread::of(&bot, &aoi, false).await;
     taken_down.is_answered(1).await;
-    let takedown = bot.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &taken_down.above.id).await;
-    let event = Event {
-        id: Uuid::now_v7(),
-        topic: "admin.content.removed".into(),
-        actor_id: None,
-        occurred_at: chrono::Utc::now(),
-        data: takedown.removed,
-    };
-    bot.notes.handle_event(event).await.unwrap();
+    taken_down.take_down_above().await;
     taken_down.is_answered(2).await;
-
-    let narrowed = Thread::of(&bot, &aoi, false).await;
-    narrowed.is_answered(1).await;
-    narrowed.share(&narrowed.above, Visibility::VISIBILITY_PRIVATE).await;
-    narrowed.is_answered(2).await;
 
     let marked_above = Thread::of(&bot, &aoi, false).await;
     marked_above.is_answered(1).await;
     marked_above.staff(&marked_above.above, true).await;
     marked_above.is_answered(2).await;
 
-    // The mark of the note itself, by staff and then by its author, one after the other.
     let marked = Thread::of(&bot, &aoi, false).await;
     marked.is_answered(1).await;
-    marked.staff(&marked.note, true).await;
-    marked.staff(&marked.note, false).await;
+    marked.staff_mark_and_unmark().await;
     marked.is_answered(2).await;
-    marked.mark(true).await;
-    marked.mark(false).await;
-    marked.is_answered(3).await;
 
     // One that was not taken up yet counts once with what repeats it, and is not had for nothing.
-    let waiting = Thread::of(&bot, &aoi, true).await;
-    waiting.mark(false).await;
+    let waiting = Thread::of(&bot, &aoi, false).await;
+    waiting.staff_mark_and_unmark().await;
     waiting.is_answered(2).await;
-    let next = Thread::of(&bot, &aoi, true).await;
-    next.mark(false).await;
-    next.is_over_the_limit(2).await;
+    let next = Thread::of(&bot, &aoi, false).await;
+    next.staff_mark_and_unmark().await;
+    next.is_over_the_limit(2, NOTE_ANSWER_FAILURE_LIMITED).await;
 
     // After the hour is used up, too, and what the author chooses then counts again.
-    deleted.staff(&deleted.note, true).await;
-    deleted.staff(&deleted.note, false).await;
-    deleted.is_answered(3).await;
-    deleted.share(&deleted.note, Visibility::VISIBILITY_PUBLIC).await;
-    deleted.is_over_the_limit(4).await;
+    marked.staff_mark_and_unmark().await;
+    marked.is_answered(3).await;
+    marked.share_wider().await;
+    marked.is_over_the_limit(4, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
 }
 
 #[tokio::test]
-#[ignore = "fails: two notes above a question, shown to fewer in turns, have it answered without end (#2838)"]
+async fn ten_askings_are_free_for_one_chosen_and_the_eleventh_counts_with_the_old_answer_gone() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
+    let (aoi, ren) = (bot.asker("aoi").await, bot.asker("ren").await);
+    for user in [&aoi, &ren] {
+        bot.app.aged(user, Some(30)).await;
+    }
+    let ten_free = async |thread: &Thread<'_>, before: usize| {
+        for free in 1..=10 {
+            thread.staff_mark_and_unmark().await;
+            thread.is_answered(before + free).await;
+        }
+    };
+
+    let thread = Thread::of(&bot, &aoi, false).await;
+    thread.is_answered(1).await;
+    ten_free(&thread, 1).await;
+    // The second of the hour, and then there is none.
+    thread.staff_mark_and_unmark().await;
+    thread.is_answered(12).await;
+    thread.staff_mark_and_unmark().await;
+    let answer = bot.note(&aoi, &thread.note).await.bot_answer;
+    assert_eq!((answer.state.as_known(), answer.text.as_str()), (Some(NOTE_ANSWER_STATE_ASKED), ""), "gone at once");
+    thread.is_over_the_limit(13, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
+
+    // Ten for each asking the author chose, which counts itself.
+    let thread = Thread::of(&bot, &ren, false).await;
+    thread.is_answered(1).await;
+    ten_free(&thread, 1).await;
+    thread.delete_above().await;
+    thread.is_answered(12).await;
+    ten_free(&thread, 12).await;
+    thread.staff_mark_and_unmark().await;
+    thread.is_over_the_limit(23, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
+}
+
+#[tokio::test]
+async fn two_acts_at_once_are_two_askings_and_the_bound_holds() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
+    let (aoi, ren) = (bot.asker("aoi").await, bot.asker("ren").await);
+    for user in [&aoi, &ren] {
+        bot.app.aged(user, Some(30)).await;
+    }
+
+    // Two of others when one free asking is left: one takes it, the other counts, and is the last of the hour.
+    let thread = Thread::of(&bot, &aoi, false).await;
+    thread.is_answered(1).await;
+    for free in 1..=9 {
+        thread.staff_mark_and_unmark().await;
+        thread.is_answered(1 + free).await;
+    }
+    thread.staff(&thread.note, true).await;
+    let first = thread.staff_acts(&thread.above, true).await;
+    thread.at_once(first, thread.staff(&thread.note, false)).await;
+    thread.is_answered(12).await;
+    thread.staff_mark_and_unmark().await;
+    thread.is_over_the_limit(13, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
+
+    // Somebody else and the asker: it counts, and once.
+    let thread = Thread::of(&bot, &ren, false).await;
+    thread.is_answered(1).await;
+    thread.share(&thread.note, Visibility::VISIBILITY_FRIENDS).await;
+    let first = thread.staff_acts(&thread.above, true).await;
+    thread.at_once(first, thread.share(&thread.note, Visibility::VISIBILITY_FOLLOWERS)).await;
+    thread.is_answered(3).await;
+    thread.share_wider().await;
+    thread.is_over_the_limit(4, NOTE_ANSWER_FAILURE_LIMITED_ANEW).await;
+}
+
+#[tokio::test]
 async fn notes_shown_to_fewer_in_turns_do_not_have_the_bot_answer_without_end() {
     // One question an hour, and it is used up by the first answer.
     let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
@@ -488,32 +590,24 @@ async fn notes_shown_to_fewer_in_turns_do_not_have_the_bot_answer_without_end() 
         let (answer, _) = bot.answered(&aoi, &thread.note).await;
         answered += usize::from(failed(&answer).is_none() && bot.questions(&thread.note).await.len() == turn + 2);
     }
-    // Ten: one for each note a question can be read from. The bound itself is for whoever fixes this to choose.
-    assert!(answered <= 10, "one question that counted was answered {answered} times more, and there is no end to it");
+    // They did it themselves, and the hour is used up: the first turn takes the answer back, and there is no other.
+    assert_eq!((answered, bot.questions(&thread.note).await.len()), (0, 2));
 }
 
 #[tokio::test]
-#[ignore = "fails: a takedown that is reversed has the question counted twice (#2838)"]
 async fn a_question_back_from_a_takedown_does_not_count_again() {
     let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
     let aoi = bot.asker("aoi").await;
     let thread = Thread::of(&bot, &aoi, false).await;
     thread.is_answered(1).await;
-    let event = |topic: &str, data: Value| Event {
-        id: Uuid::now_v7(),
-        topic: topic.into(),
-        actor_id: None,
-        occurred_at: chrono::Utc::now(),
-        data,
-    };
     let takedown = bot.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &thread.note.id).await;
-    bot.notes.handle_event(event("admin.content.removed", takedown.removed.clone())).await.unwrap();
+    bot.notes.handle_event(said_by_staff("admin.content.removed", takedown.removed.clone())).await.unwrap();
     // The chat domain forgets that it took the question up, and with it that it was counted.
     for gone in bot.app.events("notes.note.deleted").await {
         bot.chat.handle_event(&gone).await.unwrap();
     }
     thread.delete_above().await;
     bot.app.reverse_takedown(&takedown).await;
-    bot.notes.handle_event(event("admin.content.restored", takedown.restored.clone())).await.unwrap();
+    bot.notes.handle_event(said_by_staff("admin.content.restored", takedown.restored.clone())).await.unwrap();
     thread.is_answered(2).await;
 }

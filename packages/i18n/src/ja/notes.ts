@@ -51,6 +51,8 @@ export default {
     // Two short lines at most, in the card's fixed height.
     why: {
       limited: "たくさん聞いたから、ひとやすみ。1時間くらいしたらまた聞いてね",
+      // It had an answer, which went because who sees this note or one above it changed.
+      limitedAnew: "前の答えは消したよ。たくさん聞いたから、1時間くらいしたらまた聞いてね",
       unavailable: "AIサービスから答えがこなかったよ。少ししたらまた聞いてね",
       refused: "AIサービスが答えない質問みたい。聞きかたを変えてみてね",
       notAllowed: "いまの設定だと、あなたには答えないよ",

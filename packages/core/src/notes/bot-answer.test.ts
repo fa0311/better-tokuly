@@ -11,6 +11,9 @@ it("says why it failed only where the server says it, and nothing beside an answ
   expect(says({ state: State.ANSWERED, text: "うん" })).toBeNull();
   expect(says({ state: State.FAILED })).toEqual({ line: "bot.failed", why: null });
   expect(says({ state: State.FAILED, failure: Failure.LIMITED })?.why).toBe("bot.why.limited");
+  expect(says({ state: State.FAILED, failure: Failure.LIMITED_ANEW })?.why).toBe(
+    "bot.why.limitedAnew",
+  );
   // A reason of a newer server.
   expect(says({ state: State.FAILED, failure: 99 as notes.NoteAnswerFailure })?.why).toBeNull();
 });

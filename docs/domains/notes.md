@@ -51,10 +51,16 @@ Posts and stories:
     block, an account unlocked. Whoever comes in that way sees the note and all of its author's that the answer was read
     from. **What everybody could read when the bot read it stays in the answer**, also when its author deletes it, hides
     it or marks it for adults later, as in a note somebody wrote about it.
-  - An asking counts for its author when they chose it: the note posted or its text edited, or a wider audience given
-    to it, where the picker says so. One that comes of a deletion, a takedown, a mark for adults (the author's own or
-    staff's) or another note's audience does not. It is stored as the last chosen one once more
-    (`note_answers.follows`), which chat counts once, whichever of them it takes up first.
+  - **Who pays for an asking** is whoever's act it comes of. What the author does themselves counts for them: the note
+    posted, its text edited, another audience given to it, and a note of theirs above it deleted, marked for adults or
+    shared with fewer. What somebody else does (another author's note, a takedown or a mark by staff, one that is taken
+    back) is free, ten times (`FREE_ASKINGS`) for one asking the author chose; past that it counts too, until they
+    choose again. Whether or not another answer comes, the old one goes at once.
+    - The charge is stored with the question (`note_answers.charged`, `free_askings`) and made there
+      (`Notes::charge`, with the row held): an asking is charged once, with its pictures, however often it is repeated,
+      taken down and given back, and a restart forgets nothing.
+    - Where the limit leaves none after an answer was taken back (`taken_back`), its author is told both
+      (`LIMITED_ANEW`).
   - That an answer failed everybody sees; why, and that notes above were not read for it, the author alone.
   - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
     sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only

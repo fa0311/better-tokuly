@@ -12,7 +12,10 @@
 use std::collections::HashMap;
 
 use sqlx::PgConnection;
-use tokuly_core::{adults_only::Following, prelude::*};
+use tokuly_core::{
+    adults_only::{Following, MarkedBy},
+    prelude::*,
+};
 use tokuly_social::sight;
 
 use crate::{access::Viewer, hashtags};
@@ -94,7 +97,7 @@ pub(crate) fn seen(viewer: &Viewer, all: i64, adults_only: i64, otherwise: i64) 
 /// A short was marked as for adults only, or its mark taken off
 /// ([`tokuly_core::adults_only::Marks::follow`]): what it is counted in counts
 /// one more or one less marked.
-pub(crate) fn follow_mark(conn: &mut PgConnection, short_id: Uuid, adults_only: bool) -> Following<'_> {
+pub(crate) fn follow_mark(conn: &mut PgConnection, short_id: Uuid, adults_only: bool, _: MarkedBy) -> Following<'_> {
     Box::pin(async move {
         let by: i64 = if adults_only { 1 } else { -1 };
         // In the order in which `listing` moves the counts.

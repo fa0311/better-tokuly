@@ -29,12 +29,19 @@
 //! the list as it is now, for the note as for those it was read from, so whoever
 //! comes in sees them all.
 //!
-//! An asking knows whether the author chose it ([`Why`]): they posted or edited the
-//! question, or gave it a wider audience. Any other is the last one they chose
-//! once more (`follows`, [`Question::chosen`]), and does not count for them again.
+//! **Who pays for an asking.** Each is a call of the AI service, and counts for
+//! the hourly limit of the note's author when it follows from something they did
+//! themselves, to the question or to a note of theirs above it. One that follows
+//! from what somebody else did (staff, another author) repeats the last one that
+//! counted for nothing, [`FREE_ASKINGS`] times at most for each asking they chose;
+//! after that it counts, whoever did it. What was charged stands with the
+//! question ([`Notes::charge`]), so it is charged once however often it is
+//! repeated, taken down and given back. Whether or not another answer comes, the
+//! old one goes at once.
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use sqlx::{PgConnection, PgExecutor};
 use tokuly_core::{events, prelude::*};
 use tokuly_proto::{
@@ -56,6 +63,13 @@ const ABOVE: i32 = 10;
 /// An answer nobody gave within this time comes no more: longer than the AI service is waited for, with every try.
 const GIVEN_UP_AFTER_SECONDS: f64 = 600.0;
 
+/// How often an asking its author chose is repeated for nothing. A question is read from ten notes above it at most, so
+/// that covers each of them going once.
+pub const FREE_ASKINGS: i16 = 10;
+
+/// Counts so much for the author's hourly limit; false when that is used up.
+pub type Count<'a> = Box<dyn FnOnce(u32) -> BoxFuture<'a, AppResult<bool>> + Send + 'a>;
+
 /// Says whether a note asks Tokuly Bot.
 #[async_trait]
 pub trait AskedBot: Send + Sync {
@@ -74,21 +88,10 @@ impl AskedBot for NoBot {
     }
 }
 
-/// Why a note asks anew.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Why {
-    /// Its author gave it another audience, where they are told of it.
-    Chosen,
-    /// The mark for adults was taken off, or a note it was read from is gone or for fewer.
-    NotChosen,
-}
-
 /// A question, for the bot to answer.
 #[derive(Debug, Clone)]
 pub struct Question {
     pub author_id: Uuid,
-    /// The last asking the author chose, which this is or repeats: they answer for that one, once.
-    pub chosen: i64,
     pub text: String,
     /// The uploads of its pictures.
     pub pictures: Vec<Uuid>,
@@ -167,22 +170,26 @@ async fn tell_asked(conn: &mut PgConnection, asked: NoteAsked) -> AppResult<()> 
 }
 
 /// These notes reach somebody they did not when they asked: what was answered goes, and so does what is being
-/// answered, and they ask again. One that failed says nothing of anybody and stays.
-pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid], why: Why) -> AppResult<()> {
+/// answered, and they ask again. One that failed says nothing of anybody and stays. `by`: who did what they ask again
+/// for, `None` when nobody who may have asked did. It counts for an author who did it themselves (see the module).
+pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid], by: Option<Uuid>) -> AppResult<()> {
     let asked: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
         "WITH held AS (
              SELECT note_id FROM note_answers WHERE note_id = ANY($1) AND state <> $2 ORDER BY note_id FOR UPDATE
          )
          UPDATE note_answers a SET asking = DEFAULT,
-                follows = CASE WHEN $4 THEN NULL ELSE COALESCE(a.follows, a.asking) END, state = $3, text = '', made_from = '{}', left_out = false,
-                asked_at = now(), answered_at = NULL
+                charged = CASE WHEN n.author_id = $4 OR a.free_askings >= $5 THEN 0 ELSE a.charged END,
+                free_askings = CASE WHEN n.author_id = $4 THEN 0 ELSE LEAST(a.free_askings + 1, $5) END,
+                taken_back = a.taken_back OR a.text <> '',
+                state = $3, text = '', made_from = '{}', left_out = false, asked_at = now(), answered_at = NULL
          FROM held JOIN notes n ON n.id = held.note_id
          WHERE a.note_id = held.note_id RETURNING a.note_id, n.author_id, a.asking",
     )
     .bind(note_ids)
     .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_FAILED))
     .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-    .bind(why == Why::Chosen)
+    .bind(by)
+    .bind(FREE_ASKINGS)
     .fetch_all(&mut *conn)
     .await?;
     for (note_id, author_id, asking) in asked {
@@ -192,8 +199,8 @@ pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid], why: Wh
 }
 
 /// `note_ids` are gone or for fewer: the answers read from them go. Whoever calls it holds the notes, which
-/// [`Notes::question_of`] waits for.
-pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
+/// [`Notes::question_of`] waits for. `by`: who did it.
+pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid], by: Option<Uuid>) -> AppResult<()> {
     let from: Vec<Uuid> =
         sqlx::query_scalar("SELECT note_id FROM note_answers WHERE made_from <> '{}' AND made_from && $1")
             .bind(note_ids)
@@ -201,7 +208,7 @@ pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid]) -> 
             .await?;
     match from.is_empty() {
         true => Ok(()),
-        false => ask_anew(conn, &from, Why::NotChosen).await,
+        false => ask_anew(conn, &from, by).await,
     }
 }
 
@@ -218,7 +225,7 @@ pub(crate) async fn back_with(conn: &mut PgConnection, note: &NoteRow) -> AppRes
     if made_from.iter().all(|id| there.get(id).is_some_and(|source| as_wide(source, note, true))) {
         return Ok(());
     }
-    ask_anew(conn, &[note.id], Why::NotChosen).await
+    ask_anew(conn, &[note.id], None).await
 }
 
 /// Those of `ids` that are there, as they are until the transaction is over.
@@ -350,22 +357,25 @@ impl Notes {
         made_from.sort_unstable();
         made_from.dedup();
         // Read again while its answer is made, it may find less (the thread broke): what was read before stays.
-        let chosen: Option<i64> = sqlx::query_scalar(
+        let waits = sqlx::query(
             "UPDATE note_answers a SET made_from = ARRAY(SELECT DISTINCT id FROM unnest(a.made_from || $3) id)
-             WHERE note_id = $1 AND asking = $2 AND state = $4 RETURNING COALESCE(follows, asking)",
+             WHERE note_id = $1 AND asking = $2 AND state = $4",
         )
         .bind(note.id)
         .bind(asking)
         .bind(&made_from)
         .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-        .fetch_optional(&mut *tx)
-        .await?;
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
         tx.commit().await?;
-        let Some(chosen) = chosen else { return Ok(None) };
+        if !waits {
+            return Ok(None);
+        }
         let (pictures, videos) = shown_in(&note);
         Ok(Some(Question {
             author_id: note.author_id,
-            chosen,
             text: note.text,
             pictures,
             videos,
@@ -383,6 +393,37 @@ impl Notes {
         }))
     }
 
+    /// Has the author of a question charged `total` for `asking`, with `count` for what they were not charged yet: for
+    /// one that repeats an asking for nothing, that is nothing. False when their limit is used up; `None` when the note
+    /// does not wait for this asking any more. The question is held meanwhile, so two askings at once are not both
+    /// charged, nor neither.
+    pub async fn charge(&self, note_id: Uuid, asking: i64, total: u32, count: Count<'_>) -> AppResult<Option<bool>> {
+        let mut tx = self.core.db.begin().await?;
+        let charged: Option<i32> = sqlx::query_scalar(
+            "SELECT charged FROM note_answers WHERE note_id = $1 AND asking = $2 AND state = $3 FOR UPDATE",
+        )
+        .bind(note_id)
+        .bind(asking)
+        .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(charged) = charged else { return Ok(None) };
+        let more = total.saturating_sub(charged.unsigned_abs());
+        if more == 0 {
+            return Ok(Some(true));
+        }
+        if !count(more).await? {
+            return Ok(Some(false));
+        }
+        sqlx::query("UPDATE note_answers SET charged = charged + $2 WHERE note_id = $1")
+            .bind(note_id)
+            .bind(i32::try_from(more).unwrap_or(i32::MAX))
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(Some(true))
+    }
+
     /// Keeps how `asking` of a note ended, once, and has whoever is looking at it read it again. False when it does
     /// not wait for that any more: it asked anew, was answered, or is gone.
     pub async fn keep_answer(&self, note_id: Uuid, asking: i64, outcome: Outcome) -> AppResult<bool> {
@@ -391,7 +432,8 @@ impl Notes {
             Outcome::Failed(why) => (NoteAnswerState::NOTE_ANSWER_STATE_FAILED, String::new(), false, Some(why as i16)),
         };
         let kept = sqlx::query(
-            "UPDATE note_answers SET state = $3, text = $4, left_out = $5, failure = $6, answered_at = now()
+            "UPDATE note_answers SET state = $3, text = $4, left_out = $5, answered_at = now(),
+                    failure = CASE WHEN $6 = $8 AND taken_back THEN $9 ELSE $6 END
              WHERE note_id = $1 AND asking = $2 AND state = $7",
         )
         .bind(note_id)
@@ -401,6 +443,8 @@ impl Notes {
         .bind(left_out)
         .bind(failure)
         .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+        .bind(NoteAnswerFailure::NOTE_ANSWER_FAILURE_LIMITED as i16)
+        .bind(NoteAnswerFailure::NOTE_ANSWER_FAILURE_LIMITED_ANEW as i16)
         .execute(&self.core.db)
         .await?
         .rows_affected()

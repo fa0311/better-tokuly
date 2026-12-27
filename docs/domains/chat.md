@@ -261,9 +261,9 @@ writing assistant and Tokuly Bot.
     instructions of a conversation.
   - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
     asking of a note (notes numbers them, and says when it asks anew). A note's row goes when the note is deleted.
-  - It counts for the asker's hourly limit together with what they ask in chats, once for each asking they chose: one
-    that repeats it for a reason they did not choose (a deletion, a takedown, a mark for adults) is free. The whole
-    answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
+  - It counts for the asker's hourly limit together with what they ask in chats. Which asking counts, and what of it was
+    counted already, notes knows and stores (`NoteQuestions::charge`; [`notes.md`](notes.md)). The whole answer is
+    handed over at its end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
   the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.

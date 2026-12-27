@@ -335,6 +335,9 @@ enum NoteAnswerFailure {
   // The bot or the AI assistant was switched off meanwhile, or the author has
   // not agreed to who would receive the note now.
   NOTE_ANSWER_FAILURE_NOT_ALLOWED = 4;
+  // As LIMITED, of a note that had an answer: that was taken back, and there
+  // is no other in its place.
+  NOTE_ANSWER_FAILURE_LIMITED_ANEW = 5;
 }
 
 // What a caller's numbers of a note have more (or, below zero, less) than

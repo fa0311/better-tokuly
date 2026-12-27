@@ -12,7 +12,7 @@ use std::{
 use async_trait::async_trait;
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
-use tokuly_chat::{Chat, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
+use tokuly_chat::{Chat, Count, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
@@ -88,7 +88,6 @@ impl NoteQuestions for NotesForBot {
     async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>> {
         Ok(self.notes.question_of(note_id, asking).await?.map(|question| NoteQuestion {
             asker: question.author_id,
-            chosen: question.chosen,
             text: question.text,
             pictures: question.pictures,
             videos: question.videos,
@@ -105,6 +104,10 @@ impl NoteQuestions for NotesForBot {
                 })
                 .collect(),
         }))
+    }
+
+    async fn charge(&self, note_id: Uuid, asking: i64, total: u32, count: Count<'_>) -> AppResult<Option<bool>> {
+        self.notes.charge(note_id, asking, total, count).await
     }
 
     async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()> {

@@ -383,3 +383,42 @@ async fn what_was_read_is_kept_track_of_though_the_thread_breaks_before_the_answ
     ctx.delete_note(&alice, &above).await;
     ctx.asks_anew(&alice, &note, 2).await;
 }
+
+#[tokio::test]
+async fn a_question_is_charged_for_what_it_was_not_charged_yet_and_only_while_it_waits() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let alice = ctx.member("alice").await;
+    bot.on_for(&alice);
+    let counted = std::sync::Mutex::new(Vec::new());
+    let charge = async |note: &Note, asking: i64, total: u32, there_is: bool| {
+        let counted = &counted;
+        let count = Box::new(move |hits| -> futures::future::BoxFuture<'_, _> {
+            Box::pin(async move {
+                counted.lock().unwrap().push(hits);
+                Ok(there_is)
+            })
+        });
+        ctx.notes.charge(id(&note.id), asking, total, count).await.unwrap()
+    };
+    let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), None, &all(FOLLOWERS)).await;
+    let first = ctx.asking(&note).await;
+
+    // What was refused was not charged.
+    assert_eq!(charge(&note, first, 1, false).await, Some(false));
+    // The same asking twice at once.
+    assert_eq!(tokio::join!(charge(&note, first, 1, true), charge(&note, first, 1, true)), (Some(true), Some(true)));
+    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [1, 1], "refused, and once");
+    // Its pictures count too, and what repeats it for nothing is not charged for them again.
+    assert_eq!(charge(&note, first, 4, true).await, Some(true));
+    ctx.staff_mark(&note, true).await;
+    ctx.staff_mark(&note, false).await;
+    let free = ctx.asking(&note).await;
+    assert_eq!(charge(&note, first, 4, true).await, None, "it asked anew");
+    assert_eq!(charge(&note, free, 4, true).await, Some(true));
+    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [3]);
+    // What its author chooses is charged from the start.
+    ctx.share(&alice, &note, &all(PUBLIC)).await;
+    assert_eq!(charge(&note, ctx.asking(&note).await, 1, true).await, Some(true));
+    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [1]);
+}

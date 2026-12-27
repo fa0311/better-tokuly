@@ -26,10 +26,11 @@ export function isAskedAgain({ botAnswer }: Pick<notes.Note, "botAnswer">): bool
 const WHY: Partial<
   Record<
     notes.NoteAnswerFailure,
-    "bot.why.limited" | "bot.why.unavailable" | "bot.why.refused" | "bot.why.notAllowed"
+    "bot.why.limited" | "bot.why.limitedAnew" | "bot.why.unavailable" | "bot.why.refused" | "bot.why.notAllowed"
   >
 > = {
   [notes.NoteAnswerFailure.LIMITED]: "bot.why.limited",
+  [notes.NoteAnswerFailure.LIMITED_ANEW]: "bot.why.limitedAnew",
   [notes.NoteAnswerFailure.UNAVAILABLE]: "bot.why.unavailable",
   [notes.NoteAnswerFailure.REFUSED]: "bot.why.refused",
   [notes.NoteAnswerFailure.NOT_ALLOWED]: "bot.why.notAllowed",

@@ -14,10 +14,13 @@
 //! and the suspension of its author ([`crate::authors`]), a takedown and its end.
 //! They hold for the note and for the author's own notes it was read from alike.
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{adults_only::Following, prelude::*};
+use tokuly_core::{
+    adults_only::{Following, MarkedBy},
+    prelude::*,
+};
 
 use crate::{
-    answers::{self, Why},
+    answers,
     authors::{self, State},
     hashtags,
     model::{NOTE_COLUMNS, NoteRow},
@@ -47,21 +50,30 @@ pub(crate) async fn share_with(
         .fetch_one(&mut **tx)
         .await?;
     if reaches_others(tx, note, &updated, author).await? {
-        answers::ask_anew(&mut *tx, &[note.id], Why::Chosen).await?;
+        answers::ask_anew(&mut *tx, &[note.id], Some(note.author_id)).await?;
     }
     if reaches_others(tx, &updated, note, author).await? {
-        answers::sources_left(&mut *tx, &[note.id]).await?;
+        answers::sources_left(&mut *tx, &[note.id], Some(note.author_id)).await?;
     }
     Ok(updated)
 }
 
 /// The mark of a note was set or taken off (`tokuly_core::adults_only::Marks::follow`).
-pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: bool) -> Following<'_> {
+pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: bool, by: MarkedBy) -> Following<'_> {
     Box::pin(async move {
         hashtags::follow_mark(&mut *conn, note_id, adults_only).await?;
+        let by: Option<Uuid> = match by {
+            MarkedBy::Owner => {
+                sqlx::query_scalar("SELECT author_id FROM notes WHERE id = $1")
+                    .bind(note_id)
+                    .fetch_optional(&mut *conn)
+                    .await?
+            }
+            MarkedBy::Staff => None,
+        };
         match adults_only {
-            true => answers::sources_left(conn, &[note_id]).await,
-            false => answers::ask_anew(conn, &[note_id], Why::NotChosen).await,
+            true => answers::sources_left(conn, &[note_id], by).await,
+            false => answers::ask_anew(conn, &[note_id], by).await,
         }
     })
 }
