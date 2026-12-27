@@ -182,7 +182,17 @@ beside rotating refresh tokens.
   period, from another client, or with an older token, it is a replay: the session is revoked for
   everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
   the session (the database did not answer) leaves the browser its cookie.
-  Signing out with either token, the current or the replaced one, ends the session. For the accounts of a device
+- **Signing out.** `SignOut` ends the session of the access token, or without a valid one (it ran out) that of the
+  refresh token, in the body or the cookie. It follows OAuth's token revocation (RFC 7009): the session's access
+  tokens stop with it, a token that names no live session is answered with a yes as well, and without an answer the
+  client takes the session for alive and asks again. The current token and the one before it both end the session,
+  whenever that is: whoever signs out gives something up, so it is `SIGN_OUT` in the security log and never
+  `REFRESH_TOKEN_REUSE`. For every session of the account (`all_sessions`) speaks only a token a refresh would still
+  take; a replaced one past that ends its own. What the server did not hear of is owed by the client, which is signed
+  out all the same: the studio keeps the token in the keychain, the app among its departed ones
+  ([mobile](../develop/mobile.md#tokens)), the web, which cannot delete its HttpOnly cookie, a note in the browser's storage
+  (`OwedSignOut` in `packages/api/src/session.ts`) that keeps every tab from going on with it.
+- **What a replaced token still does.** For the accounts of a device
   (`ListDeviceAccounts`, `SwitchAccount`, `RemoveDeviceAccount`) a replaced token counts exactly as long as for a
   refresh, so a lost answer to a switch is asked for again and no parked account drops off the device
   (`TokenState::of` in `crates/identity/src/sessions.rs` decides it for all of them).
