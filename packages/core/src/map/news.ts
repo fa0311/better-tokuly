@@ -81,8 +81,7 @@ export function geoEventTold(
     }
     case "sosUpdated": {
       const sos = event.value;
-      sosTold(queryClient, sos, viewerId);
-      if (sos.user?.id === viewerId) return;
+      if (!sosTold(queryClient, sos, viewerId) || sos.user?.id === viewerId) return;
       const name = nameOf(sos.user);
       return sos.resolvedAt
         ? { tone: "plain", icon: "💚", text: t("sos.friendResolved", { name }) }

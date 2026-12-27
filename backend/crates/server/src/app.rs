@@ -649,11 +649,7 @@ mod tests {
         };
         let limit = core.cfg.rate_limit_address_per_minute;
         assert!(limit > 0, "on by default");
-        // The calls must fall into one window of a minute.
-        let into_minute = chrono::Utc::now().timestamp().rem_euclid(60);
-        if into_minute > 50 {
-            tokio::time::sleep(Duration::from_secs((61 - into_minute) as u64)).await;
-        }
+        core.cache.hold_minute();
         for _ in 0..limit {
             assert_ne!(call().await.unwrap().status(), StatusCode::TOO_MANY_REQUESTS);
         }
@@ -832,7 +828,8 @@ mod tests {
         let target = format!("http://169.254.169.254/{}.png", uuid::Uuid::now_v7());
         let proxied = proxy_url(&core, Kind::Image, &target);
         let path = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
-        let peer = std::net::IpAddr::from([198, 51, 100, (uuid::Uuid::now_v7().as_u128() % 250) as u8 + 1]);
+        // Of 240.0.0.0/4, which is reserved: no other run uses up its limit.
+        let peer = std::net::IpAddr::V4((0xf000_0000 | (uuid::Uuid::now_v7().as_u128() as u32 >> 4)).into());
         assert_eq!(get(path.clone(), peer).await, (404, Some("public, max-age=1800".to_owned())));
 
         // The client's address reaches the per-client limit: once it is used

@@ -14,6 +14,8 @@
 //! Online state itself lives in Valkey and is readable by anyone through
 //! [`is_online`] / [`online_among`]; topic audience sizes through
 //! [`topic_audience`].
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -77,6 +79,11 @@ fn last_seen_key(user_id: Uuid) -> String {
 
 fn topic_key(topic: &str) -> String {
     format!("rt:topic:{topic}")
+}
+
+/// The people one gateway reports for a topic.
+fn topic_people_key(topic: &str, instance: &str) -> String {
+    format!("rt:topic-people:{topic}:{instance}")
 }
 
 fn uncounted_key(topic: &str) -> String {
@@ -152,53 +159,83 @@ pub async fn submit_location<S: Serialize>(bus: &Bus, report: &LocationReport<S>
 /// A gateway that died stops refreshing, so its viewers age out by themselves.
 pub const AUDIENCE_TTL_SECONDS: i64 = 90;
 
-/// Reports how many connections on one gateway instance are subscribed to a
-/// topic. Gateways refresh their reports periodically; a count of zero (or
-/// below) withdraws the report.
-pub async fn set_topic_audience(cache: &Cache, topic: &str, instance: &str, count: i64) -> AppResult<()> {
-    let key = topic_key(topic);
-    let mut conn = cache.conn();
-    if count <= 0 {
-        redis::cmd("HDEL").arg(&key).arg(instance).query_async::<()>(&mut conn).await?;
+/// Who follows a topic on one gateway. A person is one however many
+/// connections they have, on however many gateways; a connection nobody is
+/// signed in on is one by itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TopicAudience {
+    pub people: HashSet<Uuid>,
+    pub anonymous: usize,
+}
+
+impl TopicAudience {
+    pub fn is_empty(&self) -> bool {
+        self.people.is_empty() && self.anonymous == 0
+    }
+}
+
+/// Reports who follows a topic on one gateway instance, in place of what the
+/// instance reported before. Gateways refresh their reports periodically; an
+/// empty one withdraws the report.
+pub async fn set_topic_audience(cache: &Cache, topic: &str, instance: &str, audience: &TopicAudience) -> AppResult<()> {
+    let (key, people) = (topic_key(topic), topic_people_key(topic, instance));
+    let mut pipe = redis::pipe();
+    pipe.atomic().cmd("DEL").arg(&people).ignore();
+    if audience.is_empty() {
+        pipe.cmd("HDEL").arg(&key).arg(instance).ignore();
     } else {
         // Each report carries its own timestamp so readers can ignore stale instances.
-        let value = format!("{count}:{}", Utc::now().timestamp());
-        redis::pipe()
-            .cmd("HSET")
-            .arg(&key)
-            .arg(instance)
-            .arg(value)
-            .ignore()
-            .cmd("EXPIRE")
-            .arg(&key)
-            .arg(AUDIENCE_TTL_SECONDS * 2)
-            .ignore()
-            .query_async::<()>(&mut conn)
-            .await?;
+        let value = format!("{}:{}", audience.anonymous, Utc::now().timestamp());
+        pipe.cmd("HSET").arg(&key).arg(instance).arg(value).ignore();
+        pipe.cmd("EXPIRE").arg(&key).arg(AUDIENCE_TTL_SECONDS * 2).ignore();
+        if !audience.people.is_empty() {
+            let members: Vec<&[u8]> = audience.people.iter().map(|user| user.as_bytes().as_slice()).collect();
+            pipe.cmd("SADD").arg(&people).arg(members).ignore();
+            pipe.cmd("EXPIRE").arg(&people).arg(AUDIENCE_TTL_SECONDS * 2).ignore();
+        }
     }
+    pipe.query_async::<()>(&mut cache.conn()).await?;
     Ok(())
 }
 
-/// How many connections are subscribed to a topic across all live gateways
-/// (e.g. `live:<stream_id>` → concurrent viewers). Reports from gateways that
-/// stopped refreshing are ignored and cleaned up.
+/// Counts the members of several sets once each, where the sets are.
+const COUNT_PEOPLE: &str = "return #redis.call('SUNION', unpack(KEYS))";
+
+/// How many follow a topic across all live gateways (e.g. `live:<stream_id>`
+/// → concurrent viewers), each person once ([`TopicAudience`]). Reports from
+/// gateways that stopped refreshing are ignored and cleaned up.
 pub async fn topic_audience(cache: &Cache, topic: &str) -> AppResult<i64> {
     let key = topic_key(topic);
     let mut conn = cache.conn();
     let reports: Vec<(String, String)> = redis::cmd("HGETALL").arg(&key).query_async(&mut conn).await?;
     let now = Utc::now().timestamp();
-    let mut total = 0;
-    let mut stale = Vec::new();
+    let mut anonymous = 0;
+    let (mut people, mut stale) = (Vec::new(), Vec::new());
     for (instance, value) in reports {
         match parse_audience_report(&value) {
-            Some((count, reported_at)) if now - reported_at <= AUDIENCE_TTL_SECONDS => total += count,
+            Some((count, reported_at)) if now - reported_at <= AUDIENCE_TTL_SECONDS => {
+                anonymous += count;
+                people.push(topic_people_key(topic, &instance));
+            }
             _ => stale.push(instance),
         }
     }
     if !stale.is_empty() {
         redis::cmd("HDEL").arg(&key).arg(&stale).query_async::<()>(&mut conn).await?;
     }
-    Ok(total)
+    let people: i64 = match people.as_slice() {
+        [] => 0,
+        [one] => redis::cmd("SCARD").arg(one).query_async(&mut conn).await?,
+        several => {
+            let script = redis::Script::new(COUNT_PEOPLE);
+            let mut call = script.prepare_invoke();
+            for key in several {
+                call.key(key);
+            }
+            call.invoke_async(&mut conn).await?
+        }
+    };
+    Ok(anonymous + people)
 }
 
 /// How long a topic's uncounted users are kept without being named again.
@@ -231,12 +268,12 @@ pub async fn set_topic_uncounted(cache: &Cache, topic: &str, users: &[Uuid]) -> 
 
 /// The users a topic's audience leaves out ([`set_topic_uncounted`]); read
 /// by the gateways whenever they count the topic.
-pub async fn topic_uncounted(cache: &Cache, topic: &str) -> AppResult<std::collections::HashSet<Uuid>> {
+pub async fn topic_uncounted(cache: &Cache, topic: &str) -> AppResult<HashSet<Uuid>> {
     let members: Vec<String> = redis::cmd("SMEMBERS").arg(uncounted_key(topic)).query_async(&mut cache.conn()).await?;
     Ok(members.iter().filter_map(|member| member.parse().ok()).collect())
 }
 
-/// Parses a `"<count>:<unix seconds>"` audience report.
+/// Parses the `"<anonymous connections>:<unix seconds>"` of an audience report.
 fn parse_audience_report(value: &str) -> Option<(i64, i64)> {
     let (count, reported_at) = value.split_once(':')?;
     Some((count.parse().ok()?, reported_at.parse().ok()?))

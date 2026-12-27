@@ -80,8 +80,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_service_is_unhealthy() {
-        // Bind, then free, a port so nothing is listening on it.
-        let address = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+        let address = tokuly_testkit::nobody_listens();
         assert!(run(&format!("http://{address}/readyz")).await.is_err());
     }
 }

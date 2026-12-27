@@ -164,7 +164,7 @@ async fn the_media_server_is_answered_through_the_hook() {
         .query_async(&mut ctx.app.core.cache.conn())
         .await
         .unwrap();
-    assert_eq!(remembered, Some(friend.id.to_string()));
+    assert_eq!(remembered, Some(format!("{}.-", friend.id.simple())));
     assert_eq!(ask(secret, read(&friends_only, &format!("t={token}x"))).await, 401);
     // A token of one stream opens no other; a bearer token works like the query.
     assert_eq!(ask(secret, read(&no_dvr, &format!("t={token}"))).await, 200, "public anyway");
@@ -259,7 +259,7 @@ async fn the_media_server_is_answered_through_the_hook() {
         .query_async(&mut ctx.app.core.cache.conn())
         .await
         .unwrap();
-    assert_eq!(remembered.as_deref(), Some("-"));
+    assert_eq!(remembered.as_deref(), Some("-.-"));
 
     // The control API belongs to the worker.
     assert_eq!(

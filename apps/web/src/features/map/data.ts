@@ -34,6 +34,7 @@ import { emitEffect } from "./effects";
 
 export {
   conversationClient,
+  dropClient,
   friendClient,
   interactionClient,
   locationClient,

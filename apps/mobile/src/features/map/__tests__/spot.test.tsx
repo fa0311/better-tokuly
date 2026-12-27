@@ -151,7 +151,7 @@ describe("a place on the map", () => {
     await openPlace();
     expect(screen.getByTestId("linked-point")).toBeOnTheScreen();
     expect(mockEaseTo).not.toHaveBeenCalled();
-    expect(actions()).toEqual(["checkIn", "note", "plan", "wayThere", "save", "share"]);
+    expect(actions()).toEqual(["checkIn", "drop", "note", "plan", "wayThere", "save", "share"]);
     await fireEvent.press(screen.getByTestId("place-p1"));
     expect(router.push).toHaveBeenCalledWith("/places/p1");
   });
@@ -217,7 +217,7 @@ describe("a press on the map", () => {
     await waitFor(() => expect(screen.getByTestId("point-area")).toHaveTextContent("神南・渋谷区"));
     expect(mockEaseTo).not.toHaveBeenCalled();
     expect(screen.getByTestId("happened-here")).toHaveTextContent(/まだ何も起きてないよ/);
-    expect(actions()).toEqual(["note", "plan", "wayThere", "share", "addPlace"]);
+    expect(actions()).toEqual(["drop", "note", "plan", "wayThere", "share", "addPlace"]);
     await fireEvent.press(screen.getByTestId("action-note"));
     expect(router.push).toHaveBeenLastCalledWith(
       `/notes/compose?placeName=${encodeURIComponent("神南")}&at=${encodeURIComponent("35.1,139.2")}`,

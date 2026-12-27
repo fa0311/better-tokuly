@@ -724,13 +724,21 @@ mod tests {
         assert_eq!(next.await.unwrap().unwrap(), b"next");
     }
 
+    /// A listener whose port is still free after it was closed: on Linux on an address of
+    /// 127.0.0.0/8 that nobody else uses, since a connection of the machine may get one of 127.0.0.1.
+    async fn one_to_return_to() -> TcpListener {
+        let [a, b, c, ..] = uuid::Uuid::new_v4().into_bytes();
+        let own = if cfg!(target_os = "linux") { [127, 2 + a % 250, b, c] } else { [127, 0, 0, 1] };
+        TcpListener::bind((std::net::Ipv4Addr::from(own), 0)).await.unwrap()
+    }
+
     /// The models process killed in the middle of a call: the call fails at
     /// once instead of waiting for its timeout, and the next one is answered
     /// by the process that took its place.
     #[tokio::test]
     async fn a_models_process_that_dies_fails_the_call_and_its_successor_answers() {
         // A process that takes the request and is gone.
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = one_to_return_to().await;
         let address = listener.local_addr().unwrap();
         let api = side(&format!("http://{address}"), Keys::new(SECRET));
         let dying = tokio::spawn(async move {
@@ -755,7 +763,7 @@ mod tests {
     /// costs one caller the wait, not everybody.
     #[tokio::test]
     async fn after_a_wait_in_vain_nobody_waits_until_one_call_finds_it_back() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = one_to_return_to().await;
         let address = listener.local_addr().unwrap();
         let api = side(&format!("http://{address}"), Keys::new(SECRET));
         assert_eq!(reason(api.echo.call(b"hello".to_vec()).await), (ErrorCode::Unavailable, TIMED_OUT.into()));

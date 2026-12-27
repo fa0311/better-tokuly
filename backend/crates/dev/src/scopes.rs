@@ -29,12 +29,12 @@ const DOMAINS: &[Domain] = &[
         name: "geo",
         sensitive: true,
         read: (
-            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルートも含まれるよ",
-            "See your live location and the live locations your friends share with you, in real time, plus your location history, places and routes",
+            "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルート・あなた宛てのドロップも含まれるよ",
+            "See your live location and the live locations your friends share with you, in real time, plus your location history, places, routes and the drops left for you",
         ),
         write: Some((
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する（位置情報の閲覧を含む）。SOSの発信・解除はできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history (includes seeing all location data). Never sends or ends an SOS",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
         )),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.

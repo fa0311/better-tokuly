@@ -205,6 +205,7 @@ async fn withdrawals_still_go_out_once_the_server_stops_federating() {
         data: json!({ "note_id": gone, "author_id": yui.id, "reason": "author" }),
     };
     off.on_note_event(&deleted).await.unwrap();
+    ctx.all_is_worked_through(&yui).await;
     let before = remote.received().len();
     let mut sent = Vec::new();
     for (id, kind, _) in ctx.pending(&yui).await {

@@ -98,6 +98,7 @@ describe("every address the server publishes", () => {
        "/live/{id}": "screen",
        "/map": "screen",
        "/map?panel=safety": "screen",
+       "/map{?drop}": "screen",
        "/map{?friend}": "screen",
        "/map{?gathering}": "screen",
        "/map{?place}": "screen",

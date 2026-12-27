@@ -58,6 +58,7 @@ pub mod ladder;
 pub mod lifecycle;
 pub mod media_server;
 pub mod overlays;
+mod place;
 pub mod polls;
 pub mod raids;
 pub mod recordings;

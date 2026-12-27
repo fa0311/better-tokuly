@@ -54,6 +54,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+/// Has the files be where they belong, however slow the machine is: what a worker would finish after
+/// the time a request waits is waited for here.
+pub async fn settle_files(core: &tokuly_core::Core, id: Uuid) {
+    while !tokuly_media::assets::settle_files(core, &[id]).await {}
+}
+
 pub fn asset_id(asset: &Asset) -> Uuid {
     asset.id.parse().expect("asset id")
 }

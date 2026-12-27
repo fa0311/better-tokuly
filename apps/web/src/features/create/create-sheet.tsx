@@ -21,6 +21,11 @@ const CheckInDialog = onDemand(
   "toast",
   "nothing",
 );
+const LeaveDropDialog = onDemand(
+  () => import("#/features/map/drops").then((module) => module.LeaveDropDialog),
+  "toast",
+  "nothing",
+);
 const HangoutForm = onDemand(
   () => import("#/features/spaces/hangout/hangout-form").then((module) => module.HangoutForm),
   "toast",
@@ -67,6 +72,7 @@ export function CreateSheet() {
       />
       {form === "story" && <CreateStoryDialog onClose={done} />}
       {form === "checkIn" && <CheckInDialog open onOpenChange={done} />}
+      {form === "drop" && here && <LeaveDropDialog spot={here} onClose={done} />}
       {form === "hangout" && <NewHangout group={group} friend={friend} onClose={done} />}
     </>
   );
