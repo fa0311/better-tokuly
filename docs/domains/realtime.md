@@ -230,6 +230,7 @@ The helpers, in `@tokuly/core/query`:
 | `pushAfter(queryClient, key, read)` | a read that is not the query's own and writes it: `read` returns the change |
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
 | `readBeside(queryClient, key, read)` | a read whose answer goes wherever the thing is held (a note in every list): the answer with what was pushed to `key` meanwhile |
+| `readInTurn(queryClient, what, read)` | a push that says only that something is out of date (`…_outdated`): one read at a time, and one more for all that came meanwhile |
 | `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
 | `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
 | `heldValues(queryClient, key)` | rule 5 for a kind of the whole app: each value watched and let go by itself (accounts and channels: `@tokuly/core/identity/held`) |

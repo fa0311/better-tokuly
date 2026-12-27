@@ -148,6 +148,31 @@ describe("the number of replies", () => {
     answer({ ...thread, replyCount: 2, replyCountApart: -3 });
     await vi.waitFor(() => expect(shown()).toEqual([3, 3]));
   });
+
+  it("asked for twice in a row, ends at what the later read says", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(communityKeys.thread("t1"), thread);
+    const answers: ((thread: community.Thread) => void)[] = [];
+    const boards = () =>
+      ({
+        getThread: () =>
+          new Promise((resolve) => answers.push((read) => resolve({ thread: read }))),
+      }) as never;
+    const value = create(community.ThreadCountsOutdatedSchema, {
+      communityId: "c1",
+      threadId: "t1",
+    });
+    applyCommunityEvent(queryClient, { case: "threadCountsOutdated", value }, boards);
+    applyCommunityEvent(queryClient, { case: "threadCountsOutdated", value }, boards);
+    answers[0]?.({ ...thread, replyCountApart: -1 });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.({ ...thread, replyCountApart: -2 });
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryData<community.Thread>(communityKeys.thread("t1"))?.replyCountApart,
+      ).toBe(-2),
+    );
+  });
 });
 
 describe("reads on their way", () => {

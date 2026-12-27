@@ -1,6 +1,14 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import type { community } from "@tokuly/api";
-import { type ClientSource, pushAfter, pushAnswer, pushTo, pushToAll, reread } from "../query";
+import {
+  type ClientSource,
+  pushAfter,
+  pushAnswer,
+  pushTo,
+  pushToAll,
+  readInTurn,
+  reread,
+} from "../query";
 import { communityKeys as keys } from "./keys";
 import type { MyCommunitiesPage, Paged, ThreadPage } from "./queries";
 
@@ -354,9 +362,13 @@ export function applyCommunityEvent(
       }));
       break;
     }
-    case "threadCountsOutdated":
-      rereadThreadCounts(queryClient, event.value.threadId, boards).catch(() => {});
+    case "threadCountsOutdated": {
+      const { threadId } = event.value;
+      readInTurn(queryClient, `thread-counts:${threadId}`, () =>
+        rereadThreadCounts(queryClient, threadId, boards),
+      ).catch(() => {});
       break;
+    }
     case "channelsChanged":
       void queryClient.invalidateQueries({ queryKey: keys.channels(event.value.communityId) });
       break;

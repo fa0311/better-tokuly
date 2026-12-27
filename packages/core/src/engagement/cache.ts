@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { common, engagement } from "@tokuly/api";
-import { pushAfter, pushToAll, reread } from "../query";
+import { pushAfter, pushToAll, readInTurn, reread } from "../query";
 import { engagementKeys } from "./keys";
 import { type Engagement, reactionFields, type Subject, withCounters } from "./model";
 
@@ -84,18 +84,20 @@ export function rereadCounters(
   type: common.SubjectType,
   uuid: string,
 ): Promise<void> {
-  const held = queryClient.getQueryCache().findAll({
-    queryKey: [...engagementKeys.subjects, type],
-    // One on its first read may be this subject under its short ID.
-    predicate: ({ state }) => {
-      const data = state.data as Engagement | null | undefined;
-      return data === undefined || data?.subjectId === uuid;
-    },
+  return readInTurn(queryClient, `counters:${type}:${uuid}`, () => {
+    const held = queryClient.getQueryCache().findAll({
+      queryKey: [...engagementKeys.subjects, type],
+      // One on its first read may be this subject under its short ID.
+      predicate: ({ state }) => {
+        const data = state.data as Engagement | null | undefined;
+        return data === undefined || data?.subjectId === uuid;
+      },
+    });
+    return reread(
+      queryClient,
+      held.map((query) => query.queryKey),
+    );
   });
-  return reread(
-    queryClient,
-    held.map((query) => query.queryKey),
-  );
 }
 
 /**
