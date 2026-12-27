@@ -19,6 +19,7 @@ const SEAMS = [
   "link-actions",
   "links",
   "profile",
+  "relation-changed",
   "screens",
   "settings-card",
   "settings-rows",

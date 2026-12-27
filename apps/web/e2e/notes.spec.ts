@@ -1,6 +1,7 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { keepAsIs } from "./media";
+import { pushes } from "./races";
 import {
   type Account,
   befriend,
@@ -425,6 +426,34 @@ test("a like stays on when the card reads its note again in between", async ({
   readDone();
   await expect(like).toHaveAttribute("aria-pressed", "true");
   await expect(like).toHaveText("1");
+});
+
+test("a block takes that person out of the numbers of a note on the timeline, and moves nothing", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await friendOf(request, me);
+  const other = await createAccount(request, "other");
+  await agree(request, other);
+  const note = await post(request, friend, { text: `かぞえるノート ${tag()}` });
+  await post(request, friend, { text: `うえのノート ${tag()}` });
+  await post(request, other, { text: "ブロックされるへんじ", replyToId: note.id });
+  await rpc(request, `${NOTES}/LikeNote`, { noteId: note.id }, other);
+
+  const connected = await pushes(page);
+  await page.goto("/notes");
+  const shown = cardById(page, note.id);
+  const like = action(shown, "いいね");
+  await expect(like).toHaveText("1");
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  const before = await shown.boundingBox();
+
+  // From another device: this one hears of it.
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
+  await expect(like).toHaveText("");
+  await expect(action(shown, "返信")).toHaveText("");
+  expect(await shown.boundingBox()).toEqual(before);
 });
 
 test("likes, renotes, quotes and replies move the counters, live for everyone looking", async ({
