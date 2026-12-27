@@ -221,7 +221,7 @@ export default {
     restoreConfirm: {
       title: "Restore the {{count}}-day streak with {{name}}?",
       body: "Coins bring the lost streak back. One restore a month!",
-      action: "Restore for {{coins}} coins",
+      action: "Restore it",
       cost: "Cost",
       balance: "Your coins",
       short: "Not enough coins.",
