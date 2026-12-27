@@ -239,6 +239,14 @@ pub(crate) struct WebhookRow {
     pub id: Uuid,
     #[sqlx(flatten)]
     pub holder: Holder,
+    /// The person whose events they are: the account, or a bot's owner.
+    pub person_id: Uuid,
+    pub destination_id: Uuid,
+    /// The application, or else the person, that proves where it goes.
+    pub prover_id: Uuid,
+    /// Where it goes, in ASCII.
+    pub host: String,
+    pub host_proved_at: Option<Time>,
     pub url: String,
     pub description: String,
     pub event_types: Vec<String>,
@@ -255,14 +263,18 @@ pub(crate) struct WebhookRow {
     pub updated_at: Time,
 }
 
-/// Reads [`WebhookRow`]s, `w`, with their holders, `h`, from `webhooks`: the
+/// Reads [`WebhookRow`]s, `w`, with their holders, `h`, and destinations, `d`, from `webhooks`: the
 /// table, or what a statement before it (`WITH`) returned of it.
 pub(crate) fn select_webhooks(webhooks: &str) -> String {
     format!(
-        "SELECT w.id, h.account_id, h.consent_id, h.token_id, w.url, w.description, w.event_types, w.secret_sealed, w.secret_hint,
+        "SELECT w.id, h.account_id, h.consent_id, h.token_id, COALESCE(u.bot_owner_id, u.id) AS person_id,
+                d.id AS destination_id, COALESCE(d.app_id, d.account_id) AS prover_id, d.host, d.proved_at AS host_proved_at, w.url, w.description, w.event_types, w.secret_sealed, w.secret_hint,
                 w.previous_secret_sealed, w.previous_secret_expires_at, w.status, w.disabled_reason, w.consecutive_failures,
                 w.last_success_at, w.last_failure_at, w.created_at, w.updated_at
-         FROM {webhooks} w JOIN dev_webhook_holders h ON h.id = w.holder_id"
+         FROM {webhooks} w
+         JOIN dev_webhook_holders h ON h.id = w.holder_id
+         JOIN users u ON u.id = h.account_id
+         JOIN dev_webhook_destinations d ON d.id = w.destination_id"
     )
 }
 
@@ -279,7 +291,7 @@ pub(crate) fn status_of(status: &str) -> WebhookStatus {
     }
 }
 
-fn webhook_not_found() -> AppError {
+pub(crate) fn webhook_not_found() -> AppError {
     AppError::not_found("WEBHOOK_NOT_FOUND", "webhook not found")
 }
 
@@ -324,6 +336,7 @@ impl WebhookRow {
             last_success_at: opt_ts(self.last_success_at),
             last_failure_at: opt_ts(self.last_failure_at),
             consecutive_failures: self.consecutive_failures,
+            host_proved_at: opt_ts(self.host_proved_at),
             previous_secret_expires_at: opt_ts(self.previous_secret_expires_at.filter(|at| *at > Utc::now())),
             ..Default::default()
         }
@@ -437,8 +450,9 @@ impl WebhookService for Dev {
             lock_limit(&mut tx, "dev-webhooks", holder_id).await?;
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE holder_id = $1").bind(holder_id).fetch_one(&mut *tx).await?;
             ensure!(count < self.cfg.max_webhooks, precondition, "TOO_MANY_WEBHOOKS", "at most {} webhooks", self.cfg.max_webhooks);
+            let destination_id = Self::aim(&mut tx, &holder, &fields.url).await?;
             let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
-                "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint) VALUES ($1, $2, $3, $4, $5, $6)"
+                "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint, destination_id) VALUES ($1, $2, $3, $4, $5, $6, $7)"
             )))
             .bind(holder_id)
             .bind(&fields.url)
@@ -446,6 +460,7 @@ impl WebhookService for Dev {
             .bind(&fields.event_types)
             .bind(self.seal_key(secret.key()))
             .bind(secret.hint())
+            .bind(destination_id)
             .fetch_one(&mut *tx)
             .await?;
             tx.commit().await?;
@@ -468,11 +483,14 @@ impl WebhookService for Dev {
             self.core.cache.rate_limit(&format!("dev-webhook-update:{}", budget_of(&ctx)?), 120, Duration::from_secs(3600)).await?;
             // Resuming — from a pause or from being disabled — starts with a clean record.
             let resumed = !req.paused && !webhook.is_active();
+            let mut tx = self.core.db.begin().await?;
+            let destination_id = Self::aim(&mut tx, &webhook.holder, &fields.url).await?.ok_or_else(webhook_not_found)?;
             let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
                 "UPDATE dev_webhooks SET url = $2, description = $3, event_types = $4, status = CASE WHEN $5 THEN 'paused' ELSE 'active' END,
                         disabled_reason = CASE WHEN $5 THEN disabled_reason ELSE '' END,
                         consecutive_failures = CASE WHEN $6 THEN 0 ELSE consecutive_failures END,
-                        failing_since = CASE WHEN $6 THEN NULL ELSE failing_since END
+                        failing_since = CASE WHEN $6 THEN NULL ELSE failing_since END,
+                        destination_id = $7
                  WHERE id = $1",
             )))
             .bind(webhook.id)
@@ -481,9 +499,11 @@ impl WebhookService for Dev {
             .bind(&fields.event_types)
             .bind(req.paused)
             .bind(resumed)
-            .fetch_optional(&self.core.db)
+            .bind(destination_id)
+            .fetch_optional(&mut *tx)
             .await?;
             let row = row.ok_or_else(webhook_not_found)?;
+            tx.commit().await?;
             self.subscribed.invalidate();
             ok(UpdateWebhookResponse { webhook: row.to_proto().into(), ..Default::default() })
         })
@@ -633,6 +653,24 @@ impl WebhookService for Dev {
             // The payload is what the event type's scopes protect elsewhere.
             ensure_readable(ctx.auth()?, &delivery)?;
             ok(GetDeliveryResponse { delivery: delivery.to_proto(true).into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn prove_webhook_host(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ProveWebhookHostRequest>,
+    ) -> ServiceResult<ProveWebhookHostResponse> {
+        handle(async {
+            let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
+            let challenged = self.challenge(&webhook).await?;
+            ok(ProveWebhookHostResponse {
+                result: challenged.result.into(),
+                attempt: challenged.attempt.to_proto().into(),
+                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto().into(),
+                ..Default::default()
+            })
         })
         .await
     }

@@ -24,6 +24,8 @@ mod revoke_every_token_meanwhile;
 mod secret_rotation;
 mod tokens;
 mod transfers;
+mod webhook_destinations;
+mod webhook_destinations_migration;
 mod webhook_holders;
 mod webhook_holders_migration;
 mod webhook_retries_migration;

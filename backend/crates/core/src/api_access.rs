@@ -406,6 +406,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
+        ("ListAppWebhookHosts", Session, SignedIn),
+        ("ProveAppWebhookHost", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
         // The card everybody sees, the application's own included.
@@ -445,6 +447,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteWebhook", Write, SignedIn),
         ("RotateWebhookSecret", Write, SignedIn),
         ("PingWebhook", Write, SignedIn),
+        ("ProveWebhookHost", Write, SignedIn),
         ("ListDeliveries", Read, SignedIn),
         ("GetDelivery", Read, SignedIn),
         ("ReplayDelivery", Write, SignedIn),
@@ -1943,7 +1946,10 @@ mod tests {
                  GetEncryptedAttachments ListUnsent",
             ),
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
-            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AppService",
+                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers ListAppWebhookHosts ProveAppWebhookHost",
+            ),
             (
                 "dev.v1.AuthorizationService",
                 "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \

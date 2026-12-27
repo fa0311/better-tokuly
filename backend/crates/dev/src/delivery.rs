@@ -17,13 +17,19 @@
 //! checked to be public *at connection time* and again on the connected
 //! peer (`tokuly_core::egress`, the guard every outbound request shares; it
 //! also defeats names that re-resolve to an inside address after
-//! validation).
+//! validation). How much may be sent to a host is counted by where webhooks go
+//! (`webhook_destinations.rs`): what finds a budget used up is not sent, says so
+//! in the log and is tried again like any failed one, but does not count
+//! against the endpoint, which was not asked.
 use std::time::{Duration, Instant, SystemTime};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use standardwebhooks::{HEADER_WEBHOOK_ID, HEADER_WEBHOOK_SIGNATURE, HEADER_WEBHOOK_TIMESTAMP};
+use standardwebhooks::{
+    HEADER_WEBHOOK_CHALLENGE, HEADER_WEBHOOK_CHALLENGE_RESPONSE, HEADER_WEBHOOK_ID, HEADER_WEBHOOK_SIGNATURE,
+    HEADER_WEBHOOK_TIMESTAMP,
+};
 use tokuly_core::{
     egress::{self, is_public},
     jobs::{self, EnqueueOptions, JobKind, Kind},
@@ -31,11 +37,12 @@ use tokuly_core::{
     pages,
     prelude::*,
 };
-use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus};
+use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus, WebhookBudget};
 
 use crate::{
     Dev, DevConfig,
     events::DeliverJob,
+    webhook_destinations::{Budget, Purpose},
     webhook_holders::{Holder, shown_host},
     webhooks::{PING, WebhookRow, select_webhooks},
 };
@@ -166,7 +173,10 @@ pub struct Attempt {
     pub response_snippet: String,
     #[serde(default)]
     pub error: String,
-    /// How long the endpoint asked to be left alone (`Retry-After`).
+    /// The budget that was used up, when nothing was sent because of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_budget: Option<Budget>,
+    /// How long the endpoint asked to be left alone (`Retry-After`), or the budget is used up.
     #[serde(skip)]
     pub retry_after: Option<Duration>,
 }
@@ -174,7 +184,26 @@ pub struct Attempt {
 impl Attempt {
     /// One that got no answer, or was not made.
     fn without_answer(at: Time, error: String) -> Self {
-        Self { at, status_code: 0, latency_ms: 0, response_snippet: String::new(), error, retry_after: None }
+        Self {
+            at,
+            status_code: 0,
+            latency_ms: 0,
+            response_snippet: String::new(),
+            error,
+            over_budget: None,
+            retry_after: None,
+        }
+    }
+
+    /// One that waits, because `budget` opens again in `wait`.
+    fn over(at: Time, budget: Budget, wait: Duration) -> Self {
+        let error = match budget {
+            Budget::Person => "not sent: this person's webhooks sent as much to this host as they may in a minute",
+            Budget::Host => {
+                "not sent: this host was sent as much as one that has not proved that it wants webhooks gets in a minute"
+            }
+        };
+        Self { over_budget: Some(budget), retry_after: Some(wait), ..Self::without_answer(at, error.to_owned()) }
     }
 
     /// The endpoint is gone for good and says so.
@@ -187,13 +216,19 @@ impl Attempt {
         (200..300).contains(&self.status_code)
     }
 
-    fn to_proto(&self) -> DeliveryAttempt {
+    pub(crate) fn to_proto(&self) -> DeliveryAttempt {
+        let over_budget = match self.over_budget {
+            None => WebhookBudget::WEBHOOK_BUDGET_UNSPECIFIED,
+            Some(Budget::Person) => WebhookBudget::WEBHOOK_BUDGET_PERSON,
+            Some(Budget::Host) => WebhookBudget::WEBHOOK_BUDGET_HOST,
+        };
         DeliveryAttempt {
             at: ts(self.at),
             status_code: self.status_code as i32,
             latency_ms: self.latency_ms.min(i32::MAX as i64) as i32,
             response_snippet: self.response_snippet.clone(),
             error: self.error.clone(),
+            over_budget: over_budget.into(),
             ..Default::default()
         }
     }
@@ -276,48 +311,68 @@ fn describe_failure(error: &reqwest::Error) -> String {
 }
 
 impl Dev {
-    /// Makes one HTTP attempt at a delivery to its `webhook`.
-    async fn send(&self, webhook: &WebhookRow, delivery: &DeliveryRow) -> Attempt {
+    /// Makes one attempt at a delivery to its `webhook`.
+    async fn send(&self, webhook: &WebhookRow, delivery: &DeliveryRow) -> AppResult<Attempt> {
+        // What its receiver knows a message by: the same for every attempt, and for the same sent again. Not the
+        // event's: one event can be two messages, each of its own type.
+        let message_id = delivery.replay_of.unwrap_or(delivery.id).to_string();
+        Ok(self.post(webhook, &message_id, delivery.payload.to_string(), Purpose::Message).await?.0)
+    }
+
+    /// Sends `body` to the endpoint of `webhook`, signed, unless a budget is
+    /// used up. Nothing else sends anything to the address of a webhook. Also
+    /// returns the answer to a challenge: the one header of that name.
+    pub(crate) async fn post(
+        &self,
+        webhook: &WebhookRow,
+        message_id: &str,
+        body: String,
+        purpose: Purpose<'_>,
+    ) -> AppResult<(Attempt, Option<String>)> {
         let at = Utc::now();
         let failed = |error: &str| Attempt::without_answer(at, error.to_owned());
         // The rules may be stricter now than when the URL was registered.
         let url = match check_url(&webhook.url, self.cfg.webhook_allow_private) {
             Ok(url) => url,
-            Err(_) => return failed("address not allowed"),
+            Err(_) => return Ok((failed("address not allowed"), None)),
         };
-        let body = delivery.payload.to_string();
-        // What its receiver knows a message by: the same for every attempt, and for the same sent again. Not the
-        // event's: one event can be two messages, each of its own type.
-        let message_id = delivery.replay_of.unwrap_or(delivery.id).to_string();
-        let signature = match signatures(&webhook.signing_keys(self), &message_id, at.timestamp(), &body) {
+        let signature = match signatures(&webhook.signing_keys(self), message_id, at.timestamp(), &body) {
             Ok(signature) => signature,
             Err(e) => {
                 tracing::error!(webhook_id = %webhook.id, error = %e, "a webhook delivery could not be signed");
-                return failed("could not be signed");
+                return Ok((failed("could not be signed"), None));
             }
         };
-        let started = Instant::now();
-        let result = self
+        if let Some((budget, wait)) = self.take_turn(webhook, purpose).await? {
+            return Ok((Attempt::over(at, budget, wait), None));
+        }
+        let mut request = self
             .webhook_http
             .post(url)
             .header("content-type", "application/json")
             .header(HEADER_WEBHOOK_ID, message_id)
             .header(HEADER_WEBHOOK_TIMESTAMP, at.timestamp())
             .header(HEADER_WEBHOOK_SIGNATURE, signature)
-            .body(body)
-            .send()
-            .await;
+            .body(body);
+        if let Purpose::Challenge(challenge) = purpose {
+            request = request.header(HEADER_WEBHOOK_CHALLENGE, challenge);
+        }
+        let started = Instant::now();
+        let result = request.send().await;
         let latency_ms = started.elapsed().as_millis() as i64;
-        match result {
+        Ok(match result {
             Ok(mut response) => {
                 // Belt and braces behind the guarded resolver.
                 if let Some(policy) = guard(&self.cfg)
                     && egress::check_peer(&response, policy).is_err()
                 {
-                    return Attempt { latency_ms, ..failed("address not allowed") };
+                    return Ok((Attempt { latency_ms, ..failed("address not allowed") }, None));
                 }
                 let status_code = response.status().as_u16();
                 let retry_after = egress::retry_after(response.headers(), SystemTime::now());
+                let mut answers = response.headers().get_all(HEADER_WEBHOOK_CHALLENGE_RESPONSE).iter();
+                let answer = answers.next().filter(|_| answers.next().is_none());
+                let answer = answer.and_then(|answer| answer.to_str().ok()).map(str::to_owned);
                 // The other end is not ours: read a bounded amount.
                 let bytes = egress::read_capped(&mut response, MAX_RESPONSE_BYTES).await.unwrap_or_default();
                 let error = if (300..400).contains(&status_code) {
@@ -325,17 +380,19 @@ impl Dev {
                 } else {
                     String::new()
                 };
-                Attempt {
+                let attempt = Attempt {
                     at,
                     status_code,
                     latency_ms,
                     response_snippet: truncate_chars(String::from_utf8_lossy(&bytes).trim(), SNIPPET_CHARS),
                     error,
+                    over_budget: None,
                     retry_after,
-                }
+                };
+                (attempt, answer)
             }
-            Err(e) => Attempt { latency_ms, ..failed(&describe_failure(&e)) },
-        }
+            Err(e) => (Attempt { latency_ms, ..failed(&describe_failure(&e)) }, None),
+        })
     }
 
     /// Stores a delivery to be made and queues its first attempt. `None` when
@@ -409,14 +466,15 @@ impl Dev {
         };
         let settled = match withheld {
             Some(why) => self.settle(&delivery, &webhook, Attempt::without_answer(Utc::now(), why), true).await?,
-            None => self.settle(&delivery, &webhook, self.send(&webhook, &delivery).await, false).await?,
+            None => self.settle(&delivery, &webhook, self.send(&webhook, &delivery).await?, false).await?,
         };
         Ok(Some(settled.to_proto(true)))
     }
 
     /// Records an attempt and decides what happens to the delivery and the
     /// webhook. `give_up` settles the delivery as failed without counting
-    /// against the endpoint.
+    /// against the endpoint. An attempt that found a budget used up is one of
+    /// those a delivery gets, but says nothing of the endpoint either.
     ///
     /// Attempts at different deliveries of one webhook finish at the same
     /// time, and one of them may disable it. They are therefore settled one
@@ -447,7 +505,7 @@ impl Dev {
         let Some((webhook_status, failures)) = state else {
             return Ok(DeliveryRow { status: "failed".to_owned(), ..delivery.clone() });
         };
-        let counts = !give_up && !is_ping;
+        let counts = !give_up && !is_ping && attempt.over_budget.is_none();
         let mut disabled = false;
         if counts && succeeded {
             sqlx::query("UPDATE dev_webhooks SET consecutive_failures = 0, failing_since = NULL, last_success_at = now() WHERE id = $1").bind(webhook.id).execute(&mut *tx).await?;
@@ -596,7 +654,15 @@ impl Dev {
         .fetch_optional(&self.core.db)
         .await?;
         let Some(delivery) = delivery else { return Ok(None) };
-        let attempt = self.send(webhook, &delivery).await;
+        let attempt = match self.send(webhook, &delivery).await {
+            Ok(attempt) => attempt,
+            Err(e) => {
+                // Nothing would ever come back to it.
+                let why = Attempt::without_answer(Utc::now(), "not sent: something went wrong at Tokuly".to_owned());
+                self.settle(&delivery, webhook, why, true).await?;
+                return Err(e);
+            }
+        };
         Ok(Some(self.settle(&delivery, webhook, attempt, false).await?))
     }
 

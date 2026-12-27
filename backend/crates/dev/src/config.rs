@@ -150,10 +150,10 @@ pub struct DevConfig {
     )]
     pub webhook_disable_after_hours: i64,
 
-    /// Deliveries per minute that one person's webhooks (their bots'
-    /// included) may send to one host; events beyond that are dropped.
-    /// Bounds what a webhook can be made to throw at somebody else's
-    /// server. 0 = unlimited.
+    /// Requests per minute that one person's webhooks (their bots' and
+    /// those of the applications they use included) may send to one host,
+    /// all names under a registered one together. What is beyond is sent
+    /// later. 0 = unlimited.
     #[arg(
         id = "dev_webhook_rate_per_minute",
         long = "dev-webhook-rate-per-minute",
@@ -161,6 +161,19 @@ pub struct DevConfig {
         default_value_t = 120
     )]
     pub webhook_rate_per_minute: u32,
+
+    /// Requests per minute that all webhooks of this server together may
+    /// send to one host that has not proved that it wants them, all names
+    /// under a registered one together. Bounds what webhooks can be made to
+    /// throw at somebody else's server; a tenth is kept for the proofs
+    /// themselves. What is beyond is sent later. 0 = unlimited.
+    #[arg(
+        id = "dev_webhook_host_rate_per_minute",
+        long = "dev-webhook-host-rate-per-minute",
+        env = "TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE",
+        default_value_t = 120
+    )]
+    pub webhook_host_rate_per_minute: u32,
 
     /// Days the record of who owned a deleted bot is kept, counted from
     /// the deletion.
@@ -271,6 +284,7 @@ impl Default for DevConfig {
             webhook_disable_after_failures: 20,
             webhook_disable_after_hours: 48,
             webhook_rate_per_minute: 120,
+            webhook_host_rate_per_minute: 120,
             bot_record_days: 180,
             webhook_log_days: 30,
             app_payments: true,
@@ -380,6 +394,7 @@ impl DevConfig {
         "webhook_disable_after_failures",
         "webhook_disable_after_hours",
         "webhook_rate_per_minute",
+        "webhook_host_rate_per_minute",
         "bot_record_days",
         "webhook_log_days",
     ];

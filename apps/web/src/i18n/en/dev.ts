@@ -331,6 +331,38 @@ export default {
     deleteTitle: "Delete this webhook?",
     deleteBody: "Events stop arriving. This cannot be undone.",
     deleted: "Webhook deleted",
+    overBudget: {
+      1: "Not sent: one person's limit to this host for the minute is used up. It goes later",
+      2: "Not sent: the limit to an unconfirmed host for the minute is used up. It goes later",
+    },
+    host: {
+      title: "Where it goes",
+      proved: "Confirmed",
+      notProved: "Not confirmed yet",
+      check: "Check",
+      notProvedLead:
+        "This server has not confirmed yet that it wants webhooks. Until it does, it shares one small limit with everybody else who sends there, so deliveries can be late. Once is enough: have it answer the check.",
+      provedLead:
+        "This server confirmed that it wants webhooks. What others send there takes nothing from yours.",
+      appLead:
+        "The servers this app's webhooks go to. One check confirms a server for everybody who uses the app. Until then it shares one small limit with everybody else who sends there, so deliveries can be late.",
+      howLink: "How to confirm",
+      count: "Webhooks: {{count}}",
+      none: "This app has no webhooks yet",
+      passedTitle: "Confirmed!",
+      failedTitle: "Not confirmed yet",
+      done: "Close",
+      again: "Check again",
+      results: {
+        1: "Deliveries to this server no longer share the small limit. What was waiting goes with its next attempt.",
+        2: "The server did not answer.",
+        3: "The answer was not a 2xx.",
+        4: "The answer needs exactly one webhook-challenge-response header.",
+        5: "The value of webhook-challenge-response is not right. Is it made with the signing secret of this webhook?",
+        6: "As much was sent to this server as a minute allows. Wait about a minute and try again.",
+      },
+      how: "When a request has the header webhook-challenge, answer it like this with the Standard Webhooks library.",
+    },
     delivery: {
       title: "Delivery",
       status: { 1: "Pending", 2: "Succeeded", 3: "Retrying", 4: "Failed" },
@@ -437,6 +469,9 @@ export default {
       title: "Webhooks",
       body: 'Webhooks arrive as Standard Webhooks (standardwebhooks.com): a `POST` with the JSON body `{ "id", "type", "timestamp", "data" }`, signed in the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Check it with the library the standard has for your language.\n\nAny 2xx counts as delivered; failures are retried with growing pauses (say how long with `Retry-After`; `410` ends it at once). Deliveries are not in order and one may arrive twice: go by `timestamp` for the order and by `webhook-id` for what you have seen.\n\nA token with `dev:write` sets up webhooks through the API. One made with an application\'s token belongs to what the person allowed: only that application sees and changes it, it is told only of events the permissions cover, and it is gone when the person disconnects the application or the application no longer asks for `dev:write`. A used refresh token sent again removes it too: set it up anew with a new token. The same goes for a personal or bot token, whose webhooks end with it.',
       events: "Event types",
+      hostTitle: "Confirming where it goes",
+      hostBody:
+        "How much is sent to one server in a minute is limited, all names under `example.com` taken together. Beside the limit of each person, a server that has not confirmed that it wants webhooks has one small limit that everybody who sends there shares. Deliveries, retries, repeats and tests all count. What is beyond is not lost: the delivery log says why, and it is sent later like one that failed.\n\nAn app confirms a host once, for everybody who uses it; you confirm one for your own webhooks once. It is the endpoint verification of Standard Webhooks: press “Check” in the developer pages or call `WebhookService.ProveWebhookHost`, and Tokuly sends a `POST` with the header `webhook-challenge`. Answer with a 2xx and the header `webhook-challenge-response`, whose value is made with the signing secret of that webhook. The library (1.4.2 or later) does it in one line.",
     },
     method: {
       scopes: "Scopes needed",

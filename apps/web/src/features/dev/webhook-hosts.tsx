@@ -1,0 +1,232 @@
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { shownName } from "@tokuly/core/hosts";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "#/components/ui/button";
+import { Card, Chip } from "#/components/ui/card";
+import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
+import { LoadMore } from "#/components/ui/load-more";
+import { Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
+import { cn } from "#/lib/cn";
+import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
+import { useTranslation } from "#/lib/use-translation";
+import { appClient, dev, keys, nextCursorOf, PAGE_SIZE, webhookClient } from "./api";
+import { Notice } from "./parts";
+import { CodeBlock } from "./reference/code-block";
+import { WEBHOOK_CHALLENGE_EXAMPLE } from "./reference/examples";
+
+/** What asking an endpoint came to: how it answered, or why nothing was sent. */
+interface Challenged {
+  result: dev.WebhookChallengeResult;
+  attempt?: dev.DeliveryAttempt | undefined;
+}
+
+/** Why an attempt is there without an answer, in one line; what the server says where nothing better is known. */
+export function useAttemptText() {
+  const { t } = useTranslation("dev");
+  return (attempt: dev.DeliveryAttempt): string => {
+    if (attempt.overBudget !== dev.WebhookBudget.UNSPECIFIED)
+      return t(`webhooks.overBudget.${attempt.overBudget}`);
+    return attempt.statusCode > 0 ? `HTTP ${attempt.statusCode}` : attempt.error;
+  };
+}
+
+/** Whether a host has said that it wants webhooks. */
+function HostChip({ proved }: { proved: boolean }) {
+  const { t } = useTranslation("dev");
+  const [yes, no] = [t("webhooks.host.proved"), t("webhooks.host.notProved")];
+  return (
+    <Chip className={cn("shrink-0", proved ? "bg-lime text-[#17122b]" : "bg-sun text-[#17122b]")}>
+      <SteadyText others={[yes, no]}>{proved ? yes : no}</SteadyText>
+    </Chip>
+  );
+}
+
+/**
+ * A host, whether it is proved, and the button that asks it. The answer comes in a dialog, over
+ * everything: nothing on the page moves for it.
+ */
+function HostRow({
+  host,
+  proved,
+  note,
+  ask,
+}: {
+  /** In ASCII, as the server has it. */
+  host: string;
+  proved: boolean;
+  note?: string;
+  ask(): Promise<Challenged>;
+}) {
+  const { t } = useTranslation("dev");
+  const [open, setOpen] = useState(false);
+  const challenge = useMutation({
+    mutationFn: ask,
+    onSuccess: () => setOpen(true),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),
+  });
+  const passed = challenge.data?.result === dev.WebhookChallengeResult.PASSED;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-40">
+          <p className="font-mono text-sm font-bold break-all">{shownName(host)}</p>
+          {note && <p className="text-xs text-ink-soft">{note}</p>}
+        </div>
+        <HostChip proved={proved} />
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={challenge.isPending}
+          onClick={() => challenge.mutate()}
+        >
+          {t("webhooks.host.check")}
+        </Button>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t(passed ? "webhooks.host.passedTitle" : "webhooks.host.failedTitle")}
+        footer={
+          passed ? (
+            <Button onClick={() => setOpen(false)}>{t("webhooks.host.done")}</Button>
+          ) : (
+            <Button loading={challenge.isPending} onClick={() => challenge.mutate()}>
+              {t("webhooks.host.again")}
+            </Button>
+          )
+        }
+      >
+        {challenge.data && <Outcome {...challenge.data} />}
+      </Dialog>
+    </>
+  );
+}
+
+/** What came of asking, and what to do about it. */
+function Outcome({ result, attempt }: Challenged) {
+  const { t } = useTranslation("dev");
+  if (result === dev.WebhookChallengeResult.PASSED)
+    return <p className="text-sm leading-relaxed">{t("webhooks.host.results.1")}</p>;
+  return (
+    <div className="flex flex-col gap-4" role="status">
+      <Notice tone="danger">
+        <p>{t(`webhooks.host.results.${result || dev.WebhookChallengeResult.NO_ANSWER}`)}</p>
+        {result === dev.WebhookChallengeResult.STATUS_NOT_OK && (
+          <p className="mt-1 font-mono text-xs">HTTP {attempt?.statusCode}</p>
+        )}
+        {result === dev.WebhookChallengeResult.NO_ANSWER && attempt?.error && (
+          <p className="mt-1 font-mono text-xs">{attempt.error}</p>
+        )}
+      </Notice>
+      {result !== dev.WebhookChallengeResult.OVER_BUDGET && (
+        <>
+          <p className="text-sm leading-relaxed text-ink-soft">{t("webhooks.host.how")}</p>
+          <CodeBlock
+            code={WEBHOOK_CHALLENGE_EXAMPLE}
+            language="ts"
+            label="receive.ts"
+            maxHeight="max-h-72"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** What a proof is for, with the way to how it is given. `others`: what else the text may become. */
+function HostLead({ text, others = [] }: { text: string; others?: readonly string[] }) {
+  const { t } = useTranslation("dev");
+  return (
+    <p className="text-sm leading-relaxed text-ink-soft">
+      <SteadyText others={others}>{text}</SteadyText>
+      <Link
+        to="/docs/api"
+        hash="webhook-host"
+        className="font-bold text-brand underline-offset-2 hover:underline"
+      >
+        {t("webhooks.host.howLink")}
+      </Link>
+    </p>
+  );
+}
+
+/** Where one webhook goes, and whether that host wants what is sent. */
+export function WebhookHost({
+  webhook,
+  onAsked,
+}: {
+  webhook: dev.Webhook;
+  onAsked(webhook: dev.Webhook | undefined): void;
+}) {
+  const { t } = useTranslation("dev");
+  const proved = webhook.hostProvedAt !== undefined;
+  const [yes, no] = [t("webhooks.host.provedLead"), t("webhooks.host.notProvedLead")];
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <HostRow
+        host={new URL(webhook.url).hostname}
+        proved={proved}
+        ask={async () => {
+          const answer = await webhookClient().proveWebhookHost({ webhookId: webhook.id });
+          onAsked(answer.webhook);
+          return answer;
+        }}
+      />
+      <HostLead text={proved ? yes : no} others={[yes, no]} />
+    </Card>
+  );
+}
+
+/** The hosts an application sends to for everybody who allowed it. */
+export function AppWebhookHosts({ appId, disabled }: { appId: string; disabled: boolean }) {
+  const { t } = useTranslation("dev");
+  const queryClient = useQueryClient();
+  const hosts = useInfiniteQuery({
+    queryKey: keys.appWebhookHosts(appId),
+    queryFn: ({ pageParam }) =>
+      appClient().listAppWebhookHosts({ appId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursorOf,
+  });
+  if (hosts.isPending)
+    return (
+      <Held>
+        <Skeleton className="h-24" />
+      </Held>
+    );
+  if (readFailed(hosts))
+    return <Notice tone="danger">{errorMessage(hosts.error, { namespace: "dev" })}</Notice>;
+  const rows = hosts.data.pages.flatMap((page) => page.hosts);
+  if (rows.length === 0) return <Notice>{t("webhooks.host.none")}</Notice>;
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <HostLead text={t("webhooks.host.appLead")} />
+      <ul className="flex flex-col divide-y-2 divide-line" aria-label={t("webhooks.host.title")}>
+        {rows.map((row) => (
+          <li key={row.host} className="py-3 first:pt-0 last:pb-0">
+            {disabled ? (
+              <p className="font-mono text-sm break-all">{shownName(row.host)}</p>
+            ) : (
+              <HostRow
+                host={row.host}
+                proved={row.provedAt !== undefined}
+                note={t("webhooks.host.count", { count: row.webhookCount })}
+                ask={async () => {
+                  const answer = await appClient().proveAppWebhookHost({ appId, host: row.host });
+                  void queryClient.invalidateQueries({ queryKey: keys.appWebhookHosts(appId) });
+                  return answer;
+                }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      <LoadMore query={hosts} />
+    </Card>
+  );
+}

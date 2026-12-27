@@ -856,58 +856,6 @@ async fn the_bots_of_a_demo_operator_write_everywhere_and_still_hold_no_money() 
 }
 
 #[tokio::test]
-async fn one_persons_webhooks_cannot_flood_a_host() {
-    let ctx = start_with(DevConfig { webhook_rate_per_minute: 3, ..config() }).await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
-    let receiver = Receiver::start().await;
-    // Two webhooks of Alice's and one of her bot's, all aimed at the same host.
-    create_webhook(&ctx, &alice, &receiver.url, &["friend.request_received"]).await;
-    create_webhook(&ctx, &alice, &format!("{}/other", receiver.url), &["friend.request_received"]).await;
-    let bot_id = create_bot(&ctx, &alice, "Echo").await.unwrap();
-    let for_bot = CreateWebhookRequest {
-        url: receiver.url.clone(),
-        event_types: vec!["friend.request_received".into()],
-        bot_id: bot_id.clone(),
-        ..Default::default()
-    };
-    ctx.app
-        .call::<_, CreateWebhookResponse>(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(&alice), &for_bot)
-        .await
-        .unwrap();
-    let request_to = |account: Uuid| {
-        event(
-            "social.friend.requested",
-            serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": bob.id, "to_user_id": account }),
-        )
-    };
-
-    // Three deliveries a minute to that host, whoever of hers they are for.
-    assert_eq!(ctx.dev.fan_out(&request_to(alice.id)).await.unwrap(), 2);
-    assert_eq!(ctx.dev.fan_out(&request_to(Uuid::parse_str(&bot_id).unwrap())).await.unwrap(), 1);
-    assert_eq!(ctx.dev.fan_out(&request_to(alice.id)).await.unwrap(), 0, "over the budget: dropped, not queued");
-    assert_eq!(ctx.dev.fan_out(&request_to(Uuid::parse_str(&bot_id).unwrap())).await.unwrap(), 0);
-    // Somebody else's webhook to the same host has a budget of its own.
-    create_webhook(&ctx, &bob, &receiver.url, &["friend.request_received"]).await;
-    let to_bob = event(
-        "social.friend.requested",
-        serde_json::json!({ "request_id": Uuid::now_v7(), "from_user_id": alice.id, "to_user_id": bob.id }),
-    );
-    assert_eq!(ctx.dev.fan_out(&to_bob).await.unwrap(), 1);
-}
-
-/// Every spelling of a host's name spends one budget.
-#[tokio::test]
-async fn a_host_has_one_budget_however_it_is_spelled() {
-    let ctx = start_with(DevConfig { webhook_rate_per_minute: 3, ..config() }).await;
-    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
-    let ascii = "xn--y8j6b9ett.example";
-    for spelling in ["とくりー.example", ascii, "XN--Y8J6B9ETT.Example", "とくりー.example."] {
-        create_webhook(&ctx, &alice, &format!("https://{spelling}/hook"), &["friend.request_received"]).await;
-    }
-    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 3, "four webhooks, one host");
-}
-
-#[tokio::test]
 async fn an_account_held_for_its_address_acts_through_no_token_or_bot() {
     // Mail is delivered, so a confirmed address is asked for.
     let ctx = start_configured(config(), |core| core.smtp_url = "smtp://mail.example.com:25".to_owned()).await;

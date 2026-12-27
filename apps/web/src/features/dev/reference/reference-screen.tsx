@@ -27,7 +27,12 @@ import {
   useReference,
   useServices,
 } from "./data";
-import { curlExample, typescriptExample, WEBHOOK_VERIFY_EXAMPLE } from "./examples";
+import {
+  curlExample,
+  typescriptExample,
+  WEBHOOK_CHALLENGE_EXAMPLE,
+  WEBHOOK_VERIFY_EXAMPLE,
+} from "./examples";
 import { serviceShortName } from "./head";
 import { exampleOf, parseSchema, reasonsOf } from "./schema";
 import { Prose, SchemaView } from "./schema-view";
@@ -333,6 +338,11 @@ export function ReferenceHome() {
       <Heading id="webhooks">{t("reference.webhooks.title")}</Heading>
       <Prose text={t("reference.webhooks.body")} className="mb-3" />
       <CodeBlock code={WEBHOOK_VERIFY_EXAMPLE} language="ts" label="verify.ts" />
+      <h3 id="webhook-host" className="mt-5 mb-2 scroll-mt-4 font-black">
+        {t("reference.webhooks.hostTitle")}
+      </h3>
+      <Prose text={t("reference.webhooks.hostBody")} className="mb-3" />
+      <CodeBlock code={WEBHOOK_CHALLENGE_EXAMPLE} language="ts" label="receive.ts" />
       <h3 className="mt-5 mb-2 font-black">{t("reference.webhooks.events")}</h3>
       {eventTypes.isPending ? (
         <Held>

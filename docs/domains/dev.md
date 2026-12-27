@@ -2,7 +2,7 @@
 
 Crate `tokuly-dev`, migrations `2400`–`2417` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` where webhooks go and whether it is proved), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -133,10 +133,29 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 - Deliveries come in no particular order (several go to one endpoint at a time, and a retried one comes after newer
   ones), and one may arrive twice. Receivers go by `timestamp` for the order and `webhook-id` for what they have seen.
 - Only `https` URLs, connected to an address verified public when resolved (no loopback, private, link-local, CGNAT,
-  multicast or reserved ranges), without proxy. All webhooks about one person (their bots' and those of
-  the applications they use included) may send a capped number of
-  deliveries a minute to one host; the rest are dropped, not queued, so webhooks cannot be aimed at someone's server
-  as a flood.
+  multicast or reserved ranges), without proxy.
+- **How much goes to one host** is counted per minute for its registered name (`Host::registrable`: every spelling,
+  port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own), in
+  Valkey, in two budgets: one per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the
+  applications they use included), and one for everybody on the server together towards a host that is not proved
+  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
+  webhooks nor with many people. A request takes its place in both or in neither, and there is one function that sends
+  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays, pings and challenges.
+- What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
+  (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
+  says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
+- **A host proves that it wants webhooks** by the
+  [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
+  of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
+  `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). It is asked
+  for by `ProveWebhookHost`, or by an application's owner with `ProveAppWebhookHost`; the body is that of a ping. The
+  specification holds back every event until then; here they flow within the shared budget.
+- The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
+  (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
+  there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
+  host needs its own proof. It goes when its application or person has had no webhook to the host for a while.
+- The last tenth of each budget is for challenges only, so a host whose budget others use up can still prove itself; one
+  application or person can cause ten a minute.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.
@@ -315,7 +334,7 @@ Consumed:
   - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
     once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
-    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, the webhooks about it with their logs, and its bots (whose
+    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, the webhooks about it with their logs, its proofs of hosts, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.
   - `dev.bot.transferred` — its own event: every direct conversation of the bot gets the new-owner notice, keyed on the
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.
@@ -346,7 +365,7 @@ System notices (no actor, inbox + push):
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention,
-OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
+OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, destinations no webhook goes to, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations
@@ -361,7 +380,7 @@ a webhook is disabled and its owner told exactly once and an attempt in flight m
 `TOKULY_DEV_*`: per-account caps (tokens, applications, bots, bot tokens, webhooks), the request rate tiers
 (`standard`, `elevated`), OAuth lifetimes (access token, refresh token, authorization code, device code and poll
 pause), the rotated-secret overlap, the webhook delivery numbers (timeout, attempts, retry pause, disabling thresholds,
-per-host rate, log retention), the retention of bot ownership records, payments to applications (`app_payments`,
+rates per person and per host, log retention), the retention of bot ownership records, payments to applications (`app_payments`,
 `max_app_payment`, `app_payment_fee_percent`; [for operators](../operate/configuration.md#selling-coins-and-paying-out)), and two development-only switches that make
 startup fail in production (`TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE`, `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK`). Keys and
 defaults are in `tokuly.example.toml`.
