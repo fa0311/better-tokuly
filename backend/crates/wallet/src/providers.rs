@@ -80,8 +80,9 @@ pub trait PaymentProvider: Send + Sync + 'static {
     /// Opens a checkout for `order`: one for each `purchase_id`, however often
     /// and however many times at once it is asked. Send the ID as the
     /// provider's idempotency key; a repetition returns the same checkout and
-    /// charges nothing. A refusal is a [`Checkout`] in [`PaymentState::Failed`],
-    /// whose reference may be empty.
+    /// charges nothing. It charges `order.price_minor`, which the buyer has
+    /// agreed to, and nothing on top. A refusal is a [`Checkout`] in
+    /// [`PaymentState::Failed`], whose reference may be empty.
     async fn create_checkout(&self, order: &PurchaseOrder) -> AppResult<Checkout>;
 
     /// The checkout this provider has for `order`, found by its `purchase_id`,

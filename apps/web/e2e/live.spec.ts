@@ -1,5 +1,6 @@
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { holdAnswers } from "./answers";
+import { grantCoins } from "./coins";
 import { expectOwnCard, tagsOf } from "./page-tags";
 import {
   createChannel,
@@ -42,19 +43,6 @@ const WALLET = "tokuly.wallet.v1.WalletService";
 
 const suffix = () =>
   `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
-
-/** Buys the 100-coin package with the development payment provider. */
-async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
-  const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    `${WALLET}/ListCoinPackages`,
-    {},
-    to,
-  );
-  const hundred = shop.packages.find((candidate) => candidate.sku === "coins_100");
-  baseExpect(hundred, "the seeded coins_100 package").toBeTruthy();
-  await rpc(request, `${WALLET}/StartPurchase`, { packageId: hundred?.id }, to);
-}
 
 async function coinsOf(request: APIRequestContext, account: Account): Promise<string> {
   return (

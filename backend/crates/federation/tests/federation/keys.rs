@@ -504,6 +504,7 @@ async fn a_server_that_was_never_told_believes_the_farewell() {
     let sent = remote.received().pop().unwrap();
     assert!(sent.signed_by(&old) && sent.activity()["type"] == "Delete");
     assert_eq!(kept(&ctx, &yui).await, 0);
+    ctx.all_is_worked_through(&yui).await;
     ctx.time_passes(&yui).await;
     assert_eq!(deliver(&ctx, undo).await, Outcome::Delivered);
     assert!(remote.received().pop().unwrap().signed_by(&new));

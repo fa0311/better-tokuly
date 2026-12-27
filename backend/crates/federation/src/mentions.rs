@@ -14,7 +14,7 @@ use tokuly_core::prelude::*;
 
 use crate::{
     Federation,
-    documents::{Mentioned, Named},
+    documents::{Mentioned, Named, Published},
     notes::PublicNote,
     remote::{self, RemoteActor},
     rich_text,
@@ -34,7 +34,7 @@ fn named(address: &str, actor: &str, profile_url: &str) -> Named {
 }
 
 impl Federation {
-    /// Who the notes name that other servers know, as remembered. Nothing is
+    /// What the notes name that other servers know, as remembered: accounts, and the note each answers. Nothing is
     /// asked of another server. Notes in no order, each by its ID.
     pub(crate) async fn mentioned_in(
         &self,
@@ -43,13 +43,28 @@ impl Federation {
         let mut found: HashMap<Uuid, Mentioned> = HashMap::new();
         let mut accounts: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
         let mut naming: Vec<Uuid> = Vec::new();
+        let mut answering: Vec<(Uuid, Uuid)> = Vec::new();
         for note in notes {
             found.entry(note.id).or_default();
+            answering.extend(note.reply_to_id.map(|parent| (note.id, parent)));
             for user_id in rich_text::accounts(&note.body) {
                 accounts.entry(user_id).or_default().push(note.id);
             }
             if !rich_text::addresses(&note.body).is_empty() {
                 naming.push(note.id);
+            }
+        }
+        if !answering.is_empty() {
+            let sent: HashMap<Uuid, i32> =
+                sqlx::query_as("SELECT note_id, generation FROM federation_notes WHERE note_id = ANY($1)")
+                    .bind(answering.iter().map(|(_, parent)| *parent).collect::<Vec<_>>())
+                    .fetch_all(&self.core.db)
+                    .await?
+                    .into_iter()
+                    .collect();
+            for (note_id, parent) in answering {
+                let answers = sent.get(&parent).map(|&generation| Published { note_id: parent, generation });
+                found.entry(note_id).or_default().answers = answers;
             }
         }
         if !accounts.is_empty() {

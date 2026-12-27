@@ -45,8 +45,10 @@ service WalletService {
   // return the purchase already COMPLETED with the coins granted; otherwise
   // the client completes the provider's checkout and calls ConfirmPurchase.
   // Errors: PACKAGE_NOT_FOUND, PURCHASES_UNAVAILABLE (no provider enabled),
-  // PROVIDER_UNKNOWN, IDEMPOTENCY_KEY_REUSED (same key, different package or
-  // provider), PAYMENT_PROVIDER_ERROR (what became of it is not known, it may
+  // PRICE_CHANGED (`expected_price`, `expected_currency` or `expected_coins` is
+  // stale: nothing was started; show the package as it is now and ask again),
+  // PROVIDER_UNKNOWN, IDEMPOTENCY_KEY_REUSED (same key, different package,
+  // provider, price or coins), PAYMENT_PROVIDER_ERROR (what became of it is not known, it may
   // have been paid: try again with the same key), RATE_LIMITED,
   // SPENDING_LIMIT_REACHED (the price would take the caller past their
   // monthly limit, see SpendingLimit).
@@ -279,6 +281,12 @@ message StartPurchaseRequest {
     (buf.validate.field).string.max_bytes = 200,
     (tokuly.common.v1.reason) = "IDEMPOTENCY_KEY_INVALID"
   ];
+  // The price the buyer was shown and agreed to (`CoinPackage.price_minor`).
+  int64 expected_price = 4;
+  // The currency of that price (`CoinPackage.currency`).
+  string expected_currency = 5;
+  // The coins the buyer was shown to receive for it, bonus included.
+  int64 expected_coins = 6;
 }
 
 message StartPurchaseResponse {
@@ -423,8 +431,11 @@ service EarningsService {
   // `PayoutTerms.min_age` on: a younger account keeps its earnings.
   // Errors: PAYOUT_UNDER_AGE (younger, or no birthdate), AMOUNT_INVALID,
   // PAYOUT_BELOW_MINIMUM, INSUFFICIENT_EARNINGS, PAYOUT_ALREADY_OPEN, PAYOUT_METHOD_INVALID, PAYOUT_DESTINATION_INVALID,
-  // PAYOUT_NOTE_TOO_LONG, IDEMPOTENCY_KEY_REUSED (same key, different amount,
-  // method or destination), RATE_LIMITED.
+  // PAYOUT_NOTE_TOO_LONG, PRICE_CHANGED (`expected_price` or
+  // `expected_currency` is stale, the rate moved: nothing was asked for; show
+  // the money at the terms as they are now and ask again),
+  // IDEMPOTENCY_KEY_REUSED (same key, different amount, money, method or
+  // destination), RATE_LIMITED.
   rpc RequestPayout(RequestPayoutRequest) returns (RequestPayoutResponse);
   // Withdraws the caller's own request while it is still PENDING.
   // Errors: PAYOUT_NOT_FOUND, PAYOUT_NOT_PENDING.
@@ -582,12 +593,18 @@ message RequestPayoutRequest {
   string note = 4;
   // Client-generated key (up to 200 chars) making retries safe: requesting
   // again with the same key returns the same request; the same key with
-  // another amount, method or destination is IDEMPOTENCY_KEY_REUSED. Empty =
-  // no de-duplication.
+  // another amount, money, method or destination is IDEMPOTENCY_KEY_REUSED.
+  // Empty = no de-duplication.
   string idempotency_key = 5 [
     (buf.validate.field).string.max_bytes = 200,
     (tokuly.common.v1.reason) = "IDEMPOTENCY_KEY_INVALID"
   ];
+  // The money the requester was shown for the coins and agreed to, in the minor
+  // unit of `expected_currency`: `coins * PayoutTerms.minor_per_100_coins / 100`,
+  // rounded down.
+  int64 expected_price = 6;
+  // The currency of that money (`PayoutTerms.currency`).
+  string expected_currency = 7;
 }
 
 message RequestPayoutResponse {

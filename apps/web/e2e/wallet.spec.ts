@@ -1,6 +1,7 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { create, fromDate, wallet } from "@tokuly/api";
+import { buyCoins, laidOut, type PackageJson } from "./coins";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
@@ -70,6 +71,9 @@ async function requestPayout(
     `${EARNINGS}/RequestPayout`,
     {
       coins: String(amount),
+      // The default rate: a yen for a coin.
+      expectedPrice: String(amount),
+      expectedCurrency: "JPY",
       method: "PAYOUT_METHOD_PAYPAL",
       destination: `${as.handle}@paypal.example`,
       note: "e2e",
@@ -180,15 +184,7 @@ test.describe("wallet home", () => {
     await expect(page.getByText("まだ動きがないよ")).toBeVisible();
 
     // Bought on another device: the balance change is pushed to this one.
-    const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-      request,
-      `${WALLET}/ListCoinPackages`,
-      {},
-      me,
-    );
-    const pack = shop.packages.find((candidate) => candidate.sku === "coins_500");
-    expect(pack, "the seeded coins_500 package").toBeTruthy();
-    await rpc(request, `${WALLET}/StartPurchase`, { packageId: pack?.id }, me);
+    await buyCoins(request, me, "coins_500");
 
     await expect(hero(page).getByText(coins(520))).toBeVisible({ timeout: 20_000 });
     // (A notification toast may announce the purchase too: look in the page itself.)
@@ -236,6 +232,56 @@ test.describe("buying coins", () => {
     await expect(page.getByRole("heading", { name: "購入の詳細" })).toBeVisible();
     await expect(page.getByText("（請求なし）")).toBeVisible();
     await expect(page.getByText("購入ID")).toBeVisible();
+  });
+
+  test("a price that changed is shown in the open confirmation, and paid once it is agreed to", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const admin = await adminAccount(request);
+    const save = async (change: object) =>
+      (
+        await rpc<{ package: PackageJson }>(
+          request,
+          `${WALLET_ADMIN}/SaveCoinPackage`,
+          { package: change },
+          admin,
+        )
+      ).package;
+    const sku = `e2e_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+    const shown = await save({
+      sku,
+      coins: "61",
+      priceMinor: "70",
+      currency: "JPY",
+      sortOrder: 900,
+      active: true,
+    });
+    try {
+      await page.goto("/wallet/buy");
+      await page.getByRole("button", { name: /^61コインのパック/ }).click();
+      const dialog = page.getByRole("dialog", { name: "コインの購入" });
+      await expect(dialog.getByTestId("purchase-price")).toHaveText(/^[¥￥]70$/);
+      await save({ ...shown, priceMinor: "95", bonusCoins: "2" });
+
+      const before = await laidOut(dialog);
+      const buy = dialog.getByRole("button", { name: "テスト購入する" });
+      await buy.click();
+      await expect(dialog.getByTestId("purchase-repriced")).toHaveText(
+        "価格が変わったよ。もう一度たしかめてね",
+      );
+      await expect(dialog.getByTestId("purchase-price")).toHaveText(/^[¥￥]95$/);
+      await expect(dialog.getByText(coins(63))).toBeVisible();
+      expect(await laidOut(dialog)).toEqual(before);
+      expect((await balanceOf(request, me)).coins ?? "0").toBe("0");
+
+      await buy.click();
+      await expect(dialog.getByText("コインが届いたよ！")).toBeVisible();
+      expect((await balanceOf(request, me)).coins).toBe("63");
+    } finally {
+      await save({ ...shown, active: false });
+    }
   });
 
   test("an unknown purchase says so instead of failing", async ({ page, me: _me }) => {
@@ -300,11 +346,11 @@ test.describe("buying coins", () => {
         ),
       );
       await page.goto("/wallet/buy");
-      // A real provider: no development note, and the button names the price.
+      // A real provider: no development note.
       await expect(page.getByText("開発用の決済だよ")).toHaveCount(0);
       await page.getByRole("button", { name: /^520コインのパック/ }).click();
       const dialog = page.getByRole("dialog", { name: "コインの購入" });
-      await dialog.getByRole("button", { name: /500で購入する/ }).click();
+      await dialog.getByRole("button", { name: "購入する" }).click();
       await expect(dialog.getByText("お支払いを完了してね")).toBeVisible();
       await expect(dialog.getByRole("link", { name: "決済ページへ" })).toHaveAttribute(
         "href",
@@ -365,7 +411,7 @@ test.describe("buying coins", () => {
       await expect(
         page
           .getByRole("dialog", { name: "コインの購入" })
-          .getByRole("button", { name: /500で購入する/ }),
+          .getByRole("button", { name: "購入する" }),
       ).toBeVisible();
     });
 
@@ -613,6 +659,51 @@ test.describe("earnings", () => {
     await expect(page.getByRole("table", { name: "収益の推移" }).getByRole("row")).toHaveCount(
       perDay.length + 1,
     );
+  });
+
+  test("money that changed is shown in the open form, and asked for once it is agreed to", async ({
+    page,
+    request,
+    me,
+  }) => {
+    await grantEarnings(request, me, 2500);
+    // The rate is the server's configuration: the page is told an older one until the server refuses it.
+    let moved = false;
+    await page.route("**/GetEarningsSummary", async (route) => {
+      const response = await route.fetch();
+      if (moved) return route.fulfill({ response });
+      const summary = fromBinary(
+        wallet.GetEarningsSummaryResponseSchema,
+        new Uint8Array(await response.body()),
+      );
+      if (summary.payoutTerms) summary.payoutTerms.minorPer100Coins = 120n;
+      await route.fulfill(proto(wallet.GetEarningsSummaryResponseSchema, summary));
+    });
+    await page.route("**/RequestPayout", async (route) => {
+      moved = true;
+      await route.continue();
+    });
+    await page.goto("/wallet/earnings");
+    await page.getByRole("button", { name: "出金を申請する" }).click();
+    const form = page.getByRole("dialog", { name: "出金を申請する" });
+    await form.getByLabel("受け取り先").fill("Test Bank 001");
+    await expect(form.getByTestId("payout-money")).toHaveText(/^[¥￥]3,000$/);
+    const before = await laidOut(form);
+    // Scrolled to its end, as it is after the last field.
+    await form.getByLabel("運営へのメッセージ（任意）").scrollIntoViewIfNeeded();
+    const send = form.getByRole("button", { name: "申請する" });
+    await send.click();
+    await expect(form.getByText("金額が変わったよ。もう一度たしかめてね")).toBeInViewport();
+    await expect(form.getByTestId("payout-money")).toHaveText(/^[¥￥]2,500$/);
+    await expect(form.getByTestId("payout-money")).toBeInViewport();
+    expect(await laidOut(form)).toEqual(before);
+    expect((await balanceOf(request, me)).earnings).toBe("2500");
+
+    await send.click();
+    await expect(form).toHaveCount(0);
+    const [payout] = await payoutsOf(request, me);
+    expect((await balanceOf(request, me)).earnings ?? "0").toBe("0");
+    await withdraw(request, me, payout?.id ?? "");
   });
 
   test("a decision by staff reaches the open payout page with its reason", async ({

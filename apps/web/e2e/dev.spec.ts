@@ -867,6 +867,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
 }) => {
   // Answers like an endpoint that knows nothing of challenges until it holds a secret.
   let secret = "";
+  let status = 204;
   const server: Server = createServer((incoming, outgoing) => {
     incoming.resume();
     const challenge = String(incoming.headers["webhook-challenge"] ?? "");
@@ -878,35 +879,43 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       headers["webhook-challenge-response"] =
         `v1,${createHmac("sha256", derived).update(challenge).digest("base64")}`;
     }
-    outgoing.writeHead(204, headers).end();
+    outgoing.writeHead(status, headers).end();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}/hook`;
 
-  /** Presses the check of `where` with the endpoint answering; before that, if asked, with one that does not. */
+  /** Presses the check of `where` with an endpoint that fails in two ways, and then answers. */
   const confirm = async (
     where: Locator,
     below: Locator,
     itsSecret: string,
-    { failsFirst }: { failsFirst: boolean },
+    { ofAnApp }: { ofAnApp: boolean },
   ) => {
     await expect(where.getByText("未確認", { exact: true })).toBeVisible();
     await below.scrollIntoViewIfNeeded();
     const before = await below.boundingBox();
     const check = where.getByRole("button", { name: "確認する" });
     const dialog = page.getByRole("dialog");
-    if (failsFirst) {
-      await check.click();
-      await expect(dialog.getByText("まだ確認できなかったよ")).toBeVisible();
-      await expect(dialog.getByText(/ヘッダーがひとつだけ必要/)).toBeVisible();
-      await expect(dialog.getByText("endpointVerificationResponse")).toBeVisible();
-      secret = itsSecret;
-      await dialog.getByRole("button", { name: "もう一度確認する" }).click();
-    } else {
-      secret = itsSecret;
-      await check.click();
-    }
+    const again = dialog.getByRole("button", { name: "もう一度確認する" });
+    await check.click();
+    await expect(dialog.getByText("まだ確認できなかったよ")).toBeVisible();
+    await expect(dialog.getByText(/ヘッダーがひとつだけ必要/)).toBeVisible();
+    const example = dialog.getByText("endpointVerificationResponse");
+    await expect(example).toBeVisible();
+    // An app's host may be asked through somebody else's webhook: only there is the way out of that said.
+    await expect(dialog.getByText(/自分でもアプリを許可して/)).toBeVisible({ visible: ofAnApp });
+    await dialog.evaluate((it) =>
+      Promise.all(it.getAnimations({ subtree: true }).map((motion) => motion.finished)),
+    );
+    const shown = await example.boundingBox();
+    status = 500;
+    await again.click();
+    await expect(dialog.getByText("HTTP 500")).toBeVisible();
+    expect(await example.boundingBox(), "another failure moves nothing").toEqual(shown);
+    status = 204;
+    secret = itsSecret;
+    await again.click();
     await expect(dialog.getByText("確認できたよ！")).toBeVisible();
     await dialog.getByRole("button", { name: "閉じる" }).last().click();
     await expect(dialog).toBeHidden();
@@ -938,7 +947,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       section("届け先の確認"),
       page.getByRole("heading", { name: "配信ログ", exact: true }),
       made.secret,
-      { failsFirst: true },
+      { ofAnApp: false },
     );
 
     // The owner of an application, for everybody who allowed it.
@@ -954,7 +963,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       section("届け先の確認"),
       page.getByRole("heading", { name: "コインの支払い", exact: true }),
       String(theirs.json.secret),
-      { failsFirst: false },
+      { ofAnApp: true },
     );
     // Servers for these tests refuse nothing for being too much: the answer of one that does stands in.
     await page.route("**/ProveAppWebhookHost", (route) => {
