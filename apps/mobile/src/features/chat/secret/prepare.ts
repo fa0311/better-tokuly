@@ -3,13 +3,17 @@
  * owner is taken out, and a small picture is made of a photo or a video. In an ordinary talk the
  * server does both, but it cannot read these. Loaded when the first file is sent.
  */
-import { CannotClean, cleanImage, cleanMedia } from "@tokuly/secret-talk/clean";
+import { CannotClean, cleanImage, MAX_PHOTO } from "@tokuly/secret-talk/clean";
 import type { PreparedFile } from "@tokuly/secret-talk/client";
+import { streamOf } from "@tokuly/secret-talk/files";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { createVideoPlayer } from "expo-video";
 import { JPEG_QUALITY } from "#/features/media/prepare";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import type { OutgoingFile } from "../outbox";
+import { cleanClip } from "./desk";
+import { DiskFile } from "./disk-file";
 
 /** The longest edge of a preview, in pixels: a bubble on a dense screen is not much more. */
 const PREVIEW_EDGE = 640;
@@ -48,6 +52,7 @@ const previewOf = (source: Source) => jpeg(source, PREVIEW_EDGE, PREVIEW_QUALITY
 /** A frame near a video's start; none from a video this phone does not play. */
 async function posterOf(uri: string): Promise<Jpeg | undefined> {
   const player = createVideoPlayer(uri);
+  player.bufferOptions = RECORDED_BUFFER;
   try {
     const [frame] = await player.generateThumbnailsAsync(POSTER_AT, {
       maxWidth: PREVIEW_EDGE,
@@ -72,8 +77,10 @@ function sizeOf({ width, height }: OutgoingFile, shown: Jpeg | undefined) {
 
 /** A photo as it was picked, or drawn anew where it cannot be taken apart (HEIC). */
 async function cleanPhoto(uri: string) {
+  const file = new File(uri);
   try {
-    return await cleanImage(await new File(uri).bytes());
+    if (file.size > MAX_PHOTO) throw new CannotClean();
+    return await cleanImage(await file.bytes());
   } catch (error) {
     if (!(error instanceof CannotClean)) throw error;
     const { content } = await jpeg(uri, DRAWN_EDGE, JPEG_QUALITY);
@@ -81,34 +88,38 @@ async function cleanPhoto(uri: string) {
   }
 }
 
+/** A photo's bytes, which are few enough to be in memory. */
+const inMemory = (bytes: Uint8Array) => ({ size: bytes.length, stream: () => streamOf(bytes) });
+
 export async function prepareFile(file: OutgoingFile): Promise<PreparedFile> {
   const { kind, uri, name, durationSeconds: duration, waveform } = file;
   switch (kind) {
     case "image": {
-      const photo = await cleanPhoto(uri);
+      const { content, contentType } = await cleanPhoto(uri);
       const small = await previewOf(uri);
       return {
         kind,
-        ...photo,
+        content: inMemory(content),
+        contentType,
         ...sizeOf(file, small),
         // A GIF moves in its bubble, so the bubble shows the file itself.
-        preview: photo.contentType === "image/gif" ? undefined : small.content,
+        preview: contentType === "image/gif" ? undefined : small.content,
       };
     }
     case "video": {
       const poster = await posterOf(uri);
-      const clip = await cleanMedia(await new File(uri).bytes(), kind);
+      const clip = await cleanClip(uri, kind);
       return { kind, ...clip, ...sizeOf(file, poster), preview: poster?.content, duration };
     }
     case "audio":
       return {
         kind,
-        ...(await cleanMedia(await new File(uri).bytes(), kind)),
+        ...(await cleanClip(uri, kind)),
         duration,
         waveform,
       };
     default:
       // A file goes as it is, like in every talk: whoever sends one means these very bytes.
-      return { kind, content: await new File(uri).bytes(), contentType: file.type, name };
+      return { kind, content: new DiskFile(uri), contentType: file.type, name };
   }
 }

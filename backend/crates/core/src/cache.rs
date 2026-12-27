@@ -62,6 +62,14 @@ end
 return {0, 0}
 ";
 
+/// How long a command waits for its answer: as long as a query waits for a
+/// connection of the database pool. The library's own limit is half a second,
+/// which a machine under load passes, and the person it answers is then told of
+/// an internal error for what was about to be done. Whoever has something else
+/// to go by when Valkey does not answer has a shorter limit of its own
+/// ([`ReadThrough`], the counts of requests, [`Cache::answers`]).
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
+
 #[derive(Clone)]
 pub struct Cache {
     conn: ConnectionManager,
@@ -76,16 +84,7 @@ pub struct Cache {
 
 impl Cache {
     pub async fn connect(url: &str) -> anyhow::Result<Self> {
-        Self::connect_within(url, ConnectionManagerConfig::new()).await
-    }
-
-    /// [`Self::connect`] for tests: an answer is waited for, however busy the machine is.
-    pub async fn connect_patiently(url: &str) -> anyhow::Result<Self> {
-        Self::connect_within(url, ConnectionManagerConfig::new().set_response_timeout(None)).await
-    }
-
-    async fn connect_within(url: &str, config: ConnectionManagerConfig) -> anyhow::Result<Self> {
-        let cache = Self::with_config(url, config)?;
+        let cache = Self::connect_later(url)?;
         cache.ping().await.map_err(|e| anyhow::anyhow!("cannot connect to Valkey at {url}: {e}"))?;
         Ok(cache)
     }
@@ -93,10 +92,7 @@ impl Cache {
     /// Connects with the first command, so that a process starts while
     /// Valkey is unreachable (the operator's commands that must work then).
     pub fn connect_later(url: &str) -> anyhow::Result<Self> {
-        Self::with_config(url, ConnectionManagerConfig::new())
-    }
-
-    fn with_config(url: &str, config: ConnectionManagerConfig) -> anyhow::Result<Self> {
+        let config = ConnectionManagerConfig::new().set_response_timeout(Some(ANSWER_WAIT));
         let client = redis::Client::open(url).map_err(|e| anyhow::anyhow!("invalid Valkey URL: {e}"))?;
         let conn = ConnectionManager::new_lazy_with_config(client, config)
             .map_err(|e| anyhow::anyhow!("invalid Valkey configuration: {e}"))?;
