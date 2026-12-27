@@ -26,7 +26,7 @@ export function seemsThere(
 /** Refusals about the position the server has, which may be from before the phone came here. */
 const OF_THE_POSITION: ReadonlySet<string | undefined> = new Set([
   "DROP_POSITION_STALE",
-  "DROP_POSITION_MOCKED",
+  "LOCATION_MOCKED",
   "DROP_NOT_HERE",
 ]);
 

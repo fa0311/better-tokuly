@@ -157,6 +157,10 @@ async fn a_composer_is_told_whether_its_place_goes_along() {
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_STARTS_OFF, true));
     show_posts(&ctx, &aoi, false).await;
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_OFF, false));
+    // Another app makes Kai's position up: that is said, and is no place for a note.
+    ctx.report(&kai, vec![LocationSample { mocked: true, ..sample(somewhere(), next_fix_time(kai.id)) }]).await;
+    let kais = ctx.my_location(&kai).await.posted_place.as_known();
+    assert_eq!((kais, posted(&ctx, &kai).await), (Some(PostedPlace::POSTED_PLACE_MOCKED), false));
     // Kai stops sharing: there is a last position, but it is not where they are now.
     ctx.location::<_, StopSharingResponse>("StopSharing", &kai, &StopSharingRequest::default()).await.unwrap();
     let kais = ctx.my_location(&kai).await.posted_place.as_known();
