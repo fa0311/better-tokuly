@@ -17,7 +17,7 @@ WHERE k.user_id = d.user_id AND k.inbox = d.inbox AND k.missed_since IS NOT NULL
 
 -- So is what a note says now, to a server that holds it and was suspended, or while the switch was off, when it was edited.
 UPDATE federation_deliveries d
-SET status = 'owed', completed_at = NULL
+SET status = 'owed', attempt_count = 0, completed_at = NULL
 FROM federation_notes n, federation_note_inboxes i
 WHERE n.note_id = d.note_id AND n.generation = d.generation AND n.state <> 'withdrawn' AND n.newest_update = d.activity_id
   AND i.note_id = d.note_id AND i.generation = d.generation AND i.inbox = d.inbox

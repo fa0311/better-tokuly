@@ -822,20 +822,32 @@ async fn an_edit_the_switch_held_up_is_told_when_it_is_on_again() {
     assert_eq!(update["object"]["content"], "<p>直した</p>");
 }
 
-/// What went to a suspended server that was not told of the key before it was owed.
+/// What went to a suspended server that was not told of the key, and the edit it was not told of, before either was owed.
 #[tokio::test]
-async fn withdrawals_that_were_not_believed_before_are_carried_over() {
+async fn what_a_suspended_server_was_not_told_before_is_carried_over() {
     let ctx = start().await;
     let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
     let (untold, told) = (Remote::start().await, Remote::start().await);
     let yui = followed(&ctx, "yui", &untold).await;
     let (note, _) = published(&ctx, &yui).await;
+    let (edited, _) = published(&ctx, &yui).await;
     ctx.all_is_worked_through(&yui).await;
     decide(&ctx, &staff, &untold.host(), "SUSPEND").await;
     replace_key(&ctx, &yui).await;
     ctx.deliver_all(&yui).await;
+    ctx.notes("EditNote", &yui, json!({ "noteId": edited, "text": "直した" })).await;
+    ctx.fed.note_edited(edited, yui.id, Some(1)).await.unwrap();
+    ctx.deliver_all(&yui).await;
     follower(&ctx, &yui, &told, "alice").await;
     deleted(&ctx, &yui, note).await;
+    // The edit had met a server that was down before it was suspended.
+    sqlx::query(
+        "UPDATE federation_deliveries SET status = 'cancelled', attempt_count = 3, completed_at = now() WHERE note_id = $1 AND status = 'owed'",
+    )
+    .bind(edited)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
     sqlx::query(
         "UPDATE federation_deliveries SET status = 'delivered', completed_at = now() WHERE note_id = $1 AND status = 'owed'",
     )
@@ -848,12 +860,14 @@ async fn withdrawals_that_were_not_believed_before_are_carried_over() {
         .execute(&mut *tx)
         .await
         .unwrap();
-    let owed: Vec<String> =
-        sqlx::query_scalar("SELECT inbox FROM federation_deliveries WHERE user_id = $1 AND status = 'owed'")
-            .bind(yui.id)
-            .fetch_all(&mut *tx)
-            .await
-            .unwrap();
+    let owed: Vec<(String, String, i32)> = sqlx::query_as(
+        "SELECT kind, inbox, attempt_count FROM federation_deliveries WHERE user_id = $1 AND status = 'owed' ORDER BY kind",
+    )
+    .bind(yui.id)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
     tx.rollback().await.unwrap();
-    assert_eq!(owed, [format!("http://{}/inbox", untold.host())]);
+    let there = format!("http://{}/inbox", untold.host());
+    assert_eq!(owed, [("delete".to_owned(), there.clone(), 0), ("update".to_owned(), there, 0)]);
 }
