@@ -160,6 +160,28 @@ async fn openers_at_once_share_what_is_there_and_never_more() {
     assert_eq!(three.entries(aoi).await[0], "geo.drop.returned");
 }
 
+/// Thirty coins as one gift, in a live or in a drop for the first, carry a fee of 9. Among ten they are 3 each, and
+/// 30 % of 3 is rounded down to nothing: the same coins become earnings, which are paid out, without any fee.
+#[tokio::test]
+#[ignore = "waits for the lead: how the fee of a split gift is rounded (#2943)"]
+async fn a_split_gift_carries_the_fee_of_a_whole_one() {
+    let three = funded().await;
+    let Three { ctx, aoi, ren, kai, .. } = &three;
+    let id = three.leave(gift(30, 10)).await.unwrap();
+    let mut finders = vec![ren.clone(), kai.clone()];
+    for n in 0..8 {
+        let friend = ctx.app.user(&format!("friend{n}")).await;
+        ctx.befriend(aoi, &friend).await;
+        finders.push(friend);
+    }
+    let mut found = 0;
+    for finder in &finders {
+        three.find(finder, &id).await;
+        found += three.has(finder).await.1;
+    }
+    assert_eq!((found, three.account("system:fees").await, three.held().await), (21, 9, 0));
+}
+
 #[tokio::test]
 async fn an_attempt_sent_again_leaves_and_charges_once() {
     let three = funded().await;
