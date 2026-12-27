@@ -454,7 +454,9 @@ nobody has been yet. It is a layer of the live map, switched on in もっと (of
 
 **Whose footprints a viewer sees is one rule** (`showing_footprints` in `footprints.rs`): it is asked for one person by
 `GetCells`, `GetStats` and the profile, and for all friends at once by the friends' ranking and by turf. A friend who is
-frozen or hidden for the viewer is missing from the answer whole, and `tests/geo/ghost_property.rs` holds it to that.
+frozen or hidden for the viewer is missing from the answer whole, and `tests/geo/ghost_property.rs` holds it to that. The
+global ranking, which is of everyone, asks for the same inside its query (`ranking_query`), by the copy of the audience in
+`geo_users`.
 
 **Nothing is pushed.** Turf is read when the layer is switched on and when the map comes to rest, so nothing arrives that
 could tell of a movement. A friend's new cell shows at the next read.
@@ -469,9 +471,9 @@ zoom, 4,000 cells at most (`truncated` says that there were more), and one state
 number.
 
 **On the map** (`@tokuly/core/footprints/turf`) a cell has the colour of the friend who knows it best, the one their face
-has without a picture, and the number of people when they are several; the viewer's own has the colour of their pin and a
-dark edge. A tap names the people. The last answer stays while the next one loads or fails. With the calm switch on, the
-layer is off.
+has without a picture, and the number of people when they are several; the viewer's own has the colour of their pin,
+fuller than anyone else's (a friend can have the same colour), and an edge in the colour of text. A tap names the people.
+The last answer stays while the next one loads or fails. With the calm switch on, the layer is off.
 
 ### Places: who may know one
 

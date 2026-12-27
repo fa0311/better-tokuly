@@ -81,7 +81,11 @@ export function turfLayers(id: string, resolution: number, ink: string, halo: st
       {
         id: `${id}-fill`,
         type: "fill" as const,
-        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.38 },
+        // The viewer's own is fuller: a friend can have the same colour, and an edge between the two is nobody's.
+        paint: {
+          "fill-color": ["get", "color"],
+          "fill-opacity": ["case", ["==", ["get", "mine"], 1], 0.6, 0.32],
+        },
       },
       {
         id: `${id}-edge`,
@@ -92,7 +96,7 @@ export function turfLayers(id: string, resolution: number, ink: string, halo: st
         id: `${id}-mine`,
         type: "line" as const,
         filter: ["==", ["get", "mine"], 1],
-        paint: { "line-color": ink, "line-width": 1.5, "line-opacity": 0.75 },
+        paint: { "line-color": ink, "line-width": 2, "line-opacity": 0.85 },
       },
     ],
     counts: [

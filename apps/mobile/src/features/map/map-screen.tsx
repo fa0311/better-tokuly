@@ -1050,7 +1050,11 @@ export function MapScreen() {
           className="absolute inset-x-0"
           style={{ bottom: overlayBottom }}
         >
-          <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
+          {/* On top, over room for the chips: neither the line nor a trip that starts moves what is there. */}
+          {turf && <TurfLine />}
+          <View pointerEvents="box-none" className={turf ? "min-h-[52px] justify-end" : ""}>
+            <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
+          </View>
           <FriendCarousel
             friends={friends}
             pins={pins}
@@ -1059,7 +1063,6 @@ export function MapScreen() {
             now={now}
             onPick={(userId) => openFriend(userId)}
           />
-          {turf && <TurfLine />}
         </View>
       )}
 

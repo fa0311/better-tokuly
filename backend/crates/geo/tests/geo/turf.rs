@@ -177,6 +177,46 @@ async fn turf_shows_whose_footprints_the_viewer_sees_and_nobody_elses() {
     assert!(own.friends.is_empty() && own.cells.len() >= 3 && own.cells.iter().all(|cell| cell.mine));
 }
 
+/// What changes after the cells were stored holds at the next read, for the
+/// names and for the number of those who are not named.
+#[tokio::test]
+async fn whoever_stops_showing_their_footprints_is_in_no_name_and_no_number() {
+    let ctx = start().await;
+    let center = open_ocean();
+    let aoi = ctx.app.user("aoi").await;
+    let (_, cells) = neighbourhood(center, 26);
+    let mut friends = Vec::new();
+    // The later in the list, the better they know it. (Well apart: a walk also uncovers what lies between its cells.)
+    for (handle, count) in ["ren", "mio", "kai", "yui", "sora", "nagi"].into_iter().zip((1..).step_by(5)) {
+        let friend = ctx.app.user(handle).await;
+        ctx.befriend(&aoi, &friend).await;
+        walk(&ctx, &friend, &cells[..count]).await;
+        friends.push(friend);
+    }
+    let [ren, mio, kai, yui, sora, nagi] = &friends[..] else { unreachable!() };
+    let first = async || {
+        let seen = turf(&ctx, &aoi, center, 15.0).await;
+        let cell = seen.cells.iter().find(|cell| cell.cell == cells[0].to_string()).expect("the cell all were in");
+        (best(&seen, cell), cell.more)
+    };
+    assert_eq!(first().await, (ids(&[nagi, sora, yui]), 3));
+
+    let block = async |by: &TestUser, whom: &TestUser| {
+        let request = tokuly_proto::social::BlockUserRequest { user_id: whom.id.to_string(), ..Default::default() };
+        let _: tokuly_proto::social::BlockUserResponse =
+            ctx.app.call("tokuly.social.v1.FriendService/BlockUser", Some(by), &request).await.expect("block");
+    };
+    // One who is only counted, then one who is named; blocks in both directions.
+    block(ren, &aoi).await;
+    assert_eq!(first().await, (ids(&[nagi, sora, yui]), 2));
+    block(&aoi, nagi).await;
+    assert_eq!(first().await, (ids(&[sora, yui, kai]), 1));
+    ctx.set_privacy(mio, |privacy| privacy.footprints_visible_to = Some(Audience::AUDIENCE_NOBODY.into())).await;
+    assert_eq!(first().await, (ids(&[sora, yui, kai]), 0));
+    ctx.app.set_suspended(sora, true).await;
+    assert_eq!(first().await, (ids(&[yui, kai]), 0));
+}
+
 #[tokio::test]
 async fn turf_validates_and_bounds_what_is_asked() {
     let ctx = start().await;
