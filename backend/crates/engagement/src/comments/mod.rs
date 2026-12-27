@@ -29,6 +29,7 @@ use crate::{
 };
 
 pub(crate) mod announce;
+pub(crate) mod counts;
 pub(crate) mod kept;
 pub(crate) mod lifecycle;
 pub(crate) mod list;

@@ -14,7 +14,7 @@ use tokuly_proto::{
     engagement::{Comment, CommentViewerState, Reaction},
 };
 
-use super::CommentRow;
+use super::{CommentRow, counts};
 use crate::{Engagement, reactions, subjects::SubjectKey};
 
 /// The current owner of the subjects on a page, as far as the caller
@@ -61,6 +61,10 @@ impl Engagement {
         let core = &self.core;
         let comment_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let hidden = self.hidden_from(viewer).await?;
+        let replies_apart = match viewer {
+            Some(viewer) => counts::replies_apart(core, viewer, &hidden, rows).await?,
+            None => HashMap::new(),
+        };
 
         let mention_rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
             "SELECT comment_id, user_id FROM comment_mentions WHERE comment_id = ANY($1) ORDER BY comment_id, user_id",
@@ -117,6 +121,7 @@ impl Engagement {
             .map(|row| {
                 let owner_id = owners.get(&row.key()).copied().unwrap_or(row.subject_owner_id);
                 let is_author = viewer == Some(row.author_id);
+                let reply_count_apart = replies_apart.get(&row.id).copied().unwrap_or_default();
                 let is_owner = viewer == Some(owner_id) && !owner_id.is_nil();
                 let mentioned: Vec<UserSummary> = mentions
                     .get(&row.id)
@@ -158,7 +163,8 @@ impl Engagement {
                     status: row.status_for(viewer).into(),
                     like_count: row.like_count,
                     dislike_count: row.dislike_count,
-                    reply_count: row.reply_count,
+                    reply_count: (row.reply_count + reply_count_apart).max(0),
+                    reply_count_apart,
                     pinned: row.pinned_at.is_some(),
                     hearted: row.hearted_at.is_some(),
                     edited: row.edited_at.is_some(),

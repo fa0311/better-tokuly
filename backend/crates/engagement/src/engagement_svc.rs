@@ -7,7 +7,7 @@ use tokuly_proto::engagement::*;
 use crate::{
     Engagement,
     reactions::{self, Pictures},
-    shares, stats,
+    shares,
     subjects::{Subject, SubjectKey, requested_type},
 };
 
@@ -25,7 +25,7 @@ impl Engagement {
         map_of: Option<Uuid>,
     ) -> AppResult<Vec<SubjectEngagement>> {
         let keys: Vec<SubjectKey> = subjects.iter().map(|(_, subject)| subject.key).collect();
-        let numbers = stats::load(&self.core, &keys, self.cfg.reaction_emoji_per_subject).await?;
+        let numbers = self.stats_for(viewer, &keys).await?;
         let (mut own_reactions, saved) = match viewer {
             Some(viewer) => {
                 (reactions::of_user(&self.core, viewer, &keys).await?, self.saved_among(viewer, &keys).await?)
@@ -63,6 +63,7 @@ impl Engagement {
                     requested_id,
                     reactions: reactions.into(),
                     comment_count: row.comment_count,
+                    comment_count_apart: row.comment_count_apart,
                     bookmark_count: row.bookmark_count,
                     share_count: row.share_count,
                     bookmarked: saved.contains(&key),

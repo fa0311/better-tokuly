@@ -15,7 +15,9 @@ use tokuly_social::graph;
 
 use crate::{
     Engagement,
-    comments::{image_holder, kept, lifecycle, lock_thread, lock_threads_of, status, write::comment_event},
+    comments::{
+        counts::Repliers, image_holder, kept, lifecycle, lock_thread, lock_threads_of, status, write::comment_event,
+    },
     effects::{Effects, Push},
     events::{COMMENT_DELETED, ContentRemoved, ReportResolved},
     reactions::{self, Stored},
@@ -199,6 +201,7 @@ impl Engagement {
             for (counter, delta) in [(Counter::Like, likes - told.0), (Counter::Comment, comments - told.1)] {
                 if delta != 0 {
                     effects.count(key, counter, delta);
+                    effects.moved_by_anyone(key);
                 }
             }
         }
@@ -370,7 +373,7 @@ impl Engagement {
                     .await?;
                 assets::detach(&mut tx, asset_id, &image_holder(row.id)).await?;
                 if row.in_public_view(parent.as_ref()) {
-                    effects.push(Push::Updated { key: row.key(), comment_id: row.id });
+                    effects.push(Push::Updated { key: row.key(), comment_id: row.id, under: Repliers::default() });
                 }
             }
             tx.commit().await?;
@@ -426,7 +429,7 @@ impl Engagement {
                 return Ok(());
             }
             let mut tx = self.core.db.begin().await?;
-            let mut effects = Effects::default();
+            let mut effects = Effects::of_an_erased_account();
             lock_threads_of(&mut tx, &comment_ids).await?;
             for comment_id in comment_ids {
                 if let Some((row, mut parent)) = lock_thread(&mut tx, comment_id).await? {
@@ -441,7 +444,7 @@ impl Engagement {
     async fn erase_reactions_of(&self, user_id: Uuid) -> AppResult<()> {
         loop {
             let mut tx = self.core.db.begin().await?;
-            let mut effects = Effects::default();
+            let mut effects = Effects::of_an_erased_account();
             // Subjects are handled in one order by everyone who handles several.
             let batch: Vec<(i32, Uuid)> = sqlx::query_as(
                 "SELECT DISTINCT subject_type, subject_id FROM reactions WHERE user_id = $1 ORDER BY subject_type, subject_id LIMIT $2",

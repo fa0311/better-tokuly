@@ -68,7 +68,8 @@ async fn held_comments_wait_in_the_owners_review_queue() {
     );
     assert_eq!(ctx.videos.counter(video.id, "comment_count"), 0);
     // Nothing went out on the public topic, and nobody mentioned was told yet.
-    assert!(drain(&mut topic).await.is_empty());
+    let theirs = topic.events_for::<EngagementEvent>(&[None], std::time::Duration::from_secs(2)).await;
+    assert!(theirs[0].is_empty(), "nobody but its author hears of it: {theirs:?}");
     assert!(ctx.notification_kinds(carol.id).await.is_empty());
     // The owner's badge moved, and they got one "waiting for review" entry.
     let badge = owner_frames.next(std::time::Duration::from_secs(10)).await.expect("a review queue push");
