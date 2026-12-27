@@ -11,6 +11,7 @@ import { FullScreenModal } from "#/components/full-screen-modal";
 import { DarkStage } from "#/components/stage";
 import { FormError } from "#/components/text-field";
 import i18n from "#/lib/i18n";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { trimFile } from "#/platform/trim";
 import type { LocalMedia } from "./posts";
 
@@ -43,6 +44,7 @@ export function TrimScreen({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const player = useVideoPlayer({ uri: video.uri }, (created) => {
+    created.bufferOptions = RECORDED_BUFFER;
     created.muted = false;
     created.play();
   });

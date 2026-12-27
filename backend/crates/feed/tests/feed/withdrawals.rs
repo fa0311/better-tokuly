@@ -48,7 +48,7 @@ fn visibility_changed_at(note_id: Uuid, author: Uuid, visibility: i32, changed_a
     produced(
         "notes.note.visibility_changed",
         Some(author),
-        &NoteVisibilityChanged { note_id, author_id: author, visibility, visible_to: None, changed_at },
+        &NoteVisibilityChanged { note_id, author_id: author, visibility, visible_to: None, by_lock: false, changed_at },
     )
 }
 
@@ -364,11 +364,13 @@ async fn a_deleted_answer_withdraws_its_entries_but_the_question_can_be_answered
         Some(owner.id),
         &tokuly_ask::events::AnswerDeleted { question_id, owner_id: owner.id },
     );
-    ctx.feed.handle_event(deleted).await.unwrap();
+    ctx.feed.handle_event(deleted.clone()).await.unwrap();
     assert!(!ids(&ctx.my_log(&owner).await).contains(&first));
 
-    // Answered again under the same question: shown as usual.
-    let again = ctx.record(answered(), 1).await.to_string();
+    // Answered again under the same question: shown as usual, also when the
+    // first answer's end is heard once more.
+    let again = ctx.record_at(answered(), Utc::now() + Duration::seconds(1)).await.to_string();
+    ctx.feed.handle_event(deleted).await.unwrap();
     assert!(ids(&ctx.profile(Some(&friend), owner.id).await.unwrap()).contains(&again));
 }
 

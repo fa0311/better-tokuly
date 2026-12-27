@@ -139,9 +139,14 @@ test("a photo has its room from the start and keeps it, shown or not", async () 
   await fireEvent.press(tile());
   expect(retryFile).toHaveBeenCalledWith(ref("small"), "me");
 
-  await now("small", { state: "unreadable" });
-  expect(tile()).toHaveStyle(room);
-  expect(screen.getByText("表示できないよ")).toBeOnTheScreen();
+  for (const [state, words] of [
+    ["gone", "表示できないよ"],
+    ["damaged", "ファイルがこわれているよ"],
+  ] as const) {
+    await now("small", { state });
+    expect(tile()).toHaveStyle(room);
+    expect(screen.getByText(words)).toBeOnTheScreen();
+  }
   await fireEvent.press(tile());
   expect(retryFile).toHaveBeenCalledTimes(1);
   await view.unmount();

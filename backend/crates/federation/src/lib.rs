@@ -99,6 +99,7 @@ pub use notes::{
 };
 
 pub use people::People;
+pub use publishing::Opening;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[

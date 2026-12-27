@@ -9,6 +9,7 @@ use std::{
 };
 
 use parking_lot::Mutex;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokuly_core::{
     auth::Tokens,
     cache::Cache,
@@ -101,10 +102,12 @@ pub fn process(database: &Arc<Database>, cache: Cache, namespace: &str) -> Token
 }
 
 /// The tests' Valkey behind a connection that can be cut and mended: what it
-/// holds outlives the cut, as when a server loses its network.
+/// holds outlives the cut, as when a server loses its network. Its answers can
+/// be kept back too: it does what it is told then, and nobody hears of it.
 pub struct Line {
     pub url: String,
     cut: tokio::sync::watch::Sender<bool>,
+    kept_back: tokio::sync::watch::Sender<bool>,
 }
 
 impl Line {
@@ -118,22 +121,43 @@ impl Line {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("redis://{credentials}{}", listener.local_addr().unwrap());
         let (cut, watch) = tokio::sync::watch::channel(false);
+        let (kept_back, silence) = tokio::sync::watch::channel(false);
         tokio::spawn(async move {
-            while let Ok((mut client, _)) = listener.accept().await {
-                let (mut watch, address) = (watch.clone(), address.clone());
+            while let Ok((client, _)) = listener.accept().await {
+                let (mut watch, mut silence, address) = (watch.clone(), silence.clone(), address.clone());
                 if *watch.borrow() {
                     continue;
                 }
                 tokio::spawn(async move {
-                    let mut server = tokio::net::TcpStream::connect(address).await.unwrap();
+                    let server = tokio::net::TcpStream::connect(address).await.unwrap();
+                    let (mut commands, mut to_client) = client.into_split();
+                    let (mut answers, mut to_server) = server.into_split();
+                    let answer = async {
+                        let mut buffer = [0u8; 4096];
+                        while let Ok(read @ 1..) = answers.read(&mut buffer).await {
+                            let heard = silence.wait_for(|kept_back| !*kept_back).await.is_ok();
+                            if !heard || to_client.write_all(&buffer[..read]).await.is_err() {
+                                break;
+                            }
+                        }
+                    };
                     tokio::select! {
-                        _ = tokio::io::copy_bidirectional(&mut client, &mut server) => {}
+                        _ = tokio::io::copy(&mut commands, &mut to_server) => {}
+                        () = answer => {}
                         _ = watch.wait_for(|cut| *cut) => {}
                     }
                 });
             }
         });
-        Self { url, cut }
+        Self { url, cut, kept_back }
+    }
+
+    pub fn keep_answers_back(&self) {
+        self.kept_back.send_replace(true);
+    }
+
+    pub fn let_answers_through(&self) {
+        self.kept_back.send_replace(false);
     }
 
     pub fn cut(&self) {

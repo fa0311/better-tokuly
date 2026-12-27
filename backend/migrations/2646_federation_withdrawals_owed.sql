@@ -14,3 +14,11 @@ WHERE k.user_id = d.user_id AND k.inbox = d.inbox AND k.missed_since IS NOT NULL
   AND d.kind = 'delete' AND d.status IN ('delivered', 'failed')
   AND EXISTS (SELECT 1 FROM federation_key_handovers h WHERE h.user_id = d.user_id AND h.former_key_id IS NOT NULL
               AND h.host = split_part(d.inbox, '/', 3));
+
+-- So is what a note says now, to a server that holds it and was suspended, or while the switch was off, when it was edited.
+UPDATE federation_deliveries d
+SET status = 'owed', completed_at = NULL
+FROM federation_notes n, federation_note_inboxes i
+WHERE n.note_id = d.note_id AND n.generation = d.generation AND n.state <> 'withdrawn' AND n.newest_update = d.activity_id
+  AND i.note_id = d.note_id AND i.generation = d.generation AND i.inbox = d.inbox
+  AND d.kind = 'update' AND d.status = 'cancelled' AND d.last_error IN ('the server is suspended', 'the server does not federate');

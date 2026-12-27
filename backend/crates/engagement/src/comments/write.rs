@@ -9,7 +9,9 @@ use tokuly_stamp::SendContext;
 use super::{
     CommentRow, TEXTS,
     announce::{self, Concerned, Reason, Sender},
-    comment_columns, comment_not_found, find, image_holder, kept, lifecycle, lock_thread,
+    comment_columns, comment_not_found,
+    counts::Repliers,
+    find, image_holder, kept, lifecycle, lock_thread,
 };
 use crate::{
     Engagement,
@@ -400,7 +402,7 @@ impl Engagement {
                 self.announce_held(&mut tx, &row, &found.subject).await?;
             }
         } else if row.in_public_view(parent.as_ref()) {
-            effects.push(Push::Updated { key: row.key(), comment_id: row.id });
+            effects.push(Push::Updated { key: row.key(), comment_id: row.id, under: Repliers::default() });
             self.announce(&mut tx, &row, &found.subject, &audience, &sender).await?;
         }
         // After `engagement.comment.hidden`, when the edit held the comment:
@@ -448,7 +450,7 @@ impl Engagement {
         let mut effects = Effects::default();
         let (row, mut parent) = lock_thread(&mut tx, comment_id).await?.ok_or_else(comment_not_found)?;
         // What the people who read it read stays reportable.
-        kept::keep_deleted(&mut tx, &row).await?;
+        kept::keep_deleted(&mut tx, &[row.id]).await?;
         let removed = lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
         events::emit(&mut *tx, COMMENT_DELETED, Key::of("comment", row.id), Some(user_id), &comment_event(&row))
             .await?;

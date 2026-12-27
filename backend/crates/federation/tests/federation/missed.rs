@@ -695,7 +695,7 @@ async fn a_withdrawal_refused_for_its_signature_is_tried_again() {
 }
 
 #[tokio::test]
-async fn an_owed_withdrawal_ends_with_what_it_takes_back_and_with_the_account() {
+async fn an_owed_withdrawal_stands_when_the_note_is_back_and_ends_with_the_account() {
     let ctx = start().await;
     let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
     let remote = Remote::start().await;
@@ -710,20 +710,23 @@ async fn an_owed_withdrawal_ends_with_what_it_takes_back_and_with_the_account() 
     }
     let show = async |visibility: &str| {
         ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
-        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
         ctx.deliver_all(&yui).await;
     };
     show("VISIBILITY_FRIENDS").await;
     deleted(&ctx, &left, gone).await;
     assert_eq!([withdrawal(&ctx, note).await, withdrawal(&ctx, gone).await], ["owed", "owed"]);
 
-    // Everyone's again before the server is let back.
+    // Everyone's again before the server is let back: that is another object, and the first is still to go there.
     show("VISIBILITY_PUBLIC").await;
     decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
     let before = remote.received().len();
     all_is_told(&ctx, &yui).await;
-    assert_eq!(withdrawal(&ctx, note).await, "cancelled");
-    assert!(heard(&remote, before, &ctx.actor_url(&yui).await).iter().all(|got| got.activity()["type"] != "Delete"));
+    assert_eq!(withdrawal(&ctx, note).await, "delivered");
+    let heard = heard(&remote, before, &ctx.actor_url(&yui).await);
+    let gone: Vec<_> = heard.iter().map(|got| got.activity()).filter(|got| got["type"] == "Delete").collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0]["object"]["id"], format!("{HERE}/ap/notes/{note}"));
 
     // The farewell takes back everything, in words that server can check.
     decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
@@ -737,6 +740,52 @@ async fn an_owed_withdrawal_ends_with_what_it_takes_back_and_with_the_account() 
             .await
             .unwrap();
     assert_eq!(kept, 0);
+}
+
+/// Edited while the server that holds the note is suspended: let back, it hears what the note says then, once.
+#[tokio::test]
+async fn an_edit_a_suspended_server_missed_is_told_when_it_is_let_back() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, "yui", &remote).await;
+    let (edited, _) = published(&ctx, &yui).await;
+    let (narrowed, _) = published(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    let before = remote.received().len();
+    // One it never had is not told of.
+    let (unseen, _) = published(&ctx, &yui).await;
+    let edit = async |note: Uuid, version: i32| {
+        let text = format!("{version}回目");
+        ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": text })).await;
+        ctx.fed.note_edited(note, yui.id, Some(version)).await.unwrap();
+        ctx.deliver_all(&yui).await;
+    };
+    for (note, version) in [(edited, 1), (edited, 2), (narrowed, 1), (unseen, 1)] {
+        edit(note, version).await;
+    }
+    assert_eq!(remote.received().len(), before);
+    ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": narrowed, "visibility": "VISIBILITY_FRIENDS" })).await;
+    ctx.fed.note_reach_changed(narrowed, yui.id, changed()).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    days_pass(&ctx, &yui).await;
+    sqlx::query("UPDATE federation_deliveries SET created_at = created_at - interval '30 days' WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.purge().await;
+
+    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    let before = remote.received().len();
+    all_is_told(&ctx, &yui).await;
+    let heard = heard(&remote, before, &ctx.actor_url(&yui).await);
+    let told: Vec<_> = heard.iter().map(|got| got.activity()).filter(|got| got["object"]["type"] == "Note").collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["type"], "Update");
+    assert_eq!(told[0]["object"]["id"], format!("{HERE}/ap/notes/{edited}"));
+    assert_eq!(told[0]["object"]["content"], "<p>2回目</p>");
 }
 
 /// What went to a suspended server that was not told of the key before it was owed.
@@ -761,7 +810,7 @@ async fn withdrawals_that_were_not_believed_before_are_carried_over() {
     .await
     .unwrap();
     let mut tx = alone_with(&ctx.app.core.db, "federation_deliveries").await;
-    sqlx::raw_sql(include_str!("../../../../migrations/2643_federation_withdrawals_owed.sql"))
+    sqlx::raw_sql(include_str!("../../../../migrations/2646_federation_withdrawals_owed.sql"))
         .execute(&mut *tx)
         .await
         .unwrap();

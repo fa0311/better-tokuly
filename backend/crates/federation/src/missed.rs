@@ -18,6 +18,7 @@
 //!
 //! The withdrawal of a note goes to a suspended server at once, but one that does not know the account's key may not
 //! believe it. It is owed then ([`Outcome::Owed`](crate::delivery::Outcome::Owed)), and the same pass sends it again, after that `Update`.
+//! An edit of a note, or a poll's counts, that a server which holds the note could not be told is owed too, the newest alone.
 use std::collections::BTreeMap;
 
 use tokuly_core::{jobs::Turns, prelude::*};
