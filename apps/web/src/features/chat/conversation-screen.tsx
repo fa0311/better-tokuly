@@ -101,6 +101,7 @@ import { attachmentsText, closedText, contentText, reportedText } from "./previe
 import { reportedFiles } from "./secret/evidence";
 import { SecretLightbox } from "./secret/files";
 import {
+  peopleOf,
   secretTalks,
   useSecretPlain,
   useTalkDevices,
@@ -317,10 +318,10 @@ function OpenConversation({
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
   const talkDevices = useTalkDevices(conversationId);
-  const memberIds = conversation.members.map(personId).join(",");
+  const pair = peopleOf(conversation)?.join();
   useEffect(() => {
-    if (secret && accepted) secretTalks.sync(conversationId, memberIds.split(","), me.id);
-  }, [secret, accepted, conversationId, memberIds, me.id]);
+    if (secret && accepted) secretTalks.sync(conversationId, pair?.split(","), me.id);
+  }, [secret, accepted, conversationId, pair, me.id]);
 
   // One's own message that the server has and this browser did not read back yet: the bubble that is
   // on its way stands for it, so it does not turn into a placeholder in between.

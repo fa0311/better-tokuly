@@ -445,7 +445,7 @@ disappearing messages, moderation.
 
 ## Secret talk
 
-A secret talk (シークレットトーク) is a conversation of its own kind between two friends, end-to-end encrypted on
+A secret talk (シークレットトーク) is a conversation of friends, two or a group of them, end-to-end encrypted on
 MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), so the product decisions still open
 (minors, reports, key backup) can be made before anyone uses it.
 
@@ -453,32 +453,53 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   or all ciphertext. One friend starts it (`StartSecretTalk`, friends only, blocks as for direct conversations);
   the other gets it as a request (`chat.secret`) and accepts with `RespondToRequest`. Nothing is sent before.
   A block makes it read-only like a direct conversation, and it goes when both accounts are erased.
+- **Of a group** (`StartSecretGroup`, `CONVERSATION_KIND_SECRET_GROUP`) it is the same secret talk with more members, in
+  everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
+  add again somebody who was removed are the ordinary group's. An ordinary group is never turned into one, or back.
+  - *Members*: at most `e2ee_max_group_members` (20 by default, 2 to 50), so that a phone stays quick (see **Size**).
+  - *Blocks.* Nobody is brought together with somebody they are in a block with, whoever of the two blocked: starting or
+    adding fails for everyone it was asked for with `CANNOT_BE_TOGETHER`, which says neither who nor why. A block
+    between two people who are in one already changes nothing, as in an ordinary group.
+  - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
+  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
+    and a picture, which the server would read. It is called by its members' names.
+- **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
+  that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
+  (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
+  that waits (section 12.4), with the server's list of devices as what waits. What the person read before stays on
+  their device; the keys go from it when it hears that they are in the talk no more.
 - **The server is MLS's delivery and authentication service only.** It stores each device's public signature
   key, KeyPackages, the group's commits and welcomes, and messages as ciphertext (`MESSAGE_KIND_ENCRYPTED`); it
   never holds a key that decrypts. What it vouches for is which devices belong to whom.
 - **Whose a leaf is** (RFC 9420, section 5.3.1). A client accepts a leaf, in a KeyPackage it adds a device by, in a
-  commit or in the group it joins, only when it names one of the two people and a device the server lists for that
+  commit or in the group it joins, only when it names a member and a device the server lists for that
   person (`GetGroup`) or listed once (`ListDeviceKeys`), with that device's signature key. So nobody can put a leaf
-  under the other person's name. The first key learnt for a device stays: another one under the same id is refused.
-  The server keeps the public keys of devices that are gone (`chat_mls_device_keys`) as long as their person has a
-  secret talk, since a device that was away still reads commits that name them. A device whose KeyPackage fails the
+  under another person's name. In a talk of two the member is one of those two, whatever the server lists; who is in a
+  group is the server's answer, and everybody sees it. The first key learnt for a device stays: another one under the same id is refused.
+  The server keeps the public keys of devices that are gone (`chat_mls_device_keys`) as long as a commit it keeps names
+  them, since a device that was away still reads those. A device whose KeyPackage fails the
   check is not added; a commit that brings in such a leaf is not followed, and the group starts over without it.
+  Neither is a commit that leads to other devices than it told the server (`CommitRequest.device_ids`), by which
+  the server lets messages through.
 - **Who reads a talk is on the screen.** 端末 in the bar over the talk lists the devices the group is encrypted to,
   from the group's own state and not from the server's list: one's own by the name of their session, each with a
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
   person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
   on every device that was in the talk, kept there.
 - **Two phones can compare a safety number**, which finds a server that lies about keys: it is the same on both exactly
-  when both encrypt to the same devices with the same keys. The app has it under the list of 端末, as 60 digits to read
+  when both see the same devices of the two people, with the same keys. The app has it under the list of 端末, as 60 digits to read
   to each other and as a QR code to scan (`packages/secret-talk/src/safety.ts`).
-  - It is a SHA-512 fingerprint of every leaf in the group's own tree (whose device it is, its signature key), the
+  - It is a SHA-512 fingerprint of every leaf of the two in the group's own tree (whose device it is, its signature key), the
     talk's ID and the format's version, never of the server's list. So it stays through refreshed keys and a group that
     started over, and changes when a device joins, leaves or is replaced. MLS's `epoch_authenticator` (RFC 9420,
     section 8.7) changes with every commit: a comparison would be void within a week, and people would learn to ignore
     that. The code to scan carries the version, a hash that tells this talk from another, and the digits; one of another
     version is refused, not compared.
-  - Found the same, the phone notes when, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
-    and tells nobody. The note ends for good with any change of the devices, also when the number is the old one again
+  - *In a group it is pairwise*: one number for each two people, as Signal has it. One number for everybody would be void
+    with every device of anybody, and proves something only when all of them stood together. What two people compared
+    stays while their own devices do. A phone that scans any member's number for it says whose it was.
+  - Found the same, the phone notes when and with whom, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
+    and tells nobody. The note ends for good with any change of the two people's devices, also when the number is the old one again
     later, and the sheet then says that nothing was compared since. "Not the same" marks nothing and stops nothing: it
     says that the two phones do not see the same devices.
   - The number is worked out when it is shown and stays in that screen's memory: no cache, log, report or request has it.
@@ -500,7 +521,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   stays away leaves the group when its session expires (by default after 60 days unused), which is the eviction the
   RFC asks for.
 - **KeyPackages cannot be drained.** A device keeps at most 20 on the server. Only a member device of an open
-  secret talk the two share claims one, a limited number of times per hour, and a device's last KeyPackage is
+  secret talk they share claims one, a limited number of times per hour, and a device's last KeyPackage is
   handed out without being used up (a last-resort package).
 - **KeyPackages end** (RFC 9420, sections 7.2, 7.3 and 10.1). One lasts 90 days, longer than an unused session. The
   device says the end when it uploads it, and the server hands none out after that, the last one included. A device
@@ -513,7 +534,21 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **Ordering.** The server accepts a commit only in the group's current epoch (`STALE_EPOCH` otherwise; the
   device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
   of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes
-  the ones that are gone; when two race, the server's order picks one.
+  the ones that are gone; when two race, the server's order picks one, and the other does what is left to do.
+  All devices hear of a change at the same moment, so they take turns a second apart (`turnOf`), beginning with another
+  one in every epoch: otherwise each would spend a KeyPackage of a newcomer. Whose person made the change, opened the
+  talk or has something to send does not wait.
+- **Size.** A commit and a welcome grow with the devices, not the people: `e2ee_max_group_members` × `e2ee_max_devices`
+  may be 500 at most. With ts-mls on a development machine (a phone takes several times as long):
+
+  | Devices | Making the group | Joining | Welcome | A commit | State kept |
+  | --- | --- | --- | --- | --- | --- |
+  | 20 | 41 ms | 27 ms | 9 KB | 2 KB | 16 KB |
+  | 100 | 162 ms | 187 ms | 45 KB | 9 KB | 70 KB |
+  | 200 | 232 ms | 830 ms | 90 KB | 17 KB | 138 KB |
+  | 400 | 565 ms | 4.5 s | 179 KB | 33 KB | 274 KB |
+
+  The server keeps one welcome per commit (`chat_mls_welcome_messages`), however many devices join by it.
 - **How long a commit is kept.** Until every signed-in device of the talk is past it: a device says which epoch its
   stored state is at (`ReportEpoch`, `chat_mls_positions`), and a welcome says it for the device it adds. Commits
   before the lowest epoch are deleted on the next report or commit, and by the hourly housekeeping when a session
@@ -554,8 +589,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   - *What the server knows*: that a message has uploads, how many, how large each is, who sent them and when. Not
     their kind, name or dimensions. Nothing is padded, and what the encryption adds follows from the size, so the size of the
     file is known to the byte: whoever knows a file can take one of the same length for it, and the small one of two is likely a preview. It checks that the uploads are the sender's own and meant for
-    this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the two people only
-    (`GetEncryptedAttachments`). Unsending, erasing both accounts and an upload no message named remove the bytes.
+    this (`ASSET_PURPOSE_CHAT_SECRET`), and gives an address, for a short time, to the members only
+    (`GetEncryptedAttachments`). Unsending, erasing all their accounts and an upload no message named remove the bytes.
   - *Reading.* A device fetches a file when something shows it: a preview with its bubble, the rest when it is opened (a
     browser loads a voice message with its bubble). It decrypts it, checks the hash, and keeps it, encrypted as it came,
     with what the message said, so it stays readable there after the server's copy is gone and leaves when the message is
@@ -580,8 +615,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
   account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
   sign-out. A device reads the messages in order, applying the commits between them, and keeps what each said (MLS
-  spends a key on reading; a device cannot read its own messages, so it keeps what it sent). A commit is stored in a
-  small envelope that names who made it and the devices the group then holds: a device without state waits for a
+  spends a key on reading; a device cannot read its own messages, so it keeps what it sent). Beside a commit the
+  server keeps who made it and the devices the group then holds: a device without state waits for a
   welcome, or starts the group over (a new group with every live device, joined from welcomes) when none of the
   group's devices is left to add it. Messages already read stay readable.
   A connection that comes back (a phone's app returning from the background) syncs the talks opened before: what came
@@ -605,7 +640,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
   player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
-- **Later phases.** Groups and mini-app cards; MLS groups take more members without a new design.
+- **Later phases.** Mini-app cards, and a name for a group that only its members can read. The apps' screens offer no
+  secret talk of a group yet.
 
 ## For other domains
 
@@ -697,7 +733,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `conversation_removed` — the member left, was removed, hid the conversation or declined the request.
 - `call` — a call started ringing, was answered, gained or lost a participant, or ended.
 - `secret_talk` — a secret talk's group moved to a new epoch or the devices that belong in it changed, to every
-  device of both members.
+  device of the members.
 
 Bus subjects other crates depend on: typing arrives on `sys.typing` and co-presence on `sys.conversation_presence`,
 both forwarded by the realtime gateway (`tokuly_core::presence`); signals from non-members and unwritable
@@ -770,7 +806,7 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 
 Groups: LiveKit (`TOKULY_LIVEKIT_*`: all four or none, a partial set is a startup error), call ringing time,
 AI providers and limits, group size, edit window, message-request allowance, POV windows, message rate, and secret
-talks (on/off, devices per account). `disappear_test_seconds` makes every time that short to try disappearing messages
+talks (on/off, devices per account, members of a group). `disappear_test_seconds` makes every time that short to try disappearing messages
 out; a production server refuses to start with it. Values
 and defaults are in `tokuly.example.toml`. AI provider settings are initial values: once a provider is saved in the
 staff console (`AssistAdminService`) the saved values win; operator keys are sealed and shown only as set plus last
