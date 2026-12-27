@@ -41,6 +41,8 @@ pub struct ListedNote {
     pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
+    /// How often it was edited.
+    pub version: i32,
 }
 
 impl ListedNote {
@@ -77,6 +79,7 @@ impl ListedNote {
             has_more: row.stamp_id.is_some() || row.quote_of_id.is_some() || row.place_name.is_some(),
             created_at: row.created_at,
             edited_at: row.edited_at,
+            version: row.edit_count,
         }
     }
 }

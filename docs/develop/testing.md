@@ -72,6 +72,12 @@ RPC is called in-process through the real authentication middleware.
   (`app.events("")`) and says that nobody is told of something that was so before: a test beside it
   hands out the same events, and what it read a moment ago arrives late. Only Valkey is shared by all modules: a test that
   empties keys there names its own.
+- No test passes or fails by how fast the machine is. What must happen in an order is ordered by what is waited
+  for: `app.once_it_waits` and `app.once_blocked` return when a query waits for a lock, not after a sleep. A test
+  of a limit per minute calls `core.cache.hold_minute()`: its counts stay in one minute, and Valkey is waited for.
+- No test picks a port. It binds port 0 and keeps the listener; `nobody_listens()` is an address that refuses
+  connections. A program that takes only a port number (MediaMTX, LiveKit) gets an `OwnHost`, a loopback
+  address of its own, where every port is free.
 - A test about the end of the process starts its own program again for one test by name
   (`testkit/tests/testkit/at_exit.rs`).
 - A file directly in `tests/`, or one that `main.rs` does not list, fails `tools/ci/test-modules.sh`,
@@ -240,10 +246,10 @@ tools/dev/fediverse.sh down --images
   exit code is the number that failed.
 - It is no part of CI. Run it when what is sent or taken changes, and when the versions in the Compose file do.
 - What it takes: Docker with 8 GB of memory (about 5 GB in use), 12 GB of disk, about three minutes for the first `up` and
-  45 seconds for the next, about 50 minutes for a walk with one server. Most of it is waiting: `keys` and `known` twelve
+  45 seconds for the next, about an hour for a walk with one server. Most of it is waiting: `keys` and `known` twelve
   minutes each (a note after a replaced key waits ten, [Federation](../domains/federation.md)), `polls` about fifteen (a
-  poll runs for five at least, its counts go out every three), `moves` four with Misskey and eleven with Mastodon (which
-  serves an account as it last was for three). The binary has to run on Ubuntu 26.04. Where there is no
+  poll runs for five at least, its counts go out every three), `moves` 13 with Misskey and 21 with Mastodon (a move
+  after a replaced key waits those ten as well, and Mastodon serves an account as it last was for three). The binary has to run on Ubuntu 26.04. Where there is no
   Docker, it runs in a VM ([linux.md](../agents/environments/linux.md#emulator-vm-gpu)).
 - What a server did that the tests did not know becomes a test of ours, with the stand-in answering the same way.
 

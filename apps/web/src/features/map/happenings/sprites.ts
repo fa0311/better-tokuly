@@ -136,7 +136,7 @@ export class Sprites {
     const picture = this.picture(top.picture, top.id);
     const face = user && this.face(user, top.id);
     const size = BUBBLE_POINTS;
-    const key = `bubble ${top.id} ${more} ${user?.id} ${until} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
+    const key = `bubble ${top.id} ${top.emoji} ${more} ${user?.id} ${until} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
     const { look } = this;
     return this.make(
       key,
@@ -232,7 +232,7 @@ export class Sprites {
     const { tone, shape, glyph, picture: url } = badgeLook(top);
     const picture = this.picture(url, top.id);
     return this.make(
-      `badge ${top.id} ${more > 0} ${host} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`,
+      `badge ${top.id} ${glyph} ${more > 0} ${host} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`,
       top.id,
       size + EDGE,
       size + EDGE,

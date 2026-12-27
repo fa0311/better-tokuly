@@ -36,7 +36,7 @@ let counter = 0;
 
 /**
  * The photos of a post being written (a note, a community thread or reply:
- * uploads of purpose NOTE_IMAGE), `max` at most; with `video`, one video instead
+ * uploads of purpose NOTE_IMAGE, or the `purpose` given), `max` at most; with `video`, one video instead
  * of them (a note takes either, never both: NOTE_VIDEO). Each goes up as soon as it is picked,
  * as the account that opened the library (captured before the library is
  * awaited: pictures chosen after another account took over, or after the
@@ -47,7 +47,11 @@ let counter = 0;
  */
 export function usePhotoUploads(
   max: number,
-  { initial = [], video = false }: { initial?: PendingPhoto[]; video?: boolean } = {},
+  {
+    initial = [],
+    video = false,
+    purpose = media.AssetPurpose.NOTE_IMAGE,
+  }: { initial?: PendingPhoto[]; video?: boolean; purpose?: media.AssetPurpose } = {},
 ) {
   const { t } = useTranslation("notes");
   const videoLimit = useRecordingLimit(media.AssetPurpose.NOTE_VIDEO);
@@ -78,7 +82,7 @@ export function usePhotoUploads(
       const kept = await keepFile(key, picked.uri, picked.name);
       const asset = await uploadFile(
         account,
-        picked.kind === "video" ? media.AssetPurpose.NOTE_VIDEO : media.AssetPurpose.NOTE_IMAGE,
+        picked.kind === "video" ? media.AssetPurpose.NOTE_VIDEO : purpose,
         { uri: kept.uri, name: picked.name, contentType: picked.contentType, size: kept.size },
         {
           until: "ready",

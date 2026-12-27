@@ -826,6 +826,22 @@
 # (TOKULY_GEO_SOS_MAX_HOURS; console; restart: api, worker)
 # sos_max_hours = 24
 
+# A drop ends by itself after this many days, at most 31 (what the map lists).
+# (TOKULY_GEO_DROP_DAYS; console; restart: api, worker)
+# drop_days = 30
+
+# Drops one person may have out at a time...
+# (TOKULY_GEO_DROPS_AT_ONCE; console; restart: api, worker)
+# drops_at_once = 20
+
+# ...and may leave within 24 hours.
+# (TOKULY_GEO_DROPS_PER_DAY; console; restart: api, worker)
+# drops_per_day = 10
+
+# Days a drop that ended stays on record for reports, shown to nobody.
+# (TOKULY_GEO_DROP_EVIDENCE_DAYS; console; restart: api, worker)
+# drop_evidence_days = 30
+
 # Most cells `GetCells` returns for one viewport.
 # (TOKULY_GEO_MAX_CELLS; console; restart: api, worker)
 # max_cells = 20000
@@ -903,6 +919,11 @@
 # Minutes a purchase may stay unpaid before it expires.
 # (TOKULY_WALLET_PURCHASE_TTL_MINUTES; console; restart: api, worker)
 # purchase_ttl_minutes = 60
+
+# Seconds the payment provider has for each answer (1-50). After that the outcome is not known, and
+# it is asked about again before anything else is tried.
+# (TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS; restart: api, worker)
+# payment_provider_timeout_seconds = 30
 
 # Most an account under 18 may spend in a calendar month (Japan time), in yen: coin purchases plus
 # coins sent to other people (one coin counts as ¥1). A protection: not changed from the console.

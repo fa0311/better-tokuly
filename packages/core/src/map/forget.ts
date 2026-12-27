@@ -23,6 +23,7 @@ export async function forgetUserMap(queryClient: QueryClient, userId: string): P
     mapKeys.storyTray,
     mapKeys.happenings,
     mapKeys.happeningDays,
+    mapKeys.drops,
   ]);
   await friends;
 }

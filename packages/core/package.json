@@ -31,6 +31,7 @@
     "./community": "./src/community/index.ts",
     "./community/categories": "./src/community/categories.ts",
     "./decisions": "./src/decisions/index.ts",
+    "./drops": "./src/drops/index.ts",
     "./emoji": "./src/emoji/index.ts",
     "./federation": "./src/federation/index.ts",
     "./feed": "./src/feed/index.ts",

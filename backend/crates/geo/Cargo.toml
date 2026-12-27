@@ -17,6 +17,8 @@ tokuly-identity.workspace = true
 tokuly-social.workspace = true
 # Place photos and day-memo photos are media assets (already a dependency of identity).
 tokuly-media.workspace = true
+# The stamp in a drop.
+tokuly-stamp.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true

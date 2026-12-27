@@ -51,6 +51,8 @@ async function walk(Server) {
       `${JSON.stringify({ server: Server.title, step, direction, what, ok, saw })}\n`,
     );
   };
+  /** Seconds until an edit of a note just posted is there: a minute after the note, and some. */
+  const AFTER_THE_NOTE = 90;
   const OUT = "->"; // Tokuly acts, the other server shows.
   const IN = "<-"; // The other server acts, Tokuly shows.
 
@@ -359,6 +361,11 @@ async function walk(Server) {
             return { first, before, after };
           }),
         ),
+        line("polls", OUT, "voted in the moment it is posted", async () => {
+          const own = await asks(yui, {});
+          await ren.vote(own.id, own.poll, 0);
+          return countedThere((await arrives(bob, wordOf(own))).id, "1,0,0", 270);
+        }),
         line("polls", OUT, "a note with a poll is deleted", async () => {
           const own = await asks(yui, {});
           const post = await arrives(bob, wordOf(own));
@@ -727,7 +734,7 @@ async function walk(Server) {
           const after = mark("after");
           await yui.notes("EditNote", { noteId: note.id, text: after });
           if (Server.title === "Misskey") {
-            await pause(6);
+            await pause(AFTER_THE_NOTE);
             const { html } = await bob.get(there.id);
             expect(html.includes(word), "as it was", html);
             return html;
@@ -735,7 +742,7 @@ async function walk(Server) {
           const post = await until(async () => {
             const now = await bob.get(there.id);
             return now.html.includes(after) && now;
-          });
+          }, AFTER_THE_NOTE);
           return { html: post.html, edited: post.edited };
         },
       );
@@ -750,6 +757,27 @@ async function walk(Server) {
             (error) => /404|NO_SUCH/.test(error.message) && "gone there",
           ),
         );
+      });
+      await line("edits", OUT, "yui deletes a note as soon as it was sent", async () => {
+        const word = mark("slip");
+        const note = await yui.post(word);
+        const log = (kind) =>
+          sql(
+            `SELECT to_char(sent_at, 'HH24:MI:SS') || ' ' || status FROM federation_deliveries
+             WHERE note_id = '${note.id}' AND kind = '${kind}' AND sent_at IS NOT NULL`,
+          );
+        const left = async () =>
+          (await bob.postsOf(await thereOf(yui))).some((one) => one.html?.includes(word));
+        const create = await until(() => log("create"));
+        await yui.notes("DeleteNote", { noteId: note.id });
+        const first = await until(() => log("delete"));
+        await pause(5);
+        const between = await left();
+        // Once more when the server is done with the note, three minutes after it.
+        const second = await until(() => /delivered/.test(log("delete")) && log("delete"), 240);
+        await pause(10);
+        expect(!(await left()), "not there", { create, first, second });
+        return { create, first, "there after the first": between, second };
       });
       await line("edits", OUT, "yui narrows a note to friends", async () => {
         const word = mark("narrow");
@@ -872,8 +900,8 @@ async function walk(Server) {
 
       // An account moves once: every line has its own (Mastodon passes over a second move of one for a week, Tokuly
       // allows one in thirty days).
-      const names = ["new", "shy", "fickle", "leaver", "lost"];
-      const [fresh, shy, fickle, leaver, lost] = await Server.accounts(
+      const names = ["new", "shy", "fickle", "leaver", "lost", "heir"];
+      const [fresh, shy, fickle, leaver, lost, heir] = await Server.accounts(
         names.map((name) => `${name}${run}`),
       );
       await shy.profile({ name: "しずか", locked: true });
@@ -1141,6 +1169,30 @@ async function walk(Server) {
           return { update, move };
         },
       );
+
+      await line("moves", OUT, "kei replaces the key and moves at once", async () => {
+        const kei = await mover("kei", "けい");
+        const there = await thereOf(kei);
+        await follows(bob, there);
+        await heir.names(typed(kei));
+        const began = Date.now();
+        const since = () => `${Math.round((Date.now() - began) / 1000)} s`;
+        const saw = {};
+        try {
+          await kei.federation("RotateFederationKey");
+          await kei.moveTo(heir.address);
+          // The key goes ahead at once; what is signed with it waits ten minutes, the move as well.
+          await goesTo(there, heir.id, 780);
+          saw["moved there"] = since();
+          await until(async () => (await bob.relation(heir.id)).following, 120);
+          saw["bob follows the new one"] = since();
+        } catch (error) {
+          throw new Error(
+            `${error.message}; saw ${JSON.stringify(saw)}; sent: ${sent(kei).join(", ")}`,
+          );
+        }
+        return { ...saw, sent: sent(kei) };
+      });
 
       // From there to here.
       await line("moves", IN, "an account there moves here once ayu names it", async () => {

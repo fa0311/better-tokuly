@@ -44,7 +44,7 @@ async fn time_passes(h: &Harness, holder: &str) {
 /// Shows it until `end`, as a message does: on a transaction, then its files follow.
 async fn show(h: &Harness, id: Uuid, holder: &str, end: Option<DateTime<Utc>>) {
     assets::attach_until(&h.app.core.db, id, holder, Shown::CHOSEN, end).await.unwrap();
-    assets::settle_files(&h.app.core, &[id]).await;
+    settle_files(&h.app.core, id).await;
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn an_upload_with_an_end_answers_until_then_and_only_at_its_own_address() 
     assert!(h.media_object(&public).await.is_some());
     assert_eq!(get(&address).await.bytes().await.unwrap(), picture);
 
-    assets::settle_files(core, &[id]).await;
+    settle_files(core, id).await;
     assert!(h.media_object(&public).await.is_none(), "nothing is left where no clock is asked");
     let answer = get(&address).await;
     let headers = answer.headers().clone();
@@ -142,7 +142,7 @@ async fn an_address_ends_on_its_own_while_something_else_shows_the_upload() {
     assets::keep(&core.db, id, &report).await.unwrap();
     let mut conn = core.db.acquire().await.unwrap();
     assets::withdraw(&mut conn, std::slice::from_ref(&second)).await.unwrap();
-    assets::settle_files(core, &[id]).await;
+    settle_files(core, id).await;
     assert!(h.media_object(&public).await.is_none());
     assert_eq!(status(&address).await, 200);
 
@@ -186,7 +186,9 @@ async fn a_move_that_has_begun_is_waited_for_and_hides_nothing() {
     tokio::pin!(settling);
     assert!(tokio::time::timeout(Duration::from_millis(300), &mut settling).await.is_err(), "it waits");
     mover.commit().await.unwrap();
-    settling.await;
+    if !settling.await {
+        settle_files(core, id).await;
+    }
     assert!(h.media_object(&public).await.is_some());
 
     // There and back, again and again, while somebody looks.
@@ -195,7 +197,7 @@ async fn a_move_that_has_begun_is_waited_for_and_hides_nothing() {
         for _ in 0..10 {
             let mut conn = core.db.acquire().await.unwrap();
             assets::withdraw(&mut conn, std::slice::from_ref(&second)).await.unwrap();
-            assets::settle_files(core, &[id]).await;
+            settle_files(core, id).await;
             assert!(h.media_object(&public).await.is_none());
             show(&h, id, &second, None).await;
         }
@@ -300,7 +302,7 @@ async fn an_upload_shown_only_at_addresses_with_an_end_is_never_public() {
     let (id, public) = (asset_id(&photo), photo.image.url.clone());
     let holder = message();
     assets::attach_addressed(&core.db, id, &holder, Shown::CHOSEN, None).await.unwrap();
-    assets::settle_files(core, &[id]).await;
+    settle_files(core, id).await;
     assert!(h.media_object(&public).await.is_none());
 
     let local = this_instance(&h).await;
