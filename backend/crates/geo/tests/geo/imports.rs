@@ -3,7 +3,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::storage::Bucket;
+use tokuly_core::{
+    api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
+    storage::Bucket,
+};
 use tokuly_media::{assets, testing};
 use tokuly_proto::{
     common::BoundingBox,
@@ -151,6 +154,145 @@ async fn an_import_is_its_owners_alone_until_shared() {
     set_shared(&ctx, &aoi, &done.id, false).await;
     assert!(cells(&ctx, &ren, &aoi).await.is_empty());
     assert_eq!(cells(&ctx, &aoi, &aoi).await, mine);
+}
+
+/// Takes `tkl_test,<account>,<access>,<scopes>` for a token of that account, given to an application called "Atlas".
+struct TestTokens;
+
+#[async_trait::async_trait]
+impl ApiTokenVerifier for TestTokens {
+    async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
+        let parts: Vec<&str> = token.strip_prefix("tkl_test,").ok_or(TokenRejection::Invalid)?.splitn(3, ',').collect();
+        let [account, access, scopes] = parts[..] else { return Err(TokenRejection::Invalid) };
+        let access: Uuid = access.parse().map_err(|_| TokenRejection::Invalid)?;
+        Ok(ApiToken {
+            kind: ApiTokenKind::OAuth,
+            id: access,
+            name: "Atlas".into(),
+            user_id: account.parse().map_err(|_| TokenRejection::Invalid)?,
+            app_id: Some(access),
+            scopes: Scopes::new(scopes.split(',')),
+            expires_at: None,
+            rate: RateTier { name: "test".into(), per_minute: 0 },
+        })
+    }
+}
+
+/// `user` through an application they allowed `scopes`.
+fn by_app(ctx: &Ctx, user: &TestUser, access: Uuid, scopes: &str) -> TestUser {
+    ctx.app.core.api_tokens.register(std::sync::Arc::new(TestTokens));
+    TestUser { token: format!("tkl_test,{},{access},{scopes}", user.id), ..user.clone() }
+}
+
+async fn listed(ctx: &Ctx, user: &TestUser) -> Vec<Import> {
+    let response: ListImportsResponse =
+        ctx.rpc("ImportService", "ListImports", user, &ListImportsRequest::default()).await.unwrap();
+    response.imports
+}
+
+fn ids(imports: &[Import]) -> Vec<&str> {
+    imports.iter().map(|import| import.id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn an_application_brings_history_in_and_only_the_person_shows_it() {
+    let ctx = start_with_defaults().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let access = Uuid::now_v7();
+    let atlas = by_app(&ctx, &aoi, access, "geo:import");
+    let reason = |result: Result<Import, RpcError>| result.unwrap_err().reason;
+
+    // What was agreed to as `geo:write` or `geo:read` has not grown to it.
+    let asset_id = upload(&ctx, &aoi, fixture("Records.json"), &format!("sha-{}", Uuid::new_v4())).await;
+    let writes = by_app(&ctx, &aoi, access, "geo:write,geo:read");
+    assert_eq!(reason(start(&ctx, &writes, asset_id, false).await), "INSUFFICIENT_SCOPE");
+    // Asked to show it at once, nothing starts and the upload is still there.
+    assert_eq!(reason(start(&ctx, &atlas, asset_id, true).await), "SESSION_REQUIRED");
+    assert!(asset_exists(&ctx, asset_id).await && listed(&ctx, &aoi).await.is_empty());
+
+    let started = start(&ctx, &atlas, asset_id, false).await.unwrap();
+    for method in ["GetImport", "CancelImport", "UndoImport"] {
+        assert_eq!(reason(call(&ctx, &writes, method, &started.id).await), "INSUFFICIENT_SCOPE", "{method}");
+    }
+    ctx.geo.run_import(started.id.parse().unwrap()).await.unwrap();
+    let done = get(&ctx, &atlas, &started.id).await.unwrap();
+    assert_eq!(done.status.as_known(), Some(ImportStatus::IMPORT_STATUS_COMPLETED));
+    assert!(done.new_cell_count > 0 && !done.shared);
+
+    // The person has it, a friend does not, and the application cannot change that.
+    let mine = cells(&ctx, &aoi, &aoi).await;
+    assert_eq!(mine.len() as i64, done.new_cell_count);
+    let request = SetImportSharedRequest { import_id: done.id.clone(), shared: true, ..Default::default() };
+    let refused = ctx.rpc::<_, SetImportSharedResponse>("ImportService", "SetImportShared", &atlas, &request).await;
+    assert_eq!(refused.unwrap_err().reason, "SESSION_REQUIRED");
+    assert!(cells(&ctx, &ren, &aoi).await.is_empty());
+    assert_eq!(total(&ctx, &ren, &aoi).await, 0);
+    set_shared(&ctx, &aoi, &done.id, true).await;
+    assert_eq!(cells(&ctx, &ren, &aoi).await, mine);
+
+    let undone = call(&ctx, &atlas, "UndoImport", &done.id).await.unwrap();
+    assert_eq!(undone.status.as_known(), Some(ImportStatus::IMPORT_STATUS_UNDONE));
+    assert!(cells(&ctx, &aoi, &aoi).await.is_empty() && cells(&ctx, &ren, &aoi).await.is_empty());
+
+    let asset_id = upload(&ctx, &aoi, fixture("Records.json"), &format!("sha-{}", Uuid::new_v4())).await;
+    let started = start(&ctx, &atlas, asset_id, false).await.unwrap();
+    let cancelled = call(&ctx, &atlas, "CancelImport", &started.id).await.unwrap();
+    assert_eq!(cancelled.status.as_known(), Some(ImportStatus::IMPORT_STATUS_CANCELLED));
+}
+
+/// The same file, brought in by the person and by two applications: three imports, and each application has its own.
+#[tokio::test]
+async fn an_application_reaches_only_what_it_brought_in_and_the_person_reaches_all() {
+    let ctx = start_with_defaults().await;
+    let aoi = ctx.app.user("aoi").await;
+    let (access, other_access) = (Uuid::now_v7(), Uuid::now_v7());
+    let atlas = by_app(&ctx, &aoi, access, "geo:import");
+    let other = by_app(&ctx, &aoi, other_access, "geo:import");
+    let mut made = Vec::new();
+    for starter in [&aoi, &atlas, &other] {
+        let asset_id = upload(&ctx, &aoi, fixture("Records.json"), "sha-the-same").await;
+        let started = start(&ctx, starter, asset_id, false).await.unwrap();
+        // Queued, it is already nobody else's.
+        for stranger in [&atlas, &other].into_iter().filter(|user| user.token != starter.token) {
+            let refused = call(&ctx, stranger, "CancelImport", &started.id).await.unwrap_err();
+            assert_eq!(refused.reason, "IMPORT_NOT_FOUND");
+        }
+        ctx.geo.run_import(started.id.parse().unwrap()).await.unwrap();
+        // The file again is the import its own starter has.
+        let again = upload(&ctx, &aoi, fixture("Records.json"), "sha-the-same").await;
+        assert_eq!(start(&ctx, starter, again, false).await.unwrap().id, started.id);
+        assert!(!made.contains(&started.id), "another's import is not told of");
+        made.push(started.id);
+    }
+    let [own, by_atlas, by_other] = &made[..] else { unreachable!() };
+
+    assert_eq!(ids(&listed(&ctx, &atlas).await), [by_atlas]);
+    assert_eq!(ids(&listed(&ctx, &other).await), [by_other]);
+    for unreached in [own, by_other] {
+        for method in ["GetImport", "CancelImport", "UndoImport"] {
+            let refused = call(&ctx, &atlas, method, unreached).await.unwrap_err();
+            assert_eq!(refused.reason, "IMPORT_NOT_FOUND", "{method}");
+        }
+    }
+
+    // The person has them all, and sees what brought each in.
+    let all = listed(&ctx, &aoi).await;
+    assert_eq!(ids(&all), [by_other, by_atlas, own]);
+    let brought_in_by =
+        |import: &Import| import.brought_in_by.as_option().map(|by| (by.name.clone(), by.app_id.clone()));
+    assert_eq!(brought_in_by(&all[0]), Some(("Atlas".into(), other_access.to_string())));
+    assert_eq!(brought_in_by(&all[1]), Some(("Atlas".into(), access.to_string())));
+    assert_eq!(brought_in_by(&all[2]), None);
+
+    // One taken back leaves the others' cells.
+    let before = cells(&ctx, &aoi, &aoi).await;
+    assert!(!before.is_empty());
+    call(&ctx, &atlas, "UndoImport", by_atlas).await.unwrap();
+    call(&ctx, &aoi, "UndoImport", own).await.unwrap();
+    assert_eq!(cells(&ctx, &aoi, &aoi).await, before);
+    call(&ctx, &aoi, "UndoImport", by_other).await.unwrap();
+    assert!(cells(&ctx, &aoi, &aoi).await.is_empty());
 }
 
 #[tokio::test]
