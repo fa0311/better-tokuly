@@ -38,6 +38,13 @@ async fn three_with(cfg: GeoConfig) -> Three {
     Three { ctx, aoi, ren, kai, spot: somewhere() }
 }
 
+/// The drop of an answer, without which reading gave its place: each has its own.
+fn answered(mut response: Value) -> Value {
+    let read = response["drop"]["where"].as_object_mut().expect("its place").remove("readNumber");
+    assert!(read.is_some_and(|read| read != "0"), "{response}");
+    response["drop"].take()
+}
+
 impl Three {
     async fn call(&self, method: &str, user: &TestUser, request: Value) -> Result<Value, String> {
         self.ctx.rpc::<Value, Value>("DropService", method, user, &request).await.map_err(|e| e.reason)
@@ -57,11 +64,11 @@ impl Three {
     }
 
     async fn get(&self, user: &TestUser, id: &str) -> Result<Value, String> {
-        self.call("GetDrop", user, json!({ "dropId": id })).await.map(|response| response["drop"].clone())
+        self.call("GetDrop", user, json!({ "dropId": id })).await.map(answered)
     }
 
     async fn open(&self, user: &TestUser, id: &str) -> Result<Value, String> {
-        self.call("OpenDrop", user, json!({ "dropId": id })).await.map(|response| response["drop"].clone())
+        self.call("OpenDrop", user, json!({ "dropId": id })).await.map(answered)
     }
 
     /// `user` goes there and opens it.

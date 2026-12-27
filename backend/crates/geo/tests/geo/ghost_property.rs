@@ -391,6 +391,8 @@ impl World {
             "endsAt",
             "ends_at",
             "nextCursor",
+            // Counts the readings of everybody on the server (`Geo::read_number`).
+            "readNumber",
         ];
         match value {
             Value::Object(fields) => {
