@@ -538,6 +538,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     travel as JSON inside our payload (`packages/secret-talk/src/payload.ts`), not as the draft's CBOR. `url` is the
     asset's ID. What the draft leaves open and this format does not use (another algorithm, an expiry) is refused, not
     ignored. Files sent before were encrypted whole, with the draft's `encAlg` and `nonce`: they are read, and none is written.
+    Such a file is opened in memory, and a preview is fetched without being asked for, so a message that names one of
+    either over 32 MiB is not read.
   - *In pieces.* No step holds a file in memory: cleaning, encrypting, uploading, downloading and decrypting each go from
     the disk to the disk a piece at a time (in a browser, from `Blob` to `Blob`, which it keeps on the disk; a private
     window has no disk, so there the memory bounds the size). An upload that broke off goes on with the file as it was

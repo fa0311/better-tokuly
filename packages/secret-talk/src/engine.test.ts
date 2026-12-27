@@ -1191,6 +1191,23 @@ describe("what a message says of its files", () => {
     expect(reads({ nonce: "AAAA" })).toBe(false);
   });
 
+  it("takes no more in memory, or unasked, than a file could have before", async () => {
+    const most = 32 * 1024 * 1024;
+    const { file, ...about } = await item();
+    const { contentEncoding: _, ...part } = file as PiecedPart;
+    const whole = { ...part, encAlg: 1, nonce: "AAAAAAAAAAAAAAAA", aad: "" };
+    const reads = (said: object) => read({ items: [{ ...about, ...said }] }) !== undefined;
+    for (const [size, fits] of [
+      [most, true],
+      [most + 1, false],
+    ] as const) {
+      expect(reads({ file: { ...whole, size } })).toBe(fits);
+      expect(reads({ file, preview: { ...file, size } })).toBe(fits);
+      expect(reads({ file, preview: { ...whole, size } })).toBe(fits);
+      expect(reads({ file: { ...file, size } })).toBe(true);
+    }
+  });
+
   it("does not take what the server would not", async () => {
     const file: PreparedFile = {
       kind: "file",

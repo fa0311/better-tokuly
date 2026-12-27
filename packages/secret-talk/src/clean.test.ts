@@ -104,4 +104,11 @@ describe("what a file says of its owner", () => {
     await expect(cleanImage(photo.slice(0, 100))).rejects.toBeInstanceOf(CannotClean);
     await expect(cleaned(text, "video")).rejects.toBeInstanceOf(CannotClean);
   });
+
+  it("is not blamed on the file when there is no room for the clean one", async () => {
+    const full = new WritableStream<StreamTargetChunk>({
+      write: () => Promise.reject(new Error("no room")),
+    });
+    await expect(cleanMedia(new BufferSource(video), full, "video")).rejects.toThrow("no room");
+  });
 });

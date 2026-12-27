@@ -76,10 +76,18 @@ export const streamOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
     },
   });
 
-/** `content` as it is read, with a look at each piece, at the end, and at an error; those may throw. */
+/**
+ * `content` as it is read, with a look at each piece, at the end, at an error, and when whoever reads it
+ * stops before the end; the first three may throw.
+ */
 export function watched(
   content: ReadableStream<Piece>,
-  on: { piece(bytes: Uint8Array): void; end?(): unknown; error?(error: unknown): unknown },
+  on: {
+    piece(bytes: Uint8Array): void;
+    end?(): unknown;
+    error?(error: unknown): unknown;
+    stop?(): void;
+  },
 ): ReadableStream<Uint8Array> {
   const reader = content.getReader();
   return new ReadableStream(
@@ -100,7 +108,7 @@ export function watched(
           throw on.error?.(error) ?? error;
         }
       },
-      cancel: (reason) => reader.cancel(reason),
+      cancel: (reason) => reader.cancel(reason).finally(on.stop),
     },
     { highWaterMark: 0 },
   );
@@ -209,7 +217,7 @@ function openWhole(part: WholePart, source: ReadableStream<Uint8Array>) {
 
 /**
  * `content`, with `end` once all of it was read well, before whoever reads it hears so, and `last`
- * however it ended.
+ * however it ended: also when nobody reads on, as on a phone whose disk is full.
  */
 export const followed = (
   content: ReadableStream<Uint8Array>,
@@ -223,6 +231,7 @@ export const followed = (
       last();
       return error;
     },
+    stop: last,
   });
 
 /** A file to send, cleaned of what it says about its owner (`./clean`), with what is shown of it at once. */
@@ -277,6 +286,12 @@ export async function sealFile<Stored extends StoredBytes>(
     desk,
   );
   const small = preview && { size: preview.length, stream: () => streamOf(preview) };
+  const sealedPreview =
+    small &&
+    (await seal(small, { contentType: "image/jpeg" }, desk).catch((error: unknown) => {
+      file.bytes.discard?.();
+      throw error;
+    }));
   return {
     about: {
       kind,
@@ -285,6 +300,6 @@ export async function sealFile<Stored extends StoredBytes>(
       ...(shown.waveform?.length && { waveform: base64Encode(shown.waveform) }),
     },
     file,
-    ...(small && { preview: await seal(small, { contentType: "image/jpeg" }, desk) }),
+    ...(sealedPreview && { preview: sealedPreview }),
   };
 }

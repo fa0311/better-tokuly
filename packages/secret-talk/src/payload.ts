@@ -166,6 +166,7 @@ const whole = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.
  * What this client can open: anything else the draft allows (another cipher or hash, additional
  * data, a field that is not here) is refused as a whole, never read by half.
  */
+const pieced = { contentEncoding: v.literal("aes128gcm") };
 const anyPart = {
   contentType: v.pipe(v.string(), v.regex(/^[\w.+-]{1,100}\/[\w.+-]{1,100}$/)),
   url: v.pipe(v.string(), v.uuid()),
@@ -177,10 +178,21 @@ const anyPart = {
   description: v.literal(""),
   filename: v.pipe(v.string(), v.maxLength(255)),
 };
-const Part = v.union([
-  v.strictObject({ ...anyPart, contentEncoding: v.literal("aes128gcm") }),
-  v.strictObject({ ...anyPart, encAlg: v.literal(1), nonce: base64(12), aad: v.literal("") }),
-]);
+/**
+ * The most of a file that is opened in memory, and of a preview, which is fetched without being asked
+ * for: what a file could have when every one was encrypted as a whole. A larger one would end the app
+ * of whoever it is sent to each time they open the talk.
+ */
+const MAX_WHOLE = 32 * 1024 * 1024;
+const Whole = v.strictObject({
+  ...anyPart,
+  size: whole(MAX_WHOLE),
+  encAlg: v.literal(1),
+  nonce: base64(12),
+  aad: v.literal(""),
+});
+const Part = v.union([v.strictObject({ ...anyPart, ...pieced }), Whole]);
+const Preview = v.union([v.strictObject({ ...anyPart, ...pieced, size: whole(MAX_WHOLE) }), Whole]);
 const Edge = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65_535));
 const Media = v.strictObject({
   v: v.literal(1),
@@ -192,7 +204,7 @@ const Media = v.strictObject({
       v.strictObject({
         kind: v.picklist(["image", "video", "audio", "file"]),
         file: Part,
-        preview: v.exactOptional(Part),
+        preview: v.exactOptional(Preview),
         width: v.exactOptional(Edge),
         height: v.exactOptional(Edge),
         duration: v.exactOptional(v.pipe(v.number(), v.finite(), v.minValue(0))),

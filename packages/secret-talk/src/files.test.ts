@@ -1,13 +1,21 @@
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decrypt, encodings } from "@apeleghq/rfc8188";
+import { decrypt, encodings, encrypt } from "@apeleghq/rfc8188";
 import { RECORD_BYTES } from "@tokuly/core/chat/sealed";
 import * as ece from "http_ece";
 import { describe, expect, it } from "vitest";
-import { openFile, type StoredBytes, seal, streamOf } from "./files";
+import {
+  type FileDesk,
+  followed,
+  openFile,
+  type StoredBytes,
+  seal,
+  sealFile,
+  streamOf,
+} from "./files";
 import type { ExternalPart, PiecedPart, WholePart } from "./payload";
 import { bytesOf, desk } from "./testing/stores";
 
@@ -74,6 +82,54 @@ describe("a file in records", () => {
     expect(text).toBe("I am the walrus");
   });
 
+  it("is written as the RFC's example 3.1 has it", async () => {
+    const body = Buffer.from(
+      "I1BsxtFttlv3u_Oo94xnmwAAEAAA-NAVub2qFgBEuQKRapoZu-IxkIva3MEB1PD-ly8Thjg",
+      "base64url",
+    );
+    const written = await encrypt(
+      encodings.aes128gcm,
+      streamOf(Buffer.from("I am the walrus")) as ReadableStream<Uint8Array<ArrayBuffer>>,
+      4096,
+      new Uint8Array(),
+      Buffer.from("yqdlZ-tYemfogSmv7Ws5PQ", "base64url"),
+      new Uint8Array(body.subarray(0, 16)),
+    );
+    const pieces: Buffer[] = [];
+    for await (const piece of written as unknown as AsyncIterable<ArrayBuffer>)
+      pieces.push(Buffer.from(piece));
+    expect(Buffer.concat(pieces).toString("base64url")).toBe(body.toString("base64url"));
+  });
+
+  it.each([0, 5, full, 2 * full, 2 * full + 9])(
+    "of %i bytes is stored to the byte as sections 2.1 to 2.3 of the RFC compute it",
+    async (size) => {
+      const content = randomBytes(size);
+      const { stored, part } = await sealed(content);
+      const salt = stored.subarray(0, 16);
+      const derived = (info: string, length: number) =>
+        Buffer.from(hkdfSync("sha256", Buffer.from(part.key, "base64"), salt, info, length));
+      const key = derived("Content-Encoding: aes128gcm\0", 16);
+      const base = derived("Content-Encoding: nonce\0", 12);
+      const about = Buffer.alloc(5);
+      about.writeUInt32BE(RECORD_BYTES);
+      const pieces = [salt, about];
+      const last = Math.floor(size / full);
+      for (let record = 0; record <= last; record++) {
+        const nonce = Buffer.from(base);
+        nonce.writeUInt32BE((nonce.readUInt32BE(8) ^ record) >>> 0, 8);
+        const cipher = createCipheriv("aes-128-gcm", key, nonce);
+        pieces.push(
+          cipher.update(content.subarray(record * full, (record + 1) * full)),
+          cipher.update(Buffer.from([record === last ? 2 : 1])),
+          cipher.final(),
+          cipher.getAuthTag(),
+        );
+      }
+      expect(Buffer.compare(Buffer.concat(pieces), stored)).toBe(0);
+    },
+  );
+
   it("has a key and a salt of its own, also when it is sent again", async () => {
     const content = randomBytes(100);
     const [one, two] = [await sealed(content), await sealed(content)];
@@ -130,6 +186,15 @@ describe("a file that is not the one that was sent", () => {
     }
   });
 
+  it("is refused when its header says another record size", async () => {
+    const { stored, part } = await sealed(randomBytes(2 * full + 9));
+    for (const size of [0, 17, 18, 4096, RECORD_BYTES - 1, RECORD_BYTES + 1, 0xffffffff]) {
+      const wrong = Buffer.from(stored);
+      wrong.writeUInt32BE(size, 16);
+      await expect(opened(vouched(part, wrong), wrong)).rejects.toMatchObject({ why: "damaged" });
+    }
+  });
+
   it("is refused with another key, and when the message says another hash or size", async () => {
     const { stored, part, other } = await setUp();
     for (const change of [
@@ -159,6 +224,50 @@ describe("a file that is not the one that was sent", () => {
       },
     };
     await expect(bytesOf(openFile(part, failing, desk))).rejects.toThrow("the disk says no");
+  });
+});
+
+describe("a phone whose disk is full", () => {
+  it("lets go of what it downloaded when the decrypted file cannot be written", async () => {
+    let [ended, over] = [0, 0];
+    const content = followed(
+      new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(10)) }),
+      async () => void ended++,
+      () => void over++,
+    );
+    const reader = content.getReader();
+    await reader.read();
+    await reader.cancel(new Error("no room"));
+    expect([ended, over]).toEqual([0, 1]);
+  });
+
+  it("lets go of the encrypted file when there is no room for its preview", async () => {
+    const held = new Set<StoredBytes>();
+    let stored = 0;
+    const small: FileDesk = {
+      ...desk,
+      async store(content) {
+        stored += 1;
+        if (stored === 2) throw new Error("no room");
+        const bytes = await bytesOf(content);
+        const file: StoredBytes = {
+          size: bytes.length,
+          stream: () => streamOf(bytes),
+          discard: () => void held.delete(file),
+        };
+        held.add(file);
+        return file;
+      },
+    };
+    const clip = {
+      kind: "video" as const,
+      content: blob(randomBytes(9)),
+      contentType: "video/mp4",
+      preview: randomBytes(5),
+    };
+    await expect(sealFile(clip, small, 1000)).rejects.toThrow("no room");
+    expect(stored).toBe(2);
+    expect(held.size).toBe(0);
   });
 });
 

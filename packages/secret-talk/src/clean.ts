@@ -80,6 +80,20 @@ function containerFor({ mimeType }: InputFormat): OutputFormat {
   }
 }
 
+/** `written`, which tells `failed` of its own errors: a full disk is not a file that cannot be cleaned. */
+function noted<T>(written: WritableStream<T>, failed: (error: unknown) => void): WritableStream<T> {
+  const writer = written.getWriter();
+  const note = (error: unknown) => {
+    failed(error);
+    throw error;
+  };
+  return new WritableStream({
+    write: (chunk) => writer.write(chunk).catch(note),
+    close: () => writer.close().catch(note),
+    abort: (reason) => writer.abort(reason),
+  });
+}
+
 /** Written at once, in bytes. */
 const WRITE_BYTES = 1024 * 1024;
 
@@ -87,7 +101,8 @@ const WRITE_BYTES = 1024 * 1024;
  * Copies a video or a recording from `source` to `written`, in a container of its own, with its
  * pictures and sound: no title, no place, no track of positions. What a track is called ("Core Media
  * Video") stays, Mediabunny copies it. Pieces of it come with their position, and not all in order.
- * Resolves with its content type; rejects with `CannotClean` when they cannot be copied.
+ * Resolves with its content type; rejects with `CannotClean` when they cannot be copied, and with the
+ * error of `written` when that takes no more.
  */
 export async function cleanMedia(
   source: Source,
@@ -95,9 +110,13 @@ export async function cleanMedia(
   kind: "video" | "audio",
 ): Promise<string> {
   const input = new Input({ source, formats: ALL_FORMATS });
+  let unwritten: { error: unknown } | undefined;
+  const output = noted(written, (error) => {
+    unwritten ??= { error };
+  });
   try {
     const format = containerFor(await input.getFormat());
-    const target = new StreamTarget(written, { chunked: true, chunkSize: WRITE_BYTES });
+    const target = new StreamTarget(output, { chunked: true, chunkSize: WRITE_BYTES });
     const conversion = await Conversion.init({
       input,
       output: new Output({ format, target }),
@@ -118,7 +137,7 @@ export async function cleanMedia(
     await conversion.execute();
     return format.mimeType.replace(/^\w+/, kind);
   } catch (cause) {
-    throw new CannotClean({ cause });
+    throw unwritten ? unwritten.error : new CannotClean({ cause });
   } finally {
     input.dispose();
   }
