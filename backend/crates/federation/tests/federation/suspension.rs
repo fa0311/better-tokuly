@@ -104,7 +104,7 @@ async fn a_suspension_hides_the_account_and_its_end_brings_everything_back() {
     }
     assert_eq!(ctx.get(&note_path).await.status, 403);
     // The notes domain hides the notes, whatever it says of them meanwhile.
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert!(ctx.deliver_all(&yui).await.is_empty());
     assert_eq!(ctx.follower_count(&yui).await, 1);
 
@@ -272,7 +272,7 @@ async fn a_note_still_hidden_after_the_end_is_neither_withdrawn_nor_lost() {
             .execute(&ctx.app.core.db)
     };
     list(false).await.unwrap();
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     ctx.fed.note_posted(new, yui.id).await.unwrap();
     assert!(ctx.pending(&yui).await.is_empty());
     assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status, 403);
@@ -298,7 +298,7 @@ async fn what_is_withdrawn_for_another_reason_meanwhile_is_withdrawn_at_once() {
         sqlx::query("UPDATE notes SET adults_only = $2 WHERE id = $1").bind(marked).bind(on).execute(&ctx.app.core.db)
     };
     mark(true).await.unwrap();
-    ctx.fed.note_mark_changed(marked).await.unwrap();
+    ctx.fed.note_mark_changed(marked, chrono::Utc::now()).await.unwrap();
     ctx.fed.note_deleted(removed, yui.id).await.unwrap();
     // The server took the second one just now: it is withdrawn at once all the same, and once more later.
     for (delete, kind, _) in ctx.pending(&yui).await {
@@ -309,7 +309,7 @@ async fn what_is_withdrawn_for_another_reason_meanwhile_is_withdrawn_at_once() {
     assert_eq!(ctx.get(&format!("/ap/notes/{marked}")).await.status, 410);
     // The mark goes again: the note goes out anew, after the suspension.
     mark(false).await.unwrap();
-    ctx.fed.note_mark_changed(marked).await.unwrap();
+    ctx.fed.note_mark_changed(marked, chrono::Utc::now()).await.unwrap();
     assert!(ctx.pending(&yui).await.is_empty());
     assert_eq!(held_notes(&ctx, &yui).await, 1);
 }

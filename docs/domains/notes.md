@@ -199,6 +199,8 @@ The withdrawal event (`notes.note.visibility_changed`) tells consumers (feed, no
 - At most `tokuly_core::events::MAX_VISIBLE_TO` people are named. A longer audience, and every lock change, names only
   the people this domain told about the note or who reacted to it; if that is still too long, nobody (`[]`): too much
   is withdrawn rather than too little.
+- `by_lock` says that the change comes from a lock or an unlock of the author's account, not from this note. The federation
+  domain sends out a note its author opens, not every note an unlock does.
 - `changed_at` orders two changes of one note, not the event's time.
 - Never forward this event to webhooks or outside parties: `visible_to` is the author's friend list.
 
