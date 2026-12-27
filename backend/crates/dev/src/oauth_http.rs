@@ -240,7 +240,7 @@ async fn revoke(
         return limited;
     }
     match read_form(Endpoint::Revocation, &headers, &body) {
-        Ok(form) => serve(&dev, &dev.oauth().service, Endpoint::Revocation, &headers, &form).await,
+        Ok(form) => serve(&dev, &dev.oauth().revocation, Endpoint::Revocation, &headers, &form).await,
         Err(refused) => refused,
     }
 }

@@ -145,12 +145,18 @@ describe("a sealed drop", () => {
 
   it("is opened there, and shows what is in it and which friends opened it too", async () => {
     serve(drop(), [{ user: REN, openedAt: at(0) }]);
+    const openings = Promise.withResolvers<void>();
+    const answer = mockAnswers.listDropOpenings!;
+    mockAnswers.listDropOpenings = jest.fn(() => openings.promise.then(() => answer()));
     standAt(HERE.lat);
     mockAnswers.openDrop = jest.fn(async () => ({ drop: drop({ content: CONTENT }) }));
     await inside(<MapScreen />);
     await fireEvent.press(await screen.findByTestId("drop-open"));
     expect(await screen.findByText(CONTENT.text)).toBeOnTheScreen();
-    expect(await screen.findByTestId("drop-openers")).toHaveTextContent(/れん/);
+    // Who opened it is read after the drop itself: until then nobody is named, and nobody is said to be missing.
+    expect(screen.getByTestId("drop-openers")).toHaveTextContent("");
+    openings.resolve();
+    expect(await screen.findByText("れん")).toBeOnTheScreen();
     expect(screen.getByTestId("drop-report")).toBeOnTheScreen();
     expect(screen.queryByTestId("drop-delete")).toBeNull();
     // The request says which one, never where they are.

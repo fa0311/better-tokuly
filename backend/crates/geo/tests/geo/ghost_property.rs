@@ -22,7 +22,7 @@
 //! to, and is refused): he learns of that no more than of the rest.
 use crate::common;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 use chrono::{DateTime, Duration, Timelike as _, Utc};
 use common::*;
@@ -82,6 +82,7 @@ struct World {
     /// Aoi roams (true) or stays where her frozen pin is.
     roams: bool,
     seen_notifications: usize,
+    count_began: OnceLock<i64>,
     /// What Aoi posted.
     posts: Vec<Uuid>,
     /// Ren's drops, then Aoi's, then Kai's.
@@ -188,7 +189,20 @@ impl World {
             drops.push(left["drop"]["id"].as_str().expect("a drop").to_owned());
         }
         let rens_devices = ctx.open_app(&ren).await;
-        World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0, posts: Vec::new(), drops }
+        // As an app does when it opens; his count of what he is sent begins here.
+        ctx.friend_locations(&ren).await;
+        World {
+            aoi,
+            ren,
+            kai,
+            rens_devices,
+            trap_id,
+            roams,
+            seen_notifications: 0,
+            count_began: OnceLock::new(),
+            posts: Vec::new(),
+            drops,
+        }
     }
 
     /// One step of the script at sample time `at`.
@@ -407,6 +421,11 @@ impl World {
                         .filter(|(key, _)| !(left && *key == "at"))
                         .filter(|(key, _)| !(trip && matches!(key.as_str(), "startedAt" | "endedAt")))
                         .map(|(key, value)| {
+                            // Ren's count of what he was sent begins at the server's clock: compared from there.
+                            if matches!(key.as_str(), "removalSequence" | "locationReadSequence") {
+                                let count: i64 = value.as_str().and_then(|text| text.parse().ok()).expect("a count");
+                                return (key.clone(), json!(count - self.count_began.get_or_init(|| count)));
+                            }
                             let inside = value.as_str().filter(|_| key == "dataJson");
                             let inside = inside.and_then(|text| serde_json::from_str::<Value>(text).ok());
                             (key.clone(), self.normalize(inside.as_ref().unwrap_or(value), ids))
