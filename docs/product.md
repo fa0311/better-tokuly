@@ -76,7 +76,7 @@ Every feature, in every app and every domain, follows these.
   bring. Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
   party for it. What is sent in a secret talk is not screened, because the server cannot read it; a report from a
-  member is the only way it reaches a moderator. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
+  member is the only way it reaches a moderator, with its files only when that member leaves them in, told who will see them. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
   the model thinks counts only when its owner shows the picture to people they did not choose: in private content, and
   for an upload that is not used, it opens no case, hides nothing and no moderator sees it; it only keeps the picture
   from an AI service that Tokuly Bot would show it to. When something private is
