@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 use tokuly_core::{prelude::*, staff_looks::OpenedByRole};
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::SubjectRef,
+    common::{SubjectRef, SubjectType},
     shorts::{Mention, RemixSource, Short, ShortStudioInfo, ShortViewerState},
 };
 use tokuly_video::channels;
@@ -142,6 +142,8 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
         .collect();
     let videos = assets::videos(core, &played).await?;
 
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let comments = core.comment_counts.apart(viewer.user_id, SubjectType::SUBJECT_TYPE_SHORT, &ids).await?;
     let marks = match viewer.user_id {
         Some(user_id) => Some(viewer_marks(core, user_id, rows).await?),
         None => None,
@@ -228,7 +230,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
                 source: source.into(),
                 view_count: row.view_count,
                 like_count: row.like_count,
-                comment_count: row.comment_count,
+                comment_count: comments.of(row.id, row.comment_count),
                 share_count: row.share_count,
                 save_count: row.save_count,
                 pinned: row.pinned_at.is_some(),

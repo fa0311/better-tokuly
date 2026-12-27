@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { holdAnswers } from "./answers";
 import { keepAsIs } from "./media";
+import { pushes } from "./races";
 import { type Account, test as baseTest, createAccount, expect, rpc, signInAs } from "./support";
 import { makeTestVideo, makeVideo } from "./videos";
 
@@ -246,6 +247,38 @@ test("a viewer comments; the owner replies, pins and hearts it; the viewer delet
   await ownerPage.context().close();
 });
 
+test("people in a block each see the number of the comments they are shown, also as more arrive", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const [blocked, other] = await Promise.all([
+    createAccount(request, "blocked"),
+    createAccount(request, "other"),
+  ]);
+  await writeComment(request, blocked, video.id, "みえないコメント");
+  const seen = await writeComment(request, other, video.id, "みえるコメント");
+  await writeComment(request, blocked, video.id, "みえない返信", { parentId: seen.id });
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: blocked.userId }, me);
+
+  const connected = await pushes(page);
+  await openThread(page, video.shortId);
+  const count = thread(page).getByTestId("comment-count");
+  await expect(commentWith(page, "みえるコメント")).toBeVisible();
+  await expect(count).toHaveText("1件");
+  await expect(thread(page).getByTestId("comment")).toHaveCount(1);
+  await expect(thread(page).getByRole("button", { name: /^返信 \d+件?$/ })).toHaveCount(0);
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+
+  // One of theirs changes nothing here; the next one of somebody else counts one more.
+  await writeComment(request, blocked, video.id, "これもみえない");
+  await writeComment(request, other, video.id, "もうひとつのコメント");
+  await expect(commentWith(page, "もうひとつのコメント")).toBeVisible();
+  await expect(count).toHaveText("2件");
+  await expect(thread(page).getByTestId("comment")).toHaveCount(2);
+});
+
 test("a comment or reply removed while the thread is read stays removed", async ({
   page,
   me: _me,
@@ -327,14 +360,16 @@ test("comments held for review wait in the owner's queue until approved", async 
     viewerPage.getByText("コメントを送ったよ！投稿者が確認したら表示されるよ"),
   ).toBeVisible();
   await expect(commentWith(viewerPage, text).getByText("確認待ち", { exact: true })).toBeVisible();
-  await expect(thread(viewerPage).getByTestId("comment-count")).toHaveText("0件");
-  const comments = await rpc<{ comments?: unknown[] }>(
+  // Their own list has it, and the number is that list's; for everybody else there is none.
+  await expect(thread(viewerPage).getByTestId("comment-count")).toHaveText("1件");
+  const comments = await rpc<{ comments?: unknown[]; totalCount?: string | number }>(
     request,
     `${COMMENTS}/ListComments`,
     { subject: { type: "SUBJECT_TYPE_VIDEO", id: video.id } },
     me,
   );
   expect(comments.comments ?? []).toHaveLength(0);
+  expect(Number(comments.totalCount ?? 0)).toBe(0);
 
   // It is in the owner's queue, with the reason; approving publishes it.
   await page.goto("/settings/comments");

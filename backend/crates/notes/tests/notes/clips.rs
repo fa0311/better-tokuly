@@ -17,7 +17,7 @@ fn event(topic: &str, data: serde_json::Value) -> Event {
     Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id: None, occurred_at: chrono::Utc::now(), data }
 }
 
-trait Clips {
+pub trait Clips {
     async fn clip<Req: Serialize, Resp: DeserializeOwned>(
         &self,
         method: &str,

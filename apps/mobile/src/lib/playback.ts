@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { PixelRatio, useWindowDimensions } from "react-native";
 
 /**
- * For a player of a file as it was recorded, which can be 100 Mbit/s: Android's player otherwise holds
+ * For a player of a file as it was recorded, which can be 100 Mbit/s, or of a video in whatever quality it
+ * has, up to 4K (`useRenditionLimit` holds the others to the screen's): Android's player otherwise holds
  * about 130 MB of it in a heap that is as small as 192 MB, and the app ends.
  */
 export const RECORDED_BUFFER: BufferOptions = { maxBufferBytes: 32 * 1024 * 1024 };
