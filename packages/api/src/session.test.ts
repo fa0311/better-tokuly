@@ -9,7 +9,7 @@ import {
   type Me,
   MeSchema,
 } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { type RefreshTokenStore, Session } from "./session.js";
+import { type OwedSignOut, type RefreshTokenStore, Session, type SignOutScope } from "./session.js";
 
 const MINUTE = 60_000;
 
@@ -48,9 +48,10 @@ function server() {
     /** What was switched to: the token sent, and the ones named beside it. */
     switches: [] as { refreshToken: string; parkedRefreshTokens: string[] }[],
     switchAnswer: (): Promise<AuthResponse> => Promise.resolve(tokens("alice")),
-    signOuts: [] as { allSessions: boolean; authorization: string | null }[],
+    signOuts: [] as { allSessions: boolean; authorization: string | null; refreshToken: string }[],
     answer: (): Promise<AuthResponse> => Promise.resolve(tokens("alice")),
     signOutFails: false,
+    signOutAnswer: async () => ({}),
   };
   const transport = createRouterTransport(({ service }) =>
     service(AuthService, {
@@ -66,9 +67,10 @@ function server() {
         fake.signOuts.push({
           allSessions: request.allSessions,
           authorization: context.requestHeader.get("authorization"),
+          refreshToken: request.refreshToken,
         });
         if (fake.signOutFails) throw new ConnectError("down", Code.Unavailable);
-        return {};
+        return fake.signOutAnswer();
       },
     }),
   );
@@ -749,8 +751,11 @@ describe("Session", () => {
       const session = new Session(transport, store);
       await session.restore();
       const token = session.peekAccessToken();
-      await session.signOut(true);
-      expect(fake.signOuts).toEqual([{ allSessions: true, authorization: `Bearer ${token}` }]);
+      const refreshToken = store.token;
+      expect(await session.signOut(true)).toBe(true);
+      expect(fake.signOuts).toEqual([
+        { allSessions: true, authorization: `Bearer ${token}`, refreshToken },
+      ]);
       expect(session.state.status).toBe("signedOut");
       expect(store.token).toBeNull();
       expect(await session.accessToken()).toBeNull();
@@ -765,6 +770,65 @@ describe("Session", () => {
       await session.signOut();
       expect(session.state.status).toBe("signedOut");
       expect(store.token).toBeNull();
+    });
+
+    it("names the session by its refresh token once the access token has run out", async () => {
+      const { fake, transport } = server();
+      const store = memoryStore();
+      const session = new Session(transport, store);
+      await session.restore();
+      const refreshToken = store.token;
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      expect(await session.signOut()).toBe(true);
+      expect(fake.signOuts).toEqual([{ allSessions: false, authorization: null, refreshToken }]);
+      expect(fake.refreshes).toHaveLength(1);
+      expect(store.token).toBeNull();
+    });
+
+    it("does not take a yes for the end of a session it could not name", async () => {
+      const { fake, transport } = server();
+      const store = memoryStore();
+      const session = new Session(transport, store);
+      await session.restore();
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      store.get = () => Promise.reject(new Error("moved elsewhere"));
+      expect(await session.signOut()).toBe(false);
+      expect(fake.signOuts).toEqual([]);
+      expect(session.state.status).toBe("signedOut");
+    });
+
+    it("does not keep the person waiting for a server that never answers", async () => {
+      const { fake, transport } = server();
+      fake.signOutAnswer = () => new Promise(() => {});
+      const session = new Session(transport, memoryStore());
+      await session.restore();
+      const out = session.signOut();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await out).toBe(false);
+      expect(session.state.status).toBe("signedOut");
+    });
+
+    it("leaves a store that ends what it owes the token until the server said yes", async () => {
+      const { fake, transport } = server();
+      const told: string[] = [];
+      const keeping = (name: string) => {
+        const store = memoryStore();
+        return Object.assign(store, {
+          leave: async () => void told.push(`${name} leaves`),
+          clear: async () => void told.push(`${name} clears`),
+        });
+      };
+      for (const [name, fails] of [
+        ["one", true],
+        ["two", false],
+      ] as const) {
+        fake.signOutFails = fails;
+        const session = new Session(transport, keeping(name));
+        await session.restore();
+        expect(await session.signOut()).toBe(!fails);
+        expect(session.state.status).toBe("signedOut");
+      }
+      expect(told).toEqual(["one leaves", "two leaves", "two clears"]);
     });
 
     it("does not let a refresh that was on its way sign the account back in", async () => {
@@ -801,6 +865,119 @@ describe("Session", () => {
       expect(await refreshed).toBe(false);
       expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
       expect(store.token).toMatch(/^rt-bob-/);
+    });
+  });
+
+  describe("a browser's sign-out the server did not hear of", () => {
+    /** The storage the tabs of a browser share. */
+    function browser() {
+      const { fake, transport } = server();
+      const storage = { owed: null as SignOutScope | null };
+      const owed: OwedSignOut = {
+        read: () => storage.owed,
+        write: (next) => {
+          storage.owed = next;
+        },
+      };
+      return { fake, storage, tab: () => new Session(transport, undefined, owed) };
+    }
+    const everywhere = { allSessions: true, allAccountsOnDevice: false };
+
+    it("is noted while the server is asked, and no longer once it said yes", async () => {
+      const { fake, storage, tab } = browser();
+      const session = tab();
+      await session.restore();
+      const answer = later<object>();
+      fake.signOutAnswer = () => answer.promise;
+      const out = session.signOut(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(storage.owed).toEqual(everywhere);
+      answer.resolve({});
+      expect(await out).toBe(true);
+      expect(storage.owed).toBeNull();
+    });
+
+    it("is asked for again at the next start, as it was meant, and the cookie is not used", async () => {
+      const { fake, storage, tab } = browser();
+      const session = tab();
+      await session.restore();
+      fake.signOutFails = true;
+      expect(await session.signOut(true)).toBe(false);
+      expect(storage.owed).toEqual(everywhere);
+
+      fake.signOutFails = false;
+      fake.signOuts.length = fake.refreshes.length = 0;
+      const next = tab();
+      expect(await next.restore()).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(next.state.status).toBe("signedOut");
+      expect(fake.refreshes).toEqual([]);
+      expect(fake.signOuts).toEqual([{ allSessions: true, authorization: null, refreshToken: "" }]);
+      expect(storage.owed).toBeNull();
+    });
+
+    it("comes before a sign-in, whose cookie would take the place of the one to end", async () => {
+      const { fake, storage, tab } = browser();
+      const session = tab();
+      await session.restore();
+      fake.signOutFails = true;
+      await session.signOut();
+      fake.signOutFails = false;
+      const answer = later<object>();
+      fake.signOutAnswer = () => answer.promise;
+      let asked = false;
+      const signIn = session.accessToken().then(() => {
+        asked = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toBe(false);
+      answer.resolve({});
+      await signIn;
+      expect(storage.owed).toBeNull();
+    });
+
+    it("signs the other tab out when that asks for its next token", async () => {
+      const { fake, tab } = browser();
+      const [here, there] = [tab(), tab()];
+      await Promise.all([here.restore(), there.restore()]);
+      fake.signOutFails = true;
+      await here.signOut();
+      fake.refreshes.length = 0;
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      expect(await there.accessToken()).toBeNull();
+      expect(there.state.status).toBe("signedOut");
+      expect(fake.refreshes).toEqual([]);
+    });
+
+    it("does not let the other tab's answer that comes meanwhile bring the account back", async () => {
+      const { fake, storage, tab } = browser();
+      const [here, there] = [tab(), tab()];
+      await Promise.all([here.restore(), there.restore()]);
+      const answer = later<AuthResponse>();
+      fake.answer = () => answer.promise;
+      const refreshed = there.refresh();
+      await vi.advanceTimersByTimeAsync(0);
+      fake.signOutFails = true;
+      await here.signOut();
+      answer.resolve(tokens("alice"));
+      expect(await refreshed).toBe(false);
+      expect(there.state.status).toBe("signedOut");
+      expect(storage.owed).not.toBeNull();
+    });
+
+    it("is never asked of the session signed in since", async () => {
+      const { fake, storage, tab } = browser();
+      const session = tab();
+      await session.restore();
+      fake.signOutFails = true;
+      await session.signOut();
+      await session.accessToken();
+      expect(await session.adopt(tokens("bob", "s2"))).toBe(true);
+      expect(storage.owed).toBeNull();
+      fake.signOuts.length = 0;
+      fake.signOutFails = false;
+      expect(await session.refresh()).toBe(false); // Alice's tokens: another account's.
+      expect(fake.signOuts).toEqual([]);
     });
   });
 });

@@ -171,6 +171,68 @@ describe("signing out while the keychain cannot be reached", () => {
   });
 });
 
+describe("signing out", () => {
+  function run(answers: boolean) {
+    const chain = keychain();
+    const storage = mark();
+    const server = sessions(answers);
+    const start = () => keychainWithMemory(chain.store, () => {}, storage, server.end);
+    return { chain, storage, server, start };
+  }
+
+  it("keeps the token for the next start to end when the server did not answer", async () => {
+    const { chain, storage, server, start } = run(false);
+    const store = start();
+    await store.get();
+    await store.set("renewed");
+    await store.leave();
+    expect(await store.get()).toBeNull();
+    expect(chain.kept()).toBe("renewed");
+    expect(storage.on).toBe(true);
+
+    server.answers = true;
+    expect(await start().get()).toBeNull();
+    expect(server.ended).toEqual(["renewed"]);
+    expect(chain.kept()).toBeNull();
+    expect(storage.on).toBe(false);
+  });
+
+  it("only deletes the token once the server has ended the session", async () => {
+    const { chain, storage, server, start } = run(true);
+    const store = start();
+    await store.get();
+    await store.leave();
+    await store.clear();
+    expect(server.ended).toEqual([]);
+    expect(chain.kept()).toBeNull();
+    expect(storage.on).toBe(false);
+  });
+
+  it("keeps the newest token to end the session with, when the keychain had an older one", async () => {
+    const { chain, start } = run(false);
+    const store = start();
+    await store.get();
+    chain.reachable = false;
+    await store.set("renewed");
+    chain.reachable = true;
+    await store.leave();
+    expect(chain.kept()).toBe("renewed");
+  });
+
+  it("is over for whoever signs in next: the session left is ended first", async () => {
+    const { chain, storage, server, start } = run(false);
+    const store = start();
+    await store.get();
+    await store.leave();
+    server.answers = true;
+    store.startAnew();
+    await store.set("signed-in-again");
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(chain.kept()).toBe("signed-in-again");
+    expect(storage.on).toBe(false);
+  });
+});
+
 describe("while the system asks the person before the keychain answers", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());

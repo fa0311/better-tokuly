@@ -503,6 +503,7 @@ export default {
   REDIRECT_URI_REQUIRED: "Enter at least one redirect URI",
   REVIEW_OUTDATED: "It changed or was decided while you were reviewing. Reload it",
   SCOPES_REQUIRED: "Choose at least one thing it may do",
+  OWN_TOKEN_REQUIRED: "An app cannot do this for you",
   SCOPE_NOT_FOR_BOTS: "One of the scopes cannot be given to a bot",
   SCOPE_UNKNOWN: "One of the scopes cannot be chosen",
   SESSION_REQUIRED: "Tokens cannot do this",

@@ -41,6 +41,27 @@ end
 return {count, redis.call('PTTL', KEYS[1])}
 ";
 
+/// Counts one hit in each of `KEYS`, unless one of them has reached its limit
+/// (`ARGV` from the second on): then in none, and the answer is which and the
+/// milliseconds until it opens. A full one without an end gets one.
+const COUNT_IN_ALL: &str = r"
+for i, key in ipairs(KEYS) do
+    if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i + 1]) then
+        if redis.call('TTL', key) < 0 then
+            redis.call('EXPIRE', key, ARGV[1])
+        end
+        return {i, redis.call('PTTL', key)}
+    end
+end
+for _, key in ipairs(KEYS) do
+    redis.call('INCR', key)
+    if redis.call('TTL', key) < 0 then
+        redis.call('EXPIRE', key, ARGV[1])
+    end
+end
+return {0, 0}
+";
+
 /// The microsecond it is, by the server's clock, or the one after the last this
 /// gave where the clock has not gone on since (it was set back).
 const MOMENT: &str = r"
@@ -209,6 +230,27 @@ impl Cache {
     /// refused: `None` when it may go now, else how long until it may ask again.
     pub async fn allowance(&self, key: &str, max: u32, window: Duration) -> AppResult<Option<Duration>> {
         self.counted(key, 1, max, window).await
+    }
+
+    /// [`Self::allowance`] for something that counts in several budgets: takes a
+    /// place in each of them (`key`, `max`) in one step, or in none. Else the
+    /// first that is full, by its place in the list, and how long until it opens.
+    pub async fn allowance_in_all(
+        &self,
+        budgets: &[(String, u32)],
+        window: Duration,
+    ) -> AppResult<Option<(usize, Duration)>> {
+        if budgets.is_empty() || !self.enforces_rate_limits() {
+            return Ok(None);
+        }
+        let script = redis::Script::new(COUNT_IN_ALL);
+        let mut call = script.prepare_invoke();
+        call.arg(window.as_secs().max(1));
+        for (key, max) in budgets {
+            call.key(format!("rl:{key}")).arg(max);
+        }
+        let (full, left): (usize, i64) = call.invoke_async(&mut self.conn()).await?;
+        Ok(full.checked_sub(1).map(|index| (index, Duration::from_millis(left.max(0) as u64))))
     }
 
     async fn counted(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<Option<Duration>> {

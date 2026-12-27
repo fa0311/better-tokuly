@@ -30,6 +30,7 @@ export const keys = {
   apps: ["dev", "apps"] as const,
   app: (appId: string) => ["dev", "app", appId] as const,
   appUsers: (appId: string) => ["dev", "app", appId, "users"] as const,
+  appWebhookHosts: (appId: string) => ["dev", "app", appId, "webhook-hosts"] as const,
   appPayments: (appId: string) => ["dev", "app", appId, "payments"] as const,
   authorized: ["dev", "authorized"] as const,
   bots: ["dev", "bots"] as const,
