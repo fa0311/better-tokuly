@@ -172,6 +172,7 @@ export function SecretViewer({
   mine: boolean;
   onClose(): void;
 }) {
+  const { t } = useTranslation("chat");
   const files = useSecret((state) => state.files);
   const opened = photos.map((attachment) => {
     const file = files[`${sealed.id}/${attachment.assetId}`];
@@ -183,6 +184,7 @@ export function SecretViewer({
         attachments={opened}
         index={photo}
         said={() => said}
+        note={t("secret.leaves")}
         mine={mine}
         onClose={onClose}
         drawn={(attachment) => <SecretPhoto sealed={sealed} attachment={attachment} mine={mine} />}
@@ -217,6 +219,8 @@ function SecretVideo({
   said: MediaSaid;
   onClose(): void;
 }) {
+  const { t } = useTranslation("chat");
+  const note = t("secret.leaves");
   const item = useItem(sealed, attachment);
   const poster = useSecretFile(sealed, item?.preview?.url);
   const file = useSecretFile(sealed, attachment.assetId);
@@ -228,6 +232,7 @@ function SecretVideo({
       <VideoModal
         attachment={{ ...attachment, video: { ...video, mp4Url: file.address } }}
         said={said}
+        note={note}
         onClose={onClose}
       />
     );
@@ -247,7 +252,7 @@ function SecretVideo({
           )}
           <Waiting file={file} />
         </View>
-        <ViewerControls onClose={onClose} />
+        <ViewerControls note={note} onClose={onClose} />
       </View>
     </FullScreenModal>
   );

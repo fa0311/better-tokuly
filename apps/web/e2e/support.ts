@@ -624,7 +624,9 @@ export async function asReturningVisitor(page: Page): Promise<void> {
 
 /**
  * What the browser refused (or, under a report-only policy, would have) because of the
- * Content-Security-Policy or the Permissions-Policy while the current test ran.
+ * Content-Security-Policy or the Permissions-Policy while the current test ran. One is not the app's:
+ * Playwright's trace reads a chosen picture again when the browser cannot decode it (a HEIC), which
+ * is `connect-src` refusing a `blob:`; with `--trace=off` it is not there.
  */
 const policyViolations: string[] = [];
 
