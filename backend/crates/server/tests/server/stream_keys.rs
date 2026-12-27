@@ -471,7 +471,6 @@ fn publishing(short_id: &str, connection: &str) -> MediaPath {
         online: true,
         source_type: "rtmpConn".into(),
         source_id: connection.into(),
-        readers: 0,
         reader_ids: Vec::new(),
         size: None,
     }

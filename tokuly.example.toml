@@ -826,6 +826,22 @@
 # (TOKULY_GEO_SOS_MAX_HOURS; console; restart: api, worker)
 # sos_max_hours = 24
 
+# A drop ends by itself after this many days, at most 31 (what the map lists).
+# (TOKULY_GEO_DROP_DAYS; console; restart: api, worker)
+# drop_days = 30
+
+# Drops one person may have out at a time...
+# (TOKULY_GEO_DROPS_AT_ONCE; console; restart: api, worker)
+# drops_at_once = 20
+
+# ...and may leave within 24 hours.
+# (TOKULY_GEO_DROPS_PER_DAY; console; restart: api, worker)
+# drops_per_day = 10
+
+# Days a drop that ended stays on record for reports, shown to nobody.
+# (TOKULY_GEO_DROP_EVIDENCE_DAYS; console; restart: api, worker)
+# drop_evidence_days = 30
+
 # Most cells `GetCells` returns for one viewport.
 # (TOKULY_GEO_MAX_CELLS; console; restart: api, worker)
 # max_cells = 20000

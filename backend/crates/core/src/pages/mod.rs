@@ -21,6 +21,7 @@ use std::fmt::Display;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tokuly_proto::common::SubjectType;
+use url::Url;
 
 mod list;
 mod path;
@@ -132,30 +133,34 @@ fn plain(id: &str) -> bool {
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// The thing the page at these path segments (empty ones left out) is:
-/// its kind and the ID or handle in the path. `None` for a page that is not
-/// one thing.
-pub fn named(segments: &[&str]) -> Option<(SubjectType, String)> {
-    let (kind, id) = match segments {
-        // The short form of a profile, as people write it.
-        [handle] if handle.starts_with('@') => (SUBJECT_TYPE_USER, &handle[1..]),
-        // A community's other pages (`manage`) are the community.
-        [community::AT, _, "t", id, ..] => (SUBJECT_TYPE_COMMUNITY_THREAD, *id),
-        [community::AT, _, "events", id, ..] => (SUBJECT_TYPE_COMMUNITY_EVENT, *id),
-        [community::AT, handle, ..] => (SUBJECT_TYPE_COMMUNITY, handle.trim_start_matches('+')),
-        _ => PUBLISHED
-            .iter()
-            .copied()
-            .chain(ALSO)
-            // Where two start alike (`/news/articles/<id>`, `/news/<id>`), the longer one is meant.
-            .filter(|thing| segments.len() > thing.at.len() && segments.starts_with(thing.at))
-            .max_by_key(|thing| thing.at.len())
-            .and_then(|thing| {
-                let id = segments[thing.at.len()];
-                (!thing.not_ids.contains(&id)).then_some((thing.kind, id))
-            })?,
+/// The thing the page at this address of ours is about: its kind and the ID
+/// or handle in the address. `None` for a page that is not about one thing.
+/// Read from the entries the addresses are published from: the table of
+/// things and the list. Where several fit (`/news/articles/<id>` and
+/// `/news/<id>`), the one that says more of the path is meant.
+pub fn named(url: &Url) -> Option<(SubjectType, String)> {
+    let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
+    // The short form of a profile, as people write it.
+    let short = match segments.as_slice() {
+        [handle] if handle.starts_with('@') => Some((1, SUBJECT_TYPE_USER, Some((*handle).to_owned()))),
+        _ => None,
     };
-    let id = id.trim_start_matches('@');
+    let things = PUBLISHED
+        .iter()
+        .copied()
+        .chain(ALSO)
+        .filter(|thing| segments.len() > thing.at.len() && segments.starts_with(thing.at))
+        .map(|thing| {
+            let id = segments[thing.at.len()];
+            (thing.at.len() + 1, thing.kind, (!thing.not_ids.contains(&id)).then(|| id.to_owned()))
+        });
+    let listed = list::naming().filter_map(|(page, variable, kind)| {
+        path::read(page.template, variable, &segments, url).map(|(depth, id)| (depth, kind, Some(id)))
+    });
+    let (_, kind, id) = short.into_iter().chain(things).chain(listed).max_by_key(|(depth, ..)| *depth)?;
+    let id = id?;
+    // A handle is also written `@neko`, a community's `+neko`.
+    let id = id.trim_start_matches(if kind == SUBJECT_TYPE_COMMUNITY { '+' } else { '@' });
     plain(id).then(|| (kind, id.to_owned()))
 }
 
@@ -164,9 +169,7 @@ mod tests {
     use super::*;
 
     fn named_at(path: &str) -> Option<(SubjectType, String)> {
-        let path = path.split(['?', '#']).next().unwrap_or_default();
-        let segments: Vec<&str> = path.split('/').filter(|segment| !segment.is_empty()).collect();
-        named(&segments)
+        named(&Url::parse("https://tokuly.example").unwrap().join(path).unwrap())
     }
 
     #[test]
@@ -175,18 +178,33 @@ mod tests {
             let path = thing.path("aB3-x_9");
             assert_eq!(named_at(path.as_str()), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
         }
-        let community = Some((SUBJECT_TYPE_COMMUNITY, "neko".to_owned()));
-        assert_eq!(named_at(community::home("neko").as_str()), community);
-        for page in [community::requests("neko"), community::queue("neko"), community::log("neko")] {
-            assert_eq!(named_at(page.as_str()), community, "{page}");
+        for (page, variable, kind) in list::naming() {
+            let values: Vec<(&'static str, String)> =
+                page.takes.iter().map(|name| (*name, format!("a-{name}"))).collect();
+            let path = path::expand(page.template, &values);
+            assert_eq!(named_at(path.as_str()), Some((kind, format!("a-{variable}"))), "{path}");
         }
-        let thread = Some((SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK".to_owned()));
-        assert_eq!(named_at(community::thread("neko", "bXou6FpLkfK").as_str()), thread);
-        assert_eq!(named_at(community::reply("neko", "bXou6FpLkfK", "0190a1b2").as_str()), thread);
-        assert_eq!(
-            named_at(community::event("neko", "abc").as_str()),
-            Some((SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
-        );
+    }
+
+    #[test]
+    fn a_page_of_the_map_is_about_what_its_query_names() {
+        assert_eq!(named_at(map_drop("0190a1b2-0000").as_str()), Some((SUBJECT_TYPE_DROP, "0190a1b2-0000".to_owned())));
+        assert_eq!(named_at("/map?place=cafe&zoom=3"), Some((SUBJECT_TYPE_PLACE, "cafe".to_owned())));
+        for nothing in ["/map", "/map?drop=", "/map?panel=safety", "/map/abc?drop=abc", "/notes?drop=abc"] {
+            assert_eq!(named_at(nothing), None, "{nothing}");
+        }
+        // No kind of subject: said by no entry.
+        assert_eq!(named_at(map_sos("abc").as_str()), None);
+        assert_eq!(named_at(map_gathering("abc").as_str()), None);
+    }
+
+    #[test]
+    fn the_pages_below_a_community_are_the_community() {
+        for path in ["/g/neko", "/g/+neko", "/g/neko/manage/roles", "/g/neko/t", "/g/neko/events"] {
+            assert_eq!(named_at(path), Some((SUBJECT_TYPE_COMMUNITY, "neko".to_owned())), "{path}");
+        }
+        assert_eq!(named_at("/g/neko/t/abc/x"), Some((SUBJECT_TYPE_COMMUNITY_THREAD, "abc".to_owned())));
+        assert_eq!(named_at("/g/"), None);
     }
 
     #[test]
@@ -257,6 +275,9 @@ mod tests {
         for page in list::all() {
             assert_eq!(path::variables(page.template), page.takes, "{}", page.template);
             assert!(page.template.starts_with('/'), "{}", page.template);
+        }
+        for (page, variable, _) in list::naming() {
+            assert!(page.takes.contains(&variable), "{} names what it does not take", page.template);
         }
         for page in community::PAGES.iter().filter(|page| page.template != "/join/{code}") {
             assert!(page.template.starts_with(&format!("/{}/", community::AT)), "{}", page.template);

@@ -74,7 +74,7 @@ impl RateStatus {
 
 /// Counts one request against `limit` per minute for `key` (fixed one-minute windows).
 pub(crate) async fn count_per_minute(cache: &Cache, key: &str, limit: u32) -> AppResult<RateStatus> {
-    let now = Utc::now().timestamp();
+    let now = cache.held_second().unwrap_or_else(|| Utc::now().timestamp());
     let key = format!("rl:{key}:{}", now / 60);
     let (count,): (i64,) =
         redis::pipe().atomic().incr(&key, 1).expire(&key, 120).ignore().query_async(&mut cache.conn()).await?;
@@ -190,7 +190,13 @@ impl RequestGate {
             if limit == 0 {
                 continue;
             }
-            let status = match tokio::time::timeout(COUNT_TIMEOUT, count_per_minute(cache, &count.key(), limit)).await {
+            let key = count.key();
+            let counted = count_per_minute(cache, &key, limit);
+            let counted = match cache.held_second() {
+                Some(_) => Ok(counted.await),
+                None => tokio::time::timeout(COUNT_TIMEOUT, counted).await,
+            };
+            let status = match counted {
                 Ok(Ok(status)) => status,
                 Ok(Err(e)) => {
                     tracing::debug!(error = %e, "overall request limit not counted; request allowed");

@@ -6,7 +6,6 @@
 use crate::common;
 
 use std::{
-    net::{TcpListener, UdpSocket},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
@@ -17,6 +16,7 @@ use common::*;
 use tokuly_core::livekit::LiveKit;
 use tokuly_proto::spaces::*;
 use tokuly_spaces::SpacesConfig;
+use tokuly_testkit::OwnHost;
 
 const KEY: &str = "hooktest";
 const SECRET: &str = "a-webhook-test-secret-of-thirty-two-chars";
@@ -29,14 +29,6 @@ fn livekit_binary() -> Option<PathBuf> {
         .ok()?;
     let binary = home.join("bin/livekit-server");
     binary.is_file().then_some(binary)
-}
-
-fn free_tcp_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
-fn free_udp_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
 /// Stops the server when the test is over, however it ends.
@@ -58,9 +50,12 @@ async fn livekit_itself_calls_the_webhook_and_its_signature_is_accepted() {
     // Where LiveKit will post: this test's own listener, serving the domain's route.
     let sink = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let sink_port = sink.local_addr().unwrap().port();
-    let (port, rtc_tcp, rtc_udp) = (free_tcp_port(), free_tcp_port(), free_udp_port());
+    let own = OwnHost::new();
+    let (host, [port]) = (own.ip(), own.tcp_ports());
+    // Nobody sends media here: no port is taken for it ahead (`tcp_port`), and a
+    // connection finds one by itself (the range).
     let config = format!(
-        "port: {port}\nbind_addresses: [\"127.0.0.1\"]\nrtc:\n  tcp_port: {rtc_tcp}\n  udp_port: {rtc_udp}\n  use_external_ip: false\n\
+        "port: {port}\nbind_addresses: [\"{host}\"]\nrtc:\n  tcp_port: 0\n  port_range_start: 50000\n  port_range_end: 60000\n  use_external_ip: false\n\
          keys:\n  {KEY}: {SECRET}\nwebhook:\n  api_key: {KEY}\n  urls:\n    - http://127.0.0.1:{sink_port}/spaces/livekit/webhook\n\
          logging:\n  level: warn\n"
     );
@@ -72,8 +67,7 @@ async fn livekit_itself_calls_the_webhook_and_its_signature_is_accepted() {
             .spawn()
             .expect("livekit-server starts"),
     );
-    let livekit =
-        LiveKit::new(&format!("http://127.0.0.1:{port}"), &format!("ws://127.0.0.1:{port}"), KEY, SECRET).unwrap();
+    let livekit = LiveKit::new(&format!("http://{host}:{port}"), &format!("ws://{host}:{port}"), KEY, SECRET).unwrap();
     for _ in 0..100 {
         if livekit.list_rooms(&[]).await.is_ok() {
             break;

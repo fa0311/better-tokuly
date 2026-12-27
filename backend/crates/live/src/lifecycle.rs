@@ -438,7 +438,9 @@ impl Live {
                     ))
                     .fetch_all(&self.core.db)
                     .await?;
-                    read.retain(|stream| paths.iter().any(|path| path.name == stream.media_path() && path.readers > 0));
+                    read.retain(|stream| {
+                        paths.iter().any(|path| path.name == stream.media_path() && !path.reader_ids.is_empty())
+                    });
                     // One question for the owners of all that is open by what
                     // the rows say, so that open streams cost nothing more.
                     let open = read.iter().filter(|stream| open_on_air(stream)).map(|stream| stream.owner_id);
@@ -596,8 +598,8 @@ impl Live {
 
     /// Counts the viewers of every stream on air, keeps the peak, stores
     /// the sample of the minute and pushes the count when it changed.
-    /// `media_readers` are the readers per stream who are viewers (the
-    /// streamer's own players are not, see `viewing_readers`).
+    /// `media_readers` are the people per stream who watch over the media
+    /// server (see `viewing_readers`).
     pub async fn sample_viewers(&self, media_readers: &HashMap<Uuid, i64>) -> AppResult<()> {
         let core = &self.core;
         let on_air: Vec<StreamRow> =

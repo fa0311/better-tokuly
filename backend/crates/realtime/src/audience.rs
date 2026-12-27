@@ -1,9 +1,11 @@
-//! Topic audiences: how many connections follow a topic, across gateways.
+//! Topic audiences: how many people follow a topic, across gateways.
 //!
-//! Each gateway reports its own subscriber count per topic through
-//! `tokuly_core::presence::set_topic_audience`; the sum over gateways is the
-//! audience (a live stream's viewer count, for instance). Whenever the local
-//! count of a topic changes, the gateway rewrites its report and publishes a
+//! Each gateway reports who follows a topic on it through
+//! `tokuly_core::presence::set_topic_audience`; together the reports are the
+//! audience (a live stream's viewer count, for instance). Somebody signed in
+//! is one in it, on however many connections and gateways; a connection
+//! nobody is signed in on is one by itself. Whenever the local members of a
+//! topic change, the gateway rewrites its report and publishes a
 //! `TopicStats` frame *on the topic itself*, so subscribers on every gateway
 //! receive it through the normal fan-out. Pushes are throttled per topic.
 //! Connections of users the topic names as uncounted
@@ -24,7 +26,11 @@ use futures::{StreamExt as _, stream};
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
-use tokuly_core::{AppResult, Core, presence, realtime::topic_subject};
+use tokuly_core::{
+    AppResult, Core,
+    presence::{self, TopicAudience},
+    realtime::topic_subject,
+};
 
 use crate::{
     frames,
@@ -141,15 +147,15 @@ impl Audience {
         Ok(())
     }
 
-    /// Reports this gateway's current count for a topic and returns the
+    /// Reports who follows a topic on this gateway now and returns the
     /// audience across all gateways.
     async fn write_count(&self, topic: &str) -> AppResult<i64> {
         let route = RouteKey::Topic(topic.to_owned());
         let uncounted = presence::topic_uncounted(&self.core.cache, topic).await?;
-        let local = self.hub.member_count_except(&route, &uncounted) as i64;
-        presence::set_topic_audience(&self.core.cache, topic, &self.instance, local).await?;
+        let local = self.hub.audience(&route, &uncounted);
+        presence::set_topic_audience(&self.core.cache, topic, &self.instance, &local).await?;
         let total = presence::topic_audience(&self.core.cache, topic).await?;
-        if local == 0 {
+        if local.is_empty() {
             // Nobody here follows the topic anymore: stop tracking it,
             // unless someone joined again in the meantime.
             let mut state = self.state.lock();
@@ -196,7 +202,9 @@ impl Audience {
         };
         stream::iter(topics)
             .for_each_concurrent(CONCURRENCY, |topic| async move {
-                if let Err(error) = presence::set_topic_audience(&self.core.cache, &topic, &self.instance, 0).await {
+                let nobody = TopicAudience::default();
+                let gone = presence::set_topic_audience(&self.core.cache, &topic, &self.instance, &nobody).await;
+                if let Err(error) = gone {
                     tracing::warn!(topic, %error, "topic audience report could not be withdrawn");
                 }
             })

@@ -3,21 +3,23 @@
 //! Three sources say how many people watch a stream, and none of them sees
 //! everyone:
 //!
-//! - **media readers**: connections reading the stream's path on the media
-//!   server (every HLS session, WebRTC session or RTMP/SRT reader). Counts
+//! - **media readers**: whoever reads the stream's path on the media server
+//!   (an HLS session, a WebRTC session or an RTMP/SRT reader). Counts
 //!   players outside the app (VLC, OBS), misses a paused player;
-//! - **the realtime topic**: connections subscribed to `live:<stream>`.
+//! - **the realtime topic**: whoever is subscribed to `live:<stream>`.
 //!   Counts everyone with the stream page open;
 //! - **heartbeats**: players calling `ReportWatching`, kept here as a sorted
 //!   set per stream (member = viewer, score = last report). Also the only
 //!   source that knows *who* watches (the streamer's viewer list).
 //!
 //! One person usually shows up in all three, so the viewer count is the
-//! largest of them, not their sum ([`viewers`]).
+//! largest of them, not their sum ([`viewers`]). In each of them somebody
+//! signed in is one viewer on however many devices and sessions; whoever is
+//! not counts by session, and a player that opens the stream again keeps its
+//! place ([`crate::place`]).
 //!
 //! The streamer is no viewer of their own stream, in none of the three: their
-//! players get URLs with a token, so their media sessions are known and left
-//! out (`Live::viewing_readers`); the topic leaves their connections out
+//! media sessions are known by the token in their URLs and left out (`Live::viewing_readers`); the topic leaves their connections out
 //! ([`leave_out_streamer`]); their own heartbeats mark the dashboard open
 //! instead. Only the streamer opens a stream's control room, so nobody else
 //! is left out.

@@ -164,6 +164,7 @@ export default {
     vlog: "2-second vlog",
     watchParty: "Watch party",
     groupInvite: "Group invite",
+    drop: "Drop",
     other: "Content",
     untitled: "(untitled)",
     unavailable: "No longer available",

@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { create, geo } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { mapKeys } from "./keys";
+import { geoEventTold } from "./news";
 import { type ActiveSos, activeSosQuery, sosEnded, sosTold, sosUserIds } from "./sos";
 
 const sos = (id: string, userId: string, minute: number, over = false) =>
@@ -43,6 +44,28 @@ describe("the running SOS", () => {
     sosTold(queryClient, sos("a", "aoi", 2, true), "me");
     sosEnded(queryClient, "mine");
     expect(held(queryClient)).toEqual({ mine: undefined, friends: [] });
+  });
+
+  it("does not come back, nor sound its alarm, when the push that it runs arrives after its end", () => {
+    const words = { t: (key: string) => key, nameOf: () => "" };
+    const queryClient = new QueryClient();
+    const push = (over: boolean) =>
+      geoEventTold(
+        queryClient,
+        create(geo.GeoEventSchema, {
+          event: { case: "sosUpdated", value: sos("a", "aoi", 1, over) },
+        }),
+        "me",
+        words,
+      )?.text;
+    expect(push(true)).toBe("sos.friendResolved");
+    expect(push(false)).toBeUndefined();
+    expect(held(queryClient).friends).toEqual([]);
+    // Ended by the viewer, whose own push is still on its way.
+    sosTold(queryClient, sos("mine", "me", 1), "me");
+    sosEnded(queryClient, "mine");
+    sosTold(queryClient, sos("mine", "me", 1), "me");
+    expect(held(queryClient).mine).toBeUndefined();
   });
 
   it("is not brought back by a read that was answered before it ended", async () => {

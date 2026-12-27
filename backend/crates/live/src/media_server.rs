@@ -37,6 +37,7 @@ use tokuly_proto::live::{IngestInfo, Playback};
 use crate::{
     Live,
     hooks::Holder,
+    place::{Place, people},
     streams::{self, StreamRow},
 };
 
@@ -72,9 +73,8 @@ pub struct MediaPath {
     /// `webRTCSession`) and its ID, for kicking it.
     pub source_type: String,
     pub source_id: String,
-    /// Connections reading the path (each HLS viewer is one).
-    pub readers: i64,
-    /// Those connections as `(type, ID)`, for cutting them.
+    /// Connections reading the path (each HLS session is one) as `(type, ID)`,
+    /// for counting and cutting them.
     pub reader_ids: Vec<(String, String)>,
     /// Width and height of the picture, once the media server knows them.
     pub size: Option<(u32, u32)>,
@@ -167,15 +167,7 @@ impl From<PathItem> for MediaPath {
             item.readers.into_iter().map(|reader| (reader.kind, reader.id)).collect();
         let props = item.tracks2.into_iter().flatten().filter_map(|track| track.props);
         let size = props.map(|props| (props.width, props.height)).find(|(width, height)| *width > 0 && *height > 0);
-        Self {
-            name: item.name,
-            online: item.online,
-            source_type,
-            source_id,
-            readers: reader_ids.len() as i64,
-            reader_ids,
-            size,
-        }
+        Self { name: item.name, online: item.online, source_type, source_id, reader_ids, size }
     }
 }
 
@@ -246,7 +238,6 @@ impl Live {
             sessions.into_iter().filter(|session| session.is_cdn).map(|session| session.id).collect();
         for path in &mut paths {
             path.reader_ids.retain(|(_, id)| !own.contains(id));
-            path.readers = path.reader_ids.len() as i64;
         }
         paths
     }
@@ -378,8 +369,8 @@ impl Live {
             let may_stay = match sessions.get(id) {
                 None => !cut_unknown,
                 Some(Holder::Server) => true,
-                Some(Holder::Anyone) => false,
-                Some(Holder::Viewer(viewer_id)) => match allowed.get(viewer_id) {
+                Some(Holder::Player(Place { viewer: None, .. })) => false,
+                Some(Holder::Player(Place { viewer: Some(viewer_id), .. })) => match allowed.get(viewer_id) {
                     Some(known) => *known,
                     None => {
                         let may = self.may_watch(stream, *viewer_id).await?;
@@ -413,30 +404,26 @@ impl Live {
         session: bool,
     ) -> AppResult<Option<Playback>> {
         let restricted = restricted(&self.core, stream).await?;
-        // Not even the streamer's own URLs, which carry a token whenever they can.
-        let viewer = if session { viewer } else { viewer.filter(|_| restricted) };
-        let playback = self.playback(stream, viewer, restricted);
-        Ok((session || playback.token.is_empty()).then_some(playback))
+        Ok((session || !restricted).then(|| self.playback(stream, viewer.filter(|_| session))))
     }
 
     /// The URLs a player needs for a stream the caller may play.
-    /// `viewer` is who the URLs are for: the token of a stream that is
-    /// `restricted` ([`restricted`]) is bound to them.
-    fn playback(&self, stream: &StreamRow, viewer: Option<Uuid>, restricted: bool) -> Playback {
+    /// `viewer` is who the URLs are for: their token is bound to them.
+    fn playback(&self, stream: &StreamRow, viewer: Option<Uuid>) -> Playback {
         let cfg = &self.cfg;
         let path = stream.media_path();
-        // On air and open to everyone: plain URLs that can be shared with
-        // any player. Otherwise the URLs carry a token, and so do the
-        // streamer's own: the hook then knows their sessions, which are
-        // not counted as viewers (`viewing_readers`).
+        // Somebody signed in gets URLs with a token, also where nobody needs
+        // one: their sessions are then known to be theirs, so that they
+        // count once on all their devices, and the streamer not at all
+        // (`viewing_readers`). An open stream plays on when it has run out.
         let expires = now() + Duration::minutes(PLAYBACK_TOKEN_TTL_MINUTES);
-        let token = match viewer.filter(|viewer| restricted || *viewer == stream.owner_id) {
+        let token = match viewer {
             Some(viewer) => self.playback_token(&stream.short_id, viewer, expires),
             None => String::new(),
         };
-        let restricted = !token.is_empty();
+        let named = !token.is_empty();
         let (first, more) =
-            if restricted { (format!("?t={token}"), format!("&t={token}")) } else { (String::new(), String::new()) };
+            if named { (format!("?t={token}"), format!("&t={token}")) } else { (String::new(), String::new()) };
         let dvr = stream.dvr_enabled;
         let lower = !cfg.qualities().is_empty();
         Playback {
@@ -459,7 +446,7 @@ impl Live {
             },
             dvr_window_seconds: if dvr { cfg.dvr_window_seconds as i32 } else { 0 },
             token,
-            expires_at: if restricted { ts(expires) } else { opt_ts(None) },
+            expires_at: if named { ts(expires) } else { opt_ts(None) },
             ..Default::default()
         }
     }
@@ -469,15 +456,20 @@ impl Live {
         format!("{}/{}/index.m3u8", self.cfg.hls_url.trim_end_matches('/'), stream.media_path())
     }
 
-    /// How many watch a stream over the media server: the readers of its path
-    /// but the streamer's own players (their sessions are known by their
-    /// token) and the maker of its lower qualities, and the players this
-    /// server passes the stream on to.
+    /// How many people watch a stream over the media server: those of the
+    /// readers of its path, but the maker of its lower qualities, and of the
+    /// players this server passes the stream on to, each once
+    /// ([`crate::place`]). The streamer is none.
     pub(crate) async fn viewing_readers(&self, stream: &StreamRow, path: &MediaPath) -> AppResult<i64> {
-        let sessions = self.known_sessions(stream.id).await?;
-        let no_viewer = [Holder::Server, Holder::Viewer(stream.owner_id)];
-        let own = path.reader_ids.iter().filter(|(_, id)| sessions.get(id).is_some_and(|who| no_viewer.contains(who)));
-        Ok(path.readers - own.count() as i64 + self.passed_on_to(stream).await?)
+        let mut sessions = self.known_sessions(stream.id).await?;
+        let mut places = self.passed_on_to(stream).await?;
+        places.extend(path.reader_ids.iter().filter_map(|(_, id)| match sessions.remove(id) {
+            Some(Holder::Player(place)) => Some(place),
+            Some(Holder::Server) => None,
+            // The hook has no record of it (any more): somebody all the same.
+            None => Some(Place::default()),
+        }));
+        Ok(people(&places, stream.owner_id))
     }
 
     /// Where and with which key a stream's encoder publishes.
@@ -535,7 +527,7 @@ mod tests {
         assert_eq!(path.name, "live/abcDEF12345");
         assert!(path.online);
         assert_eq!(
-            (path.protocol(), path.source_id.as_str(), path.readers),
+            (path.protocol(), path.source_id.as_str(), path.reader_ids.len()),
             ("rtmp", "c9c1d7cc-bc9d-45c4-ba63-82e071bfb7c6", 2)
         );
         assert_eq!(path.size, Some((1920, 1080)));
@@ -543,6 +535,6 @@ mod tests {
         let idle: PathItem =
             serde_json::from_str(r#"{"name":"live/abcDEF12345","online":false,"source":null,"readers":[]}"#).unwrap();
         let idle = MediaPath::from(idle);
-        assert!(!idle.online && idle.source_type.is_empty() && idle.readers == 0);
+        assert!(!idle.online && idle.source_type.is_empty() && idle.reader_ids.is_empty());
     }
 }
