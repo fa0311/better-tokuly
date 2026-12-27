@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
 import { SERVER_URL } from "#/lib/config";
 import { useTimeline } from "../data";
+import { useSecretPeople } from "../members";
 import { useOutgoing } from "../outbox";
 import { attachmentsText } from "../text";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus, useWaitedFor } from "./talk";
@@ -59,7 +60,8 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
     hasNewer: held?.hasNewer ?? false,
   });
 
-  const { members: people, name, icon } = conversation;
+  const people = useSecretPeople(conversation);
+  const { name, icon } = conversation;
   const words = useMemo(
     () => ({
       unreadable: t("secret.unreadable"),
@@ -69,7 +71,9 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
       device: (change: "joined" | "left", person: chat.Person | undefined) =>
         personId(person) === me.id
           ? t(`secret.devices.${change}You`)
-          : t(`secret.devices.${change}`, { name: nameOf({ user: accountOf(person) }) }),
+          : t(`secret.devices.${change}`, {
+              name: nameOf({ user: accountOf(person) }) || t("people.someone"),
+            }),
     }),
     [t, me.id],
   );
