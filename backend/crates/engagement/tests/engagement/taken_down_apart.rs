@@ -372,3 +372,36 @@ async fn what_two_moderators_decide_at_once_leaves_one_holder() {
         assert_eq!(scene.rows().await, before);
     }
 }
+
+/// A reply that answers another one is taken down after that and comes back after it: it answers it again.
+#[tokio::test]
+async fn a_reply_answers_the_other_one_again_whichever_comes_back_last() {
+    let ctx = start().await;
+    keeps_videos(&ctx);
+    let [owner, author, reader] = &people(&ctx).await;
+    let scene = Scene::new(&ctx, [owner, author, reader]).await;
+    let answers = async || -> Vec<(String, Option<String>)> {
+        sqlx::query_as("SELECT id::text, reply_to_id::text FROM comments WHERE parent_id = $1::uuid ORDER BY id")
+            .bind(&scene.ids[COMMENT])
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap()
+    };
+    let before = answers().await;
+    let (answer, _) = before.iter().find(|(_, to)| to.as_ref() == Some(&scene.ids[REPLY])).unwrap();
+    for order in [[0, 1, 0, 1], [0, 1, 1, 0], [1, 0, 0, 1], [1, 0, 1, 0]] {
+        let mut taken = [None, None];
+        for what in order {
+            let Some(takedown) = taken[what].take() else {
+                let id = [&scene.ids[REPLY], answer][what];
+                let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_COMMENT, id).await;
+                ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+                taken[what] = Some(takedown);
+                continue;
+            };
+            ctx.app.reverse_takedown(&takedown).await;
+            ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+        }
+        assert_eq!(answers().await, before, "{order:?}");
+    }
+}

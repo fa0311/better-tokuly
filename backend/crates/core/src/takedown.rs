@@ -45,7 +45,7 @@
 //! Both happen on the transaction that decides, one decision at a time, and
 //! media hands the uploads over with them ([`HandedOver`]). What a takedown only
 //! marks ([`Kept::marked`]) has a mark of its own on every row and needs none
-//! of this. A reference to something that is away (the note that a note
+//! of this. A reference to something that is away (the reply that a reply
 //! answers) is kept with both, and is there again when both are.
 //!
 //! The copies are personal data: they are erased with the account of the owner
@@ -868,7 +868,7 @@ async fn rows_of(conn: &mut PgConnection, action_id: Uuid, domain: Option<&str>)
     .await?)
 }
 
-/// References that are emptied where the content goes (the note that a note
+/// References that are emptied where the content goes (the reply that a reply
 /// answers), between what this takedown took and what others keep: each side has
 /// them, so they are there again whichever comes back last.
 async fn keep_references(conn: &mut PgConnection, schema: &Schema, action_id: Uuid) -> AppResult<()> {
