@@ -1,4 +1,7 @@
-import type { RefreshTokenStore } from "@tokuly/api";
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { identity, type RefreshTokenStore, Session } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KEYCHAIN_MOMENT_MS, keychainWithMemory, type Mark } from "./token-store";
 
@@ -200,9 +203,46 @@ describe("while the system asks the person before the keychain answers", () => {
     expect(await store.get()).toBe("signed-in-again");
     expect(chain.kept()).toBe("from-last-run");
     answer(false);
-    expect(await read).toBeNull();
+    expect(await read).toBe("signed-in-again");
     await vi.advanceTimersByTimeAsync(0);
     expect(chain.kept()).toBe("signed-in-again");
+  });
+
+  it("does not lose a sign-in to an answer that comes while it is being kept", async () => {
+    const { chain, store, answer } = asking();
+    // "Allow", not "Always Allow": the system asks again before it keeps the new token.
+    chain.store.set = () => new Promise(() => {});
+    const refreshes: string[] = [];
+    const transport = createRouterTransport(({ service }) =>
+      service(identity.AuthService, {
+        refreshToken: ({ refreshToken }) => {
+          refreshes.push(refreshToken);
+          if (refreshToken === "signed-in-again") return tokens("rotated");
+          // Signing in again on this computer ended the session before.
+          throw new ConnectError("ended", Code.Unauthenticated);
+        },
+      }),
+    );
+    const tokens = (refreshToken: string) =>
+      create(identity.AuthResponseSchema, {
+        accessToken: `access-${refreshToken}`,
+        accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
+        refreshToken,
+        sessionId: "again",
+        me: { user: { id: "alice" } },
+      });
+    const session = new Session(transport, store);
+    void session.restore();
+    await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS);
+    session.assumeSignedOut();
+    const adopted = session.adopt(tokens("signed-in-again"));
+    answer(true);
+    await vi.advanceTimersByTimeAsync(3 * KEYCHAIN_MOMENT_MS);
+    expect(await adopted).toBe(true);
+    expect(refreshes).not.toContain("from-last-run");
+    expect(session.state).toMatchObject({ status: "signedIn", sessionId: "again" });
+    // What the next refresh needs is still there.
+    expect(await store.get()).not.toBeNull();
   });
 
   it("lets the person sign out, and owes the delete until it is done", async () => {

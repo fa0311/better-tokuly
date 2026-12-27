@@ -106,12 +106,10 @@ export function keychainWithMemory(
     },
     async get() {
       if (held) return held;
-      if (forgetting.read() && !(await forget())) return null;
-      try {
-        return await inTurn(() => keychain.get());
-      } catch {
-        return null;
-      }
+      if (forgetting.read() && !(await forget())) return held;
+      const kept = await inTurn(() => keychain.get()).catch(() => null);
+      // Signed in again while the keychain was asking: that is the session now, whatever it says.
+      return held ?? kept;
     },
     async set(token) {
       held = token;
