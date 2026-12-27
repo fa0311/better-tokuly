@@ -499,3 +499,24 @@ describe("flights", () => {
     expect(takeOff([bump], seenIn({ now, pins: later }, before))).toEqual({ off: [], waiting: [] });
   });
 });
+
+describe("a drop", () => {
+  const drop = (more: Partial<Happening> = {}) =>
+    listed("d", "aoi", NOON - 20 * 24 * 60 * MINUTE, "place", {
+      kind: "drop",
+      drop: { id: "d", state: "sealed", foundBy: [] },
+      endedAt: NOON + MINUTE,
+      ...more,
+    });
+  const shown = (happening: Happening) =>
+    ids(nextLayer(NO_HAPPENINGS, input({ happenings: [happening] })));
+
+  it("stands long after a post has left, and not a moment longer than it lasts", () => {
+    expect(shown(drop())).toEqual(["d"]);
+    expect(shown(drop({ endedAt: NOON - 1 }))).toEqual([]);
+  });
+
+  it("is deleted, never only taken off the map", () => {
+    expect(mayTakeOff(drop(), "aoi")).toBe(false);
+  });
+});

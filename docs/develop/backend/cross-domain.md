@@ -267,6 +267,7 @@ fit their order; "new" is an entity the transaction creates.
 | `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
+| `geo.drop.opened`, `geo.drop.placed` | `drop` | the drop |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted` | `clip` | the clip |

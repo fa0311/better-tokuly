@@ -17,6 +17,8 @@ export const HAPPENING_KINDS = [
   // ...what they listen to, while they do.
   "music",
   "post",
+  // Left at a place for friends, until it ends (`../drops`).
+  "drop",
   "other",
 ] as const;
 export type HappeningKind = (typeof HAPPENING_KINDS)[number];
@@ -39,6 +41,14 @@ export interface Way {
   endedAt?: number;
   /** What they posted on it, where they did, the first first. */
   along: readonly Happening[];
+}
+
+/** A drop as this viewer has it: `found` once two who know each other have opened it. */
+export interface DropSeen {
+  id: string;
+  state: "sealed" | "opened" | "found";
+  /** Of a found one, who the two are, without the viewer. */
+  foundBy: readonly common.UserSummary[];
 }
 
 /** One thing that happens, drawn on the live map. */
@@ -71,6 +81,8 @@ export interface Happening {
   path: string;
   /** The plan or event whose card the map opens for it (`FlagSubject`), with an answer to it. */
   flag?: FlagSubject;
+  /** The drop whose sheet the map opens for it. */
+  drop?: DropSeen;
   /** The ID of the thing itself (the story, the note), where it has one. */
   subjectId?: string;
   /** A trip's recap: opened, the map draws it. */
@@ -92,7 +104,7 @@ const HOUR = 60 * MINUTE;
 
 /**
  * What was posted stays on the map this long, as the server lists it. What
- * ends by itself (a stream, a call, a plan) stays until its end.
+ * ends by itself (a stream, a call, a plan, a drop) stays until its end.
  */
 export const STAYS_MS = 48 * HOUR;
 /** A story is gone from everywhere after its day. */
@@ -103,6 +115,7 @@ const ENDS_BY_ITSELF: ReadonlySet<HappeningKind> = new Set([
   "room",
   "plan",
   "music",
+  "drop",
 ]);
 /** A plan or an event stands on the map this long before it begins. */
 export const AHEAD_MS = 72 * HOUR;
@@ -279,9 +292,12 @@ export function pinnedChanged(previous: LayerState, next: LayerState): boolean {
   );
 }
 
-/** Whether the viewer may take this off the map: it is theirs, and the server keeps where it happened. */
-export function mayTakeOff({ user, where }: Happening, viewerId: string): boolean {
-  return where !== undefined && user?.id === viewerId;
+/**
+ * Whether the viewer may take this off the map: it is theirs, and the server keeps where it happened.
+ * A drop is nothing without its place: it is deleted instead.
+ */
+export function mayTakeOff({ user, where, drop }: Happening, viewerId: string): boolean {
+  return where !== undefined && user?.id === viewerId && !drop;
 }
 
 function runs(happening: Happening, now: number): boolean {

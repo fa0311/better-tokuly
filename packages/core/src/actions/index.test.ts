@@ -135,9 +135,9 @@ describe("the actions of each subject", () => {
     expect(order).toEqual({
       friend:
         "message call wayThere react bump buzz knock plan meet hangout reel showOnMap alert profile share ghost report",
-      place: "happened checkIn note plan wayThere save share showOnMap",
-      point: "note plan wayThere share addPlace showOnMap",
-      me: "note story short live moment vlog checkIn plan hangout video",
+      place: "happened checkIn drop note plan wayThere save share showOnMap",
+      point: "drop note plan wayThere share addPlace showOnMap",
+      me: "note story short live moment vlog checkIn drop plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
         "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",
@@ -544,9 +544,16 @@ describe("offers", () => {
   it("offers everything one can make in the create sheet, the same in both apps", () => {
     for (const client of CLIENTS) {
       const { front, more } = all("me", "createSheet", client);
-      expect(front.map((slot) => slot.id)).toEqual(SUBJECT_ACTIONS.me.map(({ id }) => id));
+      const every = SUBJECT_ACTIONS.me.map(({ id }) => id);
+      // A drop is left at a spot of the map: elsewhere there is none to leave it at.
+      expect(front.map((slot) => slot.id)).toEqual(every.filter((id) => id !== "drop"));
       expect(front.filter((slot) => slot.dimmed)).toEqual([]);
       expect(more).toEqual([]);
+      const onMap = all("me", "createSheet", client, {
+        subject: { here: HERE },
+        said: {},
+      });
+      expect(onMap.front.map((slot) => slot.id)).toEqual(every);
     }
   });
 
@@ -585,10 +592,19 @@ describe("offers", () => {
     it("are all in front, the same in both apps", () => {
       for (const client of CLIENTS) {
         const { front, more, own } = place({}, client);
-        expect(ids(front)).toEqual(["checkIn", "note", "plan", "wayThere", "save", "share"]);
+        expect(ids(front)).toEqual([
+          "checkIn",
+          "drop",
+          "note",
+          "plan",
+          "wayThere",
+          "save",
+          "share",
+        ]);
         expect(more).toEqual([]);
         expect(ids(own)).toEqual(["happened"]);
         expect(ids(all("point", "mapCard", client).slots)).toEqual([
+          "drop",
           "note",
           "plan",
           "wayThere",

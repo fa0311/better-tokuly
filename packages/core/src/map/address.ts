@@ -2,7 +2,7 @@
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
  * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?meet=<user id>` (picked, to meet
  * halfway: `../meet`), `?reel=<user id>` (what they did lately, played), `?group=<conversation id>` (the friends in a group chat),
- * `?post=<kind>:<id>` (something posted, where it happened), or
+ * `?post=<kind>:<id>` (something posted, where it happened), `?drop=<id>` (a drop), or
  * `?at=<lat>,<lng>` (a point). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
  *
@@ -25,6 +25,7 @@ const KINDS = [
   "reel",
   "group",
   "post",
+  "drop",
   "at",
 ] as const;
 
@@ -38,8 +39,12 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
   reel: undefined,
   group: undefined,
   post: undefined,
+  drop: undefined,
   at: undefined,
 };
+
+/** The map at a drop. */
+export const dropPath = (dropId: string): string => `/map?drop=${encodeURIComponent(dropId)}`;
 
 /** The map playing what this person did lately. */
 export const reelPath = (userId: string): string => `/map?reel=${encodeURIComponent(userId)}`;
