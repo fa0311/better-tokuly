@@ -669,7 +669,7 @@ async fn articles_can_be_taken_down_and_stay_down() {
     let info = subjects.resolve(SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &third, Some(reader.id)).await.unwrap();
     assert_eq!(
         (info.id.to_string(), info.title.as_str(), info.path.as_str()),
-        (third.clone(), "Article 3", format!("/news/articles/{third}").as_str())
+        (third.clone(), "Article 3", format!("/news/{third}").as_str())
     );
     assert!(info.owner_id.is_nil(), "articles are official content: nobody to notify");
     assert!(info.interactions_enabled);

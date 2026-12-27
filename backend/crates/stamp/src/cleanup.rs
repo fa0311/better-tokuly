@@ -220,7 +220,7 @@ impl Stamp {
                     format!("ルール違反のため、スタンプが1つ削除されたよ。理由: {}", removed.reason),
                     format!("One of your stamps was removed for breaking the rules. Reason: {}", removed.reason),
                 ),
-                "/stamps",
+                tokuly_core::pages::STAMPS,
             );
             outbound::notify(&mut *tx, &notice).await?;
         }

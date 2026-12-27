@@ -155,7 +155,7 @@ impl Engagement {
         .bind(key.id)
         .bind(subject.owner())
         .bind(shown_title)
-        .bind(&subject.info.path)
+        .bind(subject.info.path.as_str())
         .bind(category as i32)
         .bind(&text)
         .fetch_optional(&mut *tx)

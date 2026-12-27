@@ -948,7 +948,7 @@ impl Geo {
                 }
                 // To the owner alone: an import is never news for friends.
                 let (title, body) = completed_copy(&row);
-                let notification = NotificationRequest::new(user_id, "geo.import_completed", title, body, "/footprints")
+                let notification = NotificationRequest::new(user_id, "geo.import_completed", title, body, tokuly_core::pages::FOOTPRINTS)
                     .collapse(format!("geo.import_completed:{}", row.id))
                     .data(serde_json::json!({ "import_id": row.id }));
                 outbound::notify(&mut *tx, &notification).await?;

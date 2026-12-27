@@ -457,7 +457,7 @@ pub(crate) fn search_doc(answer: &QuestionRow) -> SearchDoc {
         owner_id: Some(answer.owner_id),
         public: answer.is_public(),
         image_url: answer_image_url(answer),
-        path: question_path(answer.id),
+        path: Some(question_path(answer.id)),
         created_at: answer.answered_at.unwrap_or(answer.created_at).timestamp(),
         score: f64::from(answer.like_count),
         extra: serde_json::json!({ "anonymous": !answer.signed, "comment_count": answer.comment_count }),

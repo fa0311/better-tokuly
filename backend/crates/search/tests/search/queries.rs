@@ -19,7 +19,7 @@ async fn a_hit_carries_everything_a_result_row_needs() {
     video.text = format!("東京の街を歩きながら {word} について話します。");
     video.tags = vec!["散歩".into(), "東京".into()];
     video.image_url = Some("https://media.example/poster.webp".into());
-    video.path = "/watch/abc123XYZ_0".into();
+    video.path = Some(tokuly_core::pages::VIDEO.path("abc123XYZ_0"));
     video.created_at = 1_750_000_000;
     video.extra = serde_json::json!({ "duration_seconds": 754, "short_id": "abc123XYZ_0" });
     ctx.index(std::slice::from_ref(&video)).await;
@@ -645,7 +645,7 @@ async fn a_link_in_a_result_reads_as_what_it_names_to_the_searcher() {
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
     let word = unique("link");
-    let link = ctx.app.core.web_url("/notes/1");
+    let link = ctx.app.core.web_url(&tokuly_core::pages::NOTE.path("1"));
     let mut note = doc("note", Some(bob.id), &format!("{word} {link}"));
     note.text = format!("{} {word} {link} {}", "まえの話。".repeat(40), "あとの話。".repeat(40));
     ctx.index(std::slice::from_ref(&note)).await;

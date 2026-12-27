@@ -19,7 +19,7 @@ fn incoming_call(to: &TestUser, from: &TestUser) -> NotificationRequest {
         "chat.call",
         Localized::new("着信中…", "Incoming call"),
         Localized::same(from.handle.clone()),
-        "/chat/42/call",
+        tokuly_core::pages::chat_conversation("42"),
     )
     .actor(from.id)
     .urgent()

@@ -17,7 +17,7 @@ use tokuly_core::{
 use super::CommentRow;
 use crate::{
     Engagement,
-    subjects::{Subject, comment_path, is_absent},
+    subjects::{Subject, is_absent},
 };
 
 pub(crate) const KIND_COMMENT: &str = "engagement.comment";
@@ -234,7 +234,7 @@ impl Engagement {
         audience: &[(Uuid, Reason)],
         sender: &Sender,
     ) -> AppResult<()> {
-        let path = comment_path(&subject.info.path, row.id);
+        let path = subject.info.path.at_comment(row.id);
         for (user_id, reason) in audience {
             if *reason == Reason::Mention {
                 let notice_key = format!("engagement:mentioned:{}:{user_id}", row.id);
@@ -248,7 +248,7 @@ impl Engagement {
                     kind_of(*reason),
                     title_of(*reason, &sender.name, &subject.info.title),
                     body_of(row),
-                    &path,
+                    path.clone(),
                 ),
                 row,
                 subject,
@@ -279,7 +279,7 @@ impl Engagement {
                 KIND_COMMENT,
                 Localized::new("承認待ちのコメントがあるよ！", "A comment is waiting for your review"),
                 body_of(row),
-                comment_path(&subject.info.path, row.id),
+                subject.info.path.at_comment(row.id),
             ),
             row,
             subject,
@@ -308,7 +308,7 @@ impl Engagement {
             KIND_HEART,
             Localized::new("コメントに❤️がついたよ！", "Your comment got a heart"),
             body_of(row),
-            comment_path(&subject.info.path, row.id),
+            subject.info.path.at_comment(row.id),
         )
         .subject(subject.key.subject_type(), subject.key.id)
         .data(serde_json::json!({ "comment_id": row.id, "thread": row.parent_id, "edited_at": row.edited_at }))

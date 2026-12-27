@@ -1,17 +1,9 @@
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { ConversationScreen } from "#/features/chat/conversation-screen";
+import { parseConversationSearch } from "#/features/chat/conversation-search";
 
-// `?message=<id>` opens the conversation at that message (search hits, reports, notifications),
-// `?find=<words>` with its search open on them.
 export const Route = createFileRoute("/_app/chat/$conversationId")({
-  validateSearch: (search): { message?: string; find?: string } => ({
-    message: typeof search.message === "string" ? search.message : undefined,
-    // A number typed into the search comes back as one from the address.
-    find:
-      typeof search.find === "string" || typeof search.find === "number"
-        ? String(search.find)
-        : undefined,
-  }),
+  validateSearch: parseConversationSearch,
   component: Page,
 });
 

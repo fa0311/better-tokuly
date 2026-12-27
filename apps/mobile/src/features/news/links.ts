@@ -3,7 +3,7 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * The list (`/news`, its filters in the query), an article (`/news/<id>`,
- * and `/news/articles/<id>`, the address the server hands out) and the
+ * and `/news/articles/<id>`, an earlier address of it) and the
  * sources and the reader's interests open here. Anything else under it
  * stays on the web screens, signed in.
  */

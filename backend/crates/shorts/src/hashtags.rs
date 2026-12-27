@@ -59,8 +59,8 @@ impl HashtagRow {
     }
 
     /// Path of the hashtag page in the web app.
-    pub fn path(&self) -> String {
-        format!("/shorts/tags/{}", self.tag)
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
+        tokuly_core::pages::shorts_tag(&self.tag)
     }
 }
 
@@ -401,7 +401,7 @@ fn search_doc(hashtag: &HashtagRow) -> SearchDoc {
         owner_id: None,
         public: hashtag.use_count > 0,
         image_url: None,
-        path: hashtag.path(),
+        path: Some(hashtag.path()),
         created_at: now().timestamp(),
         score: hashtag.open_count() as f64,
         extra: serde_json::json!({ "tag": hashtag.tag, "short_count": hashtag.open_count(), "source": "shorts" }),
@@ -474,7 +474,10 @@ mod tests {
         let mut hashtag = HashtagRow { id: Uuid::now_v7(), tag: "dance".into(), use_count: 3, adults_only_count: 1 };
         let doc = search_doc(&hashtag);
         assert!(doc.public);
-        assert_eq!((doc.title.as_str(), doc.path.as_str(), doc.score), ("#dance", "/shorts/tags/dance", 2.0));
+        assert_eq!(
+            (doc.title.as_str(), doc.path.as_ref().unwrap().as_str(), doc.score),
+            ("#dance", "/shorts/tags/dance", 2.0)
+        );
         assert_eq!(doc.extra["short_count"], 2, "the document is a visitor's");
         hashtag.use_count = 1;
         assert!(search_doc(&hashtag).public, "adults find it");

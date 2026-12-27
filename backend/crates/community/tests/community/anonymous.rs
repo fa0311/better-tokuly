@@ -400,8 +400,8 @@ async fn reports_name_nobody_and_site_moderation_asks_for_the_author() {
         let as_reply = subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, viewer).await.unwrap();
         assert!(as_reply.owner_id.is_nil());
         // What is shown of the subject (title, path) says nothing about them either.
-        assert!(!as_thread.title.contains("Zebediah") && !as_thread.path.contains(&s.author.handle));
-        assert!(!as_reply.title.contains("Zebediah") && !as_reply.path.contains(&s.author.handle));
+        assert!(!as_thread.title.contains("Zebediah") && !as_thread.path.as_str().contains(&s.author.handle));
+        assert!(!as_reply.title.contains("Zebediah") && !as_reply.path.as_str().contains(&s.author.handle));
     }
     // Site moderation, working on a report, asks this domain who wrote it.
     let asked = |kind: SubjectType, id: &str| {

@@ -59,7 +59,7 @@ impl ProfileExtension for Ask {
                 .into(),
             text: text.into(),
             emoji: "💌".to_owned(),
-            path: format!("/ask/u/{handle}"),
+            path: tokuly_core::pages::ask_box(handle).into(),
             data: [
                 ("audience".to_owned(), if settings.friends_only() { "friends" } else { "signed_in" }.to_owned()),
                 ("can_ask".to_owned(), can_ask.to_string()),

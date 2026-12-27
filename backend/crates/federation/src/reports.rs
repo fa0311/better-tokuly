@@ -66,7 +66,7 @@ impl SubjectResolver for RemoteAccounts {
                 // Nobody here owns it.
                 owner_id: Uuid::nil(),
                 title: if display_name.is_empty() { shown } else { format!("{display_name} ({shown})") },
-                path: format!("/fediverse/@{username}@{host}"),
+                path: tokuly_core::pages::fediverse(format!("@{username}@{host}")),
                 image_url: None,
                 interactions_enabled: false,
                 own_replies: false,

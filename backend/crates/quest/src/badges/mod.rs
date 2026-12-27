@@ -253,7 +253,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
             format!("Earned the title \"{}\"", badge.title.en),
         );
         let entry = ActivityEntry::new(user_id, "quest.badge", activity_audience(shown), summary)
-            .path(format!("/quest/badges/{}", badge.key))
+            .path(tokuly_core::pages::quest_badge(badge.key))
             .data(serde_json::json!({ "badge_key": badge.key, "emoji": badge.emoji, "name_ja": badge.name.ja, "name_en": badge.name.en, "tier": badge.tier as i32 }));
         outbound::activity(&mut *tx, &entry).await?;
     }
@@ -269,7 +269,7 @@ async fn notify_unlocked(tx: &mut PgConnection, user_id: Uuid, badge: &BadgeDef)
         "quest.badge",
         Localized::new("バッジをゲット！", "Badge unlocked!"),
         Localized::new(ja, en),
-        format!("/quest/badges/{}", badge.key),
+        tokuly_core::pages::quest_badge(badge.key),
     )
     .data(serde_json::json!({ "badge_key": badge.key, "family": badge.family.def().key, "tier": badge.tier as i32 }));
     outbound::notify(&mut *tx, &request).await
