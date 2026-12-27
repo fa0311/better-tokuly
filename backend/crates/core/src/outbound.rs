@@ -18,6 +18,8 @@ use sqlx::PgExecutor;
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
+use crate::pages::PagePath;
+
 use crate::{
     error::AppResult,
     events::{self, Key},
@@ -70,8 +72,8 @@ pub struct NotificationRequest {
     pub body: Localized,
     /// Optional preview image.
     pub image_url: Option<String>,
-    /// Path in the app to open when tapped, e.g. `/chat/<id>`.
-    pub path: String,
+    /// The page to open when tapped, e.g. `/chat/<id>`.
+    pub path: PagePath,
     /// What the notification is about, as `(SubjectType as i32, id)`.
     pub subject: Option<(i32, Uuid)>,
     /// Notifications sharing a key replace each other (e.g. one per chat).
@@ -144,8 +146,8 @@ pub struct TellsWhere {
     pub where_id: Uuid,
     /// The title without the place, otherwise.
     pub title: Localized,
-    /// The path that leads elsewhere, otherwise.
-    pub path: String,
+    /// The page that leads elsewhere, otherwise.
+    pub path: PagePath,
 }
 
 /// What a notification does to an incoming call that the app shows on the
@@ -165,7 +167,7 @@ pub enum CallSignal {
 }
 
 impl NotificationRequest {
-    pub fn new(user_id: Uuid, kind: &str, title: Localized, body: Localized, path: impl Into<String>) -> Self {
+    pub fn new(user_id: Uuid, kind: &str, title: Localized, body: Localized, path: PagePath) -> Self {
         Self {
             user_id,
             kind: kind.to_owned(),
@@ -173,7 +175,7 @@ impl NotificationRequest {
             title,
             body,
             image_url: None,
-            path: path.into(),
+            path,
             subject: None,
             collapse_key: None,
             inbox: true,
@@ -330,9 +332,9 @@ pub struct ActivityEntry {
     pub with_user_ids: Vec<Uuid>,
     /// Short human summary, shown as-is when a client has no template for `kind`.
     pub summary: Localized,
-    /// Path in the app, e.g. `/watch/<id>`.
-    #[serde(default)]
-    pub path: String,
+    /// Its page, e.g. `/watch/<id>`; `None` for an entry that leads nowhere.
+    #[serde(default, with = "crate::pages::or_none")]
+    pub path: Option<PagePath>,
     #[serde(default)]
     pub image_url: Option<String>,
     /// Where it happened: the ID [`crate::wheres::Wheres::record`] returned
@@ -356,7 +358,7 @@ impl ActivityEntry {
             subject: None,
             with_user_ids: Vec::new(),
             summary,
-            path: String::new(),
+            path: None,
             image_url: None,
             where_id: None,
             needs_where: false,
@@ -374,8 +376,8 @@ impl ActivityEntry {
         self
     }
 
-    pub fn path(mut self, path: impl Into<String>) -> Self {
-        self.path = path.into();
+    pub fn path(mut self, path: PagePath) -> Self {
+        self.path = Some(path);
         self
     }
 
@@ -427,9 +429,9 @@ pub struct SearchDoc {
     pub public: bool,
     #[serde(default)]
     pub image_url: Option<String>,
-    /// Path in the app, e.g. `/watch/<short_id>`.
-    #[serde(default)]
-    pub path: String,
+    /// Its page, e.g. `/watch/<short_id>`; `None` when the document is taken out.
+    #[serde(default, with = "crate::pages::or_none")]
+    pub path: Option<PagePath>,
     /// Unix seconds; used for recency ranking.
     pub created_at: i64,
     /// Popularity signal for ranking (views, likes, members...).
@@ -558,10 +560,10 @@ mod tests {
     #[test]
     fn notification_builder_sets_delivery_channels() {
         let user = Uuid::now_v7();
-        let n = NotificationRequest::new(user, "social.buzz", Localized::same("t"), Localized::same("b"), "/map")
+        let n = NotificationRequest::new(user, "social.buzz", Localized::same("t"), Localized::same("b"), crate::pages::MAP)
             .push_only();
         assert!(n.push && !n.inbox);
-        let n = NotificationRequest::new(user, "x.y", Localized::same("t"), Localized::same("b"), "/").inbox_only();
+        let n = NotificationRequest::new(user, "x.y", Localized::same("t"), Localized::same("b"), crate::pages::HOME).inbox_only();
         assert!(!n.push && n.inbox);
     }
 }
