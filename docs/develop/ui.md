@@ -73,6 +73,8 @@ two versions drift apart and the difference is what people notice.
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
   linked from one row, `ProfileLinks`; on じぶん the hub below holds them instead.
+- **What the person chose to show, or made, is a card** above the tabs that leads to all of it: 参加中のコミュニティ
+  (a row of them, with ぜんぶ見る) and 作った絵文字 (how many, and the newest). A person with none has no card.
 - **What the person wrote lives in tabs**, one rail from the shared `Tabs`: ノート, 返信, メディア, ショート,
   いいね, Q&A, リスト and ログ; the open tab is in the address (`?tab=`), and each tab says so when it is
   empty. A channel's tabs (ホーム and the areas') are the same rail.
