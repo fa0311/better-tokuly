@@ -1179,7 +1179,7 @@ export default {
       PLACE: "スポット",
       NEWS_ARTICLE: "ニュース記事",
       CUSTOM_EMOJI: "絵文字",
-      QUESTION: "質問",
+      QUESTION: "質問の回答・お題",
       PLAN: "予定",
       SPACE: "ルーム",
       COMMUNITY: "コミュニティ",
@@ -1196,6 +1196,7 @@ export default {
       WATCH_PARTY: "ウォッチパーティー",
       GROUP_INVITE: "グループへの招待",
       BIRTHDATE_REQUEST: "生年月日の変更",
+      RECEIVED_QUESTION: "届いた質問",
       DROP: "ドロップ",
     },
     birthdateState: {

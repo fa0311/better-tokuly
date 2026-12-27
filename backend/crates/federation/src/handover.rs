@@ -111,20 +111,21 @@ impl Federation {
         Ok(Some(Signer { account, replaced, ready_at }))
     }
 
-    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it.
+    /// When a delivery that waits for `host` to be told looks again: after the next attempt to tell it, at whichever
+    /// of its addresses that is. The server has the key once one of them took it.
     pub(crate) async fn after_telling(&self, user_id: Uuid, host: &str) -> AppResult<DateTime<Utc>> {
-        let next: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT max(d.retry_at) FROM federation_key_handovers h
-             JOIN federation_deliveries d ON d.user_id = h.user_id AND d.inbox = h.inbox
-              AND d.kind IN ('update_actor', 'delete_actor') AND d.status IN ('pending', 'retrying')
-             WHERE h.user_id = $1 AND h.host = $2",
+        let telling: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT inbox, retry_at FROM federation_deliveries
+             WHERE user_id = $1 AND kind IN ('update_actor', 'delete_actor') AND status IN ('pending', 'retrying')",
         )
         .bind(user_id)
-        .bind(host)
-        .fetch_one(&self.core.db)
+        .fetch_all(&self.core.db)
         .await?;
         let now = Utc::now();
-        Ok(next.map_or(now, |next| next.max(now)) + AFTER_THE_UPDATE)
+        let there = telling.into_iter().filter(|(inbox, _)| host_of(inbox).as_deref() == Some(host));
+        // Without a time it is due now.
+        let next = there.map(|(_, retry_at)| retry_at.map_or(now, |at| at.max(now))).min();
+        Ok(next.unwrap_or(now) + AFTER_THE_UPDATE)
     }
 
     /// Until when the `Update` with the newest key waits because one with an older key is on its way to the same
@@ -239,20 +240,18 @@ pub(crate) async fn lock(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Opti
 /// The account's key was replaced (`former` is the one before): the servers of `inboxes` are to be told of the new one
 /// with the newest key each has taken. An `Update` with a key in between is not sent any more.
 pub(crate) async fn begin(tx: &mut PgConnection, user_id: Uuid, former: Uuid, inboxes: &[String]) -> AppResult<()> {
-    let (hosts, inboxes): (Vec<String>, Vec<&str>) =
-        inboxes.iter().filter_map(|inbox| Some((host_of(inbox)?, inbox.as_str()))).unzip();
+    let hosts: Vec<String> = inboxes.iter().filter_map(|inbox| host_of(inbox)).collect();
     sqlx::query(
-        "INSERT INTO federation_key_handovers AS h (user_id, host, inbox, former_key_id)
-         SELECT DISTINCT ON (host) $1, host, inbox, $2 FROM unnest($3::text[], $4::text[]) AS t (host, inbox)
-         ORDER BY host, inbox
-         ON CONFLICT (user_id, host) DO UPDATE SET inbox = EXCLUDED.inbox,
+        "INSERT INTO federation_key_handovers AS h (user_id, host, former_key_id)
+         SELECT DISTINCT $1::uuid, host, $2::uuid FROM unnest($3::text[]) AS t (host)
+         ORDER BY host
+         ON CONFLICT (user_id, host) DO UPDATE SET
              owed_since = CASE WHEN h.former_key_id IS NULL THEN now() ELSE h.owed_since END,
              former_key_id = COALESCE(h.former_key_id, EXCLUDED.former_key_id)",
     )
     .bind(user_id)
     .bind(former)
     .bind(hosts)
-    .bind(inboxes)
     .execute(&mut *tx)
     .await?;
     cancel_updates(tx, user_id, "the key was replaced again").await?;

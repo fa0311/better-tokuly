@@ -164,7 +164,10 @@ impl Geo {
     async fn stopped_being_friends(&self, a: Uuid, b: Uuid) -> AppResult<()> {
         self.drop_between(a, b).await?;
         self.update_maps(b, PinNews::Removed(&[a])).await?;
-        self.update_maps(a, PinNews::Removed(&[b])).await
+        self.update_maps(a, PinNews::Removed(&[b])).await?;
+        // Neither sees the other in a gathering any more.
+        self.refresh_gathering_of(a).await?;
+        self.refresh_gathering_of(b).await
     }
 
     /// Drops everything the two had set up about each other.

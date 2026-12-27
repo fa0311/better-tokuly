@@ -20,6 +20,7 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.REMOTE_ACCOUNT]: "user",
   [common.SubjectType.CUSTOM_EMOJI]: "emoji",
   [common.SubjectType.QUESTION]: "question",
+  [common.SubjectType.RECEIVED_QUESTION]: "question",
   [common.SubjectType.PLAN]: "plan",
   [common.SubjectType.SPACE]: "space",
   [common.SubjectType.COMMUNITY]: "community",

@@ -6,7 +6,16 @@ import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
 import { momentKeys, vlogKeys } from "../moments/keys";
 import { dropVlogPlaces } from "../moments/vlog";
-import { type ClientSource, journal, nextCursor, pushToAll, reread } from "../query";
+import {
+  type ClientSource,
+  goneFor,
+  journal,
+  nextCursor,
+  pushToAll,
+  rememberGone,
+  reread,
+  wasGone,
+} from "../query";
 
 /**
  * What the server says happened (`ListHappenings`), as each app's query cache
@@ -220,42 +229,11 @@ export function withHappened(listing: Listing, happening: feed.Happening): Listi
   return [happening, ...listing.filter((other) => whereOf(other) !== where.id)];
 }
 
-/**
- * Which readings something gone holds against (`docs/domains/realtime.md#client-contract`, rule 4):
- * the reading `goneReadNumber` found it gone, so what was read before goes and what was read after
- * stays. 0 is no reading: it goes whenever it was read.
- */
-const goneFor =
-  (goneReadNumber: bigint) =>
-  (readNumber: bigint): boolean =>
-    goneReadNumber === 0n || readNumber <= goneReadNumber;
-
-/** So many of the last things said to be gone are remembered: a push that crossed one is seconds late. */
-const GONE_KEPT = 500;
-
-/** By `Where` or person: the last reading that found it gone, for each query client. */
-const goneLately = new WeakMap<QueryClient, Map<string, bigint>>();
-
-function rememberGone(queryClient: QueryClient, id: string, goneReadNumber: bigint): void {
-  let gone = goneLately.get(queryClient);
-  if (!gone) {
-    gone = new Map();
-    goneLately.set(queryClient, gone);
-  }
-  const before = gone.get(id) ?? 0n;
-  // The newest last: the first one is the one to forget.
-  gone.delete(id);
-  gone.set(id, before > goneReadNumber ? before : goneReadNumber);
-  const [oldest] = gone.keys();
-  if (gone.size > GONE_KEPT && oldest !== undefined) gone.delete(oldest);
-}
-
 /** Whether something was said to be gone by a reading that is not older than the one that gave `happening`. */
 function goneSince(queryClient: QueryClient, { activity }: feed.Happening): boolean {
-  const gone = goneLately.get(queryClient);
   const readNumber = activity?.where?.readNumber ?? 0n;
   return [activity?.where?.id, activity?.actor?.id].some(
-    (id) => id !== undefined && readNumber <= (gone?.get(id) ?? -1n),
+    (id) => id !== undefined && wasGone(queryClient, id, readNumber),
   );
 }
 

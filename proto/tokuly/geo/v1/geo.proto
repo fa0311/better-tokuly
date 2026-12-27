@@ -350,6 +350,9 @@ message Gathering {
   google.protobuf.Timestamp started_at = 5;
   // At someone's home/work/school: clients suppress the "party" flame.
   bool at_private_place = 6;
+  // Which reading this comes from: a later one has a higher number. Compared
+  // with `GeoEvent.gone_read_number`, and between two of the same `id`.
+  int64 read_number = 7;
 }
 
 message GatheringMember {
@@ -1577,7 +1580,7 @@ message GeoEvent {
     // The user is no longer visible to the recipient.
     string location_removed_user_id = 2;
     Gathering gathering_updated = 3;
-    // Gathering dissolved.
+    // Gathering dissolved, or not for the recipient to see any more.
     string gathering_ended_id = 4;
     Trip trip_updated = 5;
     PlaceAlert place_alert_updated = 6;
@@ -1595,6 +1598,9 @@ message GeoEvent {
   // a `share:<token>` topic, and for a recipient whose app is not watching
   // (no snapshot of theirs is on its way). Named after its first use.
   int64 removal_sequence = 11;
+  // On `gathering_ended_id`: which reading found it gone. A `Gathering` with a
+  // higher `read_number` was read after that and stays. 0 on every other event.
+  int64 gone_read_number = 12;
 }
 
 message PlaceAlertFired {

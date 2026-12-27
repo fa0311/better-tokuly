@@ -4,7 +4,7 @@ import { ask } from "@tokuly/api";
 import {
   askKeys,
   dropFromInbox,
-  questionSubject,
+  receivedSubject,
   refreshAnswers,
   refreshInbox,
 } from "@tokuly/core/ask";
@@ -200,7 +200,7 @@ export function useQuestionActions(
         onConfirm={() => block.mutate()}
       />
       <ReportDialog
-        subject={questionSubject(id)}
+        subject={receivedSubject(id)}
         open={dialog === "report"}
         onOpenChange={(open) => !open && close()}
         label={question.text}

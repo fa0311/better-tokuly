@@ -112,7 +112,8 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   companions, time together reported to social, and gatherings are built from that alone. A gathering is shown per
   viewer: the members they see precisely (and themselves), their middle, a place name only if it follows from those
   members; fewer than two visible members is no gathering for that viewer, and the visible members must hold
-  together by themselves. `gathering_updated` is pushed only when a viewer's own view changed.
+  together by themselves. `gathering_updated` is pushed only when a viewer's own view changed. A friendship that ends
+  takes the view away at once, like a rule that changes.
 - Trips are shown to the friends they are shared with who see the traveller precisely. A trip towards a friend also
   says where that friend is, so only viewers who see both precisely get it.
 - Footprints of someone else follow their `footprints_visible_to` setting and the live position: whoever does not see
@@ -666,7 +667,10 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   share ended.
 - `visit` — to friends who see the precise pin: arrival or departure at a place they may know about; of a
   check-in, to all friends.
-- `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view.
+- `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view. Under one ID a
+  gathering may end for a viewer and be there again, so both carry the number of their reading (`read_number`,
+  `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
+  shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
 - `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 

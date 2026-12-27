@@ -33,6 +33,7 @@ export {
   parseMutedWords,
   QUESTION_MAX,
   questionSubject,
+  receivedSubject,
 } from "./model";
 export {
   complimentQueries,
