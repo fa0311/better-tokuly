@@ -12,6 +12,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
+import { relationChanged } from "#/seams/relation-changed";
 import {
   followClient,
   followKeys,
@@ -69,6 +70,7 @@ export function FollowButton({
     mutationFn: () => followClient().follow({ target: { case: "userId", value: user.id } }),
     onSuccess: (response) => {
       setState(response.state);
+      if (response.state === social.FollowState.FOLLOWING) relationChanged(queryClient);
       toast.success(
         response.state === social.FollowState.REQUESTED
           ? t("toast.requested", { name: nameOf({ user }) })
@@ -82,6 +84,7 @@ export function FollowButton({
     mutationFn: () => followClient().unfollow({ userId: user.id }),
     onSuccess: () => {
       setState(social.FollowState.NONE);
+      relationChanged(queryClient);
       setSheet(false);
       setWithdrawing(false);
       toast.success(

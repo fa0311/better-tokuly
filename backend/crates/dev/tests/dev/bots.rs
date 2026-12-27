@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> Bot {
+pub(crate) async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> Bot {
     let handle = format!("{}_{}", name.to_lowercase(), tokuly_core::ids::random_base62(6).to_lowercase());
     let request =
         CreateBotRequest { handle, display_name: name.into(), bio: "I am a bot".into(), ..Default::default() };
@@ -14,11 +14,16 @@ async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> 
     created.bot.into_option().expect("bot")
 }
 
-fn bot_id(bot: &Bot) -> String {
+pub(crate) fn bot_id(bot: &Bot) -> String {
     bot.user.as_option().expect("a bot has an account").id.clone()
 }
 
-async fn bot_token(ctx: &Ctx, owner: &tokuly_testkit::TestUser, bot: &Bot, scopes: &[&str]) -> (AccessToken, String) {
+pub(crate) async fn bot_token(
+    ctx: &Ctx,
+    owner: &tokuly_testkit::TestUser,
+    bot: &Bot,
+    scopes: &[&str],
+) -> (AccessToken, String) {
     let request = CreateBotTokenRequest {
         bot_id: bot_id(bot),
         name: "runner".into(),

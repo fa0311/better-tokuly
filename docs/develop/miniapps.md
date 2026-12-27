@@ -254,6 +254,11 @@ leaves out an application that is taken down or whose owner cannot use Tokuly. T
 - **The picker** of a chat's 「＋」→「ミニアプリ」: the one picked is sent as its link alone
   (`miniAppMessage`).
 
+Any token reads the store too (`ListMiniApps`, and `GetMiniApp` for one of them), for a directory or a launcher. Every
+token gets the same answer, whoever it acts for: no mini app for adults only (`MINI_APP_NOT_FOUND`, its owner's token
+included), no draft, no regard to blocks, and nothing of what the person allowed or opened. `ListMyMiniApps` and
+everything that opens or allows one take a session.
+
 A mini app's page, `/miniapps/<id>/about`, says what it is, who made it, the site it opens and, in
 words, what it may be given: the scopes of the approved copy, and whether the person allowed them.
 From there it is opened, sent to a chat or removed.
@@ -278,7 +283,8 @@ manifest says, until a moderator takes it off; the developer is told (`dev.mini_
   screens say it in one line, without the name.
 - Its owner always has it. Marking it (staff, or an approved update) ends what people under 18 and without a
   birthdate allowed it, and the tokens it holds for them, at once: a token given out before does not go on
-  working. The mini app is told nothing about anybody's age.
+  working. The mini app is told nothing about anybody's age, and no token can tell it from the store
+  ([above](#cards-and-the-store)).
 
 ## Security model
 

@@ -655,7 +655,8 @@ impl Chat {
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
         query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.floor());
-        query.push(" AND x.kind <> ").push_bind(msg::VIEW_ONCE);
+        // Neither names its uploads: one opens once, of the other the server knows no more than that there are some.
+        query.push(" AND x.kind <> ALL(").push_bind(vec![msg::VIEW_ONCE, msg::ENCRYPTED]).push(")");
         if !kinds.is_empty() {
             query
                 .push(" AND a.kind = ANY(")

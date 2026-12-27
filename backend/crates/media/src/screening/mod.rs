@@ -122,6 +122,8 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
         ASSET_PURPOSE_CHAT_IMAGE
         | ASSET_PURPOSE_CHAT_VIDEO
         | ASSET_PURPOSE_CHAT_FILE
+        // Ciphertext: nothing in it can be screened.
+        | ASSET_PURPOSE_CHAT_SECRET
         | ASSET_PURPOSE_STORY
         | ASSET_PURPOSE_DAY_MEMO
         | ASSET_PURPOSE_MOMENT

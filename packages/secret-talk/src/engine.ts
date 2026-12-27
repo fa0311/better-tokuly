@@ -24,7 +24,16 @@
  * that person's, with that key (section 5.3.1).
  */
 import * as mls from "ts-mls";
-import { decodePayload, encodePayload, isControl, type Payload } from "./payload";
+import { openFile, SEAL_BYTES, UnreadableFile } from "./files";
+import {
+  assetsOf,
+  decodePayload,
+  type ExternalPart,
+  encodePayload,
+  isControl,
+  type Payload,
+  partOf,
+} from "./payload";
 import { readSafetyCode, type SafetyNumber, safetyNumber } from "./safety";
 import { DEVICE, type SecretStore } from "./store";
 
@@ -91,6 +100,14 @@ export interface ServerGroup {
   open: boolean;
 }
 
+/** An encrypted upload on the server. */
+export interface FilePlace {
+  assetId: string;
+  url: string;
+  /** Bytes, encrypted. */
+  size: number;
+}
+
 export interface Claimed {
   deviceId: string;
   keyPackageId: string;
@@ -154,7 +171,13 @@ export interface SecretApi {
     epoch: number,
     ciphertext: Uint8Array,
     control: boolean,
+    /** The uploads the payload names. */
+    assetIds: string[],
   ): Promise<WireMessage>;
+  /** Where the uploads of a message are; those that are gone are not among them. */
+  locateFiles(messageId: string): Promise<FilePlace[]>;
+  /** The encrypted bytes at an address; an `UnreadableFile` when they are gone. */
+  download(url: string): Promise<Uint8Array>;
   /** Messages unsent after number `after`, in the order that happened. */
   listUnsent(
     conversationId: string,
@@ -302,6 +325,9 @@ const K = {
   pending: (conversationId: string) => `pending/${conversationId}`,
   outgoing: (conversationId: string, clientId: string) => `out/${conversationId}/${clientId}`,
   plain: (conversationId: string, messageId = "") => `plain/${conversationId}/${messageId}`,
+  /** A file of a message, decrypted. */
+  file: (conversationId: string, messageId: string, assetId = "") =>
+    `file/${conversationId}/${messageId}/${assetId}`,
   key: (deviceId: string) => `keys/${deviceId}`,
   devices: (conversationId: string) => `devices/${conversationId}`,
   /** Up to which number this device dropped what was unsent. */
@@ -534,6 +560,8 @@ interface Live {
 
 export class SecretEngine {
   private chain: Promise<unknown> = Promise.resolve();
+  /** Messages whose files are being looked up. */
+  private readonly locating = new Map<string, Promise<FilePlace[]>>();
 
   private constructor(
     private readonly options: EngineOptions,
@@ -583,18 +611,65 @@ export class SecretEngine {
     });
   }
 
-  /** Encrypts and sends one payload; returns the stored message. */
+  /**
+   * Encrypts and sends one payload; returns the stored message. `files` are the contents of the
+   * uploads it names: they stay on this device with the message.
+   */
   send(
     conversationId: string,
     members: string[],
     clientId: string,
     payload: Payload,
+    files: Array<[assetId: string, content: Uint8Array]> = [],
   ): Promise<WireMessage> {
     return this.run(() =>
       this.withDevice((device) =>
-        this.sendNow(conversationId, new Set(members), device, clientId, payload),
+        this.sendNow(conversationId, new Set(members), device, clientId, payload, files),
       ),
     );
+  }
+
+  /**
+   * A file of a message this device read: as it keeps it, or downloaded, checked, opened and kept.
+   * An `UnreadableFile` when there is none to show; any other failure may pass.
+   */
+  async file(
+    conversationId: string,
+    messageId: string,
+    assetId: string,
+  ): Promise<{ content: Uint8Array; part: ExternalPart }> {
+    const plain = await this.store.get<Plain>(K.plain(conversationId, messageId));
+    const part = plain?.kind === "message" ? partOf(plain.payload, assetId) : undefined;
+    if (!part) throw new UnreadableFile("gone");
+    const key = K.file(conversationId, messageId, assetId);
+    const kept = await this.store.get<Uint8Array>(key);
+    if (kept) return { content: kept, part };
+    const place = (await this.locate(messageId)).find((found) => found.assetId === assetId);
+    if (!place) throw new UnreadableFile("gone");
+    if (place.size !== part.size + SEAL_BYTES) throw new UnreadableFile("damaged");
+    const content = await openFile(part, await this.api.download(place.url));
+    await this.run(async () => {
+      // Unsent meanwhile: nothing of it stays, or is shown.
+      if (!(await this.store.get(K.plain(conversationId, messageId))))
+        throw new UnreadableFile("gone");
+      // A device without room for it shows it all the same, and downloads it again another time.
+      await this.store.write([[key, content]]).catch(() => {});
+    });
+    return { content, part };
+  }
+
+  /** Asks once for all files of a message that are wanted at the same time. */
+  private locate(messageId: string): Promise<FilePlace[]> {
+    const asked = this.locating.get(messageId);
+    if (asked) return asked;
+    const places = this.api
+      .locateFiles(messageId)
+      .catch((error) => {
+        throw reasonOf(error) === "MESSAGE_NOT_FOUND" ? new UnreadableFile("gone") : error;
+      })
+      .finally(() => this.locating.delete(messageId));
+    this.locating.set(messageId, places);
+    return places;
   }
 
   /** What this device read of a talk, by message id. */
@@ -669,6 +744,14 @@ export class SecretEngine {
     }
   }
 
+  /** The entries of what a message said, its files included. */
+  private async entriesOf(conversationId: string, messageIds: string[]): Promise<string[]> {
+    const files = await Promise.all(
+      messageIds.map((id) => this.store.keys(K.file(conversationId, id))),
+    );
+    return [...messageIds.map((id) => K.plain(conversationId, id)), ...files.flat()];
+  }
+
   /** What the messages said goes, with the edits of them, which say it too; `puts` in the same write. */
   private async drop(
     conversationId: string,
@@ -682,10 +765,7 @@ export class SecretEngine {
       .filter(({ id, plain }) => gone.has(id) || gone.has(editedBy(plain) ?? ""))
       .map(({ id }) => id);
     if (!removed.length && !puts.length) return;
-    await this.store.write(
-      puts,
-      removed.map((id) => K.plain(conversationId, id)),
-    );
+    await this.store.write(puts, await this.entriesOf(conversationId, removed));
     if (removed.length) this.options.onPlain?.(conversationId, [], removed);
   }
 
@@ -975,10 +1055,7 @@ export class SecretEngine {
       K.plain(live.conversationId, id),
       plain,
     ]);
-    const deletes = [
-      ...live.deletes,
-      ...live.removed.map((id) => K.plain(live.conversationId, id)),
-    ];
+    const deletes = [...live.deletes, ...(await this.entriesOf(live.conversationId, live.removed))];
     if (live.dropped) deletes.push(K.group(live.conversationId));
     else
       puts.push([K.group(live.conversationId), { ...live.record, state: encodeState(live.state) }]);
@@ -1481,6 +1558,7 @@ export class SecretEngine {
     device: DeviceRecord,
     clientId: string,
     payload: Payload,
+    files: Array<[assetId: string, content: Uint8Array]>,
   ): Promise<WireMessage> {
     members.add(this.options.userId);
     for (let attempt = 0; ; attempt++) {
@@ -1510,6 +1588,7 @@ export class SecretEngine {
           record.epoch,
           mls.encode(mls.mlsMessageEncoder, created.message),
           isControl(payload),
+          assetsOf(payload),
         );
       } catch (error) {
         if (reasonOf(error) === "STALE_EPOCH" && attempt < 2) continue;
@@ -1526,9 +1605,19 @@ export class SecretEngine {
       const kept =
         target === undefined ||
         (await this.store.get(K.plain(conversationId, target))) !== undefined;
-      await this.store.write(kept ? [[K.plain(conversationId, message.id), plain]] : [], [
-        K.outgoing(conversationId, clientId),
+      const said: Array<[string, unknown]> = kept
+        ? [[K.plain(conversationId, message.id), plain]]
+        : [];
+      const contents = files.map(([assetId, content]): [string, unknown] => [
+        K.file(conversationId, message.id, assetId),
+        content,
       ]);
+      const sent = [K.outgoing(conversationId, clientId)];
+      // A device without room for the files still knows what it said; it downloads them again.
+      await this.store.write([...said, ...contents], sent).catch((error) => {
+        if (!contents.length) throw error;
+        return this.store.write(said, sent);
+      });
       if (kept) this.options.onPlain?.(conversationId, [[message.id, plain]], []);
       return message;
     }

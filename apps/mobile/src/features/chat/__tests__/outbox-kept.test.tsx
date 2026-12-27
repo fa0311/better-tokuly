@@ -147,10 +147,13 @@ describe("text on its way when the app closes", () => {
     send(running.queryClient, "s1", { text: "ひみつ" });
     await settled();
     // Encrypted by the engine, never handed to the server as it is.
-    expect(mockSecretSend).toHaveBeenCalledWith(talk, "u1", "client-1", {
-      t: "text",
-      text: "ひみつ",
-    });
+    expect(mockSecretSend).toHaveBeenCalledWith(
+      talk,
+      "u1",
+      "client-1",
+      { t: "text", text: "ひみつ" },
+      [],
+    );
     expect(mockSend).not.toHaveBeenCalled();
     expect(useOutbox.getState().items.s1).toHaveLength(1);
     expect([...files.values()].join()).not.toContain("ひみつ");
