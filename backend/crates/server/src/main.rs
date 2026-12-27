@@ -362,7 +362,7 @@ async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
     println!("sessions: {} revoked (their accounts sign in again)", done.sessions);
     let tokens = domains.dev.revoke_every_token(cut_off).await.map_err(failed)?;
     println!(
-        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again)",
+        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again); the webhooks made with them are deleted",
         tokens.api_tokens, tokens.oauth_tokens
     );
     if !done.valkey_told {

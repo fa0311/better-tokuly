@@ -398,7 +398,7 @@ async fn deleting_a_user_closes_the_wallet_but_keeps_the_books() {
     // A payment for the dead checkout is refused rather than granted to nobody.
     fakepay.set(&provider_ref(&app, &purchase_id).await, tokuly_wallet::PaymentState::Paid);
     let err = wallet
-        .settle_purchase("fakepay", &provider_ref(&app, &purchase_id).await, tokuly_wallet::PaymentState::Paid)
+        .settle_purchase("fakepay", &provider_ref(&app, &purchase_id).await, None, tokuly_wallet::PaymentState::Paid)
         .await
         .unwrap_err();
     assert_eq!(err.reason, "PURCHASE_ORPHANED");

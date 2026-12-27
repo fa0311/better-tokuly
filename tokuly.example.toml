@@ -920,6 +920,11 @@
 # (TOKULY_WALLET_PURCHASE_TTL_MINUTES; console; restart: api, worker)
 # purchase_ttl_minutes = 60
 
+# Seconds the payment provider has for each answer (1-50). After that the outcome is not known, and
+# it is asked about again before anything else is tried.
+# (TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS; restart: api, worker)
+# payment_provider_timeout_seconds = 30
+
 # Most an account under 18 may spend in a calendar month (Japan time), in yen: coin purchases plus
 # coins sent to other people (one coin counts as ¥1). A protection: not changed from the console.
 # (TOKULY_WALLET_MINOR_MONTHLY_LIMIT_YEN; applies at once)
@@ -2143,13 +2148,14 @@
 
 # Seconds a webhook endpoint has to answer.
 # (TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS; console; restart: api, worker)
-# webhook_timeout_seconds = 10
+# webhook_timeout_seconds = 15
 
 # Attempts per delivery before giving up.
 # (TOKULY_DEV_WEBHOOK_MAX_ATTEMPTS; console; restart: api, worker)
 # webhook_max_attempts = 8
 
-# Pause before the first retry, in seconds; each further one waits four times longer, up to a day.
+# Pause before the first retry, in seconds; each further one waits four times longer, up to a day,
+# and each up to a tenth more, by chance.
 # (TOKULY_DEV_WEBHOOK_RETRY_SECONDS; console; restart: api, worker)
 # webhook_retry_seconds = 60
 

@@ -379,6 +379,14 @@ enum Bearer {
     Token(String),
 }
 
+/// The bearer token a request was made with, as the middleware reads it.
+pub fn presented_token(headers: &http::HeaderMap) -> Option<String> {
+    match bearer_token(headers.get(http::header::AUTHORIZATION)) {
+        Bearer::Token(token) => Some(token),
+        Bearer::Absent | Bearer::Malformed => None,
+    }
+}
+
 fn bearer_token(header: Option<&http::HeaderValue>) -> Bearer {
     use headers::{Authorization, Header as _, authorization};
     let Some(value) = header else { return Bearer::Absent };

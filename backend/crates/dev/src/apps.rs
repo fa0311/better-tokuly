@@ -18,6 +18,7 @@ use crate::{
     oauth::allowed_scopes,
     scopes,
     secrets::{self, SecretKind},
+    webhook_holders::may_have_webhooks,
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -357,6 +358,9 @@ impl AppService for Dev {
                 .bind(req.device_flow)
                 .execute(&mut *tx)
                 .await?;
+            if !may_have_webhooks(&fields.scopes) {
+                Self::end_webhooks_of_app(&mut tx, app.id).await?;
+            }
             if let Some(icon) = icon.apply(self, &mut tx, &app_icon_holder(app.id)).await? {
                 sqlx::query("UPDATE dev_apps SET icon = $2 WHERE id = $1").bind(app.id).bind(icon).execute(&mut *tx).await?;
             }

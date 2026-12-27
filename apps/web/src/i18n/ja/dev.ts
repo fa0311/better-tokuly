@@ -65,7 +65,8 @@ export default {
     neverUsed: "まだ使われていないよ",
     revoke: "無効にする",
     revokeTitle: "「{{name}}」を無効にする？",
-    revokeBody: "このトークンを使っているスクリプトは、すぐに動かなくなるよ。元には戻せないよ。",
+    revokeBody:
+      "このトークンを使っているスクリプトと、このトークンで作ったWebhookは、すぐに止まるよ。元には戻せないよ。",
     revoked: "トークンを無効にしたよ",
   },
   apps: {
@@ -201,8 +202,14 @@ export default {
     what: "このアプリができること({{count}})",
     revoke: "連携を解除",
     revokeTitle: "「{{name}}」の連携を解除する？",
-    revokeBody: "このアプリは、すぐにあなたのアカウントにアクセスできなくなるよ。",
+    revokeBody:
+      "このアプリは、すぐにあなたのアカウントにアクセスできなくなるよ。外部への自動送信(Webhook)も止まるよ。",
     revoked: "連携を解除したよ",
+  },
+  held: {
+    title: "外部への自動送信(Webhook)",
+    what: "送られること({{count}})",
+    nothing: "いまはなにも送られないよ",
   },
   bots: {
     title: "Bot",
@@ -285,7 +292,7 @@ export default {
     description: "メモ",
     events: "受け取るイベント",
     eventCount: "{{count}}種類のイベント",
-    status: { 1: "受信中", 2: "一時停止", 3: "自動停止" },
+    status: { 1: "動作中", 2: "一時停止", 3: "自動停止" },
     failures: "{{count}}回つづけて失敗",
     secret: "署名シークレット",
     previousSecretUntil: "前のシークレットでも署名されるのは",
@@ -420,7 +427,7 @@ export default {
     },
     webhooks: {
       title: "Webhook",
-      body: 'Webhook は `POST` で届き、本文は `{ "id", "type", "time", "data" }` の JSON だよ。`Tokuly-Signature: t=<UNIX秒>,v1=<hex>` の `v1` は、署名シークレットを鍵にした `<t>.<本文>` の HMAC-SHA256 だよ。署名を確かめて、古いタイムスタンプはことわってね。2xx を返せば成功、失敗は間隔をあけて再送されるよ。届く順番はバラバラで、同じものが2回届くこともあるから、`time` と `id` で見分けてね。',
+      body: 'Webhook は Standard Webhooks（standardwebhooks.com）の形で届くよ。`POST` の本文は `{ "id", "type", "timestamp", "data" }` の JSON で、ヘッダーの `webhook-id`・`webhook-timestamp`・`webhook-signature` で署名を確かめられるよ。各言語に公式ライブラリがあるので、それを使うのがおすすめ。\n\n2xx を返せば成功、失敗は間隔をあけて再送されるよ（`Retry-After` で待ち時間を伝えられる。`410` を返すとすぐに止まる）。届く順番はバラバラで、同じものが2回届くこともあるから、順番は `timestamp`、重複は `webhook-id` で見分けてね。\n\n`dev:write` を持つトークンなら、APIからWebhookを作れるよ。アプリのトークンで作ったWebhookは、その人の許可のもの。見たり変えたりできるのはそのアプリだけで、届くのは許可された範囲のイベントだけ、連携が解除されたり、アプリが `dev:write` を求めなくなったりすると消えるよ。使用ずみのリフレッシュトークンがもう一度使われたときも消えるから、新しいトークンで作り直してね。個人用トークンやBotのトークンで作ったものも同じで、そのトークンと一緒に終わるよ。',
       events: "イベントの種類",
     },
     method: {

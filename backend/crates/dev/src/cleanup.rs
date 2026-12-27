@@ -134,7 +134,7 @@ impl Dev {
     /// Erases what this domain holds about a deleted account: its tokens,
     /// applications (with every user's authorization of them and their
     /// mini apps), the authorizations it gave (its mini apps' with them), its
-    /// webhooks and its bots.
+    /// webhooks, whoever made them, and its bots.
     pub async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         self.forget_account_tokens(user_id).await?;
         self.remove_account_grants(user_id).await?;
@@ -167,7 +167,7 @@ impl Dev {
         for table in [
             "dev_mini_app_uses WHERE user_id",
             "dev_developer_modes WHERE user_id",
-            "dev_webhooks WHERE account_id",
+            "dev_webhook_holders WHERE account_id",
             "dev_tokens WHERE user_id",
             "dev_tokens WHERE created_by",
         ] {
@@ -319,10 +319,12 @@ impl DataExporter for DevExporter {
                  FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 ORDER BY b.created_at"
             ).await?,
             "webhooks": section(
-                "SELECT jsonb_build_object('id', w.id, 'account_id', w.account_id, 'url', w.url, 'description', w.description, 'event_types', w.event_types, 'status', w.status,
+                "SELECT jsonb_build_object('id', w.id, 'account_id', h.account_id, 'made_by_application', p.name, 'made_with_token', t.name, 'url', w.url, 'description', w.description, 'event_types', w.event_types, 'status', w.status,
                         'created_at', w.created_at)
-                 FROM dev_webhooks w
-                 WHERE w.account_id = $1 OR w.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"
+                 FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id
+                 LEFT JOIN dev_tokens t ON t.id = h.token_id
+                 LEFT JOIN dev_oauth_consents c ON c.listed_id = h.consent_id LEFT JOIN dev_apps p ON p.id::text = c.client_id
+                 WHERE h.account_id = $1 OR h.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"
             ).await?,
         }))
     }

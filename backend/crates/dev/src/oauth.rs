@@ -82,8 +82,10 @@ pub(crate) type Service = AuthorizationService<TokulyStore, oauth_as::server::Sy
 pub(crate) struct OAuth {
     /// What the consent screen, the device page and the metadata document use.
     pub server: Arc<Server>,
-    /// The token, revocation and device authorization endpoints.
+    /// The token and device authorization endpoints.
     pub service: Service,
+    /// The revocation endpoint: an application that gives a token back.
+    pub revocation: Service,
     /// The token endpoint for what came from a consent inside the mini app,
     /// and inside its draft.
     mini_app: MiniAppTokens,
@@ -117,8 +119,8 @@ impl OAuth {
         // of a feature) is added to this builder, so that they cannot
         // diverge: the token endpoint and the consent screen must be the
         // same server but for what is set below.
-        let server_over = |kind: ConsentKind, config: ServerConfig| {
-            AuthorizationServer::new(config, TokulyStore { store: store.of(kind), dev: dev.clone() })
+        let server_over = |kind: ConsentKind, config: ServerConfig, family_ends: FamilyEnds| {
+            AuthorizationServer::new(config, TokulyStore { store: store.of(kind), dev: dev.clone(), family_ends })
                 .with_secret_verifier(Box::new(ClientSecrets(core.keys.clone())))
         };
         let config = server_config(core, cfg);
@@ -130,8 +132,8 @@ impl OAuth {
         // device authorization paths are ever routed to it.
         let mut wire = config.clone();
         wire.authorization_endpoint = None;
-        let service_over = |kind: ConsentKind, config: ServerConfig| {
-            ServiceBuilder::new(Arc::new(server_over(kind, config)))
+        let service_over = |kind: ConsentKind, config: ServerConfig, family_ends: FamilyEnds| {
+            ServiceBuilder::new(Arc::new(server_over(kind, config, family_ends)))
                 .build()
                 .map_err(|e| anyhow::anyhow!("the OAuth service: {e}"))
         };
@@ -139,15 +141,16 @@ impl OAuth {
         without_refresh.issue_refresh_tokens = false;
         let mini_app = |kind: ConsentKind| -> anyhow::Result<MiniAppTokens> {
             Ok(MiniAppTokens {
-                service: service_over(kind, wire.clone())?,
-                without_refresh: service_over(kind, without_refresh.clone())?,
+                service: service_over(kind, wire.clone(), FamilyEnds::Replayed)?,
+                without_refresh: service_over(kind, without_refresh.clone(), FamilyEnds::Replayed)?,
             })
         };
         Ok(Self {
-            service: service_over(ConsentKind::Screen, wire.clone())?,
+            service: service_over(ConsentKind::Screen, wire.clone(), FamilyEnds::Replayed)?,
+            revocation: service_over(ConsentKind::Screen, wire.clone(), FamilyEnds::GivenBack)?,
             mini_app: mini_app(ConsentKind::MiniApp)?,
             mini_app_draft: mini_app(ConsentKind::MiniAppDraft)?,
-            server: Arc::new(server_over(ConsentKind::Screen, config)),
+            server: Arc::new(server_over(ConsentKind::Screen, config, FamilyEnds::Replayed)),
             store,
         })
     }
@@ -192,6 +195,18 @@ fn server_config(core: &Core, cfg: &DevConfig) -> ServerConfig {
 pub(crate) struct TokulyStore {
     store: OAuthStore,
     dev: Weak<DevInner>,
+    family_ends: FamilyEnds,
+}
+
+/// Why the library ends a family of tokens, or an access token that has none:
+/// it says only that it does, and each endpoint has one reason to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FamilyEnds {
+    /// At the token endpoint: a refresh token or a code came a second time
+    /// (RFC 9700 section 4.14.2), so somebody else holds it.
+    Replayed,
+    /// At the revocation endpoint: its application is done with it.
+    GivenBack,
 }
 
 impl TokulyStore {
@@ -212,11 +227,9 @@ impl Storage for TokulyStore {
         let app = dev.find_app(app_id).await.map_err(|e| StorageError::new(e.to_string()))?;
         // Disabled, or its owner suspended: the same answer as for an ID nobody registered.
         let Some(app) = app.filter(|app| app.is_usable(&dev.identity)) else { return Ok(None) };
-        // What a consent of this kind can be asked for: the application's own scopes, or the manifest's.
-        let asked = match self.store.kind() {
-            ConsentKind::Screen => app.scopes.clone(),
-            kind => dev.mini_app_token_scopes(app.id, kind).await.map_err(|e| StorageError::new(e.to_string()))?,
-        };
+        let mut db = dev.core.db.acquire().await.map_err(|e| StorageError::new(e.to_string()))?;
+        let asked = dev.asked_scopes(&mut db, app.id, &app.scopes, self.store.kind()).await;
+        let asked = asked.map_err(|e| StorageError::new(e.to_string()))?;
         Ok(Some(Arc::new(client_of(&app, &asked))))
     }
 
@@ -227,13 +240,19 @@ impl Storage for TokulyStore {
     }
 
     async fn delete_token(&self, access_token: &str) -> Result<(), StorageError> {
-        self.store.delete_token(access_token).await?;
+        match self.family_ends {
+            FamilyEnds::Replayed => self.store.end_replayed_token(access_token).await?,
+            FamilyEnds::GivenBack => self.store.delete_token(access_token).await?,
+        }
         let hashes = self.dev()?.core.keys.token_hashes(access_token);
         self.forget(&Removed { access_tokens: hashes, ..Default::default() }).await
     }
 
     async fn revoke_token_family(&self, family_id: &str, window: RevocationWindow) -> Result<u64, StorageError> {
-        let removed = self.store.revoke_family(family_id, window).await?;
+        let removed = match self.family_ends {
+            FamilyEnds::Replayed => self.store.revoke_replayed_family(family_id, window).await?,
+            FamilyEnds::GivenBack => self.store.revoke_family(family_id, window).await?,
+        };
         self.forget(&removed).await?;
         Ok(removed.records)
     }
@@ -771,9 +790,10 @@ impl Dev {
         Ok(())
     }
 
-    /// Revokes every token family whose grant was made by `made_before`
-    /// (`tokuly sessions revoke-all`); returns how many records went. The
-    /// applications ask again.
+    /// Revokes every token whose grant was made by `made_before`
+    /// (`tokuly sessions revoke-all`), and then every webhook an application
+    /// made; returns how many records of tokens went. The applications ask
+    /// again.
     pub(crate) async fn revoke_every_oauth_token(&self, made_before: Time) -> AppResult<u64> {
         let removed = self
             .oauth()
@@ -782,6 +802,7 @@ impl Dev {
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
+        self.end_application_webhooks().await?;
         Ok(removed.records)
     }
 

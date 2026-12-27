@@ -522,8 +522,18 @@ const SCOPES: &[Scope] = &[
         sensitive: false,
         bots: Bots::Yes,
         words: (
-            "Webhookの一覧とAPI利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
-            "See your webhooks and API usage. A delivery in the log can be read only with the permissions its event needs",
+            "自分で作ったWebhookとその配信ログ、API利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
+            "See the webhooks made with this same access, their delivery log and API usage. A delivery in the log can be read only with the permissions its event needs",
+        ),
+    },
+    Scope {
+        domain: "dev",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
+            "あなたに起きたことを、起きるたびに外部のサーバーへ送る設定（Webhook）を作る・変える・消す。送られるのは、ほかに許可した範囲のことだけだよ",
+            "Set up webhooks, which send what happens on your account to an outside server as it happens. Only what the other permissions let it see is sent",
         ),
     },
 ];
@@ -771,7 +781,7 @@ mod tests {
             .collect();
         let offered: std::collections::BTreeSet<String> = catalogue().into_iter().map(|scope| scope.scope).collect();
         assert_eq!(offered, needed);
-        for gone in ["live:admin", "dev:write", "admin:read", "spaces:join"] {
+        for gone in ["live:admin", "admin:read", "spaces:join"] {
             assert!(find(gone).is_none(), "{gone}");
         }
     }
