@@ -455,6 +455,10 @@ impl Geo {
         }
         let trips = self.delete_trips(&mut tx, &trips).await?;
         tx.commit().await?;
+        // Now, not at the end: what fails below is done again, and then nothing names these people any more.
+        affected.extend(trips.iter().map(|trip| trip.user_id));
+        affected.push(user_id);
+        self.invalidate_ctx(&affected).await;
         self.tell_deleted_trips(trips).await;
 
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
@@ -462,8 +466,6 @@ impl Geo {
         self.drop_changes(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
-        affected.push(user_id);
-        self.invalidate_ctx(&affected).await;
         Ok(())
     }
 }
