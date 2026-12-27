@@ -430,6 +430,12 @@ test("a composer says why a post would not be on the map, and lets it be once it
   await expect(onTheMap).toBeDisabled();
   await expect(onTheMap).not.toBeChecked();
 
+  // One that another app made up.
+  await report(request, me, { ...sample(HERE.lat, HERE.lng), mocked: true });
+  await compose();
+  await expect(page.getByText("ほかのアプリが場所を決めてるみたい")).toBeVisible();
+  await expect(onTheMap).toBeDisabled();
+
   await report(request, me, sample(HERE.lat, HERE.lng));
   await compose();
   await expect(page.getByText("これが見えるともだちに、いまの場所も見えるよ")).toBeVisible();

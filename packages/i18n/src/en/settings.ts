@@ -474,7 +474,7 @@ export default {
     },
     recordHistory: {
       label: "Record footprints",
-      hint: "Places you go stay on your map and your visits are kept",
+      hint: "Places you go stay on your map and your visits are kept. A location set by another app is left out",
     },
     locationHistoryDays: {
       label: "Keep location history for",

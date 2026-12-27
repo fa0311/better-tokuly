@@ -9,7 +9,8 @@
 //! in with [`crate::Social::set_position_check`].
 //!
 //! The answer is a verdict about the caller's own claim (plausible, not
-//! verified, or too coarse: the device only gives approximate locations) and
+//! verified, too coarse: the device only gives approximate locations, or
+//! mocked: the device says that another app makes its location up) and
 //! nothing else, never a position or a distance: social never learns where
 //! the account really is, and so cannot pass anything derived from it on to
 //! the people it shows the claimer to.
@@ -25,10 +26,10 @@
 //!   true position, which is what ghost mode forbids for anyone who does not
 //!   see the person precisely.
 //!   A device that only reports approximate locations (worse than 100 m)
-//!   gets `LOCATION_TOO_COARSE` instead, so it can ask for precise location.
-//! - **Bumps** refuse the shake (`LOCATION_NOT_VERIFIED` /
-//!   `LOCATION_TOO_COARSE`) before it is
-//!   published, for the same reason: a bump moved to the real position would
+//!   gets `LOCATION_TOO_COARSE` instead, so it can ask for precise location,
+//!   and one whose location another app makes up gets `LOCATION_MOCKED`:
+//!   turning location on would not help there.
+//! - **Bumps** refuse the shake for the same reasons before it is published, for the same cause: a bump moved to the real position would
 //!   tell friends of both the point between the true positions. A refused
 //!   shake can match nobody, so the other phone simply sees no bump.
 //!
@@ -56,6 +57,8 @@ pub enum Verdict {
     /// Not plausible, and the device's latest location was refused only for
     /// being too coarse (approximate location).
     TooCoarse,
+    /// The device says that its latest location is a mock one.
+    Mocked,
 }
 
 /// Decides whether a claimed position is plausible for an account, from that
@@ -77,6 +80,13 @@ pub(crate) fn too_coarse() -> AppError {
     )
 }
 
+/// The error wherever a true position is needed and the device calls the one
+/// it reported a mock one: for a claim here, and for what the geo domain
+/// decides from the position it has (opening a drop).
+pub fn mocked() -> AppError {
+    AppError::precondition("LOCATION_MOCKED", "another app sets your location; turn it off and try again")
+}
+
 /// The error for a claim the check refused (or could not confirm).
 pub(crate) fn not_verified() -> AppError {
     AppError::precondition(
@@ -94,7 +104,8 @@ impl crate::Social {
         }
     }
 
-    /// Fails with `LOCATION_NOT_VERIFIED` (or `LOCATION_TOO_COARSE`) unless
+    /// Fails with `LOCATION_NOT_VERIFIED` (or `LOCATION_TOO_COARSE`,
+    /// `LOCATION_MOCKED`) unless
     /// the claim is plausible for `user_id`.
     pub(crate) async fn require_plausible(&self, user_id: Uuid, claim: Claim) -> AppResult<()> {
         let Some(check) = self.position_check.get() else { return Err(not_verified()) };
@@ -102,6 +113,7 @@ impl crate::Social {
             Verdict::Plausible => Ok(()),
             Verdict::NotVerified => Err(not_verified()),
             Verdict::TooCoarse => Err(too_coarse()),
+            Verdict::Mocked => Err(mocked()),
         }
     }
 }

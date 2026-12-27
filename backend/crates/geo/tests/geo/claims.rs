@@ -112,7 +112,8 @@ async fn claims_follow_the_accounts_own_real_fixes() {
 
     // A mock location: nothing is plausible until a real fix comes, and that must follow from the real one.
     ctx.report(&aoi, vec![mocked(sample(spot, next_fix_time(aoi.id)))]).await;
-    assert_eq!(claims_pass(&ctx, &aoi, spot).await, (false, false), "the device mocks its location");
+    let made_up = Some("LOCATION_MOCKED".to_owned());
+    assert_eq!(claim_reasons(&ctx, &aoi, spot).await, (made_up.clone(), made_up), "the device mocks its location");
     ctx.at(&aoi, far).await;
     assert_eq!(claims_pass(&ctx, &aoi, far).await, (false, false), "no jump after a mock either");
     ctx.at(&aoi, spot).await;
