@@ -271,11 +271,13 @@ message Playback {
   string hls_url = 1;
   // WebRTC playback endpoint (WHEP).
   string whep_url = 2;
-  // Rewinding (only with DVR on). `dvr_list_url` returns the recorded
-  // timespans as JSON; `dvr_get_url` plus `&start=<RFC 3339>&duration=<seconds>`
-  // plays a range as fragmented MP4.
-  string dvr_list_url = 3;
-  string dvr_get_url = 4;
+  reserved 3, 4;
+  reserved "dvr_list_url", "dvr_get_url";
+  // Rewinding (only with DVR on): the HLS playlist of the recording from
+  // `start=<RFC 3339>` on for `duration=<seconds>`, which a player adds to the
+  // query. It may begin seconds earlier, at a key frame: `EXT-X-START` names
+  // the moment asked for.
+  string dvr_url = 9;
   // How far back viewers may rewind; 0 without DVR.
   int32 dvr_window_seconds = 5;
   // The token inside the URLs above, for players that send `Authorization:

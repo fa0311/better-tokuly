@@ -495,6 +495,11 @@ export default {
   safety: {
     title: "Check on both phones",
     lead: "When you're side by side, compare the number on both phones. If it's the same, only the devices listed here can read this talk.",
+    leadGroup:
+      "When you're next to {{name}}, compare the number on both phones. If it's the same, the devices listed here for the two of you are right.",
+    open: "Compare",
+    openWith: "Compare the number with {{name}}",
+    with: "Compare with {{name}}",
     never: "Not compared yet",
     since: "Not compared since the devices changed",
     compared: "Compared on {{date}}: the same",
@@ -513,11 +518,12 @@ export default {
     unsupported: "This device can't read QR codes. Read the digits to each other instead!",
     refused: {
       unknown: "That isn't the number of a secret talk!",
-      otherTalk: "That's another talk's number. Open the secret talk between you two!",
+      otherTalk: "That's another talk's number. Open the same secret talk on both phones!",
       version: "Your apps are different versions. Update both!",
     },
     result: {
       same: "They're the same!",
+      sameWith: "The same as {{name}}'s!",
       sameBody: "Both phones see the same devices.",
       different: "They're not the same",
       differentBody:

@@ -41,11 +41,15 @@ writing assistant and Tokuly Bot.
   - Who joins sees the history from that moment, as anyone added to a group.
   - The tags of the page for other products (Open Graph, oEmbed) name nothing of the group, and search engines are told
     not to list it.
-  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk is
-    between two people and has no invites.
+  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk
+    has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, search. Members who cannot see an answered message get no quote of it.
+- Who has read a message (`Reads` in `model.rs`, `hasRead` in `@tokuly/core/chat`): whoever was there when it was said
+  (`chat_members.joined_seq`) and has read up to it. Who came later is neither a reader nor somebody who still has it to
+  read. Where their history begins (`history_from_seq`) does not decide it: clearing the history moves that, and the others
+  are not to see from a "read" that goes away that somebody did.
 - Search (`search.rs`) finds a message by a part of its text, whatever its case, in one conversation
   (`SearchMessages`) or in all of the caller's at once (`SearchAllMessages`: conversations by their newest hit, each
   with its three newest and a count up to "more than nine").
@@ -479,7 +483,10 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     between two people who are in one already changes nothing, as in an ordinary group.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
   - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
-    and a picture, which the server would read. It is called by its members' names.
+    and a picture, which the server would read. It is called by its members' names (`groupTitle` of
+    `@tokuly/core/chat`), and calls are not offered either: they are not end-to-end encrypted.
+  - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
+    devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
 - **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
   that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
   (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
@@ -514,7 +521,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     version is refused, not compared.
   - *In a group it is pairwise*: one number for each two people, as Signal has it. One number for everybody would be void
     with every device of anybody, and proves something only when all of them stood together. What two people compared
-    stays while their own devices do. A phone that scans any member's number for it says whose it was.
+    stays while their own devices do. A phone that scans any member's number for it says whose it was;
+    the app shows each number beside that person's devices.
   - Found the same, the phone notes when and with whom, beside the talk's list of devices in the engine's store (`TalkDevices.compared`),
     and tells nobody. The note ends for good with any change of the two people's devices, also when the number is the old one again
     later, and the sheet then says that nothing was compared since. "Not the same" marks nothing and stops nothing: it
@@ -652,8 +660,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
   player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
-- **Later phases.** Mini-app cards, and a name for a group that only its members can read. The apps' screens offer no
-  secret talk of a group yet.
+- **Later phases.** Mini-app cards, and a name for a group that only its members can read.
 
 ## For other domains
 

@@ -31,7 +31,7 @@ function page(from: number, to: number) {
     hasOlder: from > 1,
     newerCursor: `after:${to}`,
     hasNewer: to < 60,
-    readCursors: [{ userId: "aoi", readSeq: 55n }],
+    readCursors: [{ userId: "aoi", joinedSeq: 0n, readSeq: 55n }],
   });
 }
 
@@ -114,7 +114,7 @@ describe("the message window", () => {
     await waitFor(() => expect(result.current.unread).toBe(false));
     expect(seqs(result.current.rows)).toEqual(Array.from({ length: 20 }, (_, i) => 41 + i));
     expect(asked).toEqual(["aroundUnread:true"]);
-    expect(useLive.getState().cursors.c1?.aoi).toBe(55n);
+    expect(useLive.getState().cursors.c1?.aoi?.readSeq).toBe(55n);
   });
 
   it("pages older messages in at the top, once however often scrolling asks", async () => {

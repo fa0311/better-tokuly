@@ -23,6 +23,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
+import { attachVideo } from "#/lib/hls";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
@@ -250,6 +251,38 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
   );
 }
 
+/** Plays a stretch of the recording of a stream on air. */
+function ClipPreview({ url }: { url: string }) {
+  const { t } = useTranslation("video");
+  const video = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!video.current) return;
+    setFailed(false);
+    const source = { hlsUrl: url, mp4Url: () => "" };
+    return attachVideo(video.current, source, { onFail: () => setFailed(true) });
+  }, [url]);
+  return (
+    <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
+      <video
+        ref={video}
+        controls
+        playsInline
+        className="size-full object-contain"
+        data-testid="clip-preview"
+      />
+      {failed && (
+        <p
+          role="alert"
+          className="absolute inset-0 grid place-items-center bg-black p-4 text-center text-sm font-bold text-white"
+        >
+          {t("player.failed")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Cutting a clip out of a stream that is on air: the last minutes up to the moment the viewer pressed "clip". */
 function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
   const { t } = useTranslation("live");
@@ -261,21 +294,15 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
   const [range, setRange] = useState(() => firstClipRange(bounds, "end"));
   /** The stretch whose recording is loaded into the preview. */
   const [previewed, setPreviewed] = useState(range);
-  const playback = stream.playback;
+  // Renewed links (the stream is read again while it runs) do not start the preview over.
+  const [recording] = useState(stream.playback?.dvrUrl);
 
-  if (!summary || !playback?.dvrGetUrl)
+  if (!summary || !recording)
     return <EmptyState emoji="📼" title={t("clip.noDvrTitle")} body={t("clip.noDvrBody")} />;
-  const previewUrl = clipRecordingUrl(playback.dvrGetUrl, startedAtMs, previewed);
+  const previewUrl = clipRecordingUrl(recording, startedAtMs, previewed);
   return (
     <>
-      <video
-        key={previewUrl}
-        src={previewUrl}
-        controls
-        playsInline
-        className="aspect-video w-full rounded-2xl bg-black"
-        data-testid="clip-preview"
-      />
+      <ClipPreview url={previewUrl} />
       <div className="mt-4">
         <RangeTimeline
           min={bounds.min}

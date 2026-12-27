@@ -2,6 +2,7 @@ import type { chat } from "@tokuly/api";
 import type { Told } from "../actions";
 import type { ClientSource } from "../query";
 import { chatKeys } from "./keys";
+import { isSecret } from "./model";
 import { contentWithin } from "./sealed";
 
 /** What the server allows when it has not told us yet (its own defaults). */
@@ -13,6 +14,8 @@ export const DEFAULT_CAPABILITIES = {
   /** Bytes of one of them, before it is encrypted; 0 on a server that takes none. */
   maxSecretFileBytes: contentWithin(1024 * 1024 * 1024),
   maxGroupMembers: 100,
+  /** The same of a secret group: a phone encrypts to every device of everybody in it. */
+  maxSecretGroupMembers: 20,
   editWindowSeconds: 900,
   requestMessageLimit: 3,
   maxPinnedMessages: 50,
@@ -43,6 +46,12 @@ export function featureOf(data: chat.Capabilities | undefined, feature: Optional
   return data ? data[feature] : "unknown";
 }
 
+/** The most members this group may have. */
+export const memberLimitOf = (
+  conversation: Pick<chat.Conversation, "kind">,
+  { maxGroupMembers, maxSecretGroupMembers }: Capabilities,
+): number => (isSecret(conversation) ? maxSecretGroupMembers : maxGroupMembers);
+
 /**
  * The limits to work with: the server's where it set one, its defaults
  * otherwise. Whether there are calls, AI or secret talks is no limit: `featureOf` answers that.
@@ -53,6 +62,7 @@ export function capabilitiesOf(data: chat.Capabilities | undefined): Capabilitie
     maxTextLength: data.maxTextLength || DEFAULT_CAPABILITIES.maxTextLength,
     maxAttachments: data.maxAttachments || DEFAULT_CAPABILITIES.maxAttachments,
     maxGroupMembers: data.maxGroupMembers || DEFAULT_CAPABILITIES.maxGroupMembers,
+    maxSecretGroupMembers: data.maxSecretGroupMembers || DEFAULT_CAPABILITIES.maxSecretGroupMembers,
     editWindowSeconds: data.editWindowSeconds || DEFAULT_CAPABILITIES.editWindowSeconds,
     requestMessageLimit: data.requestMessageLimit || DEFAULT_CAPABILITIES.requestMessageLimit,
     maxPinnedMessages: data.maxPinnedMessages || DEFAULT_CAPABILITIES.maxPinnedMessages,
