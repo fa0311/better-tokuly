@@ -445,14 +445,16 @@ test("a block takes that person out of the numbers of a note on the timeline, an
   await page.goto("/notes");
   const shown = cardById(page, note.id);
   const like = action(shown, "いいね");
+  const reply = action(shown, "返信する");
   await expect(like).toHaveText("1");
+  await expect(reply).toHaveText("1");
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
   const before = await shown.boundingBox();
 
   // From another device: this one hears of it.
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
   await expect(like).toHaveText("");
-  await expect(action(shown, "返信")).toHaveText("");
+  await expect(reply).toHaveText("");
   expect(await shown.boundingBox()).toEqual(before);
 });
 
