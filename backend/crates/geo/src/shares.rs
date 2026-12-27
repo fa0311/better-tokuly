@@ -10,6 +10,10 @@
 //! looking a link up, and the token sealed with the server secret so that
 //! the owner can be shown their links again and the pipeline can publish on
 //! the share's topic. A copy of the table opens no link.
+//!
+//! A share is over when its row says so, its time is up or its owner's account
+//! is not active (`live_share`). Whoever follows it is told by the one way out,
+//! `Geo::tell_shares_over`.
 use std::time::Duration;
 
 use buffa::Message as _;
@@ -31,6 +35,10 @@ use crate::{
 };
 
 const MAX_LABEL_CHARS: usize = 60;
+/// How often a stream looks whether its share is still running: what says that
+/// it is over is delivered at most once, and a page that missed it would keep
+/// the last pin.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
 const MAX_ACTIVE: i64 = 10;
 /// 32 base62 characters: about 190 bits.
 const TOKEN_CHARS: usize = 32;
@@ -55,6 +63,9 @@ pub(crate) struct ShareRow {
     pub expires_at: DateTime<Utc>,
     pub view_count: i32,
 }
+
+/// A share that was just ended: its owner and its sealed token.
+type EndedShare = (Uuid, Vec<u8>);
 
 const SHARE_COLUMNS: &str = "id, user_id, token_sealed, label, created_at, expires_at, view_count";
 
@@ -144,58 +155,68 @@ impl Geo {
 
     pub(crate) async fn revoke_live_share(&self, owner: Uuid, share_id: &str) -> AppResult<()> {
         let share_id = parse_id(share_id)?;
-        let sealed: Option<Vec<u8>> = sqlx::query_scalar("UPDATE geo_live_shares SET ended_at = now() WHERE id = $1 AND user_id = $2 AND ended_at IS NULL RETURNING token_sealed")
+        let ended: Vec<EndedShare> = sqlx::query_as("UPDATE geo_live_shares SET ended_at = now() WHERE id = $1 AND user_id = $2 AND ended_at IS NULL RETURNING user_id, token_sealed")
             .bind(share_id)
             .bind(owner)
-            .fetch_optional(&self.core.db)
+            .fetch_all(&self.core.db)
             .await?;
-        match sealed {
-            Some(sealed) => {
-                self.invalidate_ctx(&[owner]).await;
-                self.announce_share_end(owner, &sealed).await;
-                Ok(())
-            }
-            None => {
-                // Revoking twice is fine; revoking someone else's share is not a thing.
-                let exists: bool =
-                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM geo_live_shares WHERE id = $1 AND user_id = $2)")
-                        .bind(share_id)
-                        .bind(owner)
-                        .fetch_one(&self.core.db)
-                        .await?;
-                if exists { Ok(()) } else { Err(share_not_found()) }
-            }
+        if ended.is_empty() {
+            // Revoking twice is fine; revoking someone else's share is not a thing.
+            let exists: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM geo_live_shares WHERE id = $1 AND user_id = $2)")
+                    .bind(share_id)
+                    .bind(owner)
+                    .fetch_one(&self.core.db)
+                    .await?;
+            return if exists { Ok(()) } else { Err(share_not_found()) };
         }
+        self.tell_shares_over(&ended).await;
+        Ok(())
     }
 
-    /// Tells whoever follows a share that it is over.
-    async fn announce_share_end(&self, owner: Uuid, sealed: &[u8]) {
-        let Some(token) = self.open_share_token(sealed) else { return };
-        self.core.rt.notify_topic(&topic(&token), &frame(Event::LocationRemovedUserId(owner.to_string()))).await;
-        // Then the followers are let go: nothing more comes on this topic.
-        self.core.rt.close_topic(&topic(&token)).await;
+    /// Ends every share of an account that is on nobody's map any more. For
+    /// good: a ban that is lifted does not open a link again that said it was over.
+    pub(crate) async fn end_shares_of(&self, owner: Uuid) -> AppResult<()> {
+        let ended: Vec<EndedShare> = sqlx::query_as(
+            "UPDATE geo_live_shares SET ended_at = now() WHERE user_id = $1 AND ended_at IS NULL RETURNING user_id, token_sealed",
+        )
+        .bind(owner)
+        .fetch_all(&self.core.db)
+        .await?;
+        self.tell_shares_over(&ended).await;
+        Ok(())
+    }
+
+    /// Tells whoever follows these shares that they are over, and not why.
+    async fn tell_shares_over(&self, ended: &[EndedShare]) {
+        for (owner, sealed) in ended {
+            self.invalidate_ctx(&[*owner]).await;
+            let Some(token) = self.open_share_token(sealed) else { continue };
+            self.core.rt.notify_topic(&topic(&token), &frame(Event::LocationRemovedUserId(owner.to_string()))).await;
+            // Then the followers are let go: nothing more comes on this topic.
+            self.core.rt.close_topic(&topic(&token)).await;
+        }
     }
 
     /// Ends shares whose time is up. Returns how many ended.
     pub async fn expire_live_shares(&self) -> AppResult<u64> {
-        let ended: Vec<(Uuid, Vec<u8>)> =
+        let ended: Vec<EndedShare> =
             sqlx::query_as("UPDATE geo_live_shares SET ended_at = now() WHERE ended_at IS NULL AND expires_at <= now() RETURNING user_id, token_sealed")
                 .fetch_all(&self.core.db)
                 .await?;
-        for (owner, sealed) in &ended {
-            self.invalidate_ctx(&[*owner]).await;
-            self.announce_share_end(*owner, sealed).await;
-        }
+        self.tell_shares_over(&ended).await;
         Ok(ended.len() as u64)
     }
 
-    /// A share that is still running, by its token.
+    /// A share that is still running, by its token. One of an account that is
+    /// suspended or deleted is over from that moment, before anything is told.
     async fn live_share(&self, token: &str) -> AppResult<ShareRow> {
         if !looks_like_token(token) {
             return Err(share_not_found());
         }
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {SHARE_COLUMNS} FROM geo_live_shares WHERE token_hash = ANY($1) AND ended_at IS NULL AND expires_at > now()"
+            "SELECT {SHARE_COLUMNS} FROM geo_live_shares WHERE token_hash = ANY($1) AND ended_at IS NULL AND expires_at > now()
+             AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.deleted_at IS NULL AND u.banned_at IS NULL)"
         )))
         .bind(self.core.keys.token_hashes(token))
         .fetch_optional(&self.core.db)
@@ -223,7 +244,6 @@ impl Geo {
         self.core.cache.rate_limit(&format!("geo-share-view:{client_ip}"), 120, Duration::from_secs(60)).await?;
         let share = self.live_share(token).await?;
         let user = tokuly_identity::summary(&self.core, share.user_id).await?;
-        ensure!(!user.deleted, not_found, "SHARE_NOT_FOUND", "this share link does not exist or has ended");
         if self
             .core
             .cache
@@ -252,13 +272,16 @@ impl Geo {
         ja: bool,
     ) -> AppResult<ServiceStream<WatchLiveShareResponse>> {
         self.core.cache.rate_limit(&format!("geo-share-watch:{client_ip}"), 30, Duration::from_secs(60)).await?;
-        let share = self.live_share(token).await?;
-        // Listen before reading the current position, so no update falls in between.
-        // (The token was just looked up by its hash: it is a well-formed one.)
+        if !looks_like_token(token) {
+            return Err(share_not_found());
+        }
+        // Listen before reading anything, so neither an update nor the end falls in between.
         let mut updates = self.core.bus.subscribe(realtime::topic_subject(&topic(token))).await?;
+        let share = self.live_share(token).await?;
         let current = self.shared_location(share.user_id, ja).await?;
         let (sender, receiver) = mpsc::channel(16);
         let shutdown = self.core.shutdown.clone();
+        let (geo, token) = (self.clone(), token.to_owned());
         tokio::spawn(async move {
             if let Some(location) = current
                 && sender
@@ -271,6 +294,7 @@ impl Geo {
             let remaining = (share.expires_at - Utc::now()).to_std().unwrap_or_default();
             let expiry = tokio::time::sleep(remaining);
             tokio::pin!(expiry);
+            let mut look_again = tokio::time::interval_at(tokio::time::Instant::now() + LOOK_AGAIN, LOOK_AGAIN);
             let ended = WatchLiveShareResponse { ended: true, ..Default::default() };
             loop {
                 tokio::select! {
@@ -279,6 +303,12 @@ impl Geo {
                     _ = &mut expiry => {
                         let _ = sender.send(ended).await;
                         return;
+                    }
+                    _ = look_again.tick() => {
+                        if geo.live_share(&token).await.is_err_and(|e| e.reason == share_not_found().reason) {
+                            let _ = sender.send(ended).await;
+                            return;
+                        }
                     }
                     message = updates.next() => {
                         let Some(message) = message else { return };

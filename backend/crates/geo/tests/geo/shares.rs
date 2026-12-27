@@ -2,6 +2,7 @@
 use crate::common;
 
 use common::*;
+use serde_json::json;
 use tokuly_core::time::from_ts;
 use tokuly_proto::geo::{geo_event::Event as Push, *};
 use tokuly_testkit::{RpcError, TestUser};
@@ -237,4 +238,107 @@ async fn a_share_before_any_location_has_no_pin_yet() {
     let here = somewhere();
     ctx.at(&aoi, here).await;
     assert_at!(pin_point(open_link(&ctx, &token_of(&share)).await.unwrap().location.as_option().unwrap()), here);
+}
+
+/// The next message of an open page, but the pins it is shown first.
+async fn page_ends(page: &mut tokuly_testkit::RpcStream<WatchLiveShareResponse>, within: std::time::Duration) -> bool {
+    let end = async {
+        while let Some(message) = page.next().await {
+            if message.expect("a message").ended {
+                return true;
+            }
+        }
+        false
+    };
+    tokio::time::timeout(within, end).await.unwrap_or(false)
+}
+
+async fn set_banned(ctx: &Ctx, user: &TestUser, banned: bool) {
+    sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+        .bind(user.id)
+        .bind(banned)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+}
+
+/// Whoever has a page open is told what the signed-in friends are told, and the link is dead from the ban itself.
+#[tokio::test]
+async fn an_open_page_is_over_when_its_owner_is_suspended_or_deleted() {
+    let ctx = start().await;
+    for deleted in [false, true] {
+        let aoi = ctx.app.user("aoi").await;
+        ctx.at(&aoi, somewhere()).await;
+        let share = create_share(&ctx, &aoi, 3600, "").await.unwrap();
+        let token = token_of(&share);
+        let request = WatchLiveShareRequest { token: token.clone(), ..Default::default() };
+        let mut page = ctx.app.open_stream::<_, WatchLiveShareResponse>(WATCH, None, &request).await.unwrap();
+        assert!(page.next().await.unwrap().unwrap().location.as_option().is_some());
+        let mut topic = ctx.app.listen_topic(&format!("share:{token}")).await;
+
+        let user = json!({ "user_id": aoi.id });
+        if deleted {
+            sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+                .bind(aoi.id)
+                .execute(&ctx.app.core.db)
+                .await
+                .unwrap();
+        } else {
+            set_banned(&ctx, &aoi, true).await;
+        }
+        // Whoever comes now finds nothing, not even whose it was, before anybody is told.
+        assert_eq!(open_link(&ctx, &token).await.unwrap_err().reason, "SHARE_NOT_FOUND", "deleted: {deleted}");
+        let late = ctx.app.stream::<_, WatchLiveShareResponse>(WATCH, None, &request, 1, SOON).await;
+        assert_eq!(late.unwrap_err().reason, "SHARE_NOT_FOUND");
+
+        ctx.deliver(if deleted { "identity.user.deleted" } else { "identity.user.banned" }, aoi.id, user.clone()).await;
+        let told: Vec<_> = pushes(&mut topic, QUIET).await;
+        assert!(matches!(&told[..], [Push::LocationRemovedUserId(id)] if *id == aoi.id.to_string()), "{told:?}");
+        assert!(page_ends(&mut page, SOON).await, "deleted: {deleted}");
+
+        if !deleted {
+            // A page that said it was over was right: the link stays dead when the ban is lifted.
+            set_banned(&ctx, &aoi, false).await;
+            ctx.deliver("identity.user.unbanned", aoi.id, user).await;
+            assert_eq!(open_link(&ctx, &token).await.unwrap_err().reason, "SHARE_NOT_FOUND");
+            assert!(my_shares(&ctx, &aoi).await.is_empty());
+        }
+    }
+}
+
+/// A link is a grant of its own: what is between friends does not end it, and a stop shows as a pause.
+#[tokio::test]
+async fn what_friends_lose_sight_by_leaves_an_open_page_as_it_is() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    ctx.at(&aoi, somewhere()).await;
+    let token = token_of(&create_share(&ctx, &aoi, 3600, "").await.unwrap());
+    let mut topic = ctx.app.listen_topic(&format!("share:{token}")).await;
+    for mode in [GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN] {
+        ctx.ghost(&aoi, &[], mode, 0).await.unwrap();
+    }
+    ctx.unfriend(&aoi, &ren).await;
+    assert!(pushes(&mut topic, QUIET).await.is_empty());
+
+    let _: StopSharingResponse = ctx.location("StopSharing", &aoi, &StopSharingRequest::default()).await.unwrap();
+    let told = pushes(&mut topic, QUIET).await;
+    assert!(matches!(&told[..], [Push::Location(pin)] if pin.sharing_paused), "{told:?}");
+    assert!(open_link(&ctx, &token).await.unwrap().location.as_option().unwrap().sharing_paused);
+}
+
+/// What tells a page is delivered at most once: an end that nobody was told of is found by looking.
+#[tokio::test]
+async fn an_open_page_that_missed_the_end_finds_it() {
+    let ctx = start().await;
+    let aoi = ctx.app.user("aoi").await;
+    ctx.at(&aoi, somewhere()).await;
+    let request = WatchLiveShareRequest {
+        token: token_of(&create_share(&ctx, &aoi, 3600, "").await.unwrap()),
+        ..Default::default()
+    };
+    let mut page = ctx.app.open_stream::<_, WatchLiveShareResponse>(WATCH, None, &request).await.unwrap();
+    page.next().await.unwrap().unwrap();
+    set_banned(&ctx, &aoi, true).await;
+    assert!(page_ends(&mut page, std::time::Duration::from_secs(45)).await);
 }
