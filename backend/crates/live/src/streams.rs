@@ -223,7 +223,7 @@ impl StreamRow {
     }
 
     /// Path of the stream page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::LIVE_STREAM.path(&self.short_id)
     }
 

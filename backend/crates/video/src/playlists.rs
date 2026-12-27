@@ -93,7 +93,7 @@ impl PlaylistRow {
     }
 
     /// Path of the playlist page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::PLAYLIST.path(&self.short_id)
     }
 

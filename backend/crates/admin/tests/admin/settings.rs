@@ -76,10 +76,11 @@ fn registry() -> Arc<Registry> {
         anyhow::ensure!(Spare::from_arg_matches(m)?.floor >= 1, "TOKULY_SPARE_FLOOR must be at least 1");
         Ok(())
     });
+    const MANAGED: &[(&str, tokuly_core::pages::PagePath)] = &[("ai_", tokuly_core::pages::ADMIN_CHAT_AI)];
     let demo = SectionSpec::new("demo", Demo::augment_args)
         .live(&["limit"])
         .editable(&["limit", "slow", "token", "filed", "envd", "ai_model", "min", "note", "race"])
-        .managed(&[("ai_", "/admin/chat-ai")])
+        .managed(MANAGED)
         .check(|m, _| {
             use clap::FromArgMatches as _;
             anyhow::ensure!(Demo::from_arg_matches(m)?.min >= 1, "TOKULY_DEMO_MIN must be at least 1");

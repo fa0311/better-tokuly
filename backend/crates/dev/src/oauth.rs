@@ -160,9 +160,9 @@ pub(crate) fn issuer(core: &Core) -> String {
 
 fn server_config(core: &Core, cfg: &DevConfig) -> ServerConfig {
     let issuer = issuer(core);
-    let mut config = ServerConfig::new(issuer.clone(), core.web_url("/device"));
+    let mut config = ServerConfig::new(issuer.clone(), core.web_url(&tokuly_core::pages::DEVICE));
     // The consent screen and the device page are the web app's.
-    config.authorization_endpoint = Some(core.web_url("/oauth/authorize"));
+    config.authorization_endpoint = Some(core.web_url(&tokuly_core::pages::OAUTH_AUTHORIZE));
     config.token_endpoint = Some(format!("{issuer}/oauth/token"));
     config.revocation_endpoint = Some(format!("{issuer}/oauth/revoke"));
     config.device_authorization_endpoint = Some(format!("{issuer}/oauth/device_authorization"));
@@ -170,7 +170,7 @@ fn server_config(core: &Core, cfg: &DevConfig) -> ServerConfig {
     // a client's own `miniapp:account` tokens, with the person's ID for that mini app).
     config.introspection_endpoint = Some(format!("{issuer}/oauth/introspect"));
     config.scopes_supported = Some(scopes::catalogue().into_iter().map(|scope| scope.scope).collect());
-    config.service_documentation = Some(core.web_url("/developers"));
+    config.service_documentation = Some(core.web_url(&tokuly_core::pages::DEVELOPERS));
     // The device page fills the code in from the link (it is shown, then confirmed).
     config.include_verification_uri_complete = true;
     config.authorization_code_ttl = Duration::from_secs(cfg.auth_code_seconds);
@@ -524,7 +524,7 @@ impl Dev {
                         app.name
                     ),
                 ),
-                "/developers/authorized",
+                tokuly_core::pages::DEVELOPERS_AUTHORIZED,
             )
             .data(serde_json::json!({ "app_id": app.id, "scopes": scopes }));
             outbound::notify(&mut *tx, &notice).await?;

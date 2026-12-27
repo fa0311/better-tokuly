@@ -155,7 +155,7 @@ impl ModerationService for Admin {
                 && let Some(subject) = self.reported_subject(&staff, case.subject_type, case.subject_id).await?
             {
                 moderation_case.current_subject =
-                    CaseSubject { title: subject.title, path: subject.path, ..Default::default() }.into();
+                    CaseSubject { title: subject.title, path: subject.path.into(), ..Default::default() }.into();
             }
             // The owner's record counts their anonymous posts only where this view named them: this one.
             let revealed = case.owner_hidden.then_some((case.subject_type, case.subject_id)).filter(|_| owner_named);

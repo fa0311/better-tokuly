@@ -713,7 +713,7 @@ async fn own_pages_are_embeds_and_input_is_validated() {
 
     // The test app's public URL is http://localhost:8080; its pages are
     // described without any request.
-    let own = preview(&h, &alice, "http://localhost:8080/video/dQw4w9WgXcQ?t=42").await.expect("own page");
+    let own = preview(&h, &alice, "http://localhost:8080/watch/dQw4w9WgXcQ?t=42").await.expect("own page");
     assert_eq!(
         (own.embed_provider.as_str(), own.embed_id.as_str(), own.site_name.as_str()),
         ("tokuly", "video/dQw4w9WgXcQ", "Tokuly")

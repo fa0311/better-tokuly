@@ -31,7 +31,7 @@ pub fn realmoji_holder(user_id: Uuid, emoji: i16) -> String {
 }
 
 /// Where a moment opens in the apps.
-pub fn moment_path(moment_id: Uuid) -> String {
+pub fn moment_path(moment_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::MOMENT.path(moment_id)
 }
 

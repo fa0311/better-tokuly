@@ -69,7 +69,7 @@ pub(crate) async fn visible_intro_count(core: &Core, user_id: Uuid, hidden: &[Uu
 impl Social {
     fn invite(&self, code: String, intro_count: i64) -> Invite {
         Invite {
-            url: self.core.web_url(&format!("invite/{code}")),
+            url: self.core.web_url(&tokuly_core::pages::invite(&code)),
             code,
             intro_count: intro_count as i32,
             ..Default::default()

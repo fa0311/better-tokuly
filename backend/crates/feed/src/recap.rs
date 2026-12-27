@@ -97,10 +97,10 @@ impl Period {
     }
 
     /// Path of the recap page in the app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         match self.kind {
-            RecapPeriod::RECAP_PERIOD_YEAR => format!("/recap/{}", self.start.year()),
-            _ => format!("/recap/{}-{:02}", self.start.year(), self.start.month()),
+            RecapPeriod::RECAP_PERIOD_YEAR => tokuly_core::pages::recap(self.start.year()),
+            _ => tokuly_core::pages::recap(self.start.format("%Y-%m")),
         }
     }
 }

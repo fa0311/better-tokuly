@@ -443,18 +443,31 @@ that the generic domains drop what they attached to it:
 
 ## Addresses of pages
 
-A notification, an activity, a search document, a share and a subject's preview each carry a path: the page of
-the web app that shows the thing, which the app opens too. The address of a page that is one thing comes from
-`tokuly_core::pages` (`pages::VIDEO.path(id)`, `pages::community::thread(handle, id)`), never from a string
-written in the domain, and a link someone wrote is read back to its thing from the same entries
-(`pages::named`, behind `EngagementService.ResolveLinks`). A test there takes every published address back to
-its kind.
+A notification, an activity, a search document, a share and a subject's preview each carry the address of a
+page of the web app, which the app opens too. The address is a `tokuly_core::pages::PagePath`, and only
+`pages` makes one: the page of a thing from the table of things (`pages::VIDEO.path(id)`), every other page
+from the list (`pages::MAP`, `pages::map_friend(id)`, `pages::community::thread(handle, id)`). A domain never
+writes an address as a string: what publishes one takes the type, so an address that is not listed does not
+compile. A link someone wrote is read back to its thing from the same table (`pages::named`, behind
+`EngagementService.ResolveLinks`), and a test there takes every published address back to its kind.
 
+- An entry of the list is a URI Template (RFC 6570, expanded by `iri-string`): `/developers/apps/{id}`,
+  `/map{?friend}`. What it takes is escaped by the expansion.
+- The list is written to `packages/core/src/pages/published.json`
+  (`TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::`; the test fails when the file is out of date). A
+  unit test of the web holds every entry against the routes, asking for a whole match, and one of the app
+  against its screens. Entries that only a browser opens (a link in a mail, an address for another program) say
+  so and are not asked of the app.
+- A field that may name no page is an `Option<PagePath>`; where it is kept, the empty string still stands for
+  none (`pages::or_none`).
+- An address read back from where it was kept (an event, a job, a row) is the one value not made from the
+  list: it was when it was written.
 - A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
   under the same address.
 - The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
   the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
-  `activities`, `search_documents`, `reports`, `moderation_cases`).
+  `activities`, `search_documents`, `reports`, `moderation_cases`). Where the old address was a route too, as
+  `/hangouts/<id>` was, the route stays and leads on to the page, and `pages::named` still reads it (`ALSO`).
 
 ## Realtime pushes
 

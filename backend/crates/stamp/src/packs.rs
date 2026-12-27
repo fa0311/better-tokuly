@@ -137,7 +137,7 @@ pub async fn index(tx: &mut Transaction<'_, Postgres>, pack: &PackRow) -> AppRes
         owner_id: pack.creator_id,
         public: true,
         image_url: pack.cover_url(),
-        path: pack.path(),
+        path: Some(pack.path()),
         created_at: pack.published_at.unwrap_or(pack.created_at).timestamp(),
         score: pack.install_count as f64,
         extra: serde_json::json!({
