@@ -534,3 +534,76 @@ async fn a_server_that_takes_back_too_much_has_no_more_remembered() {
     assert_eq!(send(&ctx, &remote, "carol", &late).await, 202);
     assert_eq!(counters(&ctx, &yui, note).await, before);
 }
+
+/// The answer to a `Follow` was lost, its `Undo` ended it, and its server tries the `Follow` again. #2980, point 5, has it
+/// refused; an `Undo` that ended a follow is not remembered.
+#[tokio::test]
+#[ignore = "for the lead to decide: what an Undo that ended a follow leaves behind"]
+async fn a_follow_tried_again_after_the_undo_that_ended_it_does_not_come() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let actor = ctx.actor_url(&yui).await;
+    let follow = remote.follow("bob", &actor);
+    for (activity, followers) in [(&follow, 1), (&undo(&remote, "bob", &follow), 0), (&follow, 0)] {
+        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+        assert_eq!(ctx.follower_count(&yui).await, followers, "{activity}");
+    }
+    // Whoever follows again at once is taken: that is another follow.
+    assert_eq!(send(&ctx, &remote, "bob", &remote.follow("bob", &actor)).await, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}
+
+/// A `Block` that could not be delivered comes after its `Undo` and after the follow that was made since: nobody blocks,
+/// and they follow, there.
+#[tokio::test]
+#[ignore = "for the lead to decide: what a Block that was taken back still ends"]
+async fn a_block_that_was_taken_back_leaves_the_follow_made_since() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let actor = ctx.actor_url(&yui).await;
+    let block = remote.activity("bob", "Block", &json!(actor));
+    for activity in [&undo(&remote, "bob", &block), &remote.follow("bob", &actor), &block] {
+        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+    }
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}
+
+/// Only who did something takes it back, and only what bears just that ID.
+#[tokio::test]
+async fn a_follow_or_block_is_taken_back_by_its_own_account_and_its_own_id_alone() {
+    let ctx = start().await;
+    let (remote, other) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let actor = ctx.actor_url(&yui).await;
+    let blocked = async || {
+        let follow = ctx.rpc("FollowRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("dan") })).await;
+        follow.err().is_some_and(|reason| reason == "REMOTE_ACCOUNT_BLOCKED")
+    };
+    let (follow, block) = (remote.follow("bob", &actor), remote.activity("dan", "Block", &json!(actor)));
+    assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
+    assert_eq!(send(&ctx, &remote, "dan", &block).await, 202);
+    for done in [&follow, &block] {
+        let named = json!({ "id": done["id"], "type": done["type"] });
+        for object in [&done["id"], &named, done] {
+            // Another account of that server, and one of another server. A follow of somebody else's in full is refused.
+            for (server, name) in [(&remote, "eve"), (&other, "bob"), (&other, "dan")] {
+                assert!(matches!(send(&ctx, server, name, &undo(server, name, object)).await, 202 | 400));
+            }
+        }
+        // Not quite its ID, from the account itself.
+        let id = done["id"].as_str().unwrap();
+        let name = if done == &follow { "bob" } else { "dan" };
+        for near in [format!("{id}/"), format!("{id}#it"), format!("{id}?a"), id[..id.len() - 1].to_owned()] {
+            assert_eq!(send(&ctx, &remote, name, &undo(&remote, name, &json!(near))).await, 202);
+        }
+    }
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+    assert!(blocked().await);
+    // Nor did any of that make the account's own be refused later.
+    assert_eq!(send(&ctx, &remote, "bob", &undo(&remote, "bob", &follow["id"])).await, 202);
+    assert_eq!(send(&ctx, &remote, "dan", &undo(&remote, "dan", &block["id"])).await, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+    assert!(!blocked().await);
+}
