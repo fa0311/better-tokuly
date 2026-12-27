@@ -709,7 +709,9 @@ impl Live {
             }
         };
 
-        core.cache.rate_limit(&format!("live-chat:{}:{user_id}", stream.id), 8, Duration::from_secs(10)).await?;
+        core.cache
+            .rate_limit(limits::LIVE_CHAT, format!("{}:{user_id}", stream.id), 8, Duration::from_secs(10))
+            .await?;
         if !privileged && settings.slow_mode_seconds > 0 {
             let free = core
                 .cache

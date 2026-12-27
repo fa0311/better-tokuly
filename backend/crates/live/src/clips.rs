@@ -866,7 +866,7 @@ impl Live {
                 (video.channel_id, video.owner_id, *stream_id, Some(video.id))
             }
         };
-        core.cache.rate_limit(&format!("live-clip:{creator_id}"), 20, Duration::from_secs(600)).await?;
+        core.cache.rate_limit(limits::LIVE_CLIP, creator_id, 20, Duration::from_secs(600)).await?;
 
         let clip_id = new_id();
         let mut tx = core.db.begin().await?;

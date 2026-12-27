@@ -84,7 +84,7 @@ impl WalletService for Wallet {
         handle(async {
             let user_id = ctx.user_id()?;
             // Each call may cost a request to the payment provider.
-            self.core.cache.rate_limit(&format!("wallet:confirm:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::WALLET_CONFIRM, user_id, 60, Duration::from_secs(60)).await?;
             let purchase =
                 self.confirm_payment(user_id, parse_id(request.purchase_id)?, request.provider_proof).await?;
             ok(ConfirmPurchaseResponse {
@@ -155,7 +155,7 @@ impl WalletService for Wallet {
     ) -> ServiceResult<ClaimDailyBonusResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("wallet:daily-bonus:{user_id}"), 20, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::WALLET_DAILY_BONUS, user_id, 20, Duration::from_secs(60)).await?;
             let (coins, bonus) = self.claim_bonus(user_id).await?;
             ok(ClaimDailyBonusResponse {
                 coins,
@@ -188,10 +188,7 @@ impl WalletService for Wallet {
     ) -> ServiceResult<SetSpendingLimitResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core
-                .cache
-                .rate_limit(&format!("wallet:spending-limit:{user_id}"), 30, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(limits::WALLET_SPENDING_LIMIT, user_id, 30, Duration::from_secs(60)).await?;
             ok(SetSpendingLimitResponse {
                 limit: self.set_own_limit(user_id, request.limit_yen).await?.into(),
                 ..Default::default()

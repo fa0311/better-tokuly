@@ -509,7 +509,7 @@ impl NewsAdminService for Feed {
         handle(async {
             let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let only = parse_opt_id(request.source_id)?;
-            self.core.cache.rate_limit(&format!("feed:news-refresh:{}", admin.id), 10, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_NEWS_REFRESH, admin.id, 10, Duration::from_secs(60)).await?;
 
             let source_ids: Vec<Uuid> = match only {
                 Some(source_id) => {

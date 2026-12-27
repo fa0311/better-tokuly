@@ -136,10 +136,7 @@ impl ChannelService for Video {
             // Check what people get wrong first, so a typo does not use up the hourly allowance.
             validate::handle(&req.handle)?;
             validate::channel_name(&req.name)?;
-            self.core
-                .cache
-                .rate_limit(&format!("video-channel-create:{user_id}"), 10, Duration::from_secs(3600))
-                .await?;
+            self.core.cache.rate_limit(limits::VIDEO_CHANNEL_CREATE, user_id, 10, Duration::from_secs(3600)).await?;
             let edit = ChannelEdit {
                 handle: Some(req.handle),
                 name: Some(req.name),
@@ -254,7 +251,7 @@ impl ChannelService for Video {
     ) -> ServiceResult<CheckChannelHandleResponse> {
         handle(async {
             let limiter = ctx.maybe_user_id()?.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("video-handle-check:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::VIDEO_HANDLE_CHECK, limiter, 120, Duration::from_secs(60)).await?;
             let response = match validate::handle(request.handle) {
                 Err(error) => CheckChannelHandleResponse { reason: error.reason.into_owned(), ..Default::default() },
                 Ok(normalized) => {
@@ -428,7 +425,7 @@ impl ChannelService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let channel = channels::find_visible(core, &viewer, request.channel_id).await?;
             let level = channels::requested_level(request.notification_level)?;
-            core.cache.rate_limit(&format!("video-subscribe:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_SUBSCRIBE, user_id, 60, Duration::from_secs(60)).await?;
             if channels::subscribe(core, user_id, &channel, level).await? {
                 // Credit the video they were watching, if it is one of this channel's.
                 let source = match request.source_video_id.trim() {

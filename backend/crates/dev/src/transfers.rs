@@ -101,7 +101,7 @@ impl Dev {
         // Each offer lands in somebody's inbox.
         self.core
             .cache
-            .rate_limit(&format!("dev-bot-offer:{owner}"), OFFERS_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::DEV_BOT_OFFER, owner, OFFERS_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
 
         // Read before the transaction: it reads through the pool.

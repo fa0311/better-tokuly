@@ -473,7 +473,7 @@ impl Federation {
         let host = decidable_host(host)?;
         self.core
             .cache
-            .rate_limit(&format!("federation:hides:{user_id}"), HIDES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_HIDES, user_id, HIDES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let mut tx = self.core.db.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-hidden:' || $1::text, 0))")

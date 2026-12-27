@@ -83,7 +83,7 @@ impl Admin {
             return ctx.user_id();
         }
         let ip = ctx.client().ip;
-        self.core.cache.rate_limit(&format!("appeal-token:ip:{ip}"), TOKEN_CALLS, TOKEN_WINDOW).await?;
+        self.core.cache.rate_limit(limits::APPEAL_TOKEN_IP, ip, TOKEN_CALLS, TOKEN_WINDOW).await?;
         self.identity.suspended_account(appeal_token).await
     }
 

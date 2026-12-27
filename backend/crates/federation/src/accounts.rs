@@ -277,7 +277,7 @@ impl Federation {
     pub(crate) async fn set_enabled(&self, user_id: Uuid, enabled: bool) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("federation:setting:{user_id}"), SETTING_CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_SETTING, user_id, SETTING_CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         if !enabled {
             let mut tx = self.core.db.begin().await?;
@@ -403,7 +403,7 @@ impl Federation {
         self.require_federating(user_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("federation:rotate:{user_id}"), ROTATIONS_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::FEDERATION_ROTATE, user_id, ROTATIONS_PER_DAY, Duration::from_secs(24 * 3600))
             .await?;
         let key = generate_key().await?;
         let pem = key.public_key_pem().map_err(AppError::internal)?;

@@ -345,7 +345,7 @@ impl Admin {
         }
         self.core
             .cache
-            .rate_limit(&format!("admin-reveals:{}", staff.id), self.cfg.moderator_reveals_per_hour, REVEAL_WINDOW)
+            .rate_limit(limits::ADMIN_REVEALS, staff.id, self.cfg.moderator_reveals_per_hour, REVEAL_WINDOW)
             .await?;
         self.core.cache.set_nx(&seen, "1", REVEAL_WINDOW).await?;
         Ok(())

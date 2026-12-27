@@ -74,7 +74,7 @@ impl OverlayService for Live {
             let req = request.to_owned_message();
             let row = overlays::find_owned(core, user_id, &req.overlay_id).await?;
             // Every change makes the open widget reload.
-            core.cache.rate_limit(&format!("live-overlay-edit:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, user_id, 120, Duration::from_secs(60)).await?;
             let edit = OverlayEdit {
                 name: req.name,
                 preset: req.preset,
@@ -111,7 +111,7 @@ impl OverlayService for Live {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             let row = overlays::find_owned(core, user_id, request.overlay_id).await?;
-            core.cache.rate_limit(&format!("live-overlay-edit:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, user_id, 120, Duration::from_secs(60)).await?;
             let rotated = self.renew_overlay_token(&row).await?;
             ok(RotateOverlayTokenResponse { overlay: Some(rotated.to_proto(core, true)?).into(), ..Default::default() })
         })
@@ -125,7 +125,7 @@ impl OverlayService for Live {
     ) -> ServiceResult<GetOverlayResponse> {
         handle(async {
             let core = &self.core;
-            core.cache.rate_limit(&format!("live-overlay:{}", ctx.client().ip), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_OVERLAY, ctx.client().ip, 120, Duration::from_secs(60)).await?;
             let token = request.token.trim();
             let row = overlays::find_by_token(core, token)
                 .await?
@@ -180,7 +180,7 @@ impl OverlayService for Live {
                 .kind
                 .as_known()
                 .ok_or_else(|| AppError::invalid("ALERT_KIND_INVALID", "unknown kind of alert"))?;
-            core.cache.rate_limit(&format!("live-test-alert:{user_id}"), 30, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_TEST_ALERT, user_id, 30, Duration::from_secs(60)).await?;
             ok(SendTestAlertResponse {
                 overlay_count: self.play_test_alert(&channel, kind).await?,
                 ..Default::default()

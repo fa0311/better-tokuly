@@ -46,7 +46,7 @@ impl LivePollService for Live {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let stream = streams::find_watchable(core, &viewer, &req.stream_id).await?;
             access::require_moderator(core, stream.channel_id, stream.owner_id, user_id).await?;
-            core.cache.rate_limit(&format!("live-poll:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::LIVE_POLL, user_id, 30, Duration::from_secs(3600)).await?;
             let poll = self.open_poll(&stream, user_id, &req.question, &req.options, req.duration_seconds).await?;
             ok(CreatePollResponse { poll: Some(poll.to_proto(0)).into(), ..Default::default() })
         })
@@ -63,7 +63,7 @@ impl LivePollService for Live {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let (poll, stream) = self.visible_poll(&viewer, request.poll_id).await?;
-            core.cache.rate_limit(&format!("live-vote:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_VOTE, user_id, 60, Duration::from_secs(60)).await?;
             let updated = self.cast_vote(&stream, &poll, user_id, request.option).await?;
             ok(VotePollResponse { poll: Some(updated.to_proto(request.option)).into(), ..Default::default() })
         })
@@ -81,7 +81,7 @@ impl LivePollService for Live {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let (poll, stream) = self.visible_poll(&viewer, request.poll_id).await?;
             access::require_moderator(core, stream.channel_id, stream.owner_id, user_id).await?;
-            core.cache.rate_limit(&format!("live-moderate:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_MODERATE, user_id, 120, Duration::from_secs(60)).await?;
             let closed = self.close_poll(&stream, &poll).await?;
             ok(EndPollResponse {
                 poll: Some(polls::to_proto_for(core, &closed, Some(user_id)).await?).into(),

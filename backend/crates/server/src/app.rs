@@ -555,6 +555,7 @@ pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory as _, FromArgMatches as _, Parser as _};
+    use tokuly_core::limits;
     use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
     use tokuly_proto::{
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
@@ -834,15 +835,15 @@ mod tests {
 
         // The client's address reaches the per-client limit: once it is used
         // up, a miss is turned away (and not remembered).
+        core.cache.wait_for_counts();
         for _ in 0..120 {
-            let _ =
-                core.cache.rate_limit(&format!("media:link-image-client:{peer}"), 120, Duration::from_secs(60)).await;
+            let _ = core.cache.rate_limit(limits::MEDIA_LINK_IMAGE_CLIENT, peer, 120, Duration::from_secs(60)).await;
         }
         let other = format!("http://169.254.169.254/{}.png", uuid::Uuid::now_v7());
         let proxied = proxy_url(&core, Kind::Image, &other);
         let busy = proxied[proxied.find("/media/link-image/").unwrap()..].to_owned();
         assert_eq!(get(busy, peer).await, (503, Some("no-store".to_owned())));
-        core.cache.del(&format!("rl:media:link-image-client:{peer}")).await.unwrap();
+        core.cache.del(&limits::MEDIA_LINK_IMAGE_CLIENT.key(peer)).await.unwrap();
     }
 
     /// What a media process takes: everything that runs ffmpeg or decodes

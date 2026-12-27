@@ -215,7 +215,7 @@ impl SchoolService for School {
             // Switching study visibility is announced to every friend.
             self.core
                 .cache
-                .rate_limit(&format!("school:settings:{user_id}"), 30, std::time::Duration::from_secs(60))
+                .rate_limit(limits::SCHOOL_SETTINGS, user_id, 30, std::time::Duration::from_secs(60))
                 .await?;
             let request = request.to_owned_message();
             let before = of(&self.core, user_id).await?;

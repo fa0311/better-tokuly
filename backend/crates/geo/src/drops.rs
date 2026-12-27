@@ -339,7 +339,7 @@ impl Geo {
 
     async fn place_drop(&self, user_id: Uuid, request: CreateDropRequest) -> AppResult<Uuid> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("geo-drop:{user_id}"), 60, HOUR).await?;
+        core.cache.rate_limit(limits::GEO_DROP, user_id, 60, HOUR).await?;
         // Everything read through the pool is read before the transaction.
         let place = self.drop_spot(user_id, &request).await?;
         let (whom, content) =
@@ -922,7 +922,7 @@ impl DropService for Geo {
     ) -> ServiceResult<OpenDropResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("geo-drop-open:{user_id}"), 120, HOUR).await?;
+            self.core.cache.rate_limit(limits::GEO_DROP_OPEN, user_id, 120, HOUR).await?;
             let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
             self.open(user_id, &row).await?;

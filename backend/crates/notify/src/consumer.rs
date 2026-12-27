@@ -421,24 +421,26 @@ impl Notify {
     async fn push_budget_left(&self, request: &NotificationRequest) -> AppResult<bool> {
         let user_id = request.user_id;
         if let Some(actor_id) = request.actor_id {
-            let kind = if cannot_wait(request) { "urgent" } else { "push" };
-            let key = format!("notify-{kind}:{user_id}:{actor_id}");
-            if !self.within_rate(&key, self.cfg.push_rate_per_sender_per_minute).await? {
+            let limit = if cannot_wait(request) { limits::NOTIFY_URGENT_PAIR } else { limits::NOTIFY_PUSH_PAIR };
+            if !self
+                .within_rate(limit, format!("{user_id}:{actor_id}"), self.cfg.push_rate_per_sender_per_minute)
+                .await?
+            {
                 return Ok(false);
             }
         }
         if cannot_wait(request) {
             return Ok(true);
         }
-        self.within_rate(&format!("notify-push:{user_id}"), self.cfg.push_rate_per_minute).await
+        self.within_rate(limits::NOTIFY_PUSH, user_id, self.cfg.push_rate_per_minute).await
     }
 
     /// Counts one push against a per-minute budget of `max` (0 = no cap).
-    async fn within_rate(&self, key: &str, max: u32) -> AppResult<bool> {
+    async fn within_rate(&self, limit: Limit, who: impl std::fmt::Display, max: u32) -> AppResult<bool> {
         if max == 0 {
             return Ok(true);
         }
-        match self.core.cache.rate_limit(key, max, std::time::Duration::from_secs(60)).await {
+        match self.core.cache.rate_limit(limit, who, max, std::time::Duration::from_secs(60)).await {
             Ok(()) => Ok(true),
             Err(e) if e.code == ErrorCode::ResourceExhausted => Ok(false),
             Err(e) => Err(e),

@@ -168,7 +168,7 @@ impl Stamp {
         // Checked before any coins move: a purchase ends with the pack in the library.
         installs::ensure_room(&core.db, user_id, pack.id).await?;
         if !holding.owned {
-            core.cache.rate_limit(&format!("stamp-buy:{user_id}"), 20, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::STAMP_BUY, user_id, 20, Duration::from_secs(60)).await?;
         }
         let mut holding = holding;
         let mut tries = 0;

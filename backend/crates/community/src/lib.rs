@@ -137,15 +137,15 @@ impl Community {
         CommunityDiscoveryServiceExt::register(me, router)
     }
 
-    /// A rate limit of this domain: at most `max` of `what` per `window` for `who`.
+    /// A rate limit of this domain: at most `max` per `window` for `who`.
     pub(crate) async fn limit(
         &self,
-        what: &str,
+        limit: Limit,
         who: impl std::fmt::Display,
         max: u32,
         window: Duration,
     ) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("community:{what}:{who}"), max, window).await
+        self.core.cache.rate_limit(limit, who, max, window).await
     }
 
     /// Who answers for a subject of this domain: the author of a thread or

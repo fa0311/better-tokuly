@@ -373,12 +373,12 @@ impl Media {
         if !matches!(origin_of(core, &url), Origin::Elsewhere) {
             return Err(Refused::Unknown);
         }
-        let limited = |key: String, per_minute: u32| async move {
-            core.cache.rate_limit(&key, per_minute, Duration::from_secs(60)).await.is_err()
+        let limited = |limit: Limit, who: String, per_minute: u32| async move {
+            core.cache.rate_limit(limit, who, per_minute, Duration::from_secs(60)).await.is_err()
         };
         let client = client_key(client_ip);
         if let Some(client) = &client
-            && limited(format!("media:remote-av-client:{client}"), REQUESTS_PER_MINUTE_PER_CLIENT).await
+            && limited(limits::MEDIA_REMOTE_AV_CLIENT, client.clone(), REQUESTS_PER_MINUTE_PER_CLIENT).await
         {
             return Err(Refused::Busy);
         }
@@ -398,7 +398,7 @@ impl Media {
             return self.picture(row).await;
         }
         let server = host::server(&url);
-        if limited(format!("media:remote-av-host:{server}"), HOST_REQUESTS_PER_MINUTE).await {
+        if limited(limits::MEDIA_REMOTE_AV_HOST, server.to_string(), HOST_REQUESTS_PER_MINUTE).await {
             return Err(Refused::Busy);
         }
         // Held while the body streams, given back when it ends or the viewer goes.
@@ -504,8 +504,12 @@ impl Media {
                 }
                 Known::Nothing => {
                     if let Some(client) = client {
-                        let key = format!("media:remote-new-client:{client}");
-                        let limit = core.cache.rate_limit(&key, NEW_PER_MINUTE_PER_CLIENT, Duration::from_secs(60));
+                        let limit = core.cache.rate_limit(
+                            limits::MEDIA_REMOTE_NEW_CLIENT,
+                            client,
+                            NEW_PER_MINUTE_PER_CLIENT,
+                            Duration::from_secs(60),
+                        );
                         limit.await.map_err(|_| Refused::Busy)?;
                     }
                     let mut tx = core.db.begin().await.map_err(|error| unavailable(error.into()))?;

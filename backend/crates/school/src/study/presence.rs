@@ -160,12 +160,17 @@ impl School {
         // Not a friend, not studying, not showing it: all the same to the sender.
         let session =
             session.ok_or_else(|| AppError::precondition("NOT_STUDYING", "this person is not studying right now"))?;
-        core.cache.rate_limit(&format!("school:cheer:{from}"), 60, StdDuration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::SCHOOL_CHEER, from, 60, StdDuration::from_secs(60)).await?;
         // The cool-down has a reason of its own: the client shows the last
         // cheer as still counting, which it must not do when the sender's
         // overall limit refused this one.
         core.cache
-            .rate_limit(&format!("school:cheer:{from}:{to}"), 1, StdDuration::from_secs(CHEER_COOLDOWN_SECONDS))
+            .rate_limit(
+                limits::SCHOOL_CHEER_PAIR,
+                format!("{from}:{to}"),
+                1,
+                StdDuration::from_secs(CHEER_COOLDOWN_SECONDS),
+            )
             .await
             .map_err(|e| match e.reason.as_ref() {
                 "RATE_LIMITED" => AppError::rate_limited("CHEER_TOO_SOON", "one cheer per friend every few minutes"),

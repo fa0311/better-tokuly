@@ -225,8 +225,12 @@ impl Federation {
             return Ok(Voted::Taken);
         }
         // Not dropped like a post over its cap: whoever voted would believe that it counts. Their server tries again.
-        let key = format!("federation:votes:{}", signer.uri);
-        match self.core.cache.rate_limit(&key, VOTES_PER_MINUTE, Duration::from_secs(60)).await {
+        match self
+            .core
+            .cache
+            .rate_limit(limits::FEDERATION_VOTES, &signer.uri, VOTES_PER_MINUTE, Duration::from_secs(60))
+            .await
+        {
             Err(e) if e.reason == "RATE_LIMITED" => return Ok(Voted::TooOften),
             limit => limit?,
         }

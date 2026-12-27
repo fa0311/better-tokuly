@@ -274,7 +274,7 @@ impl Chat {
             return self.access(me, existing.id).await;
         }
         ensure!(graph::are_friends(core, me, other).await?, denied, "NOT_FRIENDS", "secret talks are between friends");
-        core.cache.rate_limit(&format!("chat-secret-start:{me}"), 20, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_SECRET_START, me, 20, Duration::from_secs(3600)).await?;
 
         let (lo, hi) = crate::conversations::pair_of(me, other);
         let mut tx = core.db.begin().await?;
@@ -397,7 +397,7 @@ impl Chat {
         self.ensure_secret_enabled()?;
         let core = &self.core;
         let user_id = auth.user_id;
-        core.cache.rate_limit(&format!("chat-secret-device:{user_id}"), 10, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_SECRET_DEVICE, user_id, 10, Duration::from_secs(3600)).await?;
         let mut tx = core.db.begin().await?;
         // One registration of an account at a time: the cap holds under races.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('chat-mls-devices:' || $1::text, 0))")
@@ -501,7 +501,7 @@ impl Chat {
             return Err(key_package_invalid());
         }
         if !packages.is_empty() {
-            core.cache.rate_limit(&format!("chat-secret-kp:{device_id}"), 60, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::CHAT_SECRET_KP, device_id, 60, Duration::from_secs(3600)).await?;
         }
         let mut tx = core.db.begin().await?;
         // The device row orders its uploads, so the cap holds under races.
@@ -635,7 +635,8 @@ impl Chat {
         let core = &self.core;
         core.cache
             .rate_limit(
-                &format!("chat-secret-claim:{}:{conversation_id}", auth.user_id),
+                limits::CHAT_SECRET_CLAIM,
+                format!("{}:{conversation_id}", auth.user_id),
                 CLAIMS_PER_HOUR,
                 Duration::from_secs(3600),
             )
@@ -700,7 +701,8 @@ impl Chat {
         let core = &self.core;
         core.cache
             .rate_limit(
-                &format!("chat-secret-commit:{}:{conversation_id}", auth.user_id),
+                limits::CHAT_SECRET_COMMIT,
+                format!("{}:{conversation_id}", auth.user_id),
                 120,
                 Duration::from_secs(3600),
             )

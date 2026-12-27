@@ -498,7 +498,7 @@ impl MiniAppService for Dev {
     ) -> ServiceResult<SetDeveloperModeResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.core.cache.rate_limit(&format!("dev-mode:{user_id}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_MODE, user_id, 60, Duration::from_secs(3600)).await?;
             let sql = if request.on {
                 "INSERT INTO dev_developer_modes (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING"
             } else {
@@ -570,7 +570,7 @@ impl MiniAppService for Dev {
                 .as_deref()
                 .map(|text| clean_text(text, MAX_DESCRIPTION_LEN, "MINI_APP_DESCRIPTION_TOO_LONG", "the description"))
                 .transpose()?;
-            self.core.cache.rate_limit(&format!("dev-mini-app-update:{owner}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_MINI_APP_UPDATE, owner, 60, Duration::from_secs(3600)).await?;
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
             let mut tx = self.core.db.begin().await?;
@@ -636,7 +636,7 @@ impl MiniAppService for Dev {
                     );
                     self.core
                         .cache
-                        .rate_limit(&format!("dev-mini-app-submit:{}", app.id), 10, Duration::from_secs(86_400))
+                        .rate_limit(limits::DEV_MINI_APP_SUBMIT, app.id, 10, Duration::from_secs(86_400))
                         .await?;
                     // Only the revision just read: an edit in between is a draft of its own.
                     sqlx::query(
@@ -692,14 +692,14 @@ impl MiniAppService for Dev {
             let auth = ctx.auth()?;
             let Some(user_id) = person(auth) else {
                 // Counted per credential: one application must not use up another's.
-                self.limit_consent(auth.session_id, "mini-app-view-token", 300).await?;
+                self.limit_consent(auth.session_id, limits::DEV_CONSENT_MINI_APP_VIEW_TOKEN, 300).await?;
                 // A draft is its owner's own, in developer mode.
                 ensure!(!request.draft, not_found, "MINI_APP_NOT_FOUND", "mini app not found");
                 let mini_app = self.public_mini_app(request.app_id).await?;
                 return ok(GetMiniAppResponse { mini_app: mini_app.into(), ..Default::default() });
             };
             // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
-            self.limit_consent(user_id, "mini-app-view", 300).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_MINI_APP_VIEW, 300).await?;
             let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
             let granted_scopes = self.allowed_scopes(&opened, user_id).await?;
             let mine = sqlx::query_scalar(
@@ -721,7 +721,7 @@ impl MiniAppService for Dev {
     ) -> ServiceResult<OpenMiniAppResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "mini-app-open", 60).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_MINI_APP_OPEN, 60).await?;
             let (_, opened) = self.openable_mini_app(request.app_id, user_id, false).await?;
             sqlx::query(
                 "INSERT INTO dev_mini_app_uses (app_id, user_id) VALUES ($1, $2)
@@ -743,7 +743,7 @@ impl MiniAppService for Dev {
     ) -> ServiceResult<ListMyMiniAppsResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "mini-app-mine", 120).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_MINI_APP_MINE, 120).await?;
             let page = Page::from_view(request.page.as_option(), MAX_STORE_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
             let (after_at, after_id) = after.unzip();
@@ -821,8 +821,8 @@ impl MiniAppService for Dev {
             let person = person(auth);
             // A search runs as the person types (debounced by the clients); each credential has a budget of its own.
             let (counted, budget) = match person {
-                Some(user_id) => (user_id, "mini-app-store"),
-                None => (auth.session_id, "mini-app-store-token"),
+                Some(user_id) => (user_id, limits::DEV_CONSENT_MINI_APP_STORE),
+                None => (auth.session_id, limits::DEV_CONSENT_MINI_APP_STORE_TOKEN),
             };
             self.limit_consent(counted, budget, 120).await?;
             let pattern = name_pattern(request.query)?;
@@ -858,7 +858,7 @@ impl MiniAppService for Dev {
     ) -> ServiceResult<GrantMiniAppResponse> {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
-            self.limit_consent(user_id, "approve", 30).await?;
+            self.limit_consent(user_id, limits::DEV_CONSENT_APPROVE, 30).await?;
             let req = request.to_owned_message();
             let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
             let granted_scopes = self.allow_mini_app(&opened, user_id, &req.scopes).await?;
@@ -895,7 +895,7 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             let req = request.to_owned_message();
             let people = parse_ids(&req.user_ids)?;
-            self.core.cache.rate_limit(&format!("dev-mini-app-people:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::DEV_MINI_APP_PEOPLE, user_id, 60, Duration::from_secs(60)).await?;
             let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
             let granted = self.allowed_scopes(&opened, user_id).await?;
             let has = |scope: &str| granted.iter().any(|granted| granted == scope);
@@ -1013,7 +1013,7 @@ impl MiniAppReviewService for Dev {
                 "OWN_APP",
                 "a mini app is reviewed by somebody else than its owner"
             );
-            self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_MINI_APP_REVIEW, app_id, 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // Only the revision the moderator read, and only while it waits.
             let decided: Option<(String, String, Option<serde_json::Value>, Vec<String>, bool)> = sqlx::query_as(
@@ -1108,7 +1108,7 @@ impl MiniAppReviewService for Dev {
                 "OWN_APP",
                 "a mini app is marked by somebody else than its owner"
             );
-            self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_MINI_APP_REVIEW, app_id, 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             let changed: Option<(String, String)> = sqlx::query_as(
                 "UPDATE dev_mini_apps SET marked_adults_only = $2 WHERE app_id = $1 AND marked_adults_only <> $2
@@ -1181,7 +1181,7 @@ impl MiniAppReviewService for Dev {
             ensure!(!reason.is_empty(), invalid, "REVIEW_NOTE_REQUIRED", "say why it is taken down");
             let app = self.find_app(app_id).await?.or_not_found("MINI_APP_NOT_FOUND", "mini app not found")?;
             ensure!(app.owner_id != moderator, denied, "OWN_APP", "a mini app is taken down by somebody else than its owner");
-            self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_MINI_APP_REVIEW, app_id, 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // A changed draft that waits is not reviewed any more either: its developer reads why first.
             let taken: Option<(String, String)> = sqlx::query_as(

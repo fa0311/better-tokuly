@@ -237,7 +237,7 @@ async fn lock_circles_of(tx: &mut Transaction<'_, Postgres>, owner: Uuid) -> App
 impl Social {
     /// Renames, deletions and reorders: each writes and announces a change.
     async fn limit_circle_edits(&self, owner: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("circle-edit:{owner}"), 300, HOUR).await
+        self.core.cache.rate_limit(limits::CIRCLE_EDIT, owner, 300, HOUR).await
     }
 
     /// `owner`'s close-friends circle, made on first use.
@@ -297,7 +297,7 @@ impl Social {
     ) -> AppResult<Circle> {
         let name = normalize_name(name)?;
         let emoji = normalize_emoji(emoji)?;
-        self.core.cache.rate_limit(&format!("circle-create:{owner}"), 30, 24 * HOUR).await?;
+        self.core.cache.rate_limit(limits::CIRCLE_CREATE, owner, 30, 24 * HOUR).await?;
         let mut tx = self.core.db.begin().await?;
         lock_circles_of(&mut tx, owner).await?;
         let (count, last): (i64, Option<i32>) =
@@ -429,7 +429,7 @@ impl Social {
             return self.get_circle(owner, circle_id).await;
         }
         let core = &self.core;
-        core.cache.rate_limit(&format!("circle-members:{owner}"), 600, HOUR).await?;
+        core.cache.rate_limit(limits::CIRCLE_MEMBERS, owner, 600, HOUR).await?;
 
         let mut tx = core.db.begin().await?;
         // Under the pair locks a tie cannot end between the check and the

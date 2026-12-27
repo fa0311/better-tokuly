@@ -208,10 +208,7 @@ impl Ask {
         key: &str,
     ) -> AppResult<(Flame, Hint, i64)> {
         check_key(key)?;
-        self.core
-            .cache
-            .rate_limit(&format!("ask:hint:{receiver}"), PURCHASES_PER_MINUTE, Duration::from_secs(60))
-            .await?;
+        self.core.cache.rate_limit(limits::ASK_HINT, receiver, PURCHASES_PER_MINUTE, Duration::from_secs(60)).await?;
         let flame = self.received_flame(receiver, flame_id).await?;
 
         let (hint, charged) = match self.hint_bought_with(flame_id, key).await? {

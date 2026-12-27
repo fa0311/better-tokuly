@@ -295,7 +295,20 @@ tests:
         values: "900x20 990x20"
       - series: 'redis_memory_max_bytes{instance="valkey"}'
         values: "1000x41"
+      # A stray one now and then; then an outage.
+      - series: 'tokuly_limits_uncounted_total{limit="all:addr",outcome="let_through"}'
+        values: "0+1x20 40+20x20"
+      - series: 'tokuly_limits_uncounted_total{limit="signin:ip",outcome="refused"}'
+        values: "0x20 0+4x20"
     alert_rule_test:
+      - { eval_time: 20m, alertname: LimitsNotCounted, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: LimitsNotCounted
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "120 calls in five minutes could not be counted against their rate limits"
+              description: "Valkey does not answer the backend in time. Limits in front of accounts, money and other people's servers refuse (`refused`), so signing in and paying fail; the others let everything through (`let_through`). See ValkeyDown and ValkeyAtMaxMemory; if neither fires, Valkey is overloaded or cut off from the backend. The backend's log names the limits (`a rate limit could not count`)."
       - eval_time: 10m
         alertname: PostgresConnectionsNearLimit
         exp_alerts:
@@ -309,7 +322,7 @@ tests:
           - exp_labels: { severity: warning, instance: valkey }
             exp_annotations:
               summary: "Valkey uses 90% of its memory"
-              description: "At `maxmemory` Valkey refuses writes (it never evicts): rate limits and sign-outs fail. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
+              description: "At `maxmemory` Valkey refuses writes (it never evicts): signing in, paying and signing out fail, and other rate limits are not applied. Raise `VALKEY_MAXMEMORY` and `VALKEY_MEM_LIMIT` in `.env`."
       - eval_time: 30m
         alertname: ValkeyAtMaxMemory
         exp_alerts:
@@ -486,7 +499,7 @@ tests:
           - exp_labels: { severity: critical }
             exp_annotations:
               summary: "Valkey does not answer"
-              description: "The exporter cannot reach Valkey: sign-in checks, rate limits and presence fail."
+              description: "The exporter cannot reach Valkey: nobody can sign in, sign up or pay, and presence is missing. Other rate limits are not applied until it is back."
       - eval_time: 15m
         alertname: HostMemoryLow
         exp_alerts:

@@ -186,7 +186,7 @@ impl Chat {
         let ConversationPresenceSignal { user_id, conversation_id, present } = signal;
         if core
             .cache
-            .rate_limit(&format!("chat-presence:{user_id}"), PRESENCE_SIGNALS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::CHAT_PRESENCE, user_id, PRESENCE_SIGNALS_PER_MINUTE, Duration::from_secs(60))
             .await
             .is_err()
         {
@@ -304,7 +304,7 @@ impl Chat {
         let TypingSignal { user_id, conversation_id, typing } = signal;
         if core
             .cache
-            .rate_limit(&format!("chat-typing:{user_id}"), TYPING_SIGNALS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::CHAT_TYPING, user_id, TYPING_SIGNALS_PER_MINUTE, Duration::from_secs(60))
             .await
             .is_err()
         {

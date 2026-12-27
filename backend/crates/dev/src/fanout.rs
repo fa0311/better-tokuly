@@ -149,7 +149,8 @@ impl Dev {
             .core
             .cache
             .rate_limit(
-                &format!("dev-webhook-out:{owner}:{host}"),
+                limits::DEV_WEBHOOK_OUT,
+                format!("{owner}:{host}"),
                 self.cfg.webhook_rate_per_minute,
                 Duration::from_secs(60),
             )

@@ -436,11 +436,15 @@ impl Federation {
         let url = self.check_remote_url(text)?;
         let host = authority(&url).ok_or(FetchError::Invalid("no host"))?;
         self.not_suspended(&url).await?;
-        for (key, limit) in [
-            (format!("federation:fetch:{host}:{}", requester_key(requester)), FETCHES_PER_HOST_PER_MINUTE),
-            (format!("federation:fetch:{host}"), FETCHES_PER_HOST_TOTAL),
+        for (who, max) in [
+            (format!("{host}:{}", requester_key(requester)), FETCHES_PER_HOST_PER_MINUTE),
+            (host, FETCHES_PER_HOST_TOTAL),
         ] {
-            self.core.cache.rate_limit(&key, limit, Duration::from_secs(60)).await.map_err(|_| FetchError::Limited)?;
+            self.core
+                .cache
+                .rate_limit(limits::FEDERATION_FETCH, who, max, Duration::from_secs(60))
+                .await
+                .map_err(|_| FetchError::Limited)?;
         }
         let key = self.instance_key().await.map_err(|e| FetchError::Failed(e.to_string()))?;
         let headers = signatures::sign_request(

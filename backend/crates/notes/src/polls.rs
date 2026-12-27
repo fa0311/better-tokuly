@@ -245,7 +245,7 @@ impl Notes {
     /// Records `user_id`'s vote in the poll of a note they can see, or of a post from another server they read.
     pub(crate) async fn vote(&self, user_id: Uuid, note_id: Uuid, picks: Picks<'_>) -> AppResult<Poll> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("notes:vote:{user_id}"), VOTES_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::NOTES_VOTE, user_id, VOTES_PER_MINUTE, Duration::from_secs(60)).await?;
         if let Some(origin) = crate::remote::origin(core, note_id).await? {
             return self.vote_elsewhere(user_id, note_id, origin, picks).await;
         }

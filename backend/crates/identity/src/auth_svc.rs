@@ -267,11 +267,7 @@ impl Identity {
         if let Some(inviter) = inviter {
             self.core
                 .cache
-                .rate_limit(
-                    &format!("signup:invite:{}", inviter.id),
-                    INVITED_SIGN_UPS_PER_DAY,
-                    Duration::from_secs(86_400),
-                )
+                .rate_limit(limits::SIGNUP_INVITE, inviter.id, INVITED_SIGN_UPS_PER_DAY, Duration::from_secs(86_400))
                 .await?;
         }
         Ok(())
@@ -281,7 +277,7 @@ impl Identity {
     /// are limited per account (20 per 10 minutes): approving a code someone
     /// else is waiting on would sign their device into this account.
     async fn device_login_by_user_code(&self, user_id: Uuid, user_code: &str) -> AppResult<(String, DeviceLogin)> {
-        self.core.cache.rate_limit(&format!("devcode:user:{user_id}"), 20, Duration::from_secs(600)).await?;
+        self.core.cache.rate_limit(limits::DEVCODE_USER, user_id, 20, Duration::from_secs(600)).await?;
         let code = normalize_user_code(user_code);
         let not_found = || AppError::not_found("DEVICE_CODE_INVALID", "this code is invalid or has expired");
         let key = self.core.cache.get_string(&format!("id:devcode:{code}")).await?.ok_or_else(not_found)?;
@@ -327,7 +323,7 @@ impl AuthService for Identity {
             let req = request.to_owned_message();
             let meta = ctx.client();
             let core = &self.core;
-            core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::SIGNUP, &meta.ip, 10, Duration::from_secs(3600)).await?;
             ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
             // Before anything the person would have to put right in vain.
             let address = users::validate_email(&req.email).ok();
@@ -428,14 +424,14 @@ impl AuthService for Identity {
                 "INVALID_CREDENTIALS",
                 "enter your email or handle and password"
             );
-            core.cache.rate_limit(&format!("signin:ip:{}", meta.ip), 30, Duration::from_secs(300)).await?;
-            core.cache.rate_limit(&format!("signin:id:{identifier}"), 10, Duration::from_secs(300)).await?;
+            core.cache.rate_limit(limits::SIGNIN_IP, &meta.ip, 30, Duration::from_secs(300)).await?;
+            core.cache.rate_limit(limits::SIGNIN_ID, &identifier, 10, Duration::from_secs(300)).await?;
             self.require_challenge_after_failures(&req.challenge_response, &meta.ip, &identifier).await?;
 
             let user = users::find_by_identifier(core, &identifier).await?;
             if let Some(user) = &user {
                 // However the account was named (handle, address), one budget.
-                core.cache.rate_limit(&format!("signin:user:{}", user.id), 10, Duration::from_secs(300)).await?;
+                core.cache.rate_limit(limits::SIGNIN_USER, user.id, 10, Duration::from_secs(300)).await?;
             }
             let password_ok =
                 crate::password::verify(&req.password, user.as_ref().and_then(|u| u.password_hash.as_deref())).await;
@@ -559,7 +555,7 @@ impl AuthService for Identity {
                 Some(user_id) => format!("user:{user_id}"),
                 None => format!("ip:{}", ctx.client().ip),
             };
-            self.core.cache.rate_limit(&format!("handle:check:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::HANDLE_CHECK, limiter, 120, Duration::from_secs(60)).await?;
             let normalized = match users::claimable_handle(request.handle) {
                 Ok(h) => h,
                 Err(reason) => {
@@ -592,10 +588,7 @@ impl AuthService for Identity {
         _request: ServiceRequest<'_, GetChallengeRequest>,
     ) -> ServiceResult<GetChallengeResponse> {
         handle(async {
-            self.core
-                .cache
-                .rate_limit(&format!("challenge:ip:{}", ctx.client().ip), 60, Duration::from_secs(300))
-                .await?;
+            self.core.cache.rate_limit(limits::CHALLENGE_IP, ctx.client().ip, 60, Duration::from_secs(300)).await?;
             let Some(provider) = self.challenge_provider() else {
                 return ok(GetChallengeResponse {
                     kind: ChallengeKind::CHALLENGE_KIND_NONE.into(),
@@ -670,10 +663,7 @@ impl AuthService for Identity {
         _request: ServiceRequest<'_, BeginPasskeySignInRequest>,
     ) -> ServiceResult<BeginPasskeySignInResponse> {
         handle(async {
-            self.core
-                .cache
-                .rate_limit(&format!("passkey:ip:{}", ctx.client().ip), 60, Duration::from_secs(300))
-                .await?;
+            self.core.cache.rate_limit(limits::PASSKEY_IP, ctx.client().ip, 60, Duration::from_secs(300)).await?;
             let (challenge_id, options_json) = Identity::begin_passkey_sign_in(self).await?;
             ok(BeginPasskeySignInResponse { challenge_id, options_json, ..Default::default() })
         })
@@ -689,7 +679,7 @@ impl AuthService for Identity {
             let req = request.to_owned_message();
             self.core
                 .cache
-                .rate_limit(&format!("passkey:finish:ip:{}", ctx.client().ip), 60, Duration::from_secs(300))
+                .rate_limit(limits::PASSKEY_FINISH_IP, ctx.client().ip, 60, Duration::from_secs(300))
                 .await?;
             let (user, admitted) =
                 Identity::finish_passkey_sign_in(self, &req.challenge_id, &req.credential_json, &ctx.client()).await?;
@@ -723,7 +713,7 @@ impl AuthService for Identity {
                 "your email is already verified"
             );
             let email = user.email.clone().or_not_found("EMAIL_MISSING", "no email address on this account")?;
-            self.core.cache.rate_limit(&format!("verify-mail:{}", user.id), 5, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::VERIFY_MAIL, user.id, 5, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             self.queue_link(&mut tx, user.id, Link::Verify, &email, None).await?;
             tx.commit().await?;
@@ -840,7 +830,7 @@ impl AuthService for Identity {
     ) -> ServiceResult<RequestPasswordResetResponse> {
         handle(async {
             let meta = ctx.client();
-            self.core.cache.rate_limit(&format!("reset:ip:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::RESET_IP, &meta.ip, 10, Duration::from_secs(3600)).await?;
             self.require_challenge(request.challenge_response).await?;
             // The answer, and how long it takes, must not tell whether the address
             // is registered: for every address one job is queued, which looks.
@@ -860,10 +850,7 @@ impl AuthService for Identity {
         request: ServiceRequest<'_, ResetPasswordRequest>,
     ) -> ServiceResult<ResetPasswordResponse> {
         handle(async {
-            self.core
-                .cache
-                .rate_limit(&format!("reset:finish:ip:{}", ctx.client().ip), 30, Duration::from_secs(3600))
-                .await?;
+            self.core.cache.rate_limit(limits::RESET_FINISH_IP, ctx.client().ip, 30, Duration::from_secs(3600)).await?;
             // Hashing a password is the most expensive thing an anonymous caller
             // can ask for: only a link that would be accepted gets that far.
             let user_id = self.require_live_email_token(request.token, &["reset"]).await?;
@@ -892,7 +879,7 @@ impl AuthService for Identity {
         handle(async {
             let req = request.to_owned_message();
             let meta = ctx.client();
-            self.core.cache.rate_limit(&format!("devlogin:ip:{}", meta.ip), 20, Duration::from_secs(600)).await?;
+            self.core.cache.rate_limit(limits::DEVLOGIN_IP, &meta.ip, 20, Duration::from_secs(600)).await?;
             let client = req.client.as_option().cloned().unwrap_or_default();
             let device_code = random_token(32);
             let key = self.core.keys.token_hash(&device_code);
@@ -934,7 +921,7 @@ impl AuthService for Identity {
         handle(async {
             let meta = ctx.client();
             let key = self.core.keys.token_hash(request.device_code);
-            self.core.cache.rate_limit(&format!("devpoll:{key}"), 120, Duration::from_secs(600)).await?;
+            self.core.cache.rate_limit(limits::DEVPOLL, &key, 120, Duration::from_secs(600)).await?;
             let Some(login) = self.core.cache.get_json::<DeviceLogin>(&format!("id:devlogin:{key}")).await? else {
                 return ok(PollDeviceLoginResponse {
                     status: DeviceLoginStatus::DEVICE_LOGIN_STATUS_EXPIRED.into(),

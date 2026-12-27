@@ -95,16 +95,16 @@ end
 return 1";
 
 async fn ensure_room_for_each(core: &Core, user_id: Uuid, recipients: &[Uuid]) -> AppResult<()> {
-    if !core.cache.enforces_rate_limits() {
-        return Ok(());
-    }
+    let limit = limits::MAP_REACTION_PAIR;
     let script = redis::Script::new(COUNT_EACH_OR_NONE);
     let mut script = script.prepare_invoke();
     for recipient in recipients {
-        script.key(format!("rl:map-reaction:{user_id}:{recipient}"));
+        script.key(limit.key(format!("{user_id}:{recipient}")));
     }
-    let counted: i64 = script.arg(MAX_PER_RECIPIENT_PER_MINUTE).arg(60).invoke_async(&mut core.cache.conn()).await?;
-    ensure!(counted == 1, rate_limited, "RATE_LIMITED", "too many reactions to this friend, slow down");
+    script.arg(MAX_PER_RECIPIENT_PER_MINUTE).arg(60);
+    let counted: Option<i64> =
+        core.cache.counted(limit, async { script.invoke_async(&mut core.cache.conn()).await }).await?;
+    ensure!(counted != Some(0), rate_limited, "RATE_LIMITED", "too many reactions to this friend, slow down");
     Ok(())
 }
 
@@ -173,7 +173,7 @@ impl Social {
             "NOT_FRIENDS",
             "map reactions can only be sent to friends"
         );
-        core.cache.rate_limit(&format!("map-reaction:{user_id}"), 120, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::MAP_REACTION, user_id, 120, Duration::from_secs(60)).await?;
         ensure_room_for_each(core, user_id, &recipients).await?;
 
         let me = tokuly_identity::summary(core, user_id).await?;

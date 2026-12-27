@@ -49,6 +49,7 @@ use crate::{
     auth::{ClientMeta, EMAIL_UNVERIFIED},
     cache::Cache,
     error::{AppError, REASON_HEADER},
+    limits,
     request_limits::{RateStatus, count_per_minute},
     time::Time,
 };
@@ -339,19 +340,11 @@ impl ApiGate {
             secret,
             recheck: self.recheck,
         };
-        if let Some(cache) =
-            self.limiter.as_ref().filter(|c| c.enforces_rate_limits() && admitted.token.rate.per_minute > 0)
-        {
-            match count_per_minute(
-                cache,
-                &format!("api:{}", admitted.token.id.simple()),
-                admitted.token.rate.per_minute,
-            )
-            .await
-            {
-                Ok(status) => admitted.rate = Some(status),
-                // A counter that cannot be reached must not take the API down with it.
-                Err(e) => tracing::warn!(error = %e, "API token rate limit could not be counted; request allowed"),
+        if let Some(cache) = self.limiter.as_ref().filter(|_| admitted.token.rate.per_minute > 0) {
+            let (who, max) = (admitted.token.id.simple(), admitted.token.rate.per_minute);
+            match count_per_minute(cache, limits::API, who, max).await {
+                Ok(status) => admitted.rate = status,
+                Err(error) => return Err(admitted.refuse(error, None, request_headers)),
             }
         }
         if admitted.rate.is_some_and(|rate| rate.exceeded) {

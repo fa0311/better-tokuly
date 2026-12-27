@@ -38,7 +38,7 @@ impl SystemService for Admin {
             let staff = Staff::admin(&ctx)?;
             // The snapshot runs several full-table counts; keep a dashboard
             // left on auto-refresh from hammering the database.
-            self.core.cache.rate_limit(&format!("admin-stats:{}", staff.id), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::ADMIN_STATS, staff.id, 30, Duration::from_secs(60)).await?;
             ok(self.server_stats().await?)
         })
         .await
@@ -93,10 +93,7 @@ impl SystemService for Admin {
         handle(async {
             let staff = Staff::admin(&ctx)?;
             // Every listing reads the stream message by message.
-            self.core
-                .cache
-                .rate_limit(&format!("admin-dead-letters:{}", staff.id), 30, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(limits::ADMIN_DEAD_LETTERS, staff.id, 30, Duration::from_secs(60)).await?;
             let request = request.to_owned_message();
             let prefix = consumer_prefix(&request.consumer_prefix)?;
             let limit =
@@ -120,7 +117,7 @@ impl SystemService for Admin {
             let staff = Staff::admin(&ctx)?;
             self.core
                 .cache
-                .rate_limit(&format!("admin-dead-letters-redrive:{}", staff.id), 10, Duration::from_secs(60))
+                .rate_limit(limits::ADMIN_DEAD_LETTERS_REDRIVE, staff.id, 10, Duration::from_secs(60))
                 .await?;
             let request = request.to_owned_message();
             let prefix = consumer_prefix(&request.consumer_prefix)?;

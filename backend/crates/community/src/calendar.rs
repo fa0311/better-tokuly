@@ -337,7 +337,7 @@ impl Community {
         };
         let online_url = if req.online { validate::online_url(&req.online_url)? } else { String::new() };
         let capacity = validate::capacity(req.capacity)?;
-        core.cache.rate_limit(&format!("community:event:{organizer}"), 20, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::COMMUNITY_EVENT, organizer, 20, Duration::from_secs(3600)).await?;
         let cover_id = parse_opt_id(&req.cover_asset_id)?;
         let cover = match cover_id {
             Some(id) => Some(assets::require_image_json(core, id, organizer, &COVER_PURPOSES).await?),
@@ -434,7 +434,7 @@ impl Community {
         };
         let online_url =
             if online { edit.online_url.clone().unwrap_or_else(|| event.online_url.clone()) } else { String::new() };
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
 
         let new_cover = cover.as_ref().and_then(|(id, _)| *id);
         let shown = assets::admit(core, new_cover.as_slice(), assets::Audience::OPEN).await?;
@@ -521,7 +521,7 @@ impl Community {
         let actor = Self::require_manager(access, event)?;
         let reason = validate::reason(reason, false)?;
         let community = &access.community;
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let cancelled: Option<EventRow> = sqlx::query_as(concat!(
             "UPDATE community_events AS e SET cancelled_at = now(), cancel_reason = $2
@@ -574,7 +574,7 @@ impl Community {
     pub(crate) async fn delete_event(&self, access: &Access, event: &EventRow) -> AppResult<()> {
         let actor = Self::require_manager(access, event)?;
         let community = &access.community;
-        self.limit("event-edit", actor, 30, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_EVENT_EDIT, actor, 30, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let removed = self.remove_event(&mut tx, event).await?;
         if removed && actor != event.organizer_id {
@@ -737,7 +737,7 @@ impl Community {
         let user_id = access.require_active()?.user_id;
         let community = &access.community;
         // Every change of mind moves the waitlist and tells someone.
-        self.limit("rsvp", user_id, 30, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_RSVP, user_id, 30, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let locked = lock_event(&mut tx, event.id).await?;
         ensure!(!locked.is_cancelled(), precondition, "EVENT_CANCELLED", "this event was cancelled");
@@ -944,7 +944,7 @@ impl Community {
         // Six digits can be tried: keep the tries few.
         self.core
             .cache
-            .rate_limit(&format!("community:check-in:{}:{user_id}", event.id), 10, Duration::from_secs(60))
+            .rate_limit(limits::COMMUNITY_CHECK_IN, format!("{}:{user_id}", event.id), 10, Duration::from_secs(60))
             .await?;
         ensure!(
             code_matches(&self.core.keys, event.id, self.check_in_step(now()), code),
@@ -981,7 +981,7 @@ impl Community {
             "MEMBER_NOT_FOUND",
             "this user is not a member of the community"
         );
-        self.limit("check-in-by-hand", actor, 600, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_CHECK_IN_BY_HAND, actor, 600, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         lock_event(&mut tx, event.id).await?;
         let current: Option<i32> =

@@ -236,7 +236,7 @@ impl Community {
     /// push to everyone (pins, locks, announcements, channel and safety
     /// settings): generous for moderating, too small for flooding.
     pub(crate) async fn staff_limit(&self, actor: Uuid) -> AppResult<()> {
-        self.limit("staff", actor, 240, Duration::from_secs(3600)).await
+        self.limit(limits::COMMUNITY_STAFF, actor, 240, Duration::from_secs(3600)).await
     }
 
     /// Who wrote a thread, as notifications may name them.
@@ -499,7 +499,7 @@ impl Community {
             "TOO_MANY_EDITS",
             "a thread can be edited {MAX_EDITS} times"
         );
-        self.limit("edit", member.user_id, 30, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_EDIT, member.user_id, 30, Duration::from_secs(60)).await?;
         let has_poll: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM community_polls WHERE thread_id = $1)")
             .bind(thread.id)
             .fetch_one(&core.db)
@@ -961,7 +961,8 @@ impl Community {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("community:announce:{}", thread.community_id),
+                    limits::COMMUNITY_ANNOUNCE,
+                    thread.community_id,
                     ANNOUNCEMENTS_PER_HOUR,
                     Duration::from_secs(3600),
                 )

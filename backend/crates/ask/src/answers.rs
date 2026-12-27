@@ -124,7 +124,7 @@ pub(crate) const TEXTS: TextTable = TextTable {
 
 impl Ask {
     async fn limit_answers(&self, owner: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("ask:answer:{owner}"), ANSWERS_PER_HOUR, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::ASK_ANSWER, owner, ANSWERS_PER_HOUR, Duration::from_secs(3600)).await
     }
 
     /// An uploaded image of `owner`, ready to be stored.

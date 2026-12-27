@@ -352,6 +352,7 @@ impl TestApp {
             let who = postgres::who_connects(&e.to_string());
             panic!("testkit: cannot connect to the dev infrastructure ({e}). Run tools/dev/infra.sh up{who}")
         });
+        core.cache.wait_for_counts();
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
         // Where the audit log of the admin domain is not among the parts under test.

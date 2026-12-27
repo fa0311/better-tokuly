@@ -76,7 +76,7 @@ use crate::{
 /// a player that asks a moment late).
 const DVR_SLACK_SECONDS: i64 = 30;
 /// Wrong secrets one address may present per minute before it is refused outright.
-const MAX_FAILURES_PER_MINUTE: i64 = 10;
+const MAX_FAILURES_PER_MINUTE: u32 = 10;
 
 /// What the media server asks.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -370,22 +370,15 @@ impl Live {
     }
 
     /// Whether `peer` has presented too many wrong secrets lately.
-    async fn locked_out(&self, peer: &str) -> bool {
-        let count: Option<i64> = redis::cmd("GET")
-            .arg(format!("live:hook-failures:{peer}"))
-            .query_async(&mut self.core.cache.conn())
-            .await
-            .unwrap_or(None);
-        count.unwrap_or(0) >= MAX_FAILURES_PER_MINUTE
+    async fn locked_out(&self, peer: &str) -> AppResult<bool> {
+        self.core.cache.is_used_up(limits::LIVE_HOOK_FAILURES, peer, MAX_FAILURES_PER_MINUTE).await
     }
 
+    /// Counts a wrong secret. [`Self::locked_out`] says when there were too
+    /// many: this one is refused as it is.
     async fn note_failure(&self, peer: &str) {
-        let key = format!("live:hook-failures:{peer}");
-        let mut conn = self.core.cache.conn();
-        let counted: Result<i64, _> = redis::cmd("INCR").arg(&key).query_async(&mut conn).await;
-        if counted.is_ok_and(|count| count == 1) {
-            let _: Result<(), _> = redis::cmd("EXPIRE").arg(&key).arg(60).query_async(&mut conn).await;
-        }
+        let minute = std::time::Duration::from_secs(60);
+        let _ = self.core.cache.rate_limit(limits::LIVE_HOOK_FAILURES, peer, MAX_FAILURES_PER_MINUTE, minute).await;
     }
 }
 
@@ -402,8 +395,10 @@ async fn auth(
 ) -> StatusCode {
     let peer =
         peer.map(|Extension(ConnectInfo(address))| address.ip().to_string()).unwrap_or_else(|| "unknown".to_owned());
-    if live.locked_out(&peer).await {
-        return StatusCode::TOO_MANY_REQUESTS;
+    match live.locked_out(&peer).await {
+        Ok(false) => {}
+        Ok(true) => return StatusCode::TOO_MANY_REQUESTS,
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE,
     }
     let authentic = presented_secret(&headers).is_some_and(|secret| live.hook_secret_matches(&secret));
     if !authentic {

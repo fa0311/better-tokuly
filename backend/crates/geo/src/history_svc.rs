@@ -607,7 +607,7 @@ impl HistoryService for Geo {
             // An open end reaches past "now" so that samples still on their way are covered.
             let to = to.unwrap_or_else(|| Utc::now() + Duration::days(1));
             let include_footprints = req.include_footprints;
-            self.core.cache.rate_limit(&format!("geo-delete-history:{user_id}"), 20, std::time::Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_DELETE_HISTORY, user_id, 20, std::time::Duration::from_secs(3600)).await?;
 
             // Under the pipeline lock: a sample being processed must not write
             // back what is being deleted.

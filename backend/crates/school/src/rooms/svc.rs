@@ -10,13 +10,13 @@ use crate::School;
 impl School {
     /// Bounds how fast one account can look at rooms.
     async fn limit_room_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:rooms:{user_id}"), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_ROOMS, user_id, 240, Duration::from_secs(60)).await
     }
 
     /// Bounds the host's and members' changes that are pushed to everyone
     /// following the room (and, for what a member studies, to their friends).
     async fn limit_room_changes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:room-change:{user_id}"), 30, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_ROOM_CHANGE, user_id, 30, Duration::from_secs(60)).await
     }
 }
 

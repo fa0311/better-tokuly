@@ -266,7 +266,7 @@ impl Geo {
         near: Option<Point>,
         limit: usize,
     ) -> AppResult<FoundPlaces> {
-        self.core.cache.rate_limit(&format!("geo-place-search:{viewer}"), 120, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::GEO_PLACE_SEARCH, viewer, 120, Duration::from_secs(60)).await?;
         let friends = graph::friend_ids(&self.core, viewer).await?;
         let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
         let visible = known_to_sql("$2");
@@ -353,7 +353,7 @@ impl PlaceService for Geo {
             let visibility = places::clean_visibility(req.visibility, label)?;
             let category = places::clean_category(&req.category)?;
             let photo = self.place_photo(owner, &req.photo_asset_id).await?;
-            self.core.cache.rate_limit(&format!("geo-place:{owner}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_PLACE, owner, 60, Duration::from_secs(3600)).await?;
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM geo_places WHERE owner_id = $1").bind(owner).fetch_one(&self.core.db).await?;
             ensure!(count < MAX_PLACES, precondition, "TOO_MANY_PLACES", "at most {MAX_PLACES} places per account");
 
@@ -740,7 +740,7 @@ impl PlaceService for Geo {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
             let (lat, lng) = places::clean_point(req.position.as_option())?;
-            self.core.cache.rate_limit(&format!("geo-geocode:{user_id}"), 240, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_GEOCODE, user_id, 240, Duration::from_secs(60)).await?;
             let ja = match req.language.trim() {
                 "" => self.speaks_japanese(user_id).await?,
                 language => language.to_ascii_lowercase().starts_with("ja"),
@@ -794,7 +794,7 @@ impl PlaceService for Geo {
                 }
                 None => bail!(invalid, "MISSING_TARGET", "say where you are: a place or a position"),
             };
-            self.core.cache.rate_limit(&format!("geo-checkin:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_CHECKIN, user_id, 30, Duration::from_secs(3600)).await?;
             let area = Gazetteer::shared().area(center.0, center.1);
             let ja = owner_ctx.ja;
             let checked_in_at = Utc::now();

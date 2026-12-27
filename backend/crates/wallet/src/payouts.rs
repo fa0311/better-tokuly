@@ -231,7 +231,7 @@ impl Wallet {
         );
         self.core
             .cache
-            .rate_limit(&format!("wallet:payout-request:{user_id}"), 10, std::time::Duration::from_secs(24 * 3600))
+            .rate_limit(limits::WALLET_PAYOUT_REQUEST, user_id, 10, std::time::Duration::from_secs(24 * 3600))
             .await?;
 
         let payout_id = new_id();

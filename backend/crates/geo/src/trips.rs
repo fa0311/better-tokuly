@@ -622,7 +622,7 @@ impl TripService for Geo {
                 sharees = self.company(user_id, Some(&self.outing_of(plan_id, user_id).await?)).await?;
             }
             let origin = self.position_of(user_id).await?;
-            self.core.cache.rate_limit(&format!("geo-trip:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::GEO_TRIP, user_id, 30, Duration::from_secs(3600)).await?;
 
             let route = self.route(origin, destination.point, mode, ja).await;
             let straight_m = math::distance(origin, destination.point);
@@ -793,7 +793,7 @@ impl TripService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
-            self.core.cache.rate_limit(&format!("geo-directions:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_DIRECTIONS, user_id, 60, Duration::from_secs(60)).await?;
             let ja = self.speaks_japanese(user_id).await?;
             let destination = self.resolve_destination(user_id, req.destination.as_option(), ja).await?;
             let origin = match req.origin.as_option() {

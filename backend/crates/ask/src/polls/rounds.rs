@@ -186,10 +186,7 @@ fn poll_not_current() -> AppError {
 
 impl Ask {
     async fn limit_round_calls(&self, user: Uuid) -> AppResult<()> {
-        self.core
-            .cache
-            .rate_limit(&format!("ask:round:{user}"), ROUND_CALLS_PER_MINUTE, StdDuration::from_secs(60))
-            .await
+        self.core.cache.rate_limit(limits::ASK_ROUND, user, ROUND_CALLS_PER_MINUTE, StdDuration::from_secs(60)).await
     }
 
     /// The friends of `user` who can be shown in their polls: active

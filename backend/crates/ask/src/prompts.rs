@@ -250,7 +250,7 @@ impl Ask {
         let duration = duration_of(duration_seconds)?;
         self.core
             .cache
-            .rate_limit(&format!("ask:prompt:{owner}"), PROMPTS_PER_DAY, std::time::Duration::from_secs(86_400))
+            .rate_limit(limits::ASK_PROMPT, owner, PROMPTS_PER_DAY, std::time::Duration::from_secs(86_400))
             .await?;
 
         let mut tx = self.core.db.begin().await?;

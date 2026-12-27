@@ -187,11 +187,7 @@ impl Dev {
         ensure!(!carried.is_empty(), invalid, "SCOPES_REQUIRED", "name a scope a token carries");
         self.core
             .cache
-            .rate_limit(
-                &format!("dev-mini-app-authorize:{user_id}"),
-                AUTHORIZATIONS_PER_MINUTE,
-                Duration::from_secs(60),
-            )
+            .rate_limit(limits::DEV_MINI_APP_AUTHORIZE, user_id, AUTHORIZATIONS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let missing = |allowed: Vec<String>| -> Vec<String> {
             scopes.iter().filter(|scope| !scopes::includes(&allowed, scope)).cloned().collect()

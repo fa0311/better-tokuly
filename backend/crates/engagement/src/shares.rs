@@ -75,13 +75,11 @@ impl Engagement {
         };
         match user_id {
             Some(user_id) => {
-                cache
-                    .rate_limit(&format!("engagement:share:{user_id}"), SHARES_PER_MINUTE, Duration::from_secs(60))
-                    .await?
+                cache.rate_limit(limits::ENGAGEMENT_SHARE, user_id, SHARES_PER_MINUTE, Duration::from_secs(60)).await?
             }
             None => {
                 cache
-                    .rate_limit(&format!("engagement:share:{sharer}"), GUEST_SHARES_PER_MINUTE, Duration::from_secs(60))
+                    .rate_limit(limits::ENGAGEMENT_SHARE, &sharer, GUEST_SHARES_PER_MINUTE, Duration::from_secs(60))
                     .await?
             }
         }

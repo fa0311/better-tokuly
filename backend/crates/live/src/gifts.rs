@@ -446,7 +446,7 @@ impl Live {
                 "links are not allowed in this chat"
             );
         }
-        core.cache.rate_limit(&format!("live-gift:{sender_id}"), 30, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::LIVE_GIFT, sender_id, 30, Duration::from_secs(60)).await?;
         let giver = Giver::load(core, stream, sender_id, standing).await?;
 
         let mut tx = core.db.begin().await?;

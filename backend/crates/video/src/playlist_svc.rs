@@ -67,7 +67,7 @@ impl PlaylistService for Video {
                 "" => None,
                 reference => Some(videos::find_watchable(core, &viewer, reference).await?.id),
             };
-            core.cache.rate_limit(&format!("video-playlist-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::VIDEO_PLAYLIST_CREATE, user_id, 30, Duration::from_secs(3600)).await?;
             let mut tx = core.db.begin().await?;
             let owner_locked = locks::hold_owner(&mut tx, user_id, Hold::Row).await?;
             // One at a time per account, so the limit holds.
@@ -336,7 +336,7 @@ impl PlaylistService for Video {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             // Every change writes rows.
-            core.cache.rate_limit(&format!("video-playlist-items:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PLAYLIST_ITEMS, user_id, 120, Duration::from_secs(60)).await?;
             let playlist = playlists::resolve_owned(core, user_id, request.playlist_id).await?;
             if playlist.kind == KIND_LIKED {
                 return Err(read_only());
@@ -375,7 +375,7 @@ impl PlaylistService for Video {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             // Every change writes rows.
-            core.cache.rate_limit(&format!("video-playlist-items:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PLAYLIST_ITEMS, user_id, 120, Duration::from_secs(60)).await?;
             let playlist = playlists::resolve_owned(core, user_id, request.playlist_id).await?;
             if playlist.kind == KIND_LIKED {
                 return Err(read_only());

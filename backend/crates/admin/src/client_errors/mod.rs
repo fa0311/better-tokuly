@@ -152,10 +152,13 @@ impl ClientReportService for Admin {
         handle(async {
             // Who sends it only limits how much they send.
             let sender = match ctx.maybe_user_id()? {
-                Some(user_id) => format!("client-errors:user:{user_id}"),
-                None => format!("client-errors:address:{}", subscriber(&ctx.client().ip)),
+                Some(user_id) => format!("user:{user_id}"),
+                None => format!("address:{}", subscriber(&ctx.client().ip)),
             };
-            self.core.cache.rate_limit(&sender, REPORTS_PER_HOUR, Duration::from_secs(3600)).await?;
+            self.core
+                .cache
+                .rate_limit(limits::CLIENT_ERRORS, sender, REPORTS_PER_HOUR, Duration::from_secs(3600))
+                .await?;
             if !self.cfg.client_error_reports {
                 return ok(ReportClientErrorResponse::default());
             }

@@ -19,7 +19,7 @@ impl School {
 
     /// Bounds the reads that add up study time or look at friends' sessions.
     async fn limit_study_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:stats:{user_id}"), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_STATS, user_id, 240, Duration::from_secs(60)).await
     }
 }
 
@@ -134,7 +134,7 @@ impl StudyService for School {
     ) -> ServiceResult<LogStudySessionResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("school:log:{user_id}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::SCHOOL_LOG, user_id, 60, Duration::from_secs(3600)).await?;
             let session = self.log_session(user_id, &request.to_owned_message()).await?;
             ok(LogStudySessionResponse { session: session.into(), ..Default::default() })
         })
@@ -149,7 +149,7 @@ impl StudyService for School {
         handle(async {
             let user_id = ctx.user_id()?;
             // Re-labelling a session that is going is announced to friends.
-            self.core.cache.rate_limit(&format!("school:session-edit:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::SCHOOL_SESSION_EDIT, user_id, 60, Duration::from_secs(60)).await?;
             let session = self.update_session(user_id, &request.to_owned_message()).await?;
             ok(UpdateStudySessionResponse { session: session.into(), ..Default::default() })
         })

@@ -138,7 +138,7 @@ impl StampStudioService for Stamp {
             let description = validate::description(request.description)?;
             let tags = validate::tags(&request.tags.iter().copied().collect::<Vec<&str>>())?;
             let price = validate::price(request.price)?;
-            self.core.cache.rate_limit(&format!("stamp-pack-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::STAMP_PACK_CREATE, user_id, 20, Duration::from_secs(3600)).await?;
 
             let creator_id = (!request.official).then_some(user_id);
             creators::ensure_may_sell(&self.core, creator_id, price).await?;
@@ -289,7 +289,7 @@ impl StampStudioService for Stamp {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             let req = request.to_owned_message();
             let pack = self.managed_pack(&viewer, &req.pack_id).await?;
-            self.core.cache.rate_limit(&format!("stamp-add:{user_id}"), 600, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::STAMP_ADD, user_id, 600, Duration::from_secs(3600)).await?;
 
             // Uploads are resolved before the pack is locked: no need to hold
             // the lock across lookups in another domain.
@@ -439,7 +439,7 @@ impl StampStudioService for Stamp {
         handle(async {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             let pack = self.managed_pack(&viewer, request.pack_id).await?;
-            self.core.cache.rate_limit(&format!("stamp-submit:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::STAMP_SUBMIT, user_id, 30, Duration::from_secs(3600)).await?;
 
             let mut tx = self.core.db.begin().await?;
             let pack = packs::lock(&mut tx, pack.id).await?;

@@ -33,7 +33,7 @@ impl Social {
         // Every new look is a row and a push to the friend looked at. The
         // limit comes before the look is marked, so a refused look is not
         // swallowed by the de-duplication when it is retried.
-        core.cache.rate_limit(&format!("map-view:{viewer}"), MAX_VIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::MAP_VIEW, viewer, MAX_VIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
         if !core.cache.set_nx(&dedupe, "1", VIEW_DEDUPE).await? {
             return Ok(()); // an identical request got there first
         }

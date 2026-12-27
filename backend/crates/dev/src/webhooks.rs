@@ -425,7 +425,7 @@ impl WebhookService for Dev {
             let holder = self.calling_holder(&ctx, &req.bot_id).await?;
             let fields = self.check_webhook(&req.url, &req.description, &req.event_types)?;
             Self::check_may_hear(auth, &fields.event_types)?;
-            self.core.cache.rate_limit(&format!("dev-webhook-create:{}", budget_of(&ctx)?), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_WEBHOOK_CREATE, budget_of(&ctx)?, 30, Duration::from_secs(3600)).await?;
             let secret = SigningSecret::generate();
             let mut tx = self.core.db.begin().await?;
             if !req.bot_id.is_empty() {
@@ -465,7 +465,7 @@ impl WebhookService for Dev {
             let webhook = self.owned_webhook(&ctx, &req.webhook_id).await?;
             let fields = self.check_webhook(&req.url, &req.description, &req.event_types)?;
             Self::check_may_hear(ctx.auth()?, &fields.event_types)?;
-            self.core.cache.rate_limit(&format!("dev-webhook-update:{}", budget_of(&ctx)?), 120, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_WEBHOOK_UPDATE, budget_of(&ctx)?, 120, Duration::from_secs(3600)).await?;
             // Resuming — from a pause or from being disabled — starts with a clean record.
             let resumed = !req.paused && !webhook.is_active();
             let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
@@ -547,7 +547,7 @@ impl WebhookService for Dev {
     ) -> ServiceResult<RotateWebhookSecretResponse> {
         handle(async {
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
-            self.core.cache.rate_limit(&format!("dev-webhook-rotate:{}", webhook.id), 10, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_WEBHOOK_ROTATE, webhook.id, 10, Duration::from_secs(3600)).await?;
             let secret = SigningSecret::generate();
             let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
                 "UPDATE dev_webhooks SET previous_secret_sealed = secret_sealed, previous_secret_expires_at = $4, secret_sealed = $2, secret_hint = $3
@@ -573,10 +573,7 @@ impl WebhookService for Dev {
         handle(async {
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
             // Per caller, not per webhook: each ping is a request to somebody's server.
-            self.core
-                .cache
-                .rate_limit(&format!("dev-webhook-ping:{}", budget_of(&ctx)?), 20, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(limits::DEV_WEBHOOK_PING, budget_of(&ctx)?, 20, Duration::from_secs(60)).await?;
             let delivery = self.ping(&webhook).await?.ok_or_else(webhook_not_found)?;
             ok(PingWebhookResponse { delivery: delivery.to_proto(true).into(), ..Default::default() })
         })
@@ -653,7 +650,7 @@ impl WebhookService for Dev {
             );
             self.core
                 .cache
-                .rate_limit(&format!("dev-webhook-replay:{}", budget_of(&ctx)?), 60, Duration::from_secs(3600))
+                .rate_limit(limits::DEV_WEBHOOK_REPLAY, budget_of(&ctx)?, 60, Duration::from_secs(3600))
                 .await?;
             let delivery = self.replay(&original).await?.ok_or_else(webhook_not_found)?;
             ok(ReplayDeliveryResponse { delivery: delivery.to_proto(false).into(), ..Default::default() })

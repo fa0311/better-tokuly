@@ -64,7 +64,7 @@ impl Notes {
     /// Edits one of `user_id`'s notes and returns it as it is now.
     pub(crate) async fn edit_note(&self, user_id: Uuid, note_id: Uuid, edit: Edit) -> AppResult<NoteRow> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("notes:edit:{user_id}"), EDITS_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::NOTES_EDIT, user_id, EDITS_PER_MINUTE, Duration::from_secs(60)).await?;
         let note = self.own_note(user_id, note_id).await?;
         ensure!(
             Utc::now() < note.created_at + chrono::Duration::minutes(EDIT_WINDOW_MINUTES),

@@ -515,7 +515,8 @@ impl ReferenceService for Dev {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("dev-reference:{}", ctx.client().ip),
+                    limits::DEV_REFERENCE,
+                    ctx.client().ip,
                     REQUESTS_PER_MINUTE,
                     std::time::Duration::from_secs(60),
                 )
@@ -534,7 +535,8 @@ impl ReferenceService for Dev {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("dev-reference:{}", ctx.client().ip),
+                    limits::DEV_REFERENCE,
+                    ctx.client().ip,
                     REQUESTS_PER_MINUTE,
                     std::time::Duration::from_secs(60),
                 )

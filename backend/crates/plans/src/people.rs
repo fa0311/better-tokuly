@@ -104,12 +104,11 @@ const INVITATIONS_PER_HOUR: u32 = 300;
 /// used up).
 pub(crate) async fn limit_invitations(core: &Core, from: Uuid, to: &[Uuid]) -> AppResult<()> {
     for friend in to {
-        core.cache
-            .rate_limit(&format!("plans:invitations:{from}"), INVITATIONS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_INVITATIONS, from, INVITATIONS_PER_HOUR, Duration::from_secs(3600)).await?;
         core.cache
             .rate_limit(
-                &format!("plans:invite:{from}:{friend}"),
+                limits::PLANS_INVITE_PAIR,
+                format!("{from}:{friend}"),
                 INVITATIONS_PER_FRIEND,
                 Duration::from_secs(24 * 3600),
             )

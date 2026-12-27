@@ -177,7 +177,7 @@ pub(crate) struct MuteSettings {
 
 impl Notes {
     async fn admit_mute_change(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("notes:mutes:{user_id}"), CHANGES_PER_MINUTE, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::NOTES_MUTES, user_id, CHANGES_PER_MINUTE, Duration::from_secs(60)).await
     }
 
     pub(crate) async fn mute_settings(&self, user_id: Uuid) -> AppResult<MuteSettings> {
