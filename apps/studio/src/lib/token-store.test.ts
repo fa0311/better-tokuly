@@ -245,6 +245,20 @@ describe("while the system asks the person before the keychain answers", () => {
     expect(await store.get()).not.toBeNull();
   });
 
+  // Waits for a decision (#2996): the next start goes on as whoever was signed in before the update.
+  it.skip("does not go back to the session before when the new sign-in could not be kept", async () => {
+    const { chain, storage, store, answer } = asking();
+    chain.store.set = async () => {
+      throw new Error("the person said no");
+    };
+    const read = store.get();
+    const kept = store.set("of-another-account");
+    answer(false);
+    await Promise.all([read, kept]);
+    const nextStart = keychainWithMemory(keychain().store, () => {}, storage);
+    expect(await nextStart.get()).not.toBe("from-last-run");
+  });
+
   it("lets the person sign out, and owes the delete until it is done", async () => {
     const { chain, storage, store, answer } = asking();
     void store.get();
