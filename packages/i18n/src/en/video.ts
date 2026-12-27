@@ -116,6 +116,7 @@ export default {
     normalSpeed: "Normal",
     quality: "Quality",
     auto: "Auto",
+    notReady: "Not ready",
     autoAt: "Auto ({{quality}})",
     off: "Off",
     pip: "Picture-in-picture",
