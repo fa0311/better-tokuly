@@ -14,6 +14,7 @@ pub(crate) mod kind {
     pub const GROUP: i16 = 2;
     pub const SECRET: i16 = 3;
     pub const ANONYMOUS: i16 = 4;
+    pub const SECRET_GROUP: i16 = 5;
 }
 
 /// `tokuly.chat.v1.MemberRole` as stored.
@@ -127,9 +128,9 @@ pub(crate) struct ConversationRow {
 }
 
 impl ConversationRow {
-    /// A group, anonymous or not.
+    /// A group, anonymous, secret or neither.
     pub fn is_group(&self) -> bool {
-        matches!(self.kind, kind::GROUP | kind::ANONYMOUS)
+        matches!(self.kind, kind::GROUP | kind::ANONYMOUS | kind::SECRET_GROUP)
     }
 
     /// A group whose members are personas to each other ([`crate::shown`]).
@@ -148,15 +149,17 @@ impl ConversationRow {
         self.kind == kind::DIRECT
     }
 
-    /// A secret talk: end-to-end encrypted, its messages are ciphertext.
+    /// A secret talk, of two or of a group: end-to-end encrypted, its
+    /// messages are ciphertext.
     pub fn is_secret(&self) -> bool {
-        self.kind == kind::SECRET
+        matches!(self.kind, kind::SECRET | kind::SECRET_GROUP)
     }
 
-    /// A conversation of exactly two people (direct or secret): blocks make
-    /// it read-only, and it goes when both accounts are erased.
+    /// A conversation of exactly two people (direct, or a secret talk of
+    /// two): blocks make it read-only, and it goes when both accounts are
+    /// erased.
     pub fn is_pair(&self) -> bool {
-        self.is_direct() || self.is_secret()
+        matches!(self.kind, kind::DIRECT | kind::SECRET)
     }
 
     /// Direct conversations: the two users, whether or not both are still members.
