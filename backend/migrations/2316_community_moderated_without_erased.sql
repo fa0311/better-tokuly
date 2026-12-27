@@ -11,3 +11,8 @@ WHERE NOT target_anonymous AND target_user_id IN (SELECT id FROM users WHERE del
 -- A report counted while its reporter was erased kept their ID; as their erasure does (`cleanup.rs`).
 UPDATE community_reports SET reporter_id = uuidv7()
 WHERE reporter_id IN (SELECT id FROM users WHERE deleted_at IS NOT NULL);
+
+-- An upload (31) that an anonymous post showed before screening says so itself: 0424 looked before 2302 marked its
+-- holders.
+UPDATE media_assets a SET shown_unnamed = true
+FROM community_moderated k WHERE k.subject_type = 31 AND a.id = k.subject_id AND NOT a.shown_unnamed;

@@ -24,3 +24,7 @@ BEGIN
     WHERE target_type = 'subject' AND target_id LIKE '35:%' AND target_user_id IS NULL AND NOT target_hidden;
 END
 $$;
+
+-- A picture that was sent without a name before screening says so itself: 0424 looked before 1801 marked its holders.
+UPDATE media_assets a SET shown_unnamed = true
+FROM ask_unnamed_uploads k WHERE a.id = k.asset_id AND NOT a.shown_unnamed;

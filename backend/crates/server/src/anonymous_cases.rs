@@ -2635,6 +2635,9 @@ async fn a_takedown_of_a_named_post_by_a_moderator_its_author_blocked_is_carried
     assert!(hides(&board.on_record(thread).await));
     board.carry_over().await;
     assert_eq!(board.on_record(thread).await, named);
+    // Named from then on, and taken out like everybody else when the account is erased.
+    erase(&board.app, &board.domains, &board.author).await;
+    assert_eq!(named_in(&board.app, &board.author).await, NOWHERE);
 }
 
 /// What was answered to an appeal against such a takedown, given back and decided instead said the same as the takedown,
@@ -2723,6 +2726,66 @@ async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
     board.carry_over().await;
     for ((kind, _, id), before) in hiding.into_iter().chain(named).zip(before) {
         assert_eq!(board.on_record(id).await, before, "{kind}");
+    }
+}
+
+/// Uploads from before screening that an anonymous post or question showed: a database that got 0424 together with what
+/// marks their holders did not mark the uploads. They hide their owner all the same, and the takedowns of them stay as
+/// they are.
+#[tokio::test]
+async fn uploads_from_before_screening_go_on_hiding_their_owner() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(app, &board.owner, "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let photo = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": board.owner.id, "text": "これなに", "imageAssetId": photo });
+    done(app, &board.author, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    let named = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let uploads = [board.pictures[0], board.pictures[1], photo, named];
+    let mut before = Vec::new();
+    for upload in uploads {
+        board.take_down("UPLOAD", upload).await;
+        before.push(board.on_record(upload).await);
+    }
+    let hidden: Vec<bool> = before.iter().map(|record| hides(record)).collect();
+    assert_eq!(hidden, [true, true, true, false]);
+    board.hide_as_before(31, named).await;
+    // Of the first one only the holder knows it, of the others only the lists of their domains.
+    for (sql, of) in [
+        ("DELETE FROM community_moderated WHERE subject_id = ANY($1)", &uploads[..1]),
+        ("DELETE FROM media_asset_holders WHERE asset_id = ANY($1)", &uploads[1..]),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(of).execute(&app.core.db).await.unwrap();
+    }
+    let unmark = "UPDATE media_assets SET shown_unnamed = false WHERE id = ANY($1)";
+    let marked = "SELECT id FROM media_assets WHERE id = ANY($1) AND shown_unnamed";
+    for (migrations, expected) in [
+        (vec![include_str!("../../../migrations/0426_media_refused_unnamed.sql")], &uploads[..3]),
+        (
+            vec![
+                include_str!("../../../migrations/1815_ask_erased_senders_hidden.sql"),
+                include_str!("../../../migrations/2316_community_moderated_without_erased.sql"),
+            ],
+            &uploads[1..3],
+        ),
+    ] {
+        sqlx::query(unmark).bind(&uploads[..]).execute(&app.core.db).await.unwrap();
+        for migration in migrations {
+            sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+        }
+        let mut now: Vec<Uuid> = sqlx::query_scalar(marked).bind(&uploads[..]).fetch_all(&app.core.db).await.unwrap();
+        now.sort();
+        let mut expected = expected.to_vec();
+        expected.sort();
+        assert_eq!(now, expected);
+        if expected.len() == 3 {
+            board.carry_over().await;
+            for (upload, before) in uploads.iter().zip(&before) {
+                assert_eq!(&board.on_record(*upload).await, before);
+            }
+        }
     }
 }
 
