@@ -461,9 +461,10 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
   add again somebody who was removed are the ordinary group's. An ordinary group is never turned into one, or back.
   - *Members*: at most `e2ee_max_group_members` (20 by default, 2 to 50), so that a phone stays quick (see **Size**).
-  - *Blocks.* Nobody is brought together with somebody they are in a block with, whoever of the two blocked: starting or
-    adding fails for everyone it was asked for with `CANNOT_BE_TOGETHER`, which says neither who nor why. A block
-    between two people who are in one already changes nothing, as in an ordinary group.
+  - *Blocks* keep nobody out, as in an ordinary group: a refusal would tell whoever makes the group that two of their friends
+    are in a block. The two hear nothing of each other there by the same code: no notification of a message, no typing, no
+    presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
+    does not exist in a secret talk: the server refuses it to everybody.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
   - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
     a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.

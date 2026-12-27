@@ -2,15 +2,17 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use serde_json::json;
 use tokuly_chat::ChatConfig;
 use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
+use tokuly_core::presence::{ConversationPresenceSignal, TypingSignal};
 use tokuly_proto::chat::{chat_event::Event as Push, *};
 use tokuly_testkit::{RpcError, TestUser};
 
 use uuid::Uuid;
 
 use crate::{
-    bot::{bot_id, start_with_stub},
+    bot::{agree, bot_id, start_with_stub},
     common::*,
     secret::{added, commit, enabled},
 };
@@ -160,24 +162,106 @@ async fn an_application_brings_nobody_into_a_secret_group() {
 }
 
 #[tokio::test]
-async fn nobody_is_put_together_with_someone_they_are_in_a_block_with() {
+async fn a_block_between_two_friends_keeps_neither_out_and_is_not_told() {
     let ctx = start_with(enabled()).await;
     let (hana, sora) = ctx.friends("hana", "sora").await;
-    let (riku, mio) = (ctx.app.user("riku").await, ctx.app.user("mio").await);
-    for friend in [&riku, &mio] {
-        ctx.befriend(&hana, friend).await;
-    }
-    ctx.befriend(&sora, &mio).await;
+    let riku = ctx.app.user("riku").await;
+    ctx.befriend(&hana, &riku).await;
     ctx.block(&riku, &sora).await;
-    // Whoever of the two blocked, and whoever is there first.
-    assert_eq!(ctx.secret_group_result(&hana, &[&sora, &riku]).await, Err("CANNOT_BE_TOGETHER".into()));
-    let with_sora = ctx.secret_group_result(&hana, &[&sora]).await.unwrap().id;
-    assert_eq!(ctx.add(&hana, &with_sora, &riku).await.unwrap_err(), "CANNOT_BE_TOGETHER");
-    let with_riku = ctx.secret_group_result(&hana, &[&riku]).await.unwrap().id;
-    assert_eq!(ctx.add(&hana, &with_riku, &sora).await.unwrap_err(), "CANNOT_BE_TOGETHER");
-    assert_eq!(ctx.mls_group(&hana, &with_riku).await.devices.len(), 0);
-    // It says nothing of who it is, and somebody else comes in.
-    assert_eq!(ctx.add(&sora, &with_sora, &mio).await.unwrap().added.len(), 1);
+    // Made with both, and whoever of the two is there first.
+    assert_eq!(ctx.secret_group_result(&hana, &[&sora, &riku]).await.unwrap().member_count, 3);
+    for (first, second) in [(&sora, &riku), (&riku, &sora)] {
+        let id = ctx.secret_group_result(&hana, &[first]).await.unwrap().id;
+        let added = ctx.add(&hana, &id, second).await.unwrap();
+        assert_eq!((added.added.len(), added.conversation.member_count), (1, 3));
+    }
+    // An ordinary group takes them the same.
+    let group = ctx.group(&hana, "Trip", &[&sora]).await;
+    assert_eq!(ctx.add(&hana, &group.id, &riku).await.unwrap().conversation.member_count, 3);
+}
+
+#[tokio::test]
+async fn two_in_a_block_share_the_keys_and_hear_nothing_of_each_other() {
+    let ctx = start_with(enabled()).await;
+    let (hana, sora) = ctx.friends("hana", "sora").await;
+    let riku = ctx.app.user("riku").await;
+    ctx.befriend(&hana, &riku).await;
+    ctx.block(&riku, &sora).await;
+    let id = ctx.secret_group_result(&hana, &[&sora, &riku]).await.unwrap().id;
+    let mut members = Vec::new();
+    for user in [hana, sora, riku] {
+        let device = ctx.device(&user).await;
+        ctx.upload_packages(&user, &device, 3).await.unwrap();
+        members.push(Member { user, device });
+    }
+    let [hana, sora, riku] = &members[..] else { unreachable!() };
+    // The device of one brings in that of the other: the group is whole whoever comes first.
+    ctx.everyone_in(&id, sora, &[hana, riku], 0).await.unwrap();
+
+    let conversation_id: Uuid = id.parse().unwrap();
+    let told = async |member: &Member| {
+        ctx.notification_kinds(&member.user).await.iter().filter(|kind| *kind == "chat.message").count()
+    };
+    // Whoever of the two blocked.
+    for (index, (from, apart)) in [(sora, riku), (riku, sora)].into_iter().enumerate() {
+        let (mut apart_hears, mut hana_hears) = (ctx.listen(&apart.user).await, ctx.listen(&hana.user).await);
+        let typing = TypingSignal { user_id: from.user.id, conversation_id, typing: true };
+        ctx.chat.handle_typing(typing).await.unwrap();
+        let here = |present| ConversationPresenceSignal { user_id: from.user.id, conversation_id, present };
+        ctx.chat.handle_conversation_presence(here(true)).await.unwrap();
+        assert!(ctx.events(&mut apart_hears).await.is_empty(), "neither typing nor presence");
+        let heard = ctx.events(&mut hana_hears).await;
+        assert!(matches!(heard.as_slice(), [Push::Typing(_), Push::Presence(_)]), "{heard:?}");
+        assert!(ctx.conversation(&apart.user, &id).await.present_user_ids.is_empty());
+        assert_eq!(ctx.conversation(&hana.user, &id).await.present_user_ids, [from.user.id.to_string()]);
+        ctx.chat.handle_conversation_presence(here(false)).await.unwrap();
+
+        // The message is there for both; only the notification is not.
+        let before = told(apart).await;
+        let sent = ctx.send_encrypted(&from.user, &id, &from.device, 1, false).await.unwrap();
+        assert_eq!(told(apart).await, before);
+        assert_eq!(told(hana).await, index + 1);
+        let last = ctx
+            .conversation(&apart.user, &id)
+            .await
+            .conversation
+            .last_message
+            .clone()
+            .into_option()
+            .expect("a last message");
+        assert_eq!(last.id, sent.id);
+    }
+    ctx.send_encrypted(&hana.user, &id, &hana.device, 1, false).await.unwrap();
+    assert_eq!((told(sora).await, told(riku).await), (1, 1), "both are told of anybody else's");
+}
+
+/// What an ordinary group keeps apart for two in a block, and a secret one has for nobody.
+#[tokio::test]
+async fn no_reaction_pov_call_or_assistant_in_a_secret_group() {
+    let calls = livekit_config();
+    let (ctx, stub) = start_with_stub(|cfg| {
+        *cfg = ChatConfig {
+            e2ee_enabled: true,
+            anthropic_api_key: std::mem::take(&mut cfg.anthropic_api_key),
+            anthropic_base_url: std::mem::take(&mut cfg.anthropic_base_url),
+            ai_allow_loopback: true,
+            ..calls
+        };
+    })
+    .await;
+    let (id, [hana, sora, _]) = ctx.secret_group().await;
+    let agreed = agree(&ctx, &sora.user).await.recipient;
+    let said = ctx.send_encrypted(&hana.user, &id, &hana.device, 1, false).await.unwrap().id;
+    for (service, method, request) in [
+        ("Message", "AddReaction", json!({ "messageId": said, "emoji": "🎉" })),
+        ("Pov", "RequestPov", json!({ "conversationId": id })),
+        ("Call", "StartCall", json!({ "conversationId": id })),
+        ("Assist", "SuggestReplies", json!({ "conversationId": id, "agreedRecipient": agreed })),
+        ("Assist", "TranslateMessage", json!({ "messageId": said, "targetLanguage": "en", "agreedRecipient": agreed })),
+    ] {
+        assert_eq!(ctx.reason(service, method, &sora.user, &request).await, "NOT_IN_SECRET_TALK", "{method}");
+    }
+    assert_eq!(stub.count(), 0, "nothing went to the AI service");
 }
 
 #[tokio::test]

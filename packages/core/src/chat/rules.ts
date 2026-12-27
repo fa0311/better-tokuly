@@ -38,7 +38,6 @@ export const MEMBERS_FIELD_OF_REASON = {
   NO_MEMBERS: "members",
   TOO_MANY_MEMBERS: "members",
   NOT_FRIENDS: "members",
-  CANNOT_BE_TOGETHER: "members",
 } as const;
 /** Which field a refusal of a new group is about. */
 export const GROUP_FIELD_OF_REASON = {
