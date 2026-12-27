@@ -320,7 +320,8 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         let key = handover::lock(&mut tx, user_id).await?;
         let turned = sqlx::query(
-            "UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1 AND NOT enabled",
+            "UPDATE federation_accounts SET enabled = true, enabled_since = now(), disabled_at = NULL
+             WHERE user_id = $1 AND NOT enabled",
         )
         .bind(user_id)
         .execute(&mut *tx)
@@ -388,11 +389,15 @@ impl Federation {
         for vote in standing::drop_held(tx, user_id).await? {
             self.vote_failed(tx, &vote).await?;
         }
-        // The notes went with the actor; turned on again, they are not sent again.
-        sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
-            .bind(user_id)
-            .execute(&mut **tx)
-            .await?;
+        // The notes went with the actor; turned on again, they are not sent again. A server that does not take the farewell
+        // still has them, and is told what becomes of them. No `Update` from before is the newest any more.
+        sqlx::query(
+            "UPDATE federation_notes SET state = 'left', newest_update = NULL
+             WHERE author_id = $1 AND state = 'published'",
+        )
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 

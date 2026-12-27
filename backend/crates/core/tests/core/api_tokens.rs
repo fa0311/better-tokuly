@@ -37,6 +37,7 @@ fn verifier(per_minute: u32) -> Arc<OneToken> {
         kind: ApiTokenKind::Personal,
         // A fresh ID per test: the counter is keyed by it.
         id: Uuid::now_v7(),
+        name: "test".into(),
         user_id: Uuid::now_v7(),
         app_id: None,
         scopes: Scopes::new(["notes:read"]),

@@ -1048,11 +1048,13 @@ mod tests {
                         kept.chain([other.to_owned()]).collect::<Vec<_>>()
                     };
                     let mut too_little: Vec<_> = scopes.iter().map(without).collect();
-                    // Reading a domain does not write it.
-                    if let [scope] = scopes.as_slice()
-                        && let Some(domain) = scope.strip_suffix(":write")
-                    {
-                        too_little.push(vec![format!("{domain}:read")]);
+                    // Reading a domain does not write it, and neither gives a power with a name of its own.
+                    if let [scope] = scopes.as_slice() {
+                        match scope.split_once(':').expect("a domain and a power") {
+                            (_, "read") => {}
+                            (domain, "write") => too_little.push(vec![format!("{domain}:read")]),
+                            (domain, _) => too_little.push(vec![format!("{domain}:write")]),
+                        }
                     }
                     (scopes, too_little)
                 }

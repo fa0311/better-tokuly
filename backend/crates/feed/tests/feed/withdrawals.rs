@@ -48,7 +48,7 @@ fn visibility_changed_at(note_id: Uuid, author: Uuid, visibility: i32, changed_a
     produced(
         "notes.note.visibility_changed",
         Some(author),
-        &NoteVisibilityChanged { note_id, author_id: author, visibility, visible_to: None, changed_at },
+        &NoteVisibilityChanged { note_id, author_id: author, visibility, visible_to: None, by_lock: false, changed_at },
     )
 }
 

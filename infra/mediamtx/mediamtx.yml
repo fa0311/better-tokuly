@@ -110,7 +110,9 @@ moq: no
 
 pathDefaults:
   source: publisher
-  # A reconnecting encoder replaces its own stale connection.
+  # A reconnecting encoder replaces its own stale connection. This is all or nothing: the server cannot
+  # tell whose connection it is, so the hook refuses any other stream key while one publishes
+  # (backend/crates/live/src/stream_keys.rs).
   overridePublisher: yes
 
   # Everything published is recorded as fragmented MP4 into the directory the

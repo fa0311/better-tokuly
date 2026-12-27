@@ -673,7 +673,7 @@ impl Ask {
                 Ok(_) => {}
                 // A bot plays for nothing, and an erased account has no wallet
                 // to pay into: the round is settled without coins.
-                Err(e) if e.reason == ledger::NOT_FOR_BOTS || e.reason == ledger::ACCOUNT_CLOSED => unpaid = true,
+                Err(e) if ledger::has_no_wallet(&e) => unpaid = true,
                 Err(e) => return Err(e),
             }
         }

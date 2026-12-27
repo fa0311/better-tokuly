@@ -11,9 +11,11 @@ syntax = "proto3";
 // - a webhook: Tokuly calls your server when something happens to you.
 //
 // Every token is sent as `Authorization: Bearer <token>` and limited to its
-// scopes. A scope is `<domain>:read` or `<domain>:write` (writing includes
-// reading), where the domain is the package of the RPC (`tokuly.geo.v1` →
-// `geo`). What each RPC needs is written down per RPC and listed by
+// scopes. A scope is `<domain>:<power>`, where the domain is the package of
+// the RPC (`tokuly.geo.v1` → `geo`) and the power is `read`, `write` (which
+// includes `read`) or a name of its own for what writing leaves out
+// (`live:broadcast`), which includes nothing and nothing includes. What each
+// RPC needs is written down per RPC and listed by
 // `ReferenceService`: usually reading or writing its own domain, sometimes
 // a second scope as well (what carries location also needs `geo:read`, the
 // notification inbox also `chat:read` and `geo:read`). An RPC that has not
@@ -73,18 +75,27 @@ service TokenService {
 
 // One scope, as shown on the token form and the consent screen.
 message ScopeInfo {
-  // `<domain>:read` or `<domain>:write`; for mini apps also `profile`,
-  // `friends` and `account`, which open no API.
+  reserved 3;
+  reserved "write";
+  // `<domain>:<power>`; for mini apps also `profile`, `friends` and
+  // `account`, which open no API.
   string scope = 1;
   // Empty for those three.
   string domain = 2;
-  // True for `:write` (which includes `:read`).
-  bool write = 3;
+  // What it allows in the domain: `read`, `write`, or a power with a name of
+  // its own (`broadcast`). Empty for those three.
+  string power = 6;
+  // The other scopes it includes (`<domain>:read` for `<domain>:write`).
+  // Asking for one of them beside it is asking for nothing more.
+  repeated string includes = 7;
   // What the scope lets a program do, in plain words.
   tokuly.common.v1.LocalizedText description = 4;
   // Scopes over location, private messages, money and the account itself;
   // clients set them apart on the consent screen.
   bool sensitive = 5;
+  // A bot's token may hold it (`BotService.CreateBotToken` refuses others
+  // with SCOPE_NOT_FOR_BOTS).
+  bool for_bots = 8;
 }
 
 message ListScopesRequest {}
@@ -624,7 +635,7 @@ service BotService {
   rpc DeleteBot(DeleteBotRequest) returns (DeleteBotResponse);
   // Creates a token that acts as the bot (`tkl_bot_…`, shown once). A bot
   // token holds no wallet scope and cannot write `geo`, `school` or
-  // `federation`; it writes everywhere else a person does. The bot answers
+  // `federation`; it holds every other scope (`ScopeInfo.for_bots`). The bot answers
   // to its owner: whoever is in a block with the owner is in one with the bot.
   // Errors: as `TokenService.CreateToken`, SCOPE_NOT_FOR_BOTS.
   rpc CreateBotToken(CreateBotTokenRequest) returns (CreateBotTokenResponse);
@@ -1200,7 +1211,7 @@ message ApiMethod {
   bool server_streaming = 8;
   ApiAccess access = 9;
   // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
-  // (`<domain>:read` or `<domain>:write`), more where an RPC of one domain
+  // (`<domain>:<power>`, see `ScopeInfo`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;
   // JSON Schema (2020-12) of the request and response in their JSON form,

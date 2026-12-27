@@ -230,7 +230,7 @@ impl AuthorizationService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let app_id = parse_id(request.app_id)?;
-            let revoked = self.revoke_authorization(app_id, user_id).await?;
+            let revoked = self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             ensure!(revoked, not_found, "AUTHORIZATION_NOT_FOUND", "this application has no access to your account");
             self.identity
                 .log_security_event(

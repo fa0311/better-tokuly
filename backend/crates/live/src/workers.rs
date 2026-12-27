@@ -43,9 +43,9 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, Archive, ArchiveJob,
         CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged,
         ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
-        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_STARTED,
-        StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED,
-        VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_KEY_ENDED,
+        STREAM_STARTED, StreamEvent, StreamKeyEnded, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
+        UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, Aftermath, StreamRow, stream_columns},
@@ -229,6 +229,7 @@ impl Live {
                     VIDEO_DELETED,
                     STREAM_STARTED,
                     GIFT_SENT,
+                    STREAM_KEY_ENDED,
                 ],
                 ConsumeOptions::default(),
                 live.core.shutdown.clone(),
@@ -274,6 +275,13 @@ impl Live {
                 match restricted.subject_type == streams::SUBJECT as i32 {
                     true => self.after_marked(restricted.subject_id).await,
                     false => Ok(()),
+                }
+            }
+            STREAM_KEY_ENDED => {
+                let ended: StreamKeyEnded = event.data()?;
+                match streams::find_by_id(&self.core, ended.stream_id).await? {
+                    Some(stream) => self.send_away(&stream).await.map(drop),
+                    None => Ok(()),
                 }
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,

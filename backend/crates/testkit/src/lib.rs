@@ -796,6 +796,11 @@ impl TestApp {
         self.refuse("UPDATE", table, column, account).await;
     }
 
+    /// Like [`Self::refuse_changes`], for a new row with that value.
+    pub async fn refuse_insertion(&self, table: &str, column: &str, value: Uuid) {
+        self.refuse("INSERT", table, column, value).await;
+    }
+
     /// Like [`Self::refuse_changes`], for the deletion of the row.
     pub async fn refuse_deletion(&self, table: &str, column: &str, id: Uuid) {
         self.refuse("DELETE", table, column, id).await;
@@ -803,11 +808,12 @@ impl TestApp {
 
     async fn refuse(&self, change: &str, table: &str, column: &str, value: Uuid) {
         let name = format!("refuse_{}", Uuid::now_v7().simple());
+        let row = if change == "INSERT" { "NEW" } else { "OLD" };
         let sql = format!(
             "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS
                  $$ BEGIN RAISE EXCEPTION 'testkit: refused'; END $$;
              CREATE TRIGGER {name} BEFORE {change} ON {table}
-                 FOR EACH ROW WHEN (OLD.{column} = '{value}') EXECUTE FUNCTION {name}()"
+                 FOR EACH ROW WHEN ({row}.{column} = '{value}') EXECUTE FUNCTION {name}()"
         );
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.core.db).await.expect("testkit: refuse changes");
     }

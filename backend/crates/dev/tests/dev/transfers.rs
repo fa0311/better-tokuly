@@ -14,14 +14,14 @@ async fn create_bot(ctx: &Ctx, owner: &TestUser, name: &str) -> String {
     created.bot.as_option().unwrap().user.as_option().unwrap().id.clone()
 }
 
-async fn offer(ctx: &Ctx, owner: &TestUser, bot_id: &str, to: &str) -> Result<BotTransfer, RpcError> {
+pub(crate) async fn offer(ctx: &Ctx, owner: &TestUser, bot_id: &str, to: &str) -> Result<BotTransfer, RpcError> {
     let request = OfferBotTransferRequest { bot_id: bot_id.into(), user_id: to.into(), ..Default::default() };
     let offered: OfferBotTransferResponse =
         ctx.app.call(&format!("{BOT_SERVICE}/OfferBotTransfer"), Some(owner), &request).await?;
     Ok(offered.transfer.into_option().unwrap())
 }
 
-async fn accept(ctx: &Ctx, user: &TestUser, transfer_id: &str) -> Result<Bot, RpcError> {
+pub(crate) async fn accept(ctx: &Ctx, user: &TestUser, transfer_id: &str) -> Result<Bot, RpcError> {
     let request = AcceptBotTransferRequest { transfer_id: transfer_id.into(), ..Default::default() };
     let accepted: AcceptBotTransferResponse =
         ctx.app.call(&format!("{BOT_SERVICE}/AcceptBotTransfer"), Some(user), &request).await?;

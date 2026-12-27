@@ -15,6 +15,7 @@ mod farming;
 mod lifecycle;
 mod live_rules;
 mod missions;
+mod no_wallet;
 mod privacy;
 mod streaks;
 mod xp;

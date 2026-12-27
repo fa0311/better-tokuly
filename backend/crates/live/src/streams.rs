@@ -36,7 +36,7 @@ use tokuly_video::{
 use crate::{
     access::{self, ENDED, LIVE, StreamFacts, UPCOMING, Viewer},
     events::{STREAM_DELETED, StreamEvent},
-    search,
+    search, stream_keys,
     subjects::MARKS,
 };
 
@@ -83,9 +83,6 @@ pub struct StreamRow {
     pub gifts_enabled: bool,
     /// `tokuly.live.v1.ChatSettings` as proto JSON.
     pub chat: serde_json::Value,
-    pub stream_key_sealed: Vec<u8>,
-    pub stream_key_hash: String,
-    pub key_rotated_at: Time,
     pub encoder_connected: bool,
     pub encoder_protocol: String,
     pub encoder_lost_at: Option<Time>,
@@ -141,7 +138,7 @@ macro_rules! stream_columns {
     () => {
         "s.id, s.short_id, s.channel_id, s.owner_id, s.title, s.description, s.tags, s.category, s.game, s.thumbnail, \
          s.thumbnail_asset_id, s.visibility, s.status, s.scheduled_at, s.on_map, s.low_latency, s.dvr_enabled, s.auto_archive, \
-         s.auto_start, s.gifts_enabled, s.chat, s.stream_key_sealed, s.stream_key_hash, s.key_rotated_at, \
+         s.auto_start, s.gifts_enabled, s.chat, \
          s.encoder_connected, s.encoder_protocol, s.encoder_lost_at, s.started_at, s.ended_at, s.end_reason, \
          s.viewer_count, s.ranked_viewer_count, s.peak_viewer_count, s.like_count, s.chat_message_count, s.gift_coins, s.gift_net_coins, \
          s.gift_count, s.new_subscribers, s.pinned_message_id, s.archive_status, s.archive_asset_id, \
@@ -519,40 +516,6 @@ pub(crate) fn chat_json(settings: &ChatSettings) -> AppResult<serde_json::Value>
     serde_json::to_value(settings).map_err(|e| AppError::internal(anyhow::anyhow!("chat settings encode: {e}")))
 }
 
-// ───────────────────────────── stream keys ─────────────────────────────
-
-const KEY_LABEL: &str = "live/stream-key";
-
-pub(crate) const SEALED: tokuly_core::rekey::Sealed =
-    tokuly_core::rekey::Sealed::bytes("live_streams", "stream_key_sealed", KEY_LABEL).hashed("stream_key_hash");
-
-/// A new stream key: the secret, its sealed form and its hash.
-pub(crate) fn new_stream_key(core: &Core) -> (String, Vec<u8>, String) {
-    let key = tokuly_core::keys::random_token(24);
-    let sealed = core.keys.seal(KEY_LABEL, key.as_bytes());
-    let hash = core.keys.token_hash(&key);
-    (key, sealed, hash)
-}
-
-/// The stream key in the clear, for its owner.
-pub(crate) fn open_stream_key(core: &Core, row: &StreamRow) -> AppResult<String> {
-    core.keys
-        .open(KEY_LABEL, &row.stream_key_sealed)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .ok_or_else(|| AppError::internal(anyhow::anyhow!("stream key of {} cannot be opened", row.id)))
-}
-
-/// Whether `candidate` is the stream's key.
-pub fn key_matches(core: &Core, row: &StreamRow, candidate: &str) -> bool {
-    // Under the previous TOKULY_SECRET too (`tokuly rekey` stores it again).
-    !candidate.is_empty()
-        && core
-            .keys
-            .token_hashes(candidate)
-            .iter()
-            .any(|hash| tokuly_core::keys::secure_eq(hash.as_bytes(), row.stream_key_hash.as_bytes()))
-}
-
 // ───────────────────────────── create / update / delete ─────────────────────────────
 
 /// What a caller wants a stream to look like. `None` = default (create) or
@@ -632,7 +595,6 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     let thumbnail = resolve_thumbnail(core, channel.owner_id, edit.thumbnail_asset_id.flatten()).await?;
     let visibility = edit.visibility.unwrap_or(access::PUBLIC);
     let circle_id = tokuly_video::access::chosen_circle(core, channel.owner_id, visibility, edit.circle_id).await?;
-    let (_, sealed, hash) = new_stream_key(core);
 
     let stream_id = new_id();
     let art = thumbnail.as_ref().map(|t| t.asset_id);
@@ -657,10 +619,10 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     sqlx::query(
         "INSERT INTO live_streams (id, short_id, channel_id, owner_id, title, description, tags, category, game, thumbnail,
                                    thumbnail_asset_id, visibility, scheduled_at, low_latency, dvr_enabled, auto_archive,
-                                   auto_start, gifts_enabled, chat, stream_key_sealed, stream_key_hash, suspended,
+                                   auto_start, gifts_enabled, chat, suspended,
                                    circle_id, owner_locked, on_map, adults_only)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                 $23, $24, $25, $26)",
+                 $23, $24)",
     )
     .bind(stream_id)
     .bind(tokuly_core::ids::new_short_id())
@@ -681,8 +643,6 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .bind(edit.auto_start.unwrap_or(true))
     .bind(edit.gifts_enabled.unwrap_or(true))
     .bind(chat_json(&chat)?)
-    .bind(&sealed)
-    .bind(&hash)
     .bind(owner.suspended)
     .bind(circle_id)
     .bind(owner.locked)
@@ -917,6 +877,7 @@ pub async fn delete_in(
         aftermath.assets.extend(crate::clips::delete_in(tx, clip, actor, taken_down).await?);
     }
     assets::detach_holder(tx, &holder(stream.id)).await?;
+    stream_keys::end_all(tx, stream.id).await?;
     sqlx::query("DELETE FROM live_reminders WHERE stream_id = $1").bind(stream.id).execute(&mut **tx).await?;
     sqlx::query(
         "UPDATE live_streams SET deleted_at = now(), thumbnail = NULL, thumbnail_asset_id = NULL, pinned_message_id = NULL,

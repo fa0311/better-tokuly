@@ -267,6 +267,7 @@ mod tests {
         let token = ApiToken {
             kind: crate::api_tokens::ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: user,
             app_id: None,
             scopes: crate::api_tokens::Scopes::default(),
