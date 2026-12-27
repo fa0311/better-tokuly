@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use rand::{RngExt as _, SeedableRng as _, rngs::StdRng};
 use serde_json::{Value, json};
 use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_geo::GeoConfig;
@@ -358,14 +359,14 @@ async fn a_gift_the_wallet_forfeited_first_ends_with_its_drop() {
 }
 
 /// Takes `tkl_test,<scopes>` for a token of this account with those scopes.
-struct TokensOf(Uuid);
+struct TokensOf(Uuid, ApiTokenKind);
 
 #[async_trait]
 impl ApiTokenVerifier for TokensOf {
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
         let scopes = token.strip_prefix("tkl_test,").ok_or(TokenRejection::Invalid)?;
         Ok(ApiToken {
-            kind: ApiTokenKind::Personal,
+            kind: self.1,
             id: Uuid::now_v7(),
             user_id: self.0,
             app_id: None,
@@ -380,7 +381,7 @@ impl ApiTokenVerifier for TokensOf {
 async fn an_application_moves_no_coins_without_the_wallet() {
     let three = funded().await;
     let Three { ctx, ren, spot, .. } = &three;
-    ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id)));
+    ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::Personal)));
     let with = |scopes: &str| TestUser { token: format!("tkl_test,{scopes}"), ..ren.clone() };
     let (with_gift, without) = (three.leave(gift(100, 1)).await.unwrap(), three.dropped().await);
     ctx.at(ren, *spot).await;
@@ -404,6 +405,22 @@ async fn an_application_moves_no_coins_without_the_wallet() {
     assert_eq!(seen["gift"], json!({ "state": "DROP_GIFT_STATE_FOUND" }), "amounts are the wallet's to read");
 }
 
+/// The words of `wallet:write` are "Spend coins and claim the daily bonus": who agreed to them was not
+/// asked whether an application may take a gift that waits for them. A scope's words are never widened
+/// (#2831), so what takes the coins is asked for in words that say it (#2945).
+#[tokio::test]
+#[ignore = "waits for a decision: which scope lets a token take the coins of a drop"]
+async fn a_token_that_may_spend_coins_was_not_allowed_to_take_a_gift() {
+    let three = funded().await;
+    let Three { ctx, ren, .. } = &three;
+    let id = three.leave(gift(100, 1)).await.unwrap();
+    ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::OAuth)));
+    ctx.at(ren, three.spot).await;
+    let app = TestUser { token: "tkl_test,geo:read,geo:write,wallet:write".into(), ..ren.clone() };
+    assert!(three.open(&app, &id).await.is_err(), "the coins wait for the person");
+    assert_eq!((three.has(ren).await, three.held().await), ((0, 0), 100));
+}
+
 #[tokio::test]
 async fn a_bot_opens_the_drop_and_leaves_the_coins_to_people() {
     let three = funded().await;
@@ -414,6 +431,200 @@ async fn a_bot_opens_the_drop_and_leaves_the_coins_to_people() {
     assert_eq!(three.held().await, 100);
     three.find(kai, &id).await;
     assert_eq!(three.has(kai).await, (0, 70));
+}
+
+#[tokio::test]
+async fn a_bot_s_token_opens_it_without_the_wallet_scope_no_bot_can_have() {
+    let three = funded().await;
+    let Three { ctx, ren, kai, .. } = &three;
+    let id = three.leave(gift(100, 1)).await.unwrap();
+    sql(ctx, "UPDATE users SET bot = true WHERE id = $1", ren.id).await;
+    ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::Bot)));
+    ctx.at(ren, three.spot).await;
+    let bot = TestUser { token: "tkl_test,geo:read,geo:write".into(), ..ren.clone() };
+    assert_eq!(three.open(&bot, &id).await.unwrap()["content"]["text"], "ここだよ");
+    assert_eq!(three.held().await, 100);
+    three.find(kai, &id).await;
+    assert_eq!(three.has(kai).await, (0, 70));
+}
+
+/// Where the coins of the hold of a drop are, by the ledger.
+#[derive(Debug, sqlx::FromRow)]
+struct Books {
+    coins: i64,
+    held: i64,
+    /// What finders got, the platform's fee on it, and what was forfeited.
+    found: i64,
+    fee: i64,
+    forfeited: i64,
+    /// Back in the author's coins.
+    back: i64,
+    /// How many found something, and how many different people they are.
+    finders: i64,
+    people: i64,
+    /// What the drop says of the same.
+    drop_found: i64,
+    drop_coins: i64,
+    ended: bool,
+}
+
+impl Three {
+    async fn books(&self, hold: Uuid) -> Books {
+        sqlx::query_as(
+            "WITH p AS (SELECT p.account, p.delta, e.id FROM wallet_postings p JOIN wallet_entries e ON e.id = p.entry_id
+                        WHERE e.id = $1 OR e.hold_id = $1),
+                  of AS (SELECT COALESCE(sum(delta) FILTER (WHERE account = 'system:gift_hold'), 0)::bigint AS held,
+                                COALESCE(sum(delta) FILTER (WHERE account LIKE 'user:%:earnings'), 0)::bigint AS found,
+                                COALESCE(sum(delta) FILTER (WHERE account = 'system:fees'), 0)::bigint AS fee,
+                                COALESCE(sum(delta) FILTER (WHERE account = 'system:forfeited'), 0)::bigint AS forfeited,
+                                COALESCE(sum(delta) FILTER (WHERE account LIKE 'user:%:coins' AND id <> $1), 0)::bigint AS back,
+                                count(*) FILTER (WHERE account LIKE 'user:%:earnings') AS finders,
+                                count(DISTINCT account) FILTER (WHERE account LIKE 'user:%:earnings') AS people FROM p)
+             SELECT (SELECT amount FROM wallet_entries WHERE id = $1) AS coins, of.*,
+                    COALESCE(d.gift_found, of.finders)::bigint AS drop_found,
+                    COALESCE(d.gift_coins, (SELECT amount FROM wallet_entries WHERE id = $1)) AS drop_coins,
+                    d.id IS NULL OR d.ended_at IS NOT NULL AS ended
+             FROM of LEFT JOIN geo_drops d ON d.gift_hold_id = $1",
+        )
+        .bind(hold)
+        .fetch_one(&self.ctx.app.core.db)
+        .await
+        .unwrap()
+    }
+
+    /// `user` opens it, if they can: what is answered while it ends is not looked at.
+    async fn tries(&self, user: &TestUser, id: &str) {
+        let _ = self.call("OpenDrop", user, json!({ "dropId": id })).await;
+    }
+
+    /// The balances of `user` are what the ledger says they are.
+    async fn agrees(&self, user: &TestUser) -> bool {
+        let (coins, earnings) = self.has(user).await;
+        let (by_coins, by_earnings): (i64, i64) = sqlx::query_as(
+            "SELECT COALESCE(sum(delta) FILTER (WHERE account = 'user:' || $1 || ':coins'), 0)::bigint,
+                    COALESCE(sum(delta) FILTER (WHERE account = 'user:' || $1 || ':earnings'), 0)::bigint
+             FROM wallet_postings WHERE account LIKE 'user:' || $1 || ':%'",
+        )
+        .bind(user.id.to_string())
+        .fetch_one(&self.ctx.app.core.db)
+        .await
+        .unwrap();
+        (coins, earnings) == (by_coins, by_earnings)
+    }
+}
+
+/// Whatever happens to a drop and its people, in whichever order: every coin that was put in is in one place.
+#[tokio::test]
+async fn whatever_happens_no_coin_is_made_or_lost() {
+    let mut three = three_with(GeoConfig { drops_per_day: 1000, ..Default::default() }).await;
+    // How many of the gifts had something found, returned, forfeited.
+    let mut reached = [0; 3];
+    for seed in 0..24_u64 {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let app = &three.ctx.app;
+        let author = app.user("author").await;
+        let mut friends = Vec::new();
+        for _ in 0..4 {
+            let friend = app.user("friend").await;
+            three.ctx.befriend(&author, &friend).await;
+            three.ctx.at(&friend, three.spot).await;
+            friends.push(friend);
+        }
+        let everybody: Vec<_> = friends.iter().cloned().chain([author.clone()]).collect();
+        three.fund(&author, FUND).await;
+        three.aoi = author;
+        let (ctx, aoi) = (&three.ctx, &three.aoi);
+        let (coins, shares) = (rng.random_range(10..=FUND), [1, 3, 5, 10][rng.random_range(0..4)]);
+        let id = three.leave(gift(coins, shares)).await.unwrap();
+        let hold: Uuid = sqlx::query_scalar("SELECT gift_hold_id FROM geo_drops WHERE id = $1::uuid")
+            .bind(&id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let mut erased = Vec::new();
+        let mut done = vec![format!("seed {seed}: {coins} among {shares}")];
+        for step in 0..9 {
+            let (one, other) = (rng.random_range(0..friends.len()), rng.random_range(0..friends.len()));
+            let (a, b) = (&friends[one], &friends[other]);
+            // What ends it comes in the later steps.
+            let what = rng.random_range(0..if step < 4 { 9 } else { 14 });
+            done.push(format!("{what} by {one} and {other}"));
+            match what {
+                0..=2 => three.tries(a, &id).await,
+                // Two at once, or one of them on two devices.
+                3 | 4 => {
+                    tokio::join!(three.tries(a, &id), three.tries(b, &id));
+                }
+                5 => {
+                    let (method, blocker, blocked) = match rng.random_range(0..3) {
+                        0 => ("BlockUser", aoi, a),
+                        1 => ("BlockUser", a, aoi),
+                        _ => ("RemoveFriend", aoi, a),
+                    };
+                    let path = format!("tokuly.social.v1.FriendService/{method}");
+                    let _ = ctx.app.call::<_, Value>(&path, Some(blocker), &json!({ "userId": blocked.id })).await;
+                }
+                6 => sql(ctx, "UPDATE users SET banned_at = now() WHERE id = $1", aoi.id).await,
+                7 => sql(ctx, "UPDATE users SET banned_at = NULL WHERE id = $1", aoi.id).await,
+                8 if friends.len() > 1 => {
+                    let gone = friends.remove(one);
+                    sql(ctx, "UPDATE users SET deleted_at = now() WHERE id = $1", gone.id).await;
+                    ctx.deliver("identity.user.deleted", gone.id, json!({ "user_id": gone.id })).await;
+                    erased.push(gone.id);
+                }
+                9 | 10 => {
+                    let delete = three.call("DeleteDrop", aoi, json!({ "dropId": id }));
+                    let ((), deleted, ()) = tokio::join!(three.tries(a, &id), delete, three.tries(b, &id));
+                    // An author who is gone or shut out deletes nothing; anybody else can.
+                    drop(deleted);
+                }
+                11 if !three.books(hold).await.ended => {
+                    let takedown = ctx.app.take_down(DROP, &id).await;
+                    ctx.deliver("admin.content.removed", aoi.id, takedown.removed.clone()).await;
+                    three.tries(a, &id).await;
+                    ctx.app.reverse_takedown(&takedown).await;
+                    ctx.deliver("admin.content.restored", aoi.id, takedown.restored.clone()).await;
+                }
+                12 => {
+                    let ends = "UPDATE geo_drops SET ends_at = now() - interval '1 second' WHERE id = $1";
+                    sql(ctx, ends, id.parse().unwrap()).await;
+                    let (_, ended) = tokio::join!(three.tries(a, &id), ctx.geo.sweep());
+                    ended.unwrap();
+                }
+                13 => {
+                    sql(ctx, "UPDATE users SET deleted_at = now() WHERE id = $1", aoi.id).await;
+                    if rng.random_bool(0.5) {
+                        // The wallet hears of it first.
+                        let mut tx = ctx.app.core.db.begin().await.unwrap();
+                        ledger_tx::unlink_user(&mut tx, aoi.id).await.unwrap();
+                        ledger_tx::return_held(&mut tx, hold, "account.deleted").await.unwrap();
+                        tx.commit().await.unwrap();
+                    }
+                    let deleted = ctx.deliver("identity.user.deleted", aoi.id, json!({ "user_id": aoi.id }));
+                    tokio::join!(three.tries(a, &id), deleted);
+                    erased.push(aoi.id);
+                }
+                _ => {}
+            }
+            let books = three.books(hold).await;
+            let placed = books.held + books.found + books.fee + books.back + books.forfeited;
+            assert_eq!((placed, books.drop_coins), (books.coins, coins), "{books:?} {done:?}");
+            assert_eq!((books.finders, books.people), (books.drop_found, books.finders), "{books:?} {done:?}");
+            assert!(books.held >= 0 && books.finders <= i64::from(shares), "{books:?} {done:?}");
+            assert!(!books.ended || books.held == 0, "{books:?} {done:?}");
+            assert!(books.forfeited == 0 || erased.contains(&aoi.id), "{books:?} {done:?}");
+        }
+        three.time_is_up(&id).await;
+        let books = three.books(hold).await;
+        assert_eq!((books.held, books.found + books.fee + books.back + books.forfeited), (0, coins), "{done:?}");
+        for (count, coins) in reached.iter_mut().zip([books.found, books.back, books.forfeited]) {
+            *count += i32::from(coins > 0);
+        }
+        for user in &everybody {
+            assert!(three.agrees(user).await, "{done:?}");
+        }
+    }
+    assert!(reached.iter().all(|gifts| *gifts > 1), "every end is among them: {reached:?}");
 }
 
 #[tokio::test]

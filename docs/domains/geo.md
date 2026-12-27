@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0316_geo_drops_client_key.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0317_geo_drops_client_key.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`, `DropService`; realtime `GeoEvent`). Depends on `identity`, `social`, `media`, `stamp` and `wallet`.
 

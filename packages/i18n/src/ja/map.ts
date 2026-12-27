@@ -104,7 +104,7 @@ export default {
       found: "コインはもう見つけられちゃったみたい",
       late: "コインは先に来た人が見つけたみたい。来てくれてありがとう！",
       yours: "{{coins}}コイン見つけたよ！",
-      yoursIn: "ウォレットの売上に入ったよ",
+      yoursIn: "ウォレットの収益に入ったよ",
       mine: "{{coins}}コインのギフト",
       foundBy: "{{shares}}人中{{found}}人が見つけたよ",
       returned: "残りのコインは戻ってきたよ",

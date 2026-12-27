@@ -36,6 +36,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
 use sqlx::{Arguments as _, PgConnection, PgExecutor, Postgres, Transaction, postgres::PgArguments};
 use tokuly_core::{
+    api_tokens::ApiTokenKind,
     auth::AuthContext,
     events,
     jobs::Turns,
@@ -721,8 +722,10 @@ impl Geo {
         let friends = graph::friends_in(&mut tx, &[viewer]).await?.remove(&viewer).unwrap_or_default();
         let Some(gift) = standing.filter(|_| friends.contains(&row.user_id)) else { return Err(gone()) };
         // Opened by an application that may not take the coins, the drop would have lost them for the person.
+        // A bot takes none ([`Geo::find_gift`]), and can have no scope of the wallet.
+        let bot = caller.api_token.as_ref().is_some_and(|token| token.kind == ApiTokenKind::Bot);
         ensure!(
-            gift.next().is_none() || caller.allows("wallet:write"),
+            gift.next().is_none() || bot || caller.allows("wallet:write"),
             denied,
             "INSUFFICIENT_SCOPE",
             "this drop has coins in it: this token lacks the scope wallet:write"
@@ -1170,8 +1173,8 @@ impl DropService for Geo {
             let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
             self.open(caller, &row).await?;
-            // What is left of a gift is another number now.
-            let row = self.require_drop(user_id, request.drop_id).await?;
+            // What is left of a gift is another number now. One that ended since was opened all the same.
+            let row = self.reached_drop(user_id, row.id).await?.unwrap_or(row);
             ok(OpenDropResponse { drop: self.render_drop(caller, &row, read).await?.into(), ..Default::default() })
         })
         .await
