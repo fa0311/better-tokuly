@@ -147,6 +147,17 @@ impl Geo {
         self.core.rt.notify_users(user_ids, &frame(event)).await;
     }
 
+    /// Tells `viewers` that a gathering is over for them, as the reading `read` found.
+    pub(crate) async fn push_gathering_gone(
+        &self,
+        viewers: impl IntoIterator<Item = Uuid>,
+        gathering_id: Uuid,
+        read: ReadNumber,
+    ) {
+        let event = GeoEvent { gone_read_number: read.0, ..frame(Event::GatheringEndedId(gathering_id.to_string())) };
+        self.core.rt.notify_users(viewers, &event).await;
+    }
+
     /// Who sees `owner`, or how, has changed: brings friends' maps in line,
     /// the pin and, where it goes, what the owner did with it. Every
     /// path that takes a pin off a map or shows it another way comes through

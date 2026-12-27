@@ -253,6 +253,44 @@ async fn two_gatherings_whose_members_meet_become_the_older_one() {
     assert_eq!((latest.id.as_str(), member_ids(latest)), (older.id.as_str(), sorted(&[&kai, &mio])));
 }
 
+/// What a viewer is told of a gathering says which reading it comes from, a later one a higher number.
+#[tokio::test]
+async fn a_gathering_that_goes_and_is_back_says_which_reading_was_the_later() {
+    let ctx = start().await;
+    let (aoi, ren, mio) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("mio").await);
+    for (a, b) in [(&aoi, &ren), (&mio, &aoi), (&mio, &ren)] {
+        ctx.befriend(a, b).await;
+    }
+    let mut mios = ctx.open_app(&mio).await;
+    meet(&ctx, &aoi, &ren, somewhere(), Utc::now()).await;
+    let mut told = async || -> Vec<(bool, i64)> {
+        let events = mios.drain(QUIET).await.into_iter().filter_map(|frame| frame.event::<GeoEvent>());
+        events
+            .filter_map(|GeoEvent { event, gone_read_number, .. }| match event? {
+                Push::GatheringUpdated(gathering) => Some((true, gathering.read_number)),
+                Push::GatheringEndedId(_) => Some((false, gone_read_number)),
+                _ => None,
+            })
+            .collect()
+    };
+    let shown = told().await;
+    assert!(!shown.is_empty() && shown.iter().all(|(there, _)| *there), "{shown:?}");
+    let listed = gatherings(&ctx, &mio).await[0].read_number;
+
+    ctx.ghost(&aoi, &[&mio], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    let hidden = told().await;
+    ctx.ghost(&aoi, &[&mio], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    let back = told().await;
+    // A friendship that ends takes it away as well.
+    ctx.unfriend(&aoi, &mio).await;
+    let ended = told().await;
+    let there = |told: &[(bool, i64)]| told.iter().map(|(there, _)| *there).collect::<Vec<_>>();
+    assert_eq!((there(&hidden), there(&back), there(&ended)), (vec![false], vec![true], vec![false]));
+    let numbers = [shown.last().unwrap().1, listed, hidden[0].1, back[0].1, ended[0].1];
+    assert!(numbers[0] > 0 && numbers.is_sorted_by(|a, b| a < b), "{numbers:?}");
+    assert!(gatherings(&ctx, &mio).await.is_empty());
+}
+
 #[tokio::test]
 async fn ghost_mode_hides_people_from_gatherings() {
     let ctx = start().await;
