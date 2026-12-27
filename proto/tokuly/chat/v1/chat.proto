@@ -210,9 +210,10 @@ enum ConversationKind {
   // people's messages are refused in it (NOT_IN_ANONYMOUS_GROUP).
   CONVERSATION_KIND_ANONYMOUS_GROUP = 4;
   // A secret talk of a group (SecretTalkService.StartSecretGroup). Members,
-  // roles and leaving are those of a GROUP. It has no name, no icon, no
-  // settings and no invites: the server would learn what the group is about,
-  // and people are called by their names.
+  // roles and leaving are those of a GROUP. It has no icon, no settings and no
+  // invites, and `name` is empty: the server would learn what the group is
+  // about. Its name is in the group's own state, which its members' devices
+  // read (CommitRequest.name_digest).
   CONVERSATION_KIND_SECRET_GROUP = 5;
 }
 

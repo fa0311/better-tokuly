@@ -98,7 +98,7 @@ export function chatSentences(i18n: I18n) {
     const targets = namesOf(event.targets, reader);
     switch (event.type) {
       case chat.SystemEventType.GROUP_CREATED:
-        // A secret group has no name.
+        // The server does not know a secret group's name.
         return event.text
           ? t("system.groupCreated", { actor, name: event.text })
           : t("system.secretGroupCreated", { actor });

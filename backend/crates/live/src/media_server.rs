@@ -10,7 +10,8 @@
 //! | WHIP ingest | `<whip>/live/<short_id>/whip`, `Authorization: Bearer <stream key>` |
 //! | LL-HLS playback | `<hls>/live/<short_id>/index.m3u8[?t=<playback token>]`; with lower qualities [`crate::hls`]'s address |
 //! | WHEP playback | `<whep>/live/<short_id>/whep[?t=<playback token>]` |
-//! | DVR | `<playback>/list?path=live/<short_id>` and `/get?path=…&start=…&duration=…` |
+//!
+//! Rewinding is not the media server's: [`crate::dvr`] serves what it records.
 //!
 //! The media server asks [`crate::hooks`] about every one of these. Streams
 //! that anyone with the link may watch need no token; friends-only and
@@ -421,8 +422,7 @@ impl Live {
             None => String::new(),
         };
         let named = !token.is_empty();
-        let (first, more) =
-            if named { (format!("?t={token}"), format!("&t={token}")) } else { (String::new(), String::new()) };
+        let first = if named { format!("?t={token}") } else { String::new() };
         let dvr = stream.dvr_enabled;
         let lower = !cfg.qualities().is_empty();
         Playback {
@@ -433,16 +433,7 @@ impl Live {
             },
             has_lower_qualities: lower,
             whep_url: format!("{}/{path}/whep{first}", cfg.whep_url.trim_end_matches('/')),
-            dvr_list_url: if dvr {
-                format!("{}/list?path={path}{more}", cfg.playback_url.trim_end_matches('/'))
-            } else {
-                String::new()
-            },
-            dvr_get_url: if dvr {
-                format!("{}/get?path={path}{more}", cfg.playback_url.trim_end_matches('/'))
-            } else {
-                String::new()
-            },
+            dvr_url: if dvr { format!("{}{first}", self.dvr_url(stream)) } else { String::new() },
             dvr_window_seconds: if dvr { cfg.dvr_window_seconds as i32 } else { 0 },
             token,
             expires_at: if named { ts(expires) } else { opt_ts(None) },

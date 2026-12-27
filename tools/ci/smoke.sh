@@ -135,6 +135,8 @@ fi
 if docker compose ps --status running worker 2>/dev/null | grep -q worker; then
   # The worker deletes what the media server records, so both must own the volume.
   docker compose exec -T worker sh -c 'touch /recordings/.smoke && rm /recordings/.smoke' || fail "the worker cannot write to the recordings volume"
+  # The API serves them to viewers who rewind, and changes nothing in them.
+  docker compose exec -T api sh -c 'ls /recordings >/dev/null && ! touch /recordings/.smoke 2>/dev/null' || fail "the API cannot read the recordings volume, or can write to it"
   # `media` cuts clips and archives from them, and works on videos in the scratch space.
   if docker compose ps --status running media 2>/dev/null | grep -q media; then
     docker compose exec -T media sh -c 'touch /recordings/.smoke /scratch/.smoke && rm /recordings/.smoke /scratch/.smoke' || fail "the media container cannot write to the recordings or the scratch volume"
