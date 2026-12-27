@@ -11,7 +11,8 @@ use uuid::Uuid;
 
 use crate::{
     common::*,
-    mini_app_authorization::{PUBLIC, world},
+    mini_app_authorization::{PUBLIC, access, world},
+    mini_apps::{LAUNCH_URL, authorize_it, developer_mode, grant_draft, manifest, redeem, set},
 };
 
 const CONFIDENTIAL: AppClientType = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
@@ -321,7 +322,7 @@ async fn a_tokens_webhooks_end_when_it_is_revoked_or_runs_out() {
     assert_eq!(hear().await, 0);
     ctx.dev.deliver(delivery_ids(&ctx, &webhook.id).await[0]).await.unwrap();
     assert!(receiver.hits().is_empty());
-    ctx.dev.purge_webhooks_of_expired_tokens().await.unwrap();
+    ctx.dev.purge_ended_webhooks().await.unwrap();
     assert_eq!(webhooks_about(&ctx, alice.id).await, 0);
 
     // A new password ends it with the token, before anybody handled the event about it.
@@ -477,18 +478,232 @@ async fn a_bots_webhooks_are_its_owners_or_its_tokens_and_nobody_elses() {
     }
 }
 
+async fn at_token_endpoint(ctx: &Ctx, app: &OAuthApp, refresh_token: &str) -> HttpReply {
+    let params = [("grant_type", "refresh_token"), ("refresh_token", refresh_token)];
+    ctx.form("/oauth/token", app.basic(), &params).await
+}
+
 /// `dev:write` is the permission to have things sent. Without it the application can no longer see, change or
 /// end its webhook, and what the person reads of its permissions no longer says that anything is sent.
 #[tokio::test]
-#[ignore = "fails: read of #2881, finding 2"]
 async fn an_application_that_loses_dev_write_has_nothing_sent_any_more() {
     let ctx = start().await;
     let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
-    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let receiver = Receiver::start().await;
+    let (app, other) =
+        (create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await, create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await);
     let hooks = as_app(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
-    create_webhook(&ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+    let (webhook, _) = create_webhook(&ctx, &hooks, &receiver.url, FRIENDS).await;
+    let mut kept = Vec::new();
+    for maker in
+        [alice.clone(), as_app(&ctx, &alice, &other, &MAY_HOOK.join(" ")).await, as_token(&ctx, &alice, MAY_HOOK).await]
+    {
+        kept.push((create_webhook(&ctx, &maker, &receiver.url, FRIENDS).await.0.id, maker));
+    }
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 4);
+    let waiting = delivery_ids(&ctx, &webhook.id).await[0];
+
     ask_for(&ctx, &dana, &app, &["social:read"]).await;
-    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 0);
+    assert_eq!(webhooks_about(&ctx, alice.id).await, 3, "at once, with the change");
+    assert!(ctx.dev.deliver(waiting).await.unwrap().is_none());
+    assert!(receiver.hits().is_empty());
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 3);
+    for (id, maker) in &kept {
+        assert_eq!(listed(&ctx, maker).await, [id.clone()]);
+    }
+    // A token from before still carries the scope for up to an hour. It sets up nothing.
+    let refused = try_create_webhook(&ctx, &hooks, &receiver.url, FRIENDS).await.unwrap_err();
+    assert_eq!((refused.status, refused.reason.as_str()), (403, "INSUFFICIENT_SCOPE"));
+
+    ask_for(&ctx, &dana, &app, MAY_HOOK).await;
+    assert!(listed(&ctx, &hooks).await.is_empty(), "asking again brings nothing back");
+    create_webhook(&ctx, &hooks, &receiver.url, FRIENDS).await;
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 4);
+}
+
+/// The mini app asks by its manifest, the approved copy and the draft each for itself.
+#[tokio::test]
+async fn a_mini_app_whose_manifest_loses_dev_write_loses_its_webhooks() {
+    let w = world().await;
+    let receiver = Receiver::start().await;
+    let app = w.mini_app(MAY_HOOK, CONFIDENTIAL).await;
+    let authorize = async |person: &TestUser, draft: bool| {
+        let (verifier, challenge) = pkce();
+        let request = AuthorizeMiniAppRequest {
+            app_id: app.id.clone(),
+            code_challenge: challenge,
+            scopes: MAY_HOOK.iter().map(|scope| (*scope).to_owned()).collect(),
+            draft,
+            ..Default::default()
+        };
+        let path = "tokuly.dev.v1.MiniAppService/AuthorizeMiniApp";
+        let answer: AuthorizeMiniAppResponse = w.ctx.app.call(path, Some(person), &request).await.unwrap();
+        with_token(person, &access(&redeem(&w.ctx, &app, &answer.code, &verifier).await))
+    };
+    crate::mini_apps::grant(&w.ctx, &w.dana, &app.id, MAY_HOOK).await.unwrap();
+    let approved = authorize(&w.dana, false).await;
+    developer_mode(&w.ctx, &w.dana, true).await;
+    grant_draft(&w.ctx, &w.dana, &app.id, MAY_HOOK).await.unwrap();
+    let draft = authorize(&w.dana, true).await;
+    let (of_approved, _) = create_webhook(&w.ctx, &approved, &receiver.url, FRIENDS).await;
+    let (of_draft, _) = create_webhook(&w.ctx, &draft, &receiver.url, FRIENDS).await;
+    create_webhook(&w.ctx, &w.dana, &receiver.url, FRIENDS).await;
+    assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.dana, &w.eve)).await.unwrap(), 3);
+
+    // A new draft is not what people use.
+    let without = manifest(&app.id, LAUNCH_URL, &["social:read"]);
+    set(&w.ctx, &w.dana, &without).await;
+    assert_eq!(webhooks_about(&w.ctx, w.dana.id).await, 2);
+    assert!(w.ctx.dev.deliver(delivery_ids(&w.ctx, &of_approved.id).await[0]).await.unwrap().is_some());
+    assert_eq!(receiver.hits().len(), 1);
+    assert!(delivery_ids(&w.ctx, &of_draft.id).await.is_empty(), "its log goes with it");
+    assert_eq!(try_create_webhook(&w.ctx, &draft, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
+
+    w.approve(&without).await;
+    assert_eq!(webhooks_about(&w.ctx, w.dana.id).await, 1, "the one dana made herself");
+    assert_eq!(try_create_webhook(&w.ctx, &approved, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
+    assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.dana, &w.eve)).await.unwrap(), 1);
+    // What is left of the consent still stands.
+    let left = authorize_it(&w.ctx, &w.dana, &app.id, &["social:read"], &pkce().1).await.unwrap();
+    assert!(left.to_allow.is_empty() && !left.code.is_empty());
+}
+
+/// Whichever comes first, the application's change leaves no webhook behind.
+#[tokio::test]
+async fn a_webhook_made_while_its_application_loses_dev_write_does_not_stay() {
+    let ctx = start().await;
+    let dana = ctx.app.user("dana").await;
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    for _ in 0..6 {
+        let alice = ctx.app.user("alice").await;
+        let hooks = as_app(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+        at_once(8, |i| {
+            let (ctx, dana, app, hooks) = (&ctx, &dana, &app, &hooks);
+            async move {
+                if i == 3 {
+                    ask_for(ctx, dana, app, &["social:read"]).await;
+                } else if let Err(refused) = try_create_webhook(ctx, hooks, "http://127.0.0.1:9/hook", FRIENDS).await {
+                    assert_eq!(refused.reason, "INSUFFICIENT_SCOPE");
+                }
+            }
+        })
+        .await;
+        assert_eq!(webhooks_about(&ctx, alice.id).await, 0);
+        ask_for(&ctx, &dana, &app, MAY_HOOK).await;
+    }
+}
+
+/// What Tokuly's own rules take from a credential happens in no transaction: it is silent from that moment, and the
+/// housekeeping removes it. A suspension ends, so it removes nothing.
+#[tokio::test]
+async fn the_housekeeping_removes_what_lost_dev_write_and_leaves_what_is_only_suspended() {
+    let ctx = start().await;
+    let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let url = "http://127.0.0.1:9/hook";
+    let suspended = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let (token, secret) = personal_token(&ctx, &alice, MAY_HOOK).await;
+    create_webhook(&ctx, &with_token(&alice, &secret), url, FRIENDS).await;
+    let (of_suspended, _) =
+        create_webhook(&ctx, &as_app(&ctx, &alice, &suspended, &MAY_HOOK.join(" ")).await, url, FRIENDS).await;
+    let (own, _) = create_webhook(&ctx, &alice, url, FRIENDS).await;
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 3);
+
+    sqlx::query("UPDATE dev_tokens SET scopes = '{social:read}' WHERE id = $1")
+        .bind(Uuid::parse_str(&token.id).unwrap())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.dev.disable_app(Uuid::parse_str(&suspended.id).unwrap(), "spam").await.unwrap();
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 1);
+    ctx.dev.purge_ended_webhooks().await.unwrap();
+    let mut left: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT w.id FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id WHERE h.account_id = $1",
+    )
+    .bind(alice.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    left.sort_unstable();
+    let mut expected = [&of_suspended, &own].map(|webhook| Uuid::parse_str(&webhook.id).unwrap());
+    expected.sort_unstable();
+    assert_eq!(left, expected);
+}
+
+/// A refresh token presented twice is in two hands, and either may have set up webhooks.
+#[tokio::test]
+async fn a_replayed_refresh_token_takes_the_consents_webhooks_and_leaves_the_consent() {
+    let ctx = start().await;
+    let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let receiver = Receiver::start().await;
+    let (app, other) =
+        (create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await, create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await);
+    let scopes = MAY_HOOK.join(" ");
+    let (_, stolen) = obtain_tokens(&ctx, &alice, &app, &scopes).await;
+    let rotated = at_token_endpoint(&ctx, &app, &stolen).await;
+    let thief = with_token(&alice, &access(&rotated));
+    let (webhook, _) = create_webhook(&ctx, &thief, &receiver.url, FRIENDS).await;
+    let mut kept = Vec::new();
+    for maker in [alice.clone(), as_app(&ctx, &alice, &other, &scopes).await, as_app(&ctx, &bob, &app, &scopes).await] {
+        kept.push((create_webhook(&ctx, &maker, &receiver.url, FRIENDS).await.0.id, maker));
+    }
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &dana)).await.unwrap(), 3);
+    let waiting = delivery_ids(&ctx, &webhook.id).await[0];
+
+    assert_eq!(at_token_endpoint(&ctx, &app, &stolen).await.error(), "invalid_grant");
+    assert_eq!((webhooks_about(&ctx, alice.id).await, webhooks_about(&ctx, bob.id).await), (2, 1));
+    assert!(ctx.dev.deliver(waiting).await.unwrap().is_none());
+    assert!(receiver.hits().is_empty());
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &dana)).await.unwrap(), 2);
+    for (id, maker) in &kept {
+        assert_eq!(listed(&ctx, maker).await, [id.clone()]);
+    }
+    assert_eq!(try_create_webhook(&ctx, &thief, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
+    assert_eq!(authorized(&ctx, &alice).await.len(), 2, "the consent stays");
+
+    // With a new token it starts again, and the old one sent once more takes nothing of that.
+    let again = as_app(&ctx, &alice, &app, &scopes).await;
+    let (webhook, _) = create_webhook(&ctx, &again, &receiver.url, FRIENDS).await;
+    assert_eq!(at_token_endpoint(&ctx, &app, &stolen).await.error(), "invalid_grant");
+    assert_eq!(listed(&ctx, &again).await, [webhook.id]);
+}
+
+/// Giving its own token back (RFC 7009) says nothing of anybody else: what the application set up stays.
+#[tokio::test]
+async fn a_token_its_application_gives_back_leaves_the_webhooks() {
+    let ctx = start().await;
+    let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let (token, refresh_token) = obtain_tokens(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+    let hooks = with_token(&alice, &token);
+    create_webhook(&ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+    assert_eq!(ctx.form("/oauth/revoke", app.basic(), &[("token", &refresh_token)]).await.status, 200);
+    assert_eq!(whoami(&ctx, &hooks).await.unwrap_err().reason, "TOKEN_INVALID");
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 1);
+}
+
+/// Whichever comes first, a replay leaves no webhook of the tokens it ends.
+#[tokio::test]
+async fn a_webhook_made_while_its_token_is_replayed_does_not_stay() {
+    let ctx = start().await;
+    let dana = ctx.app.user("dana").await;
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    for _ in 0..6 {
+        let alice = ctx.app.user("alice").await;
+        let (_, stolen) = obtain_tokens(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+        let thief = with_token(&alice, &access(&at_token_endpoint(&ctx, &app, &stolen).await));
+        at_once(8, |i| {
+            let (ctx, app, thief, stolen) = (&ctx, &app, &thief, &stolen);
+            async move {
+                if i == 3 {
+                    assert_eq!(at_token_endpoint(ctx, app, stolen).await.error(), "invalid_grant");
+                } else if let Err(refused) = try_create_webhook(ctx, thief, "http://127.0.0.1:9/hook", FRIENDS).await {
+                    assert_eq!(refused.status, 401, "{}", refused.reason);
+                }
+            }
+        })
+        .await;
+        assert_eq!(webhooks_about(&ctx, alice.id).await, 0);
+    }
 }
 
 /// The person's data says who made each webhook about them.

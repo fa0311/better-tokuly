@@ -432,7 +432,7 @@ impl WebhookService for Dev {
                 // Still theirs: a bot handed over meanwhile lost the webhooks of its previous owner.
                 lock_owned_bot(&mut tx, holder.account_id, auth.user_id).await?;
             }
-            let holder_id = self.hold_webhooks(&mut tx, holder).await?;
+            let holder_id = self.hold_webhooks(&mut tx, &ctx, holder).await?;
             // One at a time per holder, so the limit cannot be raced past.
             lock_limit(&mut tx, "dev-webhooks", holder_id).await?;
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE holder_id = $1").bind(holder_id).fetch_one(&mut *tx).await?;

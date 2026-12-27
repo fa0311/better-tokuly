@@ -79,7 +79,7 @@ A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever ma
 | Made with | Holder | Is told of | Ends with |
 |---|---|---|---|
 | a session | the account, or a bot of its owner (`bot_id`) | every event type it subscribes to | the account, the bot, the bot's hand-over |
-| an application's token | what the person allowed the application (the consent) | events whose scopes the consent holds and the application still asks for | the consent: withdrawn, the application deleted, or anything else that ends a consent ([mini apps](../develop/miniapps.md#scopes-and-consent)) |
+| an application's token | what the person allowed the application (the consent) | events whose scopes the consent holds and the application still asks for | the consent: withdrawn, the application deleted, or anything else that ends a consent ([mini apps](../develop/miniapps.md#scopes-and-consent)); the loss of `dev:write`; a replayed refresh token |
 | a personal or bot token | the token | events whose scopes the token holds | the token: revoked, run out, or dead with its password, owner or bot |
 
 - **Each holder sees and changes only its own**: for an application or a token no webhook of the account, of another
@@ -90,11 +90,22 @@ A webhook belongs to its **holder** (`dev_webhook_holders`), which is whoever ma
   verdict its requests get), asked when an event comes in and again before every attempt. A scope taken away stops
   its events, those already waiting too (settled as failed, "not sent"); a suspended application or person is told
   nothing meanwhile. A request that is on its way when the person withdraws arrives; nothing is sent after it.
+- **Without `dev:write` nothing is sent**, whatever other scopes are left: the same verdict is asked for it. When an
+  application stops asking for it, at its registration or in its mini app's manifest, the webhooks go in the
+  transaction of that change, and a token from before sets up no more (`INSUFFICIENT_SCOPE`). A personal or bot token
+  keeps the scopes it was made with. What a credential loses by a rule of Tokuly's own the hourly housekeeping
+  removes. An account's own webhook needs no scope.
+- **A refresh token or a code used a second time** is in two hands, so the consent's webhooks go with the family of
+  tokens, in one transaction. The consent stays: with a new token the application sets them up again. A token the
+  application itself gives back (`/oauth/revoke`) leaves them.
+- **A webhook is made while its credential is held** (the application, the consent and the access token, or the
+  token; `Dev::hold_webhooks`): whatever ends or narrows it at the same moment finds the webhook, or the request is
+  refused.
 - **The person sees** an application's webhooks under the application in `/developers/authorized`, and a token's or
   bot token's on its card: the host, what is sent, whether it runs (`HeldWebhook`). The full address is the maker's: it
   may carry a secret. Their data export names the maker of each.
-- `tokuly sessions revoke-all` leaves the consents and deletes the webhooks applications had made by then, since the
-  token that made one may be the leaked one.
+- `tokuly sessions revoke-all` leaves the consents and, once the old tokens are gone, deletes every webhook an
+  application made: the token that made one may be the leaked one, and a webhook does not say which it was.
 - A delivery goes to the webhook's current URL, so a corrected address receives what was waiting.
 
 Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
@@ -253,7 +264,7 @@ Worker bodies (`fan_out`, `on_account_event`, `deliver`) are public for tests. A
 event-type catalogue). No event is emitted in identity's name: a bot is not announced as `identity.user.created`.
 
 HTTP routes (`Dev::http_routes()`): `POST /oauth/token` (RFC 6749: `authorization_code` with PKCE `S256` required,
-`refresh_token` with rotation, reuse revokes the family, and the device-code grant; a grant of a suspended account is
+`refresh_token` with rotation, reuse revokes the family and [the consent's webhooks](#webhooks), and the device-code grant; a grant of a suspended account is
 `invalid_grant`), `POST /oauth/revoke` (RFC 7009), `POST /oauth/introspect` (RFC 7662, for a mini app's server to learn
 who signed in: it answers only for the client's own tokens with the scope `account`, with a per-app subject, never Tokuly's ID, and
 `active: false` while the person is suspended or held for their age or address),
@@ -335,7 +346,7 @@ System notices (no actor, inbox + push):
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention,
-OAuth token pairs that are used up, the webhooks of tokens that ran out, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
+OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations

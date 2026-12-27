@@ -539,8 +539,8 @@ message AuthorizedApp {
   repeated ScopeInfo scopes = 2;
   google.protobuf.Timestamp authorized_at = 3;
   google.protobuf.Timestamp last_used_at = 4;
-  // The webhooks the application set up for this person, which end when the
-  // person takes the access back.
+  // The webhooks the application set up for this person, which end at the
+  // latest when the person takes the access back.
   repeated HeldWebhook webhooks = 5;
 }
 
@@ -789,7 +789,10 @@ message RevokeBotTokenResponse {}
 // - the webhook is told only of events whose scopes are allowed at that
 //   moment: one that was taken away stops its events, those waiting too;
 // - it ends when the person takes the access back or the application is
-//   deleted, or when the token is revoked or expires.
+//   deleted, or when the token is revoked or expires;
+// - an application's also ends when it no longer asks for `dev:write`, and
+//   when one of its refresh tokens is used a second time (somebody else has
+//   it). The application may set it up again once it has the access.
 //
 // Every RPC naming a webhook or delivery fails with WEBHOOK_NOT_FOUND /
 // DELIVERY_NOT_FOUND for one that is not the caller's.

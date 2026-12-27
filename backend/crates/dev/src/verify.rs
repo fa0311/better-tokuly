@@ -14,6 +14,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Scopes, TokenRejection},
@@ -287,7 +288,9 @@ impl Dev {
         }
         let ids = (Uuid::parse_str(record.client_id.as_str()), record.subject.as_deref().map(Uuid::parse_str));
         let (Ok(app_id), Some(Ok(user_id))) = ids else { return Ok(Judged::current(Verdict::Invalid)) };
-        Ok(Judged::current(self.consent_verdict(app_id, user_id, kind, scopes, Some(record.expires_at.into())).await?))
+        let mut db = self.core.db.acquire().await?;
+        let expires_at = Some(record.expires_at.into());
+        Ok(Judged::current(self.consent_verdict(&mut db, app_id, user_id, kind, scopes, expires_at).await?))
     }
 
     /// Judges what `user_id` allowed the application in the consent of `kind`,
@@ -295,6 +298,7 @@ impl Dev {
     /// and the consent as they are now.
     async fn consent_verdict(
         &self,
+        db: &mut PgConnection,
         app_id: Uuid,
         user_id: Uuid,
         kind: ConsentKind,
@@ -318,7 +322,7 @@ impl Dev {
         .bind(app_id)
         .bind(user_id)
         .bind(kind.as_str())
-        .fetch_optional(&self.core.db)
+        .fetch_optional(db)
         .await?;
         let Some(row) = row else { return Ok(Verdict::Revoked) };
         // No authorization: the person withdrew it.
@@ -366,19 +370,19 @@ impl Dev {
     /// What an application may do now under a consent, by its ID: what the
     /// person allowed of what the application (or its mini app) still asks
     /// for, as a token refreshed now would hold it. `None` when nothing.
-    pub(crate) async fn scopes_of_consent(&self, consent_id: Uuid) -> AppResult<Option<Scopes>> {
+    pub(crate) async fn scopes_of_consent(&self, db: &mut PgConnection, consent_id: Uuid) -> AppResult<Option<Scopes>> {
         let row: Option<(Uuid, Uuid, String, Vec<String>, Vec<String>)> = sqlx::query_as(
             "SELECT p.id, c.subject::uuid, c.kind, string_to_array(c.record->>'scope', ' '), p.scopes
              FROM dev_oauth_consents c JOIN dev_apps p ON p.id::text = c.client_id WHERE c.listed_id = $1",
         )
         .bind(consent_id)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut *db)
         .await?;
         let Some((app_id, user_id, kind, allowed, registered)) = row else { return Ok(None) };
         let kind = ConsentKind::read(&kind).map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
-        let asked = with_implied(&self.asked_scopes(app_id, &registered, kind).await?);
+        let asked = with_implied(&self.asked_scopes(db, app_id, &registered, kind).await?);
         let scopes = Scopes::new(with_implied(&allowed).into_iter().filter(|scope| asked.contains(scope)));
-        let verdict = self.consent_verdict(app_id, user_id, kind, scopes, None).await?;
+        let verdict = self.consent_verdict(db, app_id, user_id, kind, scopes, None).await?;
         Ok(verdict.into_result().ok().map(|token| token.scopes))
     }
 
@@ -386,13 +390,14 @@ impl Dev {
     /// `registered`, or those of its mini app's manifest.
     pub(crate) async fn asked_scopes(
         &self,
+        db: &mut PgConnection,
         app_id: Uuid,
         registered: &[String],
         kind: ConsentKind,
     ) -> AppResult<Vec<String>> {
         match kind {
             ConsentKind::Screen => Ok(registered.to_vec()),
-            kind => self.mini_app_token_scopes(app_id, kind).await,
+            kind => self.mini_app_token_scopes(db, app_id, kind).await,
         }
     }
 
