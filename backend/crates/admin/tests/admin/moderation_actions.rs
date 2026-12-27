@@ -2132,8 +2132,14 @@ async fn who_gets_involved_while_the_decision_waits_does_not_decide() {
 
     // The same for the answer to an appeal against what another moderator decided.
     let boss = app.user_with_roles("boss", &["admin"]).await;
-    let decided = resolve(&app, &boss, resolution(&case, WARN, "嫌がらせ")).await.unwrap();
-    let decision_id = decided.actions[0].id.clone();
+    resolve(&app, &boss, resolution(&case, WARN, "嫌がらせ")).await.unwrap();
+    // (The answer has another ID for it, as the log does.)
+    let decision_id: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE case_id = $1")
+        .bind(case_id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let decision_id = decision_id.to_string();
     appeal(&app, &author, &decision_id).await.unwrap();
     let appeal_id = appeal_id(&app, &decision_id).await;
     let mut held = app.core.db.begin().await.unwrap();
