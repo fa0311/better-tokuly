@@ -70,6 +70,8 @@ pub const ASSET_READY: &str = "media.asset.ready";
 pub const ASSET_FAILED: &str = "media.asset.failed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
+pub const NOTE_ASKED: &str = "notes.note.asked";
+pub const NOTE_DELETED: &str = "notes.note.deleted";
 
 /// `media.asset.*`: only the field the chat domain needs.
 #[derive(Debug, Clone, Serialize, Deserialize)]

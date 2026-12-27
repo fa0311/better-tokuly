@@ -865,6 +865,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("CreateNote", Write, SignedIn),
         ("DeleteNote", Write, SignedIn),
         ("SetNoteVisibility", Write, SignedIn),
+        ("AskBotAgain", Write, SignedIn),
         ("PinNote", Write, SignedIn),
         ("UnpinNote", Write, SignedIn),
         ("GetNote", Read, Guest),

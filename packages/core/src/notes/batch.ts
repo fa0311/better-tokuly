@@ -30,8 +30,8 @@ export function noteLoader(client: ClientSource<typeof notes.NoteService>): Note
 /**
  * Reads a note again: after a push that says so (`NotesEventEffect.refresh`), and by rule 1 for its topic
  * (`docs/domains/realtime.md#client-contract`): once the topic is in effect — or was refused, which is
- * what a note the viewer may no longer see gets — the note may have been deleted, edited or voted on
- * between the read that showed it and the subscription.
+ * what a note the viewer may no longer see gets — the note may have been deleted, edited, voted on
+ * or answered between the read that showed it and the subscription.
  *
  * The answer, with what was pushed while it was on its way, takes the place of every cached copy. A copy
  * edited later than the answer keeps its words. The note's own query, if any, is read again (`reread`: a
