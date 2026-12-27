@@ -365,6 +365,20 @@ function SubjectCard({
             </span>
           </a>
         )}
+        {moderationCase.originalUrl && (
+          <p className="text-sm text-ink-soft">
+            {t("moderation.case.original")}{" "}
+            <a
+              data-testid="case-original"
+              href={moderationCase.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="font-mono text-xs break-all text-brand hover:underline"
+            >
+              {moderationCase.originalUrl}
+            </a>
+          </p>
+        )}
       </div>
       <dl className="divide-y divide-line border-t-2 border-line">
         <Fact label={t("moderation.case.subjectId")}>
