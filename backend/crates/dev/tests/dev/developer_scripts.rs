@@ -55,7 +55,10 @@ async fn a_developers_own_token_reads_what_they_run_and_submits_a_manifest() {
     let listed = ask(&ctx, &script, "AppService/ListApps", &json!({})).await.unwrap();
     assert_eq!(listed["apps"][0]["id"], app.id.as_str());
     let bots = ask(&ctx, &dana, "BotService/ListBots", &json!({})).await.unwrap();
-    assert_eq!((&bots["bots"][0]["user"]["displayName"], &bots["bots"][0]["disabled"]), (&json!("Renamed"), &json!(true)));
+    assert_eq!(
+        (&bots["bots"][0]["user"]["displayName"], &bots["bots"][0]["disabled"]),
+        (&json!("Renamed"), &json!(true))
+    );
     let review = ask(&ctx, &dana, "MiniAppService/GetMiniAppReview", &json!({ "appId": app.id })).await.unwrap();
     assert_eq!(review["review"]["state"], "MINI_APP_REVIEW_STATE_IN_REVIEW", "submitted, and nobody opens it yet");
     let opened = ask(&ctx, &eve, "MiniAppService/GetMiniApp", &json!({ "appId": app.id })).await;
@@ -87,20 +90,16 @@ async fn a_developers_own_token_reads_what_they_run_and_submits_a_manifest() {
 async fn no_other_token_manages_what_a_developer_runs() {
     let ctx = start().await;
     let dana = ctx.app.user("dana").await;
-    let app = create_app(&ctx, &dana, &["dev:read", "notes:write"], CONFIDENTIAL).await;
+    let app = create_app(&ctx, &dana, &["notes:write"], CONFIDENTIAL).await;
     let bot = bot_id(&create_bot(&ctx, &dana, "Helper").await);
 
-    // Without the scope: `dev:read` never said a word of applications. Nor does the owner's consent to an
-    // application of their own make it them.
+    // Without the scope: `dev:read` never said a word of applications.
     let reader = with_token(&dana, &personal_token(&ctx, &dana, &["dev:read", "notes:write"]).await.1);
-    let acting = with_token(&dana, &obtain_tokens(&ctx, &dana, &app, "dev:read notes:write").await.0);
     for (method, request, _) in opened(&app.id, &bot) {
-        for by in [&reader, &acting] {
-            assert_eq!(ask(&ctx, by, method, &request).await.unwrap_err(), "INSUFFICIENT_SCOPE", "{method}");
-        }
+        assert_eq!(ask(&ctx, &reader, method, &request).await.unwrap_err(), "INSUFFICIENT_SCOPE", "{method}");
     }
 
-    // Nor does an application the owner allows it, theirs or not; and no bot holds it.
+    // Nor does an application do it that the owner allows it, not even their own; and no bot's token holds it.
     let app = create_app(&ctx, &dana, &["dev:apps"], CONFIDENTIAL).await;
     let acting = with_token(&dana, &obtain_tokens(&ctx, &dana, &app, "dev:apps").await.0);
     for (method, request, _) in opened(&app.id, &bot) {

@@ -36,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Either, Own, Read, Session, With, Write};
+use Rule::{Any, Either, Own, OwnWith, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

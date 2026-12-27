@@ -165,6 +165,13 @@ async fn a_bot_token_acts_as_the_bot() {
         .call::<_, ListBotsResponse>(&format!("{BOT_SERVICE}/ListBots"), Some(&caller), &ListBotsRequest::default())
         .await
         .unwrap_err();
+    assert_eq!(denied.reason, "INSUFFICIENT_SCOPE", "`dev:apps`, which no bot's token holds");
+    let own = ListBotTokensRequest { bot_id: id.clone(), ..Default::default() };
+    let denied = ctx
+        .app
+        .call::<_, ListBotTokensResponse>(&format!("{BOT_SERVICE}/ListBotTokens"), Some(&caller), &own)
+        .await
+        .unwrap_err();
     assert_eq!(denied.reason, "SESSION_REQUIRED");
 
     // Tokens of a bot: listed and revoked by the owner only.
