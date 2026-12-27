@@ -202,6 +202,10 @@ Emitted:
 
 - `social.friend.requested` — a request was stored (not when a crossed
   request auto-accepted).
+- `social.friend.request_withdrawn` — a request the recipient could still
+  answer is gone unanswered (withdrawn by its sender, dropped by a block; not
+  for declines, nor when a declined one is withdrawn). Notify takes its
+  notification back.
 - `social.friend.accepted` — two users became friends; `user_id` accepted (or
   completed a crossed request), `friend_id` had asked first.
 - `social.friend.removed` — a friendship ended; `blocked` says it ended
@@ -224,7 +228,7 @@ Emitted:
 - `social.follow.requested` / `social.follow.request_withdrawn` — someone
   asked to follow a locked account; a request the followee could still answer
   is gone unanswered (withdrawn, unfollowed, dropped by a block; not for
-  declines or approvals).
+  declines or approvals), and its notification with it.
 - `social.follow.prefs_changed` — the follower's mute (optionally timed) or
   post-notification level for one account; private to the follower.
 - `social.follow.settings_changed` — the account was locked or unlocked. This

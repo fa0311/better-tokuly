@@ -73,6 +73,8 @@ two versions drift apart and the difference is what people notice.
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are
   linked from one row, `ProfileLinks`; on じぶん the hub below holds them instead.
+- **What the person chose to show, or made, is a card** above the tabs that leads to all of it: 参加中のコミュニティ
+  (a row of them, with ぜんぶ見る) and 作った絵文字 (how many, and the newest). A person with none has no card.
 - **What the person wrote lives in tabs**, one rail from the shared `Tabs`: ノート, 返信, メディア, ショート,
   いいね, Q&A, リスト and ログ; the open tab is in the address (`?tab=`), and each tab says so when it is
   empty. A channel's tabs (ホーム and the areas') are the same rail.
@@ -359,6 +361,8 @@ nobody can see is not worth work.
   only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
   The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
+- An overlay that closes gives the focus back to where it was opened from, but never to what a dialog opened
+  meanwhile covers (Base UI is patched for it: `patches/@base-ui__react@*.patch`).
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.
@@ -498,6 +502,13 @@ layout differs by surface (a rail over a short, a row under a note); the parts d
 component and one sheet: `CommentThread` inline on a page, `CommentsSheet` over a stage that keeps playing
 (`features/comments` in both apps). Every kind of content whose subject takes comments shows them.
 
+An address the server publishes for a comment (`<subject path>?comment=<id>`) opens the thing with that comment in
+view, lit, and nothing moves once it is shown. The two components read the address themselves, so a page has to do
+no more than mount one: on the web the inline thread shows it (it holds its list until the comment is there) and a
+sheet opens by itself; in the app it is always the sheet, since what stands above an inline thread there goes on
+loading. An address that leads to a reply (`?comment=` of an answer) shows it first under its comment. A community
+thread does the same with `?reply=<id>`.
+
 The set is `ContentActions` of `features/engagement`, in this order: `LikeAction` (a heart, pink once given;
 `ReactionBar` where the content takes emoji), `CommentAction`, `ShareAction` (the share sheet, below),
 `SaveAction` (a bookmark; a video adds watch later and playlists as entries) and
@@ -581,11 +592,15 @@ and for someone who may not.
   Nothing is loaded from them until the person presses, and the player takes the same frame.
 - **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
   The text alone says which, so the number of cards is known at once.
-- **Where**: a chat message and a note. A secret talk has none, since asking would tell the server what was said; an
-  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; and
-  neither has a text whose links nobody looks up (a comment, a bio, a description): there the link stands in the text.
+- **Where**: a chat message, a note, a comment, a bio, a plan's description, a community's threads, replies and
+  events. A secret talk has none, since asking would tell the server what was said; an
+  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; an answer in the question box
+  has none, since nobody looks its links up: there the link stands in the text.
+- A chat message and a note are told when the page was read. The other texts are not: whoever opens one before that asks for
+  the rest once, and it takes its place in the card.
 
-`SiteCard` of `features/engagement` draws it in both apps, from `siteCard` of `@tokuly/core/link-cards`, which
+`SiteCard` of `features/engagement` draws it in both apps (`TextLinkCard` with the text's `preview`, for the
+texts nobody pushes), from `siteCard` of `@tokuly/core/link-cards`, which
 turns the server's `LinkPreview` ([its states](../domains/media.md#link-previews)) into lines, picture and
 frame; `firstPreview` gives a message being sent its card before the server has it. `e2e/link-cards.spec.ts`
 measures that nothing moves through the states, and `site-card.test.tsx` (app) that the frame is one.

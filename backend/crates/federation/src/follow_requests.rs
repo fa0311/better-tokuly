@@ -28,6 +28,7 @@ use crate::{
     Federation,
     delivery::{self, Outgoing},
     documents,
+    events::{FOLLOW_REQUEST_WITHDRAWN, FollowRequestWithdrawn},
     following::RemoteRow,
     instances::covering_hosts,
     remote::RemoteActor,
@@ -67,12 +68,27 @@ struct Waiting {
 }
 
 /// A follow, or a request for one, that ended.
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug)]
 pub(crate) struct Ended {
     /// What its server knows it by.
     pub follow_id: String,
     /// It was still a request.
     pub asked: bool,
+}
+
+/// These requests are gone, and their owners did not answer them: what told the owners of them goes too.
+pub(crate) async fn withdrawn(tx: &mut PgConnection, requests: &[FollowRequestWithdrawn]) -> AppResult<()> {
+    for request in requests {
+        tokuly_core::events::emit(
+            &mut *tx,
+            FOLLOW_REQUEST_WITHDRAWN,
+            Key::of("follow_request", request.request_id),
+            None,
+            request,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Holds who follows `user_id` from elsewhere, or asks to, for the rest of `tx`.
@@ -84,38 +100,54 @@ pub(crate) async fn hold_followers(tx: &mut PgConnection, user_id: Uuid) -> AppR
     Ok(())
 }
 
-/// Ends the follow of `user_id` by `actor_uri`, or its request (`follow_id`: only that one). The caller holds the
-/// followers ([`hold_followers`]).
+/// Ends the follow of `user_id` by `actor_uri`, or its request (`follow_id`: only that one), which the owner did not
+/// answer. The caller holds the followers ([`hold_followers`]).
 pub(crate) async fn end(
     tx: &mut PgConnection,
     user_id: Uuid,
     actor_uri: &str,
     follow_id: Option<&str>,
 ) -> AppResult<Option<Ended>> {
-    Ok(sqlx::query_as(
+    let ended: Option<(String, Option<Uuid>)> = sqlx::query_as(
         "WITH followed AS (DELETE FROM federation_followers
                            WHERE user_id = $1 AND actor_uri = $2 AND ($3::text IS NULL OR follow_id = $3) RETURNING follow_id),
               asked AS (DELETE FROM federation_follow_requests
-                        WHERE user_id = $1 AND actor_uri = $2 AND ($3::text IS NULL OR follow_id = $3) RETURNING follow_id)
-         SELECT follow_id, false AS asked FROM followed UNION ALL SELECT follow_id, true FROM asked LIMIT 1",
+                        WHERE user_id = $1 AND actor_uri = $2 AND ($3::text IS NULL OR follow_id = $3) RETURNING follow_id, id)
+         SELECT follow_id, id FROM asked UNION ALL SELECT follow_id, NULL FROM followed LIMIT 1",
     )
     .bind(user_id)
     .bind(actor_uri)
     .bind(follow_id)
-    .fetch_optional(tx)
-    .await?)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((follow_id, request_id)) = ended else { return Ok(None) };
+    if let Some(request_id) = request_id {
+        withdrawn(tx, &[FollowRequestWithdrawn { request_id, user_id }]).await?;
+    }
+    Ok(Some(Ended { follow_id, asked: request_id.is_some() }))
 }
 
 /// Ends every follow of an account here by `actors`, and every request: they are gone, or staff suspended them. The
 /// requests first: that waits for an approval being stored, and the follow it made is there for the second.
 pub(crate) async fn end_all_of(tx: &mut PgConnection, actors: &[String]) -> AppResult<()> {
-    for sql in [
-        "DELETE FROM federation_follow_requests WHERE actor_uri = ANY($1)",
-        "DELETE FROM federation_followers WHERE actor_uri = ANY($1)",
-    ] {
-        sqlx::query(sql).bind(actors).execute(&mut *tx).await?;
-    }
-    Ok(())
+    let requests: Vec<FollowRequestWithdrawn> = sqlx::query_as(
+        "DELETE FROM federation_follow_requests WHERE actor_uri = ANY($1) RETURNING id AS request_id, user_id",
+    )
+    .bind(actors)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM federation_followers WHERE actor_uri = ANY($1)").bind(actors).execute(&mut *tx).await?;
+    withdrawn(tx, &requests).await
+}
+
+/// Ends every request to `user_id`, who has no actor any more.
+pub(crate) async fn end_all_to(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    let requests: Vec<FollowRequestWithdrawn> =
+        sqlx::query_as("DELETE FROM federation_follow_requests WHERE user_id = $1 RETURNING id AS request_id, user_id")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+    withdrawn(tx, &requests).await
 }
 
 impl Federation {
@@ -146,12 +178,14 @@ impl Federation {
             Err(e) if e.reason == "RATE_LIMITED" => return Ok(false),
             Err(e) => return Err(e),
         }
-        sqlx::query("INSERT INTO federation_follow_requests (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)")
-            .bind(user_id)
-            .bind(&signer.uri)
-            .bind(follow_id)
-            .execute(&mut **tx)
-            .await?;
+        let request_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO federation_follow_requests (user_id, actor_uri, follow_id) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind(user_id)
+        .bind(&signer.uri)
+        .bind(follow_id)
+        .fetch_one(&mut **tx)
+        .await?;
         let (follows, hidden): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND state = 'accepted'),
                     EXISTS (SELECT 1 FROM federation_hidden_hosts WHERE user_id = $1 AND host = ANY($3))",
@@ -164,9 +198,10 @@ impl Federation {
         if !hidden && (follows || !silenced) {
             let name =
                 if signer.display_name.is_empty() { signer.shown_address() } else { signer.display_name.clone() };
-            let notice = admission::request_notice(user_id, &name, signer.id)
-                .data(serde_json::json!({ "actor_url": signer.uri, "address": signer.address() }))
+            let mut notice = admission::request_notice(user_id, &name, signer.id, request_id)
                 .emojis(self.served_emojis(signer.emojis.iter()));
+            notice.data["actor_url"] = signer.uri.as_str().into();
+            notice.data["address"] = signer.address().into();
             outbound::notify(&mut **tx, &notice).await?;
         }
         Ok(true)
@@ -244,7 +279,10 @@ impl Federation {
             moves::ensure_not_moved(&mut *tx, user_id).await?;
             self.let_follow(&mut tx, user_id, actor_id, std::slice::from_ref(&request)).await?;
         } else {
-            end(&mut tx, user_id, &request.actor_uri, None).await?;
+            sqlx::query("DELETE FROM federation_follow_requests WHERE id = $1")
+                .bind(request.id)
+                .execute(&mut *tx)
+                .await?;
             let reject =
                 documents::answer(&self.urls, "Reject", actor_id, &request.follow_id, &request.actor_uri, new_id());
             delivery::queue(

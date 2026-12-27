@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2414` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2416` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -58,8 +58,8 @@ name, no handle, no way to the account. This holds for the list (`ListAppUsers`)
 authorizations given or withdrawn are told to no owner. Who somebody is reaches a developer only through the application
 the person allowed it: a mini app's `profile` gives the name and picture, and a token with any API scope says whose
 account it is (`GetCurrentToken`: Tokuly's ID, name and handle;
-[mini apps](../develop/miniapps.md#security-model)). An application without a mini app meets the ID of its own only in
-its payments.
+[mini apps](../develop/miniapps.md#security-model)), which the consent screen, the device page and the mini app's sheet
+say in one sentence. An application without a mini app meets the ID of its own only in its payments.
 
 **Webhooks.** A webhook belongs to an account (person or bot) and receives that account's events. The catalogue is
 `tokuly_dev::webhooks::EVENT_TYPES` (notifications, friends, chat, map alerts, channels, notes, comments, reactions,
@@ -147,10 +147,19 @@ A person pays an application's owner in coins (`AppPaymentService`, `payments.rs
 - **The application asks, the person pays.** `RequestAppPayment` moves nothing: it is called with the person's
   OAuth token of the application (`wallet:write`), or by Tokuly's own client for a mini app the person has open and
   granted `wallet:write`. `ConfirmAppPayment` and `DeclineAppPayment` are session only, so no token of any kind
-  moves coins to its own developer: the person confirms in Tokuly's sheet, outside the application's frame. Each
+  moves coins to its own developer: the person confirms in Tokuly's sheet, outside the application's frame, or on
+  Tokuly's page for the payment. Each
   payment is one confirmation; nothing lets an application charge again, and there are no subscriptions. A request
   can be confirmed for 15 minutes; one nobody confirmed is deleted a day later by the hourly job. A person can be
   asked 30 times a minute, by all applications together.
+- **Tokuly's page** is where an application that is no mini app sends the person: `/pay/<id>` on the web, a screen of the
+  app under the same address (`confirm_url`, written by `Dev::confirm_url`). It asks the same question as the sheet, with
+  the same component (`PaymentQuestion` in each app), of the payer alone, signed in, and never inside a frame. After the
+  answer it leads to the `redirect_uri` the application asked with, plus `payment_id` and `payment_state`. That address is
+  held to the consent screen's own check (`Dev::check_redirect`: the registered addresses, to the letter, but for the port
+  of a loopback address), when the payment is asked for, where another is refused with `REDIRECT_URI_MISMATCH`, and again
+  whenever the page would lead there: one taken out of the registration since, or of an application that is disabled,
+  leads nobody anywhere. The page names the host before the answer, as the consent screen does.
 - **The coins** move through the wallet's ledger in the transaction that marks the row paid
   ([wallet](wallet.md#for-other-domains): `ledger_tx::transfer`, reason `dev.payment`, key `dev.payment:<id>`): from
   the person's coins to the owner's earnings, minus `app_payment_fee_percent`. So the person's own monthly limit
@@ -163,7 +172,15 @@ A person pays an application's owner in coins (`AppPaymentService`, `payments.rs
   acting for its owner is not its owner). The ledger's `refund` does it and refuses when the earnings were paid out
   since or an account of the payment is gone (`REFUND_IMPOSSIBLE`). A person does not refund themselves, and staff
   have no call of their own for it: they take an application down and adjust balances as for every other transfer.
-- **Refused, with nothing moved:** the owner in their own application (`OWN_APPLICATION`); an application that is
+- **A trial** is a payment the owner makes in their own draft, in developer mode. It goes the same way (the sheet, the
+  states, the events, giving back) and moves nothing: no ledger entry, no fee, `net` 0, whatever the owner has. It is
+  marked everywhere it is listed (`AppPayment.trial`, `trial` in the events and so in the webhooks, the export). Whether a
+  payment is one is decided once, on the server, when it is asked for (`Dev::is_trial`): Tokuly's own client asks for the
+  draft, and `openable_mini_app` gives a draft to the application's owner alone and in developer mode, read again when it
+  is confirmed. An OAuth token never asks for one. The table refuses a trial of two accounts, a payment to oneself that
+  is none, a trial with a ledger entry and a real one paid without
+  (`dev_app_payments_trial`, `dev_app_payments_moved`).
+- **Refused, with nothing moved:** the owner in their own application outside a draft (`OWN_APPLICATION`); an application that is
   disabled, or whose owner is suspended, gone, under the minimum age or held for its address, also when that
   happened after the request (`APP_SUSPENDED`, read again under a lock on the application in the paying
   transaction); a payment that ran out, was declined or given back; a server with `app_payments` off
@@ -220,7 +237,7 @@ Emitted:
   `operator` (`tokuly sessions revoke-all`). Actor: the owner, or none.
 - `dev.payment.paid` / `.refunded` — a person paid an application's owner, or the owner gave it back
   (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
-  reached the owner, title, reference). No actor: the payload goes to the owner's webhooks as it is
+  reached the owner, whether it was a trial, title, reference). No actor: the payload goes to the owner's webhooks as it is
   (`app_payment.paid`, `app_payment.refunded`).
 - `dev.app.created` / `.updated` / `.deleted` — an OAuth application was registered, edited or deleted (deletion also
   when its owner's account is deleted; then without actor). `dev.app.disabled` — moderation took it down.

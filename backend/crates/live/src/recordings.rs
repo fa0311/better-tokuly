@@ -582,14 +582,15 @@ impl Live {
         }
 
         // Archives whose job was given up on.
-        let stuck: Vec<(Uuid, Option<Time>)> = sqlx::query_as(
+        let stuck: AppResult<Vec<(Uuid, Option<Time>)>> = sqlx::query_as(
             "SELECT id, ended_at FROM live_streams
              WHERE archive_status IN (2, 3) AND deleted_at IS NULL AND archive_changed_at < now() - make_interval(mins => $1)",
         )
         .bind(ARCHIVE_STUCK_MINUTES)
         .fetch_all(&core.db)
-        .await?;
-        for (stream_id, ended_at) in stuck {
+        .await
+        .map_err(AppError::from);
+        for (stream_id, ended_at) in turns.took("looking for stuck archives", stuck).unwrap_or_default() {
             let went = self.requeue_archive(stream_id, ended_at).await;
             sweep.requeued_archives += u32::from(turns.took(stream_id, went).is_some());
         }
@@ -598,7 +599,8 @@ impl Live {
         sweep.failed_clips = turns.took("clips that are stuck", failed).unwrap_or(0) as u32;
         let erased = streams::purge_deleted(core, cfg.deleted_retention_days).await;
         sweep.erased_streams = turns.took("deleted streams", erased).unwrap_or(0) as u32;
-        sweep.settled_gifts = self.settle_unfinished_gifts().await as u32;
+        let settled = self.settle_unfinished_gifts().await;
+        sweep.settled_gifts = turns.took("unfinished gifts", settled).unwrap_or(0) as u32;
         turns.end().map(|()| sweep)
     }
 

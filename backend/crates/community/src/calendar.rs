@@ -4,7 +4,10 @@ use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{events as core_events, jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_media::{
+    assets::{self, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     common::{LatLng, PageInfo, SubjectType},
     community::{self as pb, ModerationAction, Permission, RsvpAnswer},
@@ -16,8 +19,8 @@ use crate::{
     access::{Access, Caller, Entry, permission_denied},
     events::{self, EventAttended, EventChanged},
     model::{
-        ATTENDEE_COLUMNS, AttendeeRow, CommunityRow, EventRow, MAX_EDITS, attendance, community_columns, event_columns,
-        level, revised,
+        ATTENDEE_COLUMNS, AttendeeRow, CommunityRow, EVENT_TEXTS, EventRow, MAX_EDITS, attendance, community_columns,
+        event_columns, level, revised,
     },
     modlog::{self, LogEntry},
     notices::{self, EventUpdate, Reminder},
@@ -270,6 +273,7 @@ impl Community {
                     organizer: tokuly_identity::users::pick(&users, row.organizer_id).into(),
                     title: row.title.clone(),
                     description: row.description.clone(),
+                    link_preview: row.link.shown(&self.core).into(),
                     starts_at: ts(row.starts_at),
                     ends_at: ts(row.ends_at),
                     place: place.into(),
@@ -343,7 +347,7 @@ impl Community {
 
         let shown = assets::admit(core, cover_id.as_slice(), assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
-        let event: EventRow = sqlx::query_as(concat!(
+        let mut event: EventRow = sqlx::query_as(concat!(
             "INSERT INTO community_events AS e
                  (community_id, organizer_id, title, description, starts_at, ends_at, online, online_url,
                   place_name, place_address, place_lat, place_lng, place_id, cover, cover_asset_id, capacity, going_count)
@@ -369,6 +373,7 @@ impl Community {
         .bind(capacity)
         .fetch_one(&mut *tx)
         .await?;
+        event.link = text_links::posted(&mut tx, EVENT_TEXTS.table, event.id, &event.description).await?;
         sqlx::query("INSERT INTO community_event_attendees (event_id, user_id, status) VALUES ($1, $2, $3)")
             .bind(event.id)
             .bind(organizer)
@@ -497,6 +502,7 @@ impl Community {
         .bind(&place_id)
         .fetch_one(&mut *tx)
         .await?;
+        text_links::edited(&mut tx, EVENT_TEXTS.table, event.id, &updated.description).await?;
         if let Some((new_id, _)) = &cover {
             assets::replace(&mut tx, &cover_holder(event.id), new_id.as_slice(), shown).await?;
         }

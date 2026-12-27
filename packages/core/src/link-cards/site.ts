@@ -1,6 +1,7 @@
 import { create, media } from "@tokuly/api";
 import { shownAddress, shownName, siteName } from "../hosts";
 import { findLinks } from "../links";
+import type { ClientSource } from "../query";
 import { embedOf, type SiteEmbed, type SitePlayer } from "./frame";
 
 /**
@@ -83,3 +84,24 @@ export function firstPreview(text: string): media.LinkPreview | undefined {
   }
   return undefined;
 }
+
+/**
+ * Reads the rest of a preview that came PENDING with a text whose changes nobody pushes (a comment,
+ * a bio, a plan, a community's texts). It is asked for once: what comes of it, also that there is
+ * nothing to show, fills the room the card already has.
+ */
+export const pendingPreviewQuery = (
+  client: ClientSource<typeof media.MediaService>,
+  url: string,
+) => ({
+  queryKey: ["linkPreview", url] as const,
+  queryFn: async (): Promise<media.LinkPreview | null> => {
+    const plain = addressPreview(url, media.LinkPreviewState.NONE) ?? null;
+    const answer = await client()
+      .getLinkPreview({ url })
+      .catch(() => undefined);
+    return answer?.preview ?? plain;
+  },
+  retry: false,
+  staleTime: Number.POSITIVE_INFINITY,
+});

@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { CommentThread } from "#/features/comments";
+import { CommentThread, useCommentsPart } from "#/features/comments";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -36,7 +36,11 @@ export function QuestionScreen({ questionId }: { questionId: string }) {
     return (
       <EmptyState emoji="🫥" title={t("question.notFound")} body={t("question.notFoundBody")} />
     );
-  return <QuestionView question={question} />;
+  return (
+    <Page testID="ask-question">
+      <QuestionView question={question} />
+    </Page>
+  );
 }
 
 function QuestionView({ question }: { question: ask.Question }) {
@@ -51,6 +55,7 @@ function QuestionView({ question }: { question: ask.Question }) {
   });
   const [reporting, setReporting] = useState(false);
   const answer = question.answer;
+  const comments = useCommentsPart();
   const menu = isOwner ? (
     <IconButton
       testID="ask-question-menu"
@@ -61,7 +66,7 @@ function QuestionView({ question }: { question: ask.Question }) {
   ) : undefined;
 
   return (
-    <Page testID="ask-question">
+    <>
       {question.sentByMe && (
         <View testID="ask-sent-by-me" className="self-start rounded-full bg-lime px-3 py-1">
           <Text className="text-sm font-black" style={{ color: INK_ON_BRIGHT }}>
@@ -69,7 +74,7 @@ function QuestionView({ question }: { question: ask.Question }) {
           </Text>
         </View>
       )}
-      <QaCard question={question} link={false} extra={menu} />
+      <QaCard question={question} onComments={comments.show} extra={menu} />
 
       {!answer &&
         (isOwner ? (
@@ -114,12 +119,16 @@ function QuestionView({ question }: { question: ask.Question }) {
           )}
         </View>
       )}
-      {hasEngagement(question) && <CommentThread subject={questionSubject(question.id)} />}
+      {hasEngagement(question) && (
+        <View ref={comments.part}>
+          <CommentThread subject={questionSubject(question.id)} />
+        </View>
+      )}
       {isOwner && actions.sheets}
       <ReportSheet
         questionId={reporting ? question.id : null}
         onClose={() => setReporting(false)}
       />
-    </Page>
+    </>
   );
 }

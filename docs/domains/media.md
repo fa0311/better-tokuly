@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0424_media_shown_unnamed.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0425_media_text_walks.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -116,6 +116,9 @@ pictures and videos as media assets.
   measured last, or what the browser estimates; the app limits its player to what the screen shows, and to 1080p on
   mobile data. A player that takes the first rung listed gets the best one up to 1080p whose measured average is at
   most 5 Mbit/s.
+- **A video that is over ends**, also when its clock got there before a picture was shown (a busy machine, a jump to
+  the end of a video just opened). hls.js is patched for it (`patches/hls.js@*.patch`): it did not end a stream
+  before a piece of the sound had played, so the video loaded for ever.
 - **Photos** (chats, notes, stories, moments, places, day memos) get renditions of up to 3072 pixels, enough to
   fill a 3x phone at twice the size; avatars, banners, thumbnails and posters up to 2048. `Image.url` is the largest:
   clients take a variant that fits for everything smaller than the screen (`imageUrl` in `@tokuly/core/media`).
@@ -434,6 +437,28 @@ sent anywhere.
   distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not
   shown anywhere, its files are already in the public bucket under names nobody was told.
 
+### Links in texts
+
+The card of the first link in a text people write is looked up in one place, `text_links`, whatever the text is: a
+message, a note, a comment, a bio, a plan's description, a community's thread, reply or event. The domain keeps the
+link and its preview on the text's own row, says so once at start (`core.text_tables.register`, with the columns
+`TextTable` names) and calls `text_links::posted` or `edited` in the transaction that stores the text; `Link::shown` is
+what goes out. A domain that writes the columns itself (chat, notes) calls `queue`.
+
+- **The job `media.text_link`** looks the link up a second later and stores the preview, if the link is still the
+  text's. One person has 30 links looked up a minute, over all their texts; those beyond that have the plain link and
+  are looked at again.
+- **Who is told**: chat and notes push the change (`TextTable::changed`). For the others nothing is pushed: a client that shows
+  a `PENDING` card asks `GetLinkPreview` once, which shares the answer with the job.
+- **What was given up on** (a job that failed three times) is queued again every five minutes, for a day from when the
+  link was written (`media.text_links`).
+- **Texts from before their table had cards** (`TextTable::walked`) are gone through once, by the job
+  `media.text_links_before`, a minute's worth at a time: at most 10,000 texts read and 120 links looked up, 15 of them on one
+  server, which is half of what a server is asked a minute. Where it is stands in `media_text_walks`, so a restart
+  goes on from there, and a table seen to its end is not read again. Until its turn an old text shows no card. A million
+  texts take 100 minutes to read; the links decide the rest: 7 hours when one text in twenty has one, 6 days when each has one,
+  and longer where most lead to the same server.
+
 ### Link previews
 
 - This instance's own pages are never fetched. A preview is stored once and
@@ -456,15 +481,15 @@ sent anywhere.
   whatever the reason, a refused address included.
 - A preview says how far it is (`LinkPreview.state`), so that a client draws the link's card from the first
   frame, in the size it keeps: `PENDING` (nobody has looked yet), `NONE` (looked, and nothing to show; a
-  later look may still find something) or `CARD`. The state is worked out when a message or a note goes out
+  later look may still find something) or `CARD`. The state is worked out when a text goes out
   (`link_preview::shown`) and is not stored. The size comes from the address alone: a card, or the frame of a player.
   Which address has a player is `embed::recognise` here and `siteCard` in
   `@tokuly/core/link-cards`; the cases of `packages/core/src/link-cards/embeds.json` hold the two
   to the same answers ([how it looks](../develop/ui.md#links-to-other-sites)).
 - What a page has may be not known yet (`Looked::later`). That is no answer
   about the page and is not remembered as one; `Looked::again` tells whoever
-  keeps the preview when to look again, and the jobs `chat.link_preview` and
-  `notes.link_preview` queue themselves for then.
+  keeps the preview when to look again, and the job `media.text_link` queues
+  itself for then.
   - The site [could not be asked](#sites-that-cannot-be-asked): two more looks,
     after 2 and then 30 minutes, or when the site is no longer left alone if
     that is later. A site that answers with `Retry-After` is not asked as a
@@ -472,12 +497,11 @@ sent anywhere.
     person who posts it asks again.
   - A limit of ours is used up: 30 requests a minute to one server from everyone
     together (nobody's site is to be flooded through us), or 30 links a minute
-    from one sender in chat. The link waits for the next minute with a free
+    in [one person's texts](#links-in-texts). The link waits for the next minute with a free
     place, which costs it no look; after 60 such waits each counts as a look.
 - One caller at a time asks for an address, whichever process it is in; the
   others wait and take what it found.
-- What each look finds is pushed to the clients, a later one's too: it fills the
-  card that is already there, and moves nothing.
+- What each look finds, a later one's too, fills the card that is already there and moves nothing.
 - What is read of a page, in this order: its Open Graph tags, its Twitter card
   tags, then `<title>`, `<meta name="description">` and `application-name`.
   Only when that leaves no title or no picture, the page's own
@@ -685,6 +709,8 @@ None. The domains that own the content notify about it.
   (`tokuly.media.screening.waiting_age`).
 - `media.withdraw_kept` — queued once by migration `0415`: goes over the holders, withdraws what is only kept and moves
   its files, four assets at a time, and queues the next page; its job says how far it got.
+- `media.text_link` — the look at one text's link; `media.text_links` (every five minutes) and `media.text_links_before`
+  (every minute until all is seen) queue and do [the rest](#links-in-texts).
 - `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets (withdrawn ones at once), purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,

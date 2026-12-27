@@ -25,6 +25,7 @@ use tokuly_core::{
     adults_only_shown,
     analytics::AnalyticsEvent,
     events,
+    jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
     to_end,
@@ -57,8 +58,6 @@ const UNFINISHED_AFTER: &str = "15 minutes";
 /// settler that takes an expired lease knows no payment of the order is
 /// still running, which is what makes ending an unpaid order safe.
 const LEASE: &str = "5 minutes";
-/// Orders one worker pass settles.
-const SETTLE_BATCH: i64 = 100;
 /// How long a request waits for another settler of the same order (a
 /// second tap on "buy") before answering `PURCHASE_IN_PROGRESS`.
 const BUSY_WAIT: Duration = Duration::from_millis(50);
@@ -370,38 +369,50 @@ impl Stamp {
 
     /// Settles the orders nobody came back to (worker, every few minutes):
     /// an order older than [`UNFINISHED_AFTER`] is recorded if it was paid
-    /// and ended if not. Orders another settler holds are skipped, and one
-    /// that could not be finished waits out its lease, so a pass always
-    /// reaches the next ones. Returns how many were looked at.
+    /// and ended if not. Every order has its turn, once a pass, whichever
+    /// fails; the first failure is returned at the end. Orders another settler
+    /// holds are skipped, and one that could not be finished waits out its
+    /// lease. Returns how many were settled.
     pub async fn settle_unfinished_purchases(&self) -> AppResult<usize> {
-        let orders: Vec<Order> = sqlx::query_as(
+        let began: Time = sqlx::query_scalar("SELECT now()").fetch_one(&self.core.db).await?;
+        let mut settled = 0;
+        let mut turns = Turns::new("settling an unfinished stamp purchase");
+        while let Some(order) = self.take_unfinished_order(began).await? {
+            let went = self.settle_unfinished_order(&order).await;
+            settled += usize::from(turns.took(&order.payment_key, went).is_some());
+        }
+        turns.end().map(|()| settled)
+    }
+
+    /// The next order nobody holds, held from now on. One at a time: what
+    /// makes ending an order safe is that its lease is fresh. One that was
+    /// taken since `began` has had its turn.
+    async fn take_unfinished_order(&self, began: Time) -> AppResult<Option<Order>> {
+        Ok(sqlx::query_as(
             "UPDATE stamp_purchase_intents o SET leased_until = now() + $2::interval
              FROM (SELECT payment_key FROM stamp_purchase_intents
-                   WHERE created_at < now() - $1::interval AND (leased_until IS NULL OR leased_until < now())
+                   WHERE created_at < now() - $1::interval AND (leased_until IS NULL OR leased_until < $3)
                    ORDER BY leased_until NULLS FIRST, created_at
-                   LIMIT $3
+                   LIMIT 1
                    FOR UPDATE SKIP LOCKED) due
              WHERE o.payment_key = due.payment_key
              RETURNING o.user_id, o.pack_id, o.price, o.payment_key",
         )
         .bind(UNFINISHED_AFTER)
         .bind(LEASE)
-        .bind(SETTLE_BATCH)
-        .fetch_all(&self.core.db)
-        .await?;
-        for order in &orders {
-            let Some(pack) = packs::find_by_id(&self.core.db, order.pack_id).await? else { continue };
-            let (user_id, pack_id) = (order.user_id, order.pack_id);
-            match self.settle_claimed(order, &pack, false, false).await {
-                Ok(Settled::Bought(_)) => {
-                    tracing::info!(%user_id, %pack_id, "an unfinished stamp purchase was recorded")
-                }
-                Ok(Settled::Ended) => {}
-                // The lease stays as the back-off.
-                Err(e) => tracing::warn!(%user_id, %pack_id, error = %e, "an unfinished stamp purchase is still open"),
-            }
+        .bind(began)
+        .fetch_optional(&self.core.db)
+        .await?)
+    }
+
+    async fn settle_unfinished_order(&self, order: &Order) -> AppResult<()> {
+        // A pack goes only after its orders: this one was ended meanwhile.
+        let Some(pack) = packs::find_by_id(&self.core.db, order.pack_id).await? else { return Ok(()) };
+        // When it fails, the lease stays as the back-off.
+        if let Settled::Bought(_) = self.settle_claimed(order, &pack, false, false).await? {
+            tracing::info!(user_id = %order.user_id, pack_id = %order.pack_id, "an unfinished stamp purchase was recorded");
         }
-        Ok(orders.len())
+        Ok(())
     }
 
     /// Moves the coins: to the creator's earnings minus the platform fee,

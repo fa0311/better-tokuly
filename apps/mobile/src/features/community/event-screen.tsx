@@ -142,7 +142,7 @@ export function EventScreen({
           {event.description ? (
             <Text className="text-base text-ink">{event.description}</Text>
           ) : null}
-          <TextLinkCard text={event.description} />
+          <TextLinkCard text={event.description} preview={event.linkPreview} />
           {event.organizer && (
             <View testID="event-organizer" className="flex-row items-center gap-2">
               <UserFace user={event.organizer} size="sm" />

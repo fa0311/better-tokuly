@@ -12,7 +12,7 @@ use tokuly_core::{
     outbound::{self, SearchDoc},
     prelude::*,
 };
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::PageInfo,
     community::{self as pb, ModerationAction, Permission, ThreadSort, TopWindow},
@@ -23,8 +23,8 @@ use crate::{
     access::{Access, Caller, permission_denied},
     events::{self, PostCreated, PostDeleted},
     model::{
-        ChannelRow, CommunityRow, MAX_EDITS, ThreadRow, community_columns, hidden, revised, state, thread_columns,
-        to_json,
+        ChannelRow, CommunityRow, MAX_EDITS, THREAD_TEXTS, ThreadRow, community_columns, hidden, revised, state,
+        thread_columns, to_json,
     },
     moderated,
     modlog::{self, LogEntry},
@@ -315,7 +315,7 @@ impl Community {
             let readers = assets::Audience::OPEN.unnamed_if(channel.anonymous);
             let shown = assets::admit(core, &images.asset_ids, readers).await?;
             let mut tx = core.db.begin().await?;
-            let thread: ThreadRow = sqlx::query_as(concat!(
+            let mut thread: ThreadRow = sqlx::query_as(concat!(
                 "INSERT INTO community_threads AS t
                      (short_id, community_id, channel_id, author_id, anonymous, title, body, mentions, images,
                       asset_ids, stamp_id, tags, state, hidden_reason, hidden_at, hot_score, id)
@@ -341,6 +341,7 @@ impl Community {
             .bind(thread_id)
             .fetch_one(&mut *tx)
             .await?;
+            thread.link = text_links::posted(&mut tx, THREAD_TEXTS.table, thread.id, &thread.body).await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &thread_holder(thread.id), shown).await?;
             }
@@ -569,13 +570,14 @@ impl Community {
         .await?;
         // Two edits at once may both have passed the check above; the
         // condition in the statement is what holds the cap.
-        let updated = updated.ok_or_else(|| {
+        let mut updated = updated.ok_or_else(|| {
             if reworded {
                 AppError::precondition("TOO_MANY_EDITS", "this thread cannot be edited any more")
             } else {
                 thread_not_found()
             }
         })?;
+        updated.link = text_links::edited(&mut tx, THREAD_TEXTS.table, updated.id, &updated.body).await?;
         if reworded {
             record_revision(&mut tx, revised::THREAD, thread.id, &thread.title, &thread.body).await?;
         }

@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0723`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0732`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -125,10 +125,10 @@ Rust entry points (bridges and tools, not for general use):
 - `tokuly_notes::remote` — `add_reader`, `remove_reader`, `forget_author`, `store`, `delete`, `set_counts`, `origin`,
   `mutes_words`: posts from other servers (called by federation's bridge, in its own transaction).
 - Worker entry points, public for tools and tests: `handle_event`, `refresh_trends`, `expire_stories`,
-  `resolve_link_preview`, `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
+  `close_polls`, `close_remote_polls`, `publish_due_drafts`, `match_antennas`, `notify_post`, `purge_remote`.
 
 Other domains' APIs this one uses: `tokuly_media::assets` (holders `notes:note:<id>`, `notes:story:<id>`,
-`notes:draft:<id>`; purposes `NOTE_IMAGE`, `NOTE_VIDEO`, `STORY`) and `link_preview`; `tokuly_stamp::{ensure_usable,
+`notes:draft:<id>`; purposes `NOTE_IMAGE`, `NOTE_VIDEO`, `STORY`) and `text_links`; `tokuly_stamp::{ensure_usable,
 record_send, stamp_refs}`; `tokuly_social::graph` (audiences, locked, follows, mutes, blocks, `record_interaction`);
 `tokuly_identity::settings::privacy_of` and summaries.
 
@@ -272,17 +272,17 @@ Paths: `/notes/<note_id>`, `/notes/tags/<tag>`, `/stories/<story_id>`, `/notes/l
 
 ## Background work
 
-The event consumer and:
+The card of a note's first link is looked up by [media](media.md#links-in-texts), which has notes push
+`link_preview_resolved` at every look that changes it. Besides that, the event consumer and:
 
-- job `notes.link_preview` — fetches the preview of a note's first link and pushes `link_preview_resolved` at every
-  look that changes it;
+- job `notes.link_preview` — hands on to media the looks that the release before queued ([until when](../agents/release.md)).
 - job `notes.post_notify` — `notes.post` notifications, 100 followers per transaction; who was told is in
   `note_recipients`, written with the notification, so nobody is told twice. Who may see the note is read in that
   transaction, with the author held (`Notes::begin_telling`, as for a poll that ended and for antennas). Whoever cannot open the note yet,
   because its author was unlocked a moment ago and the pass has not listed it, is not told, nor later; the same holds
   for people an edit mentions;
 - job `notes.antenna_match` — queued once per new note, idempotent; cost does not grow with the number of antennas
-  (all three are queued in the transaction that posts the note);
+  (both are queued in the transaction that posts the note);
 - timer `notes.expire_stories` — marks stories past their day as archived and emits `notes.story.expired` once each; visibility never
   depends on this pass;
 - timer `notes.author_standing` — lists or unlists the notes of accounts whose lock or suspension, or its end, was missed

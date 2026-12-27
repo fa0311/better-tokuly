@@ -735,25 +735,29 @@ impl Quest {
 
     /// Finishes the orders of one player that were placed but not settled
     /// (a process stopped in between). Called wherever the player looks at
-    /// their streaks. Returns the coins this call took.
+    /// their streaks. Returns the coins this call took; the first failure is
+    /// returned once every order had its turn.
     pub(crate) async fn settle_restores_of(&self, user_id: Uuid) -> AppResult<i64> {
         let pending: Vec<RestoreOrder> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {ORDER_COLUMNS} FROM quest_streak_restores WHERE user_id = $1 AND applied_at IS NULL"
+            "SELECT {ORDER_COLUMNS} FROM quest_streak_restores WHERE user_id = $1 AND applied_at IS NULL ORDER BY created_at"
         )))
         .bind(user_id)
         .fetch_all(&self.core.db)
         .await?;
         let mut paid = 0;
+        let mut turns = Turns::new("settling a streak restore");
         for order in pending {
             match self.settle_restore(&order).await {
-                Ok(Settled::Restored { paid: now_paid }) => paid += now_paid,
-                Ok(Settled::Undeliverable | Settled::Withdrawn) => {}
                 // Withdrawn: there is nothing to finish.
                 Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
-                Err(e) => return Err(e),
+                went => {
+                    if let Some(Settled::Restored { paid: now_paid }) = turns.took(order.id, went) {
+                        paid += now_paid;
+                    }
+                }
             }
         }
-        Ok(paid)
+        turns.end().map(|()| paid)
     }
 
     /// [`Self::settle_restores_of`] on the way to showing a player their

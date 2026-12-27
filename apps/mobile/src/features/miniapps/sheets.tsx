@@ -57,20 +57,31 @@ export function MiniAppSheet({
   );
 }
 
-/** Who is asking: the mini app's icon and name, its developer and origin. */
-export function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
+/** An application that asks for something: a mini app, or one that sent the person to a screen of Tokuly's. */
+export interface Asking {
+  icon?: common.Image;
+  name: string;
+  developer?: common.UserSummary;
+  /** A mini app's origin. */
+  origin?: string;
+}
+
+/** Who is asking: the application's icon and name, its developer and, of a mini app, its origin. */
+export function Asker({ app }: { app: Asking }) {
   const newest = useNewest();
   const { t } = useTranslation("mobile");
+  const handle = newest({ user: app.developer }).user?.handle ?? "";
   return (
     <View className="flex-row items-center gap-3">
-      <AppIcon icon={miniApp.icon} name={miniApp.name} size={48} />
+      <AppIcon icon={app.icon} name={app.name} size={48} />
       <View className="min-w-0 flex-1">
         <Text numberOfLines={1} className="font-black text-ink">
-          {miniApp.name}
+          {app.name}
         </Text>
         <Text numberOfLines={1} className="text-sm text-ink-soft">
-          {t("miniApps.byline", { handle: newest({ user: miniApp.developer }).user?.handle ?? "" })}{" "}
-          · {shownAddress(miniApp.origin)}
+          {app.origin
+            ? `${t("miniApps.byline", { handle })} · ${shownAddress(app.origin)}`
+            : t("appPayment.page.maker", { ns: "wallet", handle })}
         </Text>
       </View>
     </View>
@@ -120,7 +131,7 @@ export function ConsentSheet({
         </View>
       }
     >
-      <Asker miniApp={miniApp} />
+      <Asker app={miniApp} />
       {/* As tall as what it lists, and no taller than leaves the buttons on the screen. */}
       <ScrollView
         className="shrink grow-0"
@@ -143,7 +154,9 @@ export function ConsentSheet({
         ))}
       </ScrollView>
       {scopes.some(reachesApi) && (
-        <Text className="text-sm leading-5 text-ink-soft">{t("miniApps.consent.knowsIds")}</Text>
+        <Text className="text-sm leading-5 text-ink-soft">
+          {t("appKnowsIds", { ns: "common" })}
+        </Text>
       )}
       <Text className="text-xs leading-4 text-ink-faint">{t("miniApps.consent.revokeHint")}</Text>
     </MiniAppSheet>

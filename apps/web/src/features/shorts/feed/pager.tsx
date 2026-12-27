@@ -1,12 +1,11 @@
 import type { shorts } from "@tokuly/api";
-import { slideLoad } from "@tokuly/core/shorts";
+import { type FeedSlide, slideLoad } from "@tokuly/core/shorts";
 import { useDrag } from "@use-gesture/react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
-import type { FeedEntry } from "../lists";
 import { ShortSlide } from "./slide";
 import { setFeedMuted, useFeedSound } from "./use-short-video";
 
@@ -26,7 +25,7 @@ const KEEP_BEHIND = 3;
  * are boxes, and everything further back is a single spacer as tall as the
  * slides it stands for, so a long feed costs no more than a short one.
  *
- * Indexes are positions in the whole feed. `entries` is the part that is
+ * Indexes are positions in the whole feed. `slides` is the part that is
  * loaded, starting at `offset`: pages the feed let go of lie in the spacer.
  * Scrolling back into it shows black until the feed has read them again.
  *
@@ -35,20 +34,20 @@ const KEEP_BEHIND = 3;
  * arrow keys, Page Up/Down and J/K turn pages, Space pauses, M mutes.
  */
 export function ShortPager({
-  entries,
+  slides,
   offset,
   source,
   startIndex,
   onIndexChange,
   end,
 }: {
-  entries: FeedEntry[];
-  /** Position of `entries[0]` in the whole feed. */
+  slides: FeedSlide[];
+  /** Position of `slides[0]` in the whole feed. */
   offset: number;
   source: shorts.PlaybackSource;
   /** The position to open on. Read once. */
   startIndex: number;
-  /** The position on screen changed (`offset + entries.length` = the end slide). */
+  /** The position on screen changed (`offset + slides.length` = the end slide). */
   onIndexChange(index: number): void;
   /** The slide after the last short: "loading more", "that was all", an invitation. */
   end: ReactNode;
@@ -56,7 +55,7 @@ export function ShortPager({
   const { t } = useTranslation("shorts");
   const scroller = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(startIndex);
-  const count = offset + entries.length;
+  const count = offset + slides.length;
 
   // Open on the right short before the first paint.
   const first = useRef(startIndex);
@@ -173,7 +172,6 @@ export function ShortPager({
     { axis: "y", filterTaps: true, pointer: { buttons: 1, capture: false } },
   );
 
-  const seen = new Map<string, number>();
   // The first slide drawn as a box; the ones before it are the spacer.
   const firstDrawn = Math.max(offset, Math.min(current, count) - KEEP_BEHIND);
   return (
@@ -188,19 +186,12 @@ export function ShortPager({
         {firstDrawn > 0 && (
           <div aria-hidden style={{ height: `${firstDrawn * 100}%` }} data-testid="pager-spacer" />
         )}
-        {entries.map((entry, local) => {
-          // The for-you feed may bring a short round again: the key tells the visits apart.
-          const visit = seen.get(entry.short.id) ?? 0;
-          seen.set(entry.short.id, visit + 1);
+        {slides.map(({ key, entry }, local) => {
           const index = offset + local;
           if (index < firstDrawn) return null;
           const load = slideLoad(index, current);
           return (
-            <div
-              key={`${entry.short.id}:${visit}`}
-              data-index={index}
-              className="h-full w-full snap-start snap-always"
-            >
+            <div key={key} data-index={index} className="h-full w-full snap-start snap-always">
               {load !== "empty" && <ShortSlide entry={entry} load={load} source={source} />}
             </div>
           );

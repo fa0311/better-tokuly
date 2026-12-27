@@ -422,9 +422,9 @@ function Host({
           payment.current = null;
           askFor(asked, "wallet:write");
         },
-        paid: () => {
-          rereadCoins(queryClient);
-          toast.success(t("wallet:appPayment.paid"));
+        paid: (trial) => {
+          if (!trial) rereadCoins(queryClient);
+          toast.success(t(trial ? "wallet:appPayment.trial.paid" : "wallet:appPayment.paid"));
         },
         ended: () => {
           payment.current = null;

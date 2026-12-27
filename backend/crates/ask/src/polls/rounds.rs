@@ -32,7 +32,7 @@ use std::{collections::HashMap, time::Duration as StdDuration};
 
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{events, jobs::Turns, prelude::*};
 use tokuly_proto::ask::{Poll, Round, RoundState};
 use tokuly_social::graph;
 use tokuly_wallet::ledger;
@@ -72,10 +72,6 @@ const ROUND_COLUMNS: &str = "id, question_ids, answered, votes, completed_at, re
 impl RoundRow {
     fn poll_count(&self) -> i32 {
         self.question_ids.len() as i32
-    }
-
-    fn is_complete(&self) -> bool {
-        self.completed_at.is_some()
     }
 }
 
@@ -412,8 +408,11 @@ impl Ask {
         self.limit_round_calls(user).await?;
         self.ensure_bank().await?;
         // A reward that could not be paid when its round ended is paid now,
-        // whether or not the cooldown is over.
-        self.settle_unpaid(user).await?;
+        // whether or not the cooldown is over. While that fails the coins are
+        // late, and nothing else is.
+        if let Err(e) = self.settle_unpaid(user).await {
+            tracing::warn!(%user, error = %e, "the reward of a round is still unpaid; it will be retried");
+        }
         let ahead = self.look_ahead(user).await?;
         let repair = self.waiting_poll(user).await?.map(|poll| Self::repair(&ahead.table, &poll));
 
@@ -611,7 +610,13 @@ impl Ask {
         };
         events::emit(&mut *tx, ROUND_COMPLETED, Key::of("round", round.id), Some(user), &completed).await?;
         tx.commit().await?;
-        let round = self.settle_reward(user, round).await?;
+        let round = match self.settle_reward(user, &round).await {
+            Ok(settled) => settled,
+            Err(e) => {
+                tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; it will be retried");
+                round
+            }
+        };
         Ok(self.cooldown_view(&round))
     }
 }
@@ -620,7 +625,8 @@ impl Ask {
 
 impl Ask {
     /// Pays the reward of every completed round of `user` that has not
-    /// been paid: normally none, one after a round whose payment failed.
+    /// been paid: normally none, one after a round whose payment failed. Each
+    /// has its turn; the first failure is returned at the end.
     async fn settle_unpaid(&self, user: Uuid) -> AppResult<()> {
         let unpaid: Vec<RoundRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROUND_COLUMNS} FROM ask_rounds WHERE user_id = $1 AND completed_at IS NOT NULL AND rewarded_at IS NULL ORDER BY id"
@@ -628,20 +634,18 @@ impl Ask {
         .bind(user)
         .fetch_all(&self.core.db)
         .await?;
+        let mut turns = Turns::new("paying the reward of a round");
         for round in unpaid {
-            self.settle_reward(user, round).await?;
+            turns.took(round.id, self.settle_reward(user, &round).await);
         }
-        Ok(())
+        turns.end()
     }
 
     /// Pays the reward of a completed round, once. The grant is the
     /// wallet's own transaction and idempotent on the round, so this can be
     /// repeated (and run twice at once) until `rewarded_at` is set; a wallet
     /// that is down delays the coins and nothing else.
-    async fn settle_reward(&self, user: Uuid, round: RoundRow) -> AppResult<RoundRow> {
-        if !round.is_complete() || round.rewarded_at.is_some() {
-            return Ok(round);
-        }
+    async fn settle_reward(&self, user: Uuid, round: &RoundRow) -> AppResult<RoundRow> {
         let mut unpaid = false;
         if round.reward_coins > 0 {
             // The memo is shown in the user's coin history: the round, and
@@ -652,10 +656,7 @@ impl Ask {
                 Ok(_) => {}
                 // A bot plays for nothing: the round is settled without coins.
                 Err(e) if e.reason == ledger::NOT_FOR_BOTS => unpaid = true,
-                Err(e) => {
-                    tracing::warn!(%user, round_id = %round.id, error = %e, "paying a round's reward failed; it will be retried");
-                    return Ok(round);
-                }
+                Err(e) => return Err(e),
             }
         }
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(

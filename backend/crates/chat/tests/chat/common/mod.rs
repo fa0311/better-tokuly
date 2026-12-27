@@ -10,7 +10,12 @@ use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_chat::{Chat, ChatConfig};
-use tokuly_core::outbound::NotificationRequest;
+use tokuly_core::{egress::Policy, error::AppResult, outbound::NotificationRequest};
+use tokuly_media::{
+    Looks,
+    link_preview::Previews,
+    text_links::{self, LookUpJob},
+};
 use tokuly_proto::{
     chat::{chat_event::Event as Push, *},
     common::UserSummary,
@@ -134,6 +139,13 @@ pub fn updated_messages(events: &[Push]) -> Vec<(Message, MessageUpdateReason)> 
 }
 
 impl Ctx {
+    /// Looks up the link of `id` as the job does, after the looks `before`.
+    pub async fn look_up(&self, id: Uuid, before: Looks) -> AppResult<()> {
+        let core = &self.app.core;
+        let previews = Previews::new(Policy::default(), core.cfg.public_url()).unwrap();
+        text_links::look(core, &previews, LookUpJob { table: "chat_messages".into(), id, before }).await
+    }
+
     /// Calls `tokuly.chat.v1.<service>Service/<method>`.
     pub async fn call<Req: Serialize, Resp: DeserializeOwned>(
         &self,

@@ -32,6 +32,7 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "tokuly/common/v1/common.proto";
 import "tokuly/common/v1/options.proto";
+import "tokuly/media/v1/media.proto";
 
 // ───────────────────────────── Communities ─────────────────────────────
 
@@ -917,6 +918,10 @@ message Thread {
   string title = 7;
   // At most 5000 characters.
   string body = 8;
+  // Preview of the first link in `body`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 27;
   repeated Mention mentions = 9;
   // Up to 4.
   repeated tokuly.common.v1.Image images = 10;
@@ -993,6 +998,10 @@ message Reply {
   Pseudonym pseudonym = 5;
   // At most 2000 characters.
   string body = 6;
+  // Preview of the first link in `body`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 20;
   repeated Mention mentions = 7;
   // Up to 4.
   repeated tokuly.common.v1.Image images = 8;
@@ -1789,6 +1798,10 @@ message CalendarEvent {
   string title = 4;
   // At most 3000 characters.
   string description = 5;
+  // Preview of the first link in `description`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 24;
   google.protobuf.Timestamp starts_at = 6;
   google.protobuf.Timestamp ends_at = 7;
   // Unset for online events.

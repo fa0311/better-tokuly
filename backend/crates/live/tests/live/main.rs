@@ -4,6 +4,7 @@ mod audiences;
 mod chat;
 mod common;
 mod failing_account;
+mod failing_gift;
 mod features;
 mod gifts;
 mod lifecycle;

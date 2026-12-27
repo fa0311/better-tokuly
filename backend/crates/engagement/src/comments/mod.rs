@@ -20,7 +20,8 @@
 use chrono::{DateTime, Utc};
 use connectrpc::RequestContext;
 use sqlx::{PgConnection, PgExecutor};
-use tokuly_core::{prelude::*, staff_looks::SiteRole};
+use tokuly_core::{prelude::*, staff_looks::SiteRole, text_tables::TextTable};
+use tokuly_media::text_links;
 use tokuly_proto::engagement::{CommentStatus, HoldReason};
 
 use crate::{
@@ -84,16 +85,30 @@ pub(crate) struct CommentRow {
     pub notified_at: Option<DateTime<Utc>>,
     pub score: f64,
     pub created_at: DateTime<Utc>,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
 
 macro_rules! comment_columns {
     () => {
         "id, subject_type, subject_id, subject_owner_id, parent_id, reply_to_id, author_id, channel_id, text, stamp_id, \
          image, image_asset_id, timestamp_seconds, status, hold_reason, like_count, dislike_count, reply_count, \
-         pinned_at, hearted_at, edited_at, notified_at, score, created_at"
+         pinned_at, hearted_at, edited_at, notified_at, score, created_at, \
+         link_url, link_preview, link_checked_at"
     };
 }
 pub(crate) use comment_columns;
+
+/// The comments among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "comments",
+    rows: "comments",
+    text: "text",
+    author: "author_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 impl CommentRow {
     pub(crate) fn key(&self) -> SubjectKey {
@@ -348,6 +363,7 @@ pub(crate) mod testing {
             notified_at: None,
             score: 0.0,
             created_at: Utc::now(),
+            link: Default::default(),
         }
     }
 }

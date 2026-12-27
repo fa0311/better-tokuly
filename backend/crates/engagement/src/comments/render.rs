@@ -156,6 +156,7 @@ impl Engagement {
                     parent_id: row.parent_id.map(|id| id.to_string()).unwrap_or_default(),
                     author: author_for(viewer, row.author_id, row.channel_id, &users, &channels).into(),
                     text: row.text.clone(),
+                    link_preview: row.link.shown(&self.core).into(),
                     mentions: mentioned,
                     stamp: stamp.into(),
                     image: image_from_json(row.image.as_ref()).into(),

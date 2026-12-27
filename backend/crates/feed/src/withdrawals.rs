@@ -7,13 +7,15 @@
 //! ([`RULES`]):
 //!
 //! - content that is gone (a deleted note, story, video, short, stream or
-//!   stamp pack): every entry pointing at it is deleted, everyone's;
+//!   stamp pack, an emoji that left the catalogue): every entry pointing at
+//!   it is deleted, everyone's;
 //! - a note whose audience changed: its author's entries about it get the
 //!   note's new audience (narrower or wider);
 //! - a story whose day is over: its owner's entry becomes the owner's own
 //!   memory (friends no longer see the story, so not its title and cover);
 //! - a video that went back to draft or became private: its owner's entry
-//!   is the owner's own until the video is published to an audience again;
+//!   is the owner's own until the video is published to an audience again,
+//!   and so is that of a stamp pack taken out of the store;
 //! - a video, short or live stream whose audience changed (also because
 //!   its owner locked or unlocked their account): its owner's entries are
 //!   shown to friends while friends are in the new audience, to the owner
@@ -49,6 +51,8 @@ pub enum Change {
     /// The entries of this kind about it are deleted; nothing is remembered
     /// (the content can come back under the same ID).
     Withdrawn(&'static str),
+    /// Nothing: there are no entries about it, or another event brings the change.
+    Nothing,
 }
 
 /// How an event of another domain changes the entries about its content.
@@ -98,6 +102,34 @@ fn video_audience(event: &Event) -> Option<Change> {
     }
 }
 
+/// An emoji left the catalogue. For good as far as entries go: one that is
+/// enabled again is not announced a second time. A takedown is told by
+/// `admin.content.removed`, and can be reversed: this event, which has no order
+/// with those, must not take the entry that came back.
+fn emoji_removed(event: &Event) -> Option<Change> {
+    match event.data.get("because").and_then(serde_json::Value::as_str)? {
+        "taken_down" => Some(Change::Nothing),
+        _ => Some(Change::Gone),
+    }
+}
+
+/// A creator's pack in the store is announced to everyone; nobody announced
+/// an official one.
+fn pack_audience(event: &Event, audience: i16) -> Option<Change> {
+    match event.data.get("creator_id")? {
+        serde_json::Value::Null => Some(Change::Nothing),
+        _ => Some(Change::Audience(audience)),
+    }
+}
+
+fn pack_published(event: &Event) -> Option<Change> {
+    pack_audience(event, AUDIENCE_PUBLIC)
+}
+
+fn pack_unpublished(event: &Event) -> Option<Change> {
+    pack_audience(event, AUDIENCE_PRIVATE)
+}
+
 fn answer_withdrawn(_: &Event) -> Option<Change> {
     Some(Change::Withdrawn("ask.answered"))
 }
@@ -118,6 +150,18 @@ const fn video(topic: &'static str, change: fn(&Event) -> Option<Change>) -> Rul
     }
 }
 
+/// The creator's entry about a stamp pack follows whether it is in the store.
+const fn pack(topic: &'static str, change: fn(&Event) -> Option<Change>) -> Rule {
+    Rule {
+        topic,
+        id_field: "pack_id",
+        subject_type: SubjectType::SUBJECT_TYPE_STAMP_PACK,
+        owner_field: Some("creator_id"),
+        time_field: None,
+        change,
+    }
+}
+
 /// The events this domain follows, with the subject their producers put on
 /// activity entries.
 pub const RULES: &[Rule] = &[
@@ -127,6 +171,12 @@ pub const RULES: &[Rule] = &[
     deleted("shorts.short.deleted", "id", SubjectType::SUBJECT_TYPE_SHORT),
     deleted("live.stream.deleted", "stream_id", SubjectType::SUBJECT_TYPE_LIVE_STREAM),
     deleted("stamp.pack.deleted", "pack_id", SubjectType::SUBJECT_TYPE_STAMP_PACK),
+    Rule {
+        change: emoji_removed,
+        ..deleted("emoji.emoji.removed", "emoji_id", SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI)
+    },
+    pack("stamp.pack.unpublished", pack_unpublished),
+    pack("stamp.pack.published", pack_published),
     Rule {
         topic: "notes.note.visibility_changed",
         id_field: "note_id",
@@ -197,16 +247,17 @@ fn uuid_field(event: &Event, field: &str) -> Option<Uuid> {
 /// What `event` changes, if it is one of [`RULES`] and well formed.
 pub fn subject_change(event: &Event) -> Option<SubjectChange> {
     let rule = RULES.iter().find(|rule| rule.topic == event.topic)?;
+    let change = (rule.change)(event)?;
     let owner_id = match rule.owner_field {
         // An audience change without its owner cannot be applied to the right entries.
-        Some(field) => Some(uuid_field(event, field)?),
-        None => None,
+        Some(field) if change != Change::Nothing => Some(uuid_field(event, field)?),
+        _ => None,
     };
     Some(SubjectChange {
         subject_type: rule.subject_type as i32,
         subject_id: uuid_field(event, rule.id_field)?,
         owner_id,
-        change: (rule.change)(event)?,
+        change,
         changed_at: rule
             .time_field
             .and_then(|field| event.data.get(field))
@@ -225,6 +276,7 @@ impl Feed {
         let audience = match change.change {
             Change::Gone => None,
             Change::Audience(audience) => Some(audience),
+            Change::Nothing => return Ok(()),
             Change::Withdrawn(kind) => {
                 let mut tx = self.core.db.begin().await?;
                 let gone: Vec<GoneEntry> = sqlx::query_as(

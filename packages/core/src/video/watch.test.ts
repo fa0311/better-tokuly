@@ -16,7 +16,7 @@ const { Rating } = video;
 
 describe("the watch page's rules", () => {
   it("reads a watch link's search", () => {
-    expect(validateWatchSearch({ t: 90, list: "WL", comment: "" })).toEqual({
+    expect(validateWatchSearch({ t: 90, list: "WL" })).toEqual({
       t: "90",
       list: "WL",
     });

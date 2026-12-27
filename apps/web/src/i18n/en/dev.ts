@@ -149,6 +149,8 @@ export default {
     refundBody:
       "The person gets all their coins back. What you earned from this payment goes away.",
     refunded: "Refunded!",
+    trial: "Trial",
+    trialRefundBody: "This payment was a trial, so no coins will move.",
   },
   miniApp: {
     title: "Mini app",
@@ -420,6 +422,10 @@ export default {
       title: "OAuth 2.1",
       body: "An app acting for other people uses the OAuth 2.1 authorization code flow (PKCE `S256` required). Devices without a browser can use the device flow (RFC 8628). Access tokens are short-lived and refresh tokens rotate on every use. Refresh one at a time: of parallel refreshes with one token only one succeeds, and sending a used refresh token again ends the connection.",
       endpoints: "Endpoints",
+    },
+    payments: {
+      title: "Coin payments",
+      body: "Any application with `wallet:write`, a mini app or a website, can ask the people who use it for a payment in coins. Call `RequestAppPayment` with the person's token and open the `confirm_url` it answers in their browser. They decide on Tokuly's own page.\n\nGive one of your registered redirect URIs, exactly as registered, as `redirect_uri`, and they come back to it after their answer, with `payment_id` and `payment_state` added. Anybody can make up such an address, so hand nothing over for it: call `GetAppPayment` from your server and check that `state` is `APP_PAYMENT_STATE_PAID`, or wait for the webhook `app_payment.paid`.",
     },
     webhooks: {
       title: "Webhooks",

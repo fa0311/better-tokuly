@@ -252,7 +252,7 @@ function MyVlogs() {
   const [chosen, setChosen] = useState<string>();
   const date = chosen ?? today;
   const setDate = (day: string) => setChosen(day === today ? undefined : day);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<moments.Vlog[]>();
   const [choosing, setChoosing] = useState(false);
   const day = useMyVlogs(date);
   const refresh = usePullRefresh(() => day.refetch());
@@ -315,7 +315,7 @@ function MyVlogs() {
               block
               disabled={vlogs.length === 0}
               icon={<Play size={16} color={colors.ink} />}
-              onPress={() => setPlaying(true)}
+              onPress={() => setPlaying(vlogs)}
             >
               {t("vlog.playDay")}
             </Button>
@@ -349,8 +349,12 @@ function MyVlogs() {
           setDate(next);
         }}
       />
-      {playing && vlogs.length > 0 && (
-        <VlogPlayer vlogs={vlogs} label={t("vlog.playDay")} onClose={() => setPlaying(false)} />
+      {playing && (
+        <VlogPlayer
+          vlogs={playing}
+          label={t("vlog.playDay")}
+          onClose={() => setPlaying(undefined)}
+        />
       )}
     </>
   );
@@ -425,6 +429,7 @@ function VlogPlayer({
   label,
   onClose,
 }: {
+  /** What plays, as it was when it was started: a vlog that comes or goes meanwhile moves nothing. */
   vlogs: moments.Vlog[];
   /** What plays, for assistive technology. */
   label: string;

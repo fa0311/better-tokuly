@@ -230,7 +230,7 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
               <EmojiText text={event.description} />
             </p>
           )}
-          <TextLinkCard text={event.description} className="mt-2" />
+          <TextLinkCard text={event.description} preview={event.linkPreview} className="mt-2" />
           {event.organizer && (
             <UserLink user={event.organizer} className="mt-4 flex items-center gap-2 text-sm">
               <Avatar user={event.organizer} size="sm" />

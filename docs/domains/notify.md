@@ -77,6 +77,8 @@ of `data`, including events folded into it while unread.
 - Deleted or taken down: every entry referring to the ID leaves every inbox (`NotifyEvent.removed`); a grouped entry
   standing for other events stays with one event less. The ID is remembered, so a late request or queued push about
   it is dropped.
+- A request taken back (`data.request_id`): the same, except that the requests of one person share an entry, of which only
+  the newest can be waiting: it goes whole when that one is taken back.
 - Hidden (a video back to draft): withdrawn from everyone but the owner; not remembered, since it can come back.
 - Audience narrowed (`visible_to` events): withdrawn from everyone but the owner and `visible_to` for entries up to
   `changed_at`; the latest change per ID is remembered, so an older change does nothing and a request or push from
@@ -200,6 +202,8 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   `live.stream.deleted` — withdraw that ID. `ask.answer.deleted` withdraws the asker's `ask.answered` entries for
   the question (not remembered: it can be answered again). `federation.interaction.withdrawn` withdraws that
   interaction's notifications, not the others about the note it answered.
+- Taken back: `social.friend.request_withdrawn`, `social.follow.request_withdrawn`,
+  `federation.follow_request.withdrawn` — withdraw the notification of that `request_id`.
 - `video.video.unpublished` — hides the video from everyone but its owner.
 - Audience: `engagement.comment.hidden` (also withdraws the replies below it, whose entries name it as `parent_id`),
   `notes.note.visibility_changed` (also what refers to the note as its subject: likes, renotes, comments, mentions in
