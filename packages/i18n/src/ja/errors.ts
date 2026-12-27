@@ -501,6 +501,7 @@ export default {
   REDIRECT_URI_REQUIRED: "リダイレクトURIを1つ以上入力してね",
   REVIEW_OUTDATED: "審査のあいだに内容が変わったか、もう決まっているよ。読みなおしてね",
   SCOPES_REQUIRED: "できることを1つ以上えらんでね",
+  OWN_TOKEN_REQUIRED: "この操作はアプリからはできないよ",
   SCOPE_NOT_FOR_BOTS: "Botには持たせられない範囲が含まれているよ",
   SCOPE_UNKNOWN: "えらべない範囲が含まれているよ",
   SESSION_REQUIRED: "この操作はトークンではできないよ",
