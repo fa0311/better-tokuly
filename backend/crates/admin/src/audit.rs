@@ -6,16 +6,18 @@
 //! meaningful) the state before and after as JSON.
 //!
 //! Looks of staff at one person come from every domain through
-//! `tokuly_core::staff_looks`, for which this is the log ([`Looks`]).
+//! `tokuly_core::staff_looks`, and changes of staff outside this domain through
+//! `tokuly_core::staff_changes`: this is the log of both ([`Looks`], [`Changes`]).
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::{PgExecutor, PgPool, Postgres, QueryBuilder};
+use sqlx::{PgConnection, PgExecutor, PgPool, Postgres, QueryBuilder};
 use tokuly_core::{
     db,
     prelude::*,
+    staff_changes::{Change, ChangeLog, Mark},
     staff_looks::{Look, LookLog, Looker},
 };
 use tokuly_proto::admin::AuditEntry;
@@ -48,12 +50,14 @@ pub(crate) struct Audit {
     after: Option<Value>,
     /// The log says the day, not the moment (`logs.rs`); always so of a hidden subject.
     untimed: bool,
+    /// Of the request that does it: its change is on record once this is written.
+    change: Mark,
 }
 
 impl Audit {
     /// An action performed by a staff member.
     pub fn by(staff: &Staff, action: &'static str) -> Self {
-        Self::new(Some(staff.id), staff.ip.clone(), action)
+        Self { change: staff.change.clone(), ..Self::new(Some(staff.id), staff.ip.clone(), action) }
     }
 
     /// An action the system performed on its own (expired suspensions,
@@ -75,6 +79,7 @@ impl Audit {
             before: None,
             after: None,
             untimed: false,
+            change: Mark::default(),
         }
     }
 
@@ -218,7 +223,27 @@ impl Audit {
         .bind(self.untimed)
         .execute(executor)
         .await?;
+        self.change.set();
         Ok(())
+    }
+}
+
+/// The audit log as the place where changes of staff in other domains are kept.
+pub(crate) struct Changes;
+
+#[async_trait]
+impl ChangeLog for Changes {
+    async fn record(&self, tx: &mut PgConnection, by: &Looker, change: Change) -> AppResult<()> {
+        let entry = Audit {
+            target_type: change.target_type,
+            target_id: change.target_id,
+            target_user_id: change.person,
+            reason: change.reason,
+            before: change.before,
+            after: change.after,
+            ..Audit::new(Some(by.staff_id), by.ip.clone(), change.kind.action())
+        };
+        entry.record(tx).await
     }
 }
 
@@ -477,7 +502,7 @@ mod tests {
 
     #[test]
     fn targets_fill_the_right_columns() {
-        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: "203.0.113.9".into() };
+        let staff = Staff { id: Uuid::now_v7(), is_admin: true, ip: "203.0.113.9".into(), change: Mark::default() };
         let user = Uuid::now_v7();
         let entry = Audit::by(&staff, "user.suspended").user(user).reason("spam");
         assert_eq!((entry.target_type, entry.target_user_id, entry.actor_id), ("user", Some(user), Some(staff.id)));

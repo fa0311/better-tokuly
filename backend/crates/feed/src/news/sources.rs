@@ -11,6 +11,7 @@ use tokuly_core::{
     egress::{Policy, check_url},
     language, outbound,
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
 use tokuly_media::link_preview::image_proxy::Kind;
 use tokuly_proto::{common::SubjectType, feed::*};
@@ -23,6 +24,9 @@ use super::{
     tagging::normalize_tag,
 };
 use crate::Feed;
+
+/// How the audit log names a news source.
+const NEWS_SOURCE: &str = "news_source";
 
 /// Sources that can exist at once.
 pub const MAX_SOURCES: i64 = 500;
@@ -319,7 +323,7 @@ impl NewsAdminService for Feed {
         request: ServiceRequest<'_, CreateNewsSourceRequest>,
     ) -> ServiceResult<CreateNewsSourceResponse> {
         handle(async {
-            ctx.require_role("admin")?;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let request = request.to_owned_message();
             let new = NewSource {
                 feed_url: validate_feed_url(&request.feed_url, self.news_policy)?,
@@ -349,6 +353,10 @@ impl NewsAdminService for Feed {
             if source.enabled {
                 enqueue_fetches(&mut tx, &[source.id]).await?;
             }
+            let state = serde_json::json!({ "feed_url": source.feed_url, "enabled": source.enabled });
+            admin
+                .record(&mut tx, Change::to(ChangeKind::NewsSourceCreated, NEWS_SOURCE, source.id).after(state))
+                .await?;
             tx.commit().await?;
 
             let created = source.to_managed(&self.core, 0, &self.configured_feeds());
@@ -363,7 +371,7 @@ impl NewsAdminService for Feed {
         request: ServiceRequest<'_, UpdateNewsSourceRequest>,
     ) -> ServiceResult<UpdateNewsSourceResponse> {
         handle(async {
-            ctx.require_role("admin")?;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let request = request.to_owned_message();
             let source_id = parse_id(&request.source_id)?;
             let feed_url =
@@ -436,6 +444,13 @@ impl NewsAdminService for Feed {
             if fetch_now {
                 enqueue_fetches(&mut tx, &[source_id]).await?;
             }
+            let new_url = feed_url.as_ref().map_or(before.feed_url.as_str(), Url::as_str);
+            let change = Change::to(ChangeKind::NewsSourceUpdated, NEWS_SOURCE, source_id)
+                .before(
+                    serde_json::json!({ "feed_url": before.feed_url, "name": before.name, "enabled": before.enabled }),
+                )
+                .after(serde_json::json!({ "feed_url": new_url, "name": name, "enabled": enabled }));
+            admin.record(&mut tx, change).await?;
             tx.commit().await?;
 
             ok(UpdateNewsSourceResponse { source: self.managed_source(source_id).await?.into(), ..Default::default() })
@@ -449,7 +464,7 @@ impl NewsAdminService for Feed {
         request: ServiceRequest<'_, DeleteNewsSourceRequest>,
     ) -> ServiceResult<DeleteNewsSourceResponse> {
         handle(async {
-            ctx.require_role("admin")?;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let source_id = parse_id(request.source_id)?;
             let mut tx = self.core.db.begin().await?;
             let feed_url: Option<String> =
@@ -476,6 +491,10 @@ impl NewsAdminService for Feed {
             }
             outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, &article_ids).await?;
             sqlx::query("DELETE FROM news_sources WHERE id = $1").bind(source_id).execute(&mut *tx).await?;
+            let state = serde_json::json!({ "feed_url": feed_url, "articles": article_ids.len() });
+            admin
+                .record(&mut tx, Change::to(ChangeKind::NewsSourceDeleted, NEWS_SOURCE, source_id).before(state))
+                .await?;
             tx.commit().await?;
             ok(DeleteNewsSourceResponse::default())
         })
@@ -488,12 +507,9 @@ impl NewsAdminService for Feed {
         request: ServiceRequest<'_, RefreshNewsSourcesRequest>,
     ) -> ServiceResult<RefreshNewsSourcesResponse> {
         handle(async {
-            let admin = ctx.require_role("admin")?;
+            let admin = self.core.staff_changes.by(&ctx, "admin")?;
             let only = parse_opt_id(request.source_id)?;
-            self.core
-                .cache
-                .rate_limit(&format!("feed:news-refresh:{}", admin.user_id), 10, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(&format!("feed:news-refresh:{}", admin.id), 10, Duration::from_secs(60)).await?;
 
             let source_ids: Vec<Uuid> = match only {
                 Some(source_id) => {
@@ -514,6 +530,9 @@ impl NewsAdminService for Feed {
                 .execute(&mut *tx)
                 .await?;
             enqueue_fetches(&mut tx, &source_ids).await?;
+            let target = only.map_or_else(|| "*".to_owned(), |id| id.to_string());
+            let change = Change::to(ChangeKind::NewsRefreshed, NEWS_SOURCE, target);
+            admin.record(&mut tx, change.after(serde_json::json!({ "queued": source_ids.len() }))).await?;
             tx.commit().await?;
             ok(RefreshNewsSourcesResponse { queued_count: source_ids.len() as i32, ..Default::default() })
         })
@@ -526,10 +545,10 @@ impl NewsAdminService for Feed {
         request: ServiceRequest<'_, RemoveNewsArticleRequest>,
     ) -> ServiceResult<RemoveNewsArticleResponse> {
         handle(async {
-            ctx.require_role("moderator")?;
+            let staff = self.core.staff_changes.by(&ctx, "moderator")?;
             let article_id = parse_id(request.article_id)?;
             ensure!(
-                self.take_article_down(article_id).await?,
+                self.take_article_down(article_id, Some(&staff)).await?,
                 not_found,
                 "NEWS_ARTICLE_NOT_FOUND",
                 "news article not found"
@@ -543,8 +562,9 @@ impl NewsAdminService for Feed {
 impl Feed {
     /// Hides an article everywhere and takes it out of search. The row stays
     /// as a tombstone so the next fetch does not bring the article back.
-    /// Returns whether the article exists.
-    pub(crate) async fn take_article_down(&self, article_id: Uuid) -> AppResult<bool> {
+    /// Returns whether the article exists. `staff` is who takes it down here;
+    /// what a case took down is on record there.
+    pub(crate) async fn take_article_down(&self, article_id: Uuid, staff: Option<&Changer>) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
         let removed_at: Option<Option<Time>> =
             sqlx::query_scalar("SELECT removed_at FROM news_articles WHERE id = $1 FOR UPDATE")
@@ -554,7 +574,12 @@ impl Feed {
         match removed_at {
             None => return Ok(false),
             // Already down: nothing to do.
-            Some(Some(_)) => return Ok(true),
+            Some(Some(_)) => {
+                if let Some(staff) = staff {
+                    staff.nothing_changed();
+                }
+                return Ok(true);
+            }
             Some(None) => {}
         }
         sqlx::query("UPDATE news_articles SET removed_at = now() WHERE id = $1")
@@ -562,6 +587,9 @@ impl Feed {
             .execute(&mut *tx)
             .await?;
         outbound::unindex(&mut *tx, SEARCH_KIND, article_id).await?;
+        if let Some(staff) = staff {
+            staff.record(&mut tx, Change::to(ChangeKind::NewsArticleRemoved, "news_article", article_id)).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }

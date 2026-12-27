@@ -30,7 +30,7 @@ import { UserPicker } from "../ui/user-picker";
 import { type AuditSearch, TARGET_TYPES, type TargetType } from "./audit-search";
 import { JsonDiff } from "./json-diff";
 
-/** Every action the admin domain records, grouped by what it acts on (`docs/domains/admin.md`). */
+/** Every action the audit log has, grouped by the first part of its name (`docs/domains/admin.md`). */
 const ACTIONS: Record<string, string[]> = {
   "case.": [
     "case.assigned",
@@ -44,8 +44,14 @@ const ACTIONS: Record<string, string[]> = {
     "case.birthdate_viewed",
     "case.upload_viewed",
   ],
-  "appeal.": ["appeal.viewed", "appeal.author_revealed"],
-  "content.": ["content.removed"],
+  "appeal.": [
+    "appeal.viewed",
+    "appeal.author_revealed",
+    "appeal.taken",
+    "appeal.answered",
+    "appeal.own_decision",
+  ],
+  "content.": ["content.removed", "content.restored", "content.marked_adults_only"],
   "user.": [
     "user.warned",
     "user.suspended",
@@ -61,10 +67,25 @@ const ACTIONS: Record<string, string[]> = {
     "user.audit_viewed",
     "user.found_by_mail",
     "user.addresses_viewed",
+    "user.suspension_resumed",
   ],
-  "wallet.": ["wallet.viewed", "wallet.payout_viewed", "wallet.adjustments_viewed"],
-  "badge.": ["badge.actions_viewed"],
-  "ask.": ["ask.sender_revealed", "ask.viewed"],
+  "wallet.": [
+    "wallet.viewed",
+    "wallet.payout_viewed",
+    "wallet.adjustments_viewed",
+    "wallet.payout_approved",
+    "wallet.payout_rejected",
+    "wallet.payout_paid",
+    "wallet.balance_adjusted",
+    "wallet.package_saved",
+  ],
+  "badge.": ["badge.actions_viewed", "badge.awarded", "badge.revoked"],
+  "ask.": [
+    "ask.sender_revealed",
+    "ask.viewed",
+    "ask.poll_question_added",
+    "ask.poll_question_switched",
+  ],
   "community.": [
     "community.viewed",
     "community.hidden_viewed",
@@ -73,7 +94,13 @@ const ACTIONS: Record<string, string[]> = {
     "community.author_revealed",
   ],
   "short.": ["short.viewed"],
-  "stamp.": ["stamp.pack_viewed"],
+  "stamp.": [
+    "stamp.pack_viewed",
+    "stamp.pack_approved",
+    "stamp.pack_rejected",
+    "stamp.pack_featured_changed",
+    "stamp.creator_trust_changed",
+  ],
   "flag.": ["flag.created", "flag.updated", "flag.deleted"],
   "announcement.": [
     "announcement.created",
@@ -84,6 +111,47 @@ const ACTIONS: Record<string, string[]> = {
   ],
   "access_block.": ["access_block.created", "access_block.lifted"],
   "dead_letters.": ["dead_letters.redriven"],
+  "server_setting.": ["server_setting.updated"],
+  "assist.": ["assist.provider_updated", "assist.default_changed"],
+  "mini_app.": [
+    "mini_app.approved",
+    "mini_app.rejected",
+    "mini_app.adults_only_changed",
+    "mini_app.taken_down",
+  ],
+  "emoji.": [
+    "emoji.approved",
+    "emoji.rejected",
+    "emoji.added",
+    "emoji.updated",
+    "emoji.disabled",
+    "emoji.enabled",
+    "emoji.deleted",
+    "emoji.submitter_trust_changed",
+    "emoji.category_created",
+    "emoji.category_renamed",
+    "emoji.categories_reordered",
+    "emoji.category_deleted",
+    "emoji.import_started",
+    "emoji.export_started",
+  ],
+  "instance.": ["instance.policy_changed"],
+  "news.": [
+    "news.source_created",
+    "news.source_updated",
+    "news.source_deleted",
+    "news.refreshed",
+    "news.article_removed",
+  ],
+  "search.": [
+    "search.reindexed",
+    "search.document_deleted",
+    "search.term_blocked",
+    "search.term_unblocked",
+    "search.synonyms_saved",
+    "search.synonyms_deleted",
+  ],
+  "moment.": ["moment.prompt_sent"],
 };
 
 /** `/admin/audit`: who did what, to what, and why. */

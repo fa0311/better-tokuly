@@ -55,9 +55,11 @@ function useSecretFile(message: chat.Message, assetId: string | undefined): Open
     busy: assetId !== undefined && (!file || file.state === "loading"),
     problem: failed
       ? t("secret.fileFailed")
-      : file?.state === "unreadable"
-        ? t("secret.cannotShow")
-        : undefined,
+      : file?.state === "damaged"
+        ? t("secret.damaged")
+        : file?.state === "gone"
+          ? t("secret.cannotShow")
+          : undefined,
     retry:
       failed && assetId
         ? () =>

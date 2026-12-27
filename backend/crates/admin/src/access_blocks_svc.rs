@@ -62,6 +62,8 @@ impl AccessBlockService for Admin {
             let needs_confirmation = unconfirmed(self.block_risks(&staff, &wanted.target).await?, &request.confirmed);
             if !needs_confirmation.is_empty() {
                 let needs_confirmation = needs_confirmation.into_iter().map(Into::into).collect();
+                // A question back: nothing has changed yet.
+                staff.change.set();
                 return ok(CreateAccessBlockResponse { needs_confirmation, target, ..Default::default() });
             }
             let block = self.create_block(&staff, &wanted).await?;

@@ -45,13 +45,17 @@ impl FederationAdminService for Federation {
         request: ServiceRequest<'_, SetInstancePolicyRequest>,
     ) -> ServiceResult<SetInstancePolicyResponse> {
         handle(async {
-            let staff_id = moderator(&ctx)?;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
             self.core
                 .cache
-                .rate_limit(&format!("federation:decisions:{staff_id}"), DECISIONS_PER_HOUR, Duration::from_secs(3600))
+                .rate_limit(
+                    &format!("federation:decisions:{}", staff.id),
+                    DECISIONS_PER_HOUR,
+                    Duration::from_secs(3600),
+                )
                 .await?;
             let policy = request.policy.as_known().unwrap_or(InstancePolicy::INSTANCE_POLICY_UNSPECIFIED);
-            self.set_policy(staff_id, &ctx.client().ip, request.host, policy, request.reason).await?;
+            self.set_policy(&staff, request.host, policy, request.reason).await?;
             ok(SetInstancePolicyResponse::default())
         })
         .await

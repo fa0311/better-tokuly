@@ -269,14 +269,22 @@ admin is not promoted, and a handle promotes nobody. The `admin.bootstrapped` au
 account admin later: `docker compose exec api tokuly promote-admin <email or handle>` (audit entry without actor; fails
 when there is no such account or it already is an admin). To let the address bootstrap again, delete that audit row.
 
-**Audit log.** Every state change through this API writes one `admin_audit_log` row in the same transaction (identity
-changes right after identity committed). Nothing in the API edits or deletes a row; the target of an [access block](#behaviour) is
+**Audit log.** Every change staff make, here and in every other domain, writes its `admin_audit_log` row in the
+same transaction (identity changes right after identity committed): who did it, from which address, to what, and
+the state before and after where there is one. Another domain records through `tokuly_core::staff_changes`
+([changes of staff](../develop/backend/domain.md#changes-of-staff)), and the table of its actions is `kinds!`
+there. What a domain keeps besides for its own pages (the reviews of a stamp pack, the adjustments of a wallet, the
+policies of other servers) is that domain's data and replaces no row here. A call that found everything as it was
+asked to be, or only asked for a confirmation, writes none; one about several things (`BulkUpdateEmoji`) writes one
+for each it changed. A row never holds a secret: of an API key it says that one was set, cleared or kept.
+
+Nothing in the API edits or deletes a row; the target of an [access block](#behaviour) is
 taken out 30 days after the block ended, and erasing an account nulls only its
 references as the affected account, never as the actor. `SystemService.ListAuditLog` filters by an exact action or a
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`, with how
 many were sent, could not be and are left; see
-[dead letters](../develop/backend/cross-domain.md#dead-letters)).
+[dead letters](../develop/backend/cross-domain.md#dead-letters)). A badge given or taken is recorded before it moves.
 
 **Looks of staff.** A call of a staff member that shows what one person keeps to themselves, or what is for the members
 of a community, is in the audit log before it is answered: who looked, at whom or which community, at what kind of thing,
