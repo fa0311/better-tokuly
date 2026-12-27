@@ -327,6 +327,9 @@ export function ReferenceHome() {
         ].join("\n")}
       />
 
+      <Heading id="payments">{t("reference.payments.title")}</Heading>
+      <Prose text={t("reference.payments.body")} />
+
       <Heading id="webhooks">{t("reference.webhooks.title")}</Heading>
       <Prose text={t("reference.webhooks.body")} className="mb-3" />
       <CodeBlock code={WEBHOOK_VERIFY_EXAMPLE} language="ts" label="verify.ts" />

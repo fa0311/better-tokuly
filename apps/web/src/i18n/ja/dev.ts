@@ -414,6 +414,10 @@ export default {
       body: "ほかの人のアカウントで動くアプリは、OAuth 2.1 の認可コードフロー(PKCE `S256` 必須)を使うよ。ブラウザのない機器はデバイスフロー(RFC 8628)も使える。アクセストークンは短命で、リフレッシュトークンは使うたびに新しくなるよ。リフレッシュは一度にひとつずつね！同じトークンで同時にリフレッシュすると成功するのはひとつだけで、使い終わったトークンをもう一度送ると連携が切れちゃうよ。",
       endpoints: "エンドポイント",
     },
+    payments: {
+      title: "コインの支払い",
+      body: "`wallet:write` を持つアプリなら、ミニアプリでもウェブサイトでも、使ってくれる人にコインの支払いをおねがいできるよ。その人のトークンで `RequestAppPayment` を呼んで、返ってきた `confirm_url` をブラウザで開いてもらってね。支払うかどうかは、その人がTokulyの画面で決めるよ。\n\n`redirect_uri` に、登録ずみのリダイレクトURIをそのまま渡すと、答えたあとに `payment_id` と `payment_state` をつけてもどってくるよ。このアドレスはだれでも作れるから、品物をわたすのは、サーバーから `GetAppPayment` を呼んで `state` が `APP_PAYMENT_STATE_PAID` だとたしかめるか、Webhookの `app_payment.paid` がとどいてからにしてね。",
+    },
     webhooks: {
       title: "Webhook",
       body: 'Webhook は `POST` で届き、本文は `{ "id", "type", "time", "data" }` の JSON だよ。`Tokuly-Signature: t=<UNIX秒>,v1=<hex>` の `v1` は、署名シークレットを鍵にした `<t>.<本文>` の HMAC-SHA256 だよ。署名を確かめて、古いタイムスタンプはことわってね。2xx を返せば成功、失敗は間隔をあけて再送されるよ。届く順番はバラバラで、同じものが2回届くこともあるから、`time` と `id` で見分けてね。',

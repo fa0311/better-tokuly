@@ -221,6 +221,27 @@ test("a short whose first play() was ended by its source being set plays all the
   await expectPlaying(page, short);
 });
 
+test("a short whose clock is at its end before a picture was shown goes round all the same", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { owner } = await makeCreator(request, me);
+  const short = await makeShort(request, owner, `おくれる ${suffix()}`);
+  // On a busy machine the sound's clock runs on while no picture is decoded yet: the short is over
+  // before it was seen. The stream has to be ended then, or `ended` never comes and it loads for ever.
+  await page.addInitScript((end) => {
+    const late = setInterval(() => {
+      const video = document.querySelector<HTMLVideoElement>("[data-testid=short-slide] video");
+      if (!video?.buffered.length || video.buffered.end(0) < end) return;
+      clearInterval(late);
+      video.currentTime = end;
+    }, 5);
+  }, VIDEO_SECONDS);
+  await page.goto("/shorts?tab=following");
+  await expectPlaying(page, short);
+});
+
 test("swiping goes to the next short; only the one on screen plays and at most two videos are alive", async ({
   page,
   me,

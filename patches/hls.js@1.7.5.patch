@@ -1,0 +1,58 @@
+diff --git a/dist/hls.js b/dist/hls.js
+index aa85229bc97e0563d9b0eacb839466b041e2aa7b..1d4fbc1904c99cefdcf0f0f0d732ffec6f67769e 100644
+--- a/dist/hls.js
++++ b/dist/hls.js
+@@ -22277,6 +22277,12 @@
+       if (bufferInfo === null) {
+         return;
+       }
++      // The first choice of a track is a switch too, and it is over once one of its fragments plays. With the
++      // playhead already at the end none will, and the stream cannot be ended while a switch is on: it is over
++      // when the last fragment of the track is buffered.
++      if (this.switchingTrack && !this.fragPlaying && this._streamEnded(bufferInfo, trackDetails) && this.fragmentTracker.getState(trackDetails.fragments[trackDetails.fragments.length - 1]) === FragmentState.OK) {
++        this.completeAudioSwitch(this.switchingTrack);
++      }
+       if (!this.switchingTrack && this._streamEnded(bufferInfo, trackDetails)) {
+         hls.trigger(Events.BUFFER_EOS, {
+           type: 'audio'
+diff --git a/dist/hls.mjs b/dist/hls.mjs
+index eeab826ab8baa4ca2f39edf58a05d8871b093836..0c4e20fada8e686646c7afae44a5e60d6fae1d82 100644
+--- a/dist/hls.mjs
++++ b/dist/hls.mjs
+@@ -21444,6 +21444,12 @@ class AudioStreamController extends BaseStreamController {
+     if (bufferInfo === null) {
+       return;
+     }
++    // The first choice of a track is a switch too, and it is over once one of its fragments plays. With the
++    // playhead already at the end none will, and the stream cannot be ended while a switch is on: it is over
++    // when the last fragment of the track is buffered.
++    if (this.switchingTrack && !this.fragPlaying && this._streamEnded(bufferInfo, trackDetails) && this.fragmentTracker.getState(trackDetails.fragments[trackDetails.fragments.length - 1]) === FragmentState.OK) {
++      this.completeAudioSwitch(this.switchingTrack);
++    }
+     if (!this.switchingTrack && this._streamEnded(bufferInfo, trackDetails)) {
+       hls.trigger(Events.BUFFER_EOS, {
+         type: 'audio'
+diff --git a/src/controller/audio-stream-controller.ts b/src/controller/audio-stream-controller.ts
+index ccdc9785c00fd97445fab2de86b30ba839d86206..6ceaa7c8b8f93180f261406d59e64e6cdf72a4ab 100644
+--- a/src/controller/audio-stream-controller.ts
++++ b/src/controller/audio-stream-controller.ts
+@@ -362,6 +362,19 @@ class AudioStreamController
+       return;
+     }
+ 
++    // The first choice of a track is a switch too, and it is over once one of its fragments plays. With the
++    // playhead already at the end none will, and the stream cannot be ended while a switch is on: it is over
++    // when the last fragment of the track is buffered.
++    if (
++      this.switchingTrack &&
++      !this.fragPlaying &&
++      this._streamEnded(bufferInfo, trackDetails) &&
++      this.fragmentTracker.getState(
++        trackDetails.fragments[trackDetails.fragments.length - 1],
++      ) === FragmentState.OK
++    ) {
++      this.completeAudioSwitch(this.switchingTrack);
++    }
+     if (!this.switchingTrack && this._streamEnded(bufferInfo, trackDetails)) {
+       hls.trigger(Events.BUFFER_EOS, { type: 'audio' });
+       this.state = State.ENDED;

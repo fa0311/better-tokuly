@@ -21,6 +21,8 @@ export const miniAppKeys = {
   store: (query: string) => ["miniapps", "store", query] as const,
   /** The mini apps the caller opened and has not removed. */
   mine: ["miniapps", "mine"] as const,
+  /** A payment on Tokuly's page for it. */
+  payment: (id: string) => ["miniapps", "payment", id] as const,
   /** Staff: manifests waiting for review. */
   queue: ["miniapps", "queue"] as const,
 };
@@ -63,5 +65,14 @@ export const miniAppQueries = {
     staleTime: 10 * 60_000,
   }),
 };
+
+/** A payment as its page shows it. Of this visit alone: it changes with the answer, and elsewhere. */
+export const paymentQuery = (client: ClientSource<typeof dev.AppPaymentService>, id: string) => ({
+  queryKey: miniAppKeys.payment(id),
+  queryFn: () => client().getAppPayment({ id }),
+  retry: false,
+  gcTime: 0,
+  staleTime: Number.POSITIVE_INFINITY,
+});
 
 export { dev };
