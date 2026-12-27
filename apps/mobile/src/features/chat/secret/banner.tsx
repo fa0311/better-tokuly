@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { peerOf } from "@tokuly/core/chat";
+import { isGroup, peerOf } from "@tokuly/core/chat";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react-native";
 import { useState } from "react";
@@ -44,7 +44,9 @@ export function SecretBanner({
     >
       <Lock size={16} color={colors.ink} />
       <View className="min-w-0 flex-1">
-        <Text className="text-xs font-bold text-ink">{t("secret.banner")}</Text>
+        <Text className="text-xs font-bold text-ink">
+          {t(isGroup(conversation) ? "secret.bannerGroup" : "secret.banner")}
+        </Text>
         <Text testID={`secret-state-${status ?? "none"}`} className="text-xs text-ink-soft">
           {state ?? t("secret.newDevice")}
         </Text>

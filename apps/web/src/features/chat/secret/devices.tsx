@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, common, errorReason, type identity, toDate } from "@tokuly/api";
-import { peerOf } from "@tokuly/core/chat";
+import { common, errorReason, type identity, toDate } from "@tokuly/api";
+import { accountOf, personId } from "@tokuly/core/chat";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -12,14 +12,14 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
-import { accountClient, api } from "#/lib/api";
+import { accountClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
 import { errorMessage } from "../errors";
+import { useSecretPeople } from "../members";
+import { secretClient } from "./start";
 import { secretTalks, useTalkDevices } from "./talk";
-
-const secretClient = () => api().service(chat.SecretTalkService);
 
 function PlatformIcon({ platform }: { platform: common.Platform | undefined }) {
   if (platform === common.Platform.IOS || platform === common.Platform.ANDROID)
@@ -58,7 +58,7 @@ function DeviceRow({
 
 /**
  * The devices a secret talk is encrypted to: the viewer's own by name, each to be signed out, and
- * the other person's by when they came only (what somebody signs in with is theirs to know). Which
+ * the other people's by when they came only (what somebody signs in with is theirs to know). Which
  * they are comes from the group's keys on this device; the server adds the names and dates.
  */
 export function SecretDevicesDialog({
@@ -73,7 +73,7 @@ export function SecretDevicesDialog({
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
   const inGroup = useTalkDevices(conversation.id)?.now ?? [];
-  const peer = peerOf(conversation, me.id);
+  const people = useSecretPeople(conversation);
   const listed = useQuery({
     ...talkDevicesQuery(secretClient, accountClient, conversation.id, inGroup),
     enabled: open,
@@ -118,7 +118,10 @@ export function SecretDevicesDialog({
       : undefined;
   };
   const own = inGroup.filter((device) => device.userId === me.id);
-  const theirs = inGroup.filter((device) => device.userId !== me.id);
+  // Everybody else in the talk, and whoever is still in the group until a device takes theirs out.
+  const others = [
+    ...new Set([...people.map(personId), ...inGroup.map((device) => device.userId)]),
+  ].filter((id) => id !== me.id);
 
   return (
     <>
@@ -169,29 +172,37 @@ export function SecretDevicesDialog({
                 })}
               </ul>
             </section>
-            <section>
-              <h3 className="mb-1 text-sm font-black">
-                {t("secret.devices.theirs", { name: nameOf({ user: peer }) })}
-              </h3>
-              {theirs.length === 0 ? (
-                <p className="py-2 text-sm text-ink-soft">{t("secret.devices.theirsNone")}</p>
-              ) : (
-                <ul>
-                  {theirs.map((device, index) =>
-                    awaited(device.deviceId) ? (
-                      <Skeleton key={device.deviceId} className="my-1.5 h-11" />
-                    ) : (
-                      <DeviceRow
-                        key={device.deviceId}
-                        icon={<MonitorSmartphone className="size-5" />}
-                        title={t("secret.devices.nth", { n: index + 1 })}
-                        detail={since(device.deviceId)}
-                      />
-                    ),
+            {others.map((id) => {
+              const theirs = inGroup.filter((device) => device.userId === id);
+              const user = accountOf(people.find((person) => personId(person) === id));
+              return (
+                <section key={id} data-testid="secret-devices-of">
+                  <h3 className="mb-1 text-sm font-black">
+                    {t("secret.devices.theirs", {
+                      name: nameOf({ user }) || t("people.someone"),
+                    })}
+                  </h3>
+                  {theirs.length === 0 ? (
+                    <p className="py-2 text-sm text-ink-soft">{t("secret.devices.theirsNone")}</p>
+                  ) : (
+                    <ul>
+                      {theirs.map((device, index) =>
+                        awaited(device.deviceId) ? (
+                          <Skeleton key={device.deviceId} className="my-1.5 h-11" />
+                        ) : (
+                          <DeviceRow
+                            key={device.deviceId}
+                            icon={<MonitorSmartphone className="size-5" />}
+                            title={t("secret.devices.nth", { n: index + 1 })}
+                            detail={since(device.deviceId)}
+                          />
+                        ),
+                      )}
+                    </ul>
                   )}
-                </ul>
-              )}
-            </section>
+                </section>
+              );
+            })}
           </div>
         )}
       </Dialog>
