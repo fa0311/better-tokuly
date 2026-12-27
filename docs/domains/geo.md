@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0309_geo_sharing_written_down.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0311_geo_users_no_audience.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -187,9 +187,9 @@ Everyone else gets the thing without a word that a position exists. Recording no
 ### What leaves a map says so
 
 Two events of the feed domain (`FeedEvent`) take happenings off an open map: `gone_where_id`, one of them, and
-`gone_user_id`, everything of a person. Each is the ID and nothing else, the same bytes whatever the cause. A block
-between friends sends what the end of a friendship sends; what goes besides are friends' things that name the other
-person or were made from their videos, which the list withholds from both as well.
+`gone_user_id`, everything of a person. Each is the ID and the number of the reading that found it gone, and nothing
+else, whatever the cause. A block between friends sends what the end of a friendship sends; what goes besides are
+friends' things that name the other person or were made from their videos, which the list withholds from both as well.
 
 They go to the open maps of the owner's friends who may not have it now, whether or not they did before: nothing
 remembers which map was given what, and a client ignores an ID it does not know.
@@ -213,6 +213,15 @@ remembers which map was given what, and a client ignores an ID it does not know.
   whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
   missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
   two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
+- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every reading
+  of the map's things has a number (`Geo::read_number`, the sequence `geo_read_numbers`), and a later one a higher number.
+  One that gives a `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each
+  `Where` carries it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone
+  draws it when it has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with
+  the higher number was therefore read from start to end after the other reading, and stays; one of a reading that was
+  still going on goes, which is the safe side: it is back when the map is read next. The number says nothing about the
+  cause or about anybody. It is not a version of the thing's row, because what a viewer gets hangs on much besides it:
+  blocks, friendships, circles, ages, suspensions.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale.
 
@@ -266,11 +275,13 @@ until the server takes it back, it is over, or the friendship ends. No pin is as
 **What the server takes back leaves the screen at once** (`applyFeedEvent` in `listing.ts`, the one place that handles
 the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing goes, `along` a recap and in a reel
 too; on `gone_user_id` everything of the person goes, and the lists are read again, since some of it may still be the
-viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
-ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
-list keeps its height and closes with its last line; a stack with one thing left is a bubble), its line in what
-happened at a place or a point (that sheet is about the spot and stays), and a reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read again if it is
-there, and keeps its room when its last face leaves.
+viewer's to see (they do not pop a second time). Both go through the read journal, an ID nothing here has is ignored,
+and what a [later reading](#what-leaves-a-map-says-so) gave stays. A `happened` that was read before its thing was
+found gone and arrives after it is not taken in. What is open on the thing closes with it and nothing else moves: its
+bubble, its line in a stack's list (the list keeps its height and closes with its last line; a stack with one thing
+left is a bubble), its line in what happened at a place or a point (that sheet is about the spot and stays), and a
+reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read
+again if it is there, and keeps its room when its last face leaves.
 
 An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
 front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
@@ -459,8 +470,10 @@ nobody has been yet. It is a layer of the live map, switched on in もっと (of
 **Whose footprints a viewer sees is one rule** (`showing_footprints` in `footprints.rs`): it is asked for one person by
 `GetCells`, `GetStats` and the profile, and for all friends at once by the friends' ranking and by turf. A friend who is
 frozen or hidden for the viewer is missing from the answer whole, and `tests/geo/ghost_property.rs` holds it to that. The
-global ranking, which is of everyone, asks for the same inside its query (`ranking_query`), by the copy of the audience in
-`geo_users`.
+global ranking is of more people than can be asked for one by one, so its query (`ranking_query`) carries the two
+conditions for whoever is no friend, each written once: the audience, which the reach table gives as SQL
+(`reach::footprints_open_to_strangers_sql`), and hiding from nobody (`hides_from_nobody_sql`), which `showing_footprints`
+and the visit counts of places use too. Both read what is stored now; what is kept for the ranking are counts.
 
 **Nothing is pushed.** Turf is read when the layer is switched on and when the map comes to rest, so nothing arrives that
 could tell of a movement. A friend's new cell shows at the next read.
@@ -534,7 +547,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.deleted` — every row about the user goes (places with their photos and search documents, visits,
   nights, cells, trips, alerts, SOS, shares, ghost rules, bumps), their raw points in ClickHouse, live state and
   geoindex entry; live shares end; they leave other people's active SOS.
-- `identity.user.privacy_changed` — rebuilds the cached context, mirrors `footprints_visible_to`, closes the open visit
+- `identity.user.privacy_changed` — rebuilds the cached context, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
@@ -617,7 +630,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 
 Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, shown
 only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
-whose footprints are visible to nobody; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
+whose footprints are visible to nobody when they enter it, an entry from before stays; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
 Search documents: kind `place` for public places.

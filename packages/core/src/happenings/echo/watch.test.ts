@@ -185,7 +185,7 @@ describe("showing", () => {
       watch.drawn("activity:a");
       expect(shown).toEqual(["a"]);
       server.length = 0;
-      applyFeedEvent(queryClient, event);
+      applyFeedEvent(queryClient, { event, goneReadNumber: 0n });
       await pass(0);
       expect(shown).toEqual(["a", null]);
       await pass(DAY_MS);
@@ -199,7 +199,10 @@ describe("showing", () => {
     watch.see(sight);
     await pass(60_000);
     // Pushed into every listing, but the call does not give it.
-    applyFeedEvent(queryClient, { case: "happened", value: posted("pushed", old) });
+    applyFeedEvent(queryClient, {
+      event: { case: "happened", value: posted("pushed", old) },
+      goneReadNumber: 0n,
+    });
     watch.see(sight);
     await pass(10 * 60_000);
     expect(shown).toEqual([]);

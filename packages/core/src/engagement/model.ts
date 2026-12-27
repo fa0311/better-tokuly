@@ -99,6 +99,8 @@ export interface Engagement {
   interactionsEnabled: boolean;
   /** The `Where` it stands at on the viewer's map right now, by its ID; empty says nothing about why. */
   whereId: string;
+  /** Which reading of the map said so (`Where.read_number`). */
+  whereReadNumber: bigint;
 }
 
 export const LIKE: ViewerReaction = { kind: engagement.ReactionKind.LIKE, emoji: "" };
@@ -227,6 +229,7 @@ export function toEngagement(message: engagement.SubjectEngagement): Engagement 
     bookmarked: message.bookmarked,
     interactionsEnabled: message.interactionsEnabled,
     whereId: message.whereId,
+    whereReadNumber: message.whereReadNumber,
   };
 }
 

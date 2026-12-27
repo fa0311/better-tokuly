@@ -5,9 +5,9 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { LocalMedia } from "#/features/media/posts";
+import { uploadPicked } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { uploadAndProcess } from "#/lib/upload";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { SubmissionsScreen } from "../submissions-screen";
@@ -20,7 +20,7 @@ jest.mock("expo-router", () => ({
   usePreventRemove: jest.fn(),
   Stack: { Screen: () => null },
 }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadPicked: jest.fn() }));
 jest.mock("expo-file-system", () => ({ File: jest.fn(() => ({ size: mockSize })) }));
 // The library answers with this picture as soon as the field asks.
 jest.mock("#/features/media/add-media", () => ({
@@ -111,7 +111,7 @@ beforeEach(() => {
     name: "neko.png",
     contentType: "image/png",
   };
-  jest.mocked(uploadAndProcess).mockResolvedValue({ id: "a1" } as never);
+  jest.mocked(uploadPicked).mockResolvedValue({ id: "a1" } as never);
 });
 
 describe("making an emoji", () => {
@@ -119,8 +119,8 @@ describe("making an emoji", () => {
     const sent = serve();
     await show(<SubmitScreen />);
     await fireEvent.press(await screen.findByTestId("emoji-picture"));
-    await waitFor(() => expect(uploadAndProcess).toHaveBeenCalled());
-    expect(jest.mocked(uploadAndProcess).mock.calls[0]?.[0]).toMatchObject({ type: "image/png" });
+    await waitFor(() => expect(uploadPicked).toHaveBeenCalled());
+    expect(jest.mocked(uploadPicked).mock.calls[0]?.[2]).toMatchObject({ type: "image/png" });
     await fireEvent.changeText(screen.getByTestId("emoji-name"), "Neko Love");
     await fireEvent.changeText(screen.getByTestId("emoji-aliases"), "ねこ cat ");
     expect(screen.getAllByTestId("emoji-alias")).toHaveLength(2);
@@ -158,7 +158,7 @@ describe("making an emoji", () => {
     await show(<SubmitScreen />);
     await fireEvent.press(await screen.findByTestId("emoji-picture"));
     expect(await screen.findByText(/大きすぎる/)).toBeOnTheScreen();
-    expect(uploadAndProcess).not.toHaveBeenCalled();
+    expect(uploadPicked).not.toHaveBeenCalled();
     expect(screen.queryByTestId("emoji-preview")).toBeNull();
   });
 

@@ -373,7 +373,7 @@ async fn a_prompt_response_can_carry_a_picture() {
     assert_eq!(seen.image.as_option().expect("the picture").asset_id, picture.id.to_string());
     ctx.announce(
         "admin.content.removed",
-        json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_QUESTION as i32, "subject_id": sent.id, "reason": "harassment", "moderator_id": moderator.id }),
+        json!({ "subject_type": tokuly_proto::common::SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION as i32, "subject_id": sent.id, "reason": "harassment", "moderator_id": moderator.id }),
     )
     .await;
     assert!(!tokuly_media::assets::is_attached(core, picture.id).await.unwrap());
