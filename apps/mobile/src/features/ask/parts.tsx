@@ -1,5 +1,6 @@
 import { ask, type common, engagement, toMillis } from "@tokuly/api";
 import { charCount, hasEngagement, questionSubject } from "@tokuly/core/ask";
+import type { Subject } from "@tokuly/core/engagement";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -196,27 +197,27 @@ const REPORT_CATEGORIES = [
 ] as const;
 
 /**
- * Reporting a question (with its answer): the reasons rise from the bottom.
+ * Reporting an answer, a prompt or what somebody sent: the reasons rise from the bottom.
  * The server decides who is told what; an anonymous sender stays anonymous
  * to the one who reports. The report is made as the account in use when the
  * reason was tapped, and only that account hears how it went.
  */
 export function ReportSheet({
-  questionId,
+  subject,
   onClose,
 }: {
-  /** The question reported; `null` closes the sheet. */
-  questionId: string | null;
+  /** What is reported; `null` closes the sheet. */
+  subject: Subject | null;
   onClose(): void;
 }) {
   const { t } = useTranslation("mobile");
   const send = async (category: engagement.ReportCategory) => {
-    if (!questionId) return;
+    if (!subject) return;
     const account = currentAccount();
     const reports = (account?.api ?? api()).service(engagement.ReportService);
     const mine = () => account !== null && isActive(account);
     try {
-      await reports.createReport({ subject: questionSubject(questionId), category, text: "" });
+      await reports.createReport({ subject, category, text: "" });
       if (mine()) toast.success(t("ask.report.sent"));
     } catch (error) {
       if (mine()) showAskError(error);
@@ -224,7 +225,7 @@ export function ReportSheet({
   };
   return (
     <ActionSheet
-      visible={questionId !== null}
+      visible={subject !== null}
       title={t("ask.report.title")}
       onClose={onClose}
       actions={REPORT_CATEGORIES.map(([key, category]) => ({

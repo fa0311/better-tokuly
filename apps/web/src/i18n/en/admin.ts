@@ -1188,7 +1188,7 @@ export default {
       PLACE: "Place",
       NEWS_ARTICLE: "News article",
       CUSTOM_EMOJI: "Custom emoji",
-      QUESTION: "Question",
+      QUESTION: "Answer or prompt",
       PLAN: "Plan",
       SPACE: "Audio room",
       COMMUNITY: "Community",
@@ -1205,6 +1205,7 @@ export default {
       WATCH_PARTY: "Watch party",
       GROUP_INVITE: "Group invite",
       BIRTHDATE_REQUEST: "Change of a date of birth",
+      RECEIVED_QUESTION: "Received question",
     },
     birthdateState: {
       UNSPECIFIED: "Unknown",

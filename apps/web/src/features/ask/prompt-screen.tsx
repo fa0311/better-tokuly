@@ -1,11 +1,13 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ask, common, isNotFound, toMillis } from "@tokuly/api";
+import { type ask, isNotFound, toMillis } from "@tokuly/api";
 import {
   askKeys,
   promptQueries,
+  questionSubject,
   RESPONSE_FILTERS,
   type ResponseTab,
+  receivedSubject,
   responseTabs,
 } from "@tokuly/core/ask";
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
@@ -366,7 +368,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         onConfirm={() => block.mutate()}
       />
       <ReportDialog
-        subject={{ type: common.SubjectType.QUESTION, id: response.id }}
+        subject={receivedSubject(response.id)}
         open={dialog === "report"}
         onOpenChange={(open) => !open && setDialog(null)}
         label={response.text}
@@ -397,12 +399,7 @@ function FriendView({
     <Page
       title={t("prompts.title")}
       back="/ask/prompts"
-      actions={
-        <ReportButton
-          subject={{ type: common.SubjectType.QUESTION, id: prompt.id }}
-          label={prompt.text}
-        />
-      }
+      actions={<ReportButton subject={questionSubject(prompt.id)} label={prompt.text} />}
     >
       <PromptHeader prompt={prompt} />
 

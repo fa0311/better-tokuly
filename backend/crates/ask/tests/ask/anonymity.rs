@@ -13,7 +13,7 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::staff_looks::{Look, LookKind};
+use tokuly_core::staff_looks::{Look, LookKind, SiteRole};
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -425,9 +425,9 @@ fn sender_look(target_type: &'static str, id: &str, sender: Uuid) -> Look {
     Look::at(LookKind::AskSender, target_type, id, Some(sender)).hiding(hidden_by(id))
 }
 
-/// What hides the two people of an item from each other in the audit log: every item is asked about as a question.
+/// What hides the two people of an item from each other in the audit log.
 pub(crate) fn hidden_by(id: Uuid) -> Option<(i32, Uuid)> {
-    Some((SubjectType::SUBJECT_TYPE_QUESTION as i32, id))
+    Some((SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION as i32, id))
 }
 
 /// What the audit log is told when the site role opens something sent without a name: nobody.
@@ -444,7 +444,7 @@ async fn the_subject_resolver_names_the_sender_to_nobody_and_staff_leave_a_trace
     ctx.open_box(&owner, true).await;
     let question = ctx.ask(&sender, &owner, "通報される質問").await;
     let subjects = &ctx.app.core.subjects;
-    let question_type = SubjectType::SUBJECT_TYPE_QUESTION;
+    let question_type = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
 
     // Its recipient can report it, and is told it belongs to nobody.
     let for_owner = subjects.resolve(question_type, &question.id, Some(owner.id)).await.unwrap();
@@ -470,6 +470,14 @@ async fn the_subject_resolver_names_the_sender_to_nobody_and_staff_leave_a_trace
     }
     assert_eq!(tokuly_ask::sender_for_moderation(&ctx.app.core, id).await.unwrap(), Some(sender.id));
 
+    // Without an answer there is nothing of its recipient's, for them or for staff.
+    for user in [&owner, &moderator] {
+        let role = ctx.app.site_role(user);
+        let answer =
+            subjects.resolve_asked_for(SubjectType::SUBJECT_TYPE_QUESTION, &question.id, Some(user.id), &role).await;
+        assert_eq!(answer.unwrap_err().reason, "SUBJECT_NOT_FOUND", "{}", user.handle);
+    }
+
     // Nobody else finds it: not a stranger, not a guest, not its sender, nor
     // whatever resolves it for a moderator without the role being asked.
     for viewer in [Some(stranger.id), None, Some(sender.id), Some(moderator.id)] {
@@ -480,21 +488,22 @@ async fn the_subject_resolver_names_the_sender_to_nobody_and_staff_leave_a_trace
         );
     }
 
+    let shown = SubjectType::SUBJECT_TYPE_QUESTION;
     // Once answered in public it is the owner's post, for everyone.
     ctx.answer(&owner, &question.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
     for viewer in [Some(owner.id), Some(stranger.id), None, Some(sender.id), Some(moderator.id)] {
-        let published = subjects.resolve(question_type, &question.id, viewer).await.unwrap();
+        let published = subjects.resolve(shown, &question.id, viewer).await.unwrap();
         assert_eq!(published.owner_id, owner.id, "{viewer:?}");
         assert!(published.interactions_enabled);
     }
     // For a moderator at work too, and that is no look.
     let role = ctx.app.site_role(&moderator);
-    let published = subjects.resolve_asked_for(question_type, &question.id, Some(moderator.id), &role).await.unwrap();
+    let published = subjects.resolve_asked_for(shown, &question.id, Some(moderator.id), &role).await.unwrap();
     assert_eq!((published.owner_id, ctx.app.looks_of(&moderator).len()), (owner.id, 2));
 
     // Likes and comments are counted on the question.
-    subjects.counter_changed(question_type, Uuid::parse_str(&question.id).unwrap(), "like_count", 2).await.unwrap();
-    subjects.counter_changed(question_type, Uuid::parse_str(&question.id).unwrap(), "comment_count", 1).await.unwrap();
+    subjects.counter_changed(shown, Uuid::parse_str(&question.id).unwrap(), "like_count", 2).await.unwrap();
+    subjects.counter_changed(shown, Uuid::parse_str(&question.id).unwrap(), "comment_count", 1).await.unwrap();
     let page: GetQuestionResponse = ctx.call(BOX, "GetQuestion", &stranger, &question_id(&question.id)).await.unwrap();
     let shown = page.question.as_option().unwrap();
     assert_eq!((shown.like_count, shown.comment_count), (2, 1));
@@ -515,7 +524,7 @@ async fn a_moderator_is_an_ordinary_owner_of_their_own_box() {
         .core
         .subjects
         .resolve_asked_for(
-            SubjectType::SUBJECT_TYPE_QUESTION,
+            SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION,
             &question.id,
             Some(moderator.id),
             &ctx.app.site_role(&moderator),
@@ -565,7 +574,7 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
 
     // Reporting still works: for its recipient it resolves, owned by nobody.
     let subjects = &ctx.app.core.subjects;
-    let question_type = SubjectType::SUBJECT_TYPE_QUESTION;
+    let question_type = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
     let for_owner = subjects.resolve(question_type, &abuse.id, Some(owner.id)).await.unwrap();
     assert!(for_owner.owner_id.is_nil() && !for_owner.interactions_enabled);
     assert_eq!(for_owner.title, "ひどいことを書いて、すぐ消す");
@@ -706,4 +715,52 @@ async fn a_moderator_reading_an_answer_for_friends_is_on_record() {
     let role = ctx.app.site_role(&moderator);
     subjects.resolve_asked_for(kind, &question.id, Some(moderator.id), &role).await.unwrap();
     assert_eq!(ctx.app.looks_of(&moderator).len(), 1);
+}
+
+/// One ID, two authors: whatever its recipient does with a question, what they got is nobody's to anyone who asks and
+/// what they wrote is theirs.
+#[tokio::test]
+async fn what_was_asked_and_what_was_answered_are_two_subjects() {
+    let ctx = start().await;
+    let (owner, sender, reader) = (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Reader").await);
+    let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
+    ctx.open_box(&owner, true).await;
+    let subjects = &ctx.app.core.subjects;
+    let (answer, received) = (SubjectType::SUBJECT_TYPE_QUESTION, SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION);
+    for (audience, public) in
+        [(AnswerAudience::ANSWER_AUDIENCE_PRIVATE, false), (AnswerAudience::ANSWER_AUDIENCE_PUBLIC, true)]
+    {
+        let question = ctx.ask(&sender, &owner, "きらい").await;
+        ctx.answer(&owner, &question.id, "わたしも", audience).await;
+        for (viewer, sees_answer, sees_received) in
+            [(&owner, true, true), (&moderator, true, true), (&sender, true, false), (&reader, public, false)]
+        {
+            let role = if viewer.id == moderator.id { ctx.app.site_role(viewer) } else { SiteRole::default() };
+            let seen = async |kind| {
+                subjects.resolve_asked_for(kind, &question.id, Some(viewer.id), &role).await.ok().map(|info| {
+                    assert_eq!(info.interactions_enabled, kind == answer && public);
+                    info.owner_id
+                })
+            };
+            assert_eq!(seen(answer).await, sees_answer.then_some(owner.id), "{public} {}", viewer.handle);
+            assert_eq!(seen(received).await, sees_received.then_some(Uuid::nil()), "{public} {}", viewer.handle);
+        }
+        // Nobody comes across what was sent to one person.
+        let id: Uuid = question.id.parse().unwrap();
+        assert!(subjects.seen_among(received, &[id], Some(owner.id)).await.unwrap().is_empty());
+        assert_eq!(subjects.seen_among(answer, &[id], Some(owner.id)).await.unwrap()[&id], owner.id);
+    }
+
+    // Who asks for it without the role has nothing written down about its sender.
+    let question = ctx.ask(&sender, &owner, "きらい").await;
+    let role = SiteRole::default();
+    for viewer in [Some(reader.id), Some(sender.id), Some(owner.id), None] {
+        let _ = subjects.resolve_asked_for(received, &question.id, viewer, &role).await;
+    }
+    let written: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_moderated WHERE item_id = $1::uuid")
+        .bind(&question.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(written, 0);
 }

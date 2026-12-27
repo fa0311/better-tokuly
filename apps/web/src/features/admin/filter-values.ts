@@ -36,6 +36,8 @@ export const SUBJECT_TYPES = [
   common.SubjectType.LIVE_CHAT_MESSAGE,
   common.SubjectType.STAMP_PACK,
   common.SubjectType.STAMP,
+  common.SubjectType.QUESTION,
+  common.SubjectType.RECEIVED_QUESTION,
   common.SubjectType.PLACE,
   common.SubjectType.NEWS_ARTICLE,
   common.SubjectType.REMOTE_ACCOUNT,
