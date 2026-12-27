@@ -3,7 +3,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events as core_events, jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
+use tokuly_core::{jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
 use tokuly_media::{
     assets::{self, image_from_json},
     text_links,
@@ -17,7 +17,6 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, Caller, Entry, permission_denied},
-    events::{self, EventAttended, EventChanged},
     model::{
         ATTENDEE_COLUMNS, AttendeeRow, CommunityRow, EVENT_TEXTS, EventRow, MAX_EDITS, attendance, community_columns,
         event_columns, level, revised,
@@ -385,19 +384,6 @@ impl Community {
         if let Some(id) = cover_id {
             assets::attach(&mut *tx, id, &cover_holder(event.id), shown).await?;
         }
-        core_events::emit(
-            &mut *tx,
-            events::EVENT_CREATED,
-            Key::of("community_event", event.id),
-            Some(organizer),
-            &EventChanged {
-                community_id: community.id,
-                event_id: event.id,
-                organizer_id: organizer,
-                public: community.is_public(),
-            },
-        )
-        .await?;
         tx.commit().await?;
         self.push_event_changed(community, event.id).await;
         Ok(event)
@@ -925,14 +911,6 @@ impl Community {
             .bind(event.id)
             .execute(&mut **tx)
             .await?;
-        core_events::emit(
-            &mut **tx,
-            events::EVENT_ATTENDED,
-            Key::of("community_event", event.id),
-            Some(user_id),
-            &EventAttended { community_id: community.id, event_id: event.id, user_id, public: community.is_public() },
-        )
-        .await?;
         // The event's place, which its organiser named: not a position of the member.
         let spot = event.place_lat.zip(event.place_lng).and_then(|(lat, lng)| {
             self.core.wheres.named(NamedPlace {

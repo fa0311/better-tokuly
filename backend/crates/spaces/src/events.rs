@@ -9,9 +9,6 @@ use uuid::Uuid;
 // ── emitted ──
 
 pub const ROOM_STARTED: &str = "spaces.room.started";
-pub const ROOM_ENDED: &str = "spaces.room.ended";
-pub const ROOM_JOINED: &str = "spaces.room.joined";
-pub const HANGOUT_JOINED: &str = "spaces.hangout.joined";
 
 /// `spaces.room.started`: a room went live. Actor: the host.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,48 +26,6 @@ pub struct RoomStarted {
     /// The room was announced in advance (rather than started on the spot).
     #[serde(default)]
     pub scheduled: bool,
-}
-
-/// `spaces.room.ended`: a live room is over. Actor: the host (the last one,
-/// if the room was handed over).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RoomEnded {
-    pub space_id: Uuid,
-    pub host_id: Uuid,
-    /// `tokuly.spaces.v1.SpaceAudience` as its number.
-    pub audience: i32,
-    /// `tokuly.spaces.v1.SpaceEndReason` as its number.
-    pub reason: i32,
-    /// Whole minutes the room was live, rounded up.
-    pub minutes: i64,
-    /// The most people that were inside at once, the stage included.
-    pub peak_listeners: i32,
-    /// Different people who entered at some point.
-    pub total_listeners: i32,
-}
-
-/// `spaces.room.joined`: someone entered a room for the first time (coming
-/// back after leaving does not repeat it; the host starting their own room
-/// is `spaces.room.started`). Actor: the person.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RoomJoined {
-    pub space_id: Uuid,
-    pub user_id: Uuid,
-    pub host_id: Uuid,
-    /// `tokuly.spaces.v1.SpaceAudience` as its number.
-    pub audience: i32,
-}
-
-/// `spaces.hangout.joined`: someone entered a hangout's voice room. Actor:
-/// the person.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HangoutJoined {
-    pub hangout_id: Uuid,
-    pub user_id: Uuid,
-    /// Nobody else was inside: they opened the hangout.
-    pub first: bool,
-    /// People inside after they entered.
-    pub inside_count: i32,
 }
 
 // ── consumed ──

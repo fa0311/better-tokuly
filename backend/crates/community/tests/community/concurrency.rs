@@ -517,11 +517,7 @@ async fn checking_in_twice_at_once_counts_once() {
     all_succeeded(&results);
 
     assert_eq!(ctx.get_event(Some(&owner), &event.id).await.unwrap().attended_count, 1);
-    let attended: Vec<_> = ctx
-        .community_events("community.event.attended", &community.id)
-        .await
-        .into_iter()
-        .filter(|event| event.data["user_id"] == serde_json::json!(guest.id))
-        .collect();
-    assert_eq!(attended.len(), 1, "other domains hear of one attendance");
+    let recorded = ctx.app.events_by("activity.recorded", guest.id).await;
+    let attended = recorded.iter().filter(|event| event.data["kind"] == "community.event_attended").count();
+    assert_eq!(attended, 1, "one attendance goes into their log");
 }

@@ -779,7 +779,7 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                self.revoke_authorization(app_id, user_id, "user", Some(user_id)).await?;
+                self.revoke_authorization(app_id, user_id).await?;
             }
             ok(RemoveMiniAppResponse::default())
         })
@@ -867,7 +867,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                self.revoke_authorization(app_id, user_id, "user", Some(user_id)).await?;
+                self.revoke_authorization(app_id, user_id).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })

@@ -26,7 +26,7 @@ use crate::{
     Federation,
     as2::{self, time_of},
     delivery::{self, Wanted},
-    documents,
+    documents, known_to,
     notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
     publishing::Publication,
     remote::{self, RemoteActor},
@@ -240,6 +240,8 @@ impl Federation {
             .bind(voter)
             .execute(&mut **tx)
             .await?;
+            // And it read the author's actor for that.
+            known_to::heard_from_uri(tx, author_id, voter).await?;
         }
         let queued = due.is_some_and(|due| due > now() - COUNTS_LOST);
         if !change.public || (queued && !change.ended) {

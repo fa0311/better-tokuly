@@ -153,8 +153,6 @@ async fn a_misskey_pack_becomes_emoji_entry_by_entry() {
         2
     );
     assert!(catalogue.categories.iter().all(|c| c.name != ghost), "no category is made for entries that all failed");
-    let added = ctx.emoji_events("emoji.emoji.added", &imported.emoji_id).await;
-    assert_eq!((added.len(), added[0]["via"].as_str()), (1, Some("import")));
 
     // The moderator's screen followed along.
     let finished = next_matching(&mut inbox, |frame| match emoji_event(frame)? {

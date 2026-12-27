@@ -121,7 +121,7 @@ async fn what_fails_keeps_nothing_else_from_its_turn() {
         async move { ctx.notifications_for(user, kind).await.len() }
     };
     assert_eq!(told(yui, "plans.reminder").await, 2, "the day before and soon, of one plan");
-    assert_eq!(ctx.app.events_by("plans.plan.attended", yui.id).await.len(), 1);
+    assert_eq!(ctx.activities_of(yui.id, "plans.attended").await.len(), 1);
     assert_eq!(told(mika, "plans.poll_closed").await, 1);
     assert_eq!(told(yui, "plans.poll_reminder").await, 1);
     assert_eq!(told(mika, "plans.milestone").await, 1);

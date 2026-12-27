@@ -249,7 +249,6 @@ Emitted:
 - `engagement.reaction.changed` — one event per reaction that came or went; a replacement carries both sides
   (`previous_kind`, `previous_emoji`). `subject_owner_id` is null when a reaction was removed from a subject that no
   longer resolves.
-- `engagement.bookmark.changed` — saved or removed from everything saved; moves between collections emit nothing.
 - `engagement.share.recorded` — a share was recorded; `user_id` is null for guests.
 
 Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handler idempotent):

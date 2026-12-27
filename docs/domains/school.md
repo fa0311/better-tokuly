@@ -51,18 +51,7 @@ Privacy rules:
 
 ## Events
 
-Payload structs live in `tokuly_school::events`; written in the transaction of the change, actor the user (the host
-for room events).
-
-Emitted:
-
-- `school.study.session_ended` — a session of at least one minute entered the log: stopped by the user or the
-  server, a stay in a room ended, or time logged by hand (`manual`). Carries counted minutes without pauses and
-  breaks. Not emitted again when a logged session is edited. Consumers that reward study time cap `manual` time.
-- `school.study.goal_reached` — a session took the user's study time for a day from below their daily goal to at or
-  above it; at most once per day per user, only for users with a goal.
-- `school.room.opened` / `school.room.closed` — a study room was created / closed (`RoomCloseReason`: host closed,
-  stood empty, taken down or the host's account is gone).
+The domain emits none of its own: that someone studied is an activity entry (`school.studied`), as far as they show it.
 
 Consumed by durable consumer `school` (at least once, not always in order; handlers are idempotent and look at the
 state as it is now):

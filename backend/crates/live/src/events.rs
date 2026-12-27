@@ -5,10 +5,8 @@
 //! | `live.stream.started` | [`StreamEvent`] | a stream went on air |
 //! | `live.stream.deleted` | [`StreamEvent`] | a stream is gone |
 //! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
-//! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
 //! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
 //! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
-//! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
 use std::time::Duration;
 
@@ -22,10 +20,8 @@ use uuid::Uuid;
 pub const STREAM_STARTED: &str = "live.stream.started";
 pub const STREAM_DELETED: &str = "live.stream.deleted";
 pub const STREAM_VIEWED: &str = "live.stream.viewed";
-pub const STREAM_ARCHIVED: &str = "live.stream.archived";
 pub const OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const GIFT_SENT: &str = "live.gift.sent";
-pub const CLIP_READY: &str = "live.clip.ready";
 pub const CLIP_DELETED: &str = "live.clip.deleted";
 
 // Consumed from other domains.
@@ -108,14 +104,6 @@ pub struct StreamVisibilityChanged {
     pub visible_to: Option<Vec<Uuid>>,
     /// When the change was made, taken while the stream was locked.
     pub changed_at: Time,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamArchived {
-    pub stream_id: Uuid,
-    pub video_id: Uuid,
-    pub channel_id: Uuid,
-    pub owner_id: Uuid,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

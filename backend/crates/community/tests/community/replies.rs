@@ -49,8 +49,6 @@ async fn replies_are_numbered_and_quote_what_they_answer() {
     let pushed = pushes(&mut topic).await;
     assert!(pushed.iter().any(|push| matches!(push, Pushed::ReplyCreated(created)
         if created.reply_id == first.id && created.reply_count == 1 && created.reply.number == 1)));
-    let events = ctx.app.events_by("community.reply.created", replier.id).await;
-    assert_eq!(events[0].data["reply_id"], first.id);
 
     // An answer to a reply shows what it answers.
     let second = ctx

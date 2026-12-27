@@ -11,18 +11,12 @@ use std::collections::HashMap;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
-    events as core_events,
     prelude::*,
     settings::{self, Def, Kind, Process, Source, State, store},
 };
 use tokuly_proto::admin::*;
 
-use crate::{
-    Admin,
-    audit::Audit,
-    events::{SERVER_SETTING_CHANGED, ServerSettingChanged},
-    staff::Staff,
-};
+use crate::{Admin, audit::Audit, staff::Staff};
 
 const UPDATES_PER_MINUTE: u32 = 60;
 
@@ -132,13 +126,6 @@ impl Admin {
                 .after(serde_json::json!({ "value": change.new }))
                 .record(&mut *tx)
                 .await?;
-            let payload = ServerSettingChanged {
-                section: def.section.to_owned(),
-                key: def.key.clone(),
-                secret: def.secret,
-                live: def.live,
-            };
-            core_events::emit(&mut *tx, SERVER_SETTING_CHANGED, Key::none(), Some(staff.id), &payload).await?;
         }
         tx.commit().await?;
         if change.is_some() {

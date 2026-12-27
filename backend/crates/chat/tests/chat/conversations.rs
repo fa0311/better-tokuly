@@ -330,7 +330,6 @@ async fn groups_are_created_with_friends() {
     let hanako_view = ctx.conversation(&hanako, &group.id).await;
     assert_eq!(hanako_view.conversation.viewer.role, MemberRole::MEMBER_ROLE_MEMBER);
     assert_eq!(hanako_view.conversation.viewer.unread_count, 0);
-    assert_eq!(ctx.app.events_by("chat.member.joined", owner.id).await.len(), 2);
 }
 
 #[tokio::test]

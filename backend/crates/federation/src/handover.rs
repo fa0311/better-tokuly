@@ -25,8 +25,8 @@ use crate::{
     Federation,
     accounts::AccountRow,
     delivery::{self, DeliveryRow, Outcome, Outgoing, Signed, host_of},
-    documents,
     keys::SigningKey,
+    known_to,
     standing::AFTER_THE_UPDATE,
 };
 
@@ -151,30 +151,6 @@ impl Federation {
         Ok(being_sent.then(|| Utc::now() + WHILE_ONE_IS_SENT))
     }
 
-    /// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
-    /// when it was turned off, and the farewell when it was turned on.
-    pub(crate) async fn tell_the_untold(&self, user_id: Uuid) -> AppResult<()> {
-        let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
-        let person = self.actor_document(&actor).await?;
-        let mut tx = self.core.db.begin().await?;
-        // A key replaced meanwhile told them.
-        if lock(&mut tx, user_id).await?.is_none_or(|key| key != actor.public_key_pem) {
-            return Ok(());
-        }
-        let inboxes: Vec<String> = sqlx::query_scalar(
-            "UPDATE federation_key_handovers SET owed_since = now()
-             WHERE user_id = $1 AND former_key_id IS NOT NULL RETURNING inbox",
-        )
-        .bind(user_id)
-        .fetch_all(&mut *tx)
-        .await?;
-        let update = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
-        let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
-        delivery::queue(&mut tx, &out, &inboxes).await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
     /// Lets go of what no server needs any more, hourly: what the settling of a delivery did not see to.
     pub(crate) async fn forget_handovers(&self) -> AppResult<()> {
         sqlx::query(
@@ -218,6 +194,45 @@ impl Federation {
             .await?
             .rows_affected())
     }
+}
+
+/// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
+/// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor. It goes to
+/// every address of such a server where the account is known ([`known_to::inboxes`]), as the one that was dropped
+/// did ([`untold`]).
+pub(crate) async fn tell_the_untold(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    update: &Value,
+) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    let inboxes = untold(tx, user_id).await?;
+    delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
+}
+
+/// Every address of a server that was not told of the account's key yet. The row of such a server names its host;
+/// where it is reached is where the account is known there ([`known_to::inboxes`]), which finds a server that moved
+/// its inboxes since. Whatever tells such a server goes to these, and never to one inbox that stands for it.
+pub(crate) async fn untold(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    let hosts: HashSet<String> = sqlx::query_scalar(
+        "SELECT host FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    if hosts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut inboxes = known_to::inboxes(tx, user_id).await?;
+    inboxes.retain(|inbox| host_of(inbox).is_some_and(|host| hosts.contains(&host)));
+    Ok(inboxes)
 }
 
 /// Locks the account's row; its public key.

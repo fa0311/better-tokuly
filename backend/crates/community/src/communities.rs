@@ -260,27 +260,6 @@ impl Community {
         if let Some(id) = banner_id {
             assets::attach(&mut *tx, id, &banner_holder(community.id), shown).await?;
         }
-        core_events::emit(
-            &mut *tx,
-            events::COMMUNITY_CREATED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &changed(&community),
-        )
-        .await?;
-        core_events::emit(
-            &mut *tx,
-            events::MEMBER_JOINED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &events::MemberChanged {
-                community_id: community.id,
-                user_id,
-                public: community.is_public(),
-                cause: String::new(),
-            },
-        )
-        .await?;
         outbound::index(&mut *tx, search_doc(&community)).await?;
         outbound::activity(&mut *tx, &notices::joined_activity(user_id, &community, true, false)).await?;
         tx.commit().await?;
