@@ -18,7 +18,7 @@ use crate::{
     comments::{
         counts::Repliers, image_holder, kept, lifecycle, lock_thread, lock_threads_of, status, write::comment_event,
     },
-    effects::{Effects, Push},
+    effects::{Effects, MovedBy, Push},
     events::{COMMENT_DELETED, ContentRemoved, ReportResolved},
     reactions::{self, Stored},
     reports,
@@ -353,8 +353,8 @@ impl Engagement {
         empty_subject(&mut tx, &mut effects, key, at).await?;
         tx.commit().await?;
         self.apply(effects).await;
-        // Whoever follows what took its place goes on, with its numbers; the others are let go.
-        self.counters_dirty(key).await;
+        // Whoever follows what took its place goes on, with its numbers, which many people made; the others are let go.
+        self.counters_dirty(key, MovedBy { anyone: true, ..Default::default() }).await;
         self.core.rt.recheck_topic(&key.topic()).await;
         Ok(())
     }
