@@ -475,9 +475,12 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   `GroupContextExtensions` proposal in a commit, so who joins gets it with the group. Our commits are private messages and
   the group info of a welcome is encrypted, so it needs no key of its own. A group may have none; then, and on a device
   that does not know it (a list before the keys are there, a notification), it is called by its members' names.
+  A device that was away when the name changed shows the one it knows until the group is opened there or changes again:
+  nothing is decrypted before.
   - *What the server knows*: that there is a name, when it changed and by whom, which is a line in the timeline
-    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same number of bytes. A commit says a digest of the name it
-    leads to (`CommitRequest.name_digest`): SHA-256 over it and 32 random bytes, so names cannot be tried against it.
+    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same
+    number of bytes. A commit says a digest of the name it leads to (`CommitRequest.name_digest`): SHA-256 over it and 32
+    random bytes, so names cannot be tried against it.
   - *Who changes it*: the owner and admins, as in an ordinary group. The server takes another digest from nobody else, by
     the role at that moment, which a device that reads the commit later could not know; and each device compares the digest
     with the group it gets, and follows no commit that says something else, as with `device_ids`.

@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { pushes } from "./races";
 import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
 import {
   type Account,
@@ -149,7 +150,11 @@ test("a secret group is called by its name on its members' devices, and the serv
   await expect(aoiPage.getByRole("button", { name: "グループ名を変更" })).toHaveCount(0);
 
   // Another name reaches the others where they are, and the list after a reload, no talk opened.
+  const heardByAoi = await pushes(aoiPage);
   await aoiPage.goto("/chat");
+  await expect(aoiPage.getByText("ないしょの旅").first()).toBeVisible();
+  // What came before the page is connected it would hear of with the talk only.
+  await expect.poll(heardByAoi).toBeGreaterThan(0);
   await openInfo(page);
   await page.getByRole("button", { name: "グループ名を変更" }).click();
   await page.getByLabel("グループ名", { exact: true }).fill("もっとないしょの旅");
