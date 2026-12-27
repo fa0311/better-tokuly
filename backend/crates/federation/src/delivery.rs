@@ -13,12 +13,12 @@
 //!
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands (an Update only while there is no newer one, which it would
-//! undo), its Delete only while the note is withdrawn, a Follow only
-//! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
+//! undo), its Delete always, a Follow only
+//! while that follow stands, an Undo or a Reject of one only while no later one took its place (it would end that one), a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]). What is said of a note goes to a server one after the other, and a Move after the
-//! account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
+//! ends ([`crate::standing`]). What is said of a note, or of who follows whom, goes to a server one after the other, and
+//! a Move after the account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
 //! server may not have been done with the note ([`until_done_with`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
@@ -30,7 +30,8 @@
 //! Which servers hold a note is kept with it (`federation_note_inboxes`): an
 //! inbox is written down just before a Create or Update is sent there, because one whose
 //! answer never came may have it too, and forgotten once the Delete of the note
-//! or of its author was taken there, or given up on.
+//! or of its author was taken there. Each publication of a note is an object of its own ([`Published`]), with inboxes of
+//! its own: what becomes of it is told to those ([`Audience::NoteHeld`]).
 use std::time::Duration;
 
 use axum::http::Method;
@@ -47,7 +48,8 @@ use tokuly_core::{
 };
 
 use crate::{
-    Federation, documents,
+    Federation,
+    documents::{self, Published},
     handover::{self, LastWords, Signer},
     keys::SigningKey,
     known_to,
@@ -91,8 +93,8 @@ pub(crate) struct Outgoing<'a> {
     /// `delete_actor`, `follow`, `undo_follow`, `move`, [`VOTE`].
     pub kind: &'static str,
     pub activity: &'a Value,
-    /// For `create`, `update` and `delete`: the note and its generation.
-    pub note: Option<(Uuid, i32)>,
+    /// For `create`, `update` and `delete`: the publication of the note.
+    pub note: Option<Published>,
 }
 
 /// Whom an activity of an account is for. An account that moved is sent nothing
@@ -107,11 +109,14 @@ pub(crate) enum Audience {
     /// A note going out: the followers, and the accounts elsewhere it names but
     /// those in a block with its author.
     Note(Uuid),
-    /// An edit of a note: like the note, and the servers that hold it.
-    NoteEdited(Uuid),
-    /// A note is gone: the servers that hold it, and the followers and everyone it
+    /// An edit of a publication that stands: like the note, and [`Self::NoteHeld`].
+    NoteEdited(Published),
+    /// The servers that may have a publication of a note (`federation_note_inboxes`), for what becomes of it. Alone where it does not
+    /// stand on any other: it was withdrawn, or went with its account's farewell, and they did not take that.
+    NoteHeld(Published),
+    /// A publication is gone: [`Self::NoteHeld`], and the followers and everyone it
     /// named, moved or in a block too.
-    NoteGone(Uuid),
+    NoteGone(Published),
     /// What the account's profile says now: its followers, and the servers not told of its key yet, at every
     /// address they are known at ([`handover::untold`]).
     Profile,
@@ -135,16 +140,14 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
          AND NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
          AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)";
     const ACTIVE: &str = "WHERE a.moved_at IS NULL";
-    const HOLDING: &str = "UNION SELECT inbox FROM federation_note_inboxes WHERE note_id = $2
-         UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
-               JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
-    let (named, standing, holding, note_id) = match audience {
+    const HOLDING: &str = "UNION SELECT inbox FROM federation_note_inboxes WHERE note_id = $2 AND generation = $3";
+    let (named, standing, holding, note) = match audience {
         Audience::KnownTo => return known_to::inboxes(tx, user_id).await,
-        Audience::Followers => ("", ACTIVE, "", None),
-        Audience::Profile => ("", ACTIVE, "", None),
-        Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
-        Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
-        Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
+        Audience::Followers | Audience::Profile => ("", ACTIVE, "", None),
+        Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(Published::first(note_id))),
+        Audience::NoteEdited(note) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note)),
+        Audience::NoteHeld(note) => ("", "WHERE false", HOLDING, Some(note)),
+        Audience::NoteGone(note) => (NAMED, "", HOLDING, Some(note)),
     };
     let mut inboxes: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
@@ -152,7 +155,8 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
          FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing} {holding}"
     )))
     .bind(user_id)
-    .bind(note_id)
+    .bind(note.map(|note| note.note_id))
+    .bind(note.map(|note| note.generation))
     .fetch_all(&mut *tx)
     .await?;
     if matches!(audience, Audience::Profile) {
@@ -161,6 +165,49 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
         inboxes.dedup();
     }
     Ok(inboxes)
+}
+
+/// `actor_uri` did something to a note here that stands, so its server has it: it hears what becomes of it. Goes with the
+/// account elsewhere where that has an inbox of its own ([`Federation::forget_interactions`]).
+pub(crate) async fn has_note(tx: &mut PgConnection, note_id: Uuid, actor_uri: &str) -> AppResult<()> {
+    // The lock: a withdrawal finds the inbox, or this finds the note withdrawn.
+    sqlx::query(
+        "WITH standing AS (SELECT note_id, generation FROM federation_notes WHERE note_id = $1 AND state = 'published' FOR SHARE)
+         INSERT INTO federation_note_inboxes (note_id, generation, inbox, by_vote)
+         SELECT s.note_id, s.generation, COALESCE(a.shared_inbox, a.inbox), true
+         FROM standing s CROSS JOIN federation_remote_actors a WHERE a.uri = $2
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(note_id)
+    .bind(actor_uri)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// The publications of a note that some server may have.
+pub(crate) async fn held_publications(tx: &mut PgConnection, note_id: Uuid) -> AppResult<Vec<Published>> {
+    let generations: Vec<i32> =
+        sqlx::query_scalar("SELECT DISTINCT generation FROM federation_note_inboxes WHERE note_id = $1 ORDER BY 1")
+            .bind(note_id)
+            .fetch_all(&mut *tx)
+            .await?;
+    Ok(generations.into_iter().map(|generation| Published { note_id, generation }).collect())
+}
+
+/// Leaves out the inboxes that a `Delete` of the publication is on its way to: it is sent until it is taken or given up on.
+pub(crate) async fn not_being_told(tx: &mut PgConnection, gone: Published, inboxes: &mut Vec<String>) -> AppResult<()> {
+    // The lock: one that is given up on now is seen as that.
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT inbox FROM federation_deliveries
+         WHERE note_id = $1 AND generation = $2 AND kind = 'delete' AND status IN ('pending', 'retrying') FOR SHARE",
+    )
+    .bind(gone.note_id)
+    .bind(gone.generation)
+    .fetch_all(&mut *tx)
+    .await?;
+    inboxes.retain(|inbox| !told.contains(inbox));
+    Ok(())
 }
 
 /// Forgets what the deliveries of a withdrawn note (or, with `note_id`
@@ -222,7 +269,7 @@ async fn store(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Option<Uuid>,
     kind: &'static str,
-    note: Option<(Uuid, i32)>,
+    note: Option<Published>,
     activities: &[&Value],
     to: &[(i32, &str)],
 ) -> AppResult<()> {
@@ -242,8 +289,8 @@ async fn store(
     )
     .bind(user_id)
     .bind(kind)
-    .bind(note.map(|(id, _)| id))
-    .bind(note.map(|(_, generation)| generation))
+    .bind(note.map(|note| note.note_id))
+    .bind(note.map(|note| note.generation))
     .bind(activities)
     .bind(nth)
     .bind(inboxes)
@@ -254,25 +301,27 @@ async fn store(
     jobs::enqueue_all(tx, Deliver, &batches, EnqueueOptions::default()).await
 }
 
-/// The Delete of a note, or of an account with its notes, is settled: its inbox
-/// no longer counts as holding what is still withdrawn.
+/// The Delete of a note, or of an account with its notes, was taken: its inbox no longer counts as holding what is gone.
+/// One that was given up on leaves it there: that server may still have the note, and the next Delete of it goes there again.
 async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResult<()> {
-    let (sql, of) = match delivery.kind.as_str() {
-        // The lock: a note published again now is sent there only after this.
-        "delete" => (
-            "WITH withdrawn AS (
-                 SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'withdrawn' FOR SHARE)
-             DELETE FROM federation_note_inboxes i USING withdrawn w WHERE i.note_id = w.note_id AND i.inbox = $2",
-            delivery.note_id,
-        ),
-        "delete_actor" => (
+    match delivery.kind.as_str() {
+        "delete" => {
+            sqlx::query("DELETE FROM federation_note_inboxes WHERE note_id = $1 AND generation = $2 AND inbox = $3")
+                .bind(delivery.note_id)
+                .bind(delivery.generation)
+        }
+        // What was published since the account is on again is not what the farewell took.
+        "delete_actor" => sqlx::query(
             "DELETE FROM federation_note_inboxes i USING federation_notes n
-             WHERE n.author_id = $1 AND n.state = 'withdrawn' AND i.note_id = n.note_id AND i.inbox = $2",
-            delivery.user_id,
-        ),
+             WHERE n.author_id = $1 AND i.note_id = n.note_id AND i.inbox = $2
+               AND (n.state <> 'published' OR i.generation < n.generation)",
+        )
+        .bind(delivery.user_id),
         _ => return Ok(()),
-    };
-    sqlx::query(sql).bind(of).bind(&delivery.inbox).execute(&mut *tx).await?;
+    }
+    .bind(&delivery.inbox)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 
@@ -283,7 +332,7 @@ async fn until_done_with(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppRe
     Ok(sqlx::query_scalar(
         "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() ELSE sent_at END) + $5
          FROM federation_deliveries
-         WHERE user_id = $1 AND inbox = $2 AND note_id = $3 AND id < $4 AND kind IN ('create', 'update')
+         WHERE user_id = $1 AND inbox = $2 AND note_id = $3 AND generation = $6 AND id < $4 AND kind IN ('create', 'update')
            AND (sent_at > now() - $5 OR claimed_at > now() - interval '5 minutes')",
     )
     .bind(delivery.user_id)
@@ -291,6 +340,7 @@ async fn until_done_with(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppRe
     .bind(delivery.note_id)
     .bind(delivery.id)
     .bind(DONE_WITH_A_NOTE)
+    .bind(delivery.generation)
     .fetch_one(&mut *tx)
     .await?)
 }
@@ -308,6 +358,35 @@ pub(crate) struct DeliveryRow {
     pub attempt_count: i32,
     /// A Delete that was taken, and goes a second time.
     pub once_more: bool,
+}
+
+/// Why an `Undo` or a `Reject` of a follow is not sent.
+const FOLLOWED_ANEW: &str = "there is a later follow";
+
+/// The follow that a `Follow`, its `Undo`, an `Accept` or a `Reject` is about.
+struct FollowSaid<'a> {
+    follower: &'a str,
+    followed: &'a str,
+    /// Which of the two is not an account of this server.
+    elsewhere: &'a str,
+    /// The kind of delivery that says the opposite.
+    other_kind: &'static str,
+}
+
+impl<'a> FollowSaid<'a> {
+    fn of(delivery: &'a DeliveryRow) -> Option<Self> {
+        let (follow, other_kind) = match delivery.kind.as_str() {
+            "follow" => (&delivery.activity, "undo_follow"),
+            "undo_follow" => (&delivery.activity["object"], "follow"),
+            "accept" => (&delivery.activity["object"], "reject"),
+            "reject" => (&delivery.activity["object"], "accept"),
+            _ => return None,
+        };
+        let (follower, followed) = (follow["actor"].as_str()?, follow["object"].as_str()?);
+        let ours = matches!(other_kind, "follow" | "undo_follow");
+        let elsewhere = if ours { followed } else { follower };
+        Some(Self { follower, followed, elsewhere, other_kind })
+    }
 }
 
 /// How long after what comes first was taken, or after the next attempt at it, the activity that waits for it goes or
@@ -415,21 +494,9 @@ impl Federation {
         match delivery.kind.as_str() {
             "delete_actor" => return Ok(Wanted::unless(enabled == Some(true), "the account federates again")),
             _ if enabled.is_none() => return Ok(Wanted::No("the account is gone")),
-            "delete" => {
-                // The Create of a note that came back waits for it.
-                if delivery.once_more {
-                    return Ok(Wanted::Yes);
-                }
-                // Everyone's again meanwhile: its Create may be there already.
-                let again: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM federation_notes WHERE note_id = $1 AND state = 'published')",
-                )
-                .bind(delivery.note_id)
-                .fetch_one(&self.core.db)
-                .await?;
-                return Ok(Wanted::unless(again, "the note is published again"));
-            }
-            "undo_follow" => return Ok(Wanted::Yes),
+            // Final: a note that came back is another publication.
+            "delete" => return Ok(Wanted::Yes),
+            "undo_follow" => return Ok(Wanted::unless(self.followed_anew(user_id, delivery).await?, FOLLOWED_ANEW)),
             _ => {}
         }
         if !self.cfg.enabled {
@@ -463,6 +530,9 @@ impl Federation {
             let stands = self.move_still_stands(&account, target).await?;
             return Ok(Wanted::unless(!stands, "the move no longer stands"));
         }
+        if delivery.kind == "reject" && self.followed_anew(user_id, delivery).await? {
+            return Ok(Wanted::No(FOLLOWED_ANEW));
+        }
         if delivery.kind == "accept" {
             // It may have been held for long: they may have unfollowed since.
             let standing: bool = sqlx::query_scalar(
@@ -488,14 +558,20 @@ impl Federation {
         }
         if let (Some(note_id), Some(generation)) = (delivery.note_id, delivery.generation) {
             // Written down before it is sent, under the lock a withdrawal takes:
-            // either that finds the inbox here, or this finds the note withdrawn.
+            // either that finds the inbox here, or this finds the note withdrawn. An edit of a note that went with its
+            // account's farewell goes only where that was not taken by now.
             let update = (delivery.kind == "update").then(|| delivery.activity["id"].as_str().unwrap_or_default());
             let newest: Option<bool> = sqlx::query_scalar(
                 "WITH standing AS (
-                     SELECT note_id, COALESCE($4 = newest_update, true) AS newest FROM federation_notes
-                     WHERE note_id = $1 AND state = 'published' AND generation = $2 FOR SHARE),
+                     SELECT note_id, generation, $4::text IS NULL OR newest_update IS NOT DISTINCT FROM $4 AS newest
+                     FROM federation_notes
+                     WHERE note_id = $1 AND generation = $2
+                       AND (state = 'published' OR (state = 'left' AND $4 IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM federation_note_inboxes i
+                           WHERE i.note_id = $1 AND i.generation = $2 AND i.inbox = $3))) FOR SHARE),
                  held AS (
-                     INSERT INTO federation_note_inboxes (note_id, inbox) SELECT note_id, $3 FROM standing WHERE newest
+                     INSERT INTO federation_note_inboxes (note_id, generation, inbox)
+                     SELECT note_id, generation, $3 FROM standing WHERE newest
                      ON CONFLICT DO NOTHING)
                  SELECT newest FROM standing",
             )
@@ -512,6 +588,30 @@ impl Federation {
             }
         }
         Ok(Wanted::Yes)
+    }
+
+    /// Whether the two accounts whose follow the `Undo` or `Reject` ends have a later one, asked for or standing. Mastodon
+    /// and Misskey end whatever follow there is between them, not the one that is named: the new one would go. It goes
+    /// out itself, or came from there, and they take it whether they have the old one or not.
+    /// Later is what was stored later: the ID of a follow does not tell (Misskey up to 13.10 gives all of the two the
+    /// same one), and one that stood before a refused one is no later one.
+    async fn followed_anew(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<bool> {
+        let Some(follow) = FollowSaid::of(delivery) else { return Ok(false) };
+        let sql = match delivery.kind.as_str() {
+            "undo_follow" => {
+                "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND id > $3)"
+            }
+            _ => {
+                "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2 AND id > $3)
+                     OR EXISTS (SELECT 1 FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2 AND id > $3)"
+            }
+        };
+        Ok(sqlx::query_scalar(sql)
+            .bind(user_id)
+            .bind(follow.elsewhere)
+            .bind(delivery.id)
+            .fetch_one(&self.core.db)
+            .await?)
     }
 
     /// Signs and sends one attempt.
@@ -558,17 +658,41 @@ impl Federation {
     /// Until when an activity waits because one that has to be there before it is still to reach the same inbox, or was
     /// taken there so lately that the server may not be done with it:
     ///
-    /// - A `Create` or `Update` of a note waits for what was said of it before: what is being sent, what may have been
-    ///   taken in the last [`AFTER_THE_FIRST`], and a `Delete` that goes once more. Misskey answers 202, works on many at
+    /// - An `Update` of a note waits for what was said of that publication before: what is being sent, and what may have been
+    ///   taken in the last [`AFTER_THE_FIRST`]. Another publication is another object. Misskey answers 202, works on many at
     ///   once and drops what is about a note it does not have: the counts of a poll, or a `Delete` that the note then
-    ///   outlives. An `Update` waits for a `Create` that failed until now as well; of the others what is not sent yet is
+    ///   outlives. It waits for a `Create` that failed until now as well; of the others what is not sent yet is
     ///   not wanted any more once there is something newer ([`Self::still_wanted`]).
     /// - A `Delete` waits for none of it: until it is there people read what was taken back. See [`until_done_with`].
     /// - A `Move` waits for every `Update` of the account, which says first that it moved. No longer: Mastodon and
     ///   Misskey do not need the one to be done with the other.
     ///
+    /// - A `Follow` and its `Undo`, and an `Accept` and a `Reject`, wait for the other of the pair about the same two
+    ///   accounts while it is being sent or may just have been taken: whichever is done last there is what stands.
+    ///
     /// Only for older ones, so that no two wait for each other.
     async fn after_what_comes_first(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
+        if let Some(follow) = FollowSaid::of(delivery) {
+            return Ok(sqlx::query_scalar(
+                "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() + $4 ELSE sent_at + $3 END)
+                 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND note_id IS NULL AND id < $5 AND kind = $6
+                   AND CASE kind WHEN 'follow' THEN activity ELSE activity -> 'object' END
+                       @> jsonb_build_object('actor', $7::text, 'object', $8::text)
+                   AND (sent_at > now() - $3
+                     OR (status IN ('pending', 'retrying') AND claimed_at > now() - interval '5 minutes'))",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST)
+            .bind(WHILE_ONE_IS_SENT)
+            .bind(delivery.id)
+            .bind(follow.other_kind)
+            .bind(follow.follower)
+            .bind(follow.followed)
+            .fetch_one(&self.core.db)
+            .await?);
+        }
         let waits = match (delivery.kind.as_str(), delivery.note_id) {
             ("move", _) => sqlx::query_scalar(
                 "SELECT max(GREATEST(retry_at, now())) + $3 FROM federation_deliveries
@@ -577,16 +701,15 @@ impl Federation {
             .bind(user_id)
             .bind(&delivery.inbox)
             .bind(AFTER_THE_FIRST),
-            ("create" | "update", Some(note_id)) => sqlx::query_scalar(
+            ("update", Some(note_id)) => sqlx::query_scalar(
                 "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() + $4
-                                 WHEN status IN ('pending', 'retrying') AND (once_more OR ($7 AND kind = 'create'))
-                                 THEN GREATEST(retry_at, now()) + $3
+                                 WHEN status IN ('pending', 'retrying') AND kind = 'create' THEN GREATEST(retry_at, now()) + $3
                                  ELSE sent_at + $3 END)
                  FROM federation_deliveries
-                 WHERE user_id = $1 AND inbox = $2 AND note_id = $5 AND id < $6
+                 WHERE user_id = $1 AND inbox = $2 AND note_id = $5 AND generation = $7 AND id < $6
                    AND (sent_at > now() - $3
                      OR (status IN ('pending', 'retrying')
-                         AND (claimed_at > now() - interval '5 minutes' OR once_more OR ($7 AND kind = 'create'))))",
+                         AND (claimed_at > now() - interval '5 minutes' OR kind = 'create')))",
             )
             .bind(user_id)
             .bind(&delivery.inbox)
@@ -594,7 +717,7 @@ impl Federation {
             .bind(WHILE_ONE_IS_SENT)
             .bind(note_id)
             .bind(delivery.id)
-            .bind(delivery.kind == "update"),
+            .bind(delivery.generation),
             _ => return Ok(None),
         };
         Ok(waits.fetch_one(&self.core.db).await?)
@@ -749,8 +872,8 @@ impl Federation {
         .bind(again.is_some())
         .execute(&mut *tx)
         .await?;
-        // Taken back there, or it never will be. Not sent, the server still holds it.
-        if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
+        // Taken back there. A second `Delete` of it may still be to go.
+        if next.is_none() && *outcome == Outcome::Delivered {
             forget_inbox(&mut tx, delivery).await?;
         }
         if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
@@ -823,6 +946,14 @@ impl Federation {
         .fetch_all(&mut *tx)
         .await?;
         known_to::forget(&mut tx, &gone).await?;
+        // Their key went: nobody can be told of a note any more, and turned on again the account is another one there.
+        sqlx::query(
+            "DELETE FROM federation_note_inboxes i USING federation_notes n
+             WHERE n.note_id = i.note_id AND n.author_id = ANY($1)",
+        )
+        .bind(&gone)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         // Accounts elsewhere that follow nobody here, nobody here follows, did
         // nothing to our notes that is kept (their likes would go uncounted

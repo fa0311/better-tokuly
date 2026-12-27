@@ -147,6 +147,7 @@ impl Dev {
             anyhow::bail!("the OAuth server is set up once");
         }
         dev.core.api_tokens.register(Arc::new(verify::Verifier(dev.clone())));
+        dev.core.api_tokens.when_access_ends(Arc::new(webhook_holders::HeldWebhooks));
         dev.core
             .subjects
             .register(tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP, Arc::new(cleanup::AppSubjects(dev.clone())));

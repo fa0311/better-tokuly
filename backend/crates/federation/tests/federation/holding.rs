@@ -1,6 +1,6 @@
 //! A note's edits and its deletion reach the servers that hold it, whoever there still follows its author.
 use serde_json::json;
-use tokuly_federation::delivery::Outcome;
+use tokuly_federation::{Opening, delivery::Outcome};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -102,7 +102,7 @@ async fn one_shared_inbox_is_one_server_and_one_delivery() {
 }
 
 #[tokio::test]
-async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_settled() {
+async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_taken() {
     let ctx = start_with(tokuly_federation::FederationConfig { max_attempts: 2, ..config() }).await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -136,22 +136,28 @@ async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_sett
     let (note, _) = published(&ctx, &yui).await;
     assert_eq!(held_at(&ctx, note).await, [silent.as_str()]);
 
-    // The deletion is tried like everything, and the inbox forgotten when that is given up.
+    // The deletion is tried like everything. Given up on, the inbox may still have the note.
     ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
     ctx.fed.note_deleted(note, yui.id).await.unwrap();
-    for left in [1, 0] {
+    for _ in 0..2 {
         retry_now().await;
         for (id, kind, _) in ctx.pending(&yui).await {
             if kind == "delete" {
                 assert!(matches!(ctx.fed.deliver(id).await.unwrap(), Some(Outcome::Retry(_))));
             }
         }
-        assert_eq!(held_at(&ctx, note).await.len(), left);
+        assert_eq!(held_at(&ctx, note).await, [silent.as_str()]);
+    }
+    assert!(ctx.pending(&yui).await.iter().all(|(_, kind, _)| kind != "delete"), "given up on");
+    // While one is on its way nobody is asked twice.
+    for _ in 0..2 {
+        ctx.fed.note_deleted(note, yui.id).await.unwrap();
+        assert_eq!(ctx.pending(&yui).await.iter().filter(|(_, kind, _)| kind == "delete").count(), 1);
     }
 }
 
 #[tokio::test]
-async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before() {
+async fn a_note_that_is_everyones_again_is_another_one_and_the_withdrawal_before_still_goes() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -162,17 +168,57 @@ async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before(
         let (ctx, yui) = (&ctx, &yui);
         async move {
             ctx.notes("SetNoteVisibility", yui, request).await;
-            ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+            ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
         }
     };
     show("VISIBILITY_FRIENDS").await;
-    let (delete, kind, _) = ctx.pending(&yui).await.remove(0);
-    assert_eq!(kind, "delete");
     // Its Delete has not gone out yet when everyone may see it again.
     show("VISIBILITY_PUBLIC").await;
-    assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Cancelled("the note is published again")));
-    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
-    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote)], "it still has it");
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete", "create"]);
+    let held: Vec<i32> = sqlx::query_scalar("SELECT generation FROM federation_note_inboxes WHERE note_id = $1")
+        .bind(note)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(held, [2]);
+    let object = |kind| remote.last_of(kind)["object"]["id"].clone();
+    assert_eq!(object("Create"), format!("{}/2", object("Delete").as_str().unwrap()));
+}
+
+/// The server of a former follower still has the first publication, the one of a new follower the second.
+#[tokio::test]
+async fn an_edit_goes_to_who_has_that_publication_and_waits_for_nothing_of_the_one_before() {
+    let ctx = start().await;
+    let (before, after) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &before, "alice").await;
+    follower(&ctx, &yui, &after, "bob").await;
+    let (note, _) = published(&ctx, &yui).await;
+    let show = async |visibility: &str| {
+        ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
+        ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
+    };
+    show("VISIBILITY_FRIENDS").await;
+    unfollow(&ctx, &yui, &before).await;
+    show("VISIBILITY_PUBLIC").await;
+    let inbox = shared_inbox(&after);
+    let pending = ctx.pending(&yui).await;
+    let to_bob = |wanted: &str| pending.iter().find(|(_, kind, to)| kind == wanted && *to == inbox).unwrap().0;
+    assert_eq!(pending.len(), 3, "two are told it is gone, one gets it again");
+    assert_eq!(ctx.fed.deliver(to_bob("create")).await.unwrap(), Some(Outcome::Delivered));
+    ctx.all_is_worked_through(&yui).await;
+    // The first publication's end is told only now, a moment before the second is edited.
+    assert_eq!(ctx.fed.deliver(to_bob("delete")).await.unwrap(), Some(Outcome::Delivered));
+    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    let updates: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, inbox FROM federation_deliveries WHERE note_id = $1 AND kind = 'update'")
+            .bind(note)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(updates.iter().map(|(_, inbox)| inbox).collect::<Vec<_>>(), [&inbox]);
+    assert_eq!(ctx.fed.deliver(updates[0].0).await.unwrap(), Some(Outcome::Delivered));
 }
 
 #[tokio::test]
@@ -320,7 +366,7 @@ async fn a_note_whose_author_is_locked_while_it_is_published_is_withdrawn() {
             )
             .await
             .unwrap();
-        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        ctx.fed.note_reach_changed(note, yui.id, Opening::Unlocked).await.unwrap();
     };
     ctx.app.once_it_waits(held, ctx.fed.note_posted(note, yui.id), locks).await.unwrap();
     let state: String = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")
