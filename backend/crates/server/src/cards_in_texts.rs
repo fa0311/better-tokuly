@@ -11,6 +11,7 @@ use tokuly_media::{
     link_preview::Previews,
     text_links::{self, LookUp, LookUpJob},
 };
+use tokuly_proto::media::AssetPurpose;
 use tokuly_testkit::{TestApp, TestUser};
 
 use crate::testing::every_domain;
@@ -23,6 +24,8 @@ async fn done(app: &TestApp, user: &TestUser, procedure: &str, request: Value) -
 /// One place texts are written at: its table, and how it is written, changed and read.
 struct Place {
     table: &'static str,
+    /// The column of its ID, and that of the text.
+    columns: (&'static str, &'static str),
     write: (&'static str, Value),
     change: &'static str,
     /// The field of the text, and that of its ID in `change` and `read` (none: the account itself).
@@ -59,11 +62,12 @@ async fn every_text_has_the_card_of_its_first_link() {
     let core = &app.core;
     let previews = Previews::new(Policy::default(), core.cfg.public_url()).unwrap();
     let nora = app.user("nora").await;
+    let handle = || format!("l{}", tokuly_core::ids::random_base62(10).to_lowercase());
     let board = done(
         &app,
         &nora,
         "community.v1.CommunityService/CreateCommunity",
-        json!({ "name": "リンク部", "handle": format!("l{}", tokuly_core::ids::random_base62(10).to_lowercase()), "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" }),
+        json!({ "name": "リンク部", "handle": handle(), "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" }),
     )
     .await["community"]["id"]
         .clone();
@@ -81,9 +85,23 @@ async fn every_text_has_the_card_of_its_first_link() {
     let plan = json!({ "title": "花火", "time": { "startAt": (now() + chrono::Duration::days(3)).to_rfc3339(), "timeZone": "Asia/Tokyo" } });
     let shown = done(&app, &nora, "plans.v1.PlanService/CreatePlan", plan.clone()).await;
     let subject = json!({ "type": "SUBJECT_TYPE_PLAN", "id": shown["plan"]["id"] });
+    let emma = app.user("emma").await;
+    let open = json!({ "boxOpen": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(&app, &nora, "ask.v1.QuestionBoxService/UpdateSettings", open).await;
+    done(&app, &emma, "ask.v1.QuestionBoxService/AskQuestion", json!({ "user": nora.id, "text": "好きなサイトは？" }))
+        .await;
+    // The worker that brings a question to its owner does not run here.
+    let question: Uuid =
+        sqlx::query_scalar("UPDATE ask_questions SET delivered_at = now() WHERE owner_id = $1 RETURNING id")
+            .bind(nora.id)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+    let film = tokuly_media::testing::ready_video(core, nora.id, AssetPurpose::ASSET_PURPOSE_VIDEO).await.unwrap().id;
     let places = [
         Place {
             table: "users",
+            columns: ("id", "bio"),
             write: ("identity.v1.AccountService/UpdateProfile", json!({})),
             change: "identity.v1.AccountService/UpdateProfile",
             field: "bio",
@@ -92,6 +110,7 @@ async fn every_text_has_the_card_of_its_first_link() {
         },
         Place {
             table: "comments",
+            columns: ("id", "text"),
             write: ("engagement.v1.CommentService/CreateComment", json!({ "subject": subject })),
             change: "engagement.v1.CommentService/UpdateComment",
             field: "text",
@@ -100,6 +119,7 @@ async fn every_text_has_the_card_of_its_first_link() {
         },
         Place {
             table: "plans",
+            columns: ("id", "description"),
             write: ("plans.v1.PlanService/CreatePlan", plan),
             change: "plans.v1.PlanService/UpdatePlan",
             field: "description",
@@ -108,6 +128,7 @@ async fn every_text_has_the_card_of_its_first_link() {
         },
         Place {
             table: "community_threads",
+            columns: ("id", "body"),
             write: (
                 "community.v1.CommunityBoardService/CreateThread",
                 json!({ "channelId": channel, "title": "リンク" }),
@@ -119,6 +140,7 @@ async fn every_text_has_the_card_of_its_first_link() {
         },
         Place {
             table: "community_replies",
+            columns: ("id", "body"),
             write: ("community.v1.CommunityBoardService/CreateReply", json!({ "threadId": thread })),
             change: "community.v1.CommunityBoardService/UpdateReply",
             field: "body",
@@ -127,6 +149,7 @@ async fn every_text_has_the_card_of_its_first_link() {
         },
         Place {
             table: "community_events",
+            columns: ("id", "description"),
             write: (
                 "community.v1.CommunityEventService/CreateEvent",
                 json!({ "communityId": board, "title": "オフ会", "startsAt": (now() + chrono::Duration::days(3)).to_rfc3339(), "place": { "name": "カフェ" } }),
@@ -135,6 +158,75 @@ async fn every_text_has_the_card_of_its_first_link() {
             field: "description",
             id_field: Some("eventId"),
             thing: "event",
+        },
+        Place {
+            table: "communities",
+            columns: ("id", "description"),
+            write: (
+                "community.v1.CommunityService/CreateCommunity",
+                json!({ "name": "しらせ部", "handle": handle(), "category": "COMMUNITY_CATEGORY_CLUB", "visibility": "COMMUNITY_VISIBILITY_PUBLIC" }),
+            ),
+            change: "community.v1.CommunityService/UpdateCommunity",
+            field: "description",
+            id_field: Some("communityId"),
+            thing: "community",
+        },
+        Place {
+            table: "date_polls",
+            columns: ("id", "description"),
+            write: (
+                "plans.v1.PollService/CreatePoll",
+                json!({ "title": "いつにする？", "slots": [{ "startAt": (now() + chrono::Duration::days(3)).to_rfc3339() }] }),
+            ),
+            change: "plans.v1.PollService/UpdatePoll",
+            field: "description",
+            id_field: Some("pollId"),
+            thing: "poll",
+        },
+        Place {
+            table: "ask_questions",
+            columns: ("id", "answer_text"),
+            write: ("ask.v1.QuestionBoxService/AnswerQuestion", json!({ "questionId": question })),
+            change: "ask.v1.QuestionBoxService/UpdateAnswer",
+            field: "text",
+            id_field: Some("questionId"),
+            thing: "question",
+        },
+        Place {
+            table: "profile_extras",
+            columns: ("user_id", "long_bio"),
+            write: ("identity.v1.AccountService/UpdateProfileExtras", json!({})),
+            change: "identity.v1.AccountService/UpdateProfileExtras",
+            field: "longBio",
+            id_field: None,
+            thing: "extras",
+        },
+        Place {
+            table: "channels",
+            columns: ("id", "description"),
+            write: ("video.v1.ChannelService/CreateChannel", json!({ "name": "ノラ", "handle": handle() })),
+            change: "video.v1.ChannelService/UpdateChannel",
+            field: "description",
+            id_field: Some("channelId"),
+            thing: "channel",
+        },
+        Place {
+            table: "videos",
+            columns: ("id", "description"),
+            write: ("video.v1.VideoService/CreateVideo", json!({ "assetId": film, "title": "動画" })),
+            change: "video.v1.VideoService/UpdateVideo",
+            field: "description",
+            id_field: Some("videoId"),
+            thing: "video",
+        },
+        Place {
+            table: "live_streams",
+            columns: ("id", "description"),
+            write: ("live.v1.LiveStreamService/CreateStream", json!({ "title": "配信" })),
+            change: "live.v1.LiveStreamService/UpdateStream",
+            field: "description",
+            id_field: Some("streamId"),
+            thing: "stream",
         },
     ];
 
@@ -148,7 +240,8 @@ async fn every_text_has_the_card_of_its_first_link() {
         assert!(stored.starts_with("https://xn--wgv71a119e."), "{stored}");
         answers(&app, &stored, "ひとつめ").await;
         let written = place.put(&app, &nora, None, &format!("見て {first} と {}", site("two"))).await;
-        let id = written["id"].as_str().map_or_else(|| nora.id.to_string(), str::to_owned);
+        let id = [&written, &written["summary"]].into_iter().find_map(|thing| thing["id"].as_str());
+        let id = id.map_or_else(|| nora.id.to_string(), str::to_owned);
         let read = async || {
             let profile = json!({ "userId": nora.id });
             match table {
@@ -157,12 +250,17 @@ async fn every_text_has_the_card_of_its_first_link() {
                 _ => place.put(&app, &nora, Some(&id), &format!("もういちど {first}")).await,
             }
         };
-        let shown = read().await["linkPreview"].clone();
+        // An answer is the part of its question that has the card.
+        let card = async || {
+            let thing = read().await;
+            thing.get("answer").unwrap_or(&thing)["linkPreview"].clone()
+        };
+        let shown = card().await;
         assert_eq!(shown["state"], "LINK_PREVIEW_STATE_PENDING", "{table}: {shown}");
         assert!(shown["siteName"].as_str().unwrap().starts_with("日本語."), "{table}: {shown}");
         let look = || LookUpJob { table: table.to_owned(), id: id.parse().unwrap(), before: Looks::default() };
         text_links::look(core, &previews, look()).await.unwrap();
-        let shown = read().await["linkPreview"].clone();
+        let shown = card().await;
         assert_eq!(
             (&shown["state"], &shown["title"]),
             (&json!("LINK_PREVIEW_STATE_CARD"), &json!("ひとつめ")),
@@ -172,10 +270,11 @@ async fn every_text_has_the_card_of_its_first_link() {
         // Another link is another lookup; without a link there is no card.
         place.put(&app, &nora, Some(&id), "http://10.0.0.1/router").await;
         text_links::look(core, &previews, look()).await.unwrap();
+        let (key, text) = place.columns;
         let state = |sql: &'static str| {
             let (db, id) = (core.db.clone(), id.clone());
             async move {
-                let row = format!("SELECT {sql} FROM {table} WHERE id = $1::uuid");
+                let row = format!("SELECT {sql} FROM {table} WHERE {key} = $1::uuid");
                 sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(row)).bind(id).fetch_one(&db).await.unwrap()
             }
         };
@@ -186,14 +285,14 @@ async fn every_text_has_the_card_of_its_first_link() {
         // As it stood before the table had cards.
         let old = site("old");
         answers(&app, &text_links::first_url(&old).unwrap(), "むかし").await;
-        let sql = format!("UPDATE {table} SET {} = $2 WHERE id = $1::uuid", place.field);
+        let sql = format!("UPDATE {table} SET {text} = $2 WHERE {key} = $1::uuid");
         sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&id).bind(&old).execute(&core.db).await.unwrap();
-        earlier.push((table, id));
+        earlier.push((table, key, id));
     }
     // One walk sees them all.
     text_links::walk(core, &previews).await.unwrap();
-    for (table, id) in earlier {
-        let sql = format!("SELECT link_preview->>'title' FROM {table} WHERE id = $1::uuid");
+    for (table, key, id) in earlier {
+        let sql = format!("SELECT link_preview->>'title' FROM {table} WHERE {key} = $1::uuid");
         let title: Option<String> =
             sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(id).fetch_one(&core.db).await.unwrap();
         assert_eq!(title.as_deref(), Some("むかし"), "{table}");
@@ -205,7 +304,7 @@ async fn every_text_has_the_card_of_its_first_link() {
 async fn every_table_of_texts_finds_what_waits_by_an_index() {
     let (app, _domains) = every_domain().await;
     let tables = app.core.text_tables.all();
-    assert_eq!(tables.len(), 8, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
+    assert_eq!(tables.len(), 15, "{:?}", tables.iter().map(|table| table.table).collect::<Vec<_>>());
     for table in tables {
         let indexed: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = $1::regclass AND indisvalid

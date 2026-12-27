@@ -438,6 +438,8 @@ message Capabilities {
   bool assist_enabled = 11;
   // Secret talks (SecretTalkService) are switched on on this server.
   bool secret_talk_enabled = 12;
+  // Largest upload of a secret talk (ASSET_PURPOSE_CHAT_SECRET), encrypted.
+  int64 max_secret_attachment_bytes = 13;
 }
 
 message GetCapabilitiesRequest {}
@@ -1061,10 +1063,11 @@ message ViewOnce {
 }
 
 // An MLS (RFC 9420) PrivateMessage of a secret talk's group. What it holds
-// (text, a stamp, a reply, an edit or a reaction) is known only to the
-// members' devices.
+// (text, a stamp, photos or files, a reply, an edit or a reaction) is known
+// only to the members' devices.
 message EncryptedContent {
-  // The MLSMessage, as sent by the device.
+  // The MLSMessage, as sent by the device. The uploads it names are asked for
+  // with SecretTalkService.GetEncryptedAttachments.
   bytes ciphertext = 1;
   // The group epoch it was encrypted in.
   int64 epoch = 2;
@@ -2688,8 +2691,17 @@ service SecretTalkService {
   // Sends an encrypted message, made in the group's current epoch.
   // `client_id` makes retries safe as in MessageService.SendMessage.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
-  // STALE_EPOCH, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
+  // STALE_EPOCH, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED,
+  // TOO_MANY_ATTACHMENTS (more than `Capabilities.max_attachments`),
+  // ATTACHMENTS_NOT_ALLOWED (a `control` message has none), ASSET_NOT_FOUND,
+  // ASSET_WRONG_PURPOSE, ASSET_NOT_READY.
   rpc SendEncrypted(SendEncryptedRequest) returns (SendEncryptedResponse);
+  // Where the encrypted uploads of a message are downloaded, in the order they
+  // were sent in. The addresses answer for an hour. An upload that is gone is
+  // left out.
+  // Errors: MESSAGE_NOT_FOUND (unknown, unsent, or in no conversation of the
+  // caller), NOT_A_SECRET_TALK.
+  rpc GetEncryptedAttachments(GetEncryptedAttachmentsRequest) returns (GetEncryptedAttachmentsResponse);
   // The messages of a secret talk that were unsent, in the order that
   // happened, from the one after number `after` on. A device keeps what it
   // decrypted, so it asks this whenever it brings a talk up to date and
@@ -3033,12 +3045,35 @@ message SendEncryptedRequest {
   ];
   // An edit or a reaction (see EncryptedContent.control).
   bool control = 6;
+  // Uploads of the caller for ASSET_PURPOSE_CHAT_SECRET that the ciphertext
+  // names, at most `Capabilities.max_attachments`. Unsending the message
+  // deletes them.
+  repeated string attachment_asset_ids = 7;
 }
 
 message SendEncryptedResponse {
   Message message = 1;
   // The message had already been sent with this `client_id`.
   bool duplicate = 2;
+}
+
+message GetEncryptedAttachmentsRequest {
+  string message_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message GetEncryptedAttachmentsResponse {
+  repeated EncryptedAttachment attachments = 1;
+}
+
+// An encrypted upload of a message, as stored. Its key is in the message.
+message EncryptedAttachment {
+  string asset_id = 1;
+  // Address of the encrypted bytes.
+  string url = 2;
+  int64 size_bytes = 3;
 }
 
 message ListUnsentRequest {

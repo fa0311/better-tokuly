@@ -17,11 +17,12 @@ const MAX_PAGE_SIZE: i64 = 100;
 const CONSENT_WINDOW: Duration = Duration::from_secs(300);
 
 impl Dev {
-    /// Holds one person to a number of consent requests per five minutes.
+    /// Holds one person (or, for what tokens may call, one credential) to a
+    /// number of consent requests per five minutes.
     /// Looking at a consent screen is cheap; approving writes a grant,
     /// announces it and mints a code, so it gets the smaller budget.
-    pub(crate) async fn limit_consent(&self, user_id: Uuid, what: &str, max: u32) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("dev-consent-{what}:{user_id}"), max, CONSENT_WINDOW).await
+    pub(crate) async fn limit_consent(&self, caller: Uuid, what: &str, max: u32) -> AppResult<()> {
+        self.core.cache.rate_limit(&format!("dev-consent-{what}:{caller}"), max, CONSENT_WINDOW).await
     }
 }
 

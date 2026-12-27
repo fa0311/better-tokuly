@@ -548,9 +548,8 @@ screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?t
   video, a short, a live stream, a place, a plan, a community, a profile and the rest (the kinds are the
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
-  components), and what is going on with it (これから, いま配信中 or いまやってるよ, 終了), in a card of the same size
-  for each. The first such link of a text gets
-  the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
+  components), and in its corner what is going on with it (これから, いま配信中 or いまやってるよ, 終了): a state that
+  comes or goes moves nothing. Every card has the same size. The first such link of a text gets the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
   the chat list, the quote above a reply, a pinned or found message, a notification and a push, a search result,
   the title of a thing made from its text. While it is read the line says リンク, and of
@@ -563,7 +562,8 @@ screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?t
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not
   links of their own. In a chat message a long press on it opens the message's menu, as on the rest of the bubble.
 - Every text people write draws it: a chat message, a note and a reply, a comment, a community thread and
-  its replies, an event's and a plan's description, a profile's bio, an answer in the question box.
+  its replies, a profile's bio and long bio, an answer in the question box, the description of an event, a plan,
+  a date poll, a video, a channel, a stream and a community, each on the page of the thing.
 - An address of this server that names no thing (`/settings`) is a card of the same size with the page's address,
   and opens inside the app.
 
@@ -592,10 +592,9 @@ and for someone who may not.
   Nothing is loaded from them until the person presses, and the player takes the same frame.
 - **A text has one card**: its first link to one of Tokuly's own things if it has one, otherwise its first link to another site.
   The text alone says which, so the number of cards is known at once.
-- **Where**: a chat message, a note, a comment, a bio, a plan's description, a community's threads, replies and
-  events. A secret talk has none, since asking would tell the server what was said; an
-  answer of Tokuly Bot has none, since the server would fetch an address nobody chose; an answer in the question box
-  has none, since nobody looks its links up: there the link stands in the text.
+- **Where**: under the same texts, except these. A secret talk has none, since asking would tell the server what
+  was said; an answer of Tokuly Bot has none, since the server would fetch an address nobody chose; a question in the
+  question box has none, since whoever asked without a name would see on their own site that it was read.
 - A chat message and a note are told when the page was read. The other texts are not: whoever opens one before that asks for
   the rest once, and it takes its place in the card.
 

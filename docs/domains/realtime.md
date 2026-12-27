@@ -173,6 +173,11 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    does the `blockedUserId` push on the blocker's other tabs and devices;
    `friendRemovedUserId` never does: to the blocked person a block looks like
    an unfriend, and only the blocker hears of a block.
+   What the viewer does themselves is not pushed as a change of numbers: after a block, a follow, the end of one, or
+   a new friend, numbers beside lists of anybody's content can be others for them. Every feature that shows such
+   numbers reads them again in `seams/relation-changed.ts`, in place: no row comes, goes or moves. Only the client
+   that acted and those that hear of it (`blockedUserId`, `friendRemovedUserId`, `friendRequestAccepted`,
+   `followRequestApproved`) do; a follow or an unblock made on another device shows with the next read.
 4. **Versions only where order is lost.** Frames on one connection are in order,
    so rules 1 and 2 need nothing from the server. A version is needed where
    frames may be dropped or overtake each other, or one value has several

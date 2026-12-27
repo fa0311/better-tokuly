@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import forgetters from "#/generated/seams/forget-user";
+import { relationChanged } from "./relation-changed";
 
 /**
  * Forgetting a person: what a feature does when a friendship ends — either
@@ -25,4 +26,5 @@ const FORGETTERS: ForgetUser[] = forgetters;
 export function forgetUser(queryClient: QueryClient, userId: string): void {
   if (!userId) return;
   for (const forget of FORGETTERS) forget(queryClient, userId);
+  relationChanged(queryClient);
 }

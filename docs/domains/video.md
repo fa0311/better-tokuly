@@ -1,6 +1,6 @@
 # video — 動画
 
-Crate `tokuly-video`, migrations `0800_video.sql` to `0811_video_draft_uploads.sql`, API `tokuly.video.v1`
+Crate `tokuly-video`, migrations `0800_video.sql` to `0819_videos_link_pending_index.sql`, API `tokuly.video.v1`
 (`ChannelService`, `VideoService`, `PlaybackService`, `PlaylistService`,
 `VideoFeedService`, `WatchPartyService`, `StudioAnalyticsService`, realtime
 `VideoEvent`). Depends on `identity`, `social` and `media`.

@@ -216,6 +216,16 @@ struct DecisionRow {
     decided_at: Time,
 }
 
+fn mini_app_not_found() -> AppError {
+    AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found")
+}
+
+/// Whom the store is shown to: the person of a session. `None` for a token,
+/// which is answered the same whoever it acts for.
+fn person(auth: &AuthContext) -> Option<Uuid> {
+    auth.is_session().then_some(auth.user_id)
+}
+
 /// The copy `manifest` of application `app_id`'s mini app, as it is opened.
 fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::common::UserSummary) -> MiniApp {
     let origin = origin_of(&manifest.launch_url);
@@ -288,7 +298,7 @@ impl Dev {
         user_id: Uuid,
         draft: bool,
     ) -> AppResult<(MiniApp, Opened)> {
-        let not_found = || AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found");
+        let not_found = mini_app_not_found;
         let app_id = Uuid::parse_str(app_id).map_err(|_| not_found())?;
         let app = self
             .find_app(app_id)
@@ -317,26 +327,45 @@ impl Dev {
         Ok((mini_app, opened))
     }
 
-    /// The approved copies of `rows` that `user_id` comes across, in the order
+    /// The approved mini app `app_id` as every application is told of it:
+    /// nothing in the answer comes from the person a token acts for. One for
+    /// adults only is as good as not there, since a refusal of its own would
+    /// say that person's side of 18.
+    async fn public_mini_app(&self, app_id: &str) -> AppResult<MiniApp> {
+        let row = match Uuid::parse_str(app_id) {
+            Ok(app_id) => self.mini_app_row(app_id).await?,
+            Err(_) => None,
+        };
+        self.shown_to(None, row.into_iter().collect()).await?.pop().ok_or_else(mini_app_not_found)
+    }
+
+    /// The approved copies of `rows` that `viewer` comes across, in the order
     /// given. One taken down, or whose owner cannot use Tokuly, is left out as
     /// it is everywhere else: as if it did not exist. So are the mini apps of a
     /// developer they blocked or who blocked them, and those for adults only
-    /// when they are not one (their own aside).
-    async fn shown_to(&self, user_id: Uuid, rows: Vec<MiniAppRow>) -> AppResult<Vec<MiniApp>> {
+    /// when they are not one (their own aside). `None` is no one in
+    /// particular ([`person`]): only what everybody may see.
+    async fn shown_to(&self, viewer: Option<Uuid>, rows: Vec<MiniAppRow>) -> AppResult<Vec<MiniApp>> {
         let mut usable = Vec::with_capacity(rows.len());
         let any_for_adults = rows.iter().filter_map(MiniAppRow::shown).any(|manifest| manifest.adults_only);
-        let adults_only_hidden = any_for_adults && !adults_only::may_see(&self.core, Some(user_id)).await?;
+        let adults_only_hidden = any_for_adults && !adults_only::may_see(&self.core, viewer).await?;
         for row in rows {
             let Some(manifest) = row.shown() else { continue };
             let hidden = manifest.adults_only && adults_only_hidden;
+            // No one in particular owns nothing: no look at whose it is, so it takes no longer than one that never was.
+            if hidden && viewer.is_none() {
+                continue;
+            }
             let app = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity));
-            if let Some(app) = app.filter(|app| !hidden || app.owner_id == user_id) {
+            if let Some(app) = app.filter(|app| !hidden || viewer == Some(app.owner_id)) {
                 usable.push((row.app_id, manifest, app.owner_id));
             }
         }
-        let owners: Vec<Uuid> = usable.iter().map(|(.., owner)| *owner).collect();
-        let hidden = self.identity.hidden_among(user_id, &owners).await?;
-        usable.retain(|(.., owner)| !hidden.contains(owner));
+        if let Some(viewer) = viewer {
+            let owners: Vec<Uuid> = usable.iter().map(|(.., owner)| *owner).collect();
+            let hidden = self.identity.hidden_among(viewer, &owners).await?;
+            usable.retain(|(.., owner)| !hidden.contains(owner));
+        }
         let owners: Vec<Uuid> = usable.iter().map(|(.., owner)| *owner).collect();
         let developers = tokuly_identity::summaries(&self.core, &owners).await?;
         Ok(usable
@@ -659,7 +688,15 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, GetMiniAppRequest>,
     ) -> ServiceResult<GetMiniAppResponse> {
         handle(async {
-            let user_id = ctx.require_session()?.user_id;
+            let auth = ctx.auth()?;
+            let Some(user_id) = person(auth) else {
+                // Counted per credential: one application must not use up another's.
+                self.limit_consent(auth.session_id, "mini-app-view-token", 300).await?;
+                // A draft is its owner's own, in developer mode.
+                ensure!(!request.draft, not_found, "MINI_APP_NOT_FOUND", "mini app not found");
+                let mini_app = self.public_mini_app(request.app_id).await?;
+                return ok(GetMiniAppResponse { mini_app: mini_app.into(), ..Default::default() });
+            };
             // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
             self.limit_consent(user_id, "mini-app-view", 300).await?;
             let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
@@ -728,7 +765,7 @@ impl MiniAppService for Dev {
                     .fetch_all(&self.core.db)
                     .await?;
             rows.sort_by_key(|row| app_ids.iter().position(|id| *id == row.app_id));
-            let mini_apps = self.shown_to(user_id, rows).await?;
+            let mini_apps = self.shown_to(Some(user_id), rows).await?;
             ok(ListMyMiniAppsResponse { mini_apps, page: info.into(), ..Default::default() })
         })
         .await
@@ -779,9 +816,14 @@ impl MiniAppService for Dev {
         request: ServiceRequest<'_, ListMiniAppsRequest>,
     ) -> ServiceResult<ListMiniAppsResponse> {
         handle(async {
-            let user_id = ctx.require_session()?.user_id;
-            // A search runs as the person types (debounced by the clients).
-            self.limit_consent(user_id, "mini-app-store", 120).await?;
+            let auth = ctx.auth()?;
+            let person = person(auth);
+            // A search runs as the person types (debounced by the clients); each credential has a budget of its own.
+            let (counted, budget) = match person {
+                Some(user_id) => (user_id, "mini-app-store"),
+                None => (auth.session_id, "mini-app-store-token"),
+            };
+            self.limit_consent(counted, budget, 120).await?;
             let pattern = name_pattern(request.query)?;
             let page = Page::from_view(request.page.as_option(), MAX_STORE_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
@@ -790,16 +832,19 @@ impl MiniAppService for Dev {
                 "{SELECT} WHERE live_name IS NOT NULL AND approved_at IS NOT NULL
                    AND ($1::text IS NULL OR lower(live_name) LIKE $1 ESCAPE '\\')
                    AND ($2::timestamptz IS NULL OR (approved_at, app_id) < ($2, $3))
+                   AND ($5 OR NOT (live_adults_only OR marked_adults_only))
                  ORDER BY approved_at DESC, app_id DESC LIMIT $4"
             )))
             .bind(pattern)
             .bind(after_at)
             .bind(after_id)
             .bind(page.fetch())
+            // Left out before the page is cut: a gap, and the cursor after it, would tell a token of one.
+            .bind(person.is_some())
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.approved_at.unwrap_or_default(), row.app_id));
-            let mini_apps = self.shown_to(user_id, rows).await?;
+            let mini_apps = self.shown_to(person, rows).await?;
             ok(ListMiniAppsResponse { mini_apps, page: info.into(), ..Default::default() })
         })
         .await
