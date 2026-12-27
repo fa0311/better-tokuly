@@ -1781,10 +1781,6 @@
 # (TOKULY_LIVE_HLS_URL; restart: api, worker, media)
 # hls_url = "http://localhost:8888"
 
-# The media server's playback server (rewinding a stream on air).
-# (TOKULY_LIVE_PLAYBACK_URL; restart: api, worker, media)
-# playback_url = "http://localhost:9996"
-
 # Where this server reaches the media server's RTMP and HLS itself, to make and pass on lower
 # qualities, e.g. `rtmp://mediamtx:1935` and `http://mediamtx:8888`. Empty: where encoders and
 # players do.
