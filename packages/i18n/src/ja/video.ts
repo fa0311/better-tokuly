@@ -115,6 +115,7 @@ export default {
     normalSpeed: "標準",
     quality: "画質",
     auto: "自動",
+    notReady: "準備中",
     autoAt: "自動（{{quality}}）",
     off: "オフ",
     pip: "ピクチャー・イン・ピクチャー",

@@ -316,7 +316,7 @@ impl Stamp {
                     self.end_order(order).await?;
                     // The creator's account was erased a moment ago: their
                     // packs leave the store as soon as the stamp domain hears of it.
-                    return Err(Unsettled::Failed(if e.reason == "ACCOUNT_CLOSED" { not_for_sale() } else { e }));
+                    return Err(Unsettled::Failed(if e.reason == ledger::ACCOUNT_CLOSED { not_for_sale() } else { e }));
                 }
                 // Perhaps after the payment committed: the order stays held.
                 Err(e) => return Err(Unsettled::Unclear(e)),
