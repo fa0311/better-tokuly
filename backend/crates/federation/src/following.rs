@@ -629,7 +629,8 @@ impl Federation {
         if accepted {
             // Someone who hides the server follows its accounts without reading them.
             if !self.hides(&mut tx, user_id, &signer.host).await? {
-                self.timeline().add_reader(&mut tx, user_id, &signer.author()).await?;
+                let author = self.actor_kept(&mut tx, &signer.uri).await?.author();
+                self.timeline().add_reader(&mut tx, user_id, &author).await?;
             }
         } else {
             self.timeline().remove_reader(&mut tx, user_id, Some(&signer.uri)).await?;
