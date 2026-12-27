@@ -25,9 +25,10 @@ interface LocationsStore extends LiveLocations {
   showKept(pins: geo.FriendLocation[]): void;
   /**
    * On the map with the next frame, together with what else arrives by then.
-   * `removalSequence`: set when the pin shows someone who just became visible.
+   * `removalSequence`: set when the pin follows a change of who is on the map or how;
+   * `readSequence`: the count it was read at. An overtaken pin changes nothing (`withLocation`).
    */
-  upsert(location: geo.FriendLocation, removalSequence?: bigint): void;
+  upsert(location: geo.FriendLocation, removalSequence?: bigint, readSequence?: bigint): void;
   /** Off the map at once. `removalSequence`: the number of the pushed removal, if it has one. */
   remove(userId: string, removalSequence?: bigint): void;
   /** With the next frame, as {@link upsert}. */
@@ -77,8 +78,8 @@ export const useLocations = create<LocationsStore>((set, get) => {
       if (get().applied === ticket) set({ heard: true });
     },
     showKept: (pins) => now((live) => withKeptPins(live, pins)),
-    upsert: (location, removalSequence) =>
-      soon((live) => withLocation(live, location, removalSequence)),
+    upsert: (location, removalSequence, readSequence) =>
+      soon((live) => withLocation(live, location, removalSequence, readSequence)),
     remove: (userId, removalSequence) =>
       now((live) => withoutFriend(live, userId, removalSequence)),
     setOnline: (userId, online) => soon((live) => withPresence(live, userId, online)),
