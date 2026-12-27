@@ -65,7 +65,7 @@ describe("the embed's page", () => {
         playback: {
           hlsUrl: "/live/hls/l1/index.m3u8",
           whepUrl: "",
-          dvrGetUrl: "",
+          dvrUrl: "",
           dvrWindowSeconds: 0,
           token: "",
           hasLowerQualities: true,

@@ -345,19 +345,51 @@ impl Geo {
     async fn end_ghost_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
         let default_ended = viewers.iter().any(Uuid::is_nil);
         let due = viewers.to_vec();
-        let ended = self
+        let (ended, before) = self
             .with_lock(owner, move |geo, _| async move {
+                let before = geo.shown_until(owner, &due).await?;
                 let stored = geo.store_ended_rules(owner, &due).await;
                 geo.invalidate_ctx(&[owner]).await;
-                stored
+                stored.map(|ended| (ended, before))
             })
             .await?;
 
+        // Back under a default that never showed them anything: there is no pin
+        // to send, and the one they were shown is not to stay.
+        let nothing_now: Vec<Uuid> = {
+            let (ctx, state) = (self.ctx_of(owner).await?, self.load_state(owner).await?);
+            let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+            let shown = self.who_has_pin(owner, &ctx, pin, &before, Utc::now());
+            before.into_iter().filter(|viewer| !shown.contains(viewer)).collect()
+        };
+        self.push_removed(&nothing_now, owner).await;
         let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
         if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
             tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
         }
         Ok(ended)
+    }
+
+    /// Who of those whose rule has run out had something of the owner on their
+    /// map until then (`viewers` as in [`Self::end_ghost_rules`]).
+    async fn shown_until(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<Vec<Uuid>> {
+        let ctx = self.ctx_of(owner).await?;
+        let state = self.load_state(owner).await?;
+        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+        let mut friends = graph::friend_ids(&self.core, owner).await?;
+        if !viewers.iter().any(Uuid::is_nil) {
+            friends.retain(|friend| viewers.contains(friend));
+        }
+        let ran_out = |rule: Option<&GhostRule>| rule.and_then(|rule| rule.until_ms);
+        let mut shown = Vec::new();
+        for friend in friends {
+            // The last moment of the rule they were under: their own, else the default.
+            let until = ran_out(ctx.ghost.overrides.get(&friend)).or_else(|| ran_out(ctx.ghost.everyone.as_ref()));
+            let last = until.map_or(i64::MAX, |until| until - 1).min(Utc::now().timestamp_millis());
+            let Some(last) = DateTime::from_timestamp_millis(last) else { continue };
+            shown.extend(self.who_has_pin(owner, &ctx, pin, &[friend], last));
+        }
+        Ok(shown)
     }
 
     /// The rules of [`Self::end_ghost_rules`]. The caller holds the owner's lock.

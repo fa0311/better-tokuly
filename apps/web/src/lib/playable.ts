@@ -39,7 +39,7 @@ export interface EmbedStream {
   playback: {
     hlsUrl: string;
     whepUrl: string;
-    dvrGetUrl: string;
+    dvrUrl: string;
     dvrWindowSeconds: number;
     token: string;
     hasLowerQualities: boolean;
@@ -252,7 +252,7 @@ function streamOf({ stream }: StreamAnswer): Embed | { archive: string; ended: E
           playback: {
             hlsUrl: playback.hlsUrl ?? "",
             whepUrl: playback.whepUrl ?? "",
-            dvrGetUrl: playback.dvrGetUrl ?? "",
+            dvrUrl: playback.dvrUrl ?? "",
             dvrWindowSeconds: playback.dvrWindowSeconds ?? 0,
             token: playback.token ?? "",
             hasLowerQualities: playback.hasLowerQualities ?? false,

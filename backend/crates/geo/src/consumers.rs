@@ -403,6 +403,10 @@ impl Geo {
             .fetch_all(&mut *tx)
             .await?;
         self.forget_recaps(&mut tx, &towards).await?;
+        let trips: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_trips WHERE user_id = $1 OR dest_user_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
         self.forget_all_wheres(&mut tx, user_id).await?;
         self.forget_drops(&mut tx, user_id).await?;
         // Each statement removes the rows in which the user is either party.
@@ -415,7 +419,7 @@ impl Geo {
             "DELETE FROM geo_day_memos WHERE user_id = $1",
             "DELETE FROM geo_cells WHERE user_id = $1",
             "DELETE FROM geo_region_stats WHERE user_id = $1",
-            "DELETE FROM geo_trips WHERE user_id = $1 OR dest_user_id = $1",
+            "UPDATE geo_trips SET seen_by = array_remove(seen_by, $1) WHERE $1 = ANY(seen_by)",
             "DELETE FROM geo_place_alerts WHERE owner_id = $1 OR subject_id = $1",
             "DELETE FROM geo_sos WHERE user_id = $1",
             "DELETE FROM geo_live_shares WHERE user_id = $1",
@@ -426,7 +430,9 @@ impl Geo {
         for delete in DELETES {
             sqlx::query(*delete).bind(user_id).execute(&mut *tx).await?;
         }
+        let trips = self.delete_trips(&mut tx, &trips).await?;
         tx.commit().await?;
+        self.tell_deleted_trips(trips).await;
 
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;

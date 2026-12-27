@@ -668,7 +668,7 @@ impl Chat {
                     request_state: i32::from(me.request_state).into(),
                     unread_count,
                     unread_mention_count,
-                    read_seq: me.read_seq,
+                    read_seq: me.reads.read_seq,
                     pinned: me.pinned_at.is_some(),
                     muted,
                     muted_until: opt_ts(me.muted_until.filter(|_| muted)),
@@ -729,13 +729,14 @@ impl Chat {
                     .shown_in(conversation_id, &[access.me.user_id])
                     .await?
                     .id(conversation_id, access.me.user_id),
-                read_seq: access.me.read_seq,
+                joined_seq: access.me.reads.joined_seq,
+                read_seq: access.me.reads.read_seq,
                 read_at: opt_ts(access.me.read_at),
                 ..Default::default()
             }]);
         }
-        let rows: Vec<(Uuid, i64, Option<Time>)> = sqlx::query_as(
-            "SELECT user_id, read_seq, read_at FROM chat_members WHERE conversation_id = $1 AND request_state = $2 ORDER BY joined_at, user_id LIMIT 100",
+        let rows: Vec<(Uuid, i64, i64, Option<Time>)> = sqlx::query_as(
+            "SELECT user_id, joined_seq, read_seq, read_at FROM chat_members WHERE conversation_id = $1 AND request_state = $2 ORDER BY joined_at, user_id LIMIT 100",
         )
         .bind(conversation_id)
         .bind(request::ACCEPTED)
@@ -743,8 +744,9 @@ impl Chat {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(user_id, read_seq, read_at)| pb::ReadCursor {
+            .map(|(user_id, joined_seq, read_seq, read_at)| pb::ReadCursor {
                 user_id: user_id.to_string(),
+                joined_seq,
                 read_seq,
                 read_at: opt_ts(read_at),
                 ..Default::default()

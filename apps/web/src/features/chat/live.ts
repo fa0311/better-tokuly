@@ -1,4 +1,5 @@
 import { chat } from "@tokuly/api";
+import { type CursorOf, type Cursors, withCursor } from "@tokuly/core/chat";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 
@@ -11,7 +12,7 @@ interface LiveStore {
   /** conversation → who has it open right now. */
   present: Record<string, string[]>;
   /** conversation → user → how far they have read (`seq`). */
-  cursors: Record<string, Record<string, bigint>>;
+  cursors: Record<string, Cursors>;
   /** conversation → the POV request waiting for an answer. */
   openPov: Record<string, chat.PovRequest | undefined>;
   /** Calls that are ringing or running, by ID. */
@@ -30,8 +31,7 @@ interface LiveStore {
   setTyping(conversationId: string, userId: string, typing: boolean): void;
   /** `asOf`: when this was true (when the request that produced it was sent); events are true now. */
   setPresent(conversationId: string, userIds: string[], asOf?: number): void;
-  setCursors(conversationId: string, cursors: chat.ReadCursor[]): void;
-  setCursor(conversationId: string, userId: string, readSeq: bigint): void;
+  setCursors(conversationId: string, cursors: CursorOf[]): void;
   setOpenPov(conversationId: string, request: chat.PovRequest | undefined, asOf?: number): void;
   setCall(call: chat.Call): void;
   setOnline(userId: string, online: boolean): void;
@@ -81,20 +81,12 @@ export const useLive = create<LiveStore>((set) => ({
       };
     }),
   setCursors: (conversationId, cursors) =>
-    set((state) => {
-      // Cursors only move forward: an answer that was on its way must not take back a newer event.
-      const merged = { ...state.cursors[conversationId] };
-      for (const cursor of cursors) {
-        if ((merged[cursor.userId] ?? -1n) < cursor.readSeq) merged[cursor.userId] = cursor.readSeq;
-      }
-      return { cursors: { ...state.cursors, [conversationId]: merged } };
-    }),
-  setCursor: (conversationId, userId, readSeq) =>
-    set((state) => {
-      const held = state.cursors[conversationId] ?? {};
-      if ((held[userId] ?? -1n) >= readSeq) return state;
-      return { cursors: { ...state.cursors, [conversationId]: { ...held, [userId]: readSeq } } };
-    }),
+    set((state) => ({
+      cursors: {
+        ...state.cursors,
+        [conversationId]: cursors.reduce<Cursors>(withCursor, state.cursors[conversationId] ?? {}),
+      },
+    })),
   setOpenPov: (conversationId, request, asOf = Date.now()) =>
     set((state) => {
       const key = `pov:${conversationId}`;

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { type Account, expect as check, rpc } from "./support";
 
@@ -100,6 +101,41 @@ export async function goLiveFromBrowser(
     check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
   }).toPass({ timeout: 45_000 });
   await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "live");
+}
+
+/**
+ * Puts the stream on air with an encoder, as OBS does it: a moving test pattern and a tone over RTMP.
+ * Returns what stops the encoder.
+ */
+export async function goLiveFromEncoder(
+  request: APIRequestContext,
+  owner: Account,
+  stream: Stream,
+): Promise<() => void> {
+  const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
+    request,
+    `${STREAMS}/GetIngestInfo`,
+    { streamId: stream.id },
+    owner,
+  );
+  const picture = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"];
+  const sound = ["-f", "lavfi", "-i", "sine"];
+  const codecs = "-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 60 -c:a aac";
+  const encoder = spawn(
+    "ffmpeg",
+    ["-re", ...picture, ...sound, ...codecs.split(" "), "-f", "flv", ingest.rtmpUrl],
+    { stdio: "ignore" },
+  );
+  const stop = () => void encoder.kill("SIGKILL");
+  try {
+    await expect(async () => {
+      check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
+    }).toPass({ timeout: 45_000 });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return stop;
 }
 
 /** Ends the stream from its control room, after the confirmation. */

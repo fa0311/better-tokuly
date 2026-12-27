@@ -15,7 +15,8 @@
 //! 5. [`apply`], [`announce`] — change the balances and emit
 //!    `wallet.balance.changed`.
 //!
-//! Nothing here begins or commits a transaction: that is the caller's job.
+//! Nothing here begins or commits a transaction: that is the caller's job, and
+//! so is undoing the steps before the one that refused.
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 
@@ -146,6 +147,9 @@ pub(crate) async fn existing_entry(tx: &mut Transaction<'_, Postgres>, key: &str
 /// Every movement starts with this lock; callers take it themselves first
 /// when they must check something of their own (an open payout request,
 /// say) under the same lock that serializes the user's movements.
+///
+/// The row it makes is there to be locked. It stays only with something to
+/// say: whoever is refused after this rolls back to before it, or everything.
 ///
 /// A bot has no account: anyone can make more bots, so a bot that earned or
 /// spent coins would be a way to mint or launder them. Whatever would pay a
