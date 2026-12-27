@@ -680,6 +680,50 @@ impl Media {
         Ok(Upload { path, video, audio: probe.audio, tonemap, look, mov: probe.mov, declared_seconds: probe.duration })
     }
 
+    /// At most `most` frames spread over a video, as pictures in `work` no
+    /// larger than `edge`, for screening: of a file that is kept as it is.
+    /// Rejected when there is none to have.
+    pub(crate) async fn sample_frames(
+        &self,
+        path: &Path,
+        work: &Path,
+        most: u32,
+        edge: u32,
+    ) -> ProcessResult<Vec<PathBuf>> {
+        let probe = self.ffmpeg.probe(path).await?;
+        let video = probe.video.ok_or_else(|| ProcessError::rejected("NOT_A_VIDEO", "the file has no video stream"))?;
+        if video.width.max(video.height) > MAX_SOURCE_EDGE {
+            return Err(ProcessError::rejected("VIDEO_TOO_LARGE", format!("{}x{} frames", video.width, video.height)));
+        }
+        // What breaks off half-way is as long as it says.
+        let measured = self.ffmpeg.measure_duration(path, probe.mov, None, timeout_for(0.0)).await.unwrap_or_default();
+        let duration = probe.duration.max(measured).max(0.1);
+        let frames = work.join("frames");
+        tokio::fs::create_dir_all(&frames).await?;
+        // One a second, or as far apart as spreads them over all of it.
+        let interval = (duration / f64::from(most)).max(1.0);
+        let args = Args::new()
+            .input(path)
+            .arg("-map")
+            .arg(format!("0:{}", video.index))
+            .arg("-vf")
+            .arg(format!("fps=1/{interval:.3}:round=up,scale={edge}:{edge}:force_original_aspect_ratio=decrease"))
+            .arg("-frames:v")
+            .arg(most.to_string())
+            .strip_metadata()
+            .arg(frames.join("%04d.jpg"));
+        match self.ffmpeg.run(args, None, timeout_for(duration)).await {
+            // What was decoded until it broke is looked at.
+            Ok(()) | Err(ProcessError::Transient(_)) => {}
+            Err(error) => return Err(error),
+        }
+        let files = list_files(&frames)?;
+        if files.is_empty() {
+            return Err(ProcessError::rejected("CORRUPT_MEDIA", "no frame can be read"));
+        }
+        Ok(files.into_iter().map(|file| frames.join(file)).collect())
+    }
+
     /// The poster and the storyboard of a video that is not transcoded here
     /// (`crate::remote`), which is all that is kept of it and what screening looks
     /// at. `NOT_A_VIDEO` for one that is only sound.

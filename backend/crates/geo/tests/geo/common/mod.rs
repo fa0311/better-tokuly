@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use rand::RngExt as _;
 use tokuly_core::{
     events::Event,
+    jobs::JobKind,
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
 };
 use tokuly_feed::{Feed, FeedConfig};
@@ -52,6 +53,13 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: GeoConfig) -> Ctx {
+    let ctx = start_untold(cfg).await;
+    ctx.tell();
+    ctx
+}
+
+/// As if the process that is to tell open apps what was stored ([`Ctx::tell`]) were not there.
+pub async fn start_untold(cfg: GeoConfig) -> Ctx {
     let mut domains = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social config");
@@ -67,6 +75,11 @@ pub async fn start_with(cfg: GeoConfig) -> Ctx {
 }
 
 impl Ctx {
+    /// Does the job that tells open apps what is owed to them, from here on.
+    pub fn tell(&self) {
+        self.app.core.jobs.start_kind(JobKind::worker("geo.tell"), &self.app.core.shutdown);
+    }
+
     /// `user` opens the app: online, with a connection that receives pushes.
     /// Pins are pushed only to friends with the app open.
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {

@@ -2,7 +2,7 @@
 //! so packs can be liked, commented on and reported and single stamps
 //! reported, the number of packs on their maker's profile, and the personal
 //! data export.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -10,7 +10,7 @@ use tokuly_core::{
     export::DataExporter,
     ids::Ref,
     prelude::*,
-    subject::{Seen, SubjectInfo, SubjectResolver},
+    subject::{Numbers, Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_identity::{Identity, ProfileExtension};
 use tokuly_proto::{common::SubjectType, identity::Profile};
@@ -95,6 +95,14 @@ impl SubjectResolver for PackSubjects {
         let viewer = viewer_of(viewer);
         packs.retain(|pack| viewer.can_view(&pack.facts(), holdings.get(&pack.id).copied().unwrap_or_default()));
         Ok(packs.into_iter().map(|pack| (pack.id, pack.creator_id.unwrap_or(NO_OWNER))).collect())
+    }
+
+    /// How many stamps a pack has for the viewer: its maker has those that wait for review too.
+    async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let packs = packs::find_many(&self.core, ids).await?;
+        let viewer = viewer_of(viewer);
+        let of = |pack: &PackRow| ("stamp_count".to_owned(), pack.visible_stamp_count(&viewer).into());
+        Ok(packs.iter().map(|pack| (pack.id, Numbers::from_iter([of(pack)]))).collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {

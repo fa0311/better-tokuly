@@ -1,6 +1,9 @@
 //! Threads: writing, editing and deleting them, the three list orders,
 //! pins, locks, announcements, follows and read markers.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder, Transaction};
@@ -11,6 +14,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound::{self, SearchDoc},
     prelude::*,
+    subject::Numbers,
 };
 use tokuly_media::{assets, text_links};
 use tokuly_proto::{
@@ -67,7 +71,6 @@ pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
             "community_name": community.name,
             "channel_id": thread.channel_id,
             "anonymous": thread.anonymous,
-            "reply_count": thread.reply_count,
         }),
     }
 }
@@ -188,6 +191,31 @@ impl Community {
             }
         }
         Ok(visible)
+    }
+
+    /// The number of replies the caller has in each of these threads, of any
+    /// communities, by its name in search.
+    pub(crate) async fn reply_counts(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Numbers>> {
+        let rows: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+            "SELECT id, community_id, reply_count FROM community_threads WHERE id = ANY($1) AND deleted_at IS NULL",
+        )
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let communities: Vec<Uuid> =
+            rows.iter().map(|(_, community, _)| *community).collect::<HashSet<_>>().into_iter().collect();
+        let (standing, blocked) =
+            tokio::try_join!(self.standing_in(caller, &communities), self.blocked(caller.user_id))?;
+        let threads: Vec<_> =
+            rows.iter().filter_map(|(id, community, _)| Some((*id, standing.get(community)?))).collect();
+        let apart = self.replies_apart(caller.user_id, &blocked, &threads).await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, _, stored)| {
+                let replies = (stored + apart.get(&id).copied().unwrap_or_default()).max(0);
+                (id, Numbers::from_iter([("reply_count".to_owned(), replies.into())]))
+            })
+            .collect())
     }
 
     /// A thread by UUID or short ID, a removed one included for as long as
