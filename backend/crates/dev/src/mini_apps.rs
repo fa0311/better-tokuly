@@ -352,6 +352,10 @@ impl Dev {
         for row in rows {
             let Some(manifest) = row.shown() else { continue };
             let hidden = manifest.adults_only && adults_only_hidden;
+            // No one in particular owns nothing: no look at whose it is, so it takes no longer than one that never was.
+            if hidden && viewer.is_none() {
+                continue;
+            }
             let app = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity));
             if let Some(app) = app.filter(|app| !hidden || viewer == Some(app.owner_id)) {
                 usable.push((row.app_id, manifest, app.owner_id));
@@ -686,7 +690,8 @@ impl MiniAppService for Dev {
         handle(async {
             let auth = ctx.auth()?;
             let Some(user_id) = person(auth) else {
-                self.limit_consent(auth.user_id, "mini-app-view-token", 300).await?;
+                // Counted per credential: one application must not use up another's.
+                self.limit_consent(auth.session_id, "mini-app-view-token", 300).await?;
                 // A draft is its owner's own, in developer mode.
                 ensure!(!request.draft, not_found, "MINI_APP_NOT_FOUND", "mini app not found");
                 let mini_app = self.public_mini_app(request.app_id).await?;
@@ -813,9 +818,12 @@ impl MiniAppService for Dev {
         handle(async {
             let auth = ctx.auth()?;
             let person = person(auth);
-            // A search runs as the person types (debounced by the clients); applications have a budget of their own.
-            let budget = if person.is_some() { "mini-app-store" } else { "mini-app-store-token" };
-            self.limit_consent(auth.user_id, budget, 120).await?;
+            // A search runs as the person types (debounced by the clients); each credential has a budget of its own.
+            let (counted, budget) = match person {
+                Some(user_id) => (user_id, "mini-app-store"),
+                None => (auth.session_id, "mini-app-store-token"),
+            };
+            self.limit_consent(counted, budget, 120).await?;
             let pattern = name_pattern(request.query)?;
             let page = Page::from_view(request.page.as_option(), MAX_STORE_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
@@ -824,12 +832,15 @@ impl MiniAppService for Dev {
                 "{SELECT} WHERE live_name IS NOT NULL AND approved_at IS NOT NULL
                    AND ($1::text IS NULL OR lower(live_name) LIKE $1 ESCAPE '\\')
                    AND ($2::timestamptz IS NULL OR (approved_at, app_id) < ($2, $3))
+                   AND ($5 OR NOT (live_adults_only OR marked_adults_only))
                  ORDER BY approved_at DESC, app_id DESC LIMIT $4"
             )))
             .bind(pattern)
             .bind(after_at)
             .bind(after_id)
             .bind(page.fetch())
+            // Left out before the page is cut: a gap, and the cursor after it, would tell a token of one.
+            .bind(person.is_some())
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.approved_at.unwrap_or_default(), row.app_id));

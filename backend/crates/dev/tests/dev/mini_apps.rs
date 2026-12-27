@@ -1189,6 +1189,80 @@ async fn every_token_is_told_the_same_of_the_store() {
     open_draft(&ctx, &dana, &asking).await.expect("the owner's draft");
 }
 
+/// Page by page, and by the address of each: what is not in the store leaves no trace in any token's answers, a
+/// bot's and the developer's own included.
+#[tokio::test]
+async fn no_token_learns_of_what_is_not_in_the_store() {
+    let ctx = start().await;
+    let (dana, mod_) =
+        (ctx.app.user_aged("dana", Some(30)).await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let (adult, unsaid) = (ctx.app.user_aged("adult", Some(18)).await, ctx.app.user_aged("unsaid", None).await);
+    let word = format!("w{}", &Uuid::now_v7().simple().to_string()[24..]);
+    let named = async |name: &str| approved_named(&ctx, &dana, &mod_, &format!("{word} {name}")).await;
+    let older = named("割り勘").await;
+    let for_adults = named("飲み会").await;
+    mark(&ctx, &mod_, &for_adults, true).await.unwrap();
+    let taken = named("にせもの").await;
+    take_down(&ctx, &mod_, &taken, "spam").await.unwrap();
+    let newer = named("日程調整").await;
+    let waiting = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await.id;
+    set(
+        &ctx,
+        &dana,
+        &SetMiniAppManifestRequest { name: format!("{word} 審査中"), ..manifest(&waiting, LAUNCH_URL, &[]) },
+    )
+    .await;
+    submit(&ctx, &dana, &waiting).await.unwrap();
+
+    let bot = crate::bots::create_bot(&ctx, &dana, "Helper").await;
+    let mut tokens = vec![with_token(&dana, &crate::bots::bot_token(&ctx, &dana, &bot, &["emoji:read"]).await.1)];
+    for person in [&dana, &adult, &unsaid] {
+        tokens.push(with_token(person, &personal_token(&ctx, person, &["emoji:read"]).await.1));
+    }
+    let mut told = Vec::new();
+    for token in &tokens {
+        let first = store(&ctx, token, &word, 1, "").await.unwrap();
+        let next = first.page.as_option().unwrap().next_cursor.clone();
+        let second = store(&ctx, token, &word, 1, &next).await.unwrap();
+        assert_eq!((ids(&first), ids(&second)), (vec![newer.as_str()], vec![older.as_str()]), "no gap between them");
+        assert!(!second.page.as_option().unwrap().has_more, "and none after them");
+        let missing = open(&ctx, token, &Uuid::now_v7().to_string()).await.unwrap_err();
+        assert_eq!(missing.reason, "MINI_APP_NOT_FOUND");
+        for app_id in [&for_adults, &taken, &waiting] {
+            let refused = open(&ctx, token, app_id).await.unwrap_err();
+            assert_eq!(
+                (&refused.code, &refused.reason, &refused.message),
+                (&missing.code, &missing.reason, &missing.message)
+            );
+        }
+        told.push((first, second));
+    }
+    assert!(told.windows(2).all(|pair| pair[0] == pair[1]), "{told:?}");
+
+    // A suspended person's token reads nothing, the store included.
+    ctx.app.identity.set_banned(adult.id, Some("spam")).await.unwrap();
+    ctx.dev.on_account_event(&event("identity.user.banned", serde_json::json!({ "user_id": adult.id }))).await.unwrap();
+    assert_eq!(store(&ctx, &tokens[2], &word, 0, "").await.unwrap_err().reason, "TOKEN_REVOKED");
+    assert_eq!(open(&ctx, &tokens[2], &older).await.unwrap_err().reason, "TOKEN_REVOKED");
+}
+
+#[tokio::test]
+async fn a_token_that_used_up_the_store_leaves_the_others_and_the_person_theirs() {
+    let ctx = start().await;
+    let eve = ctx.app.user("eve").await;
+    let (busy, other) = (
+        with_token(&eve, &personal_token(&ctx, &eve, &["emoji:read"]).await.1),
+        with_token(&eve, &personal_token(&ctx, &eve, &["emoji:read"]).await.1),
+    );
+    let word = Uuid::now_v7().simple().to_string();
+    for _ in 0..120 {
+        store(&ctx, &busy, &word, 0, "").await.unwrap();
+    }
+    assert_eq!(store(&ctx, &busy, &word, 0, "").await.unwrap_err().reason, "RATE_LIMITED");
+    store(&ctx, &other, &word, 0, "").await.expect("another credential of the same person");
+    store(&ctx, &eve, &word, 0, "").await.expect("the person");
+}
+
 #[tokio::test]
 async fn staff_mark_a_mini_app_adults_only_whatever_its_manifest_says() {
     let ctx = start().await;
