@@ -936,6 +936,13 @@ service FootprintService {
   // does not show their scratch map to the caller, or hides their precise
   // location from them).
   rpc GetCells(GetCellsRequest) returns (GetCellsResponse);
+  // Turf: the cells the caller and their friends uncovered inside a viewport, as
+  // one picture of who knows which neighbourhood. Of a friend it holds what
+  // GetCells answers about them at this moment, and nothing of a friend whose
+  // cells it refuses, without saying so. Nothing is pushed: clients read it when
+  // the layer opens and when the map comes to rest.
+  // Errors: INVALID_BOUNDS.
+  rpc GetTurf(GetTurfRequest) returns (GetTurfResponse);
   // Percent explored per region (country / prefecture). City-level regions
   // are not bundled with the server, so REGION_KIND_CITY yields nothing.
   // Someone else's numbers follow the same rules as their cells.
@@ -966,6 +973,37 @@ message GetCellsResponse {
   int32 resolution = 2;
   // True when the viewport holds more cells than the server returns at once.
   bool truncated = 3;
+}
+
+message GetTurfRequest {
+  tokuly.common.v1.BoundingBox bounds = 1;
+  // Map zoom level; the server picks a matching H3 resolution, a coarser one
+  // for a viewport larger than a screen has at this zoom.
+  double zoom = 2;
+}
+
+message TurfCell {
+  // H3 cell index as a 15-char hex string.
+  string cell = 1;
+  // The caller was here.
+  bool mine = 2;
+  // The friends who know it best, at most three, the best first: indexes into
+  // GetTurfResponse.friends. Who uncovered more of the cell knows it better; in a
+  // cell of the finest resolution, who uncovered more of the neighbourhood
+  // around it (its parent at resolution 7).
+  repeated uint32 best = 3;
+  // How many more friends uncovered it.
+  int32 more = 4;
+}
+
+message GetTurfResponse {
+  repeated TurfCell cells = 1;
+  // Everyone `cells` names, each once.
+  repeated tokuly.common.v1.UserSummary friends = 2;
+  // H3 resolution of `cells`.
+  int32 resolution = 3;
+  // True when the viewport holds more cells than the server returns at once.
+  bool truncated = 4;
 }
 
 enum RegionKind {
