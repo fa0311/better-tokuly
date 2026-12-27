@@ -726,11 +726,13 @@ service LiveChatService {
   rpc ListChatRestrictions(ListChatRestrictionsRequest) returns (ListChatRestrictionsResponse);
   // Appoints a moderator of a channel's chats (at most 50): a subscriber
   // of the channel or a friend of the streamer. Streamer only. The user is
-  // notified (`live.moderator`).
+  // notified (`live.moderator`). An API token needs the scope `live:manage`;
+  // the appointment outlasts it.
   // Errors: CHANNEL_NOT_FOUND, USER_NOT_FOUND, MODERATOR_NOT_ELIGIBLE,
   // MODERATOR_LIMIT_REACHED, CANNOT_MODERATE_SELF.
   rpc AddModerator(AddModeratorRequest) returns (AddModeratorResponse);
-  // Dismisses a moderator. Streamer, or the moderator stepping down.
+  // Dismisses a moderator. Streamer, or the moderator stepping down. An API
+  // token needs the scope `live:manage`.
   // Errors: CHANNEL_NOT_FOUND.
   rpc RemoveModerator(RemoveModeratorRequest) returns (RemoveModeratorResponse);
   // A channel's moderators. Streamer and moderators.
@@ -1361,7 +1363,9 @@ message ListClipsResponse {
 
 // Widgets for OBS: browser sources that show the chat, alerts, a goal or
 // the open poll on top of the broadcast. Each widget is opened with an
-// unguessable token instead of a sign-in.
+// unguessable token instead of a sign-in. An API token manages them with the
+// scope `live:manage`; when its access ends, the widgets whose token it was
+// told get new ones, as by RotateOverlayToken.
 service OverlayService {
   // The built-in styles per kind of widget. Anonymous callers allowed.
   rpc ListOverlayPresets(ListOverlayPresetsRequest) returns (ListOverlayPresetsResponse);

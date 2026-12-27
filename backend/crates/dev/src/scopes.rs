@@ -262,6 +262,17 @@ const SCOPES: &[Scope] = &[
             "Go on air on your streams, send your audience to another stream (a raid), and get or replace your stream key, which is all it takes to broadcast as you. When its access ends your stream key is replaced: put the new one into your own encoder",
         ),
     },
+    // Moderators and overlay addresses outlast the token: apart from `live:write` too.
+    Scope {
+        domain: "live",
+        power: "manage",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの配信チャンネルのモデレーターを任命・解任する、配信のオーバーレイを管理してそのURLを取得・再発行する。URLを知っていれば、だれでもそのオーバーレイを見られるよ。連携やトークンを止めるとURLは新しくなるから、配信ソフトに入れ直してね。任命されたモデレーターはそのまま残るよ",
+            "Appoint and dismiss the moderators of your live channels, and manage your stream overlays and get or replace their addresses. Whoever has an address sees that overlay. When its access ends those addresses are replaced: put the new ones into your own encoder. Moderators it appointed stay",
+        ),
+    },
     Scope {
         domain: "feed",
         power: READ,

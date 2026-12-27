@@ -30,10 +30,10 @@ impl OverlayService for Live {
     ) -> ServiceResult<ListOverlaysResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
-            let channel = channels::require_owned_ref(core, user_id, request.channel_id).await?;
-            let rows = overlays::of_channel(core, channel.id).await?;
-            let overlays = rows.iter().map(|row| row.to_proto(core, true)).collect::<AppResult<Vec<_>>>()?;
+            let auth = ctx.auth()?;
+            let channel = channels::require_owned_ref(core, auth.user_id, request.channel_id).await?;
+            let ids: Vec<Uuid> = overlays::of_channel(core, channel.id).await?.iter().map(|row| row.id).collect();
+            let overlays = self.give_overlays(auth, &ids).await?;
             ok(ListOverlaysResponse { overlays, ..Default::default() })
         })
         .await
@@ -46,9 +46,9 @@ impl OverlayService for Live {
     ) -> ServiceResult<CreateOverlayResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
             let req = request.to_owned_message();
-            let channel = channels::require_owned_ref(core, user_id, &req.channel_id).await?;
+            let channel = channels::require_owned_ref(core, auth.user_id, &req.channel_id).await?;
             let kind = overlays::validate_kind(req.kind)?;
             let edit = OverlayEdit {
                 name: Some(req.name),
@@ -58,7 +58,10 @@ impl OverlayService for Live {
                 reset_goal: false,
             };
             let row = self.add_overlay(&channel, kind, edit).await?;
-            ok(CreateOverlayResponse { overlay: Some(row.to_proto(core, true)?).into(), ..Default::default() })
+            ok(CreateOverlayResponse {
+                overlay: Some(self.give_overlay(auth, row.id).await?).into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -70,7 +73,8 @@ impl OverlayService for Live {
     ) -> ServiceResult<UpdateOverlayResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
             let req = request.to_owned_message();
             let row = overlays::find_owned(core, user_id, &req.overlay_id).await?;
             // Every change makes the open widget reload.
@@ -83,7 +87,10 @@ impl OverlayService for Live {
                 reset_goal: req.reset_goal,
             };
             let updated = self.change_overlay(&row, edit).await?;
-            ok(UpdateOverlayResponse { overlay: Some(updated.to_proto(core, true)?).into(), ..Default::default() })
+            ok(UpdateOverlayResponse {
+                overlay: Some(self.give_overlay(auth, updated.id).await?).into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -109,11 +116,15 @@ impl OverlayService for Live {
     ) -> ServiceResult<RotateOverlayTokenResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
             let row = overlays::find_owned(core, user_id, request.overlay_id).await?;
             core.cache.rate_limit(&format!("live-overlay-edit:{user_id}"), 120, Duration::from_secs(60)).await?;
-            let rotated = self.renew_overlay_token(&row).await?;
-            ok(RotateOverlayTokenResponse { overlay: Some(rotated.to_proto(core, true)?).into(), ..Default::default() })
+            self.renew_overlay_token(row.id, None).await?;
+            ok(RotateOverlayTokenResponse {
+                overlay: Some(self.give_overlay(auth, row.id).await?).into(),
+                ..Default::default()
+            })
         })
         .await
     }

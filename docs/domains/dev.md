@@ -21,7 +21,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   webhook signing secret; OAuth credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed
   hash is stored (webhook secrets encrypted; OAuth records sealed).
 - **Scopes** are `<domain>:<power>`. The powers are `read`, `write` (which includes `read`), and one with a name of its
-  own where writing leaves something out (`live:broadcast`), which includes nothing and is included in nothing: an
+  own where writing leaves something out (`live:broadcast`, `live:manage`), which includes nothing and is included in nothing: an
   application asks for each beside the others. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
@@ -36,9 +36,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
-  obtaining or minting a credential (signing in, passwords, devices, overlay widgets, the audio of a space
-  or hangout; a call's is handed to a token with `chat:write`, a stream key to one with `live:broadcast`), appointing a
-  stream's moderators, consent (to
+  obtaining or minting a credential (signing in, passwords, devices, the audio of a space or hangout; a call's is
+  handed to a token with `chat:write`, a stream key to one with `live:broadcast`, the address of an overlay to one
+  with `live:manage`), consent (to
   an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
   talks, location history from before Tokuly, running applications, bots and webhooks (reading webhooks and usage is
   `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
@@ -49,7 +49,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   opened, or their age.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
-- **What was handed out ends with the access.** A credential of another kind that a token was given (a stream key) is
+- **What was handed out ends with the access.** A credential of another kind that a token was given (a stream key, the address of an overlay) is
   replaced by the domain that gave it once the token, or the person's authorization of the application, no longer
   stands. That domain keeps the `ApiToken::id` it gave it to and asks `core.api_tokens.standing`, which judges by the rules
   a request is judged by; this domain's events say when to ask, and a timer finds what ends without one (expiry, a
@@ -262,7 +262,7 @@ Emitted:
   person when an application is deleted.
 - `dev.app.deleted`, `dev.app.disabled` — an application is gone, or moderation took it down; carries `app_id`.
 - These four have no actor and no reason: they say when whoever handed something out to a credential has to ask whether
-  it still stands (`live` for stream keys).
+  it still stands (`live` for stream keys and overlays).
 - `dev.bot.transferred` — a bot was handed over to `to_id`, who accepted.
 - `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
 

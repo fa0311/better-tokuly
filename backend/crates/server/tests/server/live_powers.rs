@@ -1,6 +1,6 @@
-//! What `live:broadcast` opens to a token, and that a stream key which a
-//! token was given goes with its access: the developer platform ends it, the
-//! live domain replaces the key.
+//! What `live:broadcast` and `live:manage` open to a token, and that a secret
+//! a token was told (a stream key, the address of an overlay) goes with its
+//! access: the developer platform ends it, the live domain replaces the secret.
 use axum::{body::Body, extract::ConnectInfo};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -20,6 +20,14 @@ const KEY: &str = "live.v1.LiveStreamService/GetIngestInfo";
 const ROTATE: &str = "live.v1.LiveStreamService/RotateStreamKey";
 const START: &str = "live.v1.LiveStreamService/StartStream";
 const RAID: &str = "live.v1.LiveStreamService/RaidStream";
+const ADD: &str = "live.v1.LiveChatService/AddModerator";
+const DISMISS: &str = "live.v1.LiveChatService/RemoveModerator";
+const MODERATORS: &str = "live.v1.LiveChatService/ListModerators";
+const OVERLAYS: &str = "live.v1.OverlayService/ListOverlays";
+const CREATE: &str = "live.v1.OverlayService/CreateOverlay";
+const UPDATE: &str = "live.v1.OverlayService/UpdateOverlay";
+const DELETE: &str = "live.v1.OverlayService/DeleteOverlay";
+const RENEW: &str = "live.v1.OverlayService/RotateOverlayToken";
 const BACK: &str = "https://studio.example/back";
 
 struct World {
@@ -71,12 +79,17 @@ impl World {
         answer.expect_err(method).reason
     }
 
-    /// A stream of `owner` on a channel of its own that waits for its encoder: `(id, short_id)`.
-    async fn stream(&self, owner: &TestUser) -> (String, String) {
+    /// A new channel of `owner`.
+    async fn channel(&self, owner: &TestUser) -> String {
         let handle = format!("ch{}", tokuly_core::ids::random_base62(10).to_ascii_lowercase());
         let channel = json!({ "handle": handle, "name": "Channel" });
         let channel = self.call(owner, "video.v1.ChannelService/CreateChannel", channel).await;
-        let stream = json!({ "channelId": channel["channel"]["summary"]["id"], "title": "On air" });
+        channel["channel"]["summary"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// A stream of `owner` on a channel of its own that waits for its encoder: `(id, short_id)`.
+    async fn stream(&self, owner: &TestUser) -> (String, String) {
+        let stream = json!({ "channelId": self.channel(owner).await, "title": "On air" });
         let stream = self.call(owner, "live.v1.LiveStreamService/CreateStream", stream).await;
         let summary = &stream["stream"]["summary"];
         (summary["id"].as_str().unwrap().to_owned(), summary["shortId"].as_str().unwrap().to_owned())
@@ -141,12 +154,33 @@ impl World {
         self.live.authorize_media(&request).await.unwrap().is_ok()
     }
 
+    /// A new overlay of the channel, as `by` is told it: its ID and token.
+    async fn overlay(&self, by: &TestUser, channel: &str) -> (String, String) {
+        let request = json!({ "channelId": channel, "kind": "OVERLAY_KIND_CHAT_BOX", "name": "Chat" });
+        let made = self.call(by, CREATE, request).await;
+        (made["overlay"]["id"].as_str().unwrap().to_owned(), told(&made["overlay"]))
+    }
+
+    /// Whether the page of an overlay with this token opens.
+    async fn shows(&self, token: &str) -> bool {
+        let request = json!({ "token": token });
+        let answer: Result<Value, _> = self.app.call("tokuly.live.v1.OverlayService/GetOverlay", None, &request).await;
+        answer.map_err(|refused| assert_eq!(refused.reason, "OVERLAY_NOT_FOUND")).is_ok()
+    }
+
     /// Hands the live domain every event of the developer platform so far, as its consumer would: some again.
     async fn deliver(&self) {
         for event in self.app.events("dev.").await {
             self.live.handle_event(event).await.expect("the live domain takes it");
         }
     }
+}
+
+/// The token in an overlay's answer; its address carries the same.
+fn told(overlay: &Value) -> String {
+    let token = overlay["token"].as_str().expect("the overlay's token");
+    assert!(overlay["url"].as_str().unwrap().ends_with(&format!("/overlay/{token}")));
+    token.to_owned()
 }
 
 #[tokio::test]
@@ -302,4 +336,123 @@ async fn a_bot_goes_on_air_on_its_own_channel_until_its_token_ends() {
     w.call(&owen, "dev.v1.BotService/RevokeBotToken", revoke).await;
     w.deliver().await;
     assert!(!w.opens(&short_id, &key).await);
+}
+
+#[tokio::test]
+async fn moderators_and_overlays_take_their_own_scope_and_ones_own_channel() {
+    let w = World::start().await;
+    let (alice, bob, mona) = (w.app.user("alice").await, w.app.user("bob").await, w.app.user("mona").await);
+    let channel = w.channel(&alice).await;
+    w.call(&mona, "video.v1.ChannelService/Subscribe", json!({ "channelId": channel })).await;
+    let (overlay, _) = w.overlay(&alice, &channel).await;
+    let on_channel = json!({ "channelId": channel });
+    let person = json!({ "channelId": channel, "userId": mona.id });
+    let new = json!({ "channelId": channel, "kind": "OVERLAY_KIND_POLL", "name": "Poll" });
+    let one = json!({ "overlayId": overlay });
+    let (writer, _) = w.token(&alice, &["live:write", "live:broadcast", "video:write"]).await;
+    let (setup, _) = w.token(&alice, &["live:manage"]).await;
+    let (stranger, _) = w.token(&bob, &["live:manage"]).await;
+    for (method, request, hidden) in [
+        (ADD, &person, "CHANNEL_NOT_FOUND"),
+        (DISMISS, &person, "CHANNEL_NOT_FOUND"),
+        (OVERLAYS, &on_channel, "CHANNEL_NOT_FOUND"),
+        (CREATE, &new, "CHANNEL_NOT_FOUND"),
+        (UPDATE, &one, "OVERLAY_NOT_FOUND"),
+        (RENEW, &one, "OVERLAY_NOT_FOUND"),
+        (DELETE, &one, "OVERLAY_NOT_FOUND"),
+    ] {
+        assert_eq!(w.refusal(&writer, method, request.clone()).await, "INSUFFICIENT_SCOPE", "{method}");
+        assert_eq!(w.refusal(&stranger, method, request.clone()).await, hidden, "{method}");
+    }
+    // The power gives itself alone: not reading, not writing, not going on air.
+    let (stream, _) = w.stream(&alice).await;
+    assert_eq!(w.refusal(&setup, MODERATORS, on_channel.clone()).await, "INSUFFICIENT_SCOPE");
+    for method in ["live.v1.LiveStreamService/EndStream", KEY] {
+        assert_eq!(w.refusal(&setup, method, json!({ "streamId": stream })).await, "INSUFFICIENT_SCOPE", "{method}");
+    }
+
+    let moderators = async || {
+        let listed = w.call(&alice, MODERATORS, on_channel.clone()).await;
+        listed["moderators"].as_array().map_or(0, Vec::len)
+    };
+    w.call(&setup, ADD, person.clone()).await;
+    assert_eq!(moderators().await, 1);
+    w.call(&setup, DISMISS, person).await;
+    assert_eq!(moderators().await, 0);
+    let made = w.call(&setup, CREATE, new).await;
+    assert!(w.shows(&told(&made["overlay"])).await);
+    assert_eq!(w.call(&setup, OVERLAYS, on_channel).await["overlays"].as_array().unwrap().len(), 2);
+    let renamed = w.call(&setup, UPDATE, json!({ "overlayId": overlay, "name": "Talk" })).await;
+    assert_eq!(renamed["overlay"]["name"], "Talk");
+    let before = told(&renamed["overlay"]);
+    let renewed = told(&w.call(&setup, RENEW, one.clone()).await["overlay"]);
+    assert!(w.shows(&renewed).await && !w.shows(&before).await);
+    w.call(&setup, DELETE, one).await;
+    assert!(!w.shows(&renewed).await);
+}
+
+#[tokio::test]
+async fn an_overlays_address_goes_with_the_access_it_was_told_to() {
+    let w = World::start().await;
+    let (alice, dana, mona) = (w.app.user("alice").await, w.app.user("dana").await, w.app.user("mona").await);
+    let channel = w.channel(&alice).await;
+    let revoke = async |id: &str| {
+        w.call(&alice, "dev.v1.TokenService/RevokeToken", json!({ "tokenId": id })).await;
+        w.deliver().await;
+    };
+
+    // Whichever answer told it.
+    for method in [CREATE, OVERLAYS, UPDATE, RENEW] {
+        let channel = w.channel(&alice).await;
+        let (setup, id) = w.token(&alice, &["live:manage"]).await;
+        let known = if method == CREATE {
+            w.overlay(&setup, &channel).await.1
+        } else {
+            let (overlay, _) = w.overlay(&alice, &channel).await;
+            let request = match method {
+                OVERLAYS => json!({ "channelId": channel }),
+                _ => json!({ "overlayId": overlay }),
+            };
+            let answer = w.call(&setup, method, request).await;
+            told(if method == OVERLAYS { &answer["overlays"][0] } else { &answer["overlay"] })
+        };
+        w.app.tick("live.overlay_tokens").await;
+        assert!(w.shows(&known).await, "{method}: its holder still has access");
+        revoke(&id).await;
+        assert!(!w.shows(&known).await, "{method}");
+    }
+
+    // An address the token was not told stays, and so does one the person replaced since, and a moderator.
+    let (setup, id) = w.token(&alice, &["live:manage"]).await;
+    let (overlay, _) = w.overlay(&setup, &channel).await;
+    w.call(&mona, "video.v1.ChannelService/Subscribe", json!({ "channelId": channel })).await;
+    w.call(&setup, ADD, json!({ "channelId": channel, "userId": mona.id })).await;
+    let (_, untold) = w.overlay(&alice, &channel).await;
+    let own = told(&w.call(&alice, RENEW, json!({ "overlayId": overlay })).await["overlay"]);
+    revoke(&id).await;
+    assert!(w.shows(&own).await && w.shows(&untold).await);
+    let moderators = w.call(&alice, MODERATORS, json!({ "channelId": channel })).await;
+    assert_eq!(moderators["moderators"].as_array().unwrap().len(), 1, "appointed is appointed");
+
+    // An application, once its authorization is withdrawn.
+    let app = w.application(&dana, &["live:manage"]).await;
+    let studio = w.allow(&alice, &app, "live:manage").await;
+    let (_, known) = w.overlay(&studio, &channel).await;
+    w.deliver().await;
+    assert!(w.shows(&known).await);
+    w.call(&alice, "dev.v1.AuthorizationService/RevokeAuthorizedApp", json!({ "appId": app })).await;
+    w.deliver().await;
+    assert!(!w.shows(&known).await && w.shows(&untold).await);
+
+    // Expiry has no event: the timer finds it. Two runs at once replace the address once.
+    let (setup, id) = w.token(&alice, &["live:manage"]).await;
+    let (_, known) = w.overlay(&setup, &channel).await;
+    sqlx::query("UPDATE dev_tokens SET expires_at = now() - interval '1 second' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&w.app.core.db)
+        .await
+        .unwrap();
+    let (one, two) = tokio::join!(w.live.replace_lapsed_overlays(None), w.live.replace_lapsed_overlays(None));
+    assert_eq!(one.unwrap() + two.unwrap(), 1);
+    assert!(!w.shows(&known).await);
 }

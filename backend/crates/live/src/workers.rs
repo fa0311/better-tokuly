@@ -11,6 +11,7 @@
 //! | job `live.polls` | 1 s | [`Live::tick_polls`]: closes polls whose time is up, pushes held-back vote counts |
 //! | job `live.owner_locks` | hourly | [`Live::sync_owner_locks`], [`Live::sync_owner_suspensions`]: applies locks, suspensions and their ends that streams and clips missed |
 //! | job `live.stream_keys` | 1 min | [`Live::replace_lapsed_keys`]: replaces the stream keys known to a credential whose access ended |
+//! | job `live.overlay_tokens` | 1 min | [`Live::replace_lapsed_overlays`]: the same for the addresses of overlays |
 //! | job `live.sweep` | 5 min | [`Live::sweep_recordings`] |
 //!
 //! The reconciler holds a short lock in Valkey: a process that stood still long
@@ -90,6 +91,14 @@ impl Kind for StreamKeys {
     const KIND: JobKind = JobKind::worker("live.stream_keys");
 }
 
+/// Replaces the tokens of overlays known to a credential whose access ended, every minute.
+struct OverlayTokens;
+
+impl Kind for OverlayTokens {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("live.overlay_tokens");
+}
+
 /// Finds the accounts whose lock or suspension did not reach all of their streams and clips
 /// ([`Live::sync_owner_locks`], [`Live::sync_owner_suspensions`]), every hour.
 struct OwnerLocks;
@@ -159,6 +168,13 @@ impl Live {
         self.core.jobs.every(StreamKeys, Schedule::EveryMinutes(1, 0), move || {
             let live = live.clone();
             async move { live.replace_lapsed_keys(None).await.map(drop) }
+        });
+
+        let live = self.clone();
+        // Again after success: as with the keys.
+        self.core.jobs.every(OverlayTokens, Schedule::EveryMinutes(1, 0), move || {
+            let live = live.clone();
+            async move { live.replace_lapsed_overlays(None).await.map(drop) }
         });
 
         let live = self.clone();
@@ -297,11 +313,9 @@ impl Live {
                     false => Ok(()),
                 }
             }
-            TOKEN_REVOKED | AUTHORIZATION_REVOKED => {
-                self.replace_lapsed_keys(Some(event.data::<UserRef>()?.user_id)).await.map(drop)
-            }
+            TOKEN_REVOKED | AUTHORIZATION_REVOKED => self.replace_lapsed(Some(event.data::<UserRef>()?.user_id)).await,
             // Everybody who used the application.
-            APP_DELETED | APP_DISABLED => self.replace_lapsed_keys(None).await.map(drop),
+            APP_DELETED | APP_DISABLED => self.replace_lapsed(None).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             CHANNEL_DELETED => {
                 let channel = event.data::<ChannelEvent>()?;

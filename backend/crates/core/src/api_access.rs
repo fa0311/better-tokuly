@@ -1239,8 +1239,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("UnrestrictChatUser", Write, SignedIn),
         ("ListChatRestrictions", Read, SignedIn),
         // Hands moderation power to another account, lastingly.
-        ("AddModerator", Session, SignedIn),
-        ("RemoveModerator", Session, SignedIn),
+        ("AddModerator", With(&["live:manage"]), SignedIn),
+        ("RemoveModerator", With(&["live:manage"]), SignedIn),
         ("ListModerators", Read, SignedIn),
         ("ListModeratedChannels", Read, SignedIn),
     ]),
@@ -1269,12 +1269,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.live.v1.OverlayService", &[
         ("ListOverlayPresets", Read, Anyone),
         // A widget's token is a secret (it opens the widget in OBS without a
-        // sign-in), and these return it or replace it.
-        ("ListOverlays", Session, SignedIn),
-        ("CreateOverlay", Session, SignedIn),
-        ("UpdateOverlay", Session, SignedIn),
-        ("DeleteOverlay", Session, SignedIn),
-        ("RotateOverlayToken", Session, SignedIn),
+        // sign-in), and these return it or replace it; it is replaced when
+        // the access of a token that was told it ends.
+        ("ListOverlays", With(&["live:manage"]), SignedIn),
+        ("CreateOverlay", With(&["live:manage"]), SignedIn),
+        ("UpdateOverlay", With(&["live:manage"]), SignedIn),
+        ("DeleteOverlay", With(&["live:manage"]), SignedIn),
+        ("RotateOverlayToken", With(&["live:manage"]), SignedIn),
         // Opened with the widget's own token, which the request carries.
         ("GetOverlay", Read, Anyone),
         ("SendTestAlert", Write, SignedIn),
@@ -1807,8 +1808,8 @@ mod tests {
     }
 
     #[test]
-    fn live_streams_keep_widget_tokens_and_moderators_to_sessions() {
-        // Widget tokens, appointing moderators.
+    fn live_streams_ask_a_power_of_its_own_for_what_outlasts_a_token() {
+        // Widget tokens, appointing moderators: what `live:write` says it cannot do.
         for path in [
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
@@ -1818,7 +1819,7 @@ mod tests {
             "/tokuly.live.v1.LiveChatService/AddModerator",
             "/tokuly.live.v1.LiveChatService/RemoveModerator",
         ] {
-            assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+            assert_eq!(scopes(path), ["live:manage"], "{path}");
         }
         // The stream key, going on air and sending the audience on: what `live:write` says it cannot do.
         for rpc in ["GetIngestInfo", "RotateStreamKey", "StartStream", "RaidStream"] {
@@ -1969,8 +1970,6 @@ mod tests {
                  ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
             ),
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
-            ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
-            ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
