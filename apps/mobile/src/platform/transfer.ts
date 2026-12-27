@@ -1,7 +1,7 @@
 import { LocalFileError, NetworkError, TransferError } from "@tokuly/core/errors";
 import { listOf, parseJson } from "@tokuly/core/stored";
 import { randomUUID } from "expo-crypto";
-import { Directory, File, Paths } from "expo-file-system";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as v from "valibot";
 
 /**
@@ -100,20 +100,34 @@ export function writeQueue<T>(posts: T[]): void {
   new File(ROOT, QUEUE).writeSync(JSON.stringify(posts));
 }
 
+/** Copied at once: a part is as large as the server says, and Android gives the app as little as 192 MB. */
+const COPIED_BYTES = 1024 * 1024;
+
 /** Writes bytes `[offset, offset + length)` of a file to a file of their own, for one part of a multipart upload. */
 export async function slicePart(uri: string, offset: number, length: number): Promise<string> {
   const source = new File(uri);
   // Files of the same name may go up at the same time.
   const part = new File(Paths.cache, `part-${randomUUID()}`);
-  const handle = source.open();
+  const from = source.open(FileMode.ReadOnly);
   try {
-    handle.offset = offset;
-    const bytes = await handle.readBytes(length);
-    if (part.exists) part.delete();
+    from.offset = offset;
     part.create();
-    await part.write(bytes);
+    const to = part.open(FileMode.WriteOnly);
+    try {
+      for (let left = length; left > 0; ) {
+        const bytes = await from.readBytes(Math.min(COPIED_BYTES, left));
+        if (!bytes.length) throw new LocalFileError(`${uri} ended early`);
+        await to.writeBytes(bytes);
+        left -= bytes.length;
+      }
+    } finally {
+      to.close();
+    }
+  } catch (error) {
+    if (part.exists) part.delete();
+    throw error;
   } finally {
-    handle.close();
+    from.close();
   }
   return part.uri;
 }

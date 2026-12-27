@@ -22,6 +22,9 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
 - A multi-step change runs in one transaction (`core.db.begin()`), with its events emitted on the same
   transaction ([events](cross-domain.md#events)). Inside a transaction, read on the transaction, not the
   pool: holding one connection while waiting for another starves the pool under load.
+- A Valkey command waits up to 10 seconds for its answer (`core/src/cache.rs`), as a query does for a connection.
+  A call that can go on without the answer does not wait that long: it reads through `ReadThrough`, or puts a
+  `tokio::time::timeout` of its own around the command and says what it does then.
 - Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under locks while a transaction commits,
   and a second deferred check could deadlock with them ([keys and order](cross-domain.md#keys-and-order)).
 
