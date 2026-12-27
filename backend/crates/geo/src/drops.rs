@@ -38,7 +38,7 @@ use tokuly_core::{
     prelude::*,
     subject::{MapEntry, Seen, SubjectInfo, SubjectResolver},
     takedown::Restored,
-    wheres::{NamedPlace, Where, Whereabouts as _},
+    wheres::{NamedPlace, ReadNumber, Whereabouts as _},
 };
 use tokuly_identity::users;
 use tokuly_media::assets;
@@ -507,8 +507,8 @@ impl Geo {
             .await?)
     }
 
-    /// The drop as `viewer`, for whom it is there, has it.
-    async fn render_drop(&self, viewer: Uuid, row: &DropRow) -> AppResult<Drop> {
+    /// The drop as `viewer`, for whom it is there, has it. `read`: this reading, begun before `row` was read.
+    async fn render_drop(&self, viewer: Uuid, row: &DropRow, read: ReadNumber) -> AppResult<Drop> {
         let core = &self.core;
         let mine = row.user_id == viewer;
         let opened_at = if mine { None } else { self.opened_at(row.id, viewer).await? };
@@ -536,7 +536,7 @@ impl Geo {
         Ok(Drop {
             id: row.id.to_string(),
             author: users::pick(&names, row.user_id).into(),
-            r#where: wheres.get(&row.id).map(Where::to_proto).into(),
+            r#where: wheres.get(&row.id).map(|place| place.to_proto(read)).into(),
             placed_at: ts(row.placed_at),
             ends_at: ts(row.ends_at),
             mine,
@@ -877,8 +877,9 @@ impl DropService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             let drop_id = self.place_drop(user_id, request.to_owned_message()).await?;
+            let read = self.read_number().await?;
             let row = self.reached_drop(user_id, drop_id).await?.ok_or_else(gone)?;
-            ok(CreateDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+            ok(CreateDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -905,8 +906,9 @@ impl DropService for Geo {
     ) -> ServiceResult<GetDropResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
+            let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
-            ok(GetDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+            ok(GetDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -919,9 +921,10 @@ impl DropService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             self.core.cache.rate_limit(&format!("geo-drop-open:{user_id}"), 120, HOUR).await?;
+            let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
             self.open(user_id, &row).await?;
-            ok(OpenDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+            ok(OpenDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
         })
         .await
     }

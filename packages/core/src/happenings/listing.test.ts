@@ -99,19 +99,21 @@ describe("what stands until it ends", () => {
 
   it("has its sheet asked for again when it is told anew, or something left the map", async () => {
     const queryClient = new QueryClient();
+    const tell = (event: feed.FeedEvent["event"]) =>
+      applyFeedEvent(queryClient, { event, goneReadNumber: 0n });
     const hold = () => queryClient.setQueryData(mapKeys.drop("d"), null);
     const stale = () => queryClient.getQueryState(mapKeys.drop("d"))?.isInvalidated;
     hold();
-    applyFeedEvent(queryClient, { case: "happened", value: left("other") });
+    tell({ case: "happened", value: left("other") });
     expect(stale()).toBe(false);
-    applyFeedEvent(queryClient, { case: "happened", value: left("d") });
+    tell({ case: "happened", value: left("d") });
     await vi.waitFor(() => expect(stale()).toBe(true));
     for (const event of [
       { case: "goneWhereId", value: "w" },
       { case: "goneUserId", value: "aoi" },
     ] as const) {
       hold();
-      applyFeedEvent(queryClient, event);
+      tell(event);
       await vi.waitFor(() => expect(stale()).toBe(true));
     }
   });
@@ -217,14 +219,26 @@ describe("what is told in another order than it was read in", () => {
     ] as const) {
       const queryClient = new QueryClient();
       let answer: (value: object) => void = () => {};
-      const client = () =>
-        ({ listHappenings: () => new Promise((resolve) => (answer = resolve)) }) as never;
+      const answered = new Promise((resolve) => (answer = resolve));
+      const client = () => ({ listHappenings: () => answered }) as never;
       const reading = queryClient.fetchQuery(happeningQueries.newest(client));
       await Promise.resolve();
       applyFeedEvent(queryClient, gone("short", 6n));
       answer({ happenings: [read("short", readNumber)] });
       expect(ids(await reading)?.flat()).toEqual(left);
     }
+  });
+
+  it("takes the later of two readings that both have it", async () => {
+    const client = () =>
+      ({
+        listHappenings: async ({ standing }: { standing?: boolean }) => ({
+          happenings: [read("both", standing ? 7n : 5n), ...(standing ? [] : [read("news", 5n)])],
+        }),
+      }) as never;
+    const { signal } = new AbortController();
+    const found = await happeningQueries.newest(client).queryFn({ signal });
+    expect(found.map(({ activity }) => activity?.where?.readNumber)).toEqual([7n, 5n]);
   });
 
   it("does not take in what was read before it was found gone and arrives after", () => {

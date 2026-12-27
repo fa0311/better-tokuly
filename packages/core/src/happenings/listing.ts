@@ -107,11 +107,18 @@ const readStanding = async (
     )
   ).happenings;
 
-/** Both lists; what was left lately is in each. */
+/** Both lists; what was left lately is in each, and the later reading of it counts. */
 const withStanding = async (lately: Promise<Listing>, standing: Promise<Listing>) => {
   const [news, stands] = await Promise.all([lately, standing]);
   const known = new Set(news.map(whereOf));
-  return [...news, ...stands.filter((happening) => !known.has(whereOf(happening)))];
+  const standingAt = new Map(stands.map((happening) => [whereOf(happening), happening]));
+  return [
+    ...news.map((happening) => {
+      const again = standingAt.get(whereOf(happening));
+      return again && readOf(again) > readOf(happening) ? again : happening;
+    }),
+    ...stands.filter((happening) => !known.has(whereOf(happening))),
+  ];
 };
 
 const keyOf = ({ south, west, north, east }: Area) => [south, west, north, east].join();
@@ -201,6 +208,8 @@ export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.happeningDays, mapKey
 function whereOf(happening: feed.Happening): string | undefined {
   return happening.activity?.where?.id;
 }
+
+const readOf = (happening: feed.Happening) => happening.activity?.where?.readNumber ?? 0n;
 
 /** With something that just happened, told once or twice; what a later reading gave of it stays. */
 export function withHappened(listing: Listing, happening: feed.Happening): Listing {
