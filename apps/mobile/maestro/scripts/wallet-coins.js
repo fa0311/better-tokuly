@@ -29,9 +29,16 @@ function signUp(prefix) {
 const me = signUp("me");
 const shop = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, me.token);
 if (!shop.packages || shop.packages.length === 0) throw new Error("the server sells no coins");
+const first = shop.packages[0];
 const bought = call(
   "tokuly.wallet.v1.WalletService/StartPurchase",
-  { packageId: shop.packages[0].id, idempotencyKey: `maestro-${me.handle}` },
+  {
+    packageId: first.id,
+    expectedPrice: first.priceMinor,
+    expectedCurrency: first.currency,
+    expectedCoins: String(Number(first.coins) + Number(first.bonusCoins || 0)),
+    idempotencyKey: `maestro-${me.handle}`,
+  },
   me.token,
 );
 if (bought.purchase.status !== "PURCHASE_STATUS_COMPLETED")

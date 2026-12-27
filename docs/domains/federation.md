@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2645_federation_note_inboxes_publication.sql`, API `tokuly.federation.v1`
+`2647_federation_withdrawals_owed_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -578,6 +578,17 @@ transaction (`federation_known_to.missed_since`, `missed.rs`).
 - 500 addresses a pass, those that wait longest first, whichever accounts and servers they are of.
 - While an address of an account that is on is marked, the replaced key that server knows is kept. The mark of one that is
   off or erased keeps nothing. `tokuly forget-replaced-keys` deletes replaced keys all the same.
+- **The withdrawal of a note that a suspended server could not check** goes at once all the same (Mastodon may read the new key
+  itself), and is `owed` until that server was told of the key, whatever it answered: Misskey answers 202 before it looks at the
+  signature, and drops what it does not believe. The same pass sends it again when the server is let back, 500 at a time and the oldest first. It
+  waits there for the `Update` like everything else, and its attempts begin anew. While it is owed the server counts as holding the note. It is
+  kept as long as the mark above, also when the note is back as [another object](#a-note-that-comes-back) by then, and with an account
+  that was off for a day it goes.
+- **An edit of a note, or a poll's counts, that a server which holds the note could not be told** is `owed` in the same way, the newest alone,
+  and goes when the server is let back, or when the switch is on again if it was queued before that was turned off (an edit made while it is
+  off is not told). A note posted meanwhile is not sent afterwards.
+- A withdrawal that is refused for its signature (401) by a server that is not suspended is tried again like one that got no answer:
+  Mastodon does not read a key again that it has for less than a day.
 - What `told_suspended`, `told_moved_to` and `announced` say is what was queued for everyone; the mark is what one address
   has not got of it.
 

@@ -1,5 +1,6 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { create, wallet } from "@tokuly/api";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
@@ -60,6 +61,8 @@ function server({
   const confirmed: wallet.ConfirmPurchaseRequest[] = [];
   const cancelled: string[] = [];
   let answerStart = () => {};
+  /** What the shop charges for its first package now; the screen may have been told less. */
+  let now = PACKAGES[0]!;
   const purchase = (status: wallet.PurchaseStatus) =>
     create(wallet.PurchaseSchema, {
       id: "buy1",
@@ -82,7 +85,7 @@ function server({
     );
   const client = {
     service: () => ({
-      listCoinPackages: async () => ({ packages: PACKAGES, providers }),
+      listCoinPackages: async () => ({ packages: [now, ...PACKAGES.slice(1)], providers }),
       getBalance: async () => ({ balance: create(wallet.BalanceSchema, { coins: 50n }) }),
       getSpendingLimit: async () => ({
         limit: create(wallet.SpendingLimitSchema, {
@@ -94,6 +97,12 @@ function server({
       getPurchase: async () => ({ purchase: current() }),
       startPurchase: (request: wallet.StartPurchaseRequest) => {
         started.push(request);
+        if (request.packageId === now.id && request.expectedPrice !== now.priceMinor)
+          return Promise.reject(
+            new ConnectError("150 now", Code.FailedPrecondition, {
+              "x-tokuly-error": "PRICE_CHANGED",
+            }),
+          );
         return new Promise((resolve) => {
           answerStart = () => resolve({ purchase: current(), balance: undefined });
         });
@@ -124,6 +133,9 @@ function server({
     confirmed,
     cancelled,
     answerStart: () => answerStart(),
+    reprice: (pkg: wallet.CoinPackage) => {
+      now = pkg;
+    },
     switchAccount: () => {
       switched = true;
     },
@@ -183,11 +195,46 @@ describe("the coin shop", () => {
     expect(api.started[0]).toMatchObject({
       packageId: "p100",
       provider: "development",
+      expectedPrice: 120n,
+      expectedCurrency: "JPY",
+      expectedCoins: 100n,
       idempotencyKey: expect.stringMatching(/^uuid-/),
     });
     api.answerStart();
     expect(await screen.findByText("コインが届いたよ！")).toBeTruthy();
     expect(screen.getByTestId("wallet-purchase-total").props.children).toBe("🪙 +1,300");
+  });
+
+  it("shows a price that changed in the open confirmation, and buys once it is agreed to", async () => {
+    const api = server();
+    await show(<BuyScreen />);
+    await fireEvent.press(await screen.findByTestId("wallet-package-p100"));
+    await screen.findByTestId("wallet-purchase-confirm");
+    api.reprice(
+      create(wallet.CoinPackageSchema, {
+        id: "p100",
+        coins: 100n,
+        bonusCoins: 5n,
+        priceMinor: 150n,
+        currency: "JPY",
+      }),
+    );
+    await fireEvent.press(screen.getByTestId("wallet-purchase-confirm"));
+    await waitFor(() =>
+      expect(screen.getByTestId("wallet-purchase-repriced")).toHaveTextContent(/価格が変わったよ/),
+    );
+    const sheet = within(screen.getByTestId("wallet-purchase-sheet"));
+    expect(sheet.getByText(/￥150/)).toBeTruthy();
+    expect(sheet.getByText("🪙 105")).toBeTruthy();
+    expect(said).not.toHaveBeenCalled();
+    expect(api.started).toHaveLength(1);
+
+    await fireEvent.press(screen.getByTestId("wallet-purchase-confirm"));
+    await waitFor(() => expect(api.started).toHaveLength(2));
+    expect(api.started[1]).toMatchObject({ expectedPrice: 150n, expectedCoins: 105n });
+    expect(api.started[1]?.idempotencyKey).not.toBe(api.started[0]?.idempotencyKey);
+    api.answerStart();
+    expect(await screen.findByText("コインが届いたよ！")).toBeTruthy();
   });
 
   it("opens a hosted checkout in the browser and asks the provider when the person is back", async () => {

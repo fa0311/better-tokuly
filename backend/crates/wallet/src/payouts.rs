@@ -132,10 +132,19 @@ impl PayoutRow {
     }
 }
 
+/// An amount of money.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Money {
+    pub minor: i64,
+    pub currency: String,
+}
+
 /// A payout request as submitted, checked and normalized.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PayoutInput {
     pub coins: i64,
+    /// The money the requester was shown for the coins, and agreed to.
+    pub expected: Money,
     pub method: PayoutMethod,
     pub destination: String,
     pub note: String,
@@ -145,6 +154,7 @@ pub(crate) struct PayoutInput {
 /// Checks a submitted payout request against the server's terms.
 pub(crate) fn validate_request(
     coins: i64,
+    expected: Money,
     method: Option<PayoutMethod>,
     destination: &str,
     note: &str,
@@ -177,6 +187,7 @@ pub(crate) fn validate_request(
     );
     Ok(PayoutInput {
         coins,
+        expected,
         method,
         destination: destination.to_owned(),
         note: note.to_owned(),
@@ -248,6 +259,19 @@ impl Wallet {
             .await?;
         ensure!(!has_open, precondition, "PAYOUT_ALREADY_OPEN", "you already have a payout request in progress");
 
+        let money = Money {
+            minor: payout_minor(input.coins, self.cfg.payout_minor_per_100_coins),
+            currency: self.cfg.payout_currency.clone(),
+        };
+        ensure!(
+            money == input.expected,
+            precondition,
+            "PRICE_CHANGED",
+            "{} coins are now paid out as {}; confirm the new amount",
+            format_coins(input.coins),
+            format_money(money.minor, &money.currency)
+        );
+
         let memo = serde_json::json!({ "payout_id": payout_id });
         let hold = ledger_tx::hold_payout(&mut tx, user_id, input.coins, &format!("payout:{payout_id}"), &memo).await?;
         let payout: PayoutRow = sqlx::query_as(concat!(
@@ -258,8 +282,8 @@ impl Wallet {
         .bind(payout_id)
         .bind(user_id)
         .bind(input.coins)
-        .bind(payout_minor(input.coins, self.cfg.payout_minor_per_100_coins))
-        .bind(&self.cfg.payout_currency)
+        .bind(money.minor)
+        .bind(&money.currency)
         .bind(input.method as i32)
         .bind(self.core.keys.seal(DESTINATION_SEAL, input.destination.as_bytes()))
         .bind(&input.note)
@@ -274,11 +298,13 @@ impl Wallet {
 
     /// Answers a request that reused an earlier request's idempotency key:
     /// that request when this is a retry of it, `IDEMPOTENCY_KEY_REUSED` when
-    /// it asks for something else (another amount, method or destination).
+    /// it asks for something else (another amount, money, method or destination).
     fn retry_of(&self, existing: PayoutRow, input: &PayoutInput) -> AppResult<PayoutRow> {
-        // A destination erased after the request closed cannot be compared; the amount and method still are.
+        // A destination erased after the request closed cannot be compared; the rest still is.
         let destination = existing.destination(&self.core.keys);
         let same = existing.coins == input.coins
+            && existing.payout_minor == input.expected.minor
+            && existing.currency == input.expected.currency
             && existing.method == input.method as i32
             && (destination.is_empty() || destination == input.destination);
         ensure!(
@@ -643,10 +669,21 @@ mod tests {
 
     const BANK: Option<PayoutMethod> = Some(PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER);
 
+    /// The request checked where a payout takes 1,000 coins or more.
+    fn checked(
+        coins: i64,
+        method: Option<PayoutMethod>,
+        destination: &str,
+        note: &str,
+        idempotency_key: &str,
+    ) -> AppResult<PayoutInput> {
+        let expected = Money { minor: coins, currency: "JPY".into() };
+        validate_request(coins, expected, method, destination, note, idempotency_key, 1000)
+    }
+
     #[test]
     fn a_valid_request_is_normalized() {
-        let input =
-            validate_request(1500, BANK, "  みずほ銀行 渋谷支店 普通 1234567  ", " よろしく！ ", "k1", 1000).unwrap();
+        let input = checked(1500, BANK, "  みずほ銀行 渋谷支店 普通 1234567  ", " よろしく！ ", "k1").unwrap();
         assert_eq!(input.destination, "みずほ銀行 渋谷支店 普通 1234567");
         assert_eq!(input.note, "よろしく！");
         assert_eq!((input.coins, input.method), (1500, PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER));
@@ -656,23 +693,20 @@ mod tests {
     fn requests_are_checked_against_the_terms() {
         let long = "あ".repeat(MAX_TEXT_CHARS + 1);
         let cases: Vec<(&str, AppResult<PayoutInput>)> = vec![
-            ("AMOUNT_INVALID", validate_request(0, BANK, "x", "", "", 1000)),
-            ("AMOUNT_INVALID", validate_request(postings::MAX_AMOUNT + 1, BANK, "x", "", "", 1000)),
-            ("PAYOUT_BELOW_MINIMUM", validate_request(999, BANK, "x", "", "", 1000)),
-            ("PAYOUT_METHOD_INVALID", validate_request(1000, None, "x", "", "", 1000)),
-            (
-                "PAYOUT_METHOD_INVALID",
-                validate_request(1000, Some(PayoutMethod::PAYOUT_METHOD_UNSPECIFIED), "x", "", "", 1000),
-            ),
-            ("PAYOUT_DESTINATION_INVALID", validate_request(1000, BANK, "   ", "", "", 1000)),
-            ("PAYOUT_DESTINATION_INVALID", validate_request(1000, BANK, &long, "", "", 1000)),
-            ("PAYOUT_NOTE_TOO_LONG", validate_request(1000, BANK, "x", &long, "", 1000)),
+            ("AMOUNT_INVALID", checked(0, BANK, "x", "", "")),
+            ("AMOUNT_INVALID", checked(postings::MAX_AMOUNT + 1, BANK, "x", "", "")),
+            ("PAYOUT_BELOW_MINIMUM", checked(999, BANK, "x", "", "")),
+            ("PAYOUT_METHOD_INVALID", checked(1000, None, "x", "", "")),
+            ("PAYOUT_METHOD_INVALID", checked(1000, Some(PayoutMethod::PAYOUT_METHOD_UNSPECIFIED), "x", "", "")),
+            ("PAYOUT_DESTINATION_INVALID", checked(1000, BANK, "   ", "", "")),
+            ("PAYOUT_DESTINATION_INVALID", checked(1000, BANK, &long, "", "")),
+            ("PAYOUT_NOTE_TOO_LONG", checked(1000, BANK, "x", &long, "")),
         ];
         for (reason, result) in cases {
             assert_eq!(result.unwrap_err().reason, reason);
         }
         assert!(
-            validate_request(1000, BANK, &"あ".repeat(MAX_TEXT_CHARS), "", "", 1000).is_ok(),
+            checked(1000, BANK, &"あ".repeat(MAX_TEXT_CHARS), "", "").is_ok(),
             "limits count characters, not bytes"
         );
     }

@@ -100,7 +100,7 @@ function Fields({ initialMode, onDone }: { initialMode: "now" | "later"; onDone(
         }
         const at = combine(value.date, value.clock, zone);
         const answer = await asAccount(() =>
-          spaceClient().createSpace({
+          spaceClient().scheduleSpace({
             title,
             tags,
             audience: value.audience,

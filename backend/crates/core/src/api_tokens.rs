@@ -513,6 +513,14 @@ impl ApiGate {
                     None => Ok(admitted),
                 }
             }
+            Some(Access::AnyScope(enough)) => {
+                if enough.iter().any(|scope| admitted.token.scopes.allows(scope)) {
+                    return Ok(admitted);
+                }
+                let message = format!("this token lacks the scope {}", enough.join(" or "));
+                let error = AppError::denied("INSUFFICIENT_SCOPE", message);
+                Err(admitted.refuse(error, enough.first().map(String::as_str), request_headers))
+            }
             Some(Access::AnyToken) => Ok(admitted),
             Some(Access::SessionOnly) => {
                 let error =

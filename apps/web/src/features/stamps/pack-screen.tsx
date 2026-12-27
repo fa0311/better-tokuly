@@ -235,7 +235,8 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
   const { t } = useTranslation("stamps");
   const install = useInstallPack();
   const uninstall = useUninstallPack();
-  const [buying, setBuying] = useState(false);
+  // Each opening is a confirmation of its own, at the price shown then.
+  const [buying, setBuying] = useState({ open: false, times: 0 });
   const viewer = summary.viewer;
 
   return (
@@ -267,7 +268,7 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
       ) : (
         <Button
           block
-          onClick={() => setBuying(true)}
+          onClick={() => setBuying(({ times }) => ({ open: true, times: times + 1 }))}
           icon={<CoinIcon className="size-5 text-[11px]" />}
         >
           {t("pack.buy", { price: summary.price.toLocaleString("en-US") })}
@@ -288,7 +289,12 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
           {t("pack.editInStudio")}
         </Link>
       )}
-      <PurchaseDialog pack={summary} open={buying} onOpenChange={setBuying} />
+      <PurchaseDialog
+        key={buying.times}
+        pack={summary}
+        open={buying.open}
+        onOpenChange={(open) => setBuying((now) => ({ ...now, open }))}
+      />
     </div>
   );
 }

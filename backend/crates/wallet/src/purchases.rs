@@ -52,7 +52,7 @@ use crate::{
     Wallet,
     entries::NEWEST,
     ledger_tx,
-    money::format_coins,
+    money::{format_coins, format_money},
     packages::PackageRow,
     postings::lock_account,
     providers::{Checkout, PaymentState, Provider, PurchaseOrder},
@@ -187,6 +187,29 @@ impl PurchaseRow {
     }
 }
 
+/// What a buyer agreed to, as their screen showed it: a purchase is started on these terms or not at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgreedPrice {
+    pub price_minor: i64,
+    pub currency: String,
+    /// Bonus included.
+    pub coins: i64,
+}
+
+impl AgreedPrice {
+    fn of_package(package: &PackageRow) -> Self {
+        Self {
+            price_minor: package.price_minor,
+            currency: package.currency.clone(),
+            coins: package.coins + package.bonus_coins,
+        }
+    }
+
+    fn of_purchase(purchase: &PurchaseRow) -> Self {
+        Self { price_minor: purchase.price_minor, currency: purchase.currency.clone(), coins: purchase.total_coins() }
+    }
+}
+
 /// Who learned that a purchase was paid. Decides how loudly the buyer is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Trigger {
@@ -216,20 +239,21 @@ fn orphaned() -> AppError {
 
 impl Wallet {
     /// Starts buying `package_id` through the named provider (empty = the
-    /// default one). See `WalletService.StartPurchase`.
+    /// default one) at the price the buyer agreed to. See
+    /// `WalletService.StartPurchase`.
     pub(crate) async fn open_purchase(
         &self,
         user_id: Uuid,
         package_id: Uuid,
+        agreed: &AgreedPrice,
         provider_name: &str,
         idempotency_key: &str,
     ) -> AppResult<PurchaseRow> {
         let provider = self.resolve_provider(provider_name)?;
         if let Some(existing) = purchase_by_key(&self.core.db, user_id, idempotency_key).await? {
-            return self.resume_purchase(existing, package_id, provider).await;
+            return self.resume_purchase(existing, package_id, agreed, provider).await;
         }
         self.core.cache.rate_limit(limits::WALLET_PURCHASE, user_id, 30, std::time::Duration::from_secs(3600)).await?;
-        let package = self.package_on_sale(package_id).await?;
         let ceiling = spending::ceiling_for(&self.core, user_id).await?;
         // Under the account lock every charge of the user takes, so that two
         // starts at once are counted against the spending limit one after
@@ -238,8 +262,17 @@ impl Wallet {
         lock_account(&mut tx, user_id).await?;
         if let Some(existing) = purchase_by_key(&mut *tx, user_id, idempotency_key).await? {
             drop(tx);
-            return self.resume_purchase(existing, package_id, provider).await;
+            return self.resume_purchase(existing, package_id, agreed, provider).await;
         }
+        let package = self.hold_package_on_sale(&mut tx, package_id).await?;
+        ensure!(
+            AgreedPrice::of_package(&package) == *agreed,
+            precondition,
+            "PRICE_CHANGED",
+            "the package is now {} coins for {}; confirm the new price",
+            format_coins(package.coins + package.bonus_coins),
+            format_money(package.price_minor, &package.currency)
+        );
         spending::check(
             &mut tx,
             user_id,
@@ -259,10 +292,13 @@ impl Wallet {
         &self,
         existing: PurchaseRow,
         package_id: Uuid,
+        agreed: &AgreedPrice,
         provider: Provider,
     ) -> AppResult<PurchaseRow> {
         ensure!(
-            existing.package_id == package_id && existing.provider == provider.name(),
+            existing.package_id == package_id
+                && existing.provider == provider.name()
+                && AgreedPrice::of_purchase(&existing) == *agreed,
             already_exists,
             "IDEMPOTENCY_KEY_REUSED",
             "this idempotency key was used for a different purchase"
