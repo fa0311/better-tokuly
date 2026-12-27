@@ -113,6 +113,8 @@ impl Geo {
                 let removed: ContentRemoved = event.data()?;
                 if removed.subject_type == SubjectType::SUBJECT_TYPE_PLACE as i32 {
                     self.take_down_place(removed.subject_id).await
+                } else if removed.subject_type == SubjectType::SUBJECT_TYPE_DROP as i32 {
+                    self.take_down_drop(removed.subject_id).await
                 } else {
                     Ok(())
                 }
@@ -134,6 +136,9 @@ impl Geo {
                 let restored: Restored = event.data()?;
                 let mut tx = self.core.db.begin().await?;
                 takedown::put_back(&mut tx, restored.action_id, "geo", &[]).await?;
+                if restored.subject_type == SubjectType::SUBJECT_TYPE_DROP as i32 {
+                    self.restore_drop(&mut tx, &restored).await?;
+                }
                 tx.commit().await?;
                 Ok(())
             }
@@ -277,7 +282,7 @@ impl Geo {
         self.places_changed(place.owner_id).await
     }
 
-    /// A photo used by a place or a day memo was deleted (moderation, or the
+    /// A photo used by a place, a day memo or a drop was deleted (moderation, or the
     /// media domain cleaning up): drop the references to it.
     async fn asset_deleted(&self, asset: AssetDeleted) -> AppResult<()> {
         if asset.purpose == AssetPurpose::ASSET_PURPOSE_PLACE_PHOTO as i32 {
@@ -285,6 +290,8 @@ impl Geo {
                 .bind(asset.asset_id)
                 .execute(&self.core.db)
                 .await?;
+        } else if asset.purpose == AssetPurpose::ASSET_PURPOSE_DROP as i32 {
+            self.drop_picture_deleted(asset.asset_id).await?;
         } else if asset.purpose == AssetPurpose::ASSET_PURPOSE_DAY_MEMO as i32 {
             let memos: Vec<(Uuid, chrono::NaiveDate, String, serde_json::Value, Vec<Uuid>)> =
                 sqlx::query_as("SELECT user_id, day, text, photos, photo_asset_ids FROM geo_day_memos WHERE photo_asset_ids @> ARRAY[$1]::uuid[]")
@@ -393,6 +400,7 @@ impl Geo {
             .await?;
         self.forget_recaps(&mut tx, &towards).await?;
         self.forget_all_wheres(&mut tx, user_id).await?;
+        self.forget_drops(&mut tx, user_id).await?;
         // Each statement removes the rows in which the user is either party.
         const DELETES: &[&str] = &[
             "DELETE FROM geo_ghost_rules WHERE owner_id = $1 OR viewer_id = $1",

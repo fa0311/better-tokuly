@@ -21,6 +21,7 @@ use std::fmt::Display;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tokuly_proto::common::SubjectType;
+use url::Url;
 
 mod list;
 mod path;
@@ -132,11 +133,14 @@ fn plain(id: &str) -> bool {
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// The thing the page at these path segments (empty ones left out) is:
-/// its kind and the ID or handle in the path. `None` for a page that is not
-/// one thing.
-pub fn named(segments: &[&str]) -> Option<(SubjectType, String)> {
-    let (kind, id) = match segments {
+/// The thing the page at this address of ours is: its kind and the ID or
+/// handle in the address. `None` for a page that is not one thing.
+pub fn named(url: &Url) -> Option<(SubjectType, String)> {
+    let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
+    let drop = url.query_pairs().find(|(key, _)| key == "drop").map(|(_, id)| id);
+    let (kind, id) = match segments.as_slice() {
+        // It has no page of its own: the map opens at it ([`map_drop`]).
+        ["map"] => (SUBJECT_TYPE_DROP, drop.as_deref()?),
         // The short form of a profile, as people write it.
         [handle] if handle.starts_with('@') => (SUBJECT_TYPE_USER, &handle[1..]),
         // A community's other pages (`manage`) are the community.
@@ -164,9 +168,7 @@ mod tests {
     use super::*;
 
     fn named_at(path: &str) -> Option<(SubjectType, String)> {
-        let path = path.split(['?', '#']).next().unwrap_or_default();
-        let segments: Vec<&str> = path.split('/').filter(|segment| !segment.is_empty()).collect();
-        named(&segments)
+        named(&Url::parse("https://tokuly.example").unwrap().join(path).unwrap())
     }
 
     #[test]
@@ -187,6 +189,7 @@ mod tests {
             named_at(community::event("neko", "abc").as_str()),
             Some((SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
         );
+        assert_eq!(named_at(map_drop("0190a1b2-0000").as_str()), Some((SUBJECT_TYPE_DROP, "0190a1b2-0000".to_owned())));
     }
 
     #[test]

@@ -155,6 +155,7 @@ export default {
         clips: "クリップ",
         shorts: "ショート",
         comments: "コメント",
+        drops: "地図のドロップ",
         reactions: "リアクション",
         reports: "通報",
         stamp_packs: "スタンプパック",
@@ -1201,6 +1202,7 @@ export default {
       GROUP_INVITE: "グループへの招待",
       BIRTHDATE_REQUEST: "生年月日の変更",
       RECEIVED_QUESTION: "届いた質問",
+      DROP: "ドロップ",
     },
     birthdateState: {
       UNSPECIFIED: "不明",
