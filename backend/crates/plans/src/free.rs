@@ -161,7 +161,7 @@ impl Plans {
     /// Says "ひま" for `user_id`, replacing their current status.
     pub(crate) async fn set_free_status(&self, user_id: Uuid, req: &SetFreeStatusRequest) -> AppResult<FreeStatus> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("plans:free:set:{user_id}"), 20, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_FREE_SET, user_id, 20, StdDuration::from_secs(3600)).await?;
 
         let now = now();
         let zone = dates::zone_of(core, user_id).await?;
@@ -511,11 +511,16 @@ impl Plans {
     ) -> AppResult<AnswerFreeStatusResponse> {
         let core = &self.core;
         ensure!(owner != user_id, invalid, "CANNOT_ANSWER_SELF", "you cannot answer your own status");
-        core.cache.rate_limit(&format!("plans:free:answer:{user_id}"), 30, StdDuration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::PLANS_FREE_ANSWER, user_id, 30, StdDuration::from_secs(60)).await?;
         // The friend is notified once per status, but every answer shows up
         // on their screen: rewriting it is not for flooding one person.
         core.cache
-            .rate_limit(&format!("plans:free:answer:{user_id}:{owner}"), ANSWERS_PER_FRIEND, StdDuration::from_secs(60))
+            .rate_limit(
+                limits::PLANS_FREE_ANSWER_PAIR,
+                format!("{user_id}:{owner}"),
+                ANSWERS_PER_FRIEND,
+                StdDuration::from_secs(60),
+            )
             .await?;
         let message = input::line(message, MAX_ANSWER, "MESSAGE_TOO_LONG")?;
         let row = self
@@ -607,7 +612,7 @@ impl Plans {
     /// Turns "tell me when `friend` is free" on or off for `user_id`.
     pub(crate) async fn set_free_alert(&self, user_id: Uuid, friend: Uuid, enabled: bool) -> AppResult<()> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("plans:free:alert:{user_id}"), 120, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_FREE_ALERT, user_id, 120, StdDuration::from_secs(3600)).await?;
         if !enabled {
             sqlx::query("DELETE FROM free_alerts WHERE user_id = $1 AND friend_id = $2")
                 .bind(user_id)

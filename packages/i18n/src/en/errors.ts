@@ -1216,6 +1216,7 @@ export default {
   ALREADY_FRIENDS: "You're already friends!",
   ASSET_NOT_VIDEO: "Choose a video file",
   BUS_UNAVAILABLE: "That didn't work right now. Try again in a moment",
+  LIMIT_UNCOUNTED: "That didn't work right now. Try again in a moment",
   CANNOT_FRIEND_SELF: "You can't befriend yourself",
   CHECKSUM_MISMATCH: "The upload got corrupted. Please try again",
   CIRCLE_REQUIRED: "Choose one of your circles",

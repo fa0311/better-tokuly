@@ -449,7 +449,7 @@ impl Community {
             "TOO_MANY_EDITS",
             "a reply can be edited {MAX_EDITS} times"
         );
-        self.limit("edit", member.user_id, 30, Duration::from_secs(60)).await?;
+        self.limit(limits::COMMUNITY_EDIT, member.user_id, 30, Duration::from_secs(60)).await?;
         let thread = self.thread_by_id(reply.thread_id).await?.ok_or_else(reply_not_found)?;
         let mentions = self.resolve_mentions(community.id, member.user_id, &body).await?;
         let (screened, _) = posting::screening(community, access, reply.anonymous, &[&body]);

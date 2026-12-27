@@ -677,7 +677,7 @@ impl Dev {
     /// application that gave the device flow up.
     async fn pending_device(&self, user_id: Uuid, user_code: &str) -> AppResult<(DeviceGrant, AppRow)> {
         // The code space is small on purpose (people type it): guessing is slowed here.
-        self.core.cache.rate_limit(&format!("dev-user-code:{user_id}"), 10, Duration::from_secs(300)).await?;
+        self.core.cache.rate_limit(limits::DEV_USER_CODE, user_id, 10, Duration::from_secs(300)).await?;
         let not_found =
             || AppError::not_found("DEVICE_CODE_INVALID", "this code is invalid, expired or already answered");
         let grant = self

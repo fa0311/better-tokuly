@@ -468,11 +468,7 @@ impl NoteService for Notes {
             };
             self.core
                 .cache
-                .rate_limit(
-                    &format!("notes:hashtag-search:{caller}"),
-                    HASHTAG_SEARCHES_PER_MINUTE,
-                    Duration::from_secs(60),
-                )
+                .rate_limit(limits::NOTES_HASHTAG_SEARCH, caller, HASHTAG_SEARCHES_PER_MINUTE, Duration::from_secs(60))
                 .await?;
             // Folded the way stored tags are, so `ＡＢ` completes to `abc`.
             let typed = request.prefix.trim();

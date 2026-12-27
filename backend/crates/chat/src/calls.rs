@@ -416,7 +416,7 @@ impl Chat {
         if self.live_call(conversation_id).await?.is_some() {
             return Err(in_progress());
         }
-        core.cache.rate_limit(&format!("chat-call:{user_id}"), 20, Duration::from_secs(600)).await?;
+        core.cache.rate_limit(limits::CHAT_CALL, user_id, 20, Duration::from_secs(600)).await?;
         let caller = tokuly_identity::summary(core, user_id).await?;
         let hidden = graph::blocked_ids_either(core, user_id).await?;
 
@@ -533,7 +533,7 @@ impl Chat {
         }
         self.ensure_writable(&access).await?;
         // Every join hands out a token and tells the others.
-        self.core.cache.rate_limit(&format!("chat-join:{user_id}"), 60, Duration::from_secs(600)).await?;
+        self.core.cache.rate_limit(limits::CHAT_JOIN, user_id, 60, Duration::from_secs(600)).await?;
         let me = tokuly_identity::summary(&self.core, user_id).await?;
 
         let mut tx = self.core.db.begin().await?;

@@ -262,7 +262,7 @@ impl Identity {
             };
             self.core
                 .cache
-                .rate_limit(&format!("handoff:{}", auth.user_id), CODES_PER_ACCOUNT, Duration::from_secs(600))
+                .rate_limit(limits::HANDOFF, auth.user_id, CODES_PER_ACCOUNT, Duration::from_secs(600))
                 .await?;
             let linked: Option<Option<Uuid>> = sqlx::query_scalar(
                 "SELECT linked_to FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
@@ -301,7 +301,7 @@ impl Identity {
         meta: &ClientMeta,
     ) -> AppResult<Redeemed> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("handoff:ip:{}", meta.ip), REDEEMS_PER_ADDRESS, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::HANDOFF_IP, &meta.ip, REDEEMS_PER_ADDRESS, Duration::from_secs(60)).await?;
         // Not the app's web view (a link, a preview, a prefetch): nothing
         // happens, and the code stays for the app.
         let Some(verifier) = verifier.filter(|v| plausible_verifier(v)) else {

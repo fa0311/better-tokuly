@@ -531,9 +531,7 @@ impl Geo {
                 return Ok(done.to_proto());
             }
         }
-        core.cache
-            .rate_limit(&format!("geo-import:{user_id}"), IMPORTS_PER_DAY, Duration::from_secs(24 * 3600))
-            .await?;
+        core.cache.rate_limit(limits::GEO_IMPORT, user_id, IMPORTS_PER_DAY, Duration::from_secs(24 * 3600)).await?;
         self.expire_stuck_imports(user_id).await?;
 
         let mut tx = core.db.begin().await?;

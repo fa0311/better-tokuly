@@ -250,7 +250,7 @@ impl Dev {
         // Each one opens a sheet in front of the person.
         self.core
             .cache
-            .rate_limit(&format!("dev-app-payment:{payer}"), REQUESTS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::DEV_APP_PAYMENT, payer, REQUESTS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let written: Option<PaymentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO dev_app_payments AS p (app_id, app_name, owner_id, payer_id, app_user_id, amount, title, reference, client_key, expires_at, trial, redirect_uri)

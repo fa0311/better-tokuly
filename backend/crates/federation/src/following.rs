@@ -187,7 +187,7 @@ impl Federation {
     async fn limit_follow_changes(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("federation:follows:{user_id}"), FOLLOW_CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_FOLLOWS, user_id, FOLLOW_CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await
     }
 
@@ -319,7 +319,7 @@ impl Federation {
         self.require_federating(user_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("federation:lookups:{user_id}"), LOOKUPS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::FEDERATION_LOOKUPS, user_id, LOOKUPS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let address = address.trim();
         let tied = self.tied_to(user_id, address).await?;

@@ -253,10 +253,7 @@ impl Wallet {
         if let Some(existing) = purchase_by_key(&self.core.db, user_id, idempotency_key).await? {
             return self.resume_purchase(existing, package_id, agreed, provider).await;
         }
-        self.core
-            .cache
-            .rate_limit(&format!("wallet:purchase:{user_id}"), 30, std::time::Duration::from_secs(3600))
-            .await?;
+        self.core.cache.rate_limit(limits::WALLET_PURCHASE, user_id, 30, std::time::Duration::from_secs(3600)).await?;
         let ceiling = spending::ceiling_for(&self.core, user_id).await?;
         // Under the account lock every charge of the user takes, so that two
         // starts at once are counted against the spending limit one after

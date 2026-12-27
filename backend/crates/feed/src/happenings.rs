@@ -502,7 +502,7 @@ impl HappeningService for Feed {
     ) -> ServiceResult<MarkOpenedOnMapResponse> {
         handle(async {
             let user_id = ctx.auth()?.user_id;
-            self.core.cache.rate_limit(&format!("feed:opened:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_OPENED, user_id, 120, Duration::from_secs(60)).await?;
             let things: Vec<String> = request.things.iter().map(|thing| thing.to_string()).collect();
             let news: Vec<String> = sqlx::query_scalar(
                 "INSERT INTO map_opens (user_id, thing) SELECT DISTINCT $1::uuid, thing FROM unnest($2::text[]) AS thing

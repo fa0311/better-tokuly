@@ -438,8 +438,7 @@ impl Chat {
     }
 
     async fn limit_note_changes(&self, user_id: Uuid) -> AppResult<()> {
-        let key = format!("chat-bot-memory:{user_id}");
-        self.core.cache.rate_limit(&key, CHANGES_PER_HOUR, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::CHAT_BOT_MEMORY, user_id, CHANGES_PER_HOUR, Duration::from_secs(3600)).await
     }
 
     /// The person writes a note themselves; one with the same words that is there already is answered instead.

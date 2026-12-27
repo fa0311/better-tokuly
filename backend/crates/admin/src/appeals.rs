@@ -283,7 +283,7 @@ impl Admin {
         let decision = self.decision_about(user_id, decision_id).await?;
         self.core
             .cache
-            .rate_limit(&format!("appeals:{user_id}"), APPEALS_PER_DAY, std::time::Duration::from_secs(86_400))
+            .rate_limit(limits::APPEALS, user_id, APPEALS_PER_DAY, std::time::Duration::from_secs(86_400))
             .await?;
         let mut tx = self.core.db.begin().await?;
         // Against the decision ending meanwhile: what it took is let go of

@@ -262,7 +262,7 @@ impl Social {
     ) -> AppResult<Vec<Bump>> {
         let core = &self.core;
         ensure!(geoindex::valid_coordinates(lat, lng), invalid, "INVALID_LOCATION", "a valid location is required");
-        core.cache.rate_limit(&format!("bump:{user_id}"), 30, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::BUMP, user_id, 30, Duration::from_secs(60)).await?;
         // Checked before the attempt is published: a shake from somewhere
         // the user is not can match nobody (see [`crate::claims`]).
         self.require_plausible(user_id, Claim { lat, lng, accuracy_meters }).await?;

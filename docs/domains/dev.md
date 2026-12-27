@@ -185,6 +185,7 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 - What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
   (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
   says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
+  While Valkey cannot count, nothing is sent, and the job of the delivery tries again.
 - **A host proves that it wants webhooks** by the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a

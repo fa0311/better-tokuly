@@ -20,17 +20,17 @@ fn not_shared() -> AppError {
 impl School {
     /// Bounds how fast one account can write to its school data.
     pub(crate) async fn limit_writes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:write:{user_id}"), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_WRITE, user_id, 240, Duration::from_secs(60)).await
     }
 
     /// Bounds how fast one account can read its own school data.
     pub(crate) async fn limit_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:read:{user_id}"), 600, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_READ, user_id, 600, Duration::from_secs(60)).await
     }
 
     /// Bounds the reads that load other people's timetables.
     async fn limit_friend_reads(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("school:friends:{user_id}"), 120, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SCHOOL_FRIENDS, user_id, 120, Duration::from_secs(60)).await
     }
 
     /// The timetable of `owner` (the caller when the ID is empty) as the
@@ -409,7 +409,7 @@ impl TimetableService for School {
     ) -> ServiceResult<CopyFriendTimetableResponse> {
         handle(async {
             let viewer = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("school:copy:{viewer}"), 20, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::SCHOOL_COPY, viewer, 20, Duration::from_secs(3600)).await?;
             let response = self.copy_friend_timetable(viewer, &request.to_owned_message()).await?;
             self.reschedule_class_soon(viewer, self.now()).await?;
             ok(response)
@@ -424,7 +424,7 @@ impl TimetableService for School {
     ) -> ServiceResult<FindCommonFreePeriodsResponse> {
         handle(async {
             let viewer = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("school:free:{viewer}"), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::SCHOOL_FREE, viewer, 30, Duration::from_secs(60)).await?;
             ok(self.common_free_periods(viewer, &request.to_owned_message()).await?)
         })
         .await

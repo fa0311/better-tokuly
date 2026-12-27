@@ -146,7 +146,7 @@ impl Shorts {
         let (batch, mut offset) = match resume {
             Some(resume) => resume,
             None => {
-                core.cache.rate_limit(&format!("shorts-foryou-batch:{who}"), 30, Duration::from_secs(60)).await?;
+                core.cache.rate_limit(limits::SHORTS_FORYOU_BATCH, who, 30, Duration::from_secs(60)).await?;
                 let items = self.rank_batch(viewer).await?;
                 if items.is_empty() {
                     return Ok((Vec::new(), PageInfo::default()));

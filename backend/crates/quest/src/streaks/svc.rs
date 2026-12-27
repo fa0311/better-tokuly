@@ -67,7 +67,7 @@ impl StreakService for Quest {
         handle(async {
             let user_id = ctx.user_id()?;
             let friend = parse_id(request.user_id)?;
-            self.core.cache.rate_limit(&format!("quest:restore:{user_id}"), 10, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_RESTORE, user_id, 10, Duration::from_secs(60)).await?;
             let today = calendar::day_of(now(), self.caller_zone(user_id).await?);
             let (streak, coins_spent) = self.bring_back_streak(user_id, friend, request.expected_price, today).await?;
             ok(RestoreStreakResponse { streak: streak.into(), coins_spent: coins_spent as i32, ..Default::default() })

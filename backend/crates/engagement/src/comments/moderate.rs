@@ -188,7 +188,7 @@ impl Engagement {
         };
         self.core
             .cache
-            .rate_limit(&format!("engagement:comment:block:{owner_id}"), BLOCKS_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::ENGAGEMENT_COMMENT_BLOCK, owner_id, BLOCKS_PER_HOUR, Duration::from_secs(3600))
             .await?;
 
         let mut tx = self.core.db.begin().await?;

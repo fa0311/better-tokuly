@@ -119,7 +119,8 @@ impl Chat {
             .core
             .cache
             .rate_limit(
-                &format!("chat-notice:{conversation_id}"),
+                limits::CHAT_NOTICE,
+                conversation_id,
                 NOTICES_PER_CONVERSATION_PER_DAY,
                 Duration::from_secs(86_400),
             )

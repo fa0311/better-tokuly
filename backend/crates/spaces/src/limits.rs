@@ -53,25 +53,25 @@ pub(crate) enum Limit {
 }
 
 impl Limit {
-    /// Name in the key, how many, in how long.
-    fn budget(self) -> (&'static str, u32, Duration) {
+    /// What is counted, how many, in how long.
+    fn budget(self) -> (limits::Limit, u32, Duration) {
         const MINUTE: Duration = Duration::from_secs(60);
         const HOUR: Duration = Duration::from_secs(3600);
         const DAY: Duration = Duration::from_secs(86400);
         match self {
-            Self::CreateRoom => ("create", 20, HOUR),
-            Self::GoLive => ("live", 6, HOUR),
-            Self::UpdateRoom => ("update", 30, MINUTE),
-            Self::Enter => ("join", 30, MINUTE),
-            Self::Hand => ("hand", 10, MINUTE),
-            Self::Moderate => ("moderate", 120, MINUTE),
-            Self::InviteToRoom => ("invite", 30, HOUR),
-            Self::Pin => ("pin", 20, MINUTE),
-            Self::Reminder => ("reminder", 60, MINUTE),
-            Self::Discover => ("discover", 120, MINUTE),
-            Self::CreateHangout => ("hangout-create", 10, DAY),
-            Self::InviteToHangout => ("hangout-invite", 60, HOUR),
-            Self::ManageHangout => ("hangout-manage", 60, MINUTE),
+            Self::CreateRoom => (limits::SPACES_CREATE, 20, HOUR),
+            Self::GoLive => (limits::SPACES_LIVE, 6, HOUR),
+            Self::UpdateRoom => (limits::SPACES_UPDATE, 30, MINUTE),
+            Self::Enter => (limits::SPACES_JOIN, 30, MINUTE),
+            Self::Hand => (limits::SPACES_HAND, 10, MINUTE),
+            Self::Moderate => (limits::SPACES_MODERATE, 120, MINUTE),
+            Self::InviteToRoom => (limits::SPACES_INVITE, 30, HOUR),
+            Self::Pin => (limits::SPACES_PIN, 20, MINUTE),
+            Self::Reminder => (limits::SPACES_REMINDER, 60, MINUTE),
+            Self::Discover => (limits::SPACES_DISCOVER, 120, MINUTE),
+            Self::CreateHangout => (limits::SPACES_HANGOUT_CREATE, 10, DAY),
+            Self::InviteToHangout => (limits::SPACES_HANGOUT_INVITE, 60, HOUR),
+            Self::ManageHangout => (limits::SPACES_HANGOUT_MANAGE, 60, MINUTE),
         }
     }
 }
@@ -100,25 +100,31 @@ impl Spaces {
     /// Counts one use of `limit` by `who`; `RATE_LIMITED` when they are
     /// over it.
     pub(crate) async fn limit(&self, limit: Limit, who: Uuid) -> AppResult<()> {
-        let (name, max, window) = limit.budget();
-        self.core.cache.rate_limit(&format!("spaces-{name}:{who}"), max, window).await
+        let (counted, max, window) = limit.budget();
+        self.core.cache.rate_limit(counted, who, max, window).await
     }
 
     /// [`Limit::Discover`] for callers who may be anonymous: per account,
     /// or per client address.
     pub(crate) async fn limit_discovery(&self, viewer: Option<Uuid>, client_ip: &str) -> AppResult<()> {
-        let (name, max, window) = Limit::Discover.budget();
+        let (counted, max, window) = Limit::Discover.budget();
         let who = match viewer {
             Some(viewer) => viewer.to_string(),
             None => format!("ip:{client_ip}"),
         };
-        self.core.cache.rate_limit(&format!("spaces-{name}:{who}"), max, window).await
+        self.core.cache.rate_limit(counted, who, max, window).await
     }
 
     /// Counts against a budget that thins things out instead of refusing:
     /// `true` while there is budget left.
-    async fn within(&self, key: &str, max: u32, window: Duration) -> AppResult<bool> {
-        match self.core.cache.rate_limit(key, max, window).await {
+    async fn within(
+        &self,
+        limit: limits::Limit,
+        who: impl std::fmt::Display,
+        max: u32,
+        window: Duration,
+    ) -> AppResult<bool> {
+        match self.core.cache.rate_limit(limit, who, max, window).await {
             Ok(()) => Ok(true),
             Err(e) if e.reason == "RATE_LIMITED" => Ok(false),
             Err(e) => Err(e),
@@ -128,25 +134,28 @@ impl Spaces {
     /// Whether an invitation from `inviter` to `invitee` should still be
     /// announced (notification and realtime) today.
     pub(crate) async fn may_announce_invitation(&self, inviter: Uuid, invitee: Uuid) -> AppResult<bool> {
-        let key = format!("spaces-invite-pair:{inviter}:{invitee}");
-        self.within(&key, INVITATION_ANNOUNCEMENTS_PER_DAY, Duration::from_secs(86400)).await
+        let pair = format!("{inviter}:{invitee}");
+        self.within(limits::SPACES_INVITE_PAIR, pair, INVITATION_ANNOUNCEMENTS_PER_DAY, Duration::from_secs(86400))
+            .await
     }
 
     /// `RATE_LIMITED` when `moderator` keeps inviting the same listener on
     /// stage (each invitation interrupts them).
     pub(crate) async fn limit_stage_invitation(&self, moderator: Uuid, listener: Uuid) -> AppResult<()> {
-        let key = format!("spaces-stage-pair:{moderator}:{listener}");
-        self.core.cache.rate_limit(&key, STAGE_INVITATIONS_PER_MINUTE, Duration::from_secs(60)).await
+        let pair = format!("{moderator}:{listener}");
+        self.core
+            .cache
+            .rate_limit(limits::SPACES_STAGE_PAIR, pair, STAGE_INVITATIONS_PER_MINUTE, Duration::from_secs(60))
+            .await
     }
 
     /// Whether a room still passes on one more of `fanout` right now.
-    pub(crate) async fn room_budget(&self, space_id: Uuid, fanout: RoomFanout) -> bool {
-        let (name, max) = match fanout {
-            RoomFanout::Reactions => ("react", ROOM_REACTIONS_PER_10S),
-            RoomFanout::Hands => ("hands", ROOM_HANDS_PER_10S),
+    pub(crate) async fn room_budget(&self, space_id: Uuid, fanout: RoomFanout) -> AppResult<bool> {
+        let (limit, max) = match fanout {
+            RoomFanout::Reactions => (limits::SPACES_ROOM_REACT, ROOM_REACTIONS_PER_10S),
+            RoomFanout::Hands => (limits::SPACES_ROOM_HANDS, ROOM_HANDS_PER_10S),
         };
-        // A cache that cannot be reached must not silence a room.
-        self.within(&format!("spaces-room-{name}:{space_id}"), max, Duration::from_secs(10)).await.unwrap_or(true)
+        self.within(limit, space_id, max, Duration::from_secs(10)).await
     }
 }
 
@@ -171,7 +180,7 @@ mod tests {
             Limit::InviteToHangout,
             Limit::ManageHangout,
         ];
-        let mut names: Vec<&str> = limits.iter().map(|limit| limit.budget().0).collect();
+        let mut names: Vec<&str> = limits.iter().map(|limit| limit.budget().0.name()).collect();
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), limits.len());

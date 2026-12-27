@@ -211,7 +211,7 @@ impl Media {
     /// `user_id`: a model run on the GPU (or seconds of CPU), so a few a
     /// minute, which is what an editor needs, whichever service asks.
     pub async fn cut_out(&self, user_id: Uuid, picture: Vec<u8>) -> AppResult<Vec<u8>> {
-        self.core.cache.rate_limit(&format!("media:cutout:{user_id}"), 20, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::MEDIA_CUTOUT, user_id, 20, Duration::from_secs(60)).await?;
         // What is no picture is said here, whether or not the model can be asked.
         cutout::check(&picture)?;
         let cutout = self.cutout.as_ref().ok_or_else(cutout::unavailable)?;

@@ -273,11 +273,16 @@ impl School {
         for invitee in &new {
             // Inviting, withdrawing and inviting again must not become a way
             // to ring someone's phone: a few notifications per friend an hour.
-            let key = format!("school:room-invite:{}:{invitee}", room.host_id);
+            let pair = format!("{}:{invitee}", room.host_id);
             if self
                 .core
                 .cache
-                .rate_limit(&key, INVITE_NOTIFICATIONS_PER_HOUR, StdDuration::from_secs(3600))
+                .rate_limit(
+                    limits::SCHOOL_ROOM_INVITE,
+                    pair,
+                    INVITE_NOTIFICATIONS_PER_HOUR,
+                    StdDuration::from_secs(3600),
+                )
                 .await
                 .is_err()
             {
@@ -339,7 +344,7 @@ impl School {
             if request.member_cap == 0 { self.cfg.room_default_member_cap } else { check_cap(request.member_cap)? };
         let subject = subjects::require_opt(core, user_id, &request.subject_id).await?;
         let invitees = self.check_invitees(user_id, &request.invite_user_ids).await?;
-        core.cache.rate_limit(&format!("school:room-create:{user_id}"), 10, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::SCHOOL_ROOM_CREATE, user_id, 10, StdDuration::from_secs(3600)).await?;
 
         let host = tokuly_identity::summary(core, user_id).await?;
 
@@ -559,7 +564,7 @@ impl School {
             "study room not found"
         );
         ensure_open(&room)?;
-        core.cache.rate_limit(&format!("school:room-join:{user_id}"), 30, StdDuration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::SCHOOL_ROOM_JOIN, user_id, 30, StdDuration::from_secs(60)).await?;
 
         // Already inside: nothing to do.
         let inside: Option<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -752,7 +757,7 @@ impl School {
         let room = self.hosted_room(room_id, user_id).await?;
         ensure_open(&room)?;
         let invitees = self.check_invitees(user_id, ids).await?;
-        core.cache.rate_limit(&format!("school:room-invite:{user_id}"), 60, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::SCHOOL_ROOM_INVITE, user_id, 60, StdDuration::from_secs(3600)).await?;
         let host = tokuly_identity::summary(core, user_id).await?;
 
         let mut tx = core.db.begin().await?;

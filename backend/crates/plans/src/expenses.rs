@@ -379,7 +379,7 @@ impl Plans {
 
     /// Records who paid what and how it is split.
     pub(crate) async fn add_expense(&self, user_id: Uuid, plan_id: Uuid, input: &ExpenseInput) -> AppResult<Expense> {
-        self.core.cache.rate_limit(&format!("plans:expense:{user_id}"), 300, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let access = load_access(&mut tx, plan_id, user_id, true).await?;
         access.ensure_going()?;
@@ -431,7 +431,7 @@ impl Plans {
         expense_id: Uuid,
         input: &ExpenseInput,
     ) -> AppResult<Expense> {
-        self.core.cache.rate_limit(&format!("plans:expense:{user_id}"), 300, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let (old, access) = self.expense(&mut tx, expense_id, user_id).await?;
         ensure!(
@@ -484,7 +484,7 @@ impl Plans {
 
     /// Deletes an expense (same people as [`Self::update_expense`]).
     pub(crate) async fn remove_expense(&self, user_id: Uuid, expense_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("plans:expense:{user_id}"), 300, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::PLANS_EXPENSE, user_id, 300, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         let (old, access) = self.expense(&mut tx, expense_id, user_id).await?;
         ensure!(
@@ -595,9 +595,7 @@ impl Plans {
         let total = amount(req.amount)?;
         ensure!(from != to, invalid, "SAME_USER", "a transfer goes from one person to another");
         // Each record notifies the other person.
-        core.cache
-            .rate_limit(&format!("plans:settle:{user_id}"), SETTLEMENTS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_SETTLE, user_id, SETTLEMENTS_PER_HOUR, Duration::from_secs(3600)).await?;
         // Asked before the plan is locked: the payer is told — unless the
         // two are in a block with each other.
         let silent = graph::is_blocked_either(core, user_id, from).await?;
@@ -661,9 +659,7 @@ impl Plans {
     pub(crate) async fn remove_settlement(&self, user_id: Uuid, settlement_id: Uuid) -> AppResult<()> {
         let core = &self.core;
         let not_found = || AppError::not_found("SETTLEMENT_NOT_FOUND", "settlement not found");
-        core.cache
-            .rate_limit(&format!("plans:settle:{user_id}"), SETTLEMENTS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_SETTLE, user_id, SETTLEMENTS_PER_HOUR, Duration::from_secs(3600)).await?;
         // A first look without a lock, for what is asked of the social domain.
         let payer: Option<Uuid> = sqlx::query_scalar("SELECT from_user_id FROM plan_settlements WHERE id = $1")
             .bind(settlement_id)

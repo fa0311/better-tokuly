@@ -345,7 +345,7 @@ impl TokenService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let req = request.to_owned_message();
-            self.core.cache.rate_limit(&format!("dev-token-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_TOKEN_CREATE, user_id, 20, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             let new = NewToken {
                 kind: SecretKind::Personal,

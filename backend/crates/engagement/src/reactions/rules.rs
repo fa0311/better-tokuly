@@ -159,7 +159,8 @@ impl Engagement {
         self.core
             .cache
             .rate_limit(
-                &format!("engagement:reaction-settings:{user_id}"),
+                limits::ENGAGEMENT_REACTION_SETTINGS,
+                user_id,
                 SETTING_CHANGES_PER_MINUTE,
                 Duration::from_secs(60),
             )

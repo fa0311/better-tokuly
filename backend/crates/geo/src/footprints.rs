@@ -733,7 +733,7 @@ impl FootprintService for Geo {
             let viewer = ctx.user_id()?;
             let req = request.to_owned_message();
             let viewport = Viewport::of(req.bounds.as_option(), req.zoom)?;
-            self.core.cache.rate_limit(&format!("geo-turf:{viewer}"), 120, std::time::Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_TURF, viewer, 120, std::time::Duration::from_secs(60)).await?;
             let friends = self.footprint_friends(viewer).await?;
             let (mine, theirs) = tokio::try_join!(
                 self.cells_in(viewer, true, &viewport, TURF_CELLS + 1),
@@ -868,7 +868,7 @@ impl FootprintService for Geo {
         handle(async {
             let viewer = ctx.user_id()?;
             // Half of what turf may ask: one tap reads one ranking, and that of everyone goes over whoever is open.
-            self.core.cache.rate_limit(&format!("geo-leaderboard:{viewer}"), 60, std::time::Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::GEO_LEADERBOARD, viewer, 60, std::time::Duration::from_secs(60)).await?;
             let limit = if request.limit <= 0 { 20 } else { request.limit.min(100) } as i64;
             let global = request.scope.as_known() == Some(LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL);
             let ja = self.speaks_japanese(viewer).await?;

@@ -413,7 +413,7 @@ impl Plans {
     /// Changing, closing and reopening a poll redraws it on every
     /// participant's screen; one account may do so this often.
     async fn limit_poll_changes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("plans:poll:manage:{user_id}"), 120, StdDuration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::PLANS_POLL_MANAGE, user_id, 120, StdDuration::from_secs(3600)).await
     }
 
     /// One poll, in full, as `viewer` sees it.
@@ -618,7 +618,7 @@ impl Plans {
     /// Starts a date poll.
     pub(crate) async fn create_poll(&self, user_id: Uuid, req: &CreatePollRequest) -> AppResult<Poll> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("plans:poll:create:{user_id}"), 20, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_POLL_CREATE, user_id, 20, StdDuration::from_secs(3600)).await?;
         let now = now();
         let zone = input::zone(&req.time_zone, dates::zone_of(core, user_id).await?)?;
         let title = input::required_line(&req.title, MAX_TITLE, "TITLE_REQUIRED", "TITLE_TOO_LONG")?;
@@ -809,7 +809,7 @@ impl Plans {
         user_ids: &[String],
     ) -> AppResult<(Poll, i32)> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("plans:invite:{user_id}"), 60, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_INVITE, user_id, 60, StdDuration::from_secs(3600)).await?;
         let wanted = input::people(user_ids, user_id)?;
 
         // A first look without a lock; what is asked of the social domain
@@ -881,7 +881,7 @@ impl Plans {
     pub(crate) async fn answer_poll(&self, user_id: Uuid, req: &AnswerPollRequest) -> AppResult<Poll> {
         let comment = input::line(&req.comment, MAX_COMMENT, "COMMENT_TOO_LONG")?;
         // Every answer redraws the tallies on everyone's screen.
-        self.core.cache.rate_limit(&format!("plans:poll:answer:{user_id}"), 20, StdDuration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::PLANS_POLL_ANSWER, user_id, 20, StdDuration::from_secs(60)).await?;
         let sight = self.find_poll(&req.poll_id, user_id).await?;
         let mut tx = self.core.db.begin().await?;
         let access = lock_poll(&mut tx, &sight, user_id).await?;
@@ -1200,7 +1200,7 @@ impl Plans {
         sight.poll.ensure_open()?;
         self.core
             .cache
-            .rate_limit(&format!("plans:poll:remind:{}", sight.poll.id), 1, StdDuration::from_secs(12 * 3600))
+            .rate_limit(limits::PLANS_POLL_REMIND, sight.poll.id, 1, StdDuration::from_secs(12 * 3600))
             .await?;
         let mut tx = self.core.db.begin().await?;
         let poll = lock_poll(&mut tx, &sight, user_id).await?.poll;

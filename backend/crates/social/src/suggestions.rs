@@ -87,11 +87,10 @@ pub async fn suggest(core: &Core, user_id: Uuid, suggested_id: Uuid, reason: Sug
 /// again costs nothing. Only an estimate of the count is kept (a
 /// HyperLogLog), never the hashes.
 async fn ensure_contact_budget(core: &Core, user_id: Uuid, hashes: &[String]) -> AppResult<()> {
-    if !core.cache.enforces_rate_limits() {
-        return Ok(());
-    }
-    let key = format!("rl:match-contacts-distinct:{user_id}");
-    let (distinct,): (i64,) = redis::pipe()
+    let limit = limits::MATCH_CONTACTS_DISTINCT;
+    let key = limit.key(user_id);
+    let mut count = redis::pipe();
+    count
         .atomic()
         .cmd("PFADD")
         .arg(&key)
@@ -103,11 +102,11 @@ async fn ensure_contact_budget(core: &Core, user_id: Uuid, hashes: &[String]) ->
         .arg("NX")
         .ignore()
         .cmd("PFCOUNT")
-        .arg(&key)
-        .query_async(&mut core.cache.conn())
-        .await?;
+        .arg(&key);
+    let distinct: Option<(i64,)> =
+        core.cache.counted(limit, async { count.query_async(&mut core.cache.conn()).await }).await?;
     ensure!(
-        distinct <= MAX_DISTINCT_CONTACTS_PER_DAY,
+        distinct.is_none_or(|(distinct,)| distinct <= MAX_DISTINCT_CONTACTS_PER_DAY),
         rate_limited,
         "RATE_LIMITED",
         "too many different contacts today, try again tomorrow"
@@ -135,7 +134,7 @@ impl Social {
     /// Up to `limit` people `user_id` may know (0 = the default).
     pub(crate) async fn list_suggestions(&self, user_id: Uuid, limit: i32) -> AppResult<Vec<Suggestion>> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("suggestions:{user_id}"), 60, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::SUGGESTIONS, user_id, 60, Duration::from_secs(60)).await?;
         let limit = if limit <= 0 { DEFAULT_SUGGESTIONS } else { (limit as usize).min(MAX_SUGGESTIONS) };
 
         // 1. Gather candidates; a user found by several sources keeps the
@@ -321,8 +320,8 @@ impl Social {
         }
         // One call covers a whole address book, so a few per day is plenty;
         // more would turn this into a way to test lists of addresses.
-        core.cache.rate_limit(&format!("match-contacts:{user_id}"), 6, Duration::from_secs(3600)).await?;
-        core.cache.rate_limit(&format!("match-contacts-day:{user_id}"), 30, DAY).await?;
+        core.cache.rate_limit(limits::MATCH_CONTACTS, user_id, 6, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::MATCH_CONTACTS_DAY, user_id, 30, DAY).await?;
         ensure_contact_budget(core, user_id, &wanted).await?;
 
         // Identity owns the lookup (verified, active accounts by email hash);
@@ -363,7 +362,7 @@ impl Social {
     /// day's estimate of how many hashes were looked up stays too, so that
     /// forgetting does not refill the daily budget; it expires by itself.
     pub(crate) async fn forget_contact_matches(&self, user_id: Uuid) -> AppResult<i32> {
-        self.core.cache.rate_limit(&format!("forget-contacts:{user_id}"), 20, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::FORGET_CONTACTS, user_id, 20, Duration::from_secs(3600)).await?;
         let removed = sqlx::query("DELETE FROM friend_suggestions WHERE user_id = $1 AND reason = $2")
             .bind(user_id)
             .bind(SuggestionReason::Contact.as_str())

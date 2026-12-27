@@ -507,7 +507,7 @@ impl Engagement {
         );
         self.core
             .cache
-            .rate_limit(&format!("engagement:reaction:{user_id}"), CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::ENGAGEMENT_REACTION, user_id, CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         // Everything that needs the pool, before the transaction holds a connection.
         let rules = self.rules_of_subject(subject).await?;
@@ -585,7 +585,7 @@ impl Engagement {
     ) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("engagement:reaction:{user_id}"), CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::ENGAGEMENT_REACTION, user_id, CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let owner_id = subject.subject.as_ref().map(|subject| subject.info.owner_id);
         let request = match which {

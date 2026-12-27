@@ -174,10 +174,10 @@ impl Chat {
             self.ensure_can_send(&access, Content::Rich).await?;
             other
         };
-        core.cache.rate_limit(&format!("chat-pov:{user_id}"), 30, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_POV, user_id, 30, Duration::from_secs(3600)).await?;
         if group {
             core.cache
-                .rate_limit(&format!("chat-pov-group:{user_id}"), GROUP_POV_PER_HOUR, Duration::from_secs(3600))
+                .rate_limit(limits::CHAT_POV_GROUP, user_id, GROUP_POV_PER_HOUR, Duration::from_secs(3600))
                 .await?;
         }
         let hidden = self.pov_hidden(group, user_id).await?;

@@ -47,7 +47,7 @@ impl EmojiService for Emoji {
         _request: ServiceRequest<'_, GetCatalogRequest>,
     ) -> ServiceResult<GetCatalogResponse> {
         handle(async {
-            self.core.cache.rate_limit(&format!("emoji-catalog:{}", caller(&ctx)?), 60, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_CATALOG, caller(&ctx)?, 60, MINUTE).await?;
             let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             ok(GetCatalogResponse {
                 version: snapshot.version,
@@ -66,7 +66,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<GetCatalogChangesResponse> {
         handle(async {
             let since = request.since_version;
-            self.core.cache.rate_limit(&format!("emoji-changes:{}", caller(&ctx)?), 240, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_CHANGES, caller(&ctx)?, 240, MINUTE).await?;
             let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let delta = snapshot.changes_since(since);
             let categories = if delta.version == since { Vec::new() } else { snapshot.categories() };
@@ -89,7 +89,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<SearchEmojiResponse> {
         handle(async {
             let query = validate::query(request.query)?;
-            self.core.cache.rate_limit(&format!("emoji-search:{}", caller(&ctx)?), 300, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_SEARCH, caller(&ctx)?, 300, MINUTE).await?;
             let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let popularity = catalog::popularity(&self.core).await?;
             let emojis = snapshot.search(&query, request.category, list_limit(request.limit, 30, 100), &popularity);
@@ -139,7 +139,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<GetEmojiResponse> {
         handle(async {
             let viewer = viewer(&ctx)?;
-            self.core.cache.rate_limit(&format!("emoji-read:{}", caller(&ctx)?), 600, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_READ, caller(&ctx)?, 600, MINUTE).await?;
             let emoji = emojis::require(&self.core, request.emoji).await?;
             // An emoji the caller may not see does not exist for them.
             ensure!(viewer.can_see(&emoji), not_found, "EMOJI_NOT_FOUND", "emoji not found");
@@ -174,7 +174,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<ListAuthorEmojiResponse> {
         handle(async {
             let author_id = parse_id(request.user_id)?;
-            self.core.cache.rate_limit(&format!("emoji-read:{}", caller(&ctx)?), 600, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_READ, caller(&ctx)?, 600, MINUTE).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let cursor: Option<(Time, Uuid)> = page.decode()?;
             let (before_at, before_id) = cursor.unzip();
@@ -231,7 +231,7 @@ impl EmojiService for Emoji {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
             let items = deck::parse(&request.emojis)?;
-            self.core.cache.rate_limit(&format!("emoji-deck:{user_id}"), 60, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_DECK, user_id, 60, MINUTE).await?;
 
             // A custom emoji can be pinned when it is in the catalogue. One
             // that was pinned before stays, even if it has left since: the
@@ -262,7 +262,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<ResetDeckResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("emoji-deck:{user_id}"), 60, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_DECK, user_id, 60, MINUTE).await?;
             deck::reset(&self.core, user_id).await?;
             let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             ok(ResetDeckResponse {
@@ -281,7 +281,7 @@ impl EmojiService for Emoji {
         handle(async {
             let user_id = ctx.user_id()?;
             let request = request.to_owned_message();
-            self.core.cache.rate_limit(&format!("emoji-use:{user_id}"), 120, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_USE, user_id, 120, MINUTE).await?;
             let items: Vec<Item> = request.emojis.iter().filter_map(|text| Item::parse(text)).collect();
             let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             usage::record(&self.core, &snapshot, user_id, &items).await?;
@@ -312,7 +312,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<ClearRecentEmojiResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("emoji-use:{user_id}"), 120, MINUTE).await?;
+            self.core.cache.rate_limit(limits::EMOJI_USE, user_id, 120, MINUTE).await?;
             usage::clear_recent(&self.core, user_id).await?;
             ok(ClearRecentEmojiResponse::default())
         })

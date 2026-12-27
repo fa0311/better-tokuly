@@ -146,12 +146,12 @@ impl Search {
         let caller = ctx.maybe_user_id()?;
         match caller {
             Some(user_id) => {
-                self.core.cache.rate_limit(&format!("search:{action}:u:{user_id}"), per_user, MINUTE).await?
+                self.core.cache.rate_limit(limits::SEARCH, format!("{action}:u:{user_id}"), per_user, MINUTE).await?
             }
             None => {
                 let ip = ctx.client().ip;
                 let address = if ip.is_empty() { "unknown" } else { ip.as_str() };
-                self.core.cache.rate_limit(&format!("search:{action}:ip:{address}"), anonymous, MINUTE).await?
+                self.core.cache.rate_limit(limits::SEARCH, format!("{action}:ip:{address}"), anonymous, MINUTE).await?
             }
         }
         Ok(caller)

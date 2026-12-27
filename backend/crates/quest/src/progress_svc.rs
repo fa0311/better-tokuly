@@ -144,13 +144,10 @@ impl Quest {
     pub(crate) async fn limit_lookups(&self, ctx: &RequestContext, viewer: Option<Uuid>) -> AppResult<()> {
         match viewer {
             Some(viewer) => {
-                self.core.cache.rate_limit(&format!("quest:lookup:{viewer}"), 300, Duration::from_secs(60)).await
+                self.core.cache.rate_limit(limits::QUEST_LOOKUP, viewer, 300, Duration::from_secs(60)).await
             }
             None => {
-                self.core
-                    .cache
-                    .rate_limit(&format!("quest:lookup:ip:{}", ctx.client().ip), 120, Duration::from_secs(60))
-                    .await
+                self.core.cache.rate_limit(limits::QUEST_LOOKUP_IP, ctx.client().ip, 120, Duration::from_secs(60)).await
             }
         }
     }
@@ -279,7 +276,7 @@ impl QuestService for Quest {
     ) -> ServiceResult<UpdatePreferencesResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            self.core.cache.rate_limit(&format!("quest:prefs:{user_id}"), 30, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::QUEST_PREFS, user_id, 30, Duration::from_secs(60)).await?;
             let profile = self
                 .save_preferences(
                     user_id,

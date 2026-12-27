@@ -55,7 +55,7 @@ impl Notes {
     /// twice changes nothing. Returns the note's counters afterwards.
     pub(crate) async fn react(&self, user_id: Uuid, note_id: Uuid, reaction: Reaction) -> AppResult<NoteCounters> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("notes:react:{user_id}"), REACTIONS_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::NOTES_REACT, user_id, REACTIONS_PER_MINUTE, Duration::from_secs(60)).await?;
         let viewer = Viewer::load(core, Some(user_id)).await?;
         let note = self.require_note(&viewer, note_id).await?;
         if reaction == Reaction::Renote {
@@ -208,7 +208,7 @@ impl Notes {
             || self
                 .core
                 .cache
-                .rate_limit(&format!("notes:views:{who}"), VIEW_REPORTS_PER_MINUTE, Duration::from_secs(60))
+                .rate_limit(limits::NOTES_VIEWS, &who, VIEW_REPORTS_PER_MINUTE, Duration::from_secs(60))
                 .await
                 .is_err()
         {

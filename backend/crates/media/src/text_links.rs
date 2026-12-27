@@ -200,10 +200,7 @@ pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult
     .await?;
     let Some((url, author)) = pending else { return Ok(()) };
     let wait = match author {
-        Some(author) => {
-            let key = format!("media:text-link:{author}");
-            core.cache.allowance(&key, LOOKUPS_PER_MINUTE, MINUTE).await.unwrap_or(Some(MINUTE))
-        }
+        Some(author) => core.cache.allowance(limits::MEDIA_TEXT_LINK, author, LOOKUPS_PER_MINUTE, MINUTE).await?,
         None => None,
     };
     let looked = match wait {
@@ -376,8 +373,7 @@ async fn walk_table(core: &Core, previews: &Previews, table: &TextTable, left: &
 
 /// Whether the walk may ask the server of `url` for one more page this minute.
 async fn has_room(core: &Core, url: &Url) -> bool {
-    let key = format!("media:text-walk:{}", server(url));
-    matches!(core.cache.allowance(&key, WALK_LINKS_PER_SERVER, MINUTE).await, Ok(None))
+    matches!(core.cache.allowance(limits::MEDIA_TEXT_WALK, server(url), WALK_LINKS_PER_SERVER, MINUTE).await, Ok(None))
 }
 
 /// Looks up the link of a text written earlier. Its card is stored with the

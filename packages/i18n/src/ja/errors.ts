@@ -1218,6 +1218,7 @@ export default {
   ALREADY_FRIENDS: "もうともだちだよ！",
   ASSET_NOT_VIDEO: "動画ファイルをえらんでね",
   BUS_UNAVAILABLE: "いまはうまくいかなかったよ。少し待ってからためしてね",
+  LIMIT_UNCOUNTED: "いまはうまくいかなかったよ。少し待ってからためしてね",
   CANNOT_FRIEND_SELF: "自分とはともだちになれないよ",
   CHECKSUM_MISMATCH: "アップロードがこわれたみたい。もう一度ためしてね",
   CIRCLE_REQUIRED: "サークルをえらんでね",

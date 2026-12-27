@@ -183,7 +183,7 @@ impl Plans {
 
     /// One account may write this many countdowns (new or changed) in an hour.
     async fn limit_countdown_writes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("plans:countdown:{user_id}"), 120, StdDuration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::PLANS_COUNTDOWN, user_id, 120, StdDuration::from_secs(3600)).await
     }
 
     /// The countdown as its owner sees it, with who it is shared with.

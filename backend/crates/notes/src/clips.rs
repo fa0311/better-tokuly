@@ -171,8 +171,8 @@ fn only_for(owner: Uuid, notes: &[Uuid]) -> HashMap<Uuid, HashSet<Uuid>> {
 }
 
 impl Notes {
-    async fn clip_rate_limit(&self, user_id: Uuid, what: &str, max: u32, window: Duration) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("notes:clip-{what}:{user_id}"), max, window).await
+    async fn clip_rate_limit(&self, user_id: Uuid, limit: Limit, max: u32, window: Duration) -> AppResult<()> {
+        self.core.cache.rate_limit(limit, user_id, max, window).await
     }
 
     /// The clip as the viewer may see it, or `CLIP_NOT_FOUND`.
@@ -215,7 +215,7 @@ impl Notes {
 
     /// Creates a clip of `owner` (at most [`MAX_CLIPS`]).
     pub(crate) async fn create_clip(&self, owner: Uuid, input: ClipInput) -> AppResult<Clip> {
-        self.clip_rate_limit(owner, "create", CREATES_PER_HOUR, Duration::from_secs(3600)).await?;
+        self.clip_rate_limit(owner, limits::NOTES_CLIP_CREATE, CREATES_PER_HOUR, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
         // Whether they are suspended is copied under their lock, as on a note of theirs.
         let (state, _) = authors::hold_author(&mut tx, owner).await?;
@@ -246,7 +246,7 @@ impl Notes {
     /// Changes one of `owner`'s clips. Turning it public or private moves
     /// the clip count of every note in it.
     pub(crate) async fn update_clip(&self, owner: Uuid, clip_id: Uuid, input: ClipInput) -> AppResult<Clip> {
-        self.clip_rate_limit(owner, "change", CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
+        self.clip_rate_limit(owner, limits::NOTES_CLIP_CHANGE, CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let was_public = lock_own_clip(&mut tx, owner, clip_id).await?;
         let notes = match was_public != input.public {
@@ -273,7 +273,7 @@ impl Notes {
 
     /// Deletes one of `owner`'s clips.
     pub(crate) async fn delete_clip(&self, owner: Uuid, clip_id: Uuid) -> AppResult<()> {
-        self.clip_rate_limit(owner, "change", CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
+        self.clip_rate_limit(owner, limits::NOTES_CLIP_CHANGE, CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let moved = delete_clip_in(&mut tx, owner, clip_id).await?;
         tx.commit().await?;
@@ -284,7 +284,7 @@ impl Notes {
     /// Puts a note the owner may see into one of their clips (at most
     /// [`MAX_NOTES_PER_CLIP`]). Adding a note twice changes nothing.
     pub(crate) async fn add_note_to_clip(&self, owner: Uuid, clip_id: Uuid, note_id: Uuid) -> AppResult<Clip> {
-        self.clip_rate_limit(owner, "items", ITEM_CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
+        self.clip_rate_limit(owner, limits::NOTES_CLIP_ITEMS, ITEM_CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let viewer = Viewer::load(&self.core, Some(owner)).await?;
         // Whether the clip is the caller's comes first: a hidden note must
         // not be told apart from a missing one through someone else's clip.
@@ -330,7 +330,7 @@ impl Notes {
     /// Takes a note out of one of `owner`'s clips, if it is there (the
     /// note need not be visible any more).
     pub(crate) async fn remove_note_from_clip(&self, owner: Uuid, clip_id: Uuid, note_id: Uuid) -> AppResult<Clip> {
-        self.clip_rate_limit(owner, "items", ITEM_CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
+        self.clip_rate_limit(owner, limits::NOTES_CLIP_ITEMS, ITEM_CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let public = lock_own_clip(&mut tx, owner, clip_id).await?;
         let locked = lock_notes(&mut tx, &[note_id]).await?;

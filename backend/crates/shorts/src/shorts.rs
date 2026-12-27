@@ -732,8 +732,10 @@ impl Shorts {
     async fn charge_mentions(&self, owner_id: Uuid, mentions: &[StoredMention], told: &[Uuid]) -> AppResult<()> {
         let fresh = mentions.iter().filter(|mention| mention.user_id != owner_id && !told.contains(&mention.user_id));
         for _ in fresh {
-            let key = format!("shorts-mention:{owner_id}");
-            self.core.cache.rate_limit(&key, MENTIONS_PER_HOUR, Duration::from_secs(3600)).await?;
+            self.core
+                .cache
+                .rate_limit(limits::SHORTS_MENTION, owner_id, MENTIONS_PER_HOUR, Duration::from_secs(3600))
+                .await?;
         }
         Ok(())
     }

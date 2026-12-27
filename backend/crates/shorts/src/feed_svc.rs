@@ -70,7 +70,7 @@ impl ShortFeedService for Shorts {
                 Some(user_id) => user_id.to_string(),
                 None => format!("ip:{}", ctx.client().ip),
             };
-            self.core.cache.rate_limit(&format!("shorts-foryou:{who}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::SHORTS_FORYOU, &who, 120, Duration::from_secs(60)).await?;
             let page = feed_page(request.page.as_option());
             let (items, info) = self.for_you(&viewer, &who, &page).await?;
             ok(GetForYouFeedResponse { items, page: info.into(), ..Default::default() })
@@ -117,7 +117,7 @@ impl ShortFeedService for Shorts {
             let ip = ctx.client().ip.to_string();
             let req = request.to_owned_message();
             let who = signals::viewer_key(core, viewer.user_id, &ip);
-            core.cache.rate_limit(&format!("shorts-report:{who}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::SHORTS_REPORT, &who, 120, Duration::from_secs(60)).await?;
             let references: Vec<&str> = req.reports.iter().map(|report| report.short_id.as_str()).collect();
             let named = self.reported_shorts(&references).await?;
             let reports: Vec<Report> = req
@@ -152,7 +152,7 @@ impl ShortFeedService for Shorts {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(&self.core, Some(user_id)).await?;
             let short = shorts::find_watchable(self, &viewer, request.short_id).await?;
-            self.core.cache.rate_limit(&format!("shorts-hide:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::SHORTS_HIDE, user_id, 120, Duration::from_secs(60)).await?;
             self.hide(user_id, &short).await?;
             ok(MarkNotInterestedResponse::default())
         })

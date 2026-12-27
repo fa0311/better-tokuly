@@ -257,6 +257,26 @@ async fn an_external_geocoder_answers_search_and_reverse_geocoding() {
 }
 
 #[tokio::test]
+async fn only_what_the_outside_geocoder_is_asked_counts_against_a_limit() {
+    let photon = StandIn::start().await;
+    let outside = start_with(GeoConfig { geocoder_url: photon.url.clone(), ..Default::default() }).await;
+    let bundled = start_with(GeoConfig::default()).await;
+    for (ctx, end) in [(&outside, Some("RATE_LIMITED")), (&bundled, None)] {
+        let aoi = ctx.app.user("aoi").await;
+        let request = SearchPlacesRequest { query: "モカ".into(), limit: 1, ..Default::default() };
+        let search = async || {
+            let found = ctx.places::<_, SearchPlacesResponse>("SearchPlaces", &aoi, &request).await;
+            found.err().map(|refused| refused.reason)
+        };
+        for nth in 1..=120 {
+            assert_eq!(search().await, None, "{nth}");
+        }
+        assert_eq!(search().await.as_deref(), end);
+    }
+    assert_eq!(photon.requests("/api").len(), 120);
+}
+
+#[tokio::test]
 async fn a_routing_engine_gives_real_routes() {
     let valhalla = StandIn::start().await;
     let ctx = start_with(GeoConfig { routing_url: valhalla.url.clone(), ..Default::default() }).await;

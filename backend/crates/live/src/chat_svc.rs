@@ -43,7 +43,7 @@ impl Live {
     /// Moderation acts are pushed to everyone watching; one account may
     /// perform only so many a minute.
     async fn limit_moderation(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("live-moderate:{user_id}"), 120, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::LIVE_MODERATE, user_id, 120, Duration::from_secs(60)).await
     }
 
     /// A channel named by a client, for someone who claims to moderate it.
@@ -132,7 +132,7 @@ impl LiveChatService for Live {
                 streams::find_by_id(core, stream_id).await?.ok_or_else(streams::not_found)?
             };
             let caller = viewer.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            core.cache.rate_limit(&format!("live-replay:{caller}"), 240, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_REPLAY, caller, 240, Duration::from_secs(60)).await?;
             let (from, to) = (request.from_offset_ms, request.to_offset_ms);
             let mut rows = chat::replay(core, stream.id, from, to, &viewer.blocked, chat::REPLAY_LIMIT + 1).await?;
             let truncated = rows.len() as i64 > chat::REPLAY_LIMIT;
@@ -410,7 +410,7 @@ impl LiveChatService for Live {
             let user_id = ctx.user_id()?;
             let channel = channels::require_owned_ref(&self.core, user_id, request.channel_id).await?;
             // An appointment notifies its target.
-            self.core.cache.rate_limit(&format!("live-appoint:{user_id}"), 20, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::LIVE_APPOINT, user_id, 20, Duration::from_secs(3600)).await?;
             let moderator = self.appoint_moderator(&channel, parse_id(request.user_id)?).await?;
             ok(AddModeratorResponse { moderator: Some(moderator).into(), ..Default::default() })
         })

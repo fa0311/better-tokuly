@@ -197,7 +197,7 @@ impl LiveStreamService for Live {
                 chat: req.chat.into_option(),
                 on_map: req.on_map,
             };
-            core.cache.rate_limit(&format!("live-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::LIVE_CREATE, user_id, 30, Duration::from_secs(3600)).await?;
             let row = streams::create(core, &channel, self.cfg.max_open_streams, edit).await?;
             audience::leave_out_streamer(core, &row).await?;
             ok(CreateStreamResponse {
@@ -248,7 +248,7 @@ impl LiveStreamService for Live {
                 on_map: false,
             };
             // Every edit is pushed to the stream's viewers and widgets.
-            core.cache.rate_limit(&format!("live-update:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_UPDATE, user_id, 60, Duration::from_secs(60)).await?;
             let updated = streams::update(core, &stream, edit).await?;
             if !updated.is_ended() {
                 self.push_stream_updated(&updated).await;
@@ -441,7 +441,7 @@ impl LiveStreamService for Live {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let page = Page::from_view(request.page.as_option(), 100);
-            core.cache.rate_limit(&format!("live-lists:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_LISTS, user_id, 60, Duration::from_secs(60)).await?;
             // Subscriptions belong to the video domain, which answers "is
             // this user subscribed to this channel": the streams that could
             // be listed are read first and then narrowed down channel by
@@ -538,7 +538,7 @@ impl LiveStreamService for Live {
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
             // Counted for whose key it is, as each replaces its own only.
             let whose = ctx.auth()?.api_token.as_ref().map_or(user_id, |token| token.id);
-            core.cache.rate_limit(&format!("live-key:{whose}"), 10, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::LIVE_KEY, whose, 10, Duration::from_secs(3600)).await?;
             let (stream, key) = self.give_key(&ctx, stream.id, true).await?;
             ok(RotateStreamKeyResponse { ingest: Some(self.ingest_info(&stream, &key)?).into(), ..Default::default() })
         })
@@ -557,7 +557,7 @@ impl LiveStreamService for Live {
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
             if stream.is_upcoming() {
                 self.require_media_server()?;
-                core.cache.rate_limit(&format!("live-start:{user_id}"), 30, Duration::from_secs(60)).await?;
+                core.cache.rate_limit(limits::LIVE_START, user_id, 30, Duration::from_secs(60)).await?;
                 if !stream.encoder_connected {
                     // The reconciler may not have looked yet: ask the media server now.
                     if let Some(path) = self.media_path(&stream.media_path()).await?.filter(|path| path.online) {
@@ -620,7 +620,7 @@ impl LiveStreamService for Live {
                     "STREAM_ALREADY_STARTED",
                     "this stream has already started"
                 );
-                core.cache.rate_limit(&format!("live-reminder:{user_id}"), 60, Duration::from_secs(60)).await?;
+                core.cache.rate_limit(limits::LIVE_REMINDER, user_id, 60, Duration::from_secs(60)).await?;
                 sqlx::query("INSERT INTO live_reminders (stream_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
                     .bind(stream.id)
                     .bind(user_id)
@@ -655,7 +655,7 @@ impl LiveStreamService for Live {
             };
             let interval = self.cfg.report_interval_seconds;
             core.cache
-                .rate_limit(&format!("live-watch:{}:{}", stream.id, key.member()), 20, Duration::from_secs(60))
+                .rate_limit(limits::LIVE_WATCH, format!("{}:{}", stream.id, key.member()), 20, Duration::from_secs(60))
                 .await?;
             if stream.is_live() {
                 if viewer.is(stream.owner_id) {
@@ -721,7 +721,7 @@ impl LiveStreamService for Live {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let stream = streams::find_watchable(core, &viewer, request.stream_id).await?;
             access::require_moderator(core, stream.channel_id, stream.owner_id, user_id).await?;
-            core.cache.rate_limit(&format!("live-lists:{user_id}"), 60, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_LISTS, user_id, 60, Duration::from_secs(60)).await?;
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<(i64, Uuid)> = page.decode()?;
             // People in a block relation with the caller (a moderator) stay hidden from them here too.
@@ -790,7 +790,7 @@ impl LiveStreamService for Live {
             ensure!(target.channel_id != stream.channel_id, invalid, "RAID_SELF", "a channel cannot raid itself");
             ensure!(target.is_live(), precondition, "RAID_TARGET_NOT_LIVE", "the stream to raid is not on air");
             raids::check_policy(core, target.channel_id, target.owner_id, user_id).await?;
-            core.cache.rate_limit(&format!("live-raid:{user_id}"), 5, Duration::from_secs(3600)).await?;
+            core.cache.rate_limit(limits::LIVE_RAID, user_id, 5, Duration::from_secs(3600)).await?;
             let viewers = stream.viewer_count;
             let raiders = channels::summaries(core, &[stream.channel_id]).await?.remove(&stream.channel_id);
             let target_summary = streams::summary(core, &target).await?;
@@ -894,7 +894,7 @@ impl LiveStreamService for Live {
             let channel = channels::require_owned_ref(core, user_id, request.channel_id).await?;
             // The request's rules leave a known policy other than UNSPECIFIED.
             let policy = request.accept_from.as_known().unwrap_or(RaidPolicy::RAID_POLICY_EVERYONE);
-            core.cache.rate_limit(&format!("live-raid-settings:{user_id}"), 30, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_RAID_SETTINGS, user_id, 30, Duration::from_secs(60)).await?;
             raids::set_policy(core, channel.id, channel.owner_id, policy).await?;
             ok(SetRaidSettingsResponse { settings: Some(self.raid_settings(policy)).into(), ..Default::default() })
         })

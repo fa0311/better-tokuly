@@ -22,7 +22,7 @@ impl LiveAnalyticsService for Live {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
-            core.cache.rate_limit(&format!("live-dashboard:{user_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_DASHBOARD, user_id, 120, Duration::from_secs(60)).await?;
             if stream.is_live() {
                 // Polling the dashboard is looking at it: gifts need no extra notification.
                 audience::mark_dashboard_open(core, &stream, self.cfg.report_interval_seconds).await?;
@@ -44,7 +44,7 @@ impl LiveAnalyticsService for Live {
             let user_id = ctx.user_id()?;
             let stream = streams::find_owned(&self.core, user_id, request.stream_id).await?;
             // The report is computed from the analytics store on every call.
-            self.core.cache.rate_limit(&format!("live-analytics:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::LIVE_ANALYTICS, user_id, 60, Duration::from_secs(60)).await?;
             let analytics = analytics::stream_analytics(&self.core, &stream).await?;
             ok(GetStreamAnalyticsResponse { analytics: Some(analytics).into(), ..Default::default() })
         })

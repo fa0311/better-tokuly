@@ -378,7 +378,7 @@ impl Notes {
     pub(crate) async fn ask_again(&self, user_id: Uuid, note_id: Uuid) -> AppResult<NoteRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:ask-again:{user_id}"), ASKED_AGAIN_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_ASK_AGAIN, user_id, ASKED_AGAIN_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let note = self.own_note(user_id, note_id).await?;
         let mut tx = self.core.db.begin().await?;

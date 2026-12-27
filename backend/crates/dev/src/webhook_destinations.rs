@@ -166,22 +166,22 @@ impl Dev {
         let (window, person, host) = match purpose {
             Purpose::Message => (
                 MINUTE,
-                (format!("dev-webhook-out:{}:{name}", webhook.person_id), self.cfg.webhook_rate_per_minute),
-                (format!("dev-webhook-host:{name}"), self.cfg.webhook_host_rate_per_minute),
+                (limits::DEV_WEBHOOK_OUT, format!("{}:{name}", webhook.person_id), self.cfg.webhook_rate_per_minute),
+                (limits::DEV_WEBHOOK_HOST, name, self.cfg.webhook_host_rate_per_minute),
             ),
             Purpose::Challenge { asked_by, .. } => (
                 HOUR,
-                (format!("dev-webhook-challenge:{asked_by}:{name}"), CHALLENGES_OF_A_PERSON),
-                (format!("dev-webhook-challenge-host:{name}"), CHALLENGES_OF_ALL),
+                (limits::DEV_WEBHOOK_CHALLENGE, format!("{asked_by}:{name}"), CHALLENGES_OF_A_PERSON),
+                (limits::DEV_WEBHOOK_CHALLENGE_HOST, name, CHALLENGES_OF_ALL),
             ),
         };
         let shared = purpose != Purpose::Message || webhook.host_proved_at.is_none();
         // The setting 0 is no limit.
-        let (kinds, budgets): (Vec<Budget>, Vec<(String, u32)>) =
+        let (kinds, budgets): (Vec<Budget>, Vec<(Limit, String, u32)>) =
             [Some((Budget::Person, person)), shared.then_some((Budget::Host, host))]
                 .into_iter()
                 .flatten()
-                .filter(|(_, (_, max))| *max > 0)
+                .filter(|(_, (_, _, max))| *max > 0)
                 .unzip();
         let full = self.core.cache.allowance_in_all(&budgets, window).await?;
         Ok(full.map(|(index, wait)| (kinds[index], wait)))

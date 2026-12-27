@@ -211,10 +211,7 @@ impl Ask {
             by_this_key: bool,
         }
         check_key(key)?;
-        self.core
-            .cache
-            .rate_limit(&format!("ask:hint:{receiver}"), PURCHASES_PER_MINUTE, Duration::from_secs(60))
-            .await?;
+        self.core.cache.rate_limit(limits::ASK_HINT, receiver, PURCHASES_PER_MINUTE, Duration::from_secs(60)).await?;
         let flame = self.received_flame(receiver, flame_id).await?;
         let mut bought: Vec<Bought> = sqlx::query_as(
             "SELECT position, flame_id, kind, value, $2 = ANY(request_keys) AS by_this_key

@@ -183,7 +183,7 @@ impl Community {
     /// The hourly allowance of removals, bans and timeouts of one staff
     /// member: each of them notifies its target.
     async fn sanction_limit(&self, actor: Uuid) -> AppResult<()> {
-        self.limit("sanction", actor, 120, Duration::from_secs(3600)).await
+        self.limit(limits::COMMUNITY_SANCTION, actor, 120, Duration::from_secs(3600)).await
     }
 
     /// Bans a user, removing them if they are a member. Needs
@@ -860,7 +860,7 @@ impl Community {
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to look"
         );
-        self.limit("reveal", actor, REVEALS_PER_HOUR, Duration::from_secs(3600)).await?;
+        self.limit(limits::COMMUNITY_REVEAL, actor, REVEALS_PER_HOUR, Duration::from_secs(3600)).await?;
         Ok(())
     }
 

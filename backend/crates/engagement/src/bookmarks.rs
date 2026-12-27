@@ -172,7 +172,7 @@ impl Engagement {
     async fn bookmark_rate_limit(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("engagement:bookmark:{user_id}"), CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::ENGAGEMENT_BOOKMARK, user_id, CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await
     }
 
