@@ -998,7 +998,6 @@ test("a hint bought on another device meanwhile is given, not the next one sold"
   const [voter] = await circleOf(request, me, 4);
   await sendFlame(request, voter!, me);
   await grantCoins(request, me);
-  await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "/ask/flames");
   const flame = page.getByTestId("flame-row").first();
   await flame.getByRole("button", { name: /ヒントを見る/ }).click({ timeout: 20_000 });
