@@ -1,0 +1,424 @@
+//! What accounts had to say to a server while nothing could be sent there (staff suspended it, or the switch for
+//! federation was off) is told once when it can be.
+use serde_json::{Value, json};
+use tokuly_federation::{Federation, FederationConfig, delivery::Outcome};
+use tokuly_testkit::TestUser;
+use uuid::Uuid;
+
+use crate::{
+    common::*,
+    keys::{kept, key_of, known_at, known_to, replace_key},
+};
+
+/// A decision about a server; `UNSPECIFIED`: there is none any more.
+async fn decide(ctx: &Ctx, staff: &TestUser, host: &str, policy: &str) {
+    let decision = json!({ "host": host, "policy": format!("INSTANCE_POLICY_{policy}"), "reason": "スパム" });
+    ctx.admin("SetInstancePolicy", Some(staff), decision).await.unwrap();
+}
+
+async fn followed(ctx: &Ctx, name: &str, remote: &Remote) -> TestUser {
+    let user = ctx.federating(name).await;
+    follower(ctx, &user, remote, "alice").await;
+    user
+}
+
+async fn turn(ctx: &Ctx, user: &TestUser, on: bool) {
+    ctx.rpc("UpdateFederationSettings", Some(user), json!({ "enabled": on })).await.unwrap();
+}
+
+/// What `remote` got of `actor` since the first `before` requests.
+fn heard(remote: &Remote, before: usize, actor: &str) -> Vec<Received> {
+    remote.received().split_off(before).into_iter().filter(|got| got.activity()["actor"] == actor).collect()
+}
+
+/// The one thing it got.
+async fn heard_once(ctx: &Ctx, remote: &Remote, before: usize, user: &TestUser) -> (Received, Value) {
+    let mut got = heard(remote, before, &ctx.actor_url(user).await);
+    assert_eq!(got.len(), 1, "{:?}", got.iter().map(Received::activity).collect::<Vec<_>>());
+    let got = got.remove(0);
+    let activity = got.activity();
+    (got, activity)
+}
+
+/// Days go by for everything that is kept of the account for a time.
+async fn days_pass(ctx: &Ctx, user: &TestUser) {
+    for sql in [
+        "UPDATE federation_accounts SET disabled_at = disabled_at - interval '9 days' WHERE user_id = $1",
+        "UPDATE federation_key_handovers SET owed_since = owed_since - interval '1 day' WHERE user_id = $1",
+    ] {
+        sqlx::query(sql).bind(user.id).execute(&ctx.app.core.db).await.unwrap();
+    }
+    ctx.purge().await;
+}
+
+#[tokio::test]
+async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
+    let ctx = start().await;
+    let (remote, new) = (Remote::start().await, Remote::start().await);
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let [rekeyed, suspended, left, moved, same, gone] = [
+        followed(&ctx, "rekeyed", &remote).await,
+        followed(&ctx, "suspended", &remote).await,
+        followed(&ctx, "left", &remote).await,
+        followed(&ctx, "moved", &remote).await,
+        followed(&ctx, "same", &remote).await,
+        followed(&ctx, "gone", &remote).await,
+    ];
+    let everyone = [&rekeyed, &suspended, &left, &moved, &same, &gone];
+    let (note, _) = published(&ctx, &rekeyed).await;
+    let gone_actor = ctx.actor_url(&gone).await;
+    turn(&ctx, &gone, false).await;
+    for user in everyone {
+        ctx.deliver_all(user).await;
+    }
+    assert!(known_to(&ctx, &gone).await.is_empty());
+    let olds = [key_of(&ctx, &rekeyed).await, key_of(&ctx, &left).await];
+
+    // One key was replaced just before: its `Update` still waits.
+    replace_key(&ctx, &rekeyed).await;
+    decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    let before = remote.received().len();
+    let key = replace_key(&ctx, &rekeyed).await;
+    replace_key(&ctx, &left).await;
+    turn(&ctx, &left, false).await;
+    ctx.set_banned(&suspended, true).await;
+    ctx.account_event(&suspended, "banned").await;
+    new.alias("moved", &ctx.actor_url(&moved).await);
+    ctx.rpc("MoveAccount", Some(&moved), json!({ "account": new.actor("moved") })).await.unwrap();
+    for user in everyone {
+        ctx.deliver_all(user).await;
+        assert!(ctx.pending(user).await.is_empty(), "nothing is kept waiting");
+        days_pass(&ctx, user).await;
+        days_pass(&ctx, user).await;
+        days_pass(&ctx, user).await;
+    }
+    let guard = only_pass().await;
+    ctx.fed.tell_missed().await.unwrap();
+    drop(guard);
+    for user in everyone {
+        assert!(ctx.pending(user).await.is_empty());
+    }
+    assert_eq!(remote.received().len(), before, "nothing while it is suspended");
+    // A note that is gone is told all the same, and waits for nothing that will not go.
+    assert_eq!(deleted(&ctx, &rekeyed, note).await, ["delete"]);
+    assert!(ctx.pending(&rekeyed).await.is_empty());
+    let before = remote.received().len();
+
+    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    for _ in 0..2 {
+        for user in everyone {
+            tell_missed(&ctx, user).await;
+            ctx.time_passes(user).await;
+            ctx.deliver_all(user).await;
+        }
+    }
+    let (sent, update) = heard_once(&ctx, &remote, before, &rekeyed).await;
+    assert_eq!((&update["type"], &update["object"]["publicKey"]["publicKeyPem"]), (&json!("Update"), &json!(key)));
+    assert!(sent.signed_by(&olds[0]), "in words it can check");
+    let (_, update) = heard_once(&ctx, &remote, before, &suspended).await;
+    assert_eq!((&update["type"], &update["object"]["suspended"]), (&json!("Update"), &json!(true)));
+    let (_, update) = heard_once(&ctx, &remote, before, &moved).await;
+    assert_eq!((&update["type"], &update["object"]["movedTo"]), (&json!("Update"), &json!(new.actor("moved"))));
+    let (_, update) = heard_once(&ctx, &remote, before, &same).await;
+    assert_eq!(update["type"], "Update");
+    let (sent, farewell) = heard_once(&ctx, &remote, before, &left).await;
+    assert_eq!((&farewell["type"], &farewell["object"]), (&json!("Delete"), &json!(ctx.actor_url(&left).await)));
+    assert!(sent.signed_by(&olds[1]));
+    assert!(heard(&remote, before, &gone_actor).is_empty(), "it took the farewell before");
+
+    assert!(known_to(&ctx, &left).await.is_empty(), "taken, as any farewell");
+    for user in [&rekeyed, &left] {
+        assert_eq!(kept(&ctx, user).await, 0);
+    }
+    // What follows is signed with the new key.
+    follower(&ctx, &rekeyed, &remote, "alice").await;
+    published(&ctx, &rekeyed).await;
+    assert!(remote.received().pop().unwrap().signed_by(&key));
+}
+
+/// An erased account is kept for its farewell, with the key the server knows, and goes with it.
+#[tokio::test]
+async fn an_account_erased_meanwhile_says_farewell_when_the_server_is_let_back() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = followed(&ctx, "yui", &remote).await;
+    let actor = ctx.actor_url(&yui).await;
+    let old = key_of(&ctx, &yui).await;
+    decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    replace_key(&ctx, &yui).await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.account_event(&yui, "deleted").await;
+    ctx.deliver_all(&yui).await;
+    let before = remote.received().len();
+    for _ in 0..4 {
+        days_pass(&ctx, &yui).await;
+    }
+    decide(&ctx, &staff, &remote.host(), "LIMIT").await;
+    tell_missed(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    let sent = remote.received().split_off(before);
+    assert_eq!(sent.len(), 1);
+    assert_eq!((&sent[0].activity()["type"], &sent[0].activity()["object"]), (&json!("Delete"), &json!(actor)));
+    assert!(sent[0].signed_by(&old));
+    ctx.purge().await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_accounts WHERE user_id = $1")
+        .bind(yui.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn what_the_switch_cancelled_is_told_once_when_it_is_on_again() {
+    let ctx = start().await;
+    let (remote, new) = (Remote::start().await, Remote::start().await);
+    let off = Federation::new(
+        ctx.app.core.clone(),
+        ctx.app.identity.clone(),
+        FederationConfig { enabled: false, allow_loopback: true, ..Default::default() },
+    )
+    .unwrap();
+    let [rekeyed, suspended, moved, left] = [
+        followed(&ctx, "rekeyed", &remote).await,
+        followed(&ctx, "suspended", &remote).await,
+        followed(&ctx, "moved", &remote).await,
+        followed(&ctx, "left", &remote).await,
+    ];
+    let everyone = [&rekeyed, &suspended, &moved, &left];
+    let old = key_of(&ctx, &rekeyed).await;
+    let before = remote.received().len();
+    let key = replace_key(&ctx, &rekeyed).await;
+    ctx.set_banned(&suspended, true).await;
+    ctx.account_event(&suspended, "banned").await;
+    new.alias("moved", &ctx.actor_url(&moved).await);
+    ctx.rpc("MoveAccount", Some(&moved), json!({ "account": new.actor("moved") })).await.unwrap();
+    turn(&ctx, &left, false).await;
+    // All queued, and none sent when the switch goes off.
+    let guard = only_pass().await;
+    for user in everyone {
+        for (id, kind, _) in ctx.pending(user).await {
+            let outcome = off.deliver(id).await.unwrap().unwrap();
+            let expected = match kind.as_str() {
+                "delete_actor" => Outcome::Delivered,
+                _ => Outcome::Cancelled("the server does not federate"),
+            };
+            assert_eq!(outcome, expected);
+        }
+    }
+    assert_eq!([missed(&ctx, &rekeyed).await, missed(&ctx, &left).await], [1, 0]);
+    off.tell_missed().await.unwrap();
+    assert_eq!(missed(&ctx, &rekeyed).await, 1, "still off");
+    drop(guard);
+    ctx.purge().await;
+    assert_eq!(kept(&ctx, &rekeyed).await, 1);
+
+    for _ in 0..2 {
+        for user in everyone {
+            tell_missed(&ctx, user).await;
+            ctx.deliver_all(user).await;
+        }
+    }
+    let (sent, update) = heard_once(&ctx, &remote, before, &rekeyed).await;
+    assert!(sent.signed_by(&old) && update["object"]["publicKey"]["publicKeyPem"] == key);
+    assert_eq!(heard_once(&ctx, &remote, before, &suspended).await.1["object"]["suspended"], true);
+    assert_eq!(heard_once(&ctx, &remote, before, &moved).await.1["object"]["movedTo"], new.actor("moved"));
+    assert_eq!(heard_once(&ctx, &remote, before, &left).await.1["type"], "Delete");
+}
+
+/// What is said anyway before the pass comes says everything: the pass has nothing to add.
+#[tokio::test]
+async fn an_update_queued_before_the_pass_is_the_one_that_tells() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = followed(&ctx, "yui", &remote).await;
+    decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    replace_key(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    let _alone = only_pass().await;
+    assert_eq!(missed(&ctx, &yui).await, 1);
+    // Marked again by the pass that finds the server let back, so that one has been.
+    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    sqlx::query("UPDATE federation_instances SET let_back_at = NULL WHERE host = $1")
+        .bind(remote.host())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let before = remote.received().len();
+    replace_key(&ctx, &yui).await;
+    assert_eq!(missed(&ctx, &yui).await, 0);
+    ctx.fed.tell_missed().await.unwrap();
+    ctx.deliver_all(&yui).await;
+    heard_once(&ctx, &remote, before, &yui).await;
+}
+
+async fn queued(ctx: &Ctx, user: &TestUser, host: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM federation_deliveries WHERE user_id = $1 AND inbox LIKE 'https://' || $2 || '/%'",
+    )
+    .bind(user.id)
+    .bind(host)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_account_known_at_many_addresses_is_told_over_several_passes_and_two_at_once_tell_once() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    sqlx::query(
+        "INSERT INTO federation_known_to (user_id, inbox)
+         SELECT $1, 'https://' || $2 || '/users/' || n || '/inbox' FROM generate_series(1, 3000) n",
+    )
+    .bind(yui.id)
+    .bind(&host)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    // One pass at a time from here on, but for the two of this test.
+    let _alone = only_pass().await;
+    decide(&ctx, &staff, &host, "SUSPEND").await;
+    decide(&ctx, &staff, &host, "UNSPECIFIED").await;
+    assert_eq!(queued(&ctx, &yui, &host).await, 0, "not in the request");
+    let mut sizes = Vec::new();
+    while queued(&ctx, &yui, &host).await < 3000 {
+        let before = queued(&ctx, &yui, &host).await;
+        let (one, other) = tokio::join!(ctx.fed.tell_missed(), ctx.fed.tell_missed());
+        one.unwrap();
+        other.unwrap();
+        sizes.push(queued(&ctx, &yui, &host).await - before);
+    }
+    // Two passes that look one after the other are two turns.
+    assert!(sizes.len() >= 3 && sizes.iter().all(|size| (0..=1000).contains(size)), "{sizes:?}");
+    ctx.fed.tell_missed().await.unwrap();
+    let (all, addresses): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(DISTINCT inbox) FROM federation_deliveries WHERE user_id = $1 AND kind = 'update_actor'",
+    )
+    .bind(yui.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!((all, addresses), (3000, 3000));
+    assert_eq!(missed(&ctx, &yui).await, 0);
+}
+
+/// A decision covers the names below a server, and a name is one however it is written.
+#[tokio::test]
+async fn a_name_that_another_decision_suspends_is_told_when_that_ends() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let label = Uuid::now_v7().simple().to_string();
+    let domain = format!("{label}.example");
+    let [open, closed, spelled, beside] =
+        [format!("a.{domain}"), format!("b.{domain}"), format!("とくりー.{domain}"), format!("not{domain}")];
+    for host in [&open, &closed, &spelled, &beside] {
+        known_at(&ctx, &yui, host, &["/inbox"]).await;
+    }
+    let _alone = only_pass().await;
+    decide(&ctx, &staff, &domain, "SUSPEND").await;
+    decide(&ctx, &staff, &closed, "SUSPEND").await;
+    decide(&ctx, &staff, &domain, "UNSPECIFIED").await;
+    let told = async || {
+        ctx.fed.tell_missed().await.unwrap();
+        let mut told = Vec::new();
+        for host in [&open, &closed, &spelled, &beside] {
+            told.push(queued(&ctx, &yui, host).await);
+        }
+        told
+    };
+    assert_eq!(told().await, [1, 0, 1, 0]);
+    decide(&ctx, &staff, &closed, "SILENCE").await;
+    assert_eq!(told().await, [1, 1, 1, 0]);
+}
+
+/// One account that cannot be told keeps no other from its turn, and has its own behind them.
+#[tokio::test]
+async fn an_account_that_fails_keeps_no_other_from_hearing() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    let (fails, other) = (ctx.federating("a").await, ctx.federating("b").await);
+    for user in [&fails, &other] {
+        known_at(&ctx, user, &host, &["/inbox"]).await;
+    }
+    let _alone = only_pass().await;
+    // Its key is still to be told there: a row the pass changes.
+    replace_key(&ctx, &fails).await;
+    decide(&ctx, &staff, &host, "SUSPEND").await;
+    decide(&ctx, &staff, &host, "UNSPECIFIED").await;
+    ctx.app.refuse_changes("federation_key_handovers", "user_id", fails.id).await;
+    ctx.fed.tell_missed().await.unwrap_err();
+    assert!(ctx.pending(&fails).await.is_empty());
+    assert_eq!(ctx.pending(&other).await.len(), 1);
+    assert_eq!([missed(&ctx, &fails).await, missed(&ctx, &other).await], [1, 0]);
+    // Not in the way of the other tests.
+    for sql in [
+        "DELETE FROM federation_known_to WHERE user_id = $1",
+        "DELETE FROM federation_key_handovers WHERE user_id = $1",
+    ] {
+        sqlx::query(sql).bind(fails.id).execute(&ctx.app.core.db).await.unwrap();
+    }
+}
+
+/// What was missed before there was a mark, as far as it is known.
+#[tokio::test]
+async fn servers_let_back_before_and_what_the_switch_cancelled_before_are_carried_over() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let host = |name: &str| format!("{name}.{}.example", yui.id.simple());
+    let _alone = only_pass().await;
+    for (name, then) in [("back", "UNSPECIFIED"), ("closed", "SUSPEND")] {
+        decide(&ctx, &staff, &host(name), "SUSPEND").await;
+        decide(&ctx, &staff, &host(name), then).await;
+    }
+    decide(&ctx, &staff, &host("silenced"), "SILENCE").await;
+    for name in ["cancelled", "told"] {
+        known_at(&ctx, &yui, &host(name), &["/inbox"]).await;
+        sqlx::query(
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity, batch, status, last_error)
+             VALUES ($1, 'update_actor', $2, 'https://' || $2 || '/inbox', '{}', uuidv7(), $3, $4)",
+        )
+        .bind(yui.id)
+        .bind(host(name))
+        .bind(if name == "told" { "delivered" } else { "cancelled" })
+        .bind(if name == "told" { "" } else { "the server does not federate" })
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    }
+    let mut tx = alone_with(&ctx.app.core.db, "federation_known_to, federation_instances").await;
+    sqlx::raw_sql(concat!(
+        "ALTER TABLE federation_known_to DROP COLUMN missed_since; ALTER TABLE federation_instances DROP COLUMN let_back_at;",
+        include_str!("../../../../migrations/2639_federation_missed.sql")
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let back: Vec<String> = sqlx::query_scalar(
+        "SELECT host FROM federation_instances WHERE let_back_at IS NOT NULL AND host LIKE '%' || $1 || '%'",
+    )
+    .bind(yui.id.simple().to_string())
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    let marked: Vec<String> =
+        sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1 AND missed_since IS NOT NULL")
+            .bind(yui.id)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(back, [host("back")]);
+    assert_eq!(marked, [format!("https://{}/inbox", host("cancelled"))]);
+}

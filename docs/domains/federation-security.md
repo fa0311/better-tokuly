@@ -191,10 +191,11 @@ about `alice.github.io` never `bob.github.io`.
   follow its accounts;
 - **limit**: that, and no new follows either way;
 - **suspend**: what it sends is acknowledged and dropped before anything is
-  fetched for it; nothing is fetched from it, and nothing sent to it but the `Delete` of a note or
-  an account it holds (it gives that server nothing, and nothing else takes back what it has; Mastodon sends
+  fetched for it; nothing is fetched from it, and nothing sent to it but the `Delete` of a note
+  it holds (it gives that server nothing, and nothing else takes back what it has; Mastodon sends
   it too); follows both ways, its accounts' posts and their interactions with
-  our notes go at once. Lifting it brings none of that back.
+  our notes go at once. Lifting it brings none of that back, and tells the server
+  [how every account known there stands](federation.md#what-could-not-be-sent), the farewell of one that is gone included.
 
 Anyone can hide a server for themselves, matched the same way (its subdomains
 too, never an ICANN suffix): its accounts' posts leave their following timeline

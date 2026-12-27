@@ -15,6 +15,7 @@ mod instance_counts;
 mod keys;
 mod leaving;
 mod media;
+mod missed;
 mod moderation;
 mod moving;
 mod own_polls;

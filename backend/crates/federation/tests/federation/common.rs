@@ -344,6 +344,33 @@ pub async fn hourly_pass(fed: &Federation) -> tokuly_core::error::AppResult<()> 
     fed.purge().await
 }
 
+/// The part of the hourly pass that tells servers what they missed ([`Federation::tell_missed`]), alone and again until
+/// nothing `user` has to say can be sent: the tests share its limit.
+pub async fn tell_missed(ctx: &Ctx, user: &TestUser) {
+    for _ in 0..50 {
+        let _alone = PASS.write().await;
+        ctx.fed.tell_missed().await.unwrap();
+        if missed(ctx, user).await == 0 {
+            return;
+        }
+    }
+    panic!("something is still to be told");
+}
+
+/// At how many addresses something of `user` was missed.
+pub async fn missed(ctx: &Ctx, user: &TestUser) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM federation_known_to WHERE user_id = $1 AND missed_since IS NOT NULL")
+        .bind(user.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// No other hourly pass runs while this is held.
+pub async fn only_pass() -> tokio::sync::RwLockWriteGuard<'static, ()> {
+    PASS.write().await
+}
+
 /// No hourly pass runs while this is held.
 pub async fn no_pass() -> tokio::sync::RwLockReadGuard<'static, ()> {
     PASS.read().await

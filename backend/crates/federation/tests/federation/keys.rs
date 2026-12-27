@@ -9,12 +9,12 @@ use uuid::Uuid;
 use crate::common::*;
 
 /// The key in the account's document.
-async fn key_of(ctx: &Ctx, user: &TestUser) -> String {
+pub async fn key_of(ctx: &Ctx, user: &TestUser) -> String {
     let actor = ctx.get(&ctx.actor_path(user).await).await.body;
     actor["publicKey"]["publicKeyPem"].as_str().unwrap().to_owned()
 }
 
-async fn replace_key(ctx: &Ctx, user: &TestUser) -> String {
+pub async fn replace_key(ctx: &Ctx, user: &TestUser) -> String {
     ctx.rpc("RotateFederationKey", Some(user), json!({})).await.unwrap();
     key_of(ctx, user).await
 }
@@ -30,7 +30,7 @@ async fn followed_from(ctx: &Ctx, remotes: &[&Remote]) -> (TestUser, String) {
 }
 
 /// How many replaced keys of the account are kept.
-async fn kept(ctx: &Ctx, user: &TestUser) -> i64 {
+pub async fn kept(ctx: &Ctx, user: &TestUser) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM federation_former_keys WHERE user_id = $1")
         .bind(user.id)
         .fetch_one(&ctx.app.core.db)
@@ -729,7 +729,7 @@ async fn the_operator_deletes_a_replaced_key_at_once() {
 }
 
 /// The servers the account is known to.
-async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
+pub async fn known_to(ctx: &Ctx, user: &TestUser) -> Vec<String> {
     let known = known_by(&mut ctx.app.core.db.acquire().await.unwrap(), user).await;
     let mut hosts: Vec<String> = known.into_iter().map(|(host, _)| host).collect();
     hosts.dedup();
@@ -1012,7 +1012,7 @@ async fn stored(ctx: &Ctx, host: &str, name: &str, shared: bool, days: i32) {
     .unwrap();
 }
 
-async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
+pub async fn known_at(ctx: &Ctx, user: &TestUser, host: &str, inboxes: &[&str]) {
     for inbox in inboxes {
         sqlx::query("INSERT INTO federation_known_to (user_id, inbox) VALUES ($1, $2)")
             .bind(user.id)
