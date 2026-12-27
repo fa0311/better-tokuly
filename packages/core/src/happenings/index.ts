@@ -19,6 +19,7 @@ export {
 } from "./find";
 export { glowData, glowLayers, type HotSpot, hotSpots } from "./glow";
 export { AROUND_METERS, happenedAt, happenedQuery, type Spot } from "./here";
+export { IDLE_MOTION_MS, stirredBy } from "./idle";
 export {
   BADGE_POINTS,
   BUBBLE_POINTS,

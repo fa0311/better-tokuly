@@ -10,11 +10,11 @@
 // development build takes its JavaScript from `DEV_CLIENT_URL`, as the Maestro flows do. A run
 // directory without a world gets one from the web's command (`TOKULY_WEB_URL` names the server).
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { areasOf, options, unmatched, wanted } from "../../../tools/screens/command.ts";
 import { writeGallery } from "../../../tools/screens/gallery.ts";
-import { newRunDir, readJson } from "../../../tools/screens/run-files.ts";
+import { newRunDir, outcome, readJson, shotFiles } from "../../../tools/screens/run-files.ts";
 import type { World } from "../../../tools/screens/world.ts";
 import { type Shot, shoot } from "./capture.ts";
 import { APP_SCREENS, type Entry, isScreen } from "./catalogue.ts";
@@ -88,6 +88,11 @@ const devClientUrl = process.env.DEV_CLIENT_URL;
 const started = Date.now();
 let marked = 0;
 
+// What an earlier run into this gallery took is not this one's: without this, a run that takes
+// nothing would count its pictures.
+for (const { id } of shots)
+  for (const file of Object.values(shotFiles("app", id))) rmSync(join(dir, file), { force: true });
+
 /** Starts the app again (in Japanese from the first start on) and waits for the screen it opens on. */
 async function fresh(opensOn: string): Promise<boolean> {
   device.restart(devClientUrl);
@@ -98,7 +103,9 @@ async function fresh(opensOn: string): Promise<boolean> {
   return shown !== null;
 }
 
+/** Shoots `part` with the app started afresh; stops where the app no longer opens. */
 async function shootAll(part: Shot[], opensOn: string): Promise<void> {
+  if (!part.length || !(await fresh(opensOn))) return;
   let since = 0;
   for (const shot of part) {
     const route = routes.get(shot.file);
@@ -106,7 +113,7 @@ async function shootAll(part: Shot[], opensOn: string): Promise<void> {
     // A screen that kept the system's back stays under the next ones: every so often, and after
     // a crash, the app starts over.
     if (since >= 40 || !device.running()) {
-      await fresh(opensOn);
+      if (!(await fresh(opensOn))) return;
       since = 0;
     }
     since += 1;
@@ -127,22 +134,27 @@ if (!device.maestro(join(appRoot, "screens", "launch.yaml"), { DEV_CLIENT_URL: d
 device.setAppLanguage("ja-JP");
 const guests = shots.filter((shot) => shot.screen.viewer === "guest");
 const members = shots.filter((shot) => shot.screen.viewer !== "guest");
-if (guests.length && (await fresh("welcome-screen"))) await shootAll(guests, "welcome-screen");
+await shootAll(guests, "welcome-screen");
 if (members.length) {
   const signedIn = device.maestro(join(appRoot, "screens", "sign-in.yaml"), {
     ACCOUNT: world.me.handle,
     PASSWORD: world.password,
   });
-  if (!signedIn) {
-    console.error(`screens: could not sign in as ${world.me.handle}`);
-    writeGallery(dir);
-    process.exit(1);
-  }
-  if (await fresh("map-screen")) await shootAll(members, "map-screen");
+  if (signedIn) await shootAll(members, "map-screen");
+  else console.error(`screens: could not sign in as ${world.me.handle}`);
 }
 
 const counts = writeGallery(dir);
+const { pictures, missing } = outcome(
+  dir,
+  "app",
+  shots.map(({ id }) => id),
+);
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(
-  `${join(dir, "index.html")}: ${shots.length} app shots in ${Math.floor(seconds / 60)} min ${seconds % 60} s, ${marked} marked with a problem; the gallery has ${counts.screens} screens, ${counts.shots} shots`,
+  `${join(dir, "index.html")}: ${pictures} pictures of ${shots.length} app screens in ${Math.floor(seconds / 60)} min ${seconds % 60} s, ${marked} marked with a problem; the gallery has ${counts.screens} screens, ${counts.shots} pictures`,
 );
+if (missing.length) {
+  console.error(`screens: no picture of ${missing.length}: ${missing.join(", ")}`);
+  process.exit(1);
+}

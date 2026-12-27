@@ -8,12 +8,14 @@ import {
   type Drawn,
   echoPlace,
   type Happening,
+  IDLE_MOTION_MS,
   layOut,
   mapLookQuery,
   mayTakeOff,
   nextLayer,
   pinnedChanged,
   pinnedReader,
+  stirredBy,
   unseenOf,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
@@ -31,7 +33,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
-  cancelAnimation,
   Easing,
   type SharedValue,
   useAnimatedStyle,
@@ -76,6 +77,8 @@ import { useWatched } from "./watched";
 /** One swing of what bobs, one beat of what is live. */
 const SWING_MS = 1_300;
 const VOICES_EVERY_MS = 66;
+/** From wherever a swing is, back to rest. */
+const SETTLES_MS = 400;
 /** So many things burst out in a row; the rest is simply there. */
 const POPS = 6;
 const POP_AFTER_MS = 450;
@@ -274,7 +277,7 @@ export function HappeningsLayer({
   );
   const calm = useHappenings((state) => state.calm);
   const still = useReducedMotion();
-  const lively = useWatched() && !calm && !still;
+  const lively = useStirred(useWatched() && !calm && !still);
   const swing = useBeat(SWING_MS, lively && things.length > 0, true);
   const beat = useBeat(SWING_MS * 2, lively && things.some(({ entry }) => entry.ring === "live"));
   return (
@@ -389,7 +392,25 @@ function Beat({ beat }: { beat: SharedValue<number> }) {
   );
 }
 
-/** From 0 to 1 over and over (`back`: and back again) while the layer is lively; at rest at once when it is not. */
+/**
+ * Whether the layer moves by itself: for a few seconds after something came or went, the last of
+ * what burst out was said, or the map came into view (`IDLE_MOTION_MS`). Then it rests, and an
+ * open map draws nothing while nothing happens.
+ */
+function useStirred(allowed: boolean): boolean {
+  const shown = useShown();
+  const popping = useHappenings((state) => state.popping);
+  const by = `${allowed} ${stirredBy(shown)} ${popping.join()}`;
+  const [motion, setMotion] = useState({ by, rested: false });
+  if (motion.by !== by) setMotion({ by, rested: false });
+  useEffect(() => {
+    const timer = setTimeout(() => setMotion({ by, rested: true }), IDLE_MOTION_MS);
+    return () => clearTimeout(timer);
+  }, [by]);
+  return allowed && !motion.rested;
+}
+
+/** From 0 to 1 over and over (`back`: and back again) while the layer is lively; back to rest when it is not. */
 function useBeat(ms: number, lively: boolean, back = false): SharedValue<number> {
   const beat = useSharedValue(0);
   useEffect(() => {
@@ -403,8 +424,7 @@ function useBeat(ms: number, lively: boolean, back = false): SharedValue<number>
       back,
     );
     return () => {
-      cancelAnimation(beat);
-      beat.value = 0;
+      beat.value = withTiming(0, { duration: SETTLES_MS });
     };
   }, [beat, ms, lively, back]);
   return beat;

@@ -64,8 +64,6 @@ async fn a_room_is_opened_entered_and_left() {
         (session.source.as_known().unwrap(), session.room_id.as_str(), created.heartbeat_interval_seconds),
         (SessionSource::SESSION_SOURCE_ROOM, room.id.as_str(), 60)
     );
-    let opened = ctx.app.events_by("school.room.opened", host.id).await;
-    assert_eq!((opened.len(), opened[0].data["room_id"].as_str()), (1, Some(room.id.as_str())));
 
     let create = |fill: fn(&mut CreateStudyRoomRequest)| {
         let mut request = CreateStudyRoomRequest { title: "x".into(), ..Default::default() };
@@ -229,16 +227,6 @@ async fn the_shared_timer_counts_for_everyone_inside() {
     assert_eq!(
         (ended.studied_seconds, ended.source.as_known().unwrap(), ended.room_id.as_str()),
         (1680, SessionSource::SESSION_SOURCE_ROOM, room.id.as_str())
-    );
-    let events = ctx.app.events_by("school.study.session_ended", friend.id).await;
-    assert_eq!(
-        (
-            events.len(),
-            events[0].data["minutes"].as_i64(),
-            events[0].data["source"].as_i64(),
-            events[0].data["room_id"].as_str()
-        ),
-        (1, Some(28), Some(2), Some(room.id.as_str()))
     );
 
     // In a room the host's timer is the only one: members cannot pause or skip.
@@ -759,11 +747,6 @@ async fn a_room_is_changed_reacted_in_and_closed() {
         ctx.sessions(&host).await.iter().map(|s| s.studied_seconds).collect::<Vec<_>>(),
         vec![1800],
         "the host's one stay, before and after the change of lengths"
-    );
-    let events = ctx.app.events_by("school.room.closed", host.id).await;
-    assert_eq!(
-        (events.len(), events[0].data["room_id"].as_str(), events[0].data["reason"].as_i64()),
-        (1, Some(room.id.as_str()), Some(1))
     );
 
     // A closed room is gone for everyone but its host, and nothing works on it.

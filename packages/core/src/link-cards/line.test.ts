@@ -12,6 +12,7 @@ const card = (fields: Partial<Extract<LinkCard, { status: "available" }>> = {}):
   subject: { type: common.SubjectType.NOTE, id: "1" },
   title: "はじめての\nノート",
   imageUrl: "",
+  path: "/note/1",
   ...fields,
 });
 

@@ -11,14 +11,13 @@
 //! declines stays on record as a former member for a while, and a hangout
 //! its owner closes is only marked as deleted. To everyone it reads as
 //! gone; the people who were part of it can still report it.
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{outbound, prelude::*};
 use tokuly_proto::{common::UserSummary, spaces as pb};
 use tokuly_social::{InteractionKind, graph};
 
 use crate::{
     Spaces,
     audio::HANGOUT_ROLE,
-    events::{HANGOUT_JOINED, HangoutJoined},
     invites::Invited,
     limits::Limit,
     model::{HANGOUT, HangoutMemberRow, HangoutRow, Venue, member},
@@ -712,8 +711,6 @@ impl Spaces {
             let hangout = recount_hangout(&mut tx, hangout_id, true).await?;
             if entered {
                 let first = hangout.inside_count == 1;
-                let joined = HangoutJoined { hangout_id, user_id, first, inside_count: hangout.inside_count };
-                events::emit(&mut *tx, HANGOUT_JOINED, Key::of("hangout", hangout_id), Some(user_id), &joined).await?;
                 let quiet_until = hangout
                     .last_announced_at
                     .map(|at| at + chrono::Duration::seconds(self.cfg.hangout_announce_seconds));

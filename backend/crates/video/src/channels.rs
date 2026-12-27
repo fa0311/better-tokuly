@@ -13,8 +13,11 @@
 //!   (e.g. whom to tell that a stream went live).
 use std::collections::HashMap;
 
-use tokuly_core::{adults_only_shown, events as core_events, outbound, prelude::*};
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_core::{adults_only_shown, events as core_events, outbound, prelude::*, text_tables::TextTable};
+use tokuly_media::{
+    assets::{self, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     common::{ChannelSummary, Image},
     media::AssetPurpose,
@@ -24,10 +27,7 @@ use tokuly_social::lock_copies::{self, Hold};
 
 use crate::{
     access::Viewer,
-    events::{
-        CHANNEL_CREATED, CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CHANNEL_UPDATED, ChannelEvent,
-        SubscriptionEvent,
-    },
+    events::{CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, ChannelEvent, SubscriptionEvent},
     locks, search, validate,
     videos::{self, Aftermath},
 };
@@ -86,7 +86,21 @@ pub struct ChannelRow {
     /// Which of two copies of the summary is newer: the channel's own version, which the trigger
     /// `channels_version` raises, and how often its owner's verified mark changed.
     pub version: i64,
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
 }
+
+/// What channels say of themselves, among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "channels",
+    key: "id",
+    rows: "channels",
+    text: "description",
+    author: "owner_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 macro_rules! channel_columns {
     () => {
@@ -94,7 +108,7 @@ macro_rules! channel_columns {
          c.banner_asset_id, c.links, \
          (c.verified OR COALESCE((SELECT u.verified FROM users u WHERE u.id = c.owner_id), false)) AS verified, \
          c.is_default, c.trailer_video_id, c.subscriber_count, c.view_count, c.video_count, c.adults_only_video_count, \
-         c.suspended, c.created_at, c.updated_at, \
+         c.suspended, c.created_at, c.updated_at, c.link_url, c.link_preview, c.link_checked_at, \
          c.version + COALESCE((SELECT u.verified_changes FROM users u WHERE u.id = c.owner_id), 0) AS version"
     };
 }
@@ -368,6 +382,7 @@ async fn page(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<C
     Ok(Channel {
         summary: channel.summary().into(),
         description: channel.description.clone(),
+        link_preview: channel.link.shown(core).into(),
         banner: image_from_json(channel.banner.as_ref()).into(),
         links: channel.links(),
         video_count,
@@ -502,6 +517,7 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
     .execute(&mut *tx)
     .await
     .map_err(|e| handle_taken(e.into()))?;
+    text_links::posted(&mut tx, &TEXTS, channel_id, &description).await?;
     if let Some(art) = &icon {
         assets::attach(&mut *tx, art.asset_id, &art_holder("icon", channel_id), shown).await?;
     }
@@ -509,8 +525,6 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
         assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id), shown).await?;
     }
     let channel = find_in(&mut tx, channel_id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_CREATED, Key::of("channel", channel.id), Some(owner_id), &channel.event())
-        .await?;
     search::index_channel(&mut tx, &channel).await?;
     tx.commit().await?;
     Ok(channel)
@@ -574,6 +588,9 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
     .execute(&mut *tx)
     .await
     .map_err(|e| handle_taken(e.into()))?;
+    if let Some(description) = &description {
+        text_links::edited(&mut tx, &TEXTS, channel.id, description).await?;
+    }
     for (slot, change) in [("icon", icon), ("banner", banner)] {
         let Some(art) = change else { continue };
         let holder = art_holder(slot, channel.id);
@@ -591,8 +608,6 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
             .await?;
     }
     let updated = find_in(&mut tx, channel.id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_UPDATED, Key::of("channel", updated.id), Some(owner_id), &updated.event())
-        .await?;
     search::index_channel(&mut tx, &updated).await?;
     tx.commit().await?;
     Ok(updated)

@@ -330,11 +330,9 @@ const MAX_STUDY_MINUTES: i64 = 12 * 60;
 /// `activity.recorded`, kind `school.studied` (`data = { session_id,
 /// minutes, … }`): a timed study session, for its minutes.
 ///
-/// The school domain's own event (`school.study.session_ended`) says
-/// neither whether the player shows their studying to friends nor is it
-/// limited to timed sessions. This entry is recorded exactly for what may
-/// count here: sessions the server timed (not time logged by hand), of
-/// players who show that they study.
+/// This entry is recorded exactly for what may count here: sessions the
+/// server timed (not time logged by hand), of players who show that they
+/// study.
 pub fn studied(event: &Event) -> Vec<Deed> {
     let Some((user, activity)) = shown_activity(event) else { return Vec::new() };
     let minutes = activity.data.get("minutes").and_then(|minutes| minutes.as_i64()).unwrap_or(0).min(MAX_STUDY_MINUTES);

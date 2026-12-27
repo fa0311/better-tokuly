@@ -153,8 +153,9 @@ impl SubjectResolver for SpaceSubjects {
     }
 
     /// A room is announced, open or over for whoever may see it. A hangout has
-    /// no start and no end: it is there for its members and the people asked
-    /// in, or it is not.
+    /// no start and no end: it is on while somebody is inside, and has no
+    /// state otherwise. Its page tells its members so; a person asked in sees
+    /// the invitation alone, and so does their card.
     async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
         let spaces = &self.0;
         if let Some(space) = spaces.find_space_record(id).await? {
@@ -169,17 +170,22 @@ impl SubjectResolver for SpaceSubjects {
                 SubjectState::Upcoming
             });
         }
-        let inside: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM hangouts h
-                 JOIN hangout_members m ON m.hangout_id = h.id AND m.user_id = $2 AND m.state = ANY($3)
-                 WHERE h.id = $1 AND h.deleted_at IS NULL)",
+        let inside: Option<bool> = sqlx::query_scalar(
+            "SELECT m.state = $4 AND h.inside_count > 0 FROM hangouts h
+             JOIN hangout_members m ON m.hangout_id = h.id AND m.user_id = $2 AND m.state = ANY($3)
+             WHERE h.id = $1 AND h.deleted_at IS NULL",
         )
         .bind(id)
         .bind(viewer)
         .bind([member::MEMBER, member::INVITED].as_slice())
-        .fetch_one(&spaces.core.db)
+        .bind(member::MEMBER)
+        .fetch_optional(&spaces.core.db)
         .await?;
-        Ok(if inside { SubjectState::Timeless } else { SubjectState::Removed })
+        Ok(match inside {
+            None => SubjectState::Removed,
+            Some(false) => SubjectState::Timeless,
+            Some(true) => SubjectState::OnAir,
+        })
     }
 }
 
