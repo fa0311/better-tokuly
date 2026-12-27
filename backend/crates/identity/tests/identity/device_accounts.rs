@@ -713,6 +713,98 @@ async fn an_account_signed_out_with_a_spent_token_is_over_as_after_a_refresh_wit
     }
 }
 
+async fn live(ext: &Ext, session: uuid::Uuid) -> bool {
+    sqlx::query_scalar("SELECT revoked_at IS NULL FROM sessions WHERE id = $1")
+        .bind(session)
+        .fetch_one(&ext.app.core.db)
+        .await
+        .unwrap()
+}
+
+/// A native client whose access token ran out: the refresh token it holds names the session, and
+/// the server refuses it from then on.
+#[tokio::test]
+async fn an_app_signs_out_with_its_refresh_token_alone() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("expired").await.id;
+    let row = tokuly_identity::users::get(&ext.app.core, user).await.unwrap();
+    let app = ClientMeta::default();
+    let session = async || ext.identity.create_session(&row, None, &app).await.unwrap();
+    let sign_out = async |token: &str, all_sessions: bool| {
+        let request = SignOutRequest { refresh_token: token.to_owned(), all_sessions, ..Default::default() };
+        ext.app.call::<_, SignOutResponse>("tokuly.identity.v1.AuthService/SignOut", None, &request).await.unwrap()
+    };
+
+    let (here, elsewhere) = (session().await, session().await);
+    sign_out(&here.refresh_token, false).await;
+    assert!(!live(&ext, here.session_id).await && live(&ext, elsewhere.session_id).await, "this one only");
+    let request = RefreshTokenRequest { refresh_token: here.refresh_token.clone(), ..Default::default() };
+    let refused = ext
+        .app
+        .call::<_, AuthResponse>("tokuly.identity.v1.AuthService/RefreshToken", None, &request)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.status, 401, "{}", refused.reason);
+
+    // Said again (the first answer was lost), or with what never was a token: a yes, and nothing ends.
+    for token in [here.refresh_token.as_str(), "garbage", ""] {
+        sign_out(token, true).await;
+        assert!(live(&ext, elsewhere.session_id).await, "{token:?}");
+    }
+
+    let here = session().await;
+    sign_out(&here.refresh_token, true).await;
+    assert!(!live(&ext, here.session_id).await && !live(&ext, elsewhere.session_id).await, "everywhere");
+
+    let log = security_log(&ext, &user.to_string()).await;
+    assert_eq!(log.iter().filter(|kind| *kind == "SIGN_OUT").count(), 2, "{log:?}");
+    assert!(!log.contains(&"REFRESH_TOKEN_REUSE".to_owned()), "{log:?}");
+}
+
+/// A sign-out that overtakes a refresh brings the token that was just replaced: no replay, however
+/// late. Only a token the account could go on with speaks for its other sessions.
+#[tokio::test]
+async fn a_sign_out_with_a_replaced_token_is_no_replay() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("replaced").await.id;
+    let row = tokuly_identity::users::get(&ext.app.core, user).await.unwrap();
+    let app = ClientMeta::default();
+    for (used_seconds_ago, elsewhere_too) in [(None, true), (Some(61.0), false)] {
+        let here = ext.identity.create_session(&row, None, &app).await.unwrap();
+        let elsewhere = ext.identity.create_session(&row, None, &app).await.unwrap();
+        ext.identity.refresh_session(&here.refresh_token, &app).await.unwrap();
+        sqlx::query("UPDATE sessions SET rotation_used_at = now() - make_interval(secs => $2) WHERE id = $1")
+            .bind(here.session_id)
+            .bind(used_seconds_ago)
+            .execute(&ext.app.core.db)
+            .await
+            .unwrap();
+        let request = SignOutRequest { refresh_token: here.refresh_token, all_sessions: true, ..Default::default() };
+        let _: SignOutResponse = ext.app.call("tokuly.identity.v1.AuthService/SignOut", None, &request).await.unwrap();
+        assert!(!live(&ext, here.session_id).await, "used {used_seconds_ago:?} s ago");
+        assert_eq!(live(&ext, elsewhere.session_id).await, !elsewhere_too, "used {used_seconds_ago:?} s ago");
+    }
+    let log = security_log(&ext, &user.to_string()).await;
+    assert!(!log.contains(&"REFRESH_TOKEN_REUSE".to_owned()), "{log:?}");
+}
+
+/// The browser's cookie names the session as well, for every session of the account when that was asked.
+#[tokio::test]
+async fn a_browser_signs_out_everywhere_without_an_access_token() {
+    let ext = start(IdentityConfig::default()).await;
+    let mut browser = Browser::new(&ext);
+    let first = browser.call("tokuly.identity.v1.AuthService/SignUp", None, sign_up_json(&unique("ew"), false)).await;
+    let id = user_id(&first.body);
+    let row = tokuly_identity::users::get(&ext.app.core, id.parse().unwrap()).await.unwrap();
+    let phone = ext.identity.create_session(&row, None, &ClientMeta::default()).await.unwrap();
+    let out = browser.call("tokuly.identity.v1.AuthService/SignOut", None, json!({ "allSessions": true })).await;
+    assert_eq!(out.status, 200, "{}", out.reason);
+    assert_eq!(out.cookie("tokuly_rt").as_deref(), Some(""));
+    assert!(!live(&ext, phone.session_id).await);
+    assert!(parked(&ext, &id).await.is_empty(), "no session is left");
+    assert!(security_log(&ext, &id).await.contains(&"SIGN_OUT".to_owned()));
+}
+
 /// The app parks an account with the token it holds, whose replacement it never got.
 #[tokio::test]
 async fn a_replaced_token_counts_for_a_parked_account_as_long_as_for_a_refresh() {
