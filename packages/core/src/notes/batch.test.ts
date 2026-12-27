@@ -118,25 +118,28 @@ describe("reading a note again", () => {
     expect(replies(queryClient)).toBe(5n);
   });
 
-  it("keeps a push that came while the answer was on its way", async () => {
+  it("does not show a push while the answer is on its way, and reads what it told of", async () => {
     const queryClient = onScreen(counted("n", 5n, 0n));
     const { load, answers } = byHand();
     const reading = readNoteAgain(queryClient, load, "n");
     push(queryClient, 7n);
-    expect(replies(queryClient)).toBe(7n);
+    expect(replies(queryClient)).toBe(5n);
     answers[0]?.(counted("n", 4n, -1n));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(replies(queryClient)).toBe(4n);
+    answers[1]?.(counted("n", 6n, -1n));
     await reading;
     expect(replies(queryClient)).toBe(6n);
   });
 
-  it("does not go back to an earlier answer that lands last", async () => {
+  it("asked for twice in a row, ends at what the later answer says", async () => {
     const queryClient = onScreen(counted("v1", 1n, 0n, 1n));
     const { load, answers } = byHand();
     const reads = [readNoteAgain(queryClient, load, "n"), readNoteAgain(queryClient, load, "n")];
-    answers[1]?.(counted("v3", 3n, 0n, 3n));
-    await reads[1];
     answers[0]?.(counted("v2", 2n, 0n, 2n));
-    await reads[0];
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(counted("v3", 3n, 0n, 3n));
+    await Promise.all(reads);
     expect(texts(queryClient)).toEqual(["v3"]);
     expect(replies(queryClient)).toBe(3n);
   });

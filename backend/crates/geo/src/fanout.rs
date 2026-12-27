@@ -87,8 +87,11 @@ pub(crate) enum Recipients<'a> {
 /// What becomes of someone's pin on friends' maps ([`Geo::update_maps`]).
 pub(crate) enum PinNews<'a> {
     /// It leaves the maps of these people, and so does all the person did:
-    /// the two are friends no more, or the person is on nobody's map.
+    /// the two are friends no more.
     Removed(&'a [Uuid]),
+    /// The person is on nobody's map: it leaves those of all friends in the
+    /// same way, and the pages of their live shares are over.
+    OnNoMap,
     /// Friends get it as they see it now.
     Shown(Recipients<'a>, Cause),
     /// Nothing is said about it: a pin that is being frozen must not twitch.
@@ -188,6 +191,12 @@ impl Geo {
             PinNews::Removed(viewers) => {
                 self.push_removed(viewers, owner).await;
                 self.tell_all_gone(viewers, owner).await?;
+            }
+            PinNews::OnNoMap => {
+                self.end_shares_of(owner).await?;
+                let friends = graph::friend_ids(&self.core, owner).await?;
+                self.push_removed(&friends, owner).await;
+                self.tell_all_gone(&friends, owner).await?;
             }
             // Nobody sees more or less of the owner than before.
             PinNews::Shown(recipients, Cause::Live) => return self.fan_out(owner, recipients, Cause::Live).await,

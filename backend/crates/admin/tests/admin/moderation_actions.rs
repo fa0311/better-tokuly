@@ -10,7 +10,7 @@ use common::*;
 use tokuly_admin::{HiddenOwners, ReportedSubjects};
 use tokuly_core::{
     AppResult,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Authorship, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::{
     admin::*,
@@ -520,9 +520,9 @@ struct FakeAnonymousPosts {
 
 #[async_trait]
 impl HiddenOwners for FakeAnonymousPosts {
-    async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok((subject_type == SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD && subject_id == self.thread_id)
-            .then_some(self.author_id))
+    async fn authorship(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Authorship> {
+        let known = subject_type == SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD && subject_id == self.thread_id;
+        Ok(if known { Authorship::hidden(Some(self.author_id)) } else { Authorship::default() })
     }
 
     async fn is_party(&self, _subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
@@ -924,6 +924,26 @@ async fn an_open_case_does_not_turn_from_or_to_somebody_hidden() {
         .await
         .unwrap();
         assert_eq!(case, (about.0, about.1, 2), "{first} then {then}");
+    }
+
+    // Erased, the author is nobody's to name, and the content hides them as before.
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(author.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    for (first, then) in [(hidden, hidden), (hidden, one.id), (gone, hidden)] {
+        let thread = Uuid::now_v7();
+        for owner in [first, then] {
+            admin.handle_event(report_event(reporter.id, (THREAD, thread), owner, "SPAM", "")).await.unwrap();
+        }
+        let case: (Option<Uuid>, bool) =
+            sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE subject_id = $1")
+                .bind(thread)
+                .fetch_one(&app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(case, (None, true), "{first} then {then}, the author erased");
     }
 }
 
@@ -1591,8 +1611,8 @@ struct EveryThreadBy {
 
 #[async_trait]
 impl HiddenOwners for EveryThreadBy {
-    async fn owner_for_moderation(&self, subject_type: SubjectType, _subject_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok((subject_type == THREAD).then_some(self.author))
+    async fn authorship(&self, subject_type: SubjectType, _subject_id: Uuid) -> AppResult<Authorship> {
+        Ok(if subject_type == THREAD { Authorship::hidden(Some(self.author)) } else { Authorship::default() })
     }
 
     async fn is_party(&self, _subject_type: SubjectType, _subject_id: Uuid, _user_id: Uuid) -> AppResult<bool> {

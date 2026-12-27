@@ -437,7 +437,7 @@ async fn what_was_said_about_content_before_is_carried_over() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/1622_admin_content_return.sql"))
+    sqlx::raw_sql(include_str!("../../../../migrations/1624_admin_content_return.sql"))
         .execute(&mut *tx)
         .await
         .unwrap();

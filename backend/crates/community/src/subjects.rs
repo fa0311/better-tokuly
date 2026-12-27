@@ -14,7 +14,7 @@
 //! block with its owner and purges it when its owner's account is erased —
 //! and any of that would move with the author's account and so say who
 //! wrote the post. Site moderation gets the author another way:
-//! [`Community::author_for_moderation`], and `RevealAuthor`, which is logged.
+//! [`Community::authorship_for_moderation`], and `RevealAuthor`, which is logged.
 //!
 //! **Removed content keeps resolving** for whoever could read it, for as
 //! long as it is retained (see `retention`), with interactions off and a

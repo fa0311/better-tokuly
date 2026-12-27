@@ -98,7 +98,7 @@ export function chatSentences(i18n: I18n) {
     const targets = namesOf(event.targets, reader);
     switch (event.type) {
       case chat.SystemEventType.GROUP_CREATED:
-        // A secret group has no name.
+        // The server does not know a secret group's name.
         return event.text
           ? t("system.groupCreated", { actor, name: event.text })
           : t("system.secretGroupCreated", { actor });
@@ -113,7 +113,10 @@ export function chatSentences(i18n: I18n) {
       case chat.SystemEventType.MEMBER_REMOVED:
         return t("system.memberRemoved", { actor, targets });
       case chat.SystemEventType.GROUP_RENAMED:
-        return t("system.renamed", { actor, name: event.text });
+        // What a secret group is called only its devices can read.
+        return event.text
+          ? t("system.renamed", { actor, name: event.text })
+          : t("system.secretGroupRenamed", { actor });
       case chat.SystemEventType.ICON_CHANGED:
         return t("system.iconChanged", { actor });
       case chat.SystemEventType.OWNER_CHANGED:

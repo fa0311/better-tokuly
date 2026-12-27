@@ -41,7 +41,8 @@ describe("pushed counters", () => {
 
   it("that moved otherwise for the viewer are read again, and only those of that subject", async () => {
     const queryClient = new QueryClient();
-    const read = vi.fn(async () => engagementWith(2));
+    let comments = 2;
+    const read = vi.fn(async () => engagementWith(comments));
     const other = vi.fn(async () => ({ ...engagementWith(7), subjectId: "other" }));
     const watch = (id: string, queryFn: () => Promise<Engagement>, held: Engagement) => {
       const queryKey = engagementKeys.subject({ type: NOTE, id });
@@ -53,9 +54,18 @@ describe("pushed counters", () => {
     const reading = rereadCounters(queryClient, NOTE, "n1");
     const shown = () =>
       queryClient.getQueryData<Engagement>(engagementKeys.subject({ type: NOTE, id: "n1-short" }));
+    // Everybody's totals, pushed meanwhile, are not put together with the distance that is out of date.
+    applyCounters(
+      queryClient,
+      NOTE,
+      "n1",
+      create(engagement.CountersChangedSchema, { commentCount: 9n }),
+    );
     expect(shown()?.commentCount).toBe(1);
+    comments = 8;
     await reading;
-    expect(shown()?.commentCount).toBe(2);
+    expect(shown()?.commentCount).toBe(8);
+    expect(read).toHaveBeenCalledTimes(2);
     expect(other).not.toHaveBeenCalled();
     queryClient.clear();
   });

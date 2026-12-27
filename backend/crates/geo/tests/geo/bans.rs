@@ -84,7 +84,11 @@ async fn a_position_being_recorded_when_its_owner_is_banned_is_shown_to_nobody()
 
     let told = pushes(&mut rens, QUIET).await;
     assert!(told.is_empty(), "{told:?}");
-    assert!(pushes(&mut followers, QUIET).await.is_empty(), "nor to those who follow the share");
+    let told = pushes(&mut followers, QUIET).await;
+    assert!(
+        matches!(&told[..], [Push::LocationRemovedUserId(id)] if *id == aoi.id.to_string()),
+        "those who follow the share hear that it is over, and nothing else: {told:?}"
+    );
     assert!(geoindex::get(&ctx.app.core.cache, aoi.id).await.unwrap().is_none(), "not put back into the index");
 }
 

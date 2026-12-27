@@ -51,6 +51,7 @@ import { NewChatDialog } from "./new-chat-dialog";
 import { SearchField } from "./parts";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { previewText } from "./preview";
+import { useCalled } from "./secret/held";
 import { listTime } from "./text";
 
 /** Those of the lists nothing is missing from. */
@@ -71,6 +72,7 @@ export function ConversationList({
   const { t } = useTranslation("chat");
   const me = useMe();
   const myId = me?.user?.id ?? "";
+  const called = useCalled();
   const [filter, setFilter] = useState<ListFilter>("inbox");
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -82,7 +84,7 @@ export function ConversationList({
   const searching = query.trim().length > 0;
   const shown = searching
     ? conversations.filter((conversation) =>
-        matchesQuery(conversation, myId, query, whoIn(queryClient, conversation.id)),
+        matchesQuery(called(conversation, myId), myId, query, whoIn(queryClient, conversation.id)),
       )
     : conversations;
 
