@@ -294,7 +294,7 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
 `EngagementEvent` on topic `subject:<type number>:<subject uuid>` (`SubjectKey::topic`). The `subject` topic kind
 is guarded: only viewers for whom the subject resolves, and who are not in a block with its owner, may subscribe. A
 block, an unfriending, a narrowed note audience and a removal from a community re-check the affected people's
-subscriptions; `subject.deleted` closes the topic, `subject.emptied` re-checks who follows it; other visibility changes are caught by the gateway's periodic
+subscriptions; `subject.deleted` closes the topic, `subject.emptied` tells everybody who follows it to read its numbers again and re-checks who may follow it; other visibility changes are caught by the gateway's periodic
 re-check.
 
 | Event | When |
