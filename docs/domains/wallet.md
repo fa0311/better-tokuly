@@ -123,6 +123,9 @@ transaction that may queue at an account starts with `ledger_tx::bound`.
 
 Rules for callers:
 
+- **All or nothing.** A movement on the caller's transaction is a savepoint of its own: refused, or made before
+  under its key, it leaves nothing, not even an empty account of who had none or was erased. The caller may go on and
+  commit, without a savepoint around it.
 - **Idempotency.** A key names one movement: its kind, payer, recipient and
   amount. Repeating the call returns the original entry (`applied: false`).
   Using the key for anything else fails with `IDEMPOTENCY_KEY_REUSED` and moves
