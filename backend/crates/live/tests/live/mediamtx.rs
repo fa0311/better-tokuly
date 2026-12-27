@@ -264,8 +264,10 @@ async fn who_knows_another_key_does_not_push_out_the_encoder_on_air() {
     let publisher = async || ctx.live.media_path(&row.media_path()).await.unwrap().map(|path| path.source_id);
     let changed_from = async |before: &str, seconds: u64| {
         eventually(seconds, || async {
+            // In this order: a connection no look has seen yet holds the stream for a while after it is gone.
+            let now = publisher().await;
             ctx.live.reconcile().await.unwrap();
-            publisher().await.is_some_and(|now| !now.is_empty() && now != before)
+            now.is_some_and(|now| !now.is_empty() && now != before)
         })
         .await
     };
