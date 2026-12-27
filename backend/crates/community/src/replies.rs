@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{analytics::AnalyticsEvent, events as core_events, outbound, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, outbound, prelude::*};
 use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::PageInfo,
@@ -13,7 +13,6 @@ use tokuly_social::graph;
 use crate::{
     Community,
     access::{Access, Caller, permission_denied},
-    events::{self, PostCreated},
     model::{
         ChannelRow, CommunityRow, MAX_EDITS, REPLY_TEXTS, ReplyRow, ThreadRow, hidden, level, reply_select, revised,
         state, to_json,
@@ -237,8 +236,6 @@ impl Community {
                     .bind(community.id)
                     .execute(&mut *tx)
                     .await?;
-                let (actor, event) = created_event(community, thread, &reply);
-                core_events::emit(&mut *tx, events::REPLY_CREATED, Key::of("thread", thread.id), actor, &event).await?;
                 for recipient in &mentioned {
                     let notice = notices::mention(*recipient, &speaker, community, thread, Some(&reply));
                     outbound::notify(&mut *tx, &notice).await?;
@@ -603,7 +600,7 @@ impl Community {
                 .reason(&reason);
             modlog::record(&mut *tx, &entry).await?;
             let notice = PostNotice::Removed { reason: reason.clone() };
-            let path = format!("{}/t/{}", community.path(), reply.thread_short_id);
+            let path = tokuly_core::pages::community::thread(&community.handle, &reply.thread_short_id);
             outbound::notify(
                 &mut *tx,
                 &notices::moderation(reply.author_id, community, &reply.thread_title, path, &notice),
@@ -675,26 +672,4 @@ impl Community {
         let info = page.finish(&mut rows, |row| row.seq);
         Ok((rows, info))
     }
-}
-
-/// The event payload of a reply entering public view; anonymous replies
-/// carry no author and the event no actor.
-pub(crate) fn created_event(
-    community: &CommunityRow,
-    thread: &ThreadRow,
-    reply: &ReplyRow,
-) -> (Option<Uuid>, PostCreated) {
-    let author = (!reply.anonymous).then_some(reply.author_id);
-    (
-        author,
-        PostCreated {
-            community_id: community.id,
-            channel_id: thread.channel_id,
-            thread_id: thread.id,
-            reply_id: Some(reply.id),
-            author_id: author,
-            anonymous: reply.anonymous,
-            public: community.is_public(),
-        },
-    )
 }

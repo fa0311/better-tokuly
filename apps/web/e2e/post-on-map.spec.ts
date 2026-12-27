@@ -1,5 +1,14 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, make, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  make,
+  needsOwnOrigin,
+  rpc,
+  test,
+} from "./support";
 
 /** A post leads to its spot on the map, and its card there has the post's own actions. */
 
@@ -169,10 +178,10 @@ test("the card of a link to it leads to the map too, and nothing in it moves for
   request,
 }) => {
   test.setTimeout(90_000);
+  const origin = await needsOwnOrigin(request);
   const aoi = await createAccount(request, "Aoi");
   await befriend(request, me, aoi);
   const note = await postNote(request, aoi, "ソラマチ");
-  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost").origin;
   const naming = await postNote(request, me, `見て ${origin}/notes/${note}`, { onMap: false });
   await page.goto(`/notes/${naming}`);
   const link = page.getByTestId("link-card").first();

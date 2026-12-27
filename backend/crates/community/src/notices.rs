@@ -255,7 +255,7 @@ pub fn join_request(
             format!("{}さんが参加したがっているよ", display_name(requester)),
             format!("{} wants to join", display_name(requester)),
         ),
-        format!("{}/requests", community.path()),
+        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Requests),
     )
     .actor(requester_id)
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)
@@ -414,7 +414,7 @@ pub fn review(recipient: Uuid, community: &CommunityRow) -> NotificationRequest 
             format!("A post in {} is waiting for review", community.name),
         ),
         Localized::new("非表示になった投稿を確認してね", "Have a look at the hidden post"),
-        format!("{}/review", community.path()),
+        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Queue),
     )
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)
     .collapse(format!("community.review:{}", community.id))
@@ -443,7 +443,7 @@ pub fn author_revealed(
             format!("「{}」・理由: {reason}", excerpt(thread_title, 40)),
             format!("\"{}\" · reason: {reason}", excerpt(thread_title, 40)),
         ),
-        format!("{}/log", community.path()),
+        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Log),
     )
     .actor(actor_id)
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)

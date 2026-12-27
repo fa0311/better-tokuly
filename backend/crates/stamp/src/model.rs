@@ -84,7 +84,7 @@ impl PackRow {
 
     /// Path of the pack page in the app.
     pub fn path(&self) -> String {
-        format!("/stamps/{}", self.short_id)
+        tokuly_core::pages::STAMP_PACK.path(&self.short_id)
     }
 
     /// Path of the pack in the creator studio.

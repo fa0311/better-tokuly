@@ -17,6 +17,6 @@ export {
   withRemoved,
 } from "./inbox-cache";
 export { notifyKeys } from "./keys";
-export { notificationPath, resolveTarget, type Target } from "./target";
+export { resolveTarget, type Target } from "./target";
 export { inboxQuery, NOTHING_UNREAD, type Unread, unreadOf, unreadQuery } from "./unread";
 export { type DayBucket, dayBucket, formatWhen, minutesToTime, timeToMinutes } from "./when";

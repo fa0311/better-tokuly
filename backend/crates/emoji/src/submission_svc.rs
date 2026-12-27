@@ -12,7 +12,7 @@ use crate::{
     catalog_svc::MODERATOR,
     categories,
     emojis::{self, Admission, Edit, Effects, NewEmoji, Tx},
-    events::{AddedVia, RemovedBecause},
+    events::RemovedBecause,
     model::{EmojiRow, PICTURE_PURPOSE, Picture, Viewer, emoji_columns, state},
     validate::{self, MAX_ALIASES, MIN_IMAGE_EDGE},
 };
@@ -175,7 +175,7 @@ impl EmojiSubmissionService for Emoji {
             emojis::serialize_submissions(&mut tx, submitter.user_id).await?;
             let category = categories::resolve(&mut tx, &request.category).await?;
             let admission = if self.skips_review(&mut tx, &submitter).await? {
-                Admission::Catalog(AddedVia::Trusted)
+                Admission::Catalog(emojis::AddedVia::Trusted)
             } else {
                 self.ensure_room_in_queue(&mut tx, submitter.user_id).await?;
                 Admission::Review

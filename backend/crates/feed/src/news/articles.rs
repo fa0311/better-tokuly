@@ -70,7 +70,7 @@ pub fn picture(core: &Core, kind: Kind, url: &str) -> String {
 
 /// Path of an article's page in the app.
 pub fn article_path(id: Uuid) -> String {
-    format!("/news/articles/{id}")
+    tokuly_core::pages::NEWS_ARTICLE.path(id)
 }
 
 /// What the search index holds for an article.

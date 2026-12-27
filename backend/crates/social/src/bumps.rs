@@ -545,7 +545,7 @@ impl Social {
                     )
                     .subject(SubjectType::SUBJECT_TYPE_USER, partner_id)
                     .with([partner_id])
-                    .path(format!("/u/{}", partner.handle))
+                    .path(tokuly_core::pages::USER.path(&partner.handle))
                     // No `.at(...)`: the friends reading this may be
                     // kept from the user's position by ghost mode.
                     .data(serde_json::json!({ "bump_id": bump.id })),
@@ -560,7 +560,7 @@ impl Social {
                         "social.bump",
                         text.title,
                         text.body,
-                        format!("/u/{}", partner.handle),
+                        tokuly_core::pages::USER.path(&partner.handle),
                     )
                     .actor(partner_id)
                     .subject(SubjectType::SUBJECT_TYPE_USER, partner_id)

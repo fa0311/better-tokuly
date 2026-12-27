@@ -7,6 +7,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  needsOwnOrigin,
   rpc,
   signInAs,
   test,
@@ -47,9 +48,8 @@ async function openConversation(page: Page, conversationId: string): Promise<voi
 test("a link to a note in chat is its card for who may see it, and says nothing to who may not", async ({
   page,
   request,
-  baseURL,
 }) => {
-  const origin = new URL(baseURL ?? "").origin;
+  const origin = await needsOwnOrigin(request);
   const [alice, bob] = await Promise.all([
     createAccount(request, "linkalice"),
     createAccount(request, "linkbob"),
@@ -118,12 +118,8 @@ test("a link to a note in chat is its card for who may see it, and says nothing 
   await expect(page.getByTestId("link-card").nth(1)).toContainText("じぶんだけのメモ");
 });
 
-test("a notification says what the link in it names to its reader", async ({
-  page,
-  request,
-  baseURL,
-}) => {
-  const origin = new URL(baseURL ?? "").origin;
+test("a notification says what the link in it names to its reader", async ({ page, request }) => {
+  const origin = await needsOwnOrigin(request);
   const [alice, bob] = await Promise.all([
     createAccount(request, "noticealice"),
     createAccount(request, "noticebob"),
@@ -146,9 +142,8 @@ test("a notification says what the link in it names to its reader", async ({
 test("the card of an audio room follows it from its announcement to its end, in one size", async ({
   page,
   request,
-  baseURL,
 }) => {
-  const origin = new URL(baseURL ?? "").origin;
+  const origin = await needsOwnOrigin(request);
   const [alice, bob] = await Promise.all([
     createAccount(request, "roomalice"),
     createAccount(request, "roombob"),

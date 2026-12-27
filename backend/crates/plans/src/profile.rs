@@ -78,7 +78,7 @@ impl ProfileExtension for Plans {
                     title: text(title).into(),
                     text: text(copy::couple_days(&name_of(&partner), days, couple.count_start_day)).into(),
                     emoji: if couple.emoji.is_empty() { "💑".into() } else { couple.emoji.clone() },
-                    path: format!("/u/{}", partner.handle),
+                    path: tokuly_core::pages::USER.path(&partner.handle),
                     data: data([
                         ("anniversary_id", couple.id.to_string()),
                         ("partner_id", partner_id.to_string()),

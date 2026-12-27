@@ -69,7 +69,6 @@ async fn a_bot_is_a_real_account_owned_by_its_creator() {
     assert_eq!(profile.profile.as_option().unwrap().user.as_option().unwrap().handle, account.handle);
     // It is announced as a bot, not as a person who signed up.
     assert!(ctx.app.events("identity.user.created").await.iter().all(|e| e.data["user_id"] != id));
-    assert_eq!(ctx.app.events_by("dev.bot.created", owen.id).await.len(), 1);
 
     // Its owner finds it; nobody else does.
     let get = GetBotRequest { bot_id: id.clone(), ..Default::default() };
@@ -268,9 +267,6 @@ async fn the_owner_renames_a_bot_and_changes_its_avatar() {
     );
     assert_eq!(account.avatar.as_option().unwrap().url, format!("https://media.test/{avatar}.webp"));
     assert_eq!(ctx.images.held_by(&format!("dev:bot-avatar:{id}")), Some(avatar));
-    // The rest of the app hears of it the way it hears of any profile change.
-    let updates = ctx.app.events_by("dev.bot.updated", owen.id).await;
-    assert_eq!((updates.len(), updates[0].data["bot_id"].as_str()), (1, Some(id.as_str())));
 
     // Unset fields stay; an empty avatar is removed.
     let partial = UpdateBotRequest { bot_id: id.clone(), avatar_asset_id: Some(String::new()), ..Default::default() };
@@ -383,7 +379,6 @@ async fn deleting_a_bot_deletes_its_account() {
     let user = tokuly_identity::users::get(&ctx.app.core, account_id).await.unwrap();
     assert!(user.deleted_at.is_some() && user.display_name.is_empty());
     assert_eq!(ctx.app.events_by("identity.user.deleted", account_id).await.len(), 1);
-    assert_eq!(ctx.app.events_by("dev.bot.deleted", owen.id).await.len(), 1);
     assert_eq!(
         ctx.app
             .call::<_, DeleteBotResponse>(&format!("{BOT_SERVICE}/DeleteBot"), Some(&owen), &delete)
@@ -542,6 +537,27 @@ async fn a_removed_picture_leaves_the_bot_and_the_mini_app() {
     ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
     assert_eq!(shown().await, (false, false));
     ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
-    let removed = ctx.app.events("dev.bot.updated").await;
-    assert_eq!(removed.iter().filter(|e| e.actor_id.is_none() && e.data["bot_id"] == id.as_str()).count(), 1);
+}
+
+/// Why the event alone is not enough: creating a token reads its creator's
+/// password, and may commit after the change and its event are through.
+#[tokio::test]
+async fn a_token_that_commits_after_the_event_of_a_password_change_is_refused() {
+    let ctx = start().await;
+    let owen = user_with_password(&ctx, "owen").await;
+    let bot = create_bot(&ctx, &owen, "Slow").await;
+    // The insert, which comes after the password was read, waits here: it refers to the bot's account.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE")
+        .bind(bot_id(&bot))
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let change = async {
+        secure(&ctx, &owen, NewPassword::Changed).await;
+        ctx.dev.on_account_event(&password_event(&ctx, &owen).await).await.unwrap();
+    };
+    let (_, slow) = ctx.app.once_it_waits(held, bot_token(&ctx, &owen, &bot, &["identity:read"]), change).await;
+    assert!(revoked_reasons(&ctx, &owen).await.is_empty(), "the event came before the token was there");
+    assert_eq!(whoami(&ctx, &as_bot(&owen, &slow)).await.unwrap_err().reason, "TOKEN_REVOKED");
 }

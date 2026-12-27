@@ -52,6 +52,7 @@ pub mod models;
 pub mod origins;
 pub mod outbound;
 pub mod page;
+pub mod pages;
 pub mod presence;
 pub mod proxies;
 pub mod realtime;

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, type community } from "@tokuly/api";
 import { type ActionId, offers } from "@tokuly/core/actions";
-import { communityHref, isMember } from "@tokuly/core/community";
+import { isMember } from "@tokuly/core/community";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { ActionTiles, ReportDialog, useShareEntries } from "#/features/engagement";
@@ -57,7 +57,7 @@ export function CommunityActions({
   const { open } = useForm();
   const { shown, channels } = useCommunityOffers(c);
   const subject = { type: common.SubjectType.COMMUNITY, id: c.id };
-  const share = useShareEntries(subject, { title: c.name, path: communityHref(c.handle) });
+  const share = useShareEntries(subject, { title: c.name });
   const done = () => useForm.setState({ open: undefined });
   // A form does not wait for the next community.
   useEffect(() => done, []);

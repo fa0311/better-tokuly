@@ -75,7 +75,6 @@ export {
   SLOW_MODES,
 } from "./manage";
 export {
-  appPathOf,
   assignableRoles,
   CATEGORIES,
   can,

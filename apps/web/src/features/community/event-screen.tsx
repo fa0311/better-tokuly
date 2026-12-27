@@ -7,7 +7,6 @@ import {
   checkInOpen,
   communityHref,
   communityKeys,
-  eventHref,
   eventPhase,
   imageUrl,
   isMember,
@@ -559,7 +558,6 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
   const [deleting, setDeleting] = useState(false);
   const [history, setHistory] = useState(false);
   const share = useShareMenu({
-    path: eventHref(c.handle, event.id),
     title: event.title,
     subject: { type: common.SubjectType.COMMUNITY_EVENT, id: event.id },
     // Sharing is one of the page's own actions.

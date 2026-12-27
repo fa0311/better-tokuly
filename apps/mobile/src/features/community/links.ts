@@ -4,8 +4,7 @@ import type { LinkTarget } from "#/seams/links";
 /**
  * Communities open here: the list, making one, a community, a thread, an
  * event, its members, the staff's pages and an invite (`/join/<code>`; `/join/party/…` and `/join/group/…` are other areas'). The
- * domain publishes its pages as `/c/…`; notifications reach these through
- * `notificationPath` (`@tokuly/core/notifications`).
+ * server publishes these addresses.
  */
 export default [
   { path: /^\/communities\/?$/, screen: () => "/communities" },

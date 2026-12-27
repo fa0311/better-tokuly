@@ -56,7 +56,7 @@ pub(crate) const MAX_PAGE: i64 = 50;
 
 /// Path of a question's page in the web app.
 pub(crate) fn question_path(id: Uuid) -> String {
-    format!("/ask/q/{id}")
+    tokuly_core::pages::QUESTION.path(id)
 }
 
 /// Columns of [`QuestionRow`], from `ask_questions q`. `$1` must be bound to

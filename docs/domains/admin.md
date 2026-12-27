@@ -402,8 +402,6 @@ Emitted:
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.
-- `admin.server_setting.changed` — an admin saved or removed a server setting; never carries the value. Processes
-  reload settings from the `sys.settings.changed` broadcast instead.
 
 Account locks are announced by identity: `identity.user.banned` / `identity.user.unbanned` follow every suspension,
 ban, lift and expiry (see [identity](identity.md#events)).

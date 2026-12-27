@@ -2,18 +2,20 @@ import { community } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { CATEGORY_KEYS } from "./categories";
 import {
-  appPathOf,
   assignableRoles,
   CATEGORIES,
   canRead,
   checkInOpen,
+  eventHref,
   eventPhase,
+  handleOfPath,
   inviteCodeOf,
   isFollowable,
   parseTags,
   placesLeft,
   safeColor,
   splitMentions,
+  threadHref,
   uniqueById,
 } from "./model";
 
@@ -26,33 +28,24 @@ describe("CATEGORIES", () => {
   });
 });
 
-describe("appPathOf", () => {
-  it("maps the domain's paths to this app's community pages", () => {
-    expect(appPathOf("/c/neko")).toBe("/g/neko");
-    expect(appPathOf("/c/neko/t/bXou6FpLkfK")).toBe("/g/neko/t/bXou6FpLkfK");
-    expect(appPathOf("/c/neko/events/0199-ab")).toBe("/g/neko/events/0199-ab");
-    expect(appPathOf("https://tokuly.example/c/join/UwVvf0F6yd")).toBe("/join/UwVvf0F6yd");
-  });
-  it("keeps what follows the path, and finds the staff pages notifications link to", () => {
-    expect(appPathOf("/c/neko/t/bXou6FpLkfK?reply=0199-cd")).toBe(
-      "/g/neko/t/bXou6FpLkfK?reply=0199-cd",
-    );
-    expect(appPathOf("/c/neko/requests")).toBe("/g/neko/manage/requests");
-    expect(appPathOf("/c/neko/review")).toBe("/g/neko/manage/queue");
-    expect(appPathOf("/c/neko/log")).toBe("/g/neko/manage/log");
-  });
-  it("leaves everything else alone", () => {
-    expect(appPathOf("/notes/1")).toBeUndefined();
-    expect(appPathOf("/c/neko/videos/extra/deep")).toBeUndefined();
-    expect(appPathOf("//evil.example/c/neko")).toBeUndefined();
-  });
-});
-
 describe("inviteCodeOf", () => {
   it("takes a bare code or a link", () => {
     expect(inviteCodeOf(" UwVvf0F6yd ")).toBe("UwVvf0F6yd");
     expect(inviteCodeOf("https://tokuly.example/join/UwVvf0F6yd")).toBe("UwVvf0F6yd");
     expect(inviteCodeOf("https://tokuly.example/c/join/UwVvf0F6yd?x=1")).toBe("UwVvf0F6yd");
+  });
+});
+
+describe("handleOfPath", () => {
+  it("reads the community of a thread or an event off the path the server gives it", () => {
+    expect(handleOfPath("/g/neko/t/bXou6FpLkfK")).toBe("neko");
+    expect(handleOfPath("/g/neko/events/0199-ab?comment=1")).toBe("neko");
+    expect(handleOfPath(threadHref("neko", "a"))).toBe("neko");
+    expect(handleOfPath(eventHref("neko", "a"))).toBe("neko");
+  });
+  it("takes a video channel for no community", () => {
+    expect(handleOfPath("/c/neko")).toBe("");
+    expect(handleOfPath("")).toBe("");
   });
 });
 

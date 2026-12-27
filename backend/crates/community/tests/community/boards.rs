@@ -159,7 +159,7 @@ async fn threads_carry_text_images_a_stamp_and_tags() {
     assert_eq!(thread.stamp.id, stamp);
     assert_eq!(thread.tags, vec!["ranked", "夜"]);
     assert_eq!(thread.state, PostState::POST_STATE_VISIBLE);
-    assert_eq!(thread.path, format!("/c/{}/t/{}", community.handle, thread.short_id));
+    assert_eq!(thread.path, format!("/g/{}/t/{}", community.handle, thread.short_id));
     // Only members can be mentioned, and nobody mentions themselves.
     assert_eq!(
         thread.mentions.iter().map(|mention| mention.user_id.clone()).collect::<Vec<_>>(),
@@ -169,16 +169,13 @@ async fn threads_carry_text_images_a_stamp_and_tags() {
     assert!(viewer.mine && viewer.following && viewer.can_edit && viewer.can_delete && viewer.can_reply);
     assert!(!viewer.unread && !viewer.can_moderate);
 
-    // What follows a post: holds on the uploads, counters, an event, a
+    // What follows a post: holds on the uploads, counters, a
     // search document, a push, a word to the mentioned member.
     for image in &images {
         assert!(ctx.is_held(image, &format!("community:thread:{}", thread.id)).await);
     }
     assert_eq!(ctx.channels(Some(&owner), &community).await[0].thread_count, 1);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 1);
-    let events = ctx.app.events_by("community.thread.created", author.id).await;
-    assert_eq!(events[0].data["thread_id"], thread.id);
-    assert_eq!(events[0].data["author_id"], author.id.to_string());
     let doc = &ctx.search_changes("thread", &thread.id).await[0]["doc"];
     assert_eq!(
         (doc["title"].as_str(), doc["owner_id"].as_str()),

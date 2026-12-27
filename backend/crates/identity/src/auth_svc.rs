@@ -871,11 +871,7 @@ impl AuthService for Identity {
             let hash = crate::password::hash_new(request.new_password, password::Owner::from(&user)).await?;
             let (user_id, _, email) = self.consume_email_token(request.token, &["reset"]).await?;
             let mut tx = self.core.db.begin().await?;
-            sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
-                .bind(user_id)
-                .bind(hash)
-                .execute(&mut *tx)
-                .await?;
+            password::replace(&mut tx, user_id, &hash).await?;
             // Receiving the reset mail proves control of the address.
             let confirmed = confirm_address_on(&mut tx, user_id, &email).await?;
             tx.commit().await?;

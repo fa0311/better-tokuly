@@ -209,7 +209,7 @@ fn search_doc(place: &PlaceRow) -> SearchDoc {
         owner_id: Some(place.owner_id),
         public: place.visibility == PUBLIC,
         image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
-        path: format!("/places/{}", place.id),
+        path: tokuly_core::pages::PLACE.path(place.id),
         created_at: place.created_at.timestamp(),
         score: place.visit_count as f64,
         extra: serde_json::json!({ "emoji": place.emoji, "lat": place.lat, "lng": place.lng }),

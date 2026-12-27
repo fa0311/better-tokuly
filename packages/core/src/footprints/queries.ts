@@ -2,6 +2,9 @@ import type { geo } from "@tokuly/api";
 import type { ClientSource } from "../query";
 import { footprintKeys as keys } from "./keys";
 
+/** A map that comes to rest again and again in one spot asks this often at most. */
+export const TURF_FRESH_MS = 15_000;
+
 type Footprints = ClientSource<typeof geo.FootprintService>;
 
 /**
@@ -15,6 +18,25 @@ export const footprintQueries = {
     queryKey: keys.stats(userId),
     queryFn: () => client().getStats({ userId }),
     ...(userId ? { retry: false } : {}),
+  }),
+  /**
+   * The cells of the viewer and their friends in one map view. Whose they are is decided anew with
+   * every answer, so an answer is dropped once the map shows another one, and read again when the
+   * map comes to rest there later.
+   */
+  turf: (client: Footprints, view: { box: readonly number[]; zoom: number }) => ({
+    queryKey: keys.turfIn(view.box, view.zoom),
+    queryFn: () =>
+      client().getTurf({
+        bounds: {
+          southWest: { lat: view.box[0], lng: view.box[1] },
+          northEast: { lat: view.box[2], lng: view.box[3] },
+        },
+        zoom: view.zoom,
+      }),
+    gcTime: 0,
+    staleTime: TURF_FRESH_MS,
+    retry: 1,
   }),
   /** `regionId` "world" or a region's ID. */
   leaderboard: (client: Footprints, regionId: string, scope: geo.LeaderboardScope) => ({

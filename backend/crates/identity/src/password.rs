@@ -4,7 +4,10 @@ use argon2::{
     Argon2,
     password_hash::{PasswordHasher as _, PasswordVerifier as _, phc::PasswordHash},
 };
-use tokuly_core::prelude::*;
+use sqlx::PgConnection;
+use tokuly_core::{events, prelude::*};
+
+use crate::maintenance::UserRef;
 
 /// The least zxcvbn score (0 to 4) a new password needs: 2, which is about
 /// 10^6 guesses. Eight random characters have it, and guessing at sign-in is
@@ -54,6 +57,22 @@ impl Owner<'_> {
 fn score(password: &str, owner: Owner<'_>) -> u8 {
     let words = owner.words();
     zxcvbn::zxcvbn(password, &words.iter().map(String::as_str).collect::<Vec<_>>()).score().into()
+}
+
+/// Gives an account another password (`hash`: of [`hash_new`]) and tells the
+/// other domains in the same transaction. Every change goes through here:
+/// what was made under the old password hangs on the event.
+pub(crate) async fn replace(tx: &mut PgConnection, user_id: Uuid, hash: &str) -> AppResult<()> {
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1").bind(user_id).bind(hash).execute(&mut *tx).await?;
+    events::emit(
+        &mut *tx,
+        "identity.user.password_changed",
+        Key::of("user", user_id),
+        Some(user_id),
+        &UserRef { user_id },
+    )
+    .await?;
+    Ok(())
 }
 
 /// Judges a password someone chose and hashes it into a PHC string. The only
