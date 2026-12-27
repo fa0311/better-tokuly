@@ -611,3 +611,117 @@ async fn a_question_back_from_a_takedown_does_not_count_again() {
     bot.notes.handle_event(said_by_staff("admin.content.restored", takedown.restored.clone())).await.unwrap();
     thread.is_answered(2).await;
 }
+
+/// Shares a note of `user`'s own.
+async fn shares(bot: &Asked, user: &TestUser, note: &Note, visibility: Visibility) {
+    let share =
+        SetNoteVisibilityRequest { note_id: note.id.clone(), visibility: visibility.into(), ..Default::default() };
+    let _: Value = bot.call(user, "notes.v1.NoteService/SetNoteVisibility", &share).await;
+}
+
+async fn locks(bot: &Asked, user: &TestUser, locked: bool) {
+    let settings = json!({ "settings": { "locked": locked } });
+    let _: Value = bot.call(user, "social.v1.FollowService/UpdateFollowSettings", &settings).await;
+    let changed = bot.app.events_by("social.follow.settings_changed", user.id).await.pop().unwrap();
+    bot.notes.handle_event(changed).await.unwrap();
+}
+
+/// Ren, whom Aoi asked the bot below, has Aoi's questions asked again and again by what Ren does to notes of their
+/// own: they were read by the bot while Ren's account was locked, and Ren's answer above Aoi's questions names them.
+#[tokio::test]
+#[ignore = "open: somebody else's acts past the free ones use up the asker's hour"]
+async fn somebody_else_does_not_use_up_the_hour_of_the_asker() {
+    let limit = 16;
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = limit).await;
+    let (aoi, ren) = (bot.asker("aoi").await, bot.asker("ren").await);
+    let (public, followers) = (Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_FOLLOWERS);
+    let (friends, private) = (Visibility::VISIBILITY_FRIENDS, Visibility::VISIBILITY_PRIVATE);
+    locks(&bot, &ren, true).await;
+    let first = bot.post(&ren, "ひとつめ", |_| {}).await;
+    let second = bot.reply(&ren, &first, "ふたつめ").await;
+    // A reply is for no more people than what it answers.
+    let between = bot.reply(&ren, &second, "みっつめ").await;
+    let above = bot.reply(&ren, &between, "@tokuly_bot これは？").await;
+    bot.answered(&ren, &above).await;
+    locks(&bot, &ren, false).await;
+    let mut asked = Vec::new();
+    for _ in 0..4 {
+        let note = bot.reply(&aoi, &above, "@tokuly_bot どう思う？").await;
+        assert_eq!(failed(&bot.answered(&aoi, &note).await.0), None);
+        asked.push(note);
+    }
+
+    // Less than Ren may ask themselves in the hour.
+    for turn in 0..14 {
+        let (goes, stays) = if turn % 2 == 0 { (&first, &second) } else { (&second, &first) };
+        // Ren takes their time: thirty changes of an audience are allowed in a minute, and a turn has five.
+        bot.app.core.cache.del(&format!("rl:notes:visibility:{}", ren.id)).await.unwrap();
+        locks(&bot, &ren, true).await;
+        shares(&bot, &ren, stays, public).await;
+        shares(&bot, &ren, goes, followers).await;
+        shares(&bot, &ren, &above, friends).await;
+        shares(&bot, &ren, &above, public).await;
+        assert_eq!(failed(&bot.answered(&ren, &above).await.0), None);
+        locks(&bot, &ren, false).await;
+        shares(&bot, &ren, goes, private).await;
+        for note in &asked {
+            if bot.questions(note).await.len() == turn + 2 {
+                bot.answered(&aoi, note).await;
+            }
+        }
+    }
+    let note = bot.post(&aoi, "@tokuly_bot べつのこと", |_| {}).await;
+    let (answer, _) = bot.answered(&aoi, &note).await;
+    assert_eq!(failed(&answer), None, "Aoi asked five times of {limit}");
+}
+
+#[tokio::test]
+async fn a_question_that_failed_is_not_asked_again_for_nothing() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
+    let aoi = bot.asker("aoi").await;
+    bot.app.aged(&aoi, Some(30)).await;
+    for words in ["こわれて", "ことわって"] {
+        let mut thread = Thread::of(&bot, &aoi, false).await;
+        let followers = Visibility::VISIBILITY_FOLLOWERS.into();
+        thread.note = bot
+            .post(&aoi, &format!("@tokuly_bot {words}"), |request| {
+                request.visibility = followers;
+                request.reply_to_id = thread.above.id.clone();
+            })
+            .await;
+        let (answer, prompt) = bot.answered(&aoi, &thread.note).await;
+        assert!(failed(&answer).is_some() && !prompt.is_empty(), "{words}");
+        thread.staff_mark_and_unmark().await;
+        thread.share_wider().await;
+        thread.delete_above().await;
+        assert_eq!(bot.questions(&thread.note).await.len(), 1, "{words}");
+        assert_eq!(bot.answered(&aoi, &thread.note).await.1, "", "{words}: the job again");
+    }
+    // Both counted.
+    let note = bot.post(&aoi, "@tokuly_bot もうひとつ", |_| {}).await;
+    assert_eq!(failed(&bot.answered(&aoi, &note).await.0), Some(NOTE_ANSWER_FAILURE_LIMITED));
+}
+
+#[tokio::test]
+async fn the_same_act_and_the_same_job_twice_at_once_are_one_answer_for_one_charge() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
+    let aoi = bot.asker("aoi").await;
+    let thread = Thread::of(&bot, &aoi, false).await;
+    thread.is_answered(1).await;
+    thread.share(&thread.note, Visibility::VISIBILITY_FRIENDS).await;
+    let wider = || thread.share(&thread.note, Visibility::VISIBILITY_FOLLOWERS);
+    tokio::join!(wider(), wider(), thread.delete_above());
+    let askings = bot.questions(&thread.note).await;
+    bot.sent.lock().unwrap().clear();
+    let jobs = askings.iter().chain(&askings).map(|asking| bot.chat.answer_note(*asking));
+    for done in futures::future::join_all(jobs).await {
+        done.unwrap();
+    }
+    assert_eq!(bot.sent.lock().unwrap().len(), 1);
+    // The second of two was counted, and once.
+    let kept = "SELECT charged FROM note_answers WHERE note_id = $1::uuid";
+    let charged: i32 = sqlx::query_scalar(kept).bind(&thread.note.id).fetch_one(&bot.app.core.db).await.unwrap();
+    assert_eq!(charged, 1);
+    let note = bot.post(&aoi, "@tokuly_bot もうひとつ", |_| {}).await;
+    assert_eq!(failed(&bot.answered(&aoi, &note).await.0), Some(NOTE_ANSWER_FAILURE_LIMITED));
+}
