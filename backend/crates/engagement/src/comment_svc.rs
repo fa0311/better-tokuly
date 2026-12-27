@@ -6,7 +6,7 @@ use tokuly_proto::engagement::*;
 use crate::{
     Engagement,
     comments::{CommentRow, Found, render::Owners},
-    page_of, stats,
+    page_of,
     subjects::{SubjectKey, preview_of},
 };
 
@@ -80,13 +80,12 @@ impl CommentService for Engagement {
                 rows.insert(0, pinned);
             }
             let owners = Owners::from([(subject.key, subject.info.owner_id)]);
+            let numbers = self.stats_for(viewer, &[subject.key]).await?.of(subject.key);
             ok(ListCommentsResponse {
                 comments: self.render_comments(&rows, viewer, &owners).await?,
                 page: info.into(),
-                total_count: stats::load(&self.core, &[subject.key], self.cfg.reaction_emoji_per_subject)
-                    .await?
-                    .of(subject.key)
-                    .comment_count,
+                total_count: numbers.comment_count,
+                total_count_apart: numbers.comment_count_apart,
                 comments_enabled,
                 viewer_can_moderate,
                 ..Default::default()

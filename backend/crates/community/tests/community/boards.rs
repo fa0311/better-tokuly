@@ -1073,13 +1073,13 @@ async fn a_block_hides_two_members_posts_from_each_other() {
     assert_eq!(ctx.thread_titles(Some(&owner), &community).await, vec!["bob's", "owner's", "alice's"]);
     assert_eq!(ctx.replies(None, &by_owner.id).await.len(), 2);
 
-    // On the topic, a post of someone with a block travels as an ID only:
-    // whoever follows the topic fetches it, and the fetch applies their blocks.
+    // On the topic, nobody hears of a post across a block; everyone else gets it as it is.
     let mut topic = ctx.app.listen_topic(&format!("community:{}", community.id)).await;
     let later = ctx.thread(&alice, &general, "after the block", "x").await;
-    let pushed = pushes(&mut topic).await;
-    assert!(pushed.iter().any(|push| matches!(push, Pushed::ThreadCreated(created)
-        if created.thread_id == later.id && created.thread.as_option().is_none())));
+    let heard = topic.events_for::<CommunityEvent>(&[None, Some(bob.id)], std::time::Duration::from_millis(400)).await;
+    assert!(heard[0].iter().any(|event| matches!(&event.event, Some(Pushed::ThreadCreated(created))
+        if created.thread_id == later.id && created.thread.as_option().is_some())));
+    assert!(heard[1].is_empty(), "{:?}", heard[1]);
 }
 
 /// The thread is hidden or deleted, or its community closed, after the job that announces it has read it: nobody is told

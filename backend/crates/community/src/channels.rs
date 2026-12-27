@@ -7,6 +7,7 @@ use tokuly_proto::community::{self as pb, ModerationAction, Permission};
 use crate::{
     Community,
     access::{Access, Caller, permission_denied},
+    counts::ThreadsApart,
     model::{ChannelRow, channel_columns, state},
     modlog::{self, LogEntry},
     validate,
@@ -63,8 +64,20 @@ impl Community {
         .await?)
     }
 
-    /// A channel as the caller of `access` sees it.
-    pub(crate) fn channel_proto(&self, access: &Access, row: &ChannelRow, has_unread: bool) -> pb::Channel {
+    /// One channel as the caller of `access` sees it, just made or changed.
+    pub(crate) async fn render_channel(&self, access: &Access, row: &ChannelRow) -> AppResult<pb::Channel> {
+        let blocked = self.blocked(access.user_id).await?;
+        let threads = self.threads_apart(access.user_id, &blocked, &[row.community_id]).await?;
+        Ok(self.channel_proto(access, row, false, &threads))
+    }
+
+    fn channel_proto(
+        &self,
+        access: &Access,
+        row: &ChannelRow,
+        has_unread: bool,
+        threads: &ThreadsApart,
+    ) -> pb::Channel {
         let can_post = access.timeout().is_none() && access.role().is_some_and(|role| row.open_to(role));
         pb::Channel {
             id: row.id.to_string(),
@@ -76,7 +89,7 @@ impl Community {
             posting: row.posting.into(),
             anonymous: row.anonymous,
             slow_mode_seconds: row.slow_mode_seconds,
-            thread_count: row.thread_count,
+            thread_count: (row.thread_count + threads.in_channel(row.id)).max(0),
             last_activity_at: ts(row.last_activity_at),
             has_unread,
             can_post,
@@ -110,7 +123,9 @@ impl Community {
             }
             None => HashSet::new(),
         };
-        Ok(rows.iter().map(|row| self.channel_proto(access, row, unread.contains(&row.id))).collect())
+        let blocked = self.blocked(access.user_id).await?;
+        let threads = self.threads_apart(access.user_id, &blocked, &[access.community.id]).await?;
+        Ok(rows.iter().map(|row| self.channel_proto(access, row, unread.contains(&row.id), &threads)).collect())
     }
 
     /// Adds a channel at the end of the list. Needs MANAGE_CHANNELS.
@@ -170,7 +185,7 @@ impl Community {
             pb::ChannelsChanged { community_id: community_id.to_string(), ..Default::default() },
         )
         .await;
-        Ok(self.channel_proto(access, &channel, false))
+        self.render_channel(access, &channel).await
     }
 
     /// Edits a channel. Needs MANAGE_CHANNELS.
@@ -223,7 +238,7 @@ impl Community {
         modlog::record(&mut *tx, &entry).await?;
         tx.commit().await?;
         self.push_channels_changed(channel.community_id).await;
-        Ok(self.channel_proto(access, &updated, false))
+        self.render_channel(access, &updated).await
     }
 
     pub(crate) async fn push_channels_changed(&self, community_id: Uuid) {

@@ -83,10 +83,13 @@ export function EventCard({
               </Text>
             )}
             <Text className="text-xs font-bold text-ink-soft">
-              {event.capacity > 0
-                ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-                : t("event.going", { count: event.goingCount })}
+              {t("event.going", { count: event.goingCount })}
             </Text>
+            {left !== undefined && left > 0 && (
+              <Text className="text-xs font-bold text-ink-soft">
+                {t("event.placesLeft", { count: left })}
+              </Text>
+            )}
             {left === 0 && (
               <Text className="overflow-hidden rounded-full bg-sun px-2 py-0.5 text-[11px] font-black">
                 {t("event.full")}

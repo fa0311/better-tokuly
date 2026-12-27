@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
-import { applyCounters, readReaction } from "@tokuly/core/engagement";
+import { applyCounters, readReaction, rereadCounters } from "@tokuly/core/engagement";
 import { emitPop } from "./pop-events";
 
 /**
@@ -14,6 +14,8 @@ export function applyEngagementEvent(
 ): void {
   if (subject && event.case === "countersChanged")
     applyCounters(queryClient, subject.type, subject.id, event.value);
+  if (subject && event.case === "countersOutdated")
+    void rereadCounters(queryClient, subject.type, subject.id);
   if (subject && event.case === "reactionAdded") {
     const reaction = readReaction(event.value.reaction);
     if (reaction) emitPop(subject.type, subject.id, reaction);

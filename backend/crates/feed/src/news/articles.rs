@@ -8,12 +8,16 @@ use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use tokuly_core::{
+    comment_counts::CommentsApart,
     outbound::SearchDoc,
     prelude::*,
     subject::{Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_media::link_preview::image_proxy::{self, Kind};
-use tokuly_proto::feed::{NewsArticle, NewsFeedback, NewsSource};
+use tokuly_proto::{
+    common::SubjectType,
+    feed::{NewsArticle, NewsFeedback, NewsSource},
+};
 
 use crate::Feed;
 
@@ -160,18 +164,20 @@ impl ArticleRow {
             path: article_path(self.id).into(),
             click_count: self.click_count,
             like_count: self.like_count,
-            comment_count: self.comment_count,
+            comment_count: marks.comments.of(self.id, self.comment_count),
             ..Default::default()
         }
     }
 }
 
-/// What a reader did with a set of articles.
+/// What is a reader's own of a set of articles.
 #[derive(Debug, Default)]
 pub struct ReaderMarks {
     pub clicked: HashSet<Uuid>,
     /// `tokuly.feed.v1.NewsFeedback` numbers by article.
     pub feedback: HashMap<Uuid, i16>,
+    /// How far their numbers of comments are from the stored ones.
+    pub comments: CommentsApart,
 }
 
 impl Feed {
@@ -198,7 +204,7 @@ impl Feed {
         Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
     }
 
-    /// The reader's clicks and feedback on `ids` (nothing for anonymous readers).
+    /// The reader's clicks, feedback and number of comments on `ids` (nothing for anonymous readers).
     pub(crate) async fn reader_marks(&self, viewer: Option<Uuid>, ids: &[Uuid]) -> AppResult<ReaderMarks> {
         let Some(viewer) = viewer else { return Ok(ReaderMarks::default()) };
         if ids.is_empty() {
@@ -217,7 +223,11 @@ impl Feed {
         .bind(ids)
         .fetch_all(&self.core.db)
         .await?;
-        Ok(ReaderMarks { clicked: clicked.into_iter().collect(), feedback: feedback.into_iter().collect() })
+        Ok(ReaderMarks {
+            clicked: clicked.into_iter().collect(),
+            feedback: feedback.into_iter().collect(),
+            comments: self.core.comment_counts.apart(Some(viewer), SubjectType::SUBJECT_TYPE_NEWS_ARTICLE, ids).await?,
+        })
     }
 }
 
