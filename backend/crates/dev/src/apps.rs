@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{api_tokens::Scopes, outbound, prelude::*};
+use tokuly_core::{api_tokens::Scopes, events, outbound, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::{
     common::{Image, SubjectType},
@@ -12,6 +12,7 @@ use tokuly_proto::{
 
 use crate::{
     Dev, clean_name, clean_text,
+    events::AppEnded,
     images::{ImageChange, app_icon_holder},
     lock_limit,
     oauth::allowed_scopes,
@@ -273,6 +274,8 @@ impl Dev {
         self.release_mini_app_icons(&mut tx, app.id).await?;
         // Authorizations, tokens and the mini app go with the row.
         sqlx::query("DELETE FROM dev_apps WHERE id = $1").bind(app.id).execute(&mut *tx).await?;
+        let event = AppEnded { app_id: app.id };
+        events::emit(&mut *tx, "dev.app.deleted", Key::of("app", app.id), None, &event).await?;
         outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_APP, app.id).await?;
         tx.commit().await?;
         Ok(())

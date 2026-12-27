@@ -3,7 +3,7 @@
 //! report subject for applications; the personal data export.
 use async_trait::async_trait;
 use tokuly_core::{
-    events::Event,
+    events::{self, Event},
     export::DataExporter,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
@@ -14,7 +14,7 @@ use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 use crate::{
     Dev,
     apps::{AppRow, select_apps},
-    events::{AssetDeleted, ContentRemoved, UserRef},
+    events::{AppEnded, AssetDeleted, ContentRemoved, UserRef},
 };
 
 /// Topics the account consumer follows.
@@ -209,6 +209,7 @@ impl Dev {
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;
+        events::emit(&mut *tx, "dev.app.disabled", Key::of("app", app_id), None, &AppEnded { app_id }).await?;
         tx.commit().await?;
         self.forget_app_tokens(app_id).await
     }

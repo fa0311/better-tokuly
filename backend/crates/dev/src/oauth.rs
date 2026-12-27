@@ -39,6 +39,7 @@ use oauth_as::{
 };
 use tokuly_core::{
     api_tokens::Scopes,
+    events,
     host::Host,
     keys::{Keys, secure_eq},
     outbound::{self, Localized, NotificationRequest},
@@ -49,6 +50,7 @@ use tokuly_proto::dev::{AuthorizationRequest, Consent};
 use crate::{
     Dev, DevConfig, DevInner,
     apps::AppRow,
+    events::AccessEnded,
     mini_app_consents::{Opened, SIGN_IN_SCOPE},
     oauth_store::{ConsentKind, OAuthStore, Removed},
     scopes,
@@ -713,6 +715,13 @@ impl Dev {
         let removed =
             self.oauth().store.withdraw_all(&client_id, &subject, self.revocation_window()).await.map_err(storage)?;
         self.forget_tokens(&removed.access_tokens).await;
+        // Of two withdrawals at once, the one that removed the consents tells.
+        if removed.existed {
+            let mut tx = self.core.db.begin().await?;
+            let event = AccessEnded { user_id };
+            events::emit(&mut *tx, "dev.authorization.revoked", Key::of("user", user_id), None, &event).await?;
+            tx.commit().await?;
+        }
         Ok(removed.existed)
     }
 

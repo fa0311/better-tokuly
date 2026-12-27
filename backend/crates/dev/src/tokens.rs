@@ -11,13 +11,16 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
     api_tokens::{ApiTokenKind, Scopes},
+    events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_proto::dev::*;
 
 use crate::{
-    Dev, clean_name, lock_limit, scopes,
+    Dev, clean_name,
+    events::AccessEnded,
+    lock_limit, scopes,
     secrets::{self, SecretKind},
 };
 
@@ -26,6 +29,7 @@ const MAX_PAGE_SIZE: i64 = 100;
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct TokenRow {
     pub id: Uuid,
+    pub user_id: Uuid,
     pub name: String,
     pub hint: String,
     pub scopes: Vec<String>,
@@ -37,7 +41,7 @@ pub(crate) struct TokenRow {
 
 macro_rules! token_columns {
     () => {
-        "id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
+        "id, user_id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
     };
 }
 
@@ -163,8 +167,15 @@ impl Dev {
         Ok(tokens)
     }
 
+    /// Says that a token ended, in the transaction that ends it.
+    async fn tell_token_revoked(tx: &mut PgConnection, token: &TokenRow) -> AppResult<()> {
+        let event = AccessEnded { user_id: token.user_id };
+        events::emit(&mut *tx, "dev.token.revoked", Key::of("token", token.id), None, &event).await?;
+        Ok(())
+    }
+
     /// The revocation of [`Self::revoke_tokens_where`] on a transaction of
-    /// the caller's; returns each token's hash and row. The
+    /// the caller's, with its events; returns each token's hash and row. The
     /// caller forgets the hashes ([`Self::forget_tokens`]) after the commit.
     pub(crate) async fn revoke_tokens_in(
         tx: &mut sqlx::PgConnection,
@@ -186,6 +197,9 @@ impl Dev {
         .into_iter()
         .map(|row| (row.token_hash, row.token))
         .collect();
+        for (_, token) in &rows {
+            Self::tell_token_revoked(tx, token).await?;
+        }
         Ok(rows)
     }
 
@@ -243,6 +257,9 @@ impl Dev {
         .bind(self.password_marks(password.as_deref()))
         .fetch_all(&mut *tx)
         .await?;
+        for row in &rows {
+            Self::tell_token_revoked(&mut tx, &row.token).await?;
+        }
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();
         self.forget_tokens(&hashes).await;

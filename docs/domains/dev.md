@@ -254,6 +254,13 @@ Emitted:
   (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
   reached the owner, whether it was a trial, title, reference). No actor: the payload goes to the owner's webhooks as it is
   (`app_payment.paid`, `app_payment.refunded`).
+- `dev.token.revoked` — a personal or bot token was revoked; carries `user_id`, the account it acted as.
+  `dev.authorization.revoked` — a person's consent to an application was withdrawn; carries `user_id`, that person.
+  Not emitted for a token family revoked on its own (replayed code or refresh token), which leaves the consent, nor per
+  person when an application is deleted.
+- `dev.app.deleted`, `dev.app.disabled` — an application is gone, or moderation took it down; carries `app_id`.
+- These four have no actor and no reason: they say when whoever handed something out to a credential has to ask whether
+  it still stands (`live` for stream keys).
 - `dev.bot.transferred` — a bot was handed over to `to_id`, who accepted.
 - `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
 
