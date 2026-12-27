@@ -81,6 +81,17 @@ pub struct WalletConfig {
     )]
     pub purchase_ttl_minutes: i64,
 
+    /// Seconds the payment provider has for each answer (1-50). After that the
+    /// outcome is not known, and it is asked about again before anything else
+    /// is tried.
+    #[arg(
+        id = "wallet_payment_provider_timeout_seconds",
+        long = "wallet-payment-provider-timeout-seconds",
+        env = "TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS",
+        default_value_t = 30
+    )]
+    pub payment_provider_timeout_seconds: u64,
+
     /// Most an account under 18 may spend in a calendar month (Japan time),
     /// in yen: coin purchases plus coins sent to other people (one coin
     /// counts as ¥1). A protection: not changed from the console.
@@ -104,6 +115,7 @@ impl Default for WalletConfig {
             payout_currency: "JPY".to_owned(),
             payout_minor_per_100_coins: 100,
             purchase_ttl_minutes: 60,
+            payment_provider_timeout_seconds: 30,
             minor_monthly_limit_yen: 5000,
         }
     }
@@ -145,6 +157,11 @@ impl WalletConfig {
             "TOKULY_WALLET_PAYOUT_CURRENCY must be a 3-letter ISO 4217 code"
         );
         anyhow::ensure!(self.purchase_ttl_minutes >= 1, "TOKULY_WALLET_PURCHASE_TTL_MINUTES must be at least 1");
+        // A purchase asks twice at most in one request, which has two minutes.
+        anyhow::ensure!(
+            (1..=50).contains(&self.payment_provider_timeout_seconds),
+            "TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS must be 1-50"
+        );
         anyhow::ensure!(self.minor_monthly_limit_yen >= 0, "TOKULY_WALLET_MINOR_MONTHLY_LIMIT_YEN cannot be negative");
         self.daily_bonus_cycle().map(|_| ())
     }
@@ -197,6 +214,7 @@ mod tests {
         assert_eq!(parsed.payout_currency, default.payout_currency);
         assert_eq!(parsed.payout_minor_per_100_coins, default.payout_minor_per_100_coins);
         assert_eq!(parsed.purchase_ttl_minutes, default.purchase_ttl_minutes);
+        assert_eq!(parsed.payment_provider_timeout_seconds, default.payment_provider_timeout_seconds);
         assert_eq!(parsed.minor_monthly_limit_yen, default.minor_monthly_limit_yen);
     }
 
@@ -245,12 +263,14 @@ mod tests {
     #[test]
     fn validate_guards_money_settings() {
         assert!(WalletConfig::default().validate().is_ok());
-        let broken: [fn(&mut WalletConfig); 6] = [
+        let broken: [fn(&mut WalletConfig); 8] = [
             |c| c.platform_fee_percent = 101,
             |c| c.payout_min_coins = 0,
             |c| c.payout_min_age = 101,
             |c| c.payout_currency = "yen".to_owned(),
             |c| c.purchase_ttl_minutes = 0,
+            |c| c.payment_provider_timeout_seconds = 0,
+            |c| c.payment_provider_timeout_seconds = 51,
             |c| c.minor_monthly_limit_yen = -1,
         ];
         for mutate in broken {

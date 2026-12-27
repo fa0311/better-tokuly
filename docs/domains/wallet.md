@@ -40,7 +40,8 @@ they turn 18, and the lower one is in force. Spending is the price of coin
 purchases paid that month or still waiting for payment, plus the `transfer`
 entries paid that month and not refunded; one coin counts as ¥1. A purchase
 that failed, was cancelled or expired counts until the provider has voided its
-checkout, since until then it may still be paid. Grants, spends and
+checkout, since until then it may still be paid; so does one whose checkout the
+provider was asked for and never answered about. Grants, spends and
 everything received are not spending. `StartPurchase` and every transfer check
 the limit under the payer's account row lock; a purchase is checked when it
 starts, never when it completes, so money that was taken always becomes coins.
@@ -148,9 +149,19 @@ Rules for callers:
   limited.
 
 Payment providers: implement `tokuly_wallet::PaymentProvider`
-(`create_checkout`, `confirm`, `cancel_checkout`), register with
+(`create_checkout`, `find_checkout`, `confirm`, `cancel_checkout`), register with
 `Wallet::add_payment_provider` (the first is the default) and report webhook
 results with `Wallet::settle_purchase(provider, reference, state)`.
+
+- Every call has a time limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the implementation does.
+- An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
+  provider that refuses answers `PaymentState::Failed`.
+- `create_checkout` sends the purchase ID as the provider's idempotency key: asked twice, it charges once.
+- `find_checkout` only looks. A start that got no answer stays pending; whether there is a checkout is asked with it
+  before one may be opened again, by the buyer's next try and by `wallet.checkouts`. It answers "none" only when that
+  is sure, otherwise with an error (a search that lags behind).
+- A webhook for a checkout the wallet has not heard of yet fails with `PURCHASE_NOT_FOUND`. Answer the provider with an
+  error then, so that it sends it again; the job finds the payment on its own as well.
 
 ## Events
 
@@ -196,10 +207,12 @@ produce no `wallet.received`.
 
 `Wallet::spawn_workers` runs the consumer and two timers.
 
-- `wallet.checkouts`, every minute — purchases past their expiry: ask the provider one last time,
+- `wallet.checkouts`, every minute — purchases whose checkout the provider never answered about: look for it and take
+  it over, paid or not (the job never opens one); then purchases past their expiry: ask the provider one last time,
   then complete, fail or expire them (an unreachable provider is retried for a
-  day first); then void the checkouts of unpaid purchases the provider could not
-  void when they closed. Every purchase has its turn each round, whichever fails; a round in which the provider failed
+  day first); then the checkouts of closed purchases that are not known to be void: ask whether they were paid after all,
+  and void them if not, for as long as it takes. Eight are asked about at once, so a provider that hangs holds the round
+  up for an eighth of the time. Every purchase has its turn each round, whichever fails; a round in which the provider failed
   for one of them ends in an error, so a checkout that can never be voided is seen, and no other waits behind it.
 - `wallet.housekeeping`, hourly — erase the encrypted destination of payout requests closed long ago;
   prune the notice markers.
@@ -214,5 +227,5 @@ produce no `wallet.received`.
 
 `TOKULY_WALLET_*`: the development provider switch (default on unless
 `TOKULY_ENV=production`), platform fee percent, the daily bonus ladder, payout
-minimum, age, currency and rate, purchase lifetime and the minors' monthly limit
+minimum, age, currency and rate, purchase lifetime, the time limit of the payment provider and the minors' monthly limit
 (only the purchase lifetime is console-editable). Defaults are in `tokuly.example.toml`.

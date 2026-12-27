@@ -27,7 +27,8 @@ const DESTINATION_RETENTION_DAYS: i32 = 90;
 /// Days a "notification sent" marker is kept; far longer than any event redelivery.
 const NOTICE_RETENTION_DAYS: i32 = 30;
 
-/// Closes overdue purchases and voids their checkouts, every minute.
+/// Finds unanswered checkouts, closes overdue purchases and voids their
+/// checkouts, every minute.
 struct Checkouts;
 
 impl Kind for Checkouts {
@@ -91,17 +92,19 @@ impl Wallet {
         }
     }
 
-    /// Closes the purchases nobody paid in time and voids their checkouts at
-    /// the payment provider. Every one has its turn, whichever fails; the first
+    /// Finds the checkouts the payment provider never answered about, closes the
+    /// purchases nobody paid in time and voids their checkouts. Every one has its turn, whichever fails; the first
     /// failure is returned at the end.
     pub async fn close_checkouts(&self) -> AppResult<()> {
-        let mut turns = Turns::new("closing a purchase nobody paid");
+        let mut turns = Turns::new("settling a purchase that waits");
+        let found = self.find_unanswered_checkouts(&mut turns).await;
+        let found = turns.took("looking for unanswered purchases", found).unwrap_or(0);
         let closed = self.expire_due_purchases(&mut turns).await;
         let closed = turns.took("looking for overdue purchases", closed).unwrap_or(0);
         let voided = self.void_closed_checkouts(&mut turns).await;
         let voided = turns.took("looking for checkouts to void", voided).unwrap_or(0);
-        if closed > 0 || voided > 0 {
-            tracing::info!(closed, voided, "closed overdue purchases and voided unpaid checkouts");
+        if found > 0 || closed > 0 || voided > 0 {
+            tracing::info!(found, closed, voided, "settled purchases that waited for the provider");
         }
         turns.end()
     }

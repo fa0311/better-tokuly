@@ -14,10 +14,20 @@
 //! marks the purchase completed, so no path can grant twice or complete
 //! without granting.
 //!
+//! # When the provider does not answer
+//!
+//! Every call has a time limit ([`Provider`]), and an error or a missing answer
+//! means that the outcome is not known. That it was asked for a checkout is
+//! written down first (`checkout_asked_at`), so it is known even if this
+//! process stops there. While no reference is stored after that, the purchase
+//! stays as it is and the provider is asked what it has for it, by the next try
+//! of the buyer or by the `wallet.checkouts` job: a checkout is taken over and a
+//! payment becomes coins. Only when it has none may one be opened, and only
+//! for a buyer who asks. Nothing is charged by the job.
+//!
 //! The monthly spending limit (`spending.rs`) is checked when a purchase
 //! starts, never when it completes: by then the money was taken.
-use std::sync::Arc;
-
+use futures::{StreamExt as _, stream};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
@@ -37,9 +47,18 @@ use crate::{
     money::format_coins,
     packages::PackageRow,
     postings::lock_account,
-    providers::{PaymentProvider, PaymentState, PurchaseOrder},
+    providers::{Checkout, PaymentState, Provider, PurchaseOrder},
     spending,
 };
+
+/// Purchases one round of `wallet.checkouts` asks about at once. A provider that
+/// hangs takes its whole time limit for each, and the others wait behind them.
+const ASKED_AT_ONCE: usize = 8;
+
+/// From when on a request for a checkout is over: longer than the most a
+/// provider may take (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`). Before
+/// that, a provider that has no checkout may be about to open it.
+const ASKING_IS_OVER_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(1);
 
 /// How long after `expires_at` an unpaid purchase is expired even though its
 /// provider could not be asked one last time (it has been down for a day).
@@ -65,12 +84,13 @@ pub(crate) struct PurchaseRow {
     pub created_at: Time,
     pub completed_at: Option<Time>,
     pub expires_at: Time,
+    pub checkout_asked_at: Option<Time>,
 }
 
 macro_rules! purchase_columns {
     () => {
         "id, user_id, package_id, sku, coins, bonus_coins, price_minor, currency, provider, provider_ref, checkout_url, \
-         status, failure_reason, entry_id, created_at, completed_at, expires_at"
+         status, failure_reason, entry_id, created_at, completed_at, expires_at, checkout_asked_at"
     };
 }
 pub(crate) use purchase_columns;
@@ -115,6 +135,22 @@ impl PurchaseRow {
 
     fn is_pending(&self) -> bool {
         self.status == "pending"
+    }
+
+    /// The provider was asked for a checkout and has not been heard of since:
+    /// there may be one, and it may be paid.
+    fn is_unanswered(&self) -> bool {
+        self.provider_ref.is_empty() && self.checkout_asked_at.is_some()
+    }
+
+    /// The provider has a checkout for it, or may have one.
+    fn may_have_checkout(&self) -> bool {
+        !self.provider_ref.is_empty() || self.checkout_asked_at.is_some()
+    }
+
+    /// The provider may still be working on the request for its checkout.
+    fn is_being_asked(&self) -> bool {
+        self.is_unanswered() && self.checkout_asked_at.is_some_and(|asked| now() - asked < ASKING_IS_OVER_AFTER)
     }
 
     /// The purchase as a provider needs to see it; `None` when the buyer's
@@ -188,13 +224,13 @@ impl Wallet {
     }
 
     /// A start repeated with the key of an earlier one. Normally a retry has
-    /// nothing left to do; only a start that died before its checkout
-    /// existed is picked up where it stopped.
+    /// nothing left to do; only a start that never heard of its checkout is
+    /// picked up where it stopped.
     async fn resume_purchase(
         &self,
         existing: PurchaseRow,
         package_id: Uuid,
-        provider: Arc<dyn PaymentProvider>,
+        provider: Provider,
     ) -> AppResult<PurchaseRow> {
         ensure!(
             existing.package_id == package_id && existing.provider == provider.name(),
@@ -236,25 +272,82 @@ impl Wallet {
         .await?)
     }
 
-    /// Creates the provider's checkout for a fresh purchase and acts on the
-    /// state the provider reports for it (instant providers report "paid").
-    async fn open_checkout(&self, purchase: PurchaseRow, provider: Arc<dyn PaymentProvider>) -> AppResult<PurchaseRow> {
+    /// Has the provider open the checkout of a purchase that has none, and acts
+    /// on the state it reports (instant providers report "paid"). One it was
+    /// asked for before is looked for first.
+    async fn open_checkout(&self, purchase: PurchaseRow, provider: Provider) -> AppResult<PurchaseRow> {
         let order = purchase.order(&self.core).or_not_found("PURCHASE_NOT_FOUND", "purchase not found")?;
-        let checkout = match provider.create_checkout(&order).await {
-            Ok(checkout) if !checkout.reference.is_empty() => checkout,
-            failure => {
-                self.close_unpaid(purchase.id, "failed", "checkout_error").await?;
-                let error = failure.err().unwrap_or_else(|| {
-                    AppError::internal(anyhow::anyhow!("provider returned an empty checkout reference"))
-                });
-                return Err(provider_error("create a checkout", error));
+        if purchase.is_unanswered()
+            && let Some((purchase, state)) = self
+                .look_for_checkout(&purchase, &provider, &order)
+                .await
+                .map_err(|e| provider_error("say whether it opened a checkout", e))?
+        {
+            return self.apply_payment_state(purchase, state, Trigger::Buyer).await;
+        }
+        let asking: Option<PurchaseRow> = sqlx::query_as(concat!(
+            "UPDATE wallet_purchases SET checkout_asked_at = now()
+             WHERE id = $1 AND status = 'pending' AND provider_ref = '' RETURNING ",
+            purchase_columns!()
+        ))
+        .bind(purchase.id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        // Another call was faster, or it was closed meanwhile.
+        let Some(purchase) = asking else { return self.current(purchase.id).await };
+        // An error decides nothing: the purchase waits until it is known.
+        let checkout =
+            provider.create_checkout(&order).await.map_err(|e| provider_error("answer about a checkout", e))?;
+        let (purchase, state) = self.keep_checkout(&purchase, &provider, &order, checkout).await?;
+        self.apply_payment_state(purchase, state, Trigger::Buyer).await
+    }
+
+    /// Asks the provider what it has for a purchase that never heard of its
+    /// checkout, and keeps it. `None`: there is none.
+    async fn look_for_checkout(
+        &self,
+        purchase: &PurchaseRow,
+        provider: &Provider,
+        order: &PurchaseOrder,
+    ) -> AppResult<Option<(PurchaseRow, PaymentState)>> {
+        match provider.find_checkout(order).await? {
+            Some(checkout) => self.keep_checkout(purchase, provider, order, checkout).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Writes down the checkout of a purchase. Returns the purchase as it is
+    /// then, and the state its checkout is in.
+    async fn keep_checkout(
+        &self,
+        purchase: &PurchaseRow,
+        provider: &Provider,
+        order: &PurchaseOrder,
+        checkout: Checkout,
+    ) -> AppResult<(PurchaseRow, PaymentState)> {
+        if checkout.reference.is_empty() {
+            // Refused before there was a checkout: that is an answer, and
+            // nothing is open. Unless it was asked once more meanwhile.
+            if matches!(checkout.state, PaymentState::Failed { .. }) {
+                sqlx::query(
+                    "UPDATE wallet_purchases SET checkout_asked_at = NULL
+                     WHERE id = $1 AND provider_ref = '' AND checkout_asked_at = $2",
+                )
+                .bind(purchase.id)
+                .bind(purchase.checkout_asked_at)
+                .execute(&self.core.db)
+                .await?;
+                return Ok((self.current(purchase.id).await?, checkout.state));
             }
-        };
+            let error = AppError::internal(anyhow::anyhow!("provider returned an empty checkout reference"));
+            return Err(provider_error("name a checkout", error));
+        }
         // Only the first checkout is kept: a retry that ran while another
         // call was still opening one must not replace it, or a payment into
-        // the replaced checkout would never find its purchase.
+        // the replaced checkout would never find its purchase. It is open now,
+        // so a purchase closed meanwhile has something to void.
         let saved: Result<Option<PurchaseRow>, sqlx::Error> = sqlx::query_as(concat!(
-            "UPDATE wallet_purchases SET provider_ref = $2, checkout_url = $3 WHERE id = $1 AND provider_ref = '' RETURNING ",
+            "UPDATE wallet_purchases SET provider_ref = $2, checkout_url = $3, checkout_voided_at = NULL WHERE id = $1 AND provider_ref = '' RETURNING ",
             purchase_columns!()
         ))
         .bind(purchase.id)
@@ -262,25 +355,36 @@ impl Wallet {
         .bind(checkout.checkout_url.as_deref().unwrap_or_default())
         .fetch_optional(&self.core.db)
         .await;
-        let purchase = match saved.map_err(AppError::from) {
-            Ok(Some(purchase)) => purchase,
+        match saved.map_err(AppError::from) {
+            Ok(Some(purchase)) => Ok((purchase, checkout.state)),
             Ok(None) => {
-                // Another call saved its checkout first: void ours and answer with that one.
-                if let Err(e) = provider.cancel_checkout(&order, &checkout.reference).await {
-                    tracing::warn!(purchase_id = %purchase.id, error = %e, "provider could not void a duplicate checkout");
+                let current = self.current(purchase.id).await?;
+                // Another call saved the same checkout, as it should be.
+                if current.provider_ref == checkout.reference {
+                    return Ok((current, checkout.state));
                 }
-                let current: PurchaseRow =
-                    sqlx::query_as(concat!("SELECT ", purchase_columns!(), " FROM wallet_purchases WHERE id = $1"))
-                        .bind(purchase.id)
-                        .fetch_one(&self.core.db)
-                        .await?;
-                return Ok(current);
+                // It saved another one first. Money already taken by ours counts all the same.
+                if checkout.state == PaymentState::Paid {
+                    tracing::error!(purchase_id = %purchase.id, reference = %checkout.reference, "provider was paid through a second checkout for one purchase");
+                    return Ok((current, checkout.state));
+                }
+                // Void ours and answer with that one.
+                if let Err(e) = provider.cancel_checkout(order, &checkout.reference).await {
+                    tracing::error!(purchase_id = %purchase.id, reference = %checkout.reference, error = %e, "provider opened a second checkout for one purchase and could not void it");
+                }
+                Ok((current, PaymentState::Pending))
             }
             // The unique index on (provider, provider_ref): the provider reused a reference.
-            Err(e) if e.is_already_exists() => return Err(provider_error("return a unique checkout reference", e)),
-            Err(e) => return Err(e),
-        };
-        self.apply_payment_state(purchase, checkout.state, Trigger::Buyer).await
+            Err(e) if e.is_already_exists() => Err(provider_error("return a unique checkout reference", e)),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn current(&self, purchase_id: Uuid) -> AppResult<PurchaseRow> {
+        Ok(sqlx::query_as(concat!("SELECT ", purchase_columns!(), " FROM wallet_purchases WHERE id = $1"))
+            .bind(purchase_id)
+            .fetch_one(&self.core.db)
+            .await?)
     }
 
     /// Asks the provider about a purchase of `user_id` and acts on the answer.
@@ -295,12 +399,19 @@ impl Wallet {
         // Only completed is final. A failed, cancelled or expired purchase is
         // asked about again: the buyer may have retried the payment or paid at
         // the last moment, and money that was taken must become coins.
-        if purchase.status == "completed" || purchase.provider_ref.is_empty() {
+        if purchase.status == "completed" || !purchase.may_have_checkout() {
             return Ok(purchase);
         }
         let (Some(provider), Some(order)) = (self.provider(&purchase.provider), purchase.order(&self.core)) else {
             return Ok(purchase);
         };
+        if purchase.is_unanswered() {
+            let found = self.look_for_checkout(&purchase, &provider, &order).await;
+            return match found.map_err(|e| provider_error("say whether it opened a checkout", e))? {
+                Some((purchase, state)) => self.apply_payment_state(purchase, state, Trigger::Buyer).await,
+                None => Ok(purchase),
+            };
+        }
         let state = provider
             .confirm(&order, &purchase.provider_ref, client_proof)
             .await
@@ -406,7 +517,8 @@ impl Wallet {
 
     /// Moves a still-pending purchase to a closed, unpaid status
     /// (`failed`, `cancelled` or `expired`) and voids its checkout. `None`
-    /// when it was not pending.
+    /// when it was not pending. It comes back completed when the provider, asked
+    /// on the way, turned out to have been paid.
     async fn close_unpaid(
         &self,
         purchase_id: Uuid,
@@ -428,12 +540,14 @@ impl Wallet {
         {
             self.push(user_id, Event::PurchaseUpdated(Box::new(purchase.to_proto()))).await;
         }
-        if let Some(purchase) = &closed
-            && let Err(e) = self.void_checkout(purchase).await
-        {
-            tracing::warn!(purchase_id = %purchase.id, error = %e, "the checkout of an unpaid purchase is not voided yet; will retry");
-        }
-        Ok(closed)
+        let Some(purchase) = closed else { return Ok(None) };
+        Ok(Some(match self.void_checkout(&purchase).await {
+            Ok(paid) => paid.unwrap_or(purchase),
+            Err(e) => {
+                tracing::warn!(purchase_id = %purchase.id, error = %e, "the checkout of an unpaid purchase is not voided yet; will retry");
+                purchase
+            }
+        }))
     }
 
     /// Has the provider make the checkout of a closed, unpaid purchase
@@ -441,39 +555,57 @@ impl Wallet {
     /// may still be paid (a declined card tried again, a payment at the last
     /// moment), so it counts against the spending limit (`spending.rs`).
     /// When that fails the maintenance run tries again
-    /// ([`Self::void_closed_checkouts`]).
-    async fn void_checkout(&self, purchase: &PurchaseRow) -> AppResult<()> {
-        if purchase.provider_ref.is_empty() {
-            return Ok(());
+    /// ([`Self::void_closed_checkouts`]). A checkout nobody heard of is looked
+    /// for first. Returns the purchase if that one was paid.
+    async fn void_checkout(&self, purchase: &PurchaseRow) -> AppResult<Option<PurchaseRow>> {
+        if !purchase.may_have_checkout() {
+            return Ok(None);
         }
+        let mut reference = purchase.provider_ref.clone();
+        // As it was before the provider is asked.
+        let being_asked = purchase.is_being_asked();
         // Without either, nobody can pay into it through this wallet (provider removed, buyer deleted).
         if let (Some(provider), Some(order)) = (self.provider(&purchase.provider), purchase.order(&self.core)) {
-            provider.cancel_checkout(&order, &purchase.provider_ref).await?;
+            if purchase.is_unanswered() {
+                match self.look_for_checkout(purchase, &provider, &order).await? {
+                    Some((purchase, PaymentState::Paid)) => {
+                        return self.complete_purchase(purchase.id, Trigger::Background).await.map(Some);
+                    }
+                    Some((purchase, _)) => reference = purchase.provider_ref,
+                    // It may be about to open: the maintenance run looks again.
+                    None if being_asked => return Ok(None),
+                    None => {}
+                }
+            }
+            if !reference.is_empty() {
+                provider.cancel_checkout(&order, &reference).await?;
+            }
         }
+        // Only the one it was done for: another may have come to light.
         sqlx::query(
-            "UPDATE wallet_purchases SET checkout_voided_at = now() WHERE id = $1 AND checkout_voided_at IS NULL",
+            "UPDATE wallet_purchases SET checkout_voided_at = now()
+             WHERE id = $1 AND provider_ref = $2 AND checkout_voided_at IS NULL",
         )
         .bind(purchase.id)
+        .bind(reference)
         .execute(&self.core.db)
         .await?;
-        Ok(())
+        Ok(None)
     }
 
     /// Gives every checkout that could not be voided when its purchase closed
-    /// another turn. Returns how many it voided.
+    /// another turn, and those never heard of. Returns how many it settled.
     pub(crate) async fn void_closed_checkouts(&self, turns: &mut Turns) -> AppResult<u64> {
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM wallet_purchases
-             WHERE status IN ('failed', 'cancelled', 'expired') AND provider_ref <> '' AND checkout_voided_at IS NULL
+             WHERE status IN ('failed', 'cancelled', 'expired') AND checkout_voided_at IS NULL
+               AND (provider_ref <> '' OR checkout_asked_at < $1)
              ORDER BY id",
         )
+        .bind(now() - ASKING_IS_OVER_AFTER)
         .fetch_all(&self.core.db)
         .await?;
-        let mut voided = 0;
-        for id in due {
-            voided += u64::from(turns.took(id, self.void_closed_checkout(id).await).unwrap_or(false));
-        }
-        Ok(voided)
+        Ok(each_in_turn(turns, due, |id| self.void_closed_checkout(id)).await)
     }
 
     /// `false` when it is not to be voided any more. Read when its turn comes:
@@ -489,7 +621,51 @@ impl Wallet {
         .fetch_optional(&self.core.db)
         .await?;
         let Some(purchase) = purchase else { return Ok(false) };
+        // It was asked to void it before, and what came of that is not known:
+        // it may have been paid instead.
+        if let (false, Some(provider), Some(order)) =
+            (purchase.is_unanswered(), self.provider(&purchase.provider), purchase.order(&self.core))
+            && provider.confirm(&order, &purchase.provider_ref, "").await? == PaymentState::Paid
+        {
+            self.complete_purchase(purchase.id, Trigger::Background).await?;
+            return Ok(true);
+        }
         self.void_checkout(&purchase).await?;
+        Ok(true)
+    }
+
+    /// Looks for the checkouts that open purchases never heard of. Returns how
+    /// many it found.
+    pub(crate) async fn find_unanswered_checkouts(&self, turns: &mut Turns) -> AppResult<u64> {
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM wallet_purchases
+             WHERE status = 'pending' AND provider_ref = '' AND checkout_asked_at < $1 AND expires_at > now()
+             ORDER BY id",
+        )
+        .bind(now() - ASKING_IS_OVER_AFTER)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(each_in_turn(turns, due, |id| self.find_unanswered_checkout(id)).await)
+    }
+
+    /// `false` when there is none, or it is known by now.
+    async fn find_unanswered_checkout(&self, purchase_id: Uuid) -> AppResult<bool> {
+        let purchase = self.current(purchase_id).await?;
+        if !purchase.is_pending() || !purchase.is_unanswered() {
+            return Ok(false);
+        }
+        let (Some(provider), Some(order)) = (self.provider(&purchase.provider), purchase.order(&self.core)) else {
+            return Ok(false);
+        };
+        let Some((purchase, state)) = self.look_for_checkout(&purchase, &provider, &order).await? else {
+            return Ok(false);
+        };
+        let waits = state == PaymentState::Pending;
+        let purchase = self.apply_payment_state(purchase, state, Trigger::Background).await?;
+        if waits && let Some(user_id) = purchase.user_id {
+            // There is a page to pay on now.
+            self.push(user_id, Event::PurchaseUpdated(Box::new(purchase.to_proto()))).await;
+        }
         Ok(true)
     }
 
@@ -549,11 +725,7 @@ impl Wallet {
         )
         .fetch_all(&self.core.db)
         .await?;
-        let mut changed = 0;
-        for id in due {
-            changed += u64::from(turns.took(id, self.expire_purchase(id).await).unwrap_or(false));
-        }
-        Ok(changed)
+        Ok(each_in_turn(turns, due, |id| self.expire_purchase(id)).await)
     }
 
     /// `false` when it is closed already.
@@ -568,10 +740,14 @@ impl Wallet {
         .await?;
         let Some(purchase) = purchase else { return Ok(false) };
         let last_look = match (self.provider(&purchase.provider), purchase.order(&self.core)) {
+            (Some(provider), Some(order)) if purchase.is_unanswered() => self
+                .look_for_checkout(&purchase, &provider, &order)
+                .await
+                .map(|found| found.map_or(PaymentState::Pending, |(_, state)| state)),
             (Some(provider), Some(order)) if !purchase.provider_ref.is_empty() => {
                 provider.confirm(&order, &purchase.provider_ref, "").await
             }
-            // Nobody left to ask (provider removed, checkout never created, buyer deleted).
+            // Nobody left to ask (provider removed, buyer deleted), or nothing it was asked for.
             _ => Ok(PaymentState::Pending),
         };
         match last_look {
@@ -581,13 +757,32 @@ impl Wallet {
             }
             Ok(PaymentState::Pending) => Ok(self.close_unpaid(purchase.id, "expired", "").await?.is_some()),
             // A provider that cannot be reached gets another chance next round,
-            // but not forever.
+            // but not forever. Its checkout is asked about, and counts, until
+            // it is known to be void.
             Err(_) if now() - purchase.expires_at > UNREACHABLE_PROVIDER_GRACE => {
                 Ok(self.close_unpaid(purchase.id, "expired", "provider_unreachable").await?.is_some())
             }
             Err(e) => Err(e),
         }
     }
+}
+
+/// Does `work` for each of `due`, [`ASKED_AT_ONCE`] at a time. Returns for how
+/// many it had something to do.
+async fn each_in_turn<F: Future<Output = AppResult<bool>>>(
+    turns: &mut Turns,
+    due: Vec<Uuid>,
+    work: impl Fn(Uuid) -> F,
+) -> u64 {
+    let went: Vec<(Uuid, AppResult<bool>)> = stream::iter(due)
+        .map(|id| {
+            let turn = work(id);
+            async move { (id, turn.await) }
+        })
+        .buffer_unordered(ASKED_AT_ONCE)
+        .collect()
+        .await;
+    went.into_iter().map(|(id, went)| u64::from(turns.took(id, went).unwrap_or(false))).sum()
 }
 
 /// `user_id`'s purchase started with `idempotency_key`; `None` for an empty key.

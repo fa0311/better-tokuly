@@ -378,6 +378,13 @@ impl tokuly_wallet::PaymentProvider for SlowPay {
         })
     }
 
+    async fn find_checkout(
+        &self,
+        _order: &tokuly_wallet::PurchaseOrder,
+    ) -> tokuly_core::AppResult<Option<tokuly_wallet::Checkout>> {
+        Ok(None)
+    }
+
     async fn confirm(
         &self,
         _order: &tokuly_wallet::PurchaseOrder,

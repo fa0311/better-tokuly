@@ -10,6 +10,17 @@
 //!
 //! The only built-in provider is [`DevelopmentProvider`], which pretends every
 //! checkout was paid immediately.
+//!
+//! # What an error means
+//!
+//! That the outcome is **not known**: the provider did not answer in time, the
+//! connection broke, the answer made no sense. The money may have been taken
+//! all the same, so the wallet never takes an error for "failed". It asks
+//! about the purchase again ([`PaymentProvider::find_checkout`],
+//! [`PaymentProvider::confirm`]) before it tries anything anew or gives up. A
+//! provider that refuses says so in its answer, [`PaymentState::Failed`].
+use std::{sync::Arc, time::Duration};
+
 use async_trait::async_trait;
 use tokuly_core::prelude::*;
 
@@ -17,7 +28,8 @@ use tokuly_core::prelude::*;
 #[derive(Debug, Clone)]
 pub struct PurchaseOrder {
     /// The wallet's purchase ID; pass it to the provider as the order
-    /// reference so its records can be matched to ours.
+    /// reference so its records can be matched to ours, and as the idempotency
+    /// key of whatever may take money.
     pub purchase_id: Uuid,
     pub user_id: Uuid,
     /// Product identifier of the coin package.
@@ -65,8 +77,19 @@ pub trait PaymentProvider: Send + Sync + 'static {
     /// Stable lowercase name clients select the provider by, e.g. `"stripe"`.
     fn name(&self) -> &'static str;
 
-    /// Opens a checkout for `order`.
+    /// Opens a checkout for `order`: one for each `purchase_id`, however often
+    /// and however many times at once it is asked. Send the ID as the
+    /// provider's idempotency key; a repetition returns the same checkout and
+    /// charges nothing. A refusal is a [`Checkout`] in [`PaymentState::Failed`],
+    /// whose reference may be empty.
     async fn create_checkout(&self, order: &PurchaseOrder) -> AppResult<Checkout>;
+
+    /// The checkout this provider has for `order`, found by its `purchase_id`,
+    /// with what became of it. Asked when [`Self::create_checkout`] did not
+    /// answer. Must open and charge nothing. `None` says that there is none:
+    /// a provider that cannot be sure yet (a search that lags behind) returns
+    /// an error, and is asked again.
+    async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>>;
 
     /// Reports whether the checkout `reference` was paid. `client_proof` is
     /// whatever the provider's client SDK handed the app (a receipt, a
@@ -78,11 +101,56 @@ pub trait PaymentProvider: Send + Sync + 'static {
     /// Makes the checkout `reference` impossible to pay. The wallet asks when
     /// a purchase is cancelled, fails or expires, and again later while this
     /// returns an error: until it succeeds the purchase counts against the
-    /// buyer's spending limit, since it may still be paid. The default does
+    /// buyer's spending limit, since it may still be paid. An answer can get
+    /// lost, so voiding one that is void already succeeds. One that was paid
+    /// is an error; the wallet then finds that out with [`Self::confirm`].
+    /// The default does
     /// nothing, which is right only for providers whose checkouts cannot be
     /// paid once they were not paid at once.
     async fn cancel_checkout(&self, _order: &PurchaseOrder, _reference: &str) -> AppResult<()> {
         Ok(())
+    }
+}
+
+/// A registered provider as the wallet calls it: every call ends within the
+/// limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the
+/// implementation does. Nothing else in the wallet holds a provider, so no call
+/// goes without.
+#[derive(Clone)]
+pub(crate) struct Provider {
+    inner: Arc<dyn PaymentProvider>,
+    limit: Duration,
+}
+
+impl Provider {
+    pub fn new(inner: Arc<dyn PaymentProvider>, limit: Duration) -> Self {
+        Self { inner, limit }
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+
+    pub async fn create_checkout(&self, order: &PurchaseOrder) -> AppResult<Checkout> {
+        self.within(self.inner.create_checkout(order)).await
+    }
+
+    pub async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>> {
+        self.within(self.inner.find_checkout(order)).await
+    }
+
+    pub async fn confirm(&self, order: &PurchaseOrder, reference: &str, proof: &str) -> AppResult<PaymentState> {
+        self.within(self.inner.confirm(order, reference, proof)).await
+    }
+
+    pub async fn cancel_checkout(&self, order: &PurchaseOrder, reference: &str) -> AppResult<()> {
+        self.within(self.inner.cancel_checkout(order, reference)).await
+    }
+
+    async fn within<T>(&self, call: impl Future<Output = AppResult<T>>) -> AppResult<T> {
+        tokio::time::timeout(self.limit, call).await.unwrap_or_else(|_| {
+            Err(AppError::unavailable("PAYMENT_PROVIDER_TIMEOUT", "the payment provider did not answer in time"))
+        })
     }
 }
 
@@ -107,6 +175,12 @@ impl PaymentProvider for DevelopmentProvider {
             checkout_url: None,
             state: PaymentState::Paid,
         })
+    }
+
+    /// It keeps no record: a purchase that never heard of its checkout is
+    /// started again by the buyer, or expires.
+    async fn find_checkout(&self, _order: &PurchaseOrder) -> AppResult<Option<Checkout>> {
+        Ok(None)
     }
 
     async fn confirm(&self, _order: &PurchaseOrder, _reference: &str, _client_proof: &str) -> AppResult<PaymentState> {

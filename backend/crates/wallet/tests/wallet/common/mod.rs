@@ -163,6 +163,16 @@ impl PaymentProvider for FakePay {
         })
     }
 
+    async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>> {
+        let reference = format!("fp_{}", order.purchase_id.simple());
+        let state = self.states.lock().unwrap().get(&reference).cloned();
+        Ok(state.map(|state| Checkout {
+            checkout_url: Some(format!("https://pay.example/checkout/{reference}")),
+            reference,
+            state,
+        }))
+    }
+
     async fn confirm(&self, _order: &PurchaseOrder, reference: &str, _client_proof: &str) -> AppResult<PaymentState> {
         if *self.down.lock().unwrap() || self.stuck.lock().unwrap().contains(reference) {
             return Err(AppError::unavailable("FAKEPAY_DOWN", "fakepay is down"));

@@ -904,6 +904,11 @@
 # (TOKULY_WALLET_PURCHASE_TTL_MINUTES; console; restart: api, worker)
 # purchase_ttl_minutes = 60
 
+# Seconds the payment provider has for each answer (1-50). After that the outcome is not known, and
+# it is asked about again before anything else is tried.
+# (TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS; restart: api, worker)
+# payment_provider_timeout_seconds = 30
+
 # Most an account under 18 may spend in a calendar month (Japan time), in yen: coin purchases plus
 # coins sent to other people (one coin counts as ¥1). A protection: not changed from the console.
 # (TOKULY_WALLET_MINOR_MONTHLY_LIMIT_YEN; applies at once)
