@@ -1518,6 +1518,46 @@ mod tests {
     /// A bot writes where people write (here: a short), answers to its
     /// owner's blocks wherever blocks are checked, carries its new owner's
     /// blocks once handed over, and never earns or spends coins.
+    /// An application plans a room with its host's friends invited, and opens none: a room that is live comes with
+    /// the audio credentials of whoever opened it.
+    #[tokio::test]
+    async fn a_token_plans_an_audio_room_and_never_goes_live() {
+        let (app, _domains) = crate::testing::every_domain().await;
+        let (host, friend) = (app.user("host").await, app.user("friend").await);
+        let call = async |by: &TestUser, method: &str, request: serde_json::Value| {
+            app.call::<_, serde_json::Value>(&format!("tokuly.{method}"), Some(by), &request).await
+        };
+        for (from, to) in [(&host, &friend), (&friend, &host)] {
+            let request = serde_json::json!({ "userId": to.id });
+            call(from, "social.v1.FriendService/SendFriendRequest", request).await.expect("friends");
+        }
+        let token = async |scope: &str| {
+            let request = serde_json::json!({ "name": "t", "scopes": [scope] });
+            let created = call(&host, "dev.v1.TokenService/CreateToken", request).await.expect("a token");
+            TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..host.clone() }
+        };
+        let (writer, reader) = (token("spaces:write").await, token("spaces:read").await);
+        let schedule = "spaces.v1.SpaceService/ScheduleSpace";
+        let at = tokuly_core::time::now() + chrono::Duration::hours(1);
+        let plan =
+            serde_json::json!({ "title": "作戦会議", "scheduledAt": at.to_rfc3339(), "inviteeIds": [friend.id] });
+
+        let planned = call(&writer, schedule, plan.clone()).await.expect("planned");
+        assert_eq!(planned["space"]["state"], "SPACE_STATE_SCHEDULED");
+        assert_eq!(planned["space"]["host"]["id"], host.id.to_string());
+        assert_eq!(planned.as_object().unwrap().keys().collect::<Vec<_>>(), ["space"], "no way into the audio");
+        let id = serde_json::json!({ "spaceId": planned["space"]["id"] });
+        let seen = call(&friend, "spaces.v1.SpaceService/GetSpace", id.clone()).await.expect("invited");
+        assert_eq!(seen["space"]["viewer"]["invited"], true);
+
+        assert_eq!(call(&reader, schedule, plan).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+        let now = serde_json::json!({ "title": "いますぐ" });
+        for (method, request) in [("CreateSpace", now), ("StartSpace", id.clone()), ("JoinSpace", id)] {
+            let refused = call(&writer, &format!("spaces.v1.SpaceService/{method}"), request).await.unwrap_err();
+            assert_eq!(refused.reason, "SESSION_REQUIRED", "{method}");
+        }
+    }
+
     #[tokio::test]
     async fn a_bot_posts_like_a_person_but_never_past_its_owners_blocks_or_for_money() {
         use tokuly_proto::dev::{

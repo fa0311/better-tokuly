@@ -130,8 +130,8 @@ const DOMAINS: &[Domain] = &[
             "See audio rooms and hangouts, and who is inside them right now",
         ),
         write: Some((
-            "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできないよ）",
-            "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
+            "スペースの予約・変更・終了・進行、たまり場の作成と管理、招待（その場でスペースを開くこと、入室して聞く・話すことはできないよ）",
+            "Schedule, change, end and moderate your rooms, create and manage hangouts, invite people (cannot open a room on the spot, or enter one to listen or talk)",
         )),
     },
     Domain {

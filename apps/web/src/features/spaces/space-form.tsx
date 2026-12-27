@@ -122,7 +122,7 @@ function Fields({
         void queryClient.invalidateQueries({ queryKey: spacesKeys.lists });
         onDone();
         if (space) return void toast.success(t("toast.saved"));
-        if (response && "credentials" in response && saved.state === spaces.SpaceState.LIVE) {
+        if ("credentials" in response) {
           void navigate({ to: "/spaces/$spaceId", params: { spaceId: saved.id } });
           await adoptSpace(queryClient, saved, response.credentials);
         } else {
@@ -149,13 +149,16 @@ function Fields({
       tags: parseTags(value.tags),
       language: value.language === "none" ? "" : value.language,
     };
-    if (!space)
-      return spaceClient().createSpace({
+    if (!space) {
+      const made = {
         ...shared,
         audience: value.audience,
-        scheduledAt: when,
         inviteeIds: value.invitees.map((user) => user.id),
-      });
+      };
+      return value.mode === "now"
+        ? spaceClient().createSpace(made)
+        : spaceClient().scheduleSpace({ ...made, scheduledAt: when });
+    }
     return answerSpace(
       queryClient,
       space.id,

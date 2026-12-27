@@ -134,12 +134,26 @@ async fn rooms_are_validated() {
         ctx.reason("Space", "CreateSpace", &host, &create(|r| r.language = "nihongo".into())).await,
         "INVALID_LANGUAGE"
     );
-    let mut soon = create(|_| {});
-    soon.scheduled_at = later(10);
-    assert_eq!(ctx.reason("Space", "CreateSpace", &host, &soon).await, "INVALID_SCHEDULE");
-    let mut far = create(|_| {});
-    far.scheduled_at = later(40 * 86400);
-    assert_eq!(ctx.reason("Space", "CreateSpace", &host, &far).await, "INVALID_SCHEDULE");
+    // A planned room is held to the same, and to its start.
+    let plan = |change: &dyn Fn(&mut ScheduleSpaceRequest)| {
+        let mut request =
+            ScheduleSpaceRequest { title: "ルーム".into(), scheduled_at: later(3600), ..Default::default() };
+        change(&mut request);
+        request
+    };
+    let someone = stranger.id.to_string();
+    for (request, reason) in [
+        (plan(&|r| r.title = "   ".into()), "INVALID_TITLE"),
+        (plan(&|r| r.tags = vec!["two words".into()]), "INVALID_TAGS"),
+        (plan(&|r| r.language = "nihongo".into()), "INVALID_LANGUAGE"),
+        (plan(&|r| r.scheduled_at = Default::default()), "INVALID_SCHEDULE"),
+        (plan(&|r| r.scheduled_at = later(10)), "INVALID_SCHEDULE"),
+        (plan(&|r| r.scheduled_at = later(40 * 86400)), "INVALID_SCHEDULE"),
+        (plan(&|r| r.invitee_ids = vec![someone.clone()]), "NOT_FRIENDS"),
+    ] {
+        assert_eq!(ctx.reason("Space", "ScheduleSpace", &host, &request).await, reason);
+    }
+    assert_eq!(ctx.anonymous_reason("Space", "ScheduleSpace", &plan(&|_| {})).await, "SIGN_IN_REQUIRED");
     // Only friends can be invited.
     let mut inviting = create(|_| {});
     inviting.invitee_ids = vec![stranger.id.to_string()];
@@ -158,9 +172,7 @@ async fn rooms_are_validated() {
     for _ in 0..2 {
         ctx.schedule(&host, "あとで", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
     }
-    let mut third = create(|_| {});
-    third.scheduled_at = later(3600);
-    assert_eq!(ctx.reason("Space", "CreateSpace", &host, &third).await, "TOO_MANY_SPACES");
+    assert_eq!(ctx.reason("Space", "ScheduleSpace", &host, &plan(&|_| {})).await, "TOO_MANY_SPACES");
 }
 
 #[tokio::test]

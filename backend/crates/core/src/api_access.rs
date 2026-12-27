@@ -1601,8 +1601,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // right now and is offered as a sensitive scope.
     ("tokuly.spaces.v1.SpaceService", &[
         ("GetSpacesConfig", Read, Guest),
-        // Goes live at once with the caller inside, unless scheduled.
+        // Goes live at once with the caller inside.
         ("CreateSpace", Session, SignedIn),
+        ("ScheduleSpace", Write, SignedIn),
         ("UpdateSpace", Write, SignedIn),
         ("StartSpace", Session, SignedIn),
         ("CancelSpace", Write, SignedIn),
@@ -1798,6 +1799,7 @@ mod tests {
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListParticipants"), ["spaces:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListFriendsInRooms"), ["spaces:read", "social:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/RemoveParticipant"), ["spaces:write"]);
+        assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ScheduleSpace"), ["spaces:write"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortFeedService/ReportPlayback"), ["shorts:write"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortDiscoveryService/SuggestSounds"), ["shorts:read"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortAnalyticsService/GetShortAnalytics"), ["shorts:read"]);
