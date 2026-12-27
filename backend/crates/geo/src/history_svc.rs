@@ -645,7 +645,7 @@ impl HistoryService for Geo {
                 .fetch_all(&mut *tx)
                 .await?;
                 geo.forget_recaps(&mut tx, &trips).await?;
-                sqlx::query("DELETE FROM geo_trips WHERE id = ANY($1)").bind(&trips).execute(&mut *tx).await?;
+                let deleted_trips = geo.delete_trips(&mut tx, &trips).await?;
                 // What was posted then stays, without where.
                 geo.forget_positions(&mut tx, user_id, from, to).await?;
                 sqlx::query("DELETE FROM geo_activity_hours WHERE user_id = $1 AND hour >= date_trunc('hour', $2::timestamptz) AND hour < $3")
@@ -673,6 +673,7 @@ impl HistoryService for Geo {
                     None => false,
                 };
                 tx.commit().await?;
+                geo.tell_deleted_trips(deleted_trips).await;
 
                 // The live state must not bring deleted history back.
                 if visit_gone {

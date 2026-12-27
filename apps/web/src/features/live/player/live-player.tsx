@@ -1,6 +1,6 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
-import { asPlayer } from "@tokuly/core/live";
+import { asPlayer, recordingUrl } from "@tokuly/core/live";
 import { type MediaSession, watchOverWhep } from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import {
@@ -37,7 +37,7 @@ export interface LivePlayerHandle {
 /** The parts of a stream's playback the player reads. */
 export type PlayerStream = Pick<
   live.Playback,
-  "hlsUrl" | "whepUrl" | "dvrGetUrl" | "dvrWindowSeconds" | "token" | "hasLowerQualities"
+  "hlsUrl" | "whepUrl" | "dvrUrl" | "dvrWindowSeconds" | "token" | "hasLowerQualities"
 >;
 
 export interface LivePlayerProps {
@@ -108,6 +108,14 @@ function readLevels(url: string, then: (levels: QualityLevel[]) => void): () => 
   };
 }
 
+/** When the picture on screen was recorded (epoch milliseconds), as the playlist dates it. */
+function recordedAt(element: HTMLVideoElement | null, player: Hls | null): number | undefined {
+  if (player) return player.playingDate?.getTime();
+  // Where the browser plays HLS itself: the date of the start of its timeline (HTML, `getStartDate`).
+  const start = (element as { getStartDate?(): Date } | null)?.getStartDate?.().getTime();
+  return element && start ? start + element.currentTime * 1000 : undefined;
+}
+
 /** How long to wait before the next attempt after `failures` failed ones in a row. */
 export function retryDelay(failures: number): number {
   return Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** Math.max(0, failures));
@@ -162,6 +170,8 @@ export function LivePlayer({
   const [choosing, setChoosing] = useState(false);
   const hlsPlayer = useRef<Hls | null>(null);
   const chosenNow = useRef<number | null>(null);
+  /** The player of the recording while rewinding. */
+  const recording = useRef<Hls | null>(null);
   /** Rewinding: the wall-clock moment the recording is played from; `null` at the live edge. */
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
   /** Changing it opens a new media session (a retry after the last one broke). */
@@ -181,7 +191,7 @@ export function LivePlayer({
   /** The slider while it is being dragged (seconds behind live). */
   const [dragging, setDragging] = useState<number | null>(null);
 
-  const dvrSeconds = playback.dvrGetUrl
+  const dvrSeconds = playback.dvrUrl
     ? Math.max(0, Math.min(playback.dvrWindowSeconds, Math.floor((now - startedAtMs) / 1000)))
     : 0;
 
@@ -227,18 +237,32 @@ export function LivePlayer({
 
     if (rewindFromMs !== null) {
       const seconds = Math.max(1, Math.ceil((Date.now() - rewindFromMs) / 1000));
-      element.src = `${urls.dvrGetUrl}&start=${encodeURIComponent(
-        new Date(rewindFromMs).toISOString(),
-      )}&duration=${seconds}`;
-      const onEnded = () => setRewindFromMs(null);
-      const onError = () => setRewindFromMs(null);
-      element.addEventListener("ended", onEnded);
-      element.addEventListener("error", onError);
-      start();
+      const url = recordingUrl(urls.dvrUrl, rewindFromMs, seconds);
+      const toLive = () => {
+        if (!abort.signal.aborted) setRewindFromMs(null);
+      };
+      element.addEventListener("ended", toLive);
+      element.addEventListener("error", toLive);
+      loadHls().then(({ default: HlsPlayer }) => {
+        if (abort.signal.aborted) return;
+        if (!HlsPlayer.isSupported()) {
+          element.src = url;
+          start();
+          return;
+        }
+        const player = createHls(HlsPlayer);
+        recording.current = player;
+        player.on(HlsPlayer.Events.MANIFEST_PARSED, start);
+        player.on(HlsPlayer.Events.ERROR, (_event, { fatal }) => fatal && toLive());
+        player.loadSource(url);
+        player.attachMedia(element);
+      }, toLive);
       return () => {
         abort.abort();
-        element.removeEventListener("ended", onEnded);
-        element.removeEventListener("error", onError);
+        recording.current?.destroy();
+        recording.current = null;
+        element.removeEventListener("ended", toLive);
+        element.removeEventListener("error", toLive);
         element.removeAttribute("src");
         element.load();
       };
@@ -442,7 +466,10 @@ export function LivePlayer({
   const behind = () => {
     const element = video.current;
     if (rewindFromMs !== null)
-      return Math.max(0, (Date.now() - rewindFromMs) / 1000 - (element?.currentTime ?? 0));
+      return Math.max(
+        0,
+        (Date.now() - (recordedAt(element, recording.current) ?? rewindFromMs)) / 1000,
+      );
     return latency ?? 0;
   };
   useImperativeHandle(ref, () => ({
