@@ -286,7 +286,7 @@ fit their order; "new" is an entity the transaction creates.
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
-| `plans.plan.created` | `plan` | the plan |
+| `plans.plan.created`, `plans.plan.people_changed` | `plan` | the plan |
 | `search.changed` | `subject` | what the document is about; nothing in jobs that rewrite documents from what they read |
 | `search.reindex.requested` | `none` | — |
 | `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |

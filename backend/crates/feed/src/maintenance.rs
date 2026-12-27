@@ -272,7 +272,7 @@ impl Feed {
     /// taken down.
     pub async fn handle_content_removed(&self, removed: &ContentRemoved) -> AppResult<()> {
         if removed.subject_type == SubjectType::SUBJECT_TYPE_NEWS_ARTICLE as i32 {
-            self.take_article_down(removed.subject_id).await?;
+            self.take_article_down(removed.subject_id, None).await?;
             return Ok(());
         }
         // A profile takedown is not the end of a person: entries about them

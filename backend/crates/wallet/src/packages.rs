@@ -3,7 +3,10 @@
 //! Packages live in `wallet_coin_packages` (seeded by the migration) and are
 //! edited by admins. A package is never deleted, only deactivated, because
 //! purchases keep pointing at it.
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 use tokuly_proto::wallet::CoinPackage;
 
 use crate::{Wallet, config::is_currency_code, postings::MAX_AMOUNT};
@@ -152,7 +155,12 @@ impl Wallet {
     }
 
     /// Creates a package (`id` of `None`) or replaces every field of an existing one.
-    pub(crate) async fn save_package(&self, id: Option<Uuid>, input: &PackageInput) -> AppResult<PackageRow> {
+    pub(crate) async fn save_package(
+        &self,
+        admin: &Changer,
+        id: Option<Uuid>,
+        input: &PackageInput,
+    ) -> AppResult<PackageRow> {
         let sql = match id {
             None => format!(
                 "INSERT INTO wallet_coin_packages (id, sku, coins, bonus_coins, price_minor, currency, badge, sort_order, active, available_from, available_until)
@@ -164,6 +172,7 @@ impl Wallet {
                  WHERE id = $1 RETURNING {PACKAGE_COLUMNS}"
             ),
         };
+        let mut tx = self.core.db.begin().await?;
         let saved: Result<Option<PackageRow>, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .bind(&input.sku)
@@ -176,10 +185,20 @@ impl Wallet {
             .bind(input.active)
             .bind(input.available_from)
             .bind(input.available_until)
-            .fetch_optional(&self.core.db)
+            .fetch_optional(&mut *tx)
             .await;
         match saved.map_err(AppError::from) {
-            Ok(row) => row.or_not_found("PACKAGE_NOT_FOUND", "coin package not found"),
+            Ok(row) => {
+                let row = row.or_not_found("PACKAGE_NOT_FOUND", "coin package not found")?;
+                let state = serde_json::json!({
+                    "sku": row.sku, "coins": row.coins, "bonus_coins": row.bonus_coins,
+                    "price_minor": row.price_minor, "currency": row.currency, "active": row.active,
+                });
+                let change = Change::to(ChangeKind::CoinPackageSaved, "coin_package", row.id);
+                admin.record(&mut tx, change.after(state)).await?;
+                tx.commit().await?;
+                Ok(row)
+            }
             // The only unique constraint a save can hit is the SKU.
             Err(e) if e.is_already_exists() => {
                 Err(AppError::already_exists("SKU_TAKEN", "another package already uses this SKU"))

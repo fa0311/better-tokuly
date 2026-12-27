@@ -409,7 +409,7 @@ async fn healthz() -> &'static str {
 /// Readiness: can this instance reach its dependencies?
 async fn readyz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
     let postgres = tokuly_core::db::ping(&core.db).await;
-    let valkey = core.cache.ping().await.is_ok();
+    let valkey = core.cache.answers().await;
     let nats = core.bus.client.connection_state() == tokuly_core::bus::ConnectionState::Connected;
     let ready = postgres && valkey && nats;
     let status = if ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };

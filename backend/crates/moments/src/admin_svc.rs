@@ -26,8 +26,8 @@ impl MomentAdminService for Moments {
         request: ServiceRequest<'_, SendPromptNowRequest>,
     ) -> ServiceResult<SendPromptNowResponse> {
         handle(async {
-            let admin = ctx.require_role(ROLE)?.user_id;
-            let region = self.send_now(admin, request.region).await?;
+            let admin = self.core.staff_changes.by(&ctx, ROLE)?;
+            let region = self.send_now(&admin, request.region).await?;
             ok(SendPromptNowResponse { region: region.into(), ..Default::default() })
         })
         .await

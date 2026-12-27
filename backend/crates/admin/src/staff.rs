@@ -3,6 +3,7 @@
 use connectrpc::RequestContext;
 use tokuly_core::{
     prelude::*,
+    staff_changes::Mark,
     staff_looks::{Looker, SiteRole, StaffLooks},
 };
 
@@ -26,6 +27,8 @@ pub(crate) struct Staff {
     pub is_admin: bool,
     /// Client IP, kept with audit entries.
     pub ip: String,
+    /// Set by the audit entry of what this request changes, and by hand where it found everything as asked.
+    pub change: Mark,
 }
 
 impl Staff {
@@ -41,7 +44,7 @@ impl Staff {
 
     fn with_role(ctx: &RequestContext, role: &str) -> AppResult<Self> {
         let auth = ctx.require_role(role)?;
-        Ok(Self { id: auth.user_id, is_admin: auth.has_role("admin"), ip: ctx.client().ip })
+        Ok(Self { id: auth.user_id, is_admin: auth.has_role("admin"), ip: ctx.client().ip, change: Mark::of(ctx) })
     }
 
     /// Their site role, for what this RPC asks of other domains.
@@ -101,7 +104,7 @@ mod tests {
     use super::*;
 
     fn staff(is_admin: bool) -> Staff {
-        Staff { id: Uuid::now_v7(), is_admin, ip: String::new() }
+        Staff { id: Uuid::now_v7(), is_admin, ip: String::new(), change: Mark::default() }
     }
 
     #[test]

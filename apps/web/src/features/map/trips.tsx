@@ -6,13 +6,11 @@ import {
   startTrip,
   TRAVEL_MODES,
   type TripDestination,
-  tripArrival,
   tripDestinationName,
   tripPlacesQuery,
   tripsOf,
   tripTo,
 } from "@tokuly/core/map";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { toast } from "sonner";
@@ -36,28 +34,12 @@ import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
+import { useEta } from "./use-eta";
 
 export const TRAVEL_ICONS: Record<
   (typeof TRAVEL_MODES)[number]["key"],
   ComponentType<{ className?: string }>
 > = { walk: Footprints, bicycle: Bike, drive: Car, transit: TrainFront };
-
-/** "あと8分" and the clock time of arrival. */
-function useEta(): (trip: geo.Trip, now: number) => { left: string; clock: string } | null {
-  const { t, i18n } = useTranslation("map");
-  return (trip, now) => {
-    const arrival = tripArrival(trip, now);
-    if (!arrival) return null;
-    const { key, ...options } = arrival.left;
-    return {
-      left: t(key, options),
-      clock: new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(arrival.at),
-    };
-  };
-}
 
 /**
  * Starts a trip ("on my way"). With a `destination` it only asks how; without
@@ -107,7 +89,9 @@ export function StartTripDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={destination ? t("trips.startTo", { name: destination.name }) : t("trips.whereTo")}
-      description={t("trips.startLead")}
+      description={t(
+        destination?.target.case === "planId" ? "trips.startLeadPlan" : "trips.startLead",
+      )}
       footer={
         destination && (
           <Button
@@ -381,9 +365,11 @@ export function TripsPanel() {
         {isMine && (
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-ink-faint">
-              {trip.sharedWithUserIds.length
-                ? t("trips.sharedWithSome", { count: trip.sharedWithUserIds.length })
-                : t("trips.sharedWithAll")}
+              {trip.destination?.target.case === "planId"
+                ? t("trips.sharedWithPlan")
+                : trip.sharedWithUserIds.length
+                  ? t("trips.sharedWithSome", { count: trip.sharedWithUserIds.length })
+                  : t("trips.sharedWithAll")}
             </span>
             <Button size="sm" variant="secondary" onClick={() => setEnding(trip)}>
               {t("trips.end")}

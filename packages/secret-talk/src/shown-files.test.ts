@@ -7,13 +7,16 @@ import { noSecrets, type SecretState } from "./state";
 const MB = 1024 * 1024;
 const ref = (messageId: string, assetId = "a") => ({ conversationId: "c", messageId, assetId });
 
-function setUp(open: (messageId: string) => Promise<Uint8Array>) {
+function setUp(open: (messageId: string) => Promise<number>) {
   let state: SecretState = noSecrets();
   let made = 0;
   const live = new Set<string>();
   const files = new ShownFiles({
-    open: async ({ messageId }) => ({ content: await open(messageId), part: {} as ExternalPart }),
-    address: () => {
+    open: async ({ messageId }) => ({
+      content: new Blob().stream(),
+      part: { size: await open(messageId) } as ExternalPart,
+    }),
+    address: async () => {
       made += 1;
       live.add(`address:${made}`);
       return `address:${made}`;
@@ -28,7 +31,7 @@ function setUp(open: (messageId: string) => Promise<Uint8Array>) {
 
 describe("the files on the screen", () => {
   it("have one address for all that show them, kept for the way back while there is room", async () => {
-    const { files, live, made, of } = setUp(async () => new Uint8Array(20 * MB));
+    const { files, live, made, of } = setUp(async () => 20 * MB);
     const both = [files.show(ref("m")), files.show(ref("m"))];
     expect(of("m")).toEqual({ state: "loading" });
     expect(await Promise.all(both)).toEqual(["address:1", "address:1"]);
@@ -51,12 +54,12 @@ describe("the files on the screen", () => {
     const open = vi.fn(async (message: string) => {
       if (message === "gone") throw new UnreadableFile("gone");
       if (down) throw new Error("no connection");
-      return new Uint8Array(1);
+      return 1;
     });
     const { files, of } = setUp(open);
     await Promise.all([files.show(ref("m")), files.show(ref("gone"))]);
     expect(of("m")).toEqual({ state: "failed" });
-    expect(of("gone")).toEqual({ state: "unreadable" });
+    expect(of("gone")).toEqual({ state: "gone" });
     down = false;
     files.retryAll();
     await vi.waitFor(() => expect(of("m")?.state).toBe("shown"));
@@ -66,7 +69,7 @@ describe("the files on the screen", () => {
   });
 
   it("leave at once when asked to, but for those on the screen", async () => {
-    const { files, live, of } = setUp(async () => new Uint8Array(1));
+    const { files, live, of } = setUp(async () => 1);
     await files.show(ref("seen"));
     await files.show(ref("left"));
     files.hide(ref("left"));
@@ -78,18 +81,18 @@ describe("the files on the screen", () => {
   });
 
   it("leave when their message is unsent, also while they are being read", async () => {
-    let finish: (content: Uint8Array) => void = () => {};
+    let finish: (size: number) => void = () => {};
     const { files, live, of } = setUp((message) =>
       message === "slow"
         ? new Promise((resolve) => {
             finish = resolve;
           })
-        : Promise.resolve(new Uint8Array(1)),
+        : Promise.resolve(1),
     );
     await files.show(ref("m"));
     const slow = files.show(ref("slow"));
     files.forget(["m", "slow"]);
-    finish(new Uint8Array(1));
+    finish(1);
     expect(await slow).toBeUndefined();
     expect(live.size).toBe(0);
     expect(of("m")).toBeUndefined();
