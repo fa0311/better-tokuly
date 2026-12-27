@@ -768,7 +768,8 @@ async fn joins_above(conn: &mut PgConnection, schema: &Schema, action_id: Uuid, 
             .fetch_optional(&mut *conn)
             .await?;
         let Some(to) = ours else {
-            return Err(AppError::unavailable("TAKEDOWN_BUSY", "what this hangs on is on its way back; try again"));
+            // The event is tried again.
+            return Err(AppError::internal(anyhow::anyhow!("what this hangs on is being put back or decided about")));
         };
         let rows = rows_of(&mut *conn, action_id, Some(domain)).await?;
         move_rows(&mut *conn, action_id, to, &rows).await?;
