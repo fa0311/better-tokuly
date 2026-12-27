@@ -1214,8 +1214,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReportWatching", Write, Guest),
         // Who is watching.
         ("ListViewers", Read, SignedIn),
-        // Ends the stream, as `EndStream` does, and sends its audience to a channel that takes raids.
-        ("RaidStream", Write, SignedIn),
+        // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
+        ("RaidStream", Session, SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1804,11 +1804,12 @@ mod tests {
 
     #[test]
     fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, widget tokens, appointing moderators.
+        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
         for path in [
             "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
             "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
             "/tokuly.live.v1.LiveStreamService/StartStream",
+            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1828,7 +1829,6 @@ mod tests {
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/GetStream"), ["live:read"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/ListViewers"), ["live:read"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/EndStream"), ["live:write"]);
-        assert_eq!(scopes("/tokuly.live.v1.LiveStreamService/RaidStream"), ["live:write"]);
         assert_eq!(scopes("/tokuly.live.v1.LiveChatService/RestrictChatUser"), ["live:write"]);
         assert_eq!(scopes("/tokuly.live.v1.OverlayService/GetOverlay"), ["live:read"]);
         // Whose raids a channel takes is the channel's own setting, read and written with the domain.
@@ -1895,6 +1895,98 @@ mod tests {
         assert_eq!(access_for("/tokuly.dev.v1.AuthorizationService/GetPublicApp"), Some(Access::AnyToken));
         assert_eq!(scopes("/tokuly.identity.v1.AuthService/CheckHandle"), ["identity:read"]);
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
+    }
+
+    /// What stays closed to every token, written out a second time: an RPC is
+    /// opened by taking its name off here as well, so not by a slip in the table.
+    #[test]
+    fn no_rpc_is_opened_to_tokens_or_closed_unnoticed() {
+        let expected = [
+            ("admin.v1.DecisionService", "ListMyDecisions GetMyDecision AppealDecision"),
+            ("admin.v1.ClientReportService", "ReportClientError"),
+            (
+                "chat.v1.AssistService",
+                "SetOwnApiKey RemoveOwnApiKey SetAiMessageConsent PutOffAiMessageQuestion SetBotEnabled \
+                 SetBotToolAllowed SummarizeUnread ListBotMemories AddBotMemory EditBotMemory DeleteBotMemory \
+                 DeleteAllBotMemories",
+            ),
+            (
+                "chat.v1.SecretTalkService",
+                "StartSecretTalk RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
+                 ClaimKeyPackages Commit ReportEpoch ListCommits ListWelcomes DeleteWelcome SendEncrypted \
+                 ListUnsent",
+            ),
+            ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
+            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AuthorizationService",
+                "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \
+                 ListAuthorizedApps RevokeAuthorizedApp",
+            ),
+            (
+                "dev.v1.BotService",
+                "CreateBot GetBot ListBots UpdateBot SetBotDisabled DeleteBot CreateBotToken ListBotTokens \
+                 RevokeBotToken OfferBotTransfer ListBotTransfers AcceptBotTransfer CancelBotTransfer",
+            ),
+            (
+                "dev.v1.WebhookService",
+                "CreateWebhook UpdateWebhook DeleteWebhook RotateWebhookSecret PingWebhook ReplayDelivery",
+            ),
+            (
+                "dev.v1.MiniAppService",
+                "GetDeveloperMode SetDeveloperMode GetMiniAppReview SetMiniAppManifest SubmitMiniApp \
+                 DeleteMiniApp GetMiniApp ListMiniApps OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
+                 GrantMiniApp RevokeMiniAppGrant GetMiniAppPeople",
+            ),
+            ("dev.v1.AppPaymentService", "ConfirmAppPayment DeclineAppPayment"),
+            (
+                "federation.v1.FederationService",
+                "UpdateFederationSettings RotateFederationKey GetMoveSettings AddAccountAlias RemoveAccountAlias \
+                 CheckMoveTarget MoveAccount UndoAccountMove",
+            ),
+            ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
+            ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
+            ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
+            (
+                "identity.v1.AuthService",
+                "SignUp SignIn RefreshToken SignOut GetChallenge BeginPasskeyRegistration \
+                 FinishPasskeyRegistration BeginPasskeySignIn FinishPasskeySignIn RequestEmailVerification \
+                 VerifyEmail RequestPasswordReset ResetPassword StartDeviceLogin PollDeviceLogin GetDeviceLogin \
+                 ApproveDeviceLogin ListDeviceAccounts SwitchAccount RemoveDeviceAccount CreateWebHandoff",
+            ),
+            (
+                "identity.v1.AccountService",
+                "SetBirthdate GetBirthdate PreviewBirthdateChange ChangeBirthdate ChangePassword ChangeEmail \
+                 ListSessions RevokeSession ListPasskeys DeletePasskey BeginTotpSetup EnableTotp DisableTotp \
+                 ListSecurityEvents RequestAccountDeletion CancelAccountDeletion RequestDataExport \
+                 ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
+            ),
+            ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
+            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+            ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
+            ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
+            ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
+            ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
+            ("community.v1.CommunityModerationService", "RevealAuthor"),
+            ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
+            ("spaces.v1.HangoutService", "JoinHangout"),
+        ];
+        let expected: Vec<String> = expected
+            .iter()
+            .flat_map(|(service, methods)| methods.split(' ').map(move |method| format!("/tokuly.{service}/{method}")))
+            .collect();
+        let mut closed = Vec::new();
+        for (path, access) in classified() {
+            let session = access == Access::SessionOnly;
+            if caller_for(&path).is_some_and(Caller::is_staff) {
+                assert!(session, "{path}: no token moderates");
+            } else if session {
+                closed.push(path);
+            }
+        }
+        let opened: Vec<_> = expected.iter().filter(|path| !closed.contains(path)).collect();
+        let added: Vec<_> = closed.iter().filter(|path| !expected.contains(path)).collect();
+        assert!(opened.is_empty() && added.is_empty(), "opened to tokens: {opened:?}; closed to them: {added:?}");
     }
 
     #[test]

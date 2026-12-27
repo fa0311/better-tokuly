@@ -143,8 +143,8 @@ const DOMAINS: &[Domain] = &[
             "See live streams, their chat, polls and clips, and who is watching your own streams and how they did (never your stream key, and it cannot play a restricted stream; gift history also takes the coin permission)",
         ),
         write: Some((
-            "配信の作成・編集・終了・削除、レイド（視聴者をほかの配信へ送って終了する）、あなたとしてチャットに投稿、チャットのモデレーション、アンケート、クリップの作成（配信の開始、配信キーやオーバーレイの管理、モデレーターの任命はできないよ。ギフトを送るにはコインの許可も必要だよ）",
-            "Create, edit, end and delete your streams, raid (end yours and send its viewers to another stream), chat as you, moderate chats, run polls and cut clips (cannot go on air, get your stream key, manage overlays or appoint moderators; sending gifts also takes the coin permission)",
+            "配信の作成・編集・終了・削除、あなたとしてチャットに投稿、チャットのモデレーション、アンケート、クリップの作成（配信の開始、配信キーやオーバーレイの管理、モデレーターの任命はできないよ。ギフトを送るにはコインの許可も必要だよ）",
+            "Create, edit, end and delete your streams, chat as you, moderate chats, run polls and cut clips (cannot go on air, get your stream key, manage overlays or appoint moderators; sending gifts also takes the coin permission)",
         )),
     },
     Domain {

@@ -30,11 +30,11 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   profile that shows the same song.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
-  or hangout), handing on power that outlasts the token, consent (to an application, an AI, training), the account
-  itself (its age, export, deletion, move), money in or out, SOS, secret talks, location history from before Tokuly,
-  running applications, bots and webhooks (reading webhooks and usage is `dev:read`), revealing an anonymous author, and
-  everything staff. Which RPCs those are is said once, in the table; the reference shows it for every RPC
-  (`ReferenceService`, the web's `/docs/api`), so no document lists them.
+  or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
+  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
+  talks, location history from before Tokuly, running applications, bots and webhooks (reading webhooks and usage is
+  `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
   public card, the scope catalogues, the reference.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
