@@ -21,6 +21,9 @@
 //! a Move after the account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
 //! server may not have been done with the note ([`until_done_with`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
+//! Only a Delete for a suspended server does not wait, since nobody tells that one now: it goes at once, and is `owed`
+//! until the server was told, when it goes again ([`crate::missed`]). So is an Update of a note for a server that holds it and
+//! can be sent nothing now.
 //! It is signed then, with the account's key as it is then, and sent
 //! through the egress guard like every request to another server.
 //!
@@ -200,7 +203,7 @@ pub(crate) async fn not_being_told(tx: &mut PgConnection, gone: Published, inbox
     // The lock: one that is given up on now is seen as that.
     let told: Vec<String> = sqlx::query_scalar(
         "SELECT inbox FROM federation_deliveries
-         WHERE note_id = $1 AND generation = $2 AND kind = 'delete' AND status IN ('pending', 'retrying') FOR SHARE",
+         WHERE note_id = $1 AND generation = $2 AND kind = 'delete' AND status IN ('pending', 'retrying', 'owed') FOR SHARE",
     )
     .bind(gone.note_id)
     .bind(gone.generation)
@@ -218,10 +221,10 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
     sqlx::query(
         "UPDATE federation_deliveries
          SET activity = jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type'),
-             status = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
-             last_error = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
-             retry_at = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN NULL ELSE retry_at END,
-             completed_at = CASE WHEN status IN ('pending', 'retrying', 'held') AND claimed_at IS NULL THEN now() ELSE completed_at END
+             status = CASE WHEN status IN ('pending', 'retrying', 'held', 'owed') AND claimed_at IS NULL THEN 'cancelled' ELSE status END,
+             last_error = CASE WHEN status IN ('pending', 'retrying', 'held', 'owed') AND claimed_at IS NULL THEN 'the note was withdrawn' ELSE last_error END,
+             retry_at = CASE WHEN status IN ('pending', 'retrying', 'held', 'owed') AND claimed_at IS NULL THEN NULL ELSE retry_at END,
+             completed_at = CASE WHEN status IN ('pending', 'retrying', 'held', 'owed') AND claimed_at IS NULL THEN now() ELSE completed_at END
          WHERE user_id = $1 AND kind IN ('create', 'update') AND ($2::uuid IS NULL OR note_id = $2)",
     )
     .bind(user_id)
@@ -442,6 +445,10 @@ pub enum Outcome {
     Cancelled(&'static str),
     /// Not while the account is suspended.
     Held,
+    /// It goes once that server can be told again. A `Delete` was sent to a suspended server that does not know the account's
+    /// key, which may not have believed it, whatever it answered (Misskey says 202 before it looks at the signature); an
+    /// `Update` of a note it holds was not sent.
+    Owed,
     /// Not before: that server is being told of a new key, or of what comes first. No attempt was made.
     Waits(DateTime<Utc>),
 }
@@ -634,9 +641,20 @@ impl Federation {
         if let Some(ready_at) = ready_at.filter(|ready_at| *ready_at > Utc::now()) {
             return Ok(Outcome::Waits(ready_at));
         }
-        // The withdrawal of a note does not wait for an `Update` that will not go ([`crate::missed`]).
-        let is_told = delivery.kind != "delete" || !self.is_suspended_there(&delivery.inbox).await?;
-        if let Some(replaced) = replaced.filter(|_| is_told) {
+        let own = async || {
+            let key_id = self.urls.key_id(account.actor_id, &account.key_name);
+            self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
+        };
+        // The withdrawal of a note does not wait for an `Update` that will not go now ([`crate::missed`]). Mastodon may
+        // read the key itself; whoever does not gets it again.
+        if delivery.kind == "delete" && replaced.is_some() && self.is_suspended_there(&delivery.inbox).await? {
+            let is_last = delivery.attempt_count + 1 >= self.cfg.max_attempts;
+            return Ok(match own().await? {
+                again @ (Outcome::Retry(_) | Outcome::Unclear(_)) if !is_last => again,
+                _ => Outcome::Owed,
+            });
+        }
+        if let Some(replaced) = replaced {
             let actor = self.urls.actor(account.actor_id);
             let told_of = account.enabled.then_some(account.public_key_pem.as_str());
             let Some(words) = LastWords::of(&delivery.activity, &actor, told_of) else {
@@ -651,8 +669,11 @@ impl Federation {
                 return Ok(outcome);
             }
         }
-        let key_id = self.urls.key_id(account.actor_id, &account.key_name);
-        self.post(&url, Signed::with(&self.signing_key(&account)?, &key_id, &delivery.activity, &url)?).await
+        Ok(match own().await? {
+            // Mastodon does not read a key again that it has for less than a day: that is over before this is given up on.
+            Outcome::Failed(why) if delivery.kind == "delete" && why == UNAUTHORIZED => Outcome::Retry(why),
+            outcome => outcome,
+        })
     }
 
     /// Until when an activity waits because one that has to be there before it is still to reach the same inbox, or was
@@ -812,6 +833,7 @@ impl Federation {
         .await?;
         let Some(delivery) = claimed else { return Ok(None) };
         let outcome = match self.still_wanted(&delivery).await? {
+            Wanted::No(why) if self.owe_edit(&delivery, why).await? => return Ok(Some(Outcome::Owed)),
             Wanted::No(why) => Outcome::Cancelled(why),
             Wanted::Yes => self.send(&delivery).await?,
             Wanted::Later => {
@@ -830,6 +852,7 @@ impl Federation {
             Outcome::Cancelled(why) => ("cancelled", (*why).to_owned(), None),
             Outcome::Held => return Ok(()),
             Outcome::Waits(until) => return self.postpone(delivery, *until).await,
+            Outcome::Owed => return self.owe(delivery).await,
             Outcome::Failed(why) => ("failed", why.clone(), None),
             Outcome::Retry(why) | Outcome::Unclear(why) if attempts >= self.cfg.max_attempts => {
                 ("failed", why.clone(), None)
@@ -908,6 +931,86 @@ impl Federation {
         Ok(())
     }
 
+    /// Keeps a claimed withdrawal until its server was told of the account's key ([`Self::send_owed`]). Its attempts
+    /// begin anew then, and until then the server holds the note.
+    async fn owe(&self, delivery: &DeliveryRow) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE federation_deliveries SET status = 'owed', claimed_at = NULL, retry_at = NULL, attempt_count = 0,
+                    last_error = 'the server is not told of the key yet'
+             WHERE id = $1 AND status IN ('pending', 'retrying')",
+        )
+        .bind(delivery.id)
+        .execute(&self.core.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Keeps the claimed `Update` of a note that cannot go now, for `why`, until it can, if its server holds the note; one
+    /// from before it is not needed then. False: it is not of that kind.
+    async fn owe_edit(&self, delivery: &DeliveryRow, why: &str) -> AppResult<bool> {
+        if delivery.kind != "update" || !matches!(why, SERVER_SUSPENDED | SWITCHED_OFF) {
+            return Ok(false);
+        }
+        let mut tx = self.core.db.begin().await?;
+        let owed = sqlx::query(
+            "UPDATE federation_deliveries d SET status = 'owed', claimed_at = NULL, retry_at = NULL, attempt_count = 0, last_error = $2
+             WHERE d.id = $1 AND d.status IN ('pending', 'retrying')
+               AND EXISTS (SELECT 1 FROM federation_note_inboxes i
+                           WHERE i.note_id = d.note_id AND i.generation = d.generation AND i.inbox = d.inbox)",
+        )
+        .bind(delivery.id)
+        .bind(why)
+        .execute(&mut *tx)
+        .await?;
+        if owed.rows_affected() == 0 {
+            return Ok(false);
+        }
+        sqlx::query(
+            "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'a newer update took its place', completed_at = now()
+             WHERE note_id = $1 AND generation = $2 AND inbox = $3 AND kind = 'update' AND status = 'owed' AND id < $4",
+        )
+        .bind(delivery.note_id)
+        .bind(delivery.generation)
+        .bind(&delivery.inbox)
+        .bind(delivery.id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Queues what is owed ([`Self::owe`], [`Self::owe_edit`]) to `reachable`, `at_a_time` at most, the oldest first, where the account has
+    /// nothing else to say first. It waits there for the `Update` that tells of the key, like everything.
+    pub(crate) async fn send_owed(&self, reachable: &[String], at_a_time: i64) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let batches: Vec<Uuid> = sqlx::query_scalar(
+            "WITH due AS (
+                 SELECT d.id FROM federation_deliveries d
+                 WHERE d.status = 'owed' AND d.inbox = ANY($1) AND NOT EXISTS (
+                     SELECT 1 FROM federation_known_to k
+                     WHERE k.user_id = d.user_id AND k.inbox = d.inbox AND k.missed_since IS NOT NULL)
+                 ORDER BY d.id LIMIT $2 FOR UPDATE OF d SKIP LOCKED),
+             queued AS (
+                 UPDATE federation_deliveries d SET status = 'pending' FROM due WHERE d.id = due.id RETURNING d.batch)
+             SELECT DISTINCT batch FROM queued",
+        )
+        .bind(reachable)
+        .bind(at_a_time)
+        .fetch_all(&mut *tx)
+        .await?;
+        let jobs: Vec<DeliverJob> = batches.into_iter().map(|batch| DeliverJob { batch }).collect();
+        jobs::enqueue_all(&mut tx, Deliver, &jobs, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// The inboxes something is owed to.
+    pub(crate) async fn owed_to(&self) -> AppResult<Vec<String>> {
+        Ok(sqlx::query_scalar("SELECT DISTINCT inbox FROM federation_deliveries WHERE status = 'owed'")
+            .fetch_all(&self.core.db)
+            .await?)
+    }
+
     /// Records how many deliveries wait to be sent, by status (pending, retrying):
     /// `tokuly.federation.deliveries.waiting`.
     pub(crate) async fn report_waiting_deliveries(&self) -> AppResult<()> {
@@ -931,7 +1034,7 @@ impl Federation {
     pub async fn purge(&self) -> AppResult<()> {
         self.forget_outdated().await?;
         sqlx::query(
-            "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying', 'held')
+            "DELETE FROM federation_deliveries WHERE status NOT IN ('pending', 'retrying', 'held', 'owed')
              AND created_at < now() - interval '7 days'",
         )
         .execute(&self.core.db)
@@ -946,6 +1049,11 @@ impl Federation {
         .fetch_all(&mut *tx)
         .await?;
         known_to::forget(&mut tx, &gone).await?;
+        // Nothing can sign it any more, and the farewell went.
+        sqlx::query("DELETE FROM federation_deliveries WHERE status = 'owed' AND user_id = ANY($1)")
+            .bind(&gone)
+            .execute(&mut *tx)
+            .await?;
         // Their key went: nobody can be told of a note any more, and turned on again the account is another one there.
         sqlx::query(
             "DELETE FROM federation_note_inboxes i USING federation_notes n

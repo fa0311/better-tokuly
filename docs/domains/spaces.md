@@ -16,6 +16,12 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
   co-hosts, speakers on stage and listeners. People raise a hand, are invited
   to the stage, muted, removed or banned; emoji bursts; a pinned note or link;
   scheduled rooms with reminders. A person is inside one venue at a time.
+- Going live (`CreateSpace`, `StartSpace`) puts the host inside and answers
+  with audio credentials, so it takes a session, as entering does. Planning a
+  room (`ScheduleSpace`) hands out none and works without LiveKit. A token plans
+  with `spaces:schedule`; `spaces:write` changes, calls off, moderates and invites,
+  and never spoke of announcing a new room, so the two are asked for apart. Both
+  RPCs count against one limit of new rooms per host.
 - A hangout is a persistent room owned by a group of friends that is always
   "open"; who is inside shows on friends' lists and the map. A hangout with
   other members passes to the longest-standing one when its owner goes.

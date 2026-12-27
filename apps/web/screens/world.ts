@@ -4,6 +4,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
 import { askPayment, consentTo, shopApplication } from "../e2e/app-payments";
+import { grantCoins } from "../e2e/coins";
 import {
   createCommunity,
   createThread,
@@ -17,7 +18,7 @@ import { promptReached } from "../e2e/moment-prompt";
 import { postMoment, postVlog } from "../e2e/moments";
 import { discPicture, type Rgb, uploadPicture } from "../e2e/pictures";
 import { ALL_WEEKDAYS, createSubject, createTerm, tokyoDate } from "../e2e/school";
-import { draftPack, grantCoins, publishedPack } from "../e2e/stamp-packs";
+import { draftPack, publishedPack } from "../e2e/stamp-packs";
 import {
   type Account,
   adminAccount,
@@ -993,7 +994,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,
-      "tokuly.spaces.v1.SpaceService/CreateSpace",
+      "tokuly.spaces.v1.SpaceService/ScheduleSpace",
       {
         title: "放課後のおしゃべり",
         tags: ["雑談"],
@@ -1270,6 +1271,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       "tokuly.wallet.v1.EarningsService/RequestPayout",
       {
         coins: "3000",
+        expectedPrice: "3000",
+        expectedCurrency: "JPY",
         method: "PAYOUT_METHOD_PAYPAL",
         destination: `${me.handle}@paypal.example`,
         note: "screens",

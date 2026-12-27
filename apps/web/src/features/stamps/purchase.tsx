@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { errorReason, type stamp } from "@tokuly/api";
-import { patchPack, refreshHoldings, stampKeys } from "@tokuly/core/stamps";
+import { patchPack, refreshHoldings, stampKeys, stampQueries } from "@tokuly/core/stamps";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -11,13 +12,14 @@ import { Skeleton } from "#/components/ui/page";
 import { useBalance } from "#/features/wallet";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { libraryClient } from "./api";
+import { libraryClient, storeClient } from "./api";
 import { PackCover, PackMaker } from "./parts";
 
 /**
  * Asks before spending coins on a paid pack: shows the price next to the
  * balance and what will be left, and sends people who are short to the
- * wallet instead.
+ * wallet instead. Mount it fresh each time it is opened: it keeps the price it opened with until the
+ * server says another one.
  */
 export function PurchaseDialog({
   pack,
@@ -32,11 +34,14 @@ export function PurchaseDialog({
   const queryClient = useQueryClient();
   // Kept current by the wallet: coins bought in another tab show up here on their own.
   const { coins, refresh: refreshBalance } = useBalance();
-  const price = BigInt(pack.price);
+  const navigate = useNavigate();
+  // The price this confirmation is for, whatever the store says since.
+  const [offered, setOffered] = useState(pack.price);
+  const price = BigInt(offered);
   const short = coins !== undefined && coins < price ? price - coins : 0n;
 
   const purchase = useMutation({
-    mutationFn: () => libraryClient().purchasePack({ packId: pack.id, expectedPrice: pack.price }),
+    mutationFn: () => libraryClient().purchasePack({ packId: pack.id, expectedPrice: offered }),
     onSuccess: (response) => {
       const bought = response.pack;
       if (bought) patchPack(queryClient, bought.id, () => bought);
@@ -44,15 +49,24 @@ export function PurchaseDialog({
       onOpenChange(false);
       return Promise.all([refreshHoldings(queryClient), refreshBalance()]);
     },
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: "stamps" }));
-      const reason = errorReason(error);
-      // The price or the balance on screen is out of date: show the real ones.
-      if (reason === "PRICE_CHANGED")
-        void queryClient.invalidateQueries({ queryKey: stampKeys.all });
-      if (reason === "INSUFFICIENT_COINS") void refreshBalance();
+    onError: async (error) => {
+      void refreshBalance();
+      if (errorReason(error) !== "PRICE_CHANGED")
+        return void toast.error(errorMessage(error, { namespace: "stamps" }));
+      // The new price takes the old one's place, and is agreed to anew.
+      const now = await queryClient
+        .fetchQuery({ ...stampQueries.pack(storeClient, pack.id), staleTime: 0 })
+        .catch(() => undefined);
+      if (now?.summary) setOffered(now.summary.price);
+      void queryClient.invalidateQueries({ queryKey: stampKeys.all });
     },
   });
+  const wrong =
+    short > 0n
+      ? t("purchase.short", { count: Number(short) })
+      : errorReason(purchase.error) === "PRICE_CHANGED"
+        ? t("errors:PRICE_CHANGED")
+        : undefined;
 
   return (
     <Dialog
@@ -65,22 +79,14 @@ export function PurchaseDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={purchase.isPending}>
             {t("purchase.cancel")}
           </Button>
-          {short > 0n ? (
-            <Link
-              to="/wallet/buy"
-              className="pressable sticker inline-flex h-11 items-center justify-center rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]"
-            >
-              {t("purchase.topUp")}
-            </Link>
-          ) : (
-            <Button
-              onClick={() => purchase.mutate()}
-              loading={purchase.isPending}
-              disabled={coins === undefined}
-            >
-              {t("purchase.confirm")}
-            </Button>
-          )}
+          <Button
+            onClick={() => (short > 0n ? void navigate({ to: "/wallet/buy" }) : purchase.mutate())}
+            loading={purchase.isPending}
+            disabled={coins === undefined}
+            labels={[t("purchase.confirm"), t("purchase.topUp")]}
+          >
+            {t(short > 0n ? "purchase.topUp" : "purchase.confirm")}
+          </Button>
         </>
       }
     >
@@ -101,22 +107,26 @@ export function PurchaseDialog({
         </div>
         <div className="flex items-center justify-between">
           <dt className="text-ink-soft">{t("purchase.balance")}</dt>
-          <dd data-testid="purchase-balance">
+          <dd data-testid="purchase-balance" className="flex h-6.5 items-center">
             {coins === undefined ? <Skeleton className="h-6.5 w-16" /> : <Coins amount={coins} />}
           </dd>
         </div>
-        {coins !== undefined && short === 0n && (
-          <div className="flex items-center justify-between border-t-2 border-line pt-2.5">
-            <dt className="text-ink-soft">{t("purchase.after")}</dt>
-            <dd data-testid="purchase-after">
+        <div className="flex items-center justify-between border-t-2 border-line pt-2.5">
+          <dt className="text-ink-soft">{t("purchase.after")}</dt>
+          <dd data-testid="purchase-after" className="flex h-6.5 items-center">
+            {coins === undefined ? (
+              <Skeleton className="h-6.5 w-16" />
+            ) : short > 0n ? (
+              "－"
+            ) : (
               <Coins amount={coins - price} />
-            </dd>
-          </div>
-        )}
+            )}
+          </dd>
+        </div>
       </dl>
 
       <div className="mt-4">
-        <FormError error={short > 0n ? t("purchase.short", { count: Number(short) }) : undefined} />
+        <FormError data-testid="purchase-wrong" error={wrong} />
       </div>
     </Dialog>
   );

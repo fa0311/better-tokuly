@@ -82,7 +82,13 @@ const shop = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, me.toke
 const hundred = shop.packages.filter((one) => one.sku === "coins_100")[0];
 call(
   "tokuly.wallet.v1.WalletService/StartPurchase",
-  { packageId: hundred.id, idempotencyKey: `maestro-${me.handle}` },
+  {
+    packageId: hundred.id,
+    expectedPrice: hundred.priceMinor,
+    expectedCurrency: hundred.currency,
+    expectedCoins: String(Number(hundred.coins) + Number(hundred.bonusCoins || 0)),
+    idempotencyKey: `maestro-${me.handle}`,
+  },
   me.token,
 );
 const ask = (key, amount, redirectUri) => {

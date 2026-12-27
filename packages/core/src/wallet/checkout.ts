@@ -1,4 +1,6 @@
+import type { QueryClient } from "@tanstack/query-core";
 import { wallet } from "@tokuly/api";
+import { walletKeys } from "./keys";
 
 /** What a payout of `coins` pays at the current rate, in the minor unit of the payout currency. */
 export function payoutMoney(coins: bigint, minorPer100Coins: bigint): bigint {
@@ -16,6 +18,29 @@ export function parseCoins(text: string): bigint | undefined {
     .replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0))
     .replace(/[,，\s]/g, "");
   return /^\d{1,15}$/.test(digits) ? BigInt(digits) : undefined;
+}
+
+/**
+ * What the buyer of a package agrees to, as its confirmation shows it. The purchase names it, and the
+ * server starts it on these terms or not at all: a confirmation keeps the package it opened with, whatever the
+ * shop says since, until the server refuses its price (`PRICE_CHANGED`).
+ */
+export function packageAgreed(
+  pkg: Pick<wallet.CoinPackage, "id" | "priceMinor" | "currency" | "coins" | "bonusCoins">,
+) {
+  return {
+    packageId: pkg.id,
+    expectedPrice: pkg.priceMinor,
+    expectedCurrency: pkg.currency,
+    expectedCoins: pkg.coins + pkg.bonusCoins,
+  };
+}
+
+/** The package as the shop has it now; `undefined` when it is not on sale. */
+export function knownPackage(queryClient: QueryClient, id: string): wallet.CoinPackage | undefined {
+  return queryClient
+    .getQueryData<wallet.ListCoinPackagesResponse>(walletKeys.packages)
+    ?.packages.find((pkg) => pkg.id === id);
 }
 
 /** Where a purchase stands, as the next thing the buyer can do about it. */

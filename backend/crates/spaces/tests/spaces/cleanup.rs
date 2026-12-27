@@ -222,13 +222,13 @@ async fn a_block_ends_what_the_two_shared() {
     ctx.befriend(&third, &blocked).await;
 
     // The blocked person waits for the blocker's upcoming room, invited and with a reminder.
-    let request = CreateSpaceRequest {
+    let request = ScheduleSpaceRequest {
         title: "もうすぐ".into(),
         scheduled_at: tokuly_core::time::ts(chrono::Utc::now() + chrono::Duration::hours(1)),
         invitee_ids: vec![blocked.id.to_string()],
         ..Default::default()
     };
-    let created: CreateSpaceResponse = ctx.call("Space", "CreateSpace", &blocker, &request).await.unwrap();
+    let created: ScheduleSpaceResponse = ctx.call("Space", "ScheduleSpace", &blocker, &request).await.unwrap();
     let upcoming = created.space.id.clone();
     let remind = SetReminderRequest { space_id: upcoming.clone(), remind: true, ..Default::default() };
     let _: SetReminderResponse = ctx.call("Space", "SetReminder", &blocked, &remind).await.unwrap();
