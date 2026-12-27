@@ -32,6 +32,13 @@ without asking. A production server lists the studio's origins (`tauri://localho
 ([`docs/operate/configuration.md`](../../docs/operate/configuration.md)); development servers allow
 them already.
 
+**The macOS bundle** is signed ad hoc (`signingIdentity` `-` in `tauri.conf.json`): no Apple account is
+needed, and the bundle is sealed with its entitlements. Without that line Tauri leaves the bundle
+unsealed, its signature does not verify and it carries no entitlement for the camera. macOS warns about it (the release notes
+say how to open it), and takes each version for another app: after an update it asks for the login
+password before the keychain gives the sign-in back. The command line tools are enough to build it;
+Xcode is not needed.
+
 ## Signing in
 
 Device login (`StartDeviceLogin`): the studio shows a code and opens the person's browser on the

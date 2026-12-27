@@ -248,7 +248,11 @@ function Broadcast({ streamId }: { streamId: string }) {
         ))}
       </fieldset>
       {method === "app" ? (
-        <PublishPanel streamId={streamId} onPublishingChange={setPublishing} />
+        <PublishPanel
+          streamId={streamId}
+          onPublishingChange={setPublishing}
+          onUseEncoder={() => setMethod("encoder")}
+        />
       ) : (
         <IngestPanel streamId={streamId} />
       )}
