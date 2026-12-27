@@ -6,7 +6,7 @@ use axum::{Json, Router, extract::State, http::StatusCode, response::IntoRespons
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokuly_chat::{BotNoteJob, Chat, ChatConfig};
-use tokuly_core::{adults_only, events::Event};
+use tokuly_core::{adults_only, events::Event, limits};
 use tokuly_media::testing::stored_picture;
 use tokuly_notes::Notes;
 use tokuly_proto::{
@@ -595,7 +595,7 @@ async fn somebody_else_does_not_use_up_the_hour_of_the_asker() {
     for turn in 0..14 {
         let (goes, stays) = if turn % 2 == 0 { (&first, &second) } else { (&second, &first) };
         // Ren takes their time: thirty changes of an audience are allowed in a minute, and a turn has five.
-        bot.app.core.cache.del(&format!("rl:notes:visibility:{}", ren.id)).await.unwrap();
+        bot.app.core.cache.del(&limits::NOTES_VISIBILITY.key(ren.id)).await.unwrap();
         locks(&bot, &ren, true).await;
         shares(&bot, &ren, stays, public).await;
         shares(&bot, &ren, goes, followers).await;
