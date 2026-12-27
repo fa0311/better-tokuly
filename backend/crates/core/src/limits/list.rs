@@ -295,7 +295,6 @@ limits! {
             DEVLOGIN_IP = "devlogin:ip",
             DEVPOLL = "devpoll",
             EMAIL_CHANGE = "email-change",
-            EXPORT = "export",
             HANDOFF = "handoff",
             HANDOFF_IP = "handoff:ip",
             LINK_CHECK_NEW = "link-check-new",
@@ -318,6 +317,7 @@ limits! {
         }
         lets_through {
             CHANGE_BIRTHDATE = "change-birthdate",
+            EXPORT = "export",
             HANDLE_CHANGE = "handle-change",
             HANDLE_CHECK = "handle:check",
             PIN_SONG = "pin-song",
@@ -426,15 +426,14 @@ limits! {
         }
     }
     notify {
-        refuses {
-            PUSH_TEST = "push-test",
-        }
+        refuses {}
         lets_through {
             NOTIFY_MUTE = "notify-mute",
             NOTIFY_PUSH = "notify-push",
             NOTIFY_PUSH_PAIR = "notify-push-pair",
             NOTIFY_URGENT_PAIR = "notify-urgent-pair",
             PUSH_REGISTER = "push-register",
+            PUSH_TEST = "push-test",
         }
     }
     plans {

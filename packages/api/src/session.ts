@@ -165,6 +165,11 @@ export class Session {
   private signOuts = 0;
   /** Counts adopted tokens: a refresh asked for before the last ones has nothing newer to bring. */
   private adoptions = 0;
+  /**
+   * Counts sign-ins from the moment they come, before their tokens are kept (which may take a
+   * while): from then on an answer to an earlier refresh is about the session before.
+   */
+  private signIns = 0;
   /** The refreshes that have not ended, also those no call waits for any more. */
   private readonly underWay = new Set<Promise<Refreshed>>();
   /** Their requests. */
@@ -216,11 +221,17 @@ export class Session {
    * the session goes stale (see `onAccountChange`) and nothing is sent.
    */
   async adopt(response: AuthResponse): Promise<boolean> {
-    return this.adoptUnlessSignedOut(response, this.signOuts);
+    if (response.accessToken && response.me) this.signIns++;
+    return this.adoptUnlessOver(response, this.signOuts, this.signIns);
   }
 
-  private async adoptUnlessSignedOut(response: AuthResponse, signOuts: number): Promise<boolean> {
-    if (signOuts !== this.signOuts) return false;
+  /** Adopts tokens asked for after so many sign-outs and sign-ins, unless there was another since. */
+  private async adoptUnlessOver(
+    response: AuthResponse,
+    signOuts: number,
+    signIns: number,
+  ): Promise<boolean> {
+    if (signOuts !== this.signOuts || signIns !== this.signIns) return false;
     if (this.stale || !response.accessToken || !response.me) return false;
     const previous = this.current;
     const userId = response.me.user?.id ?? "";
@@ -242,6 +253,8 @@ export class Session {
         await this.store.clear();
         return false;
       }
+      // Signed in anew while it was being kept: the store has that sign-in's token to keep now.
+      if (signIns !== this.signIns) return false;
     }
     this.accessTokenValue = response.accessToken;
     this.expiresAtMs = toMillis(response.accessTokenExpiresAt);
@@ -444,25 +457,30 @@ export class Session {
   }
 
   private async doRefresh(): Promise<Refreshed> {
-    const { signOuts, adoptions } = this;
+    const { signOuts, signIns, adoptions } = this;
+    /** Other tokens came meanwhile: a sign-in, or an earlier refresh answered late. */
+    const superseded = () => signIns !== this.signIns || adoptions !== this.adoptions;
     try {
       const refreshToken = this.store ? ((await this.store.get()) ?? "") : "";
+      // The store may wait for the person (a keychain that asks for a password): what they did
+      // meanwhile stands, and what it says now is about the session before.
+      if (signOuts !== this.signOuts) return false;
+      if (superseded()) return this.peekAccessToken() !== null;
       if (this.store && !refreshToken) {
         this.forget();
         return false;
       }
       const response = await this.requestTokens(refreshToken);
-      if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
+      if (superseded()) return this.peekAccessToken() !== null;
       if (response.mfaRequired) {
         if (signOuts === this.signOuts) this.forget(response.sessionId);
         return false;
       }
-      return await this.adoptUnlessSignedOut(response, signOuts);
+      return await this.adoptUnlessOver(response, signOuts, signIns);
     } catch (error) {
       // Signed out meanwhile: the answer is about a session that is gone here.
       if (signOuts !== this.signOuts) return false;
-      // Other tokens were adopted meanwhile (a sign-in, an earlier refresh answered late).
-      if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
+      if (superseded()) return this.peekAccessToken() !== null;
       // Only a definite rejection signs the user out; a network failure keeps
       // the session so the app can retry when it is back online.
       if (isUnauthenticated(error)) {

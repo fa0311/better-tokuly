@@ -4,6 +4,7 @@ import {
   type ClientSource,
   pushAfter,
   pushAnswer,
+  pushInTurn,
   pushTo,
   pushToAll,
   readInTurn,
@@ -127,6 +128,9 @@ const inList =
       ...(page.pinned ? { pinned: page.pinned.map(inPage(threadUuid, patch)) } : {}),
     })),
   });
+
+/** The read of a thread's numbers when they are out of date (`readInTurn`): no push of them is applied meanwhile. */
+const numbersOf = (threadUuid: string) => `thread-counts:${threadUuid}`;
 
 /** A thread with the number of replies everybody has: the caller's is as far from it as the last read said. */
 const withRepliesOfAll = (thread: community.Thread, replyCount: number): community.Thread => ({
@@ -333,7 +337,9 @@ export function applyCommunityEvent(
       const { threadId, replyId } = event.value;
       if (event.case === "replyCreated") {
         const replyCount = event.value.replyCount;
-        patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount));
+        pushInTurn(queryClient, numbersOf(threadId), () =>
+          patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount)),
+        );
       }
       // Only someone looking at the thread needs the reply itself.
       if (replyLists(queryClient, threadId).length === 0) break;
@@ -348,7 +354,9 @@ export function applyCommunityEvent(
     }
     case "replyRemoved": {
       const { threadId, replyId, replyCount } = event.value;
-      patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount));
+      pushInTurn(queryClient, numbersOf(threadId), () =>
+        patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount)),
+      );
       patchReplies(queryClient, threadId, (replies) =>
         replies.filter((reply) => reply.id !== replyId),
       );
@@ -356,15 +364,17 @@ export function applyCommunityEvent(
     }
     case "threadCountsChanged": {
       const { threadId, replyCount, likeCount } = event.value;
-      patchThread(queryClient, threadId, (thread) => ({
-        ...withRepliesOfAll(thread, replyCount),
-        likeCount,
-      }));
+      pushInTurn(queryClient, numbersOf(threadId), () =>
+        patchThread(queryClient, threadId, (thread) => ({
+          ...withRepliesOfAll(thread, replyCount),
+          likeCount,
+        })),
+      );
       break;
     }
     case "threadCountsOutdated": {
       const { threadId } = event.value;
-      readInTurn(queryClient, `thread-counts:${threadId}`, () =>
+      readInTurn(queryClient, numbersOf(threadId), () =>
         rereadThreadCounts(queryClient, threadId, boards),
       ).catch(() => {});
       break;

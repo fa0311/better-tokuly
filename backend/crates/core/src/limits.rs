@@ -272,7 +272,6 @@ mod tests {
         "devlogin:ip",
         "devpoll",
         "email-change",
-        "export",
         "handoff",
         "handoff:ip",
         "link-check-new",
@@ -302,8 +301,6 @@ mod tests {
         "media:remote-image-host",
         "media:remote-video-host",
         "media:text-walk",
-        // notify
-        "push-test",
         // quest
         "quest:claim",
         "quest:restore",

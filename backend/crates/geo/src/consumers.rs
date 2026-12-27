@@ -11,7 +11,7 @@ use tokuly_core::{
 };
 use tokuly_identity::maintenance::UserRef;
 use tokuly_media::assets;
-use tokuly_proto::{common::SubjectType, geo::geo_event::Event as Push, media::AssetPurpose};
+use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRemoved};
 
 use crate::{
@@ -216,8 +216,7 @@ impl Geo {
         }
         // Off the maps at once, after whatever was still being told by the rules before.
         self.told_before(user_id).await?;
-        let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
-        self.update_maps(user_id, PinNews::Removed(&friends)).await?;
+        self.update_maps(user_id, PinNews::OnNoMap).await?;
         // A gathering shows where its members are too: it goes by who sees them now.
         self.refresh_gathering_of(user_id).await?;
         // The rest under the account's pipeline lock: a position that was
@@ -371,21 +370,8 @@ impl Geo {
         let db = &self.core.db;
         // Out of the live picture first.
         self.leave_gathering(user_id).await?;
-        let shares: Vec<Vec<u8>> =
-            sqlx::query_scalar("SELECT token_sealed FROM geo_live_shares WHERE user_id = $1 AND ended_at IS NULL")
-                .bind(user_id)
-                .fetch_all(db)
-                .await?;
-        for token in shares.iter().filter_map(|sealed| self.open_share_token(sealed)) {
-            self.core
-                .rt
-                .notify_topic(
-                    &crate::shares::topic(&token),
-                    &crate::fanout::frame(Push::LocationRemovedUserId(user_id.to_string())),
-                )
-                .await;
-            self.core.rt.close_topic(&crate::shares::topic(&token)).await;
-        }
+        // (Friends are told by the end of each friendship, `social.friend.removed`.)
+        self.end_shares_of(user_id).await?;
         // People whose cached context mentions this user: alert subjects, SOS senders.
         let mut affected: Vec<Uuid> = sqlx::query_scalar("SELECT subject_id FROM geo_place_alerts WHERE owner_id = $1")
             .bind(user_id)
