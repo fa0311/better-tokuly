@@ -412,6 +412,85 @@ async fn the_person_sees_the_webhook_of_an_application_where_they_see_what_they_
     assert!(ctx.notifications(alice.id, "dev.webhook_disabled").await.is_empty());
 }
 
+/// A bot's webhooks have two holders as well: the bot (its owner, at a screen) and the bot's token.
+#[tokio::test]
+async fn a_bots_webhooks_are_its_owners_or_its_tokens_and_nobody_elses() {
+    let ctx = start().await;
+    let (owen, mallory) = (ctx.app.user("owen").await, ctx.app.user("mallory").await);
+    let app = create_app(&ctx, &mallory, MAY_HOOK, CONFIDENTIAL).await;
+    let handle = format!("paired_{}", ids::random_base62(6).to_lowercase());
+    let request = CreateBotRequest { handle, display_name: "Paired".into(), ..Default::default() };
+    let created: CreateBotResponse =
+        ctx.app.call(&format!("{BOT_SERVICE}/CreateBot"), Some(&owen), &request).await.unwrap();
+    let bot_id = created.bot.as_option().unwrap().user.as_option().unwrap().id.clone();
+    let bot_token = async |name: &str| {
+        let scopes = MAY_HOOK.iter().map(|scope| (*scope).to_owned()).collect();
+        let request = CreateBotTokenRequest { bot_id: bot_id.clone(), name: name.into(), scopes, ..Default::default() };
+        let token: CreateBotTokenResponse =
+            ctx.app.call(&format!("{BOT_SERVICE}/CreateBotToken"), Some(&owen), &request).await.unwrap();
+        TestUser { id: Uuid::parse_str(&bot_id).unwrap(), ..with_token(&owen, &token.secret) }
+    };
+    let (runner, spare) = (bot_token("runner").await, bot_token("spare").await);
+    let url = "http://127.0.0.1:9/hook";
+    let create = format!("{WEBHOOK_SERVICE}/CreateWebhook");
+    let for_the_bot = serde_json::json!({ "url": url, "eventTypes": FRIENDS, "botId": bot_id });
+    let made: serde_json::Value = ctx.app.call(&create, Some(&owen), &for_the_bot).await.unwrap();
+    let the_bots = made["webhook"]["id"].as_str().unwrap().to_owned();
+    let the_tokens = create_webhook(&ctx, &runner, url, FRIENDS).await.0.id;
+    let the_owners = create_webhook(&ctx, &owen, url, FRIENDS).await.0.id;
+
+    let owens_token = as_token(&ctx, &owen, MAY_HOOK).await;
+    let owens_app = as_app(&ctx, &owen, &app, &MAY_HOOK.join(" ")).await;
+    let all = [&the_bots, &the_tokens, &the_owners];
+    for (who, caller, may) in [
+        ("the owner", &owen, vec![&the_bots, &the_owners]),
+        ("the bot's token", &runner, vec![&the_tokens]),
+        ("another token of the bot", &spare, vec![]),
+        ("the owner's own token", &owens_token, vec![]),
+        ("an application of the owner's", &owens_app, vec![]),
+        ("somebody else", &mallory, vec![]),
+    ] {
+        for webhook in all {
+            let of_webhook = serde_json::json!({ "webhookId": webhook });
+            let update = serde_json::json!({ "webhookId": webhook, "url": url, "eventTypes": FRIENDS });
+            for (procedure, request) in [
+                ("GetWebhook", &of_webhook),
+                ("ListDeliveries", &of_webhook),
+                ("UpdateWebhook", &update),
+                ("RotateWebhookSecret", &of_webhook),
+                ("PingWebhook", &of_webhook),
+            ] {
+                let path = format!("{WEBHOOK_SERVICE}/{procedure}");
+                let answer = ctx.app.call::<_, serde_json::Value>(&path, Some(caller), request).await;
+                if may.contains(&webhook) {
+                    answer.unwrap_or_else(|e| panic!("{procedure} by {who}: {}", e.reason));
+                } else {
+                    assert_eq!(answer.unwrap_err().reason, "WEBHOOK_NOT_FOUND", "{procedure} by {who}");
+                }
+            }
+        }
+    }
+    // Naming a bot takes a session, whoever's the token is.
+    for caller in [&runner, &owens_token, &owens_app] {
+        let refused = ctx.app.call::<_, serde_json::Value>(&create, Some(caller), &for_the_bot).await.unwrap_err();
+        assert_eq!(refused.reason, "SESSION_REQUIRED");
+    }
+}
+
+/// `dev:write` is the permission to have things sent. Without it the application can no longer see, change or
+/// end its webhook, and what the person reads of its permissions no longer says that anything is sent.
+#[tokio::test]
+#[ignore = "fails: read of #2881, finding 2"]
+async fn an_application_that_loses_dev_write_has_nothing_sent_any_more() {
+    let ctx = start().await;
+    let (alice, bob, dana) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("dana").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let hooks = as_app(&ctx, &alice, &app, &MAY_HOOK.join(" ")).await;
+    create_webhook(&ctx, &hooks, "http://127.0.0.1:9/hook", FRIENDS).await;
+    ask_for(&ctx, &dana, &app, &["social:read"]).await;
+    assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 0);
+}
+
 /// The person's data says who made each webhook about them.
 #[tokio::test]
 async fn an_export_names_the_maker_of_each_webhook() {

@@ -1,3 +1,9 @@
+-- The body of a delivery is that of Standard Webhooks: `time` is `timestamp`, also in what is sent again.
+-- First, before anything below locks `users` (dropping a reference to it does) for as long as this takes.
+UPDATE dev_webhook_deliveries
+SET payload = (payload - 'time') || jsonb_build_object('timestamp', payload->'time')
+WHERE payload ? 'time';
+
 -- A webhook belongs to its holder: an account (made by the person at a screen), what a person allowed an
 -- application, or a token (each made with that credential). The holder says whose events the webhook hears
 -- and, through what it still may do, which of them (docs/domains/dev.md, "Webhooks"). When a consent or a
@@ -27,8 +33,3 @@ ALTER TABLE dev_webhooks ENABLE TRIGGER dev_webhooks_updated_at;
 -- The index on the account goes with the column.
 ALTER TABLE dev_webhooks ALTER COLUMN holder_id SET NOT NULL, DROP COLUMN account_id;
 CREATE INDEX dev_webhooks_holder ON dev_webhooks (holder_id, id);
-
--- The body of a delivery is that of Standard Webhooks: `time` is `timestamp`, also in what is sent again.
-UPDATE dev_webhook_deliveries
-SET payload = (payload - 'time') || jsonb_build_object('timestamp', payload->'time')
-WHERE payload ? 'time';

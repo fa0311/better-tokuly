@@ -20,6 +20,7 @@ mod oauth_contract;
 mod oauth_store;
 mod reference;
 mod revoke_every_token;
+mod revoke_every_token_meanwhile;
 mod secret_rotation;
 mod tokens;
 mod transfers;

@@ -547,10 +547,10 @@ impl Dev {
                 None => (
                     Localized::new(
                         format!(
-                            "{host} への配信が失敗し続けたため、Webhookを停止したよ。エンドポイントを確認して再開してね！"
+                            "{host} へ配信できなくなったため、Webhookを停止したよ。エンドポイントを確認して再開してね！"
                         ),
                         format!(
-                            "Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."
+                            "{host} no longer accepts deliveries, so the webhook was disabled. Check the endpoint and resume it."
                         ),
                     ),
                     format!("/developers/webhooks/{}", webhook.id),
@@ -558,10 +558,10 @@ impl Dev {
                 Some(token) => (
                     Localized::new(
                         format!(
-                            "トークン「{token}」で作った {host} へのWebhookを、配信が失敗し続けたため停止したよ。エンドポイントを確認して、同じトークンで再開してね！"
+                            "トークン「{token}」で作った {host} へのWebhookを、配信できなくなったため停止したよ。エンドポイントを確認して、同じトークンで再開してね！"
                         ),
                         format!(
-                            "Deliveries to {host} kept failing, so the webhook made with the token \"{token}\" was disabled. Check the endpoint and resume it with that token."
+                            "{host} no longer accepts deliveries, so the webhook made with the token \"{token}\" was disabled. Check the endpoint and resume it with that token."
                         ),
                     ),
                     match owner {
