@@ -893,8 +893,9 @@ async fn nobody_else_is_told_of_what_is_for_adults() {
     let minor = app.user_aged("minor", Some(17)).await;
     for person in [&adult, &minor] {
         sqlx::query(
-            "INSERT INTO dev_webhooks (account_id, url, description, event_types, secret_sealed, secret_hint)
-             VALUES ($1, 'https://hooks.example/tokuly', '', ARRAY['notification.created'], '', '')",
+            "WITH holder AS (INSERT INTO dev_webhook_holders (account_id) VALUES ($1) RETURNING id)
+             INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint)
+             SELECT id, 'https://hooks.example/tokuly', '', ARRAY['notification.created'], '', '' FROM holder",
         )
         .bind(person.id)
         .execute(&app.core.db)

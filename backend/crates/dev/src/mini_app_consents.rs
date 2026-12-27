@@ -222,7 +222,12 @@ impl Dev {
     /// The scopes a token of a consent of `kind` may carry for the mini app of
     /// `app_id`: what its approved copy asks for, or its draft while its owner
     /// is in developer mode.
-    pub(crate) async fn mini_app_token_scopes(&self, app_id: Uuid, kind: ConsentKind) -> AppResult<Vec<String>> {
+    pub(crate) async fn mini_app_token_scopes(
+        &self,
+        db: &mut sqlx::PgConnection,
+        app_id: Uuid,
+        kind: ConsentKind,
+    ) -> AppResult<Vec<String>> {
         let asked: Option<Vec<String>> = sqlx::query_scalar(
             "SELECT CASE WHEN NOT $2 THEN COALESCE(m.live_scopes, '{}') WHEN d.user_id IS NULL THEN '{}' ELSE m.scopes END
              FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
@@ -231,7 +236,7 @@ impl Dev {
         )
         .bind(app_id)
         .bind(kind == ConsentKind::MiniAppDraft)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(db)
         .await?;
         Ok(token_scopes(&asked.unwrap_or_default()))
     }
@@ -253,7 +258,7 @@ impl Dev {
     /// for `asked` from now on, on the caller's transaction. Another origin is
     /// another party: what people allowed the one before ends. A scope it no
     /// longer asks for is taken out of what they allowed, and the tokens that
-    /// carry it end; a scope it did not ask for before is asked of them when it
+    /// carry it end, with `dev:write` the webhooks too; a scope it did not ask for before is asked of them when it
     /// is needed. The result as for [`Self::end_mini_app_consents`].
     pub(crate) async fn mini_app_changed(
         &self,
