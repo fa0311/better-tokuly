@@ -61,14 +61,14 @@ export function useTextInLine(text: string): string {
  */
 export function useLinkCardLive(url: string, card: LinkCard | undefined): void {
   const queryClient = useQueryClient();
-  const timed = card?.status === "available" && card.state ? card.subject.id : undefined;
+  const shown = card?.status === "available" ? card.subject.id : undefined;
   const readAgain = () => void reread(queryClient, [linkTargetKeys.target(url)]);
   useCardTopic(linkCardTopic(card), readAgain);
   useEffect(() => {
-    if (!timed) return;
+    if (!shown) return;
     return realtime().onFrame((frame) => {
-      if (changedLinkTarget(frame.body) === timed)
+      if (changedLinkTarget(frame.body) === shown)
         void reread(queryClient, [linkTargetKeys.target(url)]);
     });
-  }, [queryClient, url, timed]);
+  }, [queryClient, url, shown]);
 }

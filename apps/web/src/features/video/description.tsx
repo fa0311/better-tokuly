@@ -9,6 +9,7 @@ import {
 import { ChevronDown, ChevronUp, Gamepad2, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { HashtagLink } from "#/components/named-links";
+import { TextLinkCard } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -121,6 +122,9 @@ export function Description({
         </p>
       ) : (
         <p className="mt-2 text-ink-faint">{t("watch.noDescription")}</p>
+      )}
+      {(open || !hasMore) && (
+        <TextLinkCard text={item.description} preview={item.linkPreview} className="mt-2" />
       )}
 
       {open && (

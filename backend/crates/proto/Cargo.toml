@@ -27,7 +27,7 @@ doctest = false
 # proto tree.
 [features]
 admin = ["dep:tokuly-proto-admin", "common", "identity"]
-ask = ["dep:tokuly-proto-ask", "common"]
+ask = ["dep:tokuly-proto-ask", "common", "media"]
 chat = ["dep:tokuly-proto-chat", "common", "media"]
 common = ["dep:tokuly-proto-common"]
 community = ["dep:tokuly-proto-community", "common", "media"]

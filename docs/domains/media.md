@@ -444,9 +444,10 @@ sent anywhere.
 ### Links in texts
 
 The card of the first link in a text people write is looked up in one place, `text_links`, whatever the text is: a
-message, a note, a comment, a bio, a plan's description, a community's thread, reply or event. The domain keeps the
-link and its preview on the text's own row, says so once at start (`core.text_tables.register`, with the columns
-`TextTable` names) and calls `text_links::posted` or `edited` in the transaction that stores the text; `Link::shown` is
+message, a note, a comment, a bio or a long bio, an answer in the question box, the description of a plan, a date
+poll, a video, a channel, a stream or a community, a community's thread, reply or event. The domain keeps the
+link and its preview on the text's own row, says so once at start (`core.text_tables.register`, with the key and
+the columns `TextTable` names) and calls `text_links::posted` or `edited` in the transaction that stores the text; `Link::shown` is
 what goes out. A domain that writes the columns itself (chat, notes) calls `queue`.
 
 - **The job `media.text_link`** looks the link up a second later and stores the preview, if the link is still the
