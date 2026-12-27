@@ -469,7 +469,7 @@ impl SocialGraph for SocialGraphForDevelopers {
 /// groups arrive without an owner: the admin domain asks, the community or the
 /// chat domain knows who wrote them, and who else is involved and must therefore
 /// not be told. Only the moderation queue gets the answer. A question or a
-/// response to a prompt that is not on its recipient's page is the same: the ask
+/// response to a prompt as its recipient got it is the same: the ask
 /// domain knows who sent it, and neither the sender nor the recipient is told.
 ///
 /// An upload that screening asks about hides its owner where what shows it
@@ -495,7 +495,9 @@ impl HiddenOwners for AnonymousAuthors {
                 assets::owner_of(&self.core, subject_id).await
             }
             SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.author_for_moderation(subject_id).await,
-            SubjectType::SUBJECT_TYPE_QUESTION => tokuly_ask::sender_for_moderation(&self.core, subject_id).await,
+            SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
+                tokuly_ask::sender_for_moderation(&self.core, subject_id).await
+            }
             SubjectType::SUBJECT_TYPE_STAMP => {
                 self.chat.asked_for_moderation(subject_type, subject_id).await?;
                 tokuly_stamp::personal::owner_of(&self.core, subject_id).await
@@ -511,7 +513,7 @@ impl HiddenOwners for AnonymousAuthors {
         match subject_type {
             SubjectType::SUBJECT_TYPE_STAMP => self.chat.is_party_to_shown(subject_type, subject_id, user_id).await,
             SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.is_party_for_moderation(subject_id, user_id).await,
-            SubjectType::SUBJECT_TYPE_QUESTION => {
+            SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
                 tokuly_ask::is_party_for_moderation(&self.core, subject_id, user_id).await
             }
             SubjectType::SUBJECT_TYPE_UPLOAD => {

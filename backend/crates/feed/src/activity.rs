@@ -35,7 +35,7 @@ use tokuly_core::{
     link_names::NamedLinks,
     outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
     prelude::*,
-    wheres::Where,
+    wheres::{ReadNumber, Where},
 };
 use tokuly_geo::wheres::Sighted;
 use tokuly_identity::maintenance::UserCreated;
@@ -381,6 +381,9 @@ pub(crate) struct Reader {
     /// as far as these scopes open it: an API token's own. `None`: all of it,
     /// as the reader's own session has it.
     pub beyond_log: Option<Scopes>,
+    /// The reading this reader was made for: begun before anything of the
+    /// reader was read, so a reader is made anew for each.
+    pub read: ReadNumber,
 }
 
 impl Reader {
@@ -491,6 +494,7 @@ impl Feed {
                     hidden: Vec::new(),
                     withheld: Vec::new(),
                     beyond_log: None,
+                    read: ReadNumber::default(),
                 })
             }
         }
@@ -498,6 +502,7 @@ impl Feed {
 
     /// The reader context of a signed-in user.
     pub(crate) async fn reader_for(&self, user_id: Uuid) -> AppResult<Reader> {
+        let read = self.geo.read_number().await?;
         let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(&self.core.db)
@@ -509,6 +514,7 @@ impl Feed {
             hidden,
             withheld: Vec::new(),
             beyond_log: None,
+            read,
         })
     }
 
@@ -654,7 +660,7 @@ pub(crate) fn to_activity(
         summary: context.links.in_line(row.summary().pick(&reader.locale), &reader.locale),
         path: row.path.clone(),
         image_url: row.image_url.clone().filter(|_| context.warning_over(row).is_none()).unwrap_or_default(),
-        r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(Where::to_proto).into(),
+        r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(|place| place.to_proto(reader.read)).into(),
         data_json: if row.data.is_null() { String::new() } else { context.data(row, reader).to_string() },
         occurred_at: ts(row.occurred_at),
         hidden_from_others: own_hidden_kinds
@@ -872,6 +878,7 @@ mod tests {
             hidden,
             withheld: Vec::new(),
             beyond_log: None,
+            read: ReadNumber(7),
         }
     }
 
@@ -914,6 +921,7 @@ mod tests {
         assert_eq!(ja.with_users.len(), 1);
         assert_eq!(ja.subject.as_option().unwrap().id, partner.to_string());
         assert_eq!(ja.r#where.as_option().unwrap().point.as_option().unwrap().lat, 35.0);
+        assert_eq!(ja.r#where.as_option().unwrap().read_number, 7);
         assert_eq!(ja.data_json, r#"{"bump_id":"b1"}"#);
         assert_eq!(ja.audience, ActivityAudience::ACTIVITY_AUDIENCE_FRIENDS);
         assert!(!ja.hidden_from_others);

@@ -25,6 +25,7 @@ const before: Engagement = {
   bookmarked: false,
   interactionsEnabled: true,
   whereId: "",
+  whereReadNumber: 0n,
 };
 
 /** Someone else's like and a comment, pushed while the caller's like was on its way. */

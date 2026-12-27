@@ -28,7 +28,7 @@ const mockAccount = {
 jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ sendTyping: jest.fn() }) }));
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn(), uploadFile: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ newUpload: jest.fn(), uploadFile: jest.fn() }));
 const mockSecretSend = jest.fn();
 jest.mock("../secret/talk", () => ({
   secretTalks: { send: (...args: unknown[]) => mockSecretSend(...args) },

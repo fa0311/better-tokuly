@@ -144,6 +144,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Whether [`Self::resolve_for_staff`] finds every subject of this type that
+    /// there is. What it does not find is then not there to be taken down. A
+    /// domain with content that it keeps from the site role leaves this out:
+    /// such content is taken down by its UUID, unseen.
+    fn open_to_staff(&self) -> bool {
+        false
+    }
+
     /// Whether the subject is still there, asked on the transaction that files
     /// a report about it, right before the report keeps its uploads. `false`
     /// when it went since it was resolved, and with it what would be kept: then
@@ -371,6 +379,12 @@ impl Subjects {
             }
             answer => answer,
         }
+    }
+
+    /// Whether staff find every subject of this type
+    /// ([`SubjectResolver::open_to_staff`]).
+    pub fn open_to_staff(&self, subject_type: SubjectType) -> bool {
+        self.resolver(subject_type).is_ok_and(|resolver| resolver.open_to_staff())
     }
 
     /// Resolves a subject for filing a report (see

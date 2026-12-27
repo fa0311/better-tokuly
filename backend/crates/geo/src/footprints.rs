@@ -15,15 +15,17 @@ use tokuly_core::{
     outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest},
     prelude::*,
 };
+use tokuly_identity::settings;
 use tokuly_proto::{common::BoundingBox, geo::*, identity::Audience};
 use tokuly_social::{
     graph,
-    reach::{Action, Facts},
+    reach::{self, Action, Facts},
 };
 
 use crate::{
     Geo,
     ctx::OwnerCtx,
+    ghost::hides_from_nobody_sql,
     math,
     regions::{KIND_ADMIN1, KIND_COUNTRY, RegionIndex, RegionMeta, WORLD_ID},
     state::RegionRef,
@@ -33,8 +35,6 @@ use crate::{
 
 /// Cells returned by a recap at most.
 const RECAP_CELLS: i64 = 5000;
-const NOBODY: i32 = Audience::AUDIENCE_NOBODY as i32;
-const EVERYONE: i32 = Audience::AUDIENCE_EVERYONE as i32;
 
 /// A user's footprint totals.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -195,15 +195,13 @@ impl Geo {
         .await?;
 
         out.total = sqlx::query_scalar(
-            "INSERT INTO geo_users (user_id, footprints_audience, cell_count, explored_km2) VALUES ($1, $2, $3, $4)
+            "INSERT INTO geo_users (user_id, cell_count, explored_km2) VALUES ($1, $2, $3)
              ON CONFLICT (user_id) DO UPDATE SET
                  cell_count = geo_users.cell_count + EXCLUDED.cell_count,
-                 explored_km2 = geo_users.explored_km2 + EXCLUDED.explored_km2,
-                 footprints_audience = EXCLUDED.footprints_audience
+                 explored_km2 = geo_users.explored_km2 + EXCLUDED.explored_km2
              RETURNING cell_count",
         )
         .bind(user_id)
-        .bind(owner.privacy.footprints_audience as i16)
         .bind(out.new_cells.len() as i64)
         .bind(added_km2)
         .fetch_one(&mut *tx)
@@ -254,7 +252,13 @@ impl Geo {
                         let (title, body) = new_region_copy(region);
                         // Where someone has just been for the first time is where
                         // they are: friends have it while they see the pin.
-                        let audience = if owner.privacy.footprints_audience == NOBODY {
+                        // Read on the transaction: it holds a connection already.
+                        let privacy: serde_json::Value = sqlx::query_scalar("SELECT privacy FROM users WHERE id = $1")
+                            .bind(user_id)
+                            .fetch_one(&mut *tx)
+                            .await?;
+                        let shown_to = settings::privacy_from_json(&privacy).footprints_visible_to;
+                        let audience = if shown_to == Audience::AUDIENCE_NOBODY {
                             ActivityAudience::Private
                         } else {
                             ActivityAudience::Friends
@@ -416,13 +420,27 @@ impl Geo {
         let facts = Facts::load(&self.core, viewer, owners).await?;
         let mut showing = owners.to_vec();
         showing.retain(|owner| facts.may(*owner, Action::SeeFootprints));
-        let contexts = self.ctx_many(&showing).await?;
+        let (friends, others): (Vec<Uuid>, Vec<Uuid>) = showing.iter().partition(|owner| facts.are_friends(**owner));
+        let contexts = self.ctx_many(&friends).await?;
+        let open: HashSet<Uuid> = if others.is_empty() {
+            HashSet::new()
+        } else {
+            let hidden_from_nobody = hides_from_nobody_sql("u.id");
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT u.id FROM users u WHERE u.id = ANY($1) AND {hidden_from_nobody}"
+            )))
+            .bind(&others)
+            .fetch_all(&self.core.db)
+            .await?
+            .into_iter()
+            .collect()
+        };
         let now = Utc::now();
-        showing.retain(|owner| {
-            contexts.get(owner).is_some_and(|ctx| match viewer {
-                Some(viewer) if facts.are_friends(*owner) => visibility::sees_precisely(ctx, viewer, now),
-                _ => ctx.active && !ctx.ghost.hides_from_anyone(now.timestamp_millis()),
-            })
+        showing.retain(|owner| match viewer {
+            Some(viewer) if facts.are_friends(*owner) => {
+                contexts.get(owner).is_some_and(|ctx| visibility::sees_precisely(ctx, viewer, now))
+            }
+            _ => open.contains(owner),
         });
         Ok(showing)
     }
@@ -632,46 +650,40 @@ impl Viewport {
 enum Rivals {
     /// The caller and the friends whose footprints they see.
     Friends(Vec<Uuid>),
-    /// Everyone whose footprints are public (and the caller), minus people
-    /// in a block with the caller. Whoever hides from anyone is left out, but
-    /// for the caller's friends whom they see (`seen`).
+    /// The caller and everyone whose footprints are open to strangers, minus
+    /// people in a block with the caller. Whoever hides from anyone is left
+    /// out, but for the caller's friends whom they see (`seen`).
     Everyone { hidden: Vec<Uuid>, seen: Vec<Uuid> },
 }
 
-/// Starts a query over the ranked users of a region (`None` = the world,
-/// ranked by the totals in `geo_users`). Callers append ordering or more
-/// conditions.
-fn ranking_query(
-    select: &str,
-    region_id: Option<&str>,
-    viewer: Uuid,
-    rivals: &Rivals,
-) -> sqlx::QueryBuilder<sqlx::Postgres> {
-    let mut query = sqlx::QueryBuilder::new(select);
+/// Starts a query with the ranked users of a region (`None` = the world,
+/// ranked by the totals in `geo_users`) as `ranked`: `user_id`, `cell_count`
+/// and `explored_km2`. The caller appends what it reads of them.
+///
+/// Among everyone it decides what [`Geo::showing_footprints`] decides, for more
+/// people than can be asked for one by one, by the same two conditions: the
+/// audience as the reach table has it, and hiding from nobody.
+fn ranking_query(region_id: Option<&str>, viewer: Uuid, rivals: &Rivals) -> sqlx::QueryBuilder<sqlx::Postgres> {
+    let mut query = sqlx::QueryBuilder::new("WITH ranked AS (SELECT s.user_id, s.cell_count, s.explored_km2");
     match region_id {
-        Some(id) => {
-            query.push(" FROM geo_region_stats s JOIN geo_users g ON g.user_id = s.user_id JOIN users u ON u.id = s.user_id WHERE s.region_id = ").push_bind(id);
-        }
-        None => {
-            query.push(" FROM geo_users s JOIN geo_users g ON g.user_id = s.user_id JOIN users u ON u.id = s.user_id WHERE true");
-        }
-    }
-    query.push(" AND s.cell_count > 0 AND u.deleted_at IS NULL AND u.banned_at IS NULL");
+        Some(id) => query.push(" FROM geo_region_stats s WHERE s.region_id = ").push_bind(id),
+        None => query.push(" FROM geo_users s WHERE true"),
+    };
+    query.push(" AND s.cell_count > 0");
     match rivals {
         Rivals::Friends(ids) => {
             query.push(" AND s.user_id = ANY(").push_bind(ids).push(")");
         }
         Rivals::Everyone { hidden, seen } => {
-            query.push(" AND (s.user_id = ").push_bind(viewer);
-            query.push(" OR (g.footprints_audience = ").push_bind(EVERYONE as i16);
-            query.push(" AND NOT (s.user_id = ANY(").push_bind(hidden).push("))");
-            query.push(" AND (s.user_id = ANY(").push_bind(seen);
-            query.push(
-                ") OR NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1
-                                  AND (r.until IS NULL OR r.until > now() OR r.by_default)))))",
-            );
+            // From the people who are open, by their index, to their counts.
+            query.push(" AND s.user_id IN (SELECT ").push_bind(viewer);
+            query.push(" UNION ALL SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.banned_at IS NULL AND ");
+            query.push(reach::footprints_open_to_strangers_sql("u.privacy"));
+            query.push(" AND NOT (u.id = ANY(").push_bind(hidden).push(")) AND (u.id = ANY(").push_bind(seen);
+            query.push(") OR ").push(hides_from_nobody_sql("u.id")).push("))");
         }
     }
+    query.push(")");
     query
 }
 
@@ -878,9 +890,6 @@ impl FootprintService for Geo {
                 Rivals::Friends(seen)
             };
             let region_id = region.map(|meta| meta.id.as_str());
-            let mut query = ranking_query("SELECT s.user_id, s.cell_count, s.explored_km2", region_id, viewer, &scope);
-            query.push(" ORDER BY s.cell_count DESC, s.user_id LIMIT ").push_bind(limit);
-            let top: Vec<(Uuid, i64, f64)> = query.build_query_as().fetch_all(&self.core.db).await?;
             let mine: Option<(i64, f64)> = match region_id {
                 Some(id) => {
                     sqlx::query_as("SELECT cell_count, explored_km2 FROM geo_region_stats WHERE user_id = $1 AND region_id = $2 AND cell_count > 0")
@@ -897,6 +906,15 @@ impl FootprintService for Geo {
                 }
             };
 
+            // One look at who competes for both: that is what costs, not the counts. Whoever has
+            // cells is among them, so no row means that nobody is ahead either.
+            let mut query = ranking_query(region_id, viewer, &scope);
+            query.push(" SELECT user_id, cell_count, explored_km2, (SELECT count(*) FROM ranked WHERE cell_count > ");
+            query.push_bind(mine.map_or(i64::MAX, |(cells, _)| cells));
+            query.push(") FROM ranked ORDER BY cell_count DESC, user_id LIMIT ").push_bind(limit);
+            let top: Vec<(Uuid, i64, f64, i64)> = query.build_query_as().fetch_all(&self.core.db).await?;
+            let ahead = top.first().map_or(0, |row| row.3);
+
             let ids: Vec<Uuid> = top.iter().map(|row| row.0).chain([viewer]).collect();
             let summaries = tokuly_identity::summaries(&self.core, &ids).await?;
             let entry = |rank: i32, user_id: Uuid, cells: i64, km2: f64| LeaderboardEntry {
@@ -909,22 +927,14 @@ impl FootprintService for Geo {
             // Equal cell counts share a rank.
             let mut entries = Vec::with_capacity(top.len());
             let (mut rank, mut previous) = (0, i64::MAX);
-            for (position, (user_id, cells, km2)) in top.iter().enumerate() {
+            for (position, (user_id, cells, km2, _)) in top.iter().enumerate() {
                 if *cells < previous {
                     rank = position as i32 + 1;
                     previous = *cells;
                 }
                 entries.push(entry(rank, *user_id, *cells, *km2));
             }
-            let me = match mine {
-                Some((cells, km2)) => {
-                    let mut query = ranking_query("SELECT count(*)", region_id, viewer, &scope);
-                    query.push(" AND s.cell_count > ").push_bind(cells);
-                    let ahead: i64 = query.build_query_scalar().fetch_one(&self.core.db).await?;
-                    Some(entry(ahead as i32 + 1, viewer, cells, km2))
-                }
-                None => None,
-            };
+            let me = mine.map(|(cells, km2)| entry(ahead as i32 + 1, viewer, cells, km2));
             ok(GetLeaderboardResponse { region: region_message.into(), entries, me: me.into(), ..Default::default() })
         })
         .await
