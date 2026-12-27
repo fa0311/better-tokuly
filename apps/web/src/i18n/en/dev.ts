@@ -366,6 +366,8 @@ export default {
         2: "This server was checked too often in the last hour, by everybody here together. Nothing was sent. You can check again from {{at}}.",
       },
       how: "When a request has the header webhook-challenge, answer it like this with the Standard Webhooks library.",
+      ownWebhook:
+        "If you have a webhook here that this app made for you, the check uses it. If not, it uses one of somebody else who uses the app, and your server may not know its signing secret. In that case allow the app yourself, make a webhook to this server with it, and check again.",
     },
     delivery: {
       title: "Delivery",
@@ -457,7 +459,7 @@ export default {
     },
     scopes: {
       title: "Scopes",
-      body: "What a token can do is decided by its scopes. `<domain>:read` reads, `<domain>:write` reads and writes. The scopes a method needs are on its page. Anything that spends coins also needs `wallet:write`.",
+      body: "What a token can do is decided by its scopes. `<domain>:read` reads, `<domain>:write` reads and writes. A scope with a name of its own, like `live:broadcast`, is not part of `write` and is asked for separately. The scopes a method needs are on its page. Anything that spends coins also needs `wallet:write`.",
     },
     errors: {
       title: "Errors and rate limits",

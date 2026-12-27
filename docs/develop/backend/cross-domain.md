@@ -276,6 +276,7 @@ fit their order; "new" is an entity the transaction creates.
 | `live.owner.suspended` | `user` | the streams of the account |
 | `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
+| `live.stream_key.ended` | `stream` | the access that ended, then its keys |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
@@ -401,7 +402,8 @@ ID: redriving it is how a consumer that failed still erases its part.
 Each worker reports the backlog as OTLP metrics (`tokuly.outbox.oldest_age`, `tokuly.consumer.pending`,
 `tokuly.consumer.unacknowledged`, `tokuly.consumer.oldest_age`, `tokuly.consumer.blocked_age`,
 `tokuly.dead_letters`; `tokuly_core::backlog`) and is healthy while its
-outbox relay runs (`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
+outbox relay runs: it got through a round, or stood by for another worker's, in the last 30 seconds
+(`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
 
 ## Changing a payload
 

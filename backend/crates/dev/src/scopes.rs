@@ -8,318 +8,565 @@
 //! together). The wording is part of the security of the consent screen:
 //! it has to say what is shared and what stays out of reach, not what the
 //! API is called.
-use tokuly_core::{api_tokens::Scopes, prelude::*};
+use tokuly_core::{
+    api_tokens::{READ, Scopes, WRITE, included},
+    prelude::*,
+};
 use tokuly_proto::{common::LocalizedText, dev::ScopeInfo};
 
-struct Domain {
-    name: &'static str,
+/// One power over one domain, `<domain>:<power>`. Reading and writing are two
+/// of the powers; one with a name of its own is for what the words of
+/// `<domain>:write` leave out, and is asked for by itself.
+struct Scope {
+    domain: &'static str,
+    power: &'static str,
     /// Location, private conversations, money, the account itself.
     sensitive: bool,
-    /// (ja, en) for `:read`.
-    read: (&'static str, &'static str),
-    /// (ja, en) for `:write`, which includes reading. `None` where no RPC
-    /// of the domain can be called with a write scope.
-    write: Option<(&'static str, &'static str)>,
+    bots: Bots,
+    /// (ja, en). A promise: these are never widened to say more than what
+    /// people agreed to (`docs/domains/dev.md`).
+    words: (&'static str, &'static str),
 }
 
-/// Domains a token can be scoped to, most sensitive first. `admin` is
+/// Whether a bot's token may hold a scope. A bot answers to its owner: a block
+/// between the owner and someone else stands between the bot and them wherever
+/// blocks are checked (the social domain resolves a bot to its owner).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bots {
+    Yes,
+    /// Only the bots of the demo simulator, whose owners are accounts the
+    /// operator of the server named (`DevConfig::demo_operators`), made to own
+    /// bots and nothing else. For writing location, school timetables and
+    /// rooms, and federation, which publish a person rather than a program.
+    Demo,
+    /// None: the wallet. A bot is an account anyone can make more of, so it
+    /// neither collects coins nor spends them (the wallet's ledger refuses a
+    /// bot's account too, `NOT_FOR_BOTS`, whatever pays it).
+    No,
+}
+
+/// Every scope a token can hold, the most sensitive domains first and a
+/// domain's scopes together, reading before writing. `admin` is
 /// absent on purpose: no token can moderate.
-const DOMAINS: &[Domain] = &[
-    Domain {
-        name: "geo",
+const SCOPES: &[Scope] = &[
+    Scope {
+        domain: "geo",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "あなたの現在地と、ともだちがあなたに共有している現在地をリアルタイムで見る。位置履歴・よく行く場所・移動ルート・あなた宛てのドロップも含まれるよ",
             "See your live location and the live locations your friends share with you, in real time, plus your location history, places, routes and the drops left for you",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "geo",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Demo,
+        words: (
             "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
             "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
-        )),
+        ),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
-    Domain {
-        name: "chat",
+    Scope {
+        domain: "chat",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "DMとグループのメッセージ・メンバー・通話履歴を読む。Tokuly Bot にまとめてもらうことはできないよ",
             "Read your direct and group messages, their members and your call history. Can't have Tokuly Bot sum them up",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "chat",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "あなたとしてメッセージを送信・編集・削除する、グループを作成・管理する、通話を開始する",
             "Send, edit and delete messages as you, create and manage groups, start calls",
-        )),
+        ),
     },
-    Domain {
-        name: "identity",
+    Scope {
+        domain: "identity",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。ともだちとの距離を含むプロフィール詳細には位置情報の許可も必要だよ",
             "See your profile (プロフ帳 included), email address and settings; look up and search users. Full profiles, which show how far away a friend is, also take the location permission",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "identity",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・この端末のアカウントは変更できないよ）",
             "Change your profile, プロフ帳, status and privacy settings (never your password, email address, linked services or the accounts on your device)",
-        )),
+        ),
     },
-    Domain {
-        name: "wallet",
+    Scope {
+        domain: "wallet",
+        power: READ,
         sensitive: true,
-        read: ("コイン残高・取引履歴・収益を見る", "See your coin balance, transaction history and earnings"),
-        write: Some((
+        bots: Bots::No,
+        words: ("コイン残高・取引履歴・収益を見る", "See your coin balance, transaction history and earnings"),
+    },
+    Scope {
+        domain: "wallet",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::No,
+        words: (
             "コインを使う・デイリーボーナスを受け取る（コインの購入や出金はできないよ）",
             "Spend coins and claim the daily bonus (never buys coins or cashes out)",
-        )),
+        ),
     },
-    Domain {
-        name: "social",
+    Scope {
+        domain: "social",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "ともだち・ともだちリクエスト・フォロー・フォロワー・リスト（親しいともだちを含む）・ブロックリスト・招待リンクを見る",
             "See your friends, friend requests, follows and followers, your circles (close friends included), block list and invite link",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "social",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "ともだちリクエストやフォローの送信・承認、ともだちやフォロワーの削除、鍵アカウントの切り替え、リストの編集、ブロック、バンプやノックの送信",
             "Send and answer friend and follow requests, remove friends and followers, lock your account, edit your circles, block people, send bumps and knocks",
-        )),
+        ),
     },
-    Domain {
-        name: "notify",
-        // The inbox repeats what other domains sent: who wrote, where a friend arrived.
+    // The inbox repeats what other domains sent: who wrote, where a friend arrived.
+    Scope {
+        domain: "notify",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "通知設定と未読数を見る。通知の内容（メッセージの冒頭や見守りアラートを含む）を読むには、チャットと位置情報の許可も必要だよ",
             "See your notification settings and unread count. Reading the notifications themselves, which quote messages and place alerts, also takes the chat and location permissions",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "notify",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "通知を既読・削除する、通知設定やミュートを変更する",
             "Mark notifications read, delete them, change notification settings and mutes",
-        )),
+        ),
     },
-    Domain {
-        name: "notes",
-        // Notes and stories can be tagged with the place they were posted from.
+    // Notes and stories can be tagged with the place they were posted from.
+    Scope {
+        domain: "notes",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "あなたが見られるノート・ストーリー・タイムラインを読む。投稿に付けられた場所（位置情報）も含まれるよ",
             "Read the notes, stories and timelines you can see, including the places posts are tagged with",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "notes",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "あなたとしてノートやストーリーを投稿・削除する、いいね・リノートする",
             "Post and delete notes and stories as you, like and renote",
-        )),
+        ),
     },
-    Domain {
-        name: "moments",
-        // Photos of people and, for friends who may see it, where they were taken.
+    // Photos of people and, for friends who may see it, where they were taken.
+    Scope {
+        domain: "moments",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "あなたとともだちの「いまの瞬間」（写真・リアクション・カレンダー）と2秒Vlogを見る。ともだちの撮影場所を見るには位置情報の許可も必要だよ",
             "See your and your friends' moments (photos, reactions, calendar) and 2-second vlogs. Seeing where friends took theirs also takes the location permission",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "moments",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "あなたとして「いまの瞬間」や2秒Vlogを投稿・削除する、リアクションする、RealMojiや設定を変更する",
             "Post and delete moments and 2-second vlogs as you, react to them, change your RealMoji and settings",
-        )),
+        ),
     },
-    Domain {
-        name: "spaces",
+    Scope {
+        domain: "spaces",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "スペースとたまり場、そして今だれが中にいるかを見る",
             "See audio rooms and hangouts, and who is inside them right now",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "spaces",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできないよ）",
             "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
-        )),
+        ),
     },
-    Domain {
-        name: "live",
-        // Who watches which stream, and who is in whose chat.
+    // Who watches which stream, and who is in whose chat.
+    Scope {
+        domain: "live",
+        power: READ,
         sensitive: true,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "ライブ配信・チャット・アンケート・クリップと、あなたの配信の視聴者リストや分析を見る（配信キーの取得や限定公開の配信の再生はできないよ。ギフトの履歴にはコインの許可も必要だよ）",
             "See live streams, their chat, polls and clips, and who is watching your own streams and how they did (never your stream key, and it cannot play a restricted stream; gift history also takes the coin permission)",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "live",
+        power: WRITE,
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
             "配信の作成・編集・終了・削除、あなたとしてチャットに投稿、チャットのモデレーション、アンケート、クリップの作成（配信の開始、配信キーやオーバーレイの管理、モデレーターの任命はできないよ。ギフトを送るにはコインの許可も必要だよ）",
             "Create, edit, end and delete your streams, chat as you, moderate chats, run polls and cut clips (cannot go on air, get your stream key, manage overlays or appoint moderators; sending gifts also takes the coin permission)",
-        )),
+        ),
     },
-    Domain {
-        name: "feed",
+    // The key is a credential and going on air is in the person's name: apart from `live:write`.
+    Scope {
+        domain: "live",
+        power: "broadcast",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの配信を始める、視聴者をほかの配信に送る（レイド）、専用の配信キーを取得・再発行する。配信キーがあれば、あなたとして配信できるよ。連携やトークンを止めると、そのキーはすぐに使えなくなるよ。あなたの配信キーは見られないし、変わらないよ",
+            "Go on air on your streams, send your audience to another stream (a raid), and get or replace a stream key of its own, which is all it takes to broadcast as you. That key stops working at once when its access ends. It never sees your own stream key, which stays the same",
+        ),
+    },
+    Scope {
+        domain: "feed",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "ニュースとフィードの設定を見る。アクティビティログ・ともだちのフィード・マップストーリー（ともだちがいた場所を含む）には位置情報の許可も必要だよ",
             "See news and feed settings. The activity log, your friends' feed and map stories, which show where friends were, also take the location permission",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "feed",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "アクティビティの削除や公開範囲の変更、ニュースの好みを変更する",
             "Delete activity entries, change who sees them, tune news preferences",
-        )),
+        ),
     },
-    Domain {
-        name: "video",
+    Scope {
+        domain: "video",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "チャンネル・動画・再生リスト・視聴履歴・アナリティクスを見る",
             "See channels, videos, playlists, your watch history and analytics",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "video",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "動画やチャンネルの作成・編集・削除、チャンネル登録、ウォッチパーティーの操作",
             "Create, edit and delete videos and channels, subscribe, run watch parties",
-        )),
+        ),
     },
-    Domain {
-        name: "engagement",
+    Scope {
+        domain: "engagement",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "コメント・リアクション・ブックマーク・リアクションの設定を見る",
             "See comments, reactions, your bookmarks and your reaction settings",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "engagement",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "あなたとしてコメント・リアクション・ブックマーク・通報をし、あなたの投稿へのリアクションの設定を変える",
             "Comment, react, bookmark and report as you, and change which reactions your posts take",
-        )),
+        ),
     },
-    Domain {
-        name: "media",
+    Scope {
+        domain: "media",
+        power: READ,
         sensitive: false,
-        read: ("アップロードしたファイルの情報を見る", "See the files you uploaded"),
-        write: Some(("ファイルをアップロード・削除する", "Upload and delete files")),
+        bots: Bots::Yes,
+        words: ("アップロードしたファイルの情報を見る", "See the files you uploaded"),
     },
-    Domain {
-        name: "stamp",
+    Scope {
+        domain: "media",
+        power: WRITE,
         sensitive: false,
-        read: ("スタンプショップとあなたのスタンプを見る", "See the stamp store and your stamps"),
-        write: Some((
+        bots: Bots::Yes,
+        words: ("ファイルをアップロード・削除する", "Upload and delete files"),
+    },
+    Scope {
+        domain: "stamp",
+        power: READ,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: ("スタンプショップとあなたのスタンプを見る", "See the stamp store and your stamps"),
+    },
+    Scope {
+        domain: "stamp",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "スタンプの入手・購入・並べ替え、スタンプパックの作成",
             "Get, buy and arrange stamps, create stamp packs",
-        )),
+        ),
     },
-    Domain {
-        name: "emoji",
+    Scope {
+        domain: "emoji",
+        power: READ,
         sensitive: false,
-        read: ("カスタム絵文字を見る", "See custom emoji"),
-        write: Some(("カスタム絵文字を申請・管理する", "Submit and manage custom emoji")),
+        bots: Bots::Yes,
+        words: ("カスタム絵文字を見る", "See custom emoji"),
     },
-    Domain {
-        name: "search",
+    Scope {
+        domain: "emoji",
+        power: WRITE,
         sensitive: false,
-        read: ("検索する、検索履歴を見る", "Search, and see your search history"),
-        write: Some(("検索履歴を削除・一時停止する", "Delete or pause your search history")),
+        bots: Bots::Yes,
+        words: ("カスタム絵文字を申請・管理する", "Submit and manage custom emoji"),
     },
-    Domain {
-        name: "ask",
+    Scope {
+        domain: "search",
+        power: READ,
         sensitive: false,
-        read: ("質問箱に届いた質問と回答を見る", "See the questions in your question box and your answers"),
-        write: Some((
-            "質問を送る・回答する、ほめ投票に参加する",
-            "Ask and answer questions, take part in compliment polls",
-        )),
+        bots: Bots::Yes,
+        words: ("検索する、検索履歴を見る", "Search, and see your search history"),
     },
-    Domain {
-        name: "school",
+    Scope {
+        domain: "search",
+        power: WRITE,
         sensitive: false,
-        read: ("時間割・勉強記録・テスト予定を見る", "See your timetable, study logs and exams"),
-        write: Some(("時間割・勉強記録・テスト予定を編集する", "Edit your timetable, study logs and exams")),
+        bots: Bots::Yes,
+        words: ("検索履歴を削除・一時停止する", "Delete or pause your search history"),
     },
-    Domain {
-        name: "plans",
+    Scope {
+        domain: "ask",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: ("質問箱に届いた質問と回答を見る", "See the questions in your question box and your answers"),
+    },
+    Scope {
+        domain: "ask",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: ("質問を送る・回答する、ほめ投票に参加する", "Ask and answer questions, take part in compliment polls"),
+    },
+    Scope {
+        domain: "school",
+        power: READ,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: ("時間割・勉強記録・テスト予定を見る", "See your timetable, study logs and exams"),
+    },
+    Scope {
+        domain: "school",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Demo,
+        words: ("時間割・勉強記録・テスト予定を編集する", "Edit your timetable, study logs and exams"),
+    },
+    Scope {
+        domain: "plans",
+        power: READ,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "ひま状況・あそぶ予定・日程調整・記念日・割り勘の記録を見る",
             "See free-time status, plans, date polls, anniversaries and cost splits",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "plans",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "予定や日程調整の作成・参加・回答、ひま状況の変更、割り勘の記録（コインは動かないよ）",
             "Create, join and answer plans and date polls, change your free-time status, record cost splits (no coins move)",
-        )),
+        ),
     },
-    Domain {
-        name: "community",
+    Scope {
+        domain: "community",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "参加しているコミュニティとその投稿・イベント・メンバーを見る",
             "See your communities, their posts, events and members",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "community",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "コミュニティへの参加・投稿・イベント参加・管理（匿名投稿の投稿者を明かすことはできないよ）",
             "Join communities, post, attend events and moderate (never reveals who wrote an anonymous post)",
-        )),
+        ),
     },
-    Domain {
-        name: "shorts",
+    Scope {
+        domain: "shorts",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "ショートのフィード、みんなのショート、保存・いいねしたショート、自分のショートとその分析を見る",
             "See short video feeds, people's shorts, the shorts you saved or liked, your own shorts and their analytics",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "shorts",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "ショートの投稿・編集・削除・保存、視聴の記録、「興味なし」の設定",
             "Post, edit, delete and save shorts, record what you watched, mark shorts as not interesting",
-        )),
+        ),
     },
-    Domain {
-        name: "quest",
+    Scope {
+        domain: "quest",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "レベル・XP・ミッション・バッジ・ストリーク・ランキングを見る",
             "See your level, XP, missions, badges, streaks and leaderboards",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "quest",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
             "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
-        )),
+        ),
     },
-    Domain {
-        name: "federation",
+    Scope {
+        domain: "federation",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "他のサーバー（Misskey・Mastodonなど）との連合の設定、他のサーバーのフォロワーとフォロー中のアカウントを見る・探す",
             "See your federation settings (Misskey, Mastodon and other servers), your followers and the accounts you follow there, and look accounts up",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "federation",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Demo,
+        words: (
             "他のサーバーのアカウントをフォロー・フォロー解除・ブロックする、フォロワーを外す（連合のオン・オフと鍵の更新はできないよ）",
             "Follow, unfollow and block accounts on other servers, remove followers (never turns federation on or off, never renews its key)",
-        )),
+        ),
     },
-    Domain {
-        name: "realtime",
+    Scope {
+        domain: "realtime",
+        power: READ,
         sensitive: false,
-        read: ("リアルタイム接続先の情報を取得する", "Look up the realtime endpoints"),
-        write: None,
+        bots: Bots::Yes,
+        words: ("リアルタイム接続先の情報を取得する", "Look up the realtime endpoints"),
     },
-    Domain {
-        name: "dev",
+    Scope {
+        domain: "dev",
+        power: READ,
         sensitive: false,
-        read: (
+        bots: Bots::Yes,
+        words: (
             "自分で作ったWebhookとその配信ログ、API利用状況を見る。配信ログの内容は、そのイベントを読める許可がある場合のみ見られるよ",
             "See the webhooks made with this same access, their delivery log and API usage. A delivery in the log can be read only with the permissions its event needs",
         ),
-        write: Some((
+    },
+    Scope {
+        domain: "dev",
+        power: WRITE,
+        sensitive: false,
+        bots: Bots::Yes,
+        words: (
             "あなたに起きたことを、起きるたびに外部のサーバーへ送る設定（Webhook）を作る・変える・消す。送られるのは、ほかに許可した範囲のことだけだよ",
             "Set up webhooks, which send what happens on your account to an outside server as it happens. Only what the other permissions let it see is sent",
-        )),
+        ),
     },
 ];
 
-fn info(domain: &Domain, write: bool) -> Option<ScopeInfo> {
-    let (ja, en) = if write { domain.write? } else { domain.read };
-    Some(ScopeInfo {
-        scope: format!("{}:{}", domain.name, if write { "write" } else { "read" }),
-        domain: domain.name.to_owned(),
-        write,
-        description: LocalizedText { ja: ja.to_owned(), en: en.to_owned(), ..Default::default() }.into(),
-        sensitive: domain.sensitive,
-        ..Default::default()
-    })
+impl Scope {
+    fn name(&self) -> String {
+        format!("{}:{}", self.domain, self.power)
+    }
+
+    fn info(&self) -> ScopeInfo {
+        let (ja, en) = self.words;
+        ScopeInfo {
+            scope: self.name(),
+            domain: self.domain.to_owned(),
+            power: self.power.to_owned(),
+            includes: included(&self.name()).into_iter().collect(),
+            description: LocalizedText { ja: ja.to_owned(), en: en.to_owned(), ..Default::default() }.into(),
+            sensitive: self.sensitive,
+            for_bots: self.bots == Bots::Yes,
+            ..Default::default()
+        }
+    }
 }
 
-/// Every scope, in catalogue order (sensitive domains first, read before write).
+/// The catalogue's entry of `scope`.
+fn entry(scope: &str) -> Option<&'static Scope> {
+    let (domain, power) = scope.split_once(':')?;
+    SCOPES.iter().find(|entry| entry.domain == domain && entry.power == power)
+}
+
+/// Every scope, in catalogue order.
 pub fn catalogue() -> Vec<ScopeInfo> {
-    DOMAINS.iter().flat_map(|domain| [info(domain, false), info(domain, true)]).flatten().collect()
+    SCOPES.iter().map(Scope::info).collect()
 }
 
 /// What the bridge hands a mini app by itself (`docs/develop/miniapps.md`):
@@ -370,74 +617,29 @@ pub fn validate_mini_app(requested: &[String]) -> AppResult<Vec<String>> {
     Ok(all.into_iter().map(|info| info.scope).filter(|scope| kept.as_slice().contains(scope)).collect())
 }
 
-/// Whether `held` covers `scope`: by name, or a read by the write of its domain.
+/// Whether `held` covers `scope`: by name, or by one that includes it.
 pub fn includes(held: &[String], scope: &str) -> bool {
-    held.iter().any(|held| {
-        held == scope || scope.strip_suffix(":read").is_some_and(|domain| held.strip_suffix(":write") == Some(domain))
-    })
+    Scopes::new(held).allows(scope)
 }
 
-/// `scopes` with the reads their writes include.
+/// `scopes` with those they include.
 pub(crate) fn with_implied(scopes: &[String]) -> Vec<String> {
-    let implied = scopes.iter().filter_map(|scope| scope.strip_suffix(":write").map(|domain| format!("{domain}:read")));
-    scopes.iter().cloned().chain(implied).collect()
+    scopes.iter().cloned().chain(scopes.iter().filter_map(|scope| included(scope))).collect()
 }
 
-/// The catalogue entry of one scope.
+/// The catalogue entry of one scope, as it is shown.
 pub fn find(scope: &str) -> Option<ScopeInfo> {
-    let (domain, level) = scope.split_once(':')?;
-    let domain = DOMAINS.iter().find(|d| d.name == domain)?;
-    match level {
-        "read" => info(domain, false),
-        "write" => info(domain, true),
-        _ => None,
-    }
+    entry(scope).map(Scope::info)
 }
-
-/// Domains a bot may write to. A bot answers to its owner: a block between
-/// the owner and someone else stands between the bot and them wherever
-/// blocks are checked (the social domain resolves a bot to its owner).
-/// Closed: the wallet (below), location (`geo`), school timetables and
-/// rooms, and federation, which publish a person rather than a program.
-///
-/// The bots of the demo simulator write everywhere but the wallet (`demo`
-/// below): their owners are accounts the operator of the server named
-/// (`DevConfig::demo_operators`), made to own bots and nothing else.
-const BOT_WRITE_DOMAINS: &[&str] = &[
-    "identity",
-    "media",
-    "notify",
-    "search",
-    "feed",
-    "shorts",
-    "video",
-    "notes",
-    "moments",
-    "engagement",
-    "social",
-    "chat",
-    "community",
-    "spaces",
-    "ask",
-    "emoji",
-    "stamp",
-    "plans",
-    "quest",
-    "live",
-    "dev",
-];
 
 /// Whether a bot token may hold `scope`; `demo` when the bot belongs to a
-/// demo operator. Never a wallet scope: a bot is an account anyone can make
-/// more of, so it neither collects coins nor spends them (the wallet's ledger
-/// refuses a bot's account too, `NOT_FOR_BOTS`, whatever pays it).
+/// demo operator ([`Bots`]).
 pub fn allowed_for_bots(scope: &str, demo: bool) -> bool {
-    match scope.split_once(':') {
-        Some(("wallet", _)) => false,
-        Some((domain, "write")) => demo || BOT_WRITE_DOMAINS.contains(&domain),
-        Some((_, "read")) => true,
-        _ => false,
-    }
+    entry(scope).is_some_and(|scope| match scope.bots {
+        Bots::Yes => true,
+        Bots::Demo => demo,
+        Bots::No => false,
+    })
 }
 
 /// The entries of `scopes` in catalogue order, for the consent screen, a mini
@@ -447,8 +649,8 @@ pub fn describe(scopes: &[String]) -> Vec<ScopeInfo> {
 }
 
 /// Checks scopes named by a client: each must be in the catalogue, and
-/// there must be at least one. A read that a write of the same domain
-/// already includes is dropped.
+/// there must be at least one. One that another of them already includes
+/// is dropped.
 pub fn validate(requested: &[String]) -> AppResult<Scopes> {
     ensure!(!requested.is_empty(), invalid, "SCOPES_REQUIRED", "choose at least one scope");
     for scope in requested {
@@ -458,9 +660,8 @@ pub fn validate(requested: &[String]) -> AppResult<Scopes> {
 }
 
 fn normalize(scopes: &[String]) -> Scopes {
-    let implied =
-        |scope: &String| scope.strip_suffix(":read").is_some_and(|domain| scopes.contains(&format!("{domain}:write")));
-    Scopes::new(scopes.iter().filter(|scope| !implied(scope)).cloned())
+    let implied: Vec<String> = scopes.iter().filter_map(|scope| included(scope)).collect();
+    Scopes::new(scopes.iter().filter(|scope| !implied.contains(scope)).cloned())
 }
 
 /// Parses an OAuth `scope` parameter (space separated). `Err` holds the
@@ -482,7 +683,6 @@ mod tests {
     #[test]
     fn the_catalogue_is_well_formed_and_worded_in_both_languages() {
         let all = catalogue();
-        assert_eq!(all.len(), DOMAINS.len() * 2 - DOMAINS.iter().filter(|d| d.write.is_none()).count());
         let mut names: Vec<&str> = all.iter().map(|s| s.scope.as_str()).collect();
         names.sort();
         names.dedup();
@@ -491,6 +691,9 @@ mod tests {
             assert!(is_scope(&scope.scope), "{}", scope.scope);
             let text = scope.description.as_option().unwrap();
             assert!(!text.ja.is_empty() && !text.en.is_empty(), "{}", scope.scope);
+            assert_eq!(scope.scope, format!("{}:{}", scope.domain, scope.power));
+            let reading = (scope.power == WRITE).then(|| format!("{}:{READ}", scope.domain));
+            assert_eq!(scope.includes, Vec::from_iter(reading), "only writing includes another: {}", scope.scope);
         }
         assert!(find("admin:read").is_none() && find("admin:write").is_none(), "no token moderates");
     }
@@ -515,7 +718,10 @@ mod tests {
         let ok = validate(&["notes:read".into(), "notes:write".into(), "geo:read".into()]).unwrap();
         assert_eq!(ok.as_slice(), ["geo:read", "notes:write"], "a read included in a write is dropped");
         assert_eq!(validate(&[]).unwrap_err().reason, "SCOPES_REQUIRED");
-        for bad in ["admin:write", "notes", "notes:delete", "nope:read", ""] {
+        // A named power is kept beside the levels of its domain: neither includes the other.
+        let ok = validate(&["live:read".into(), "live:write".into(), "live:broadcast".into()]).unwrap();
+        assert_eq!(ok.as_slice(), ["live:broadcast", "live:write"]);
+        for bad in ["admin:write", "notes", "notes:delete", "notes:broadcast", "nope:read", ""] {
             assert_eq!(validate(&[bad.to_owned()]).unwrap_err().reason, "SCOPE_UNKNOWN", "{bad}");
         }
     }
@@ -539,10 +745,15 @@ mod tests {
 
     #[test]
     fn a_write_includes_the_read_of_its_domain_only() {
-        let held = ["chat:write".to_owned(), "geo:read".to_owned()];
-        for (scope, covered) in
-            [("chat:write", true), ("chat:read", true), ("geo:read", true), ("geo:write", false), ("notes:read", false)]
-        {
+        let held = ["chat:write", "geo:read", "live:write"].map(str::to_owned);
+        for (scope, covered) in [
+            ("chat:write", true),
+            ("chat:read", true),
+            ("geo:read", true),
+            ("geo:write", false),
+            ("notes:read", false),
+            ("live:broadcast", false),
+        ] {
             assert_eq!(includes(&held, scope), covered, "{scope}");
         }
     }
@@ -584,6 +795,12 @@ mod tests {
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
         assert!(en("identity:write").contains("linked services"));
+        // What going on air takes is in no other scope's words, and whose key it is and when that ends is in its own.
+        assert!(en("live:write").contains("cannot go on air, get your stream key"));
+        assert!(find("live:broadcast").unwrap().sensitive);
+        for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
+            assert!(en("live:broadcast").contains(said), "{said}");
+        }
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
@@ -594,12 +811,19 @@ mod tests {
         for scope in ["wallet:read", "wallet:write", "geo:write", "school:write", "federation:write"] {
             assert!(!allowed_for_bots(scope, false), "{scope}");
         }
-        for domain in BOT_WRITE_DOMAINS {
-            let scope = format!("{domain}:write");
-            assert!(find(&scope).is_some(), "{scope} is in the catalogue");
-            assert!(allowed_for_bots(&scope, false), "{scope}");
-        }
-        for scope in ["shorts:write", "chat:write", "social:write", "notes:write", "engagement:write", "stamp:write"] {
+        let closed: Vec<String> =
+            catalogue().into_iter().filter(|scope| !scope.for_bots).map(|scope| scope.scope).collect();
+        assert_eq!(closed, ["geo:write", "wallet:read", "wallet:write", "school:write", "federation:write"]);
+        for scope in [
+            "shorts:write",
+            "chat:write",
+            "social:write",
+            "notes:write",
+            "engagement:write",
+            "stamp:write",
+            "live:write",
+            "live:broadcast",
+        ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }
         for scope in ["chat:read", "notes:read", "geo:read"] {

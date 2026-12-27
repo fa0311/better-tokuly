@@ -554,7 +554,7 @@ async fn an_access_token_expires_but_its_refresh_token_renews_it() {
     let (dana, user) = (ctx.app.user("dana").await, ctx.app.user("user").await);
     let app = create_app(&ctx, &dana, &["identity:read"], CONFIDENTIAL).await;
     let (access, refresh_token) = obtain_tokens(&ctx, &user, &app, "identity:read").await;
-    let store = OAuthStore::new(ctx.app.core.db.clone(), ctx.app.core.keys.clone());
+    let store = OAuthStore::new(ctx.app.core.db.clone(), ctx.app.core.keys.clone(), ctx.app.core.api_tokens.clone());
     let past = SystemTime::now() - Duration::from_secs(1);
     // The access token's hour passes.
     let credential = secrets::unwrap(secrets::SecretKind::Access, &access).unwrap();
