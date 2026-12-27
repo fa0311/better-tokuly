@@ -325,7 +325,6 @@ const FOLLOWED_ANEW: &str = "there is a later follow";
 
 /// The follow that a `Follow`, its `Undo`, an `Accept` or a `Reject` is about.
 struct FollowSaid<'a> {
-    id: &'a str,
     follower: &'a str,
     followed: &'a str,
     /// Which of the two is not an account of this server.
@@ -346,7 +345,7 @@ impl<'a> FollowSaid<'a> {
         let (follower, followed) = (follow["actor"].as_str()?, follow["object"].as_str()?);
         let ours = matches!(other_kind, "follow" | "undo_follow");
         let elsewhere = if ours { followed } else { follower };
-        Some(Self { id: follow["id"].as_str()?, follower, followed, elsewhere, other_kind })
+        Some(Self { follower, followed, elsewhere, other_kind })
     }
 }
 
@@ -560,21 +559,23 @@ impl Federation {
     /// Whether the two accounts whose follow the `Undo` or `Reject` ends have a later one, asked for or standing. Mastodon
     /// and Misskey end whatever follow there is between them, not the one that is named: the new one would go. It goes
     /// out itself, or came from there, and they take it whether they have the old one or not.
+    /// Later is what was stored later: the ID of a follow does not tell (Misskey up to 13.10 gives all of the two the
+    /// same one), and one that stood before a refused one is no later one.
     async fn followed_anew(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<bool> {
         let Some(follow) = FollowSaid::of(delivery) else { return Ok(false) };
         let sql = match delivery.kind.as_str() {
             "undo_follow" => {
-                "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)"
+                "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND id > $3)"
             }
             _ => {
-                "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)
-                     OR EXISTS (SELECT 1 FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)"
+                "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2 AND id > $3)
+                     OR EXISTS (SELECT 1 FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2 AND id > $3)"
             }
         };
         Ok(sqlx::query_scalar(sql)
             .bind(user_id)
             .bind(follow.elsewhere)
-            .bind(follow.id)
+            .bind(delivery.id)
             .fetch_one(&self.core.db)
             .await?)
     }

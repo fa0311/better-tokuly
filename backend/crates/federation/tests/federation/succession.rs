@@ -264,3 +264,142 @@ async fn whatever_is_said_a_server_ends_with_what_is_so_here() {
         assert!(has.notes.values().all(|held| held.contains(&text)), "{:?} instead of {text}, {why}", has.notes);
     }
 }
+
+/// A note that comes back while the server is down: the `Update` stays behind the `Create`, however often that fails.
+#[tokio::test]
+async fn the_update_of_a_note_that_comes_back_waits_for_a_create_that_fails() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (note, _) = published(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    show(&ctx, &yui, note, false).await;
+    show(&ctx, &yui, note, true).await;
+    let before = remote.activities().len();
+    remote.away(true);
+    let of_kind = async |wanted: &str| {
+        let pending = ctx.pending(&yui).await;
+        pending.into_iter().find(|(_, kind, _)| kind == wanted).expect("is on its way").0
+    };
+    let (create, update) = (of_kind("create").await, of_kind("update").await);
+    for _ in 0..3 {
+        ctx.time_passes(&yui).await;
+        ctx.all_is_worked_through(&yui).await;
+        assert!(matches!(ctx.fed.deliver(update).await.unwrap(), Some(Outcome::Waits(_))));
+        assert!(matches!(ctx.fed.deliver(create).await.unwrap(), Some(Outcome::Unclear(_))));
+    }
+    remote.away(false);
+    ctx.time_passes(&yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    assert!(matches!(ctx.fed.deliver(update).await.unwrap(), Some(Outcome::Waits(_))));
+    settles(&ctx, &yui).await;
+    let kinds: Vec<Value> = remote.activities()[before..].iter().map(|activity| activity["type"].clone()).collect();
+    assert_eq!(kinds, ["Create", "Update"]);
+}
+
+/// Some servers (Misskey up to 13.10) give every follow of the same two the same ID.
+#[tokio::test]
+async fn a_reject_does_not_end_the_next_follow_of_the_same_id() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let follow = remote.follow("alice", &ctx.actor_url(&yui).await);
+    let again = async |at: chrono::DateTime<chrono::Utc>| {
+        assert_eq!(ctx.send(remote.signed_at("alice", "/ap/inbox", &follow, at)).await.status, 202);
+    };
+    again(chrono::Utc::now()).await;
+    settles(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    removes_follower(&ctx, &yui).await;
+    again(chrono::Utc::now() - chrono::Duration::seconds(5)).await;
+    settles(&ctx, &yui).await;
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+    let answers: Vec<Value> = remote.activities().iter().map(|activity| activity["type"].clone()).collect();
+    assert_eq!(answers, ["Accept", "Accept"]);
+}
+
+/// A follow that is refused is told so, though the one before it stands: that one is not later.
+#[tokio::test]
+async fn a_follow_that_is_refused_beside_one_that_stands_is_answered() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    is_followed(&ctx, &yui, &remote).await;
+    settles(&ctx, &yui).await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let limit = json!({ "host": remote.host(), "policy": "INSTANCE_POLICY_LIMIT", "reason": "様子見" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), limit).await.unwrap();
+    is_followed(&ctx, &yui, &remote).await;
+    settles(&ctx, &yui).await;
+    assert_eq!(remote.activities().last().unwrap()["type"], "Reject");
+}
+
+/// The `Delete` of the narrowed note was given up on; then its author deletes it, and the server is there again.
+#[tokio::test]
+#[ignore = "fails: the deletion has the ID of the Delete that was given up on, and is not stored"]
+async fn a_note_whose_deletion_was_given_up_on_is_deleted_there_when_its_author_deletes_it() {
+    let ctx = start_with(FederationConfig { max_attempts: 1, ..config() }).await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (note, _) = published(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    remote.away(true);
+    show(&ctx, &yui, note, false).await;
+    settles(&ctx, &yui).await;
+    remote.away(false);
+    assert_eq!(Has::after(&remote).notes.len(), 1);
+    deleted(&ctx, &yui, note).await;
+    assert!(Has::after(&remote).notes.is_empty(), "its author deleted it, and it is still there");
+}
+
+/// Somebody liked it and was blocked; their server took the `Delete`.
+#[tokio::test]
+#[ignore = "fails: a like counts as holding the note after its Delete was taken"]
+async fn a_note_that_comes_back_is_not_sent_to_a_blocked_accounts_server_that_deleted_it() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let (note, _) = published(&ctx, &yui).await;
+    let like = remote.activity("alice", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &like)).await.status, 202);
+    ctx.rpc("BlockRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("alice") })).await.unwrap();
+    settles(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    show(&ctx, &yui, note, false).await;
+    settles(&ctx, &yui).await;
+    assert_eq!(remote.activities().last().unwrap()["type"], "Delete");
+    let before = remote.activities().len();
+    edit(&ctx, &yui, note, "ブロックした人には送らない", 1).await;
+    show(&ctx, &yui, note, true).await;
+    settles(&ctx, &yui).await;
+    assert_eq!(remote.activities()[before..], Vec::<Value>::new());
+}
+
+/// The note's audience is changed twice at the same moment, and it is edited: what the last of it says is there.
+#[tokio::test]
+async fn two_changes_of_the_audience_at_once_leave_what_is_so_here() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    for round in 0..8 {
+        let yui = ctx.federating(&format!("yui{round}")).await;
+        follower(&ctx, &yui, &remote, "alice").await;
+        let (note, _) = published(&ctx, &yui).await;
+        let text = format!("{round}回目");
+        tokio::join!(
+            show(&ctx, &yui, note, false),
+            show(&ctx, &yui, note, true),
+            edit(&ctx, &yui, note, &text, 1),
+            show(&ctx, &yui, note, round % 2 == 0),
+        );
+        // The event of the last change comes last.
+        show(&ctx, &yui, note, round % 2 == 0).await;
+        settles(&ctx, &yui).await;
+        let has = Has::after(&remote);
+        let held = has.notes.iter().find(|(id, _)| id.ends_with(&note.to_string()));
+        assert!(round % 2 == 0 || held.is_none(), "{round}: {held:?}");
+        assert!(held.is_none_or(|(_, held)| held.contains(&text)), "{round}: {held:?}");
+    }
+}
