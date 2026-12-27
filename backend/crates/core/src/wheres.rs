@@ -66,6 +66,9 @@ pub enum Source {
 /// number was read when the other reading was over, and holds against it
 /// (`docs/domains/geo.md`).
 ///
+/// It is the moment it was drawn and not a count: readings are numbered across
+/// all people, and a count would tell each of them how much the others read.
+///
 /// The default, 0, is no reading: whatever is said to be gone holds against it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct ReadNumber(pub i64);
@@ -162,7 +165,7 @@ impl Spot {
 /// the caller's transaction and touch nothing else.
 #[async_trait]
 pub trait Whereabouts: Send + Sync + 'static {
-    /// Draws the next [`ReadNumber`].
+    /// Draws a [`ReadNumber`], higher than all before.
     async fn read_number(&self) -> AppResult<ReadNumber>;
 
     /// Where `owner` was when they did something at `acted_at`; `None` when

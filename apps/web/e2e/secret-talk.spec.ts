@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
 import {
   type Account,
+  adminAccount,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -477,6 +478,99 @@ test("photos, videos, voice messages and files are read by the two and by nobody
     theirs.getByRole("button", { name: "写真をひらく" }).locator("img[src^='blob:']"),
   ).toBeVisible();
   expect(asked).toBe(0);
+  await theirs.context().close();
+});
+
+test("a report brings the files of a message to the moderators, unless the reporter leaves them out", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  test.setTimeout(240_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await signInAs(page, me);
+  await openTalk(page, conversationId);
+  const messages = page.getByTestId("message");
+  await page.getByTestId("photo-input").setInputFiles([photo(), clip()]);
+  await keepAsIs(page, { several: true });
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await sent(messages.last());
+  await page.getByTestId("photo-input").setInputFiles(plan());
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(messages).toHaveCount(2);
+  await sent(messages.last());
+
+  /** Opens the report of a message there, with a reason picked; the choice about its files. */
+  const report = async (shown: Locator) => {
+    await shown.click({ button: "right" });
+    await theirs.getByRole("menuitem", { name: "通報する" }).click();
+    const dialog = theirs.getByRole("dialog", { name: "通報する" });
+    await dialog.getByText("いやがらせ・悪口").click();
+    const files = dialog.getByRole("checkbox", { name: /ファイルをそえる/ });
+    // On from the start, and it says before anything is sent who will see them.
+    await expect(files).toBeChecked();
+    await expect(dialog).toContainText("運営チームが中身を見られるようになるよ");
+    return { dialog, files };
+  };
+  const uploads: string[] = [];
+  theirs.on("request", (asked) => {
+    if (asked.url().includes("CreateUpload")) uploads.push(asked.url());
+  });
+  const file = async ({ dialog }: Awaited<ReturnType<typeof report>>) => {
+    await dialog.getByRole("button", { name: "通報する" }).click();
+    await expect(theirs.getByText("通報を受け付けたよ").first()).toBeVisible({ timeout: 60_000 });
+    await expect(dialog).toHaveCount(0);
+  };
+  const withFiles = await report(theirs.getByRole("button", { name: "写真をひらく" }));
+  await file(withFiles);
+  expect(uploads).toHaveLength(2);
+  const without = await report(theirs.getByTestId("secret-file"));
+  await without.files.uncheck();
+  await file(without);
+  expect(uploads).toHaveLength(2);
+
+  const admin = await adminAccount(request);
+  /** The case about each message, once the report has arrived. */
+  const cases = async () => {
+    const { cases = [] } = await rpc<{ cases?: { id: string; reportCount?: number }[] }>(
+      request,
+      "tokuly.admin.v1.ModerationService/ListCases",
+      { ownerId: me.userId },
+      admin,
+    );
+    return cases.map(({ id }) => id);
+  };
+  await expect.poll(async () => (await cases()).length, { timeout: 60_000 }).toBe(2);
+  const console = await browserOf(browser, admin);
+  const seen: number[] = [];
+  for (const id of await cases()) {
+    await console.goto(`/admin/moderation/${id}`);
+    await expect(console.getByRole("region", { name: /^通報/ })).toBeVisible();
+    const items = console.getByTestId("case-upload");
+    seen.push(await items.count());
+    if ((await items.count()) === 0) continue;
+    for (const item of await items.all()) {
+      await expect(item).toContainText("通報した人が送ったファイル");
+      await expect(item).toContainText("サーバーは確かめられないよ");
+      await item.getByRole("button", { name: "表示する" }).click();
+    }
+    await expect
+      .poll(() =>
+        items.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth > 0),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        items.locator("video").evaluate((video: HTMLVideoElement) => video.readyState >= 1),
+      )
+      .toBe(true);
+    await expect(items.getByRole("link", { name: "保存する" })).toHaveCount(2);
+  }
+  expect(seen.sort()).toEqual([0, 2]);
+  await console.context().close();
   await theirs.context().close();
 });
 

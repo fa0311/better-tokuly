@@ -65,7 +65,8 @@ import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
 import { SectionTitle } from "./parts";
 import { useTitleOf } from "./people";
-import { afterMembersChanged } from "./secret/talk";
+import { useCalled } from "./secret/held";
+import { afterMembersChanged, secretTalks } from "./secret/talk";
 
 export type PanelKind = "info" | "search" | "pinned" | "media";
 
@@ -206,13 +207,15 @@ function Shortcut({ icon, label, onClick }: { icon: ReactNode; label: string; on
   );
 }
 
-/** A group's icon and name; owner and admins can change both. */
+/** A group's icon and name; owner and admins can change both. A secret one has no icon. */
 function GroupIdentity() {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
-  const canEdit = isNamedGroup(conversation) && manages(conversation.viewer?.role);
+  const canName = manages(conversation.viewer?.role);
+  const canEdit = isNamedGroup(conversation) && canName;
+  const { name: calledNow } = useCalled()(conversation, me.id);
   const [renaming, setRenaming] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -232,10 +235,12 @@ function GroupIdentity() {
   };
   // The name by `@tokuly/core/chat/rules`; a refusal of it lands under it.
   const rename = useAppForm({
-    defaultValues: { name: conversation.name },
+    defaultValues: { name: calledNow },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await update({ name: v.parse(groupNameRule, value.name) });
+        const name = v.parse(groupNameRule, value.name);
+        if (isSecret(conversation)) await secretTalks.rename(conversation.id, me.id, name);
+        else await update({ name });
         setRenaming(false);
       } catch (refusal) {
         const error = refuseFields(formApi, refusal, RENAME_FIELD_OF_REASON, "chat");
@@ -281,12 +286,12 @@ function GroupIdentity() {
       ) : (
         <p className="flex max-w-full items-center gap-1.5 text-xl font-black">
           <span className="truncate">{titleOf(conversation, me.id)}</span>
-          {canEdit && (
+          {canName && (
             <button
               type="button"
               aria-label={t("group.rename")}
               onClick={() => {
-                rename.reset({ name: conversation.name });
+                rename.reset({ name: calledNow });
                 setRenaming(true);
               }}
               className="grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2"

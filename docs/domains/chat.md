@@ -461,15 +461,37 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
   add again somebody who was removed are the ordinary group's. An ordinary group is never turned into one, or back.
   - *Members*: at most `e2ee_max_group_members` (20 by default, 2 to 50), so that a phone stays quick (see **Size**).
-  - *Blocks.* Nobody is brought together with somebody they are in a block with, whoever of the two blocked: starting or
-    adding fails for everyone it was asked for with `CANNOT_BE_TOGETHER`, which says neither who nor why. A block
-    between two people who are in one already changes nothing, as in an ordinary group.
+  - *Blocks* keep nobody out, as in an ordinary group: a refusal would tell whoever makes the group that two of their friends
+    are in a block. The two hear nothing of each other there by the same code: no notification of a message, no typing, no
+    presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
+    does not exist in a secret talk: the server refuses it to everybody.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
-  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
-    and a picture, which the server would read. It is called by its members' names (`groupTitle` of
-    `@tokuly/core/chat`), and calls are not offered either: they are not end-to-end encrypted.
+  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
+    a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.
   - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
     devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
+- **A group's name is read by its members' devices only** (`packages/secret-talk/src/name.ts`). It is an extension of the
+  MLS group's `GroupContext` (RFC 9420, section 13; type `0xF7A1`, of those for private use), changed by a
+  `GroupContextExtensions` proposal in a commit, so who joins gets it with the group. Our commits are private messages and
+  the group info of a welcome is encrypted, so it needs no key of its own. A group may have none; then, and on a device
+  that does not know it (a list before the keys are there, a notification), it is called by its members' names.
+  A device that was away when the name changed shows the one it knows until the group is opened there or changes again:
+  nothing is decrypted before.
+  - *What the server knows*: that there is a name, when it changed and by whom, which is a line in the timeline
+    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same
+    number of bytes. A commit says a digest of the name it leads to (`CommitRequest.name_digest`): SHA-256 over it and 32
+    random bytes, so names cannot be tried against it.
+  - *Who changes it*: the owner and admins, as in an ordinary group. The server takes another digest from nobody else, by
+    the role at that moment, which a device that reads the commit later could not know; and each device compares the digest
+    with the group it gets, and follows no commit that says something else, as with `device_ids`.
+  - *A group that starts over* keeps it, from a device that knows it. When one started it over that does not, any that does
+    puts it back: the server has the digest of the last one, so an old name does not come back.
+  - *Who is gone does not learn it*: a commit is encrypted for the epoch it is made in, so one that names the group is
+    refused (`GROUP_CHANGED`) while a device is in it that does not belong there.
+  - *Apps from before there were names* say so in their leaf and KeyPackages. The standard lets such a device be in no
+    group with the extension: while one is in the group it takes no name (`SECRET_NAME_NOT_YET`), and into a group that
+    has one it comes once its app is updated. Until then each of the others asks for its KeyPackage every ten minutes at
+    most (`NAMELESS_MS`): claims are limited per hour, and somebody else may need them.
 - **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
   that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
   (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
@@ -610,9 +632,14 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   read only once either is on the screen.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
-- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
-  the report dialog says so; the server cannot check it against the ciphertext. Of files it names kind, name and size:
-  a report has no place for a file itself.
+- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it (of files:
+  kind, name and size), and the report dialog says so. The files themselves go along unless the reporter says no: the dialog has
+  a choice for it, on from the start, that says that they leave the encrypted talk and that the moderation team will see
+  them. The device then decrypts one after the other to where it keeps files, uploads it
+  ([evidence](media.md#behaviour)) and removes that copy; a file that is gone or is not what
+  the message says stays out, and when none can be sent the dialog says so before anything is reported. Only the
+  moderation team sees them, through the case, for as long as it keeps its evidence ([admin](admin.md#behaviour)). The server
+  cannot check any of it against the ciphertext (there is no message franking), and the console says so beside each file.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
@@ -643,7 +670,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
   player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
-- **Later phases.** Mini-app cards, and a name for a group that only its members can read.
+- **Later phases.** Mini-app cards.
 
 ## For other domains
 

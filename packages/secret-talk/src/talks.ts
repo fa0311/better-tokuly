@@ -21,13 +21,16 @@ import {
   type When,
   type WireMessage,
 } from "./engine";
+import type { DecryptedFile } from "./evidence";
 import {
   type FileDesk,
   type PreparedFile,
   type SealedFile,
   type StoredBytes,
   sealFile,
+  UnreadableFile,
 } from "./files";
+import { namesIn } from "./name";
 import type { ExternalPart, Payload } from "./payload";
 import { Refusal } from "./refusal";
 import type { SafetyNumber } from "./safety";
@@ -71,6 +74,10 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+/** An error of the engine as the screens read refusals. */
+const refusal = (error: unknown) =>
+  error instanceof SecretApiError ? new Refusal(error.reason, error.message) : error;
 
 function wire(message: chat.Message): WireMessage {
   return {
@@ -117,6 +124,7 @@ function serverApi(
         return {
           epoch: Number(group.epoch),
           open: group.open,
+          nameDigest: group.nameDigest,
           devices: group.devices.map((d) => ({
             deviceId: d.deviceId,
             userId: d.userId,
@@ -163,6 +171,7 @@ function serverApi(
             restart: c.restart,
             deviceId: c.deviceId,
             deviceIds: c.deviceIds,
+            nameDigest: c.nameDigest,
           }),
         ),
       ),
@@ -321,6 +330,22 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
     this.files.retryAll();
   }
 
+  /** Gives a group a name; rejects with a `Refusal`. */
+  async rename(conversationId: string, name: string): Promise<void> {
+    this.people.set(conversationId, undefined);
+    try {
+      await (await this.device()).rename(conversationId, name);
+    } catch (error) {
+      throw refusal(error);
+    }
+  }
+
+  /** What the groups are called, as this device keeps it. */
+  async names(): Promise<Record<string, string>> {
+    await this.engine();
+    return this.open ? namesIn(this.open.store) : {};
+  }
+
   /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
   async forget(conversationId: string, messageIds: string[]): Promise<void> {
     await (await this.engine()).forget(conversationId, messageIds);
@@ -352,6 +377,26 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
 
   retryFile(ref: FileRef): Promise<string | undefined> {
     return this.closed ? Promise.resolve(undefined) : this.files.retry(ref);
+  }
+
+  /**
+   * A file of a message, decrypted to where the platform keeps files, for whoever asked: it is not put
+   * on the screen, and whoever asked discards it. None when there is none to have, which may only
+   * show at its last byte; another failure may pass.
+   */
+  async readFile({
+    conversationId,
+    messageId,
+    assetId,
+  }: FileRef): Promise<DecryptedFile<Stored> | undefined> {
+    const engine = await this.engine();
+    try {
+      const { content, part } = await engine.file(conversationId, messageId, assetId);
+      return { content: await this.options.files.desk.store(content), part };
+    } catch (error) {
+      if (error instanceof UnreadableFile) return undefined;
+      throw error;
+    }
   }
 
   /** Encrypts a file and its preview, to be uploaded. */
@@ -394,7 +439,7 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
       if (!stored) throw new Error("the sent message went missing");
       return stored;
     } catch (error) {
-      throw error instanceof SecretApiError ? new Refusal(error.reason, error.message) : error;
+      throw refusal(error);
     }
   }
 
@@ -420,6 +465,7 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
       userId: this.options.userId,
       lock: this.options.lock,
       onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),
+      onName: (conversationId, name) => this.publishName(conversationId, name),
       onDevices: (conversationId, devices) => this.publishDevices(conversationId, devices),
       onTurn: (conversationId, inMs) => this.waitTurn(conversationId, inMs),
     });
@@ -472,6 +518,13 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
       for (const [id, plain] of puts) next[id] = plain;
       for (const id of removed) delete next[id];
       return { plain: { ...state.plain, [conversationId]: next } };
+    });
+  }
+
+  private publishName(conversationId: string, name: string | undefined): void {
+    this.change((state) => {
+      const { [conversationId]: _before, ...names } = state.names;
+      return { names: name === undefined ? names : { ...names, [conversationId]: name } };
     });
   }
 

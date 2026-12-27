@@ -803,12 +803,14 @@ async fn a_channel_created_at_the_moment_of_a_suspension_is_suspended() {
         .execute(&mut *held)
         .await
         .unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *held).await.unwrap();
     let (passing, passes) = tokio::sync::oneshot::channel();
     let meanwhile = async {
         ctx.app.set_suspended(&owner, true).await;
+        let creating = ctx.app.once_blocked(&[holder], 1).await;
         passing.send(()).unwrap();
-        // Enough for the pass to get to the hold.
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        // The pass is at the account, which the create has.
+        ctx.app.once_blocked(&creating, 1).await;
     };
     let pass = async {
         passes.await.unwrap();

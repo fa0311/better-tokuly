@@ -145,7 +145,6 @@ pub async fn index(tx: &mut Transaction<'_, Postgres>, pack: &PackRow) -> AppRes
             "price": pack.price,
             "official": pack.official,
             "animated": pack.animated,
-            "stamp_count": pack.approved_count,
         }),
     };
     outbound::index(&mut **tx, doc).await
