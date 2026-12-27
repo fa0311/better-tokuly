@@ -10,9 +10,9 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { secretTalks } from "./talk";
 
-type Outcome = SafetyComparison | "failed";
+type Outcome = Exclude<SafetyComparison, object> | "same" | "failed";
 /** What ends the scan; any other code is refused under the frame, and the camera goes on. */
-type Answer = Extract<Outcome, "same" | "different" | "notReady" | "failed">;
+type Answer = "same" | "different" | "notReady" | "failed";
 
 const isAnswer = (outcome: Outcome): outcome is Answer =>
   outcome === "same" || outcome === "different" || outcome === "notReady" || outcome === "failed";
@@ -34,6 +34,7 @@ export function SafetyScanScreen({ conversationId }: { conversationId: string })
     seen.current = value;
     const result: Outcome = await secretTalks
       .compare(conversationId, myId, value)
+      .then((found) => (typeof found === "object" ? "same" : found))
       .catch(() => "failed" as const);
     // Another code came into the frame meanwhile: that one's answer counts.
     if (isActive(owner) && seen.current === value) setOutcome(result);

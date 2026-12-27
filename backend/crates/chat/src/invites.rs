@@ -264,6 +264,8 @@ impl Chat {
     async fn invitable_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        // Who comes by a link is known to nobody there.
+        access::ensure_not_secret(&access.conv)?;
         if !access.me.manages() && !access.conv.members_can_invite {
             return Err(not_allowed());
         }

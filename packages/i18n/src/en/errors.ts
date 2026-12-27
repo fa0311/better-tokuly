@@ -747,6 +747,8 @@ export default {
   SECRET_TALK_DISABLED: "Secret talks aren't available on this server",
   NOT_A_SECRET_TALK: "This only works in secret talks",
   NOT_IN_SECRET_TALK: "This isn't available in secret talks",
+  CANNOT_BE_TOGETHER: "These people can't all be in one secret talk",
+  GROUP_CHANGED: "The devices of this secret talk just changed. Please try again",
   STALE_EPOCH: "The secret talk's encryption was just updated. Please try again",
   TOO_MANY_DEVICES: "Too many devices use secret talks. Sign out somewhere first",
   TOO_MANY_KEY_PACKAGES: "This device has too many keys",
