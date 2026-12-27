@@ -7,7 +7,7 @@ import { mapKeys } from "./keys";
 
 /** What an app keeps friends' live locations in (its edits are those of `./live.ts`). */
 export interface FriendPositions {
-  upsert(location: geo.FriendLocation, removalSequence: bigint): void;
+  upsert(location: geo.FriendLocation, removalSequence: bigint, readSequence: bigint): void;
   remove(userId: string, removalSequence: bigint): void;
   setOnline(userId: string, online: boolean): void;
   askSnapshot(): number;
@@ -47,9 +47,9 @@ export function friendsTold(
   const body = frame.body as MapBody;
   if (body.case === "presence") positions.setOnline(body.value.userId, body.value.online);
   else if (body.case === "geo") {
-    const { event, removalSequence } = body.value;
+    const { event, removalSequence, locationReadSequence } = body.value;
     if (event.case === "location") {
-      positions.upsert(event.value, removalSequence);
+      positions.upsert(event.value, removalSequence, locationReadSequence);
       friendPinTold(queryClient, event.value.userId, removalSequence);
     } else if (event.case === "locationRemovedUserId") {
       positions.remove(event.value, removalSequence);

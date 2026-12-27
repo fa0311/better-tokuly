@@ -246,8 +246,8 @@ message ListFriendLocationsRequest {}
 message ListFriendLocationsResponse {
   repeated FriendLocation locations = 1;
   google.protobuf.Timestamp server_time = 2;
-  // How many changes to who is on the map the caller had been sent when
-  // this snapshot was read (see `GeoEvent.removal_sequence`). A change
+  // The caller's count of changes to who is on the map and how when this
+  // snapshot was read (see `GeoEvent.removal_sequence`). A change
   // numbered higher came after it: a snapshot that answers late neither
   // brings back a user removed since nor drops one who appeared since.
   int64 removal_sequence = 3;
@@ -1278,7 +1278,9 @@ service TripService {
   // shared with),
   // DESTINATION_UNAVAILABLE (the caller has no pin of the friend),
   // LOCATION_UNKNOWN (the server has no position for the caller),
-  // TOO_MANY_USERS, RATE_LIMITED.
+  // PLAN_NOT_FOUND (also when the caller is not in it or has declined),
+  // PLAN_OVER (or cancelled), PLAN_WITHOUT_PLACE, PLAN_TRIP_SHARED (a trip to a
+  // plan with a share list), TOO_MANY_USERS, RATE_LIMITED.
   rpc StartTrip(StartTripRequest) returns (StartTripResponse);
   // Cancels the caller's trip; a trip that already ended is returned as is.
   // Errors: TRIP_NOT_FOUND.
@@ -1289,10 +1291,15 @@ service TripService {
   rpc GetTrip(GetTripRequest) returns (GetTripResponse);
   // The caller's active trip plus friends' trips the caller may see (see GetTrip).
   rpc ListActiveTrips(ListActiveTripsRequest) returns (ListActiveTripsResponse);
+  // Who is on their way to a plan the caller is in, or arrived at it in the
+  // last day: the caller's own trip and those they may see (see GetTrip), each
+  // person's last. Nothing says that others are missing.
+  // Errors: PLAN_NOT_FOUND (also when the caller is not in it).
+  rpc ListPlanTrips(ListPlanTripsRequest) returns (ListPlanTripsResponse);
   // `origin` defaults to the caller's current position.
   // Errors: MISSING_DESTINATION, INVALID_LOCATION, INVALID_NAME,
   // PLACE_NOT_FOUND, NOT_FRIENDS, DESTINATION_UNAVAILABLE, LOCATION_UNKNOWN,
-  // RATE_LIMITED.
+  // PLAN_NOT_FOUND, PLAN_OVER, PLAN_WITHOUT_PLACE, RATE_LIMITED.
   rpc GetDirections(GetDirectionsRequest) returns (GetDirectionsResponse);
 }
 
@@ -1317,6 +1324,10 @@ message Destination {
     string user_id = 1;
     string place_id = 2;
     tokuly.common.v1.LatLng position = 3;
+    // The place of a plan the caller is in. The trip is for the people in the
+    // plan who are friends of the caller, as far as they may see it, and for
+    // nobody else; who joins or leaves the plan sees it from then on or no more.
+    string plan_id = 6;
   }
   string name = 4;
   // Resolved coordinates (filled by the server).
@@ -1335,7 +1346,8 @@ message Trip {
   // Encoded polyline (precision 5) of the planned route.
   string route_polyline = 9;
   google.protobuf.Timestamp ended_at = 10;
-  // Empty = shared with all friends.
+  // Empty = shared with all friends. Of a trip to a plan, the traveller and
+  // their friends in it.
   repeated string shared_with_user_ids = 11;
   // The people the trip is shared with are notified on arrival.
   bool notify_on_arrival = 12;
@@ -1344,9 +1356,16 @@ message Trip {
   int64 revision = 13;
 }
 
+message TripGone {
+  string trip_id = 1;
+  // The trip's revision (`Trip.revision`) that took it away.
+  int64 revision = 2;
+}
+
 message StartTripRequest {
   Destination destination = 1;
   TravelMode mode = 2;
+  // Empty = all friends. Must be empty for a trip to a plan.
   repeated string share_with_user_ids = 3 [
     (buf.validate.field).repeated = {
       max_items: 100
@@ -1387,6 +1406,14 @@ message GetTripResponse {
 message ListActiveTripsRequest {}
 
 message ListActiveTripsResponse {
+  repeated Trip trips = 1;
+}
+
+message ListPlanTripsRequest {
+  string plan_id = 1;
+}
+
+message ListPlanTripsResponse {
   repeated Trip trips = 1;
 }
 
@@ -1595,17 +1622,27 @@ message GeoEvent {
     VisitEvent visit = 9;
     // The recipient uncovered new footprint cells.
     FootprintProgress footprint_progress = 10;
+    // A trip the recipient saw is not for them to see any more: one of the two
+    // left the plan it leads to.
+    TripGone trip_gone = 14;
   }
-  // The recipient's running count of changes to who is on their map, which
-  // `ListFriendLocationsResponse.removal_sequence` is compared with. Set on
-  // `location_removed_user_id`, and on the `location` of someone who just
-  // became visible (a new friend, a lifted ban); 0 on every other event, on
-  // a `share:<token>` topic, and for a recipient whose app is not watching
-  // (no snapshot of theirs is on its way). Named after its first use.
+  // The recipient's running count of changes to who is on their map and how
+  // they are seen, which `ListFriendLocationsResponse.removal_sequence` and
+  // `location_read_sequence` are compared with. Set on
+  // `location_removed_user_id`, and on a `location` that follows such a change
+  // (a new friend, a lifted ban, a ghost rule or a status that changed); 0 on
+  // every other event, on a `share:<token>` topic, and for a recipient whose
+  // app is not watching (no snapshot of theirs is on its way). Named after its
+  // first use.
   int64 removal_sequence = 11;
   // On `gathering_ended_id`: which reading found it gone. A `Gathering` with a
   // higher `read_number` was read after that and stays. 0 on every other event.
   int64 gone_read_number = 12;
+  // On `location`: the recipient's count (`removal_sequence`) when the pin and
+  // who may see it were read. A pin read before the last change the recipient
+  // was told about the same user was overtaken by it and is dropped. 0 on every
+  // other event, on a `share:<token>` topic, and when the count is not known.
+  int64 location_read_sequence = 13;
 }
 
 message PlaceAlertFired {

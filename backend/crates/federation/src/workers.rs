@@ -41,7 +41,7 @@ impl Kind for FoldCounts {
     const KIND: JobKind = JobKind::worker("federation.fold_counts");
 }
 
-/// Puts right what other servers were told of suspensions, and removes what is past its keep-by date, every hour.
+/// Puts right what other servers were told of suspensions, tells those that could not be reached what they missed, and removes what is past its keep-by date, every hour.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -124,8 +124,9 @@ impl Federation {
             async move {
                 // Each whether or not the other works.
                 let standings = federation.sync_standings().await;
+                let missed = federation.tell_missed().await;
                 let purged = federation.purge().await;
-                standings.and(purged)
+                standings.and(missed).and(purged)
             }
         });
     }

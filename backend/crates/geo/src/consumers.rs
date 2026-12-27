@@ -16,7 +16,7 @@ use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRem
 
 use crate::{
     Geo,
-    fanout::{PinNews, Recipients},
+    fanout::PinNews,
     geocode::Gazetteer,
     places::{PLACE_COLUMNS, PlaceRow},
 };
@@ -35,6 +35,7 @@ pub(crate) const BUMP_CREATED: &str = tokuly_social::events::BUMP_CREATED;
 pub(crate) const CONTENT_REMOVED: &str = "admin.content.removed";
 pub(crate) const ASSET_DELETED: &str = "media.asset.deleted";
 pub(crate) const SUBJECT_DELETED: &str = tokuly_core::outbound::SUBJECT_DELETED_TOPIC;
+pub(crate) const PLAN_PEOPLE_CHANGED: &str = tokuly_core::outings::PEOPLE_CHANGED;
 pub(crate) const REINDEX_REQUESTED: &str = "search.reindex.requested";
 /// The kind of our search documents (`SearchDoc::kind`).
 const SEARCH_KIND: &str = "place";
@@ -56,6 +57,7 @@ pub(crate) const TOPICS: &[&str] = &[
     ASSET_DELETED,
     SUBJECT_DELETED,
     RESTORED_TOPIC,
+    PLAN_PEOPLE_CHANGED,
     REINDEX_REQUESTED,
 ];
 
@@ -142,6 +144,7 @@ impl Geo {
                 tx.commit().await?;
                 Ok(())
             }
+            PLAN_PEOPLE_CHANGED => self.follow_plan(event.data::<tokuly_core::outings::PeopleChanged>()?.plan_id).await,
             REINDEX_REQUESTED => {
                 if event.data::<ReindexRequested>()?.kind == SEARCH_KIND {
                     let published = self.reindex_places().await?;
@@ -155,8 +158,9 @@ impl Geo {
 
     /// Two users became friends: each sees the other's pin at once.
     async fn became_friends(&self, a: Uuid, b: Uuid) -> AppResult<()> {
-        self.show_appeared(a, Recipients::Only(&[b])).await?;
-        self.show_appeared(b, Recipients::Only(&[a])).await
+        self.follow_plans_of(a, b).await?;
+        self.refresh_viewers(a, &[b]).await?;
+        self.refresh_viewers(b, &[a]).await
     }
 
     /// A friendship ended (unfriended or blocked): the two disappear from
@@ -200,7 +204,7 @@ impl Geo {
     /// A lifted ban: the account is back on its friends' maps.
     async fn unhide_user(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
-        self.show_appeared(user_id, Recipients::Friends).await
+        self.refresh_friends(user_id).await
     }
 
     /// A banned account disappears from its friends' maps.
