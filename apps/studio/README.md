@@ -49,7 +49,9 @@ studio and no token travels through a URL.
 The refresh token goes to the OS keychain (Keychain, Credential Manager, the Secret Service) through
 the shell's own commands (`src-tauri/src/keychain.rs`), one entry per server; the access token lives
 in memory. The commands run beside the main thread, since the keychain may wait for the person, and
-the store asks for one at a time. Without a keychain the person stays signed in until the app closes. Nothing is written to a
+the store asks for one at a time. When it takes longer than a moment (`KEYCHAIN_MOMENT_MS`), the window says
+what the system is asking and why, and signing in again works meanwhile: a sign-in from before an
+update is kept for whoever would rather type the password than approve a code. Without a keychain the person stays signed in until the app closes. Nothing is written to a
 file or to the webview's storage, except a mark when signing out could not delete the token (the
 keychain was out of reach): the next start deletes it before reading anything, and so does not sign
 back in.

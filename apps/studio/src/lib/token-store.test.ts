@@ -1,6 +1,6 @@
 import type { RefreshTokenStore } from "@tokuly/api";
-import { describe, expect, it } from "vitest";
-import { keychainWithMemory, type Mark } from "./token-store";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KEYCHAIN_MOMENT_MS, keychainWithMemory, type Mark } from "./token-store";
 
 /** The OS keychain with the token of the last run; `reachable` says whether it answers right now. */
 function keychain(reachable = true) {
@@ -145,5 +145,76 @@ describe("signing out while the keychain cannot be reached", () => {
     expect(forgetting.on).toBe(true);
     // The next start reads nothing until the delete has worked, and so does not sign back in.
     expect(await keychainWithMemory(chain.store, () => {}, forgetting).get()).toBeNull();
+  });
+});
+
+describe("while the system asks the person before the keychain answers", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A start whose read waits for the person; `answer` is what they decide. */
+  function asking() {
+    const chain = keychain();
+    let answer!: (allowed: boolean) => void;
+    const answered = new Promise<boolean>((resolve) => {
+      answer = resolve;
+    });
+    const { get } = chain.store;
+    chain.store.get = async () => {
+      if (!(await answered)) throw new Error("the person said no");
+      return get();
+    };
+    const storage = mark();
+    const store = keychainWithMemory(chain.store, () => {}, storage);
+    const told: string[] = [];
+    store.subscribe(() => told.push(store.patience));
+    return { chain, storage, store, told, answer };
+  }
+
+  it("says so after a moment, and when it is over", async () => {
+    const { store, told, answer } = asking();
+    const read = store.get();
+    await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS - 1);
+    expect(store.patience).toBe("quiet");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store.patience).toBe("waiting");
+    answer(true);
+    expect(await read).toBe("from-last-run");
+    expect(told).toEqual(["waiting", "answered"]);
+  });
+
+  it("says nothing when the keychain answers at once", async () => {
+    const { store, told, answer } = asking();
+    answer(true);
+    await store.get();
+    await vi.advanceTimersByTimeAsync(10 * KEYCHAIN_MOMENT_MS);
+    expect(told).toEqual([]);
+  });
+
+  it("lets the person sign in again, and keeps that sign-in once it is asked no more", async () => {
+    const { chain, store, answer } = asking();
+    const read = store.get();
+    const kept = store.set("signed-in-again");
+    await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS);
+    await kept;
+    expect(await store.get()).toBe("signed-in-again");
+    expect(chain.kept()).toBe("from-last-run");
+    answer(false);
+    expect(await read).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chain.kept()).toBe("signed-in-again");
+  });
+
+  it("lets the person sign out, and owes the delete until it is done", async () => {
+    const { chain, storage, store, answer } = asking();
+    void store.get();
+    const out = store.clear();
+    await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS);
+    await out;
+    expect(storage.on).toBe(true);
+    answer(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chain.kept()).toBeNull();
+    expect(storage.on).toBe(false);
   });
 });

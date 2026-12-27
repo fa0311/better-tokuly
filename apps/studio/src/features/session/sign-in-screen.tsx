@@ -9,6 +9,7 @@ import { api, authClient } from "#/lib/api";
 import { APP_VERSION, SERVER_URL } from "#/lib/config";
 import { copyText, deviceId, deviceName, openInBrowser } from "#/lib/desktop";
 import { type DeviceCode, deviceLogin } from "./device-login";
+import { KeychainNote } from "./keychain-note";
 
 type Phase =
   | { kind: "idle"; problem?: "denied" | "blocked" | "expired" | "failed" }
@@ -31,6 +32,8 @@ export function SignInScreen({ onChangeServer }: { onChangeServer(): void }) {
     const controller = new AbortController();
     attempt.current = controller;
     setPhase({ kind: "starting" });
+    // The keychain may still wait for the person with the sign-in before: signing in does not.
+    api.session.assumeSignedOut();
     try {
       const result = await deviceLogin({
         auth: authClient(),
@@ -79,6 +82,7 @@ export function SignInScreen({ onChangeServer }: { onChangeServer(): void }) {
               <h1 className="text-2xl leading-snug font-black">{t("signIn.title")}</h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t("signIn.lead")}</p>
             </div>
+            <KeychainNote />
             {phase.kind === "idle" && phase.problem && (
               <p
                 role="alert"

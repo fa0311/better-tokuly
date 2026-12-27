@@ -6,6 +6,21 @@ export interface Mark {
   write(on: boolean): void;
 }
 
+/** How long the keychain may take before it counts as waiting for the person. It answers in milliseconds. */
+export const KEYCHAIN_MOMENT_MS = 1_500;
+
+/**
+ * Whether the keychain has kept the person waiting: not in this run (`quiet`), right now
+ * (`waiting`: the system asks them something first), or it did and has answered (`answered`).
+ */
+export type KeychainPatience = "quiet" | "waiting" | "answered";
+
+export interface PatientStore extends RefreshTokenStore {
+  readonly patience: KeychainPatience;
+  /** Told when `patience` changed; returns what ends it. */
+  subscribe(listener: () => void): () => void;
+}
+
 /**
  * A refresh-token store in front of the OS keychain that never loses the
  * session over the keychain: the token is also held in memory (always the
@@ -22,18 +37,36 @@ export interface Mark {
  *
  * The keychain does one thing at a time, in the order it was asked: macOS may
  * hold a call until the person answers, and signing out must not be overtaken
- * by the token kept before it.
+ * by the token kept before it. Only a read is waited for as long as that takes: keeping
+ * and forgetting go on behind after `KEYCHAIN_MOMENT_MS`, so that signing in again, and
+ * signing out, work while the system still asks. `patience` says when it does.
  */
 export function keychainWithMemory(
   keychain: RefreshTokenStore,
   onUnavailable: () => void,
   forgetting: Mark,
-): RefreshTokenStore {
+): PatientStore {
+  let patience: KeychainPatience = "quiet";
+  const listeners = new Set<() => void>();
+  const become = (next: KeychainPatience) => {
+    if (patience === next) return;
+    patience = next;
+    for (const listener of listeners) listener();
+  };
   let held: string | null = null;
   let told = false;
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(call: () => Promise<T>): Promise<T> => {
-    const mine = last.then(call, call);
+    const watched = async () => {
+      const timer = setTimeout(() => become("waiting"), KEYCHAIN_MOMENT_MS);
+      try {
+        return await call();
+      } finally {
+        clearTimeout(timer);
+        if (patience === "waiting") become("answered");
+      }
+    };
+    const mine = last.then(watched, watched);
     last = mine;
     return mine;
   };
@@ -53,7 +86,24 @@ export function keychainWithMemory(
       return false;
     }
   };
+  const keep = async (token: string) => {
+    try {
+      await inTurn(() => keychain.set(token));
+      // The keychain holds this account's token now: nothing of the one before is left to delete.
+      // Unless signing out was asked while the keychain was busy with this write: that delete is still owed.
+      if (held === token) forgetting.write(false);
+    } catch {
+      unavailable();
+    }
+  };
   return {
+    get patience() {
+      return patience;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     async get() {
       if (held) return held;
       if (forgetting.read() && !(await forget())) return null;
@@ -65,18 +115,21 @@ export function keychainWithMemory(
     },
     async set(token) {
       held = token;
-      try {
-        await inTurn(() => keychain.set(token));
-        // The keychain holds this account's token now: nothing of the one before is left to delete.
-        // Unless signing out was asked while the keychain was busy with this write: that delete is still owed.
-        if (held === token) forgetting.write(false);
-      } catch {
-        unavailable();
-      }
+      await forAMoment(keep(token));
     },
     async clear() {
       held = null;
-      await forget();
+      await forAMoment(forget());
     },
   };
+}
+
+/** Waits for `work`, which never rejects, but no longer than `KEYCHAIN_MOMENT_MS`; it goes on all the same. */
+async function forAMoment(work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const moment = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, KEYCHAIN_MOMENT_MS);
+  });
+  await Promise.race([work, moment]);
+  clearTimeout(timer);
 }

@@ -403,6 +403,22 @@ describe("Session", () => {
       expect(suspended.state).toEqual({ status: "signedOut" });
     });
 
+    it.each([
+      ["gives the token of the session before", "rt-start"],
+      ["is refused", null],
+    ])("lets a sign-in stand that was made while the store waited, when it %s", async (_, read) => {
+      const { fake, transport } = server();
+      const store = memoryStore();
+      const asked = later<string | null>();
+      const session = new Session(transport, { ...store, get: () => asked.promise });
+      const restored = session.restore();
+      await session.adopt(tokens("bob", "s2"));
+      asked.resolve(read);
+      await restored;
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
+      expect(fake.refreshes).toEqual([]);
+    });
+
     it("is not adopted late once another was", async () => {
       const { fake, session, store } = await expired();
       const late = later<AuthResponse>();

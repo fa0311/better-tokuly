@@ -18,6 +18,7 @@ import { followNotices } from "#/features/notices/notices";
 import { NoticesButton } from "#/features/notices/notices-button";
 import { OverlaysView } from "#/features/overlays/overlays-view";
 import { ServerScreen } from "#/features/server/server-screen";
+import { KeychainToast } from "#/features/session/keychain-note";
 import { SignInScreen } from "#/features/session/sign-in-screen";
 import { CreateStreamDialog } from "#/features/streams/create-dialog";
 import { useMyChannels } from "#/features/streams/queries";
@@ -28,6 +29,7 @@ import { useSession } from "#/lib/account";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { SERVER_URL } from "#/lib/config";
+import { useKeychainPatience } from "#/lib/desktop";
 import { realtime } from "#/lib/realtime";
 
 export function App() {
@@ -46,9 +48,13 @@ export function App() {
 
 function OnServer() {
   const session = useSession();
+  const keychain = useKeychainPatience();
   const [changingServer, setChangingServer] = useState(false);
-  if (session.status === "unknown") return <div className="h-full" data-testid="starting" />;
-  if (session.status === "signedOut")
+  // While the system asks the person before the keychain answers, the start is theirs: the sign-in
+  // screen says why, and is the one they go on with if there is nothing to resume.
+  if (session.status === "unknown" && keychain === "quiet")
+    return <div className="h-full" data-testid="starting" />;
+  if (session.status !== "signedIn")
     return changingServer ? (
       <ServerScreen onBack={() => setChangingServer(false)} />
     ) : (
@@ -57,6 +63,7 @@ function OnServer() {
   return (
     <ChatWindowProvider>
       <Studio name={session.me.user?.displayName ?? ""} />
+      <KeychainToast />
     </ChatWindowProvider>
   );
 }

@@ -447,6 +447,10 @@ export class Session {
     const { signOuts, adoptions } = this;
     try {
       const refreshToken = this.store ? ((await this.store.get()) ?? "") : "";
+      // The store may wait for the person (a keychain that asks for a password): what they did
+      // meanwhile stands, and what it says now is about the session before.
+      if (signOuts !== this.signOuts) return false;
+      if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
       if (this.store && !refreshToken) {
         this.forget();
         return false;

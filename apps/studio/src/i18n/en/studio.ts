@@ -28,6 +28,18 @@ export default {
       "This computer's keychain is not available, so you will need to sign in again next time.",
     safety: "Never share the code. Only your own browser signs you in.",
   },
+  keychain: {
+    macTitle: "macOS is asking for your password",
+    macLead:
+      "It is to take your last sign-in out of this Mac's keychain, and it asks after each update of Tokuly Studio. Enter your Mac's login password and press “Always Allow” to go on where you left off. Tokuly never sees that password.",
+    title: "Your computer's keychain is waiting for you",
+    lead: "It is to take out your last sign-in. Answer what your computer asks to go on where you left off.",
+    orSignIn: "You can also leave it and sign in again with the button below!",
+    answered: "The keychain has answered. If this screen stays, sign in with the button below.",
+    macKeeping:
+      "macOS is asking for your password, to put your sign-in into this Mac's keychain. With “Always Allow” it won't ask again until the next update.",
+    keeping: "Your computer's keychain is waiting for you before it keeps your sign-in.",
+  },
   server: {
     title: "Which server?",
     lead: "Anyone can run a Tokuly server. Enter the address of yours (for example tokuly.example).",
