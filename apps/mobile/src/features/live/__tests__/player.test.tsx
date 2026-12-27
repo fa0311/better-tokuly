@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LivePlayer } from "../player";
 
@@ -90,4 +91,25 @@ test("a stream whose server makes no lower qualities has no gear", async () => {
   await watch(false);
   await loaded(size(1280, 720));
   expect(screen.queryByTestId("live-settings")).toBeNull();
+});
+
+test("on Android a choice begins at the live edge, in a new session: the limit alone leaves it further behind", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await watch();
+  await loaded(size(1280, 720), size(426, 240));
+  await tell("statusChange", { status: "readyToPlay" });
+  const pick = async (quality: string) => {
+    await fireEvent.press(screen.getByTestId("live-settings"));
+    await fireEvent.press(screen.getByTestId("sheet-quality"));
+    await fireEvent.press(screen.getByTestId(quality));
+  };
+  await pick("sheet-240p");
+  expect(mockPlayer.maxResolution).toEqual(size(426, 240));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+
+  // What is chosen already changes nothing.
+  await pick("sheet-240p");
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+  await pick("sheet-auto");
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(3);
 });
