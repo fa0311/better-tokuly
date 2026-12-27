@@ -1,6 +1,6 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2417` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2418` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
 `2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` where webhooks go and whether it is proved), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
@@ -137,7 +137,7 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 - Only `https` URLs, connected to an address verified public when resolved (no loopback, private, link-local, CGNAT,
   multicast or reserved ranges), without proxy.
 - **How much goes to one host** is counted per minute for its registered name (`Host::registrable`: every spelling,
-  port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own), in
+  port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own, and so is an IP address), in
   Valkey, in two budgets: one per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the
   applications they use included), and one for everybody on the server together towards a host that is not proved
   (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
@@ -161,13 +161,14 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   proof is the way out of the shared budget, so other people's traffic must not close it. They have two limits per
   registered name and hour: 3 for each person who asks, whatever they own, and 60 for everybody on the server. A refusal
   names the limit (`attempt.over_budget`) and when to try again (`retry_at`). What remains: twenty accounts that work
-  together can keep one name from being proved for an hour at a time.
+  together can keep one name from being proved for as long as they are the first to ask when the hour is over.
 - The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
   (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
   there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
   host needs its own proof, another path or port of the same host does not (the specification asks for a check at every
   change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
-  application or person only. Every webhook has a destination (`NOT NULL`). It goes when its application or person has had no webhook to the host for a while.
+  application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly
+  housekeeping after the last webhook to the host is gone, but not within a day of the last one that was pointed there.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.

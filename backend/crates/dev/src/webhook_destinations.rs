@@ -271,7 +271,8 @@ impl Dev {
     /// One step of an upgrade that SQL cannot do, after the migrations: gives
     /// webhooks from before there were destinations theirs, unproved. From then
     /// on the database knows that each has one. Fails, naming them, when there
-    /// are any whose destination cannot be told.
+    /// are any whose destination cannot be told: whoever runs the server deletes
+    /// those, since the constraint refuses every change of a row that has none.
     pub async fn place_webhooks(&self) -> AppResult<()> {
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -319,7 +320,7 @@ impl Dev {
         }
         if !lost.is_empty() {
             return Err(AppError::internal(anyhow::anyhow!(
-                "these webhooks (dev_webhooks.id) have a URL without a host or no application any more; correct or delete them and migrate again: {}",
+                "these webhooks (dev_webhooks.id) have a URL without a host or no application any more, so nothing can be sent to them; delete them and migrate again: {}",
                 lost.join(", ")
             )));
         }
