@@ -526,9 +526,10 @@ export function useOutboxResend(): void {
 export function clearOutbox(): void {
   // First: an outbox emptied for the next account is not what the device keeps of this one.
   keptFor = null;
-  dropSealed(Object.values(useOutbox.getState().items).flat().flatMap(sealedOf));
+  const left = Object.values(useOutbox.getState().items).flat();
   useOutbox.setState({ items: {} });
   queue.clear();
   if (later) clearTimeout(later);
   later = undefined;
+  dropSealed(left.flatMap(sealedOf));
 }
