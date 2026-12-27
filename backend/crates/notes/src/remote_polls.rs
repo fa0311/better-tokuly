@@ -215,6 +215,26 @@ pub(crate) async fn asks_the_same(tx: &mut PgConnection, note_id: Uuid, poll: &R
     .await?)
 }
 
+/// Whether what is kept of the poll of `note_id`, which asks the same as `poll`, is further along than `poll` tells: for
+/// two that nothing else orders. No vote is taken back, on Mastodon or on Misskey, so of two counts the greater is the
+/// newer; a poll that is over does not open again, and results that were told are not kept back again. The poll is locked.
+pub(crate) async fn has_counted_further(tx: &mut PgConnection, note_id: Uuid, poll: &RemotePoll) -> AppResult<bool> {
+    // Without the votes from here that were added since its server told them.
+    let kept: Option<(bool, bool, i64)> = sqlx::query_as(
+        "SELECT closed, counted_at IS NOT NULL,
+                ((SELECT COALESCE(sum(told), 0) FROM unnest(votes) told)
+                 - (SELECT COALESCE(sum(cardinality(v.choices)), 0) FROM note_remote_poll_votes v
+                    WHERE v.note_id = p.note_id AND v.added))::bigint
+         FROM note_remote_polls p WHERE note_id = $1",
+    )
+    .bind(note_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let told = poll.choices.iter().any(|choice| choice.votes.is_some());
+    let total = poll.choices.iter().filter_map(|choice| choice.votes).sum();
+    Ok(kept.is_some_and(|kept| kept > (poll.closed, told, total)))
+}
+
 /// Stores what the post `note_id` asks now. Its votes here go when the choices are others than they were
 /// picked from: Mastodon drops the votes it has then, too.
 pub(crate) async fn store(tx: &mut PgConnection, note_id: Uuid, polled: &Polled) -> AppResult<()> {

@@ -127,7 +127,10 @@ pub struct RemoteActor {
     /// Since when it is known to say that its own server suspended it (Mastodon's `suspended`). What it
     /// showed before is kept, and shown to nobody meanwhile.
     pub suspended_there_at: Option<Time>,
+    /// When its server was asked for it, or told it.
     pub fetched_at: Time,
+    /// When its server said so (`published` of its `Update`), by its own clock.
+    pub said_at: Option<Time>,
 }
 
 /// One profile field of an account elsewhere (Mastodon's `PropertyValue`):
@@ -140,7 +143,7 @@ pub struct ProfileField {
 
 pub(crate) const ACTOR_COLUMNS: &str = "id, uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name, \
      profile_url, summary, bot, avatar_url, header_url, fields, emojis, moved_at, moved_to, also_known_as, \
-     suspended_there_at, fetched_at";
+     suspended_there_at, fetched_at, said_at";
 
 /// [`ACTOR_COLUMNS`] of the table aliased `alias`.
 pub(crate) fn prefixed_actor_columns(alias: &str) -> String {
@@ -179,6 +182,7 @@ impl RemoteActor {
             also_known_as: Vec::new(),
             suspended_there_at: None,
             fetched_at: now(),
+            said_at: None,
         }
     }
 
@@ -516,6 +520,7 @@ impl Federation {
     async fn fetch_actor_by_key(&self, key_id: &str, requester: Option<&str>) -> Result<RemoteActor, FetchError> {
         let key_url = self.check_remote_url(key_id)?;
         let host = authority(&key_url).ok_or(FetchError::Invalid("no host"))?;
+        let asked_at = chrono::Utc::now();
         let document = self.fetch_document(key_url.as_str(), requester).await?;
         let same = |value: &Value, url: &str| value["id"].as_str().is_some_and(|id| id == url);
         let actor = if document.get("inbox").is_some() {
@@ -535,7 +540,7 @@ impl Federation {
             }
             actor
         };
-        let remote = self.actor_from_document(&actor, &host, Some(key_id))?;
+        let remote = self.actor_from_document(&actor, &host, Some(key_id), asked_at)?;
         self.store_actor(remote).await.map_err(|e| FetchError::Failed(e.to_string()))
     }
 
@@ -582,11 +587,12 @@ impl Federation {
     /// names) and stores it.
     async fn fetch_actor(&self, url: &url::Url, requester: Option<&str>) -> Result<(RemoteActor, Value), FetchError> {
         let host = authority(url).ok_or(FetchError::Invalid("no host"))?;
+        let asked_at = chrono::Utc::now();
         let document = self.fetch_document(url.as_str(), requester).await?;
         if document["id"].as_str() != Some(url.as_str()) {
             return Err(FetchError::Invalid("the actor is not the one its URL names"));
         }
-        let remote = self.actor_from_document(&document, &host, None)?;
+        let remote = self.actor_from_document(&document, &host, None, asked_at)?;
         let remote = self.store_actor(remote).await.map_err(|e| FetchError::Failed(e.to_string()))?;
         Ok((remote, document))
     }
@@ -605,9 +611,15 @@ impl Federation {
     }
 
     /// `Update` of the account itself, signed by it: `document` is how it reads
-    /// now. The same checks as when it is fetched; its key among them.
-    pub(crate) async fn actor_updated(&self, signer: &RemoteActor, document: &Value) -> Result<(), FetchError> {
-        let remote = self.actor_from_document(document, &signer.host, None)?;
+    /// now, said at `said_at`. The same checks as when it is fetched; its key among them.
+    pub(crate) async fn actor_updated(
+        &self,
+        signer: &RemoteActor,
+        document: &Value,
+        said_at: Option<Time>,
+    ) -> Result<(), FetchError> {
+        let read = self.actor_from_document(document, &signer.host, None, chrono::Utc::now())?;
+        let remote = RemoteActor { said_at, ..read };
         self.store_actor(remote).await.map_err(|e| FetchError::Failed(e.to_string()))?;
         Ok(())
     }
@@ -649,8 +661,14 @@ impl Federation {
     }
 
     /// What an actor document of `host` says, checked: a key (`key_id`, or
-    /// its own), inboxes on its host, a username an address can hold.
-    fn actor_from_document(&self, actor: &Value, host: &str, key_id: Option<&str>) -> Result<RemoteActor, FetchError> {
+    /// its own), inboxes on its host, a username an address can hold. `asked_at` is when its server was asked for it.
+    fn actor_from_document(
+        &self,
+        actor: &Value,
+        host: &str,
+        key_id: Option<&str>,
+        asked_at: Time,
+    ) -> Result<RemoteActor, FetchError> {
         as2::check(actor).map_err(|e| FetchError::Invalid(e.0))?;
         let uri = actor["id"].as_str().unwrap_or_default().to_owned();
         let keys: Vec<&Value> = match &actor["publicKey"] {
@@ -751,12 +769,24 @@ impl Federation {
                 .find_map(|to| if self.urls.actor_id(&to).is_some() { Some(to) } else { checked(&to) }),
             also_known_as,
             suspended_there_at: (actor["suspended"].as_bool() == Some(true)).then(chrono::Utc::now),
-            fetched_at: chrono::Utc::now(),
+            fetched_at: asked_at,
+            said_at: None,
         })
     }
 
+    /// The account `uri` as it is kept, and stays until `tx` ends.
+    pub(crate) async fn actor_kept(&self, tx: &mut PgConnection, uri: &str) -> AppResult<RemoteActor> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE uri = $1 FOR SHARE"
+        )))
+        .bind(uri)
+        .fetch_one(tx)
+        .await?)
+    }
+
     /// Keeps what an actor document said, also on its posts in the
-    /// timelines; the account as it is kept.
+    /// timelines; the account as it is kept. That is not this document when a newer one is known: one its server was
+    /// asked for later, or says it said later.
     async fn store_actor(&self, actor: RemoteActor) -> AppResult<RemoteActor> {
         self.seen(&actor.host).await?;
         let mut tx = self.core.db.begin().await?;
@@ -783,22 +813,26 @@ impl Federation {
                 username: actor.username,
                 suspended_there_at: actor.suspended_there_at,
                 fetched_at: actor.fetched_at,
+                said_at: actor.said_at,
                 ..known
             },
             None => actor,
         };
-        let stored: RemoteActor = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let stored: Option<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
                                                    profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis, moved_at,
-                                                   moved_to, also_known_as, suspended_there_at)
+                                                   moved_to, also_known_as, suspended_there_at, said_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                     CASE WHEN $17 THEN now() END, $18, $19, CASE WHEN $20 THEN now() END)
+                     CASE WHEN $17 THEN now() END, $18, $19, CASE WHEN $20 THEN now() END, $21)
              ON CONFLICT (uri) DO UPDATE SET inbox = $3, shared_inbox = $4, key_id = $5, public_key_pem = $6,
                  username = $7, display_name = $8, profile_url = $9, summary = $10, bot = $11, fetched_at = $12,
                  avatar_url = $13, header_url = $14, fields = $15, emojis = $16,
                  moved_at = CASE WHEN $17 THEN COALESCE(federation_remote_actors.moved_at, now()) END,
                  moved_to = $18, also_known_as = $19,
-                 suspended_there_at = CASE WHEN $20 THEN COALESCE(federation_remote_actors.suspended_there_at, now()) END
+                 suspended_there_at = CASE WHEN $20 THEN COALESCE(federation_remote_actors.suspended_there_at, now()) END,
+                 said_at = COALESCE($21, federation_remote_actors.said_at)
+             WHERE federation_remote_actors.fetched_at <= $12
+               AND ($21 IS NULL OR federation_remote_actors.said_at IS NULL OR federation_remote_actors.said_at <= $21)
              RETURNING {ACTOR_COLUMNS}"
         )))
         .bind(&actor.uri)
@@ -821,8 +855,10 @@ impl Federation {
         .bind(&actor.moved_to)
         .bind(&actor.also_known_as)
         .bind(actor.suspended_there_at.is_some())
-        .fetch_one(&mut *tx)
+        .bind(actor.said_at)
+        .fetch_optional(&mut *tx)
         .await?;
+        let Some(stored) = stored else { return self.actor_kept(&mut tx, &actor.uri).await };
         before.retain(|(_, url)| *url != stored.avatar_url && *url != stored.header_url);
         remote_files::let_go(&mut tx, &before).await?;
         self.timeline().author_changed(&mut tx, &stored.author()).await?;
