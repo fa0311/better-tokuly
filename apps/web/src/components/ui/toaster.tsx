@@ -29,6 +29,7 @@ export function Toaster() {
     taken,
   );
   useLetsGoOfToasts(side);
+  useLeavesPressesAlone();
   const top = side === "top";
   const bottom = offset === null ? ABOVE_TAB_BAR : `max(${ABOVE_TAB_BAR}, ${offset}px)`;
   return (
@@ -134,6 +135,49 @@ function useLetsGoOfToasts(side: "top" | "bottom"): void {
       window.removeEventListener("mouseover", onHover);
       window.removeEventListener("mousemove", onHover);
       window.removeEventListener("pointercancel", onCancel);
+    };
+  }, []);
+}
+
+/** For the click that follows its release: a finger's comes as an event of its own a moment later. */
+const CLICK_FOLLOWS_MS = 100;
+
+/**
+ * A press ends on what it began on: a toast that rises over a button while it is pressed would take
+ * the release, and the button would do nothing. While something is pressed that is no toast, the
+ * page says so (`data-pressing`), and toasts let the pointer through (`styles.css`).
+ */
+function useLeavesPressesAlone(): void {
+  useEffect(() => {
+    const page = document.documentElement;
+    let ending: ReturnType<typeof setTimeout> | undefined;
+    const onDown = ({ target }: PointerEvent) => {
+      clearTimeout(ending);
+      ending = undefined;
+      page.toggleAttribute("data-pressing", !onToast(target));
+    };
+    const onEnd = () => {
+      clearTimeout(ending);
+      ending = setTimeout(() => {
+        ending = undefined;
+        page.removeAttribute("data-pressing");
+      }, CLICK_FOLLOWS_MS);
+    };
+    // A right click whose menu takes the release: the pointer comes back with nothing pressed.
+    const onMove = ({ buttons }: PointerEvent) => {
+      if (buttons === 0 && !ending && page.hasAttribute("data-pressing")) onEnd();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onEnd, true);
+    window.addEventListener("pointercancel", onEnd, true);
+    window.addEventListener("pointermove", onMove, true);
+    return () => {
+      clearTimeout(ending);
+      page.removeAttribute("data-pressing");
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onEnd, true);
+      window.removeEventListener("pointercancel", onEnd, true);
+      window.removeEventListener("pointermove", onMove, true);
     };
   }, []);
 }

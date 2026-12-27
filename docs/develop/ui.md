@@ -402,6 +402,7 @@ an icon, a description or a third choice.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
+  One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of

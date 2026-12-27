@@ -122,3 +122,8 @@
   ) {
   --y: translateY(calc(var(--lift) * var(--offset)));
 }
+
+/* A toast that rises over a button while it is pressed does not take the press (`toaster.tsx`). */
+:root[data-pressing] [data-sonner-toast] {
+  pointer-events: none;
+}

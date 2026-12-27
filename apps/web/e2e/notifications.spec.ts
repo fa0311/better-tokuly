@@ -11,6 +11,7 @@ import {
   befriend,
   createAccount,
   failToLoadPart,
+  keepTheMouse,
   pressInToast,
   rpc,
   signInAs,
@@ -1017,4 +1018,50 @@ test("a tap on a system notification while the app was closed lands on its targe
   await page.goto(`/notifications/open?path=${encodeURIComponent("/settings/notifications")}`);
   await expect(page).toHaveURL(/\/notifications\/settings$/);
   await expect(page.getByRole("heading", { name: "通知設定" })).toBeVisible();
+});
+
+test("a toast that rises over a button while it is pressed does not take the press", async ({
+  page,
+  request,
+  context,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens toasts are at the top");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/friends");
+  await page.getByRole("tab", { name: "招待" }).click();
+  await live(page);
+
+  // As high as it takes for the button to stand where toasts do, just above the tab bar.
+  const button = page.getByRole("button", { name: "リンクをコピー" });
+  const at = await button.boundingBox();
+  if (!at) throw new Error("no button");
+  await page.setViewportSize({ width: 390, height: Math.round(at.y + at.height / 2) + 84 + 28 });
+  const now = await button.boundingBox();
+  const middle = { x: at.x + at.width / 2, y: (now?.y ?? 0) + (now?.height ?? 0) / 2 };
+
+  // The press begins on the button: the toast of what signing up earned has come and gone.
+  await keepTheMouse(page);
+  await expect(toasts(page)).toHaveCount(0);
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  const ren = await createAccount(request, "Ren");
+  await rpc(
+    request,
+    "tokuly.social.v1.FriendService/SendFriendRequest",
+    { userId: me.userId },
+    ren,
+  );
+  const risen = toasts(page).filter({ hasText: ren.displayName });
+  await expect
+    .poll(
+      async () => {
+        const box = await risen.boundingBox().catch(() => null);
+        return box !== null && box.y < middle.y && middle.y < box.y + box.height;
+      },
+      { timeout: 20_000, intervals: [50] },
+    )
+    .toBe(true);
+  await page.mouse.up();
+  await expect(toasts(page).filter({ hasText: "コピーしたよ！" })).toBeVisible();
 });

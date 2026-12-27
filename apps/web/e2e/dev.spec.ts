@@ -192,7 +192,7 @@ test("an OAuth app is registered and the PKCE flow leads through the consent scr
   await page.goto("/developers/apps");
   await page.getByRole("button", { name: "登録する", exact: true }).first().click();
   await page.getByLabel("アプリ名").fill("おでかけログ");
-  await page.getByLabel("リダイレクトURI").fill(CALLBACK);
+  await page.getByRole("textbox", { name: "リダイレクトURI" }).fill(CALLBACK);
   await chooseScope(page, "identity", "読む");
   await page.getByRole("dialog").getByRole("button", { name: "登録する" }).click();
   const clientSecret = await takeSecret(page);
@@ -273,7 +273,9 @@ test("the app form says what is wrong before sending, a native app's scheme only
   await expect(dialog.getByText("できることを1つ以上えらんでね")).toBeVisible();
 
   // A server-side app may not use an app's own scheme; one on the device may.
-  await dialog.getByLabel("リダイレクトURI").fill("com.example.odekake:/callback");
+  await dialog
+    .getByRole("textbox", { name: "リダイレクトURI" })
+    .fill("com.example.odekake:/callback");
   await expect(invalid).toBeVisible();
   await dialog.getByRole("combobox", { name: "アプリの種類" }).click();
   await page.getByRole("option", { name: /端末で動くアプリ/ }).click();
