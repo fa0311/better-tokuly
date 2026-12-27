@@ -118,9 +118,7 @@ service ConversationService {
   // SecretTalkService does: whoever is added reads what is said from then on.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NO_MEMBERS, NOT_FRIENDS,
   // TOO_MANY_MEMBERS, REMOVED_BY_MANAGER (a manager removed one of them; only
-  // the owner and admins add them back), CANNOT_BE_TOGETHER (a secret talk:
-  // one of them and somebody else in it are in a block; not who),
-  // NOT_IN_ANONYMOUS_GROUP (people join those themselves), NOT_IN_SECRET_TALK
+  // the owner and admins add them back), NOT_IN_ANONYMOUS_GROUP (people join those themselves), NOT_IN_SECRET_TALK
   // (Tokuly Bot), SESSION_REQUIRED (an API token, in a secret talk); for Tokuly
   // Bot AI_DISABLED, BOT_TURNED_OFF (the caller's switch) and BOT_BLOCKED.
   rpc AddMembers(AddMembersRequest) returns (AddMembersResponse);
@@ -2652,7 +2650,7 @@ service SecretTalkService {
   // SetMemberRole, LeaveConversation).
   // Errors: NO_MEMBERS, NOT_FRIENDS, TOO_MANY_MEMBERS (more than
   // `Capabilities.max_secret_group_members` with the caller),
-  // CANNOT_BE_TOGETHER (two of them are in a block; not who), RATE_LIMITED.
+  // RATE_LIMITED.
   rpc StartSecretGroup(StartSecretGroupRequest) returns (StartSecretGroupResponse);
 
   // Registers the caller's session as a device with its MLS signature key.

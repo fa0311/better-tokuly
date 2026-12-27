@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
-import { ExternalLink, Eye } from "lucide-react";
+import { byteSize } from "@tokuly/core/format/bytes";
+import { Download, ExternalLink, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
@@ -23,7 +24,7 @@ export function ScreeningChips({ moderationCase }: { moderationCase: admin.Moder
   );
 }
 
-/** The pictures and videos of a case, with what screening found in them. */
+/** The uploads of a case, with what screening found in them. */
 export function Uploads({
   caseId,
   uploads,
@@ -62,17 +63,22 @@ export function Uploads({
 }
 
 function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   // Nobody is shown it by opening the case: what is held may be hard to look
   // at, and who looked is written to the audit log.
   const look = useMutation({
     mutationFn: () => moderationClient().viewCaseUpload({ caseId, assetId: upload.assetId }),
     onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
-  const { image, videoUrl } = look.data ?? {};
+  const { image, videoUrl, audioUrl, fileUrl } = look.data ?? {};
+  // What an upload shown as a picture or a video is says the picture itself.
+  const kept = [upload.fileName, upload.contentType, byteSize(upload.sizeBytes, i18n.language)];
   return (
     <li className="flex flex-col gap-3 p-4" data-testid="case-upload">
       <div className="flex flex-wrap items-center gap-1.5">
+        {upload.fromReporter && (
+          <ToneChip tone="info">{t("moderation.uploads.fromReporter")}</ToneChip>
+        )}
         {upload.held && <ToneChip tone="warn">{t("moderation.uploads.held")}</ToneChip>}
         {upload.refused && <ToneChip tone="warn">{t("moderation.uploads.refused")}</ToneChip>}
         {upload.knownMatch && <ToneChip tone="danger">{t("moderation.uploads.known")}</ToneChip>}
@@ -83,6 +89,10 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
           </>
         )}
       </div>
+      {upload.fromReporter && (
+        <p className="text-sm text-ink-soft">{t("moderation.uploads.unverified")}</p>
+      )}
+      {upload.fileName && <p className="text-sm break-all">{kept.filter(Boolean).join(" · ")}</p>}
       {look.data ? (
         videoUrl ? (
           <video
@@ -91,6 +101,8 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
             controls
             className="max-h-96 self-start rounded-xl bg-surface-2"
           />
+        ) : audioUrl ? (
+          <audio src={audioUrl} controls className="w-full max-w-md" />
         ) : (
           image && (
             <img
@@ -113,6 +125,18 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
         </Button>
       ) : (
         <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
+      )}
+      {fileUrl && (
+        <a
+          href={fileUrl}
+          download={upload.fileName}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-bold text-brand hover:underline"
+        >
+          <Download className="size-4 shrink-0" />
+          {t("moderation.uploads.save")}
+        </a>
       )}
       {upload.remoteUrl && (
         <p className="text-sm text-ink-soft">

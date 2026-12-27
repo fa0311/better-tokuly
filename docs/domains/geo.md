@@ -247,15 +247,16 @@ remembers which map was given what, and a client ignores an ID it does not know.
   whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
   missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
   two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
-- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every reading
-  of the map's things has a number (`Geo::read_number`, the sequence `geo_read_numbers`), and a later one a higher number.
-  One that gives a `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each
-  `Where` carries it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone
-  draws it when it has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with
-  the higher number was therefore read from start to end after the other reading, and stays; one of a reading that was
-  still going on goes, which is the safe side: it is back when the map is read next. The number says nothing about the
-  cause or about anybody. It is not a version of the thing's row, because what a viewer gets hangs on much besides it:
-  blocks, friendships, circles, ages, suspensions.
+- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every
+  reading of the map's things has a number (`Geo::read_number`), and a later one a higher number. One that gives a
+  `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each `Where` carries
+  it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone draws it when it
+  has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with the higher
+  number was therefore read from start to end after the other reading, and stays; one of a reading that was still going
+  on goes, which is the safe side: it is back when the map is read next. The number says nothing about the cause or
+  about anybody: it is the moment it was drawn (microseconds, by Valkey's clock; `Cache::moment` keeps the order also
+  where that clock is set back). A count would tell everybody how much is read for others. It is not a version of the
+  thing's row, because what a viewer gets hangs on much besides it: blocks, friendships, circles, ages, suspensions.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale.
 
@@ -685,7 +686,10 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
-  gatherings, samples ignored; unbanned: the pin is pushed again.
+  gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
+  not hold the removal up, of the pin or from a gathering that is on a map, and brings nothing back: the index and the
+  gathering's rows are cleared under the account's pipeline lock, after it, and news of a visit or a share goes by the
+  rows of the moment it is told (`tokuly_geo::sight`).
 - `plans.plan.people_changed` — the trips to the plan follow who is in it.
 - `social.friend.accepted` — each gets the other's pin at once, and the other's trip to a plan both are in.
 - `social.friend.removed` — removal pushed to both; ghost overrides, place alerts and trips between them dropped; each
@@ -727,9 +731,7 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
   shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
 - `trip_updated` — to the traveller and the friends who may see it. A trip counts its changes (`revision`) and the later
-  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
-  [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
-  would tell them how much is read for others, a frozen friend among them.
+  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own.
 - `trip_gone` — to whoever had a trip on their map and [may not see it any more](#losing-sight-is-told). It carries the
   trip's `revision`, so a `trip_updated` from before brings nothing back.
 - `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client

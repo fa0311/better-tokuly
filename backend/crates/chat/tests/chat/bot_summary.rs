@@ -404,6 +404,9 @@ async fn where_it_is_refused() {
     let with_friend = json!({ "userId": friend.id.to_string() });
     let secret: serde_json::Value = ctx.call("SecretTalk", "StartSecretTalk", &asker, &with_friend).await.unwrap();
     assert_eq!(refused(&asker, secret["conversation"]["id"].as_str().unwrap()).await, "NOT_IN_SECRET_TALK");
+    let with_friends = json!({ "memberIds": members.iter().map(|member| member.id.to_string()).collect::<Vec<_>>() });
+    let secret: serde_json::Value = ctx.call("SecretTalk", "StartSecretGroup", &asker, &with_friends).await.unwrap();
+    assert_eq!(refused(&asker, secret["conversation"]["id"].as_str().unwrap()).await, "NOT_IN_SECRET_TALK");
     let anonymous = json!({ "name": "なやみ相談", "anonymous": true });
     let anonymous: serde_json::Value = ctx.call("Conversation", "CreateGroup", &asker, &anonymous).await.unwrap();
     assert_eq!(refused(&asker, anonymous["conversation"]["id"].as_str().unwrap()).await, "NOT_IN_ANONYMOUS_GROUP");

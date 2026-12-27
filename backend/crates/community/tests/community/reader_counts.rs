@@ -118,6 +118,11 @@ impl Stage {
                 assert_eq!(thread.reply_count, listed, "{when}: replies of {} for {name}", thread.title);
                 let alone = self.ctx.get_thread(who, &thread.id).await.unwrap();
                 assert_eq!((alone.reply_count, alone.reply_count_apart), (listed, thread.reply_count_apart));
+                let id: uuid::Uuid = thread.id.parse().unwrap();
+                let kind = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
+                let reader = who.map(|who| who.id);
+                let found = self.ctx.app.core.subjects.numbers_now(kind, &[id], reader).await.unwrap();
+                assert_eq!(found[&id]["reply_count"], listed, "{when}: replies on a search hit for {name}");
                 all += listed;
                 self.screens[n].replies.insert(thread.id, (listed, thread.reply_count_apart));
             }
@@ -292,6 +297,42 @@ async fn hidden_posts_are_counted_for_who_lists_them() {
     assert!(stage.heard("a visitor").is_empty() && stage.heard("in a block").is_empty());
     stage.review(&moderator, a_thread(&waits), ReviewDecision::REVIEW_DECISION_RESTORE).await;
     stage.followed("a thread let through").await;
+}
+
+/// One page of a search has threads of many communities, and its reader is something else in each.
+#[tokio::test]
+async fn threads_of_many_communities_are_counted_by_what_the_reader_is_in_each() {
+    let ctx = start().await;
+    let (owner, other) = (ctx.app.user("Owner").await, ctx.app.user("Other").await);
+    let writes = ctx.app.user("Writes").await;
+    let mut ids = Vec::new();
+    for owns in [&owner, &other] {
+        let community = ctx.public(owns).await;
+        let general = ctx.general(owns, &community).await;
+        for who in [&owner, &other, &writes] {
+            if who.id != owns.id {
+                ctx.add(owns, &community, who).await;
+            }
+        }
+        let thread = ctx.thread(owns, &general, "open", "x").await;
+        ctx.mute_words(owns, &community, &["secret"]).await;
+        ctx.reply(&writes, &thread, "fine").await;
+        ctx.reply(&writes, &thread, "a secret").await;
+        ids.push(thread.id.parse::<uuid::Uuid>().unwrap());
+    }
+    for (name, who, counts) in [
+        ("the staff of the first", Some(&owner), [2, 1]),
+        ("the staff of the second", Some(&other), [1, 2]),
+        ("who wrote", Some(&writes), [2, 2]),
+        ("a visitor", None, [1, 1]),
+    ] {
+        let kind = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
+        let found = ctx.app.core.subjects.numbers_now(kind, &ids, who.map(|who| who.id)).await.unwrap();
+        for (id, count) in ids.iter().zip(counts) {
+            assert_eq!(found[id]["reply_count"], count, "for {name}");
+            assert_eq!(ctx.replies(who, &id.to_string()).await.len(), count as usize, "listed for {name}");
+        }
+    }
 }
 
 /// Where nobody is named, no number says that somebody in a block wrote.

@@ -133,6 +133,12 @@ async fn published_packs_take_new_stamps_only_after_another_review() {
     let seen_by_fan = ctx.get_pack(Some(&fan), &id).await.unwrap();
     assert_eq!(seen_by_fan.stamps.len(), 2);
     assert_eq!(seen_by_fan.summary.stamp_count, 2);
+    let pack: uuid::Uuid = id.parse().unwrap();
+    for (viewer, stamps) in [(Some(creator.id), 3), (Some(fan.id), 2), (None, 2)] {
+        let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STAMP_PACK;
+        let numbers = ctx.app.core.subjects.numbers_now(kind, &[pack], viewer).await.unwrap();
+        assert_eq!(numbers[&pack]["stamp_count"], stamps, "beside a search hit");
+    }
     assert!(seen_by_fan.review.is_unset(), "review state is not for ordinary viewers");
     assert_eq!(ctx.get_pack(None, &id).await.unwrap_err().reason, "PACK_NOT_FOUND", "it left the store");
 

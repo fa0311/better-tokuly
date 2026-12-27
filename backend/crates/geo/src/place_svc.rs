@@ -18,7 +18,7 @@ use tokuly_social::graph;
 
 use crate::{
     Geo,
-    fanout::VisitNews,
+    fanout::{VisitAudience, VisitNews},
     geocode::Gazetteer,
     imports,
     math::{self, Point},
@@ -938,8 +938,8 @@ impl PlaceService for Geo {
             }
             outbound::activity(&mut *tx, &entry).await?;
             tx.commit().await?;
-            let friends: Vec<Uuid> = friends.into_iter().collect();
-            self.tell_visit_news(user_id, &owner_ctx, &[VisitNews { arrived: true, at: checked_in_at, place }], &friends).await?;
+            let news = VisitNews { arrived: true, at: checked_in_at, place };
+            self.tell_visit_news(user_id, &[news], VisitAudience::Friends).await?;
             let visit = self.visits_for(user_id, std::slice::from_ref(&row), ja).await?.pop();
             ok(CheckInResponse { visit: visit.into(), ..Default::default() })
         })
