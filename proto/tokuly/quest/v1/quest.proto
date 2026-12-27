@@ -556,7 +556,8 @@ service StreakService {
   // charges nothing; when the friend restored it first, nothing is charged
   // either.
   // Errors: NOT_FRIENDS, STREAK_NOT_LOST, RESTORE_WINDOW_OVER,
-  // RESTORE_ALREADY_USED, INSUFFICIENT_COINS, RATE_LIMITED.
+  // RESTORE_ALREADY_USED, PRICE_CHANGED (`expected_price` is stale),
+  // INSUFFICIENT_COINS, RATE_LIMITED.
   rpc RestoreStreak(RestoreStreakRequest) returns (RestoreStreakResponse);
 }
 
@@ -647,6 +648,8 @@ message GetStreakResponse {
 message RestoreStreakRequest {
   // The friend.
   string user_id = 1;
+  // The price the player was shown (`RestoreOffer.cost_coins`) and agreed to.
+  int32 expected_price = 2;
 }
 
 message RestoreStreakResponse {

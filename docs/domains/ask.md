@@ -79,9 +79,10 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   that could not be paid when it ended is paid by the timer `ask.rewards`, whether or not the player comes back, or by
   their next `GetRound` if that is sooner; the purge keeps the round until then. A bot's round, and one of an account
   that was erased meanwhile, ends with no reward.
-- **Hints** are sold as the buyer was shown them: a purchase names the hint (`position`). One they have already, from
+- **Hints** are sold as the buyer was shown them: a purchase names the hint (`position`) and its price
+  (`expected_price`). One they have already, from
   an earlier tap, another device or a migration, is given again for nothing; the next one is charged; any other is
-  refused (`HINT_NOT_NEXT`). A hint is paid once however many purchases race, and the coins are taken in the transaction
+  refused (`HINT_NOT_NEXT`), and so is one whose price is another now (`PRICE_CHANGED`). A hint is paid once however many purchases race, and the coins are taken in the transaction
   that stores it: nobody pays for one they do not have.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
   recipient's FILTERED folder.

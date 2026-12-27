@@ -50,11 +50,20 @@ export function rememberFlame(queryClient: QueryClient, flame: ask.Flame): void 
 }
 
 /**
- * The hint a flame sells next, as its confirmation shows it. The purchase names its position, and the
- * server sells that one or none: a confirmation keeps what it opened with, whatever the list says since.
+ * The hint a flame sells next, as its confirmation shows it. The purchase names both, and the
+ * server sells that one at that price or none: a confirmation keeps what it opened with, whatever the
+ * list says since, until the server refuses its price (`PRICE_CHANGED`).
  */
 export function hintOnOffer(flame: ask.Flame): { position: number; price: bigint } {
   return { position: flame.hints.length + 1, price: flame.nextHintPrice };
+}
+
+/** The flame as the list has it now; `undefined` when it is not in it. */
+export function knownFlame(queryClient: QueryClient, id: string): ask.Flame | undefined {
+  return queryClient
+    .getQueryData<InfiniteData<ask.ListFlamesResponse, string>>(askKeys.flames)
+    ?.pages.flatMap((page) => page.flames)
+    .find((flame) => flame.id === id);
 }
 
 /** How many coins a hint costs more than the viewer has; 0 when they can buy it. */

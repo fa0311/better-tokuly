@@ -98,6 +98,7 @@ async fn a_purchase_the_migration_finished_is_not_sold_the_next_hint_when_it_is_
     let again = BuyHintRequest {
         flame_id: flame.id,
         position: 1,
+        expected_price: 30,
         idempotency_key: "first-tap-0001".into(),
         ..Default::default()
     };

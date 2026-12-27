@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { ask, create } from "@tokuly/api";
+import { ask, Code, ConnectError, create } from "@tokuly/api";
 import { askKeys } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -135,7 +135,7 @@ describe("flames", () => {
     await waitFor(() =>
       expect(written.at(-1)).toEqual({
         name: "buy",
-        request: { flameId: "f1", position: 1, idempotencyKey: "key-1" },
+        request: { flameId: "f1", position: 1, expectedPrice: 30n, idempotencyKey: "key-1" },
       }),
     );
     expect(await screen.findByText("同じクラスの人だよ")).toBeTruthy();
@@ -173,9 +173,46 @@ describe("flames", () => {
     expect(written.filter((entry) => entry.name === "buy")).toEqual(
       Array(2).fill({
         name: "buy",
-        request: { flameId: "f1", position: 1, idempotencyKey: "key-1" },
+        request: { flameId: "f1", position: 1, expectedPrice: 30n, idempotencyKey: "key-1" },
       }),
     );
+  });
+
+  it("shows a price that changed in the open confirmation, and buys once it is agreed to", async () => {
+    const written = flamesOf(100n);
+    const { buyHint, ...others } = (
+      jest.mocked(api)().service as () => Record<string, (request?: unknown) => Promise<unknown>>
+    )();
+    let price = 30n;
+    const service = () => ({
+      ...others,
+      listFlames: async () => ({ flames: [{ ...flame, nextHintPrice: price }] }),
+      buyHint: async (request: { expectedPrice: bigint }) => {
+        const answer = await buyHint?.(request);
+        if (request.expectedPrice !== price)
+          throw new ConnectError("45 now", Code.FailedPrecondition, {
+            "x-tokuly-error": "PRICE_CHANGED",
+          });
+        return answer;
+      },
+    });
+    jest.mocked(api).mockReturnValue({ service } as never);
+    await show(<FlamesScreen />);
+    await fireEvent.press(await screen.findByTestId("flame-buy-hint"));
+    await screen.findByText("🪙70");
+    price = 45n;
+    await fireEvent.press(screen.getByTestId("hint-confirm"));
+    expect(await screen.findByText("価格が変わったよ。もう一度たしかめてね")).toBeTruthy();
+    expect(screen.getByTestId("hint-price")).toHaveTextContent(/🪙45/);
+    expect(screen.getByTestId("hint-after")).toHaveTextContent(/🪙55/);
+    expect(screen.queryByText("同じクラスの人だよ")).toBeNull();
+    await fireEvent.press(screen.getByTestId("hint-confirm"));
+    expect(await screen.findByText("同じクラスの人だよ")).toBeTruthy();
+    const asked = written.filter((entry) => entry.name === "buy");
+    expect(asked.map((entry) => (entry.request as ask.BuyHintRequest).expectedPrice)).toEqual([
+      30n,
+      45n,
+    ]);
   });
 
   it("sends someone short of coins to the wallet instead", async () => {

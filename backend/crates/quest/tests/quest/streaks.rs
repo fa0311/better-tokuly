@@ -370,6 +370,33 @@ async fn a_lost_streak_can_be_restored_once_a_month_for_coins() {
     assert_eq!(ctx.coins(&carol).await, 0);
 }
 
+/// The price setting changes, and with it the server, while confirmations are open at 100 coins.
+#[tokio::test]
+async fn a_streak_is_not_restored_at_a_price_the_player_was_not_shown() {
+    let (before, ctx) = (
+        start().await,
+        start_with(tokuly_quest::QuestConfig { streak_restore_coins: 150, ..Default::default() }).await,
+    );
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    ctx.seed_streak(&alice, &bob, 5, 2).await;
+    ctx.fund(&alice, 500).await;
+    for shown in [100, 200, 0, -150] {
+        assert_error(ctx.restore_at(&alice, &bob, shown).await, "failed_precondition", "PRICE_CHANGED");
+    }
+    // Nothing was charged or ordered, and the month's restore is still there.
+    assert_eq!(ctx.coins(&alice).await, 500);
+    assert_eq!(ctx.streak(&alice, &bob).await.state, StreakState::STREAK_STATE_LOST);
+    let restored = ctx.restore_at(&alice, &bob, 150).await.unwrap();
+    assert_eq!((restored.coins_spent, restored.streak.as_option().unwrap().days), (150, 5));
+    // Another device still shows 100: the streak is back already, and costs nothing more.
+    for server in [&ctx, &before] {
+        let again = server.restore_at(&alice, &bob, 100).await.unwrap();
+        assert_eq!((again.coins_spent, again.streak.as_option().unwrap().days), (0, 5));
+    }
+    assert_eq!(ctx.coins(&alice).await, 350);
+}
+
 #[tokio::test]
 async fn a_streak_lost_long_ago_cannot_be_restored() {
     let ctx = start().await;

@@ -181,11 +181,12 @@ impl Ask {
         Ok(stored(&hints[..hints.len().min(self.hint_prices.len())]))
     }
 
-    /// Buys the hint at `position` (from 1) about the sender of one of
+    /// Buys the hint at `position` (from 1), shown at `expected_price`, about the sender of one of
     /// `receiver`'s flames. Returns the flame with its hints, that hint, and
     /// the coins this call charged: 0 when the receiver had it already.
     ///
-    /// The request says which hint its buyer was shown, and no other is sold:
+    /// The request says which hint its buyer was shown and at which price, and
+    /// no other is sold, nor this one at another price:
     /// a tap that comes twice, from another device, or after the hint arrived
     /// some other way gets what it asked for and pays nothing.
     ///
@@ -199,6 +200,7 @@ impl Ask {
         receiver: Uuid,
         flame_id: Uuid,
         position: i32,
+        expected_price: i64,
         key: &str,
     ) -> AppResult<(Flame, Hint, i64)> {
         #[derive(sqlx::FromRow)]
@@ -240,6 +242,12 @@ impl Ask {
                     precondition,
                     "IDEMPOTENCY_KEY_REUSED",
                     "this idempotency key bought another hint"
+                );
+                ensure!(
+                    expected_price == price,
+                    precondition,
+                    "PRICE_CHANGED",
+                    "the price changed to {price} coins; confirm the new price"
                 );
                 self.charge_for_hint(receiver, &flame, bought.len(), price, key).await?
             }

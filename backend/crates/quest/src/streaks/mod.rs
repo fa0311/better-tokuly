@@ -510,7 +510,8 @@ impl Quest {
     }
 
     /// Brings back the streak `user_id` lost with `friend`, for coins.
-    /// Returns the streak and the coins this call took.
+    /// Returns the streak and the coins this call took. A new restore is
+    /// ordered at `expected_price`, what the player was shown, or not at all.
     ///
     /// A restore is an order (`quest_streak_restores`): it is placed, with
     /// the loss it is for, before any coins move, and then settled
@@ -521,6 +522,7 @@ impl Quest {
         &self,
         user_id: Uuid,
         friend: Uuid,
+        expected_price: i32,
         today: NaiveDate,
     ) -> AppResult<(pb::Streak, i64)> {
         ensure!(
@@ -573,6 +575,13 @@ impl Quest {
                         bail!(precondition, "STREAK_NOT_LOST", "there is no lost streak to restore");
                     }
                 };
+                let cost = self.cfg.streak_restore_coins;
+                ensure!(
+                    i64::from(expected_price) == cost,
+                    precondition,
+                    "PRICE_CHANGED",
+                    "the price changed to {cost} coins; confirm the new price"
+                );
                 // The loss is stored with the streak, so the order names something that is on record.
                 if let Some(row) = &row {
                     save(&mut tx, row, &days, zones).await?;
@@ -584,7 +593,7 @@ impl Quest {
                 .bind(user_id)
                 .bind(month)
                 .bind(friend)
-                .bind(self.cfg.streak_restore_coins)
+                .bind(cost)
                 .bind(lost_at)
                 .fetch_optional(&mut *tx)
                 .await?;

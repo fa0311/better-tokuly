@@ -760,10 +760,12 @@ service ComplimentService {
   // the sender's account afterwards.
   // Only the hint asked for is sold: one the caller has already is given
   // again and charges nothing, whichever request bought it; the next one is
-  // charged; any other is refused (HINT_NOT_NEXT).
+  // charged, at the price the buyer agreed to or not at all; any other is
+  // refused (HINT_NOT_NEXT).
   // Errors: FLAME_NOT_FOUND, HINTS_UNAVAILABLE (this flame sells no hints:
   // its sender had them switched off when they voted), NO_MORE_HINTS,
-  // HINT_NOT_NEXT, INSUFFICIENT_COINS, IDEMPOTENCY_KEY_INVALID,
+  // HINT_NOT_NEXT, PRICE_CHANGED (`expected_price` is stale),
+  // INSUFFICIENT_COINS, IDEMPOTENCY_KEY_INVALID,
   // IDEMPOTENCY_KEY_REUSED (the key bought another hint of this flame),
   // RATE_LIMITED.
   rpc BuyHint(BuyHintRequest) returns (BuyHintResponse);
@@ -931,6 +933,8 @@ message BuyHintRequest {
   // Which hint the buyer was shown, 1-based: the one after `Flame.hints`, at
   // `Flame.next_hint_price`.
   int32 position = 3;
+  // The price the buyer was shown and agreed to.
+  int64 expected_price = 4;
 }
 
 message BuyHintResponse {

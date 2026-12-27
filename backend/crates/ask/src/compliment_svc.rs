@@ -100,7 +100,13 @@ impl ComplimentService for Ask {
     ) -> ServiceResult<BuyHintResponse> {
         handle(async {
             let (flame, hint, coins_spent) = self
-                .purchase_hint(ctx.user_id()?, parse_id(request.flame_id)?, request.position, request.idempotency_key)
+                .purchase_hint(
+                    ctx.user_id()?,
+                    parse_id(request.flame_id)?,
+                    request.position,
+                    request.expected_price,
+                    request.idempotency_key,
+                )
                 .await?;
             ok(BuyHintResponse { flame: flame.into(), hint: hint.into(), coins_spent, ..Default::default() })
         })

@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ask, wallet } from "@tokuly/api";
+import { type ask, errorReason, wallet } from "@tokuly/api";
 import {
   askKeys,
   flameQueries,
   hintOnOffer,
   hintShortfall,
+  knownFlame,
   localized,
   rememberFlame,
 } from "@tokuly/core/ask";
@@ -288,14 +289,20 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const balance = useQuery(walletQueries.balance(walletClient, queryClient));
-  // What this confirmation is for, from its opening to its end: a retried tap asks for the same hint.
-  const [{ position, price, key }] = useState(() => ({ ...hintOnOffer(flame), key: randomUUID() }));
+  // What this confirmation is for, whatever the list says since: a retried tap asks for the same hint at the same price.
+  const offerOf = (shown: ask.Flame) => ({ ...hintOnOffer(shown), key: randomUUID() });
+  const [{ position, price, key }, setOffer] = useState(() => offerOf(flame));
   const coins = balance.data?.coins;
   const short = coins === undefined ? 0n : hintShortfall(coins, price);
   const buy = useMutation({
     mutationFn: () =>
       asAccount(() =>
-        complimentClient().buyHint({ flameId: flame.id, position, idempotencyKey: key }),
+        complimentClient().buyHint({
+          flameId: flame.id,
+          position,
+          expectedPrice: price,
+          idempotencyKey: key,
+        }),
       ),
     onSuccess: (answer) => {
       if (!answer) return;
@@ -309,9 +316,13 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       );
       onClose();
     },
-    onError: (error) => {
-      showAskError(error);
+    onError: async (error) => {
       void balance.refetch();
+      if (errorReason(error) !== "PRICE_CHANGED") return showAskError(error);
+      // The new price takes the old one's place, and is agreed to anew.
+      await queryClient.refetchQueries({ queryKey: askKeys.flames });
+      const now = knownFlame(queryClient, flame.id);
+      if (now) setOffer(offerOf(now));
     },
   });
   const line = (label: string, value: string, testID: string) => (
@@ -340,7 +351,11 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
         )}
       </View>
       <FormError testID="hint-short">
-        {short > 0n ? t("flames.purchase.short", { count: Number(short) }) : undefined}
+        {short > 0n
+          ? t("flames.purchase.short", { count: Number(short) })
+          : errorReason(buy.error) === "PRICE_CHANGED"
+            ? t("errors:PRICE_CHANGED")
+            : undefined}
       </FormError>
       {short > 0n ? (
         <Button

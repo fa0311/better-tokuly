@@ -126,6 +126,7 @@ async fn one_purchase_sent_many_times_at_once_is_charged_once() {
     let request = BuyHintRequest {
         flame_id: flame.id.clone(),
         position: 1,
+        expected_price: 30,
         idempotency_key: "one-purchase-0001".into(),
         ..Default::default()
     };
@@ -154,6 +155,7 @@ async fn two_purchases_that_saw_the_same_flame_share_one_charge() {
     let buy = |key: &str| BuyHintRequest {
         flame_id: flame.id.clone(),
         position: 1,
+        expected_price: 30,
         idempotency_key: key.into(),
         ..Default::default()
     };
@@ -204,6 +206,7 @@ async fn two_purchases_at_once_never_pay_twice_for_the_same_hint() {
         let buy = |key: String| BuyHintRequest {
             flame_id: flame.id.clone(),
             position: 1,
+            expected_price: 30,
             idempotency_key: key,
             ..Default::default()
         };

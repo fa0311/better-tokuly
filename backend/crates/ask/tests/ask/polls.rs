@@ -55,6 +55,7 @@ async fn buy_hint(
         &BuyHintRequest {
             flame_id: flame_id.to_owned(),
             position,
+            expected_price: if position == 2 { 60 } else { 30 },
             idempotency_key: key.to_owned(),
             ..Default::default()
         },
@@ -614,6 +615,52 @@ async fn a_hint_bought_on_one_device_is_given_on_the_other_and_not_the_next_one_
     // The tablet shows the second at its price before it is bought.
     let shown = tablet.flame.as_option().unwrap();
     assert_eq!((shown.hints.len(), shown.next_hint_price), (1, 60));
+}
+
+/// The price setting changes, and with it the server, while confirmations are open at 30 coins.
+#[tokio::test]
+async fn a_hint_is_not_sold_at_a_price_its_buyer_was_not_shown() {
+    let ctx = start().await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 200).await;
+    ctx.vote_for(&voter, receiver).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    let (now, _ask) = launch(AskConfig { hint_prices: "45,20".into(), ..Default::default() }).await;
+    let buy = async |position: i32, expected_price: i64, key: &str| {
+        let request = BuyHintRequest {
+            flame_id: flame.id.clone(),
+            position,
+            expected_price,
+            idempotency_key: key.into(),
+            ..Default::default()
+        };
+        now.call::<_, BuyHintResponse>(&format!("{POLLS}/BuyHint"), Some(receiver), &request).await
+    };
+    // Dearer or cheaper than shown, or not said: nothing is charged and nothing given.
+    for shown in [30, 60, 0, -45] {
+        let refused = buy(1, shown, "phone-tap-0001").await.unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("failed_precondition", "PRICE_CHANGED"));
+    }
+    assert_eq!((ctx.coins(receiver).await, ctx.flames(receiver).await[0].hints.len()), (200, 0));
+
+    // Agreed to anew, under the key that was refused: it bought nothing yet.
+    let phone = buy(1, 45, "phone-tap-0001").await.unwrap();
+    assert_eq!((phone.coins_spent, ctx.coins(receiver).await), (45, 155));
+    assert_eq!(phone.flame.as_option().unwrap().next_hint_price, 20);
+    // The tablet still shows the first hint at 30, and the same key comes again at any price: the hint is there already.
+    for (shown, key) in [(30, "tablet-tap-0001"), (30, "phone-tap-0001"), (45, "phone-tap-0001"), (0, "phone-tap-0001")]
+    {
+        let again = buy(1, shown, key).await.unwrap();
+        assert_eq!((again.coins_spent, &again.hint), (0, &phone.hint));
+    }
+    // The second hint is another purchase, at its own price.
+    assert_eq!(buy(2, 60, "tablet-tap-0002").await.unwrap_err().reason, "PRICE_CHANGED");
+    assert_eq!(buy(2, 20, "phone-tap-0001").await.unwrap_err().reason, "IDEMPOTENCY_KEY_REUSED");
+    assert_eq!(ctx.coins(receiver).await, 155);
+    assert_eq!(buy(2, 20, "tablet-tap-0002").await.unwrap().coins_spent, 20);
+    assert_eq!(ctx.coins(receiver).await, 135);
 }
 
 /// Neither a suspended account, whose sessions end, nor one that was deleted pays, or gets a hint.
