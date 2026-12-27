@@ -314,7 +314,8 @@ export default {
       createTitle: "シークレットグループをつくる",
       createLead: "メンバーだけが読める暗号化グループ！",
       notice:
-        "暗号化されていて、メンバーの端末でだけ読めるよ。グループ名とアイコンはなくて、メンバーの名前で表示されるよ。",
+        "暗号化されていて、メンバーの端末でだけ読めるよ。グループ名が見えるのもメンバーだけ！",
+      name: "グループ名（なくてもOK）",
     },
     devices: {
       open: "端末",
@@ -394,6 +395,7 @@ export default {
     membersAdded: "{{actor}}が{{targets}}を追加したよ",
     memberLeft: "{{actor}}が退出したよ",
     memberRemoved: "{{actor}}が{{targets}}をグループから外したよ",
+    secretGroupRenamed: "{{actor}}がグループ名を変更したよ",
     renamed: "{{actor}}がグループ名を「{{name}}」に変更したよ",
     iconChanged: "{{actor}}がグループのアイコンを変更したよ",
     ownerHanded: "{{actor}}が{{targets}}にオーナーをゆずったよ",
@@ -953,6 +955,8 @@ export default {
     UNUSED_QUOTA_EXCEEDED:
       "送っていないファイルがたまりすぎているよ。少し待つか、いらない下書きを消してね",
     SECRET_TALK_NOT_READY: "まだ鍵の準備ができていないよ。少しまってからもう一度送ってね！",
+    SECRET_NAME_NOT_YET:
+      "グループ名を表示できない古いアプリの人がいるよ。みんなが更新したらもう一度ためしてね！",
     SECRET_FILE_TOO_LARGE: "ファイルが大きすぎて、シークレットトークでは送れないよ",
     SECRET_FILE_UNSUPPORTED:
       "この形式はシークレットトークでは送れないよ。JPEGの写真やMP4の動画にしてから送ってね",
