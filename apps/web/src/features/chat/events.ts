@@ -88,8 +88,16 @@ function secretMessage(message: chat.Message, myId: string): void {
 function noteSecretTalk(queryClient: QueryClient, conversationId: string, myId: string): void {
   const conversation = readConversation(queryClient, conversationId);
   if (!conversation || conversation.viewer?.requestState !== chat.RequestState.ACCEPTED) return;
-  const members = conversation.members.flatMap((member) => personId(member) ?? []);
-  secretTalk((talk) => talk.secretTalks.sync(conversationId, members, myId));
+  secretTalk((talk) =>
+    talk.secretTalks.sync(conversationId, talk.peopleOf(conversation), myId, "inTurn"),
+  );
+}
+
+/** The person left a secret group or was removed: its keys leave this browser. */
+function noteRemoved(queryClient: QueryClient, event: chat.ConversationRemoved, myId: string) {
+  const conversation = readConversation(queryClient, event.conversationId);
+  if (conversation && sync.isSecret(conversation) && sync.hasLeft(event))
+    secretTalk((talk) => talk.secretTalks.left(conversation.id, myId));
 }
 
 /** Applies one pushed `ChatEvent` to everything the client holds. */
@@ -101,6 +109,7 @@ export function applyChatEvent(
   noteLive(queryClient, event, context);
   if (event.case === "secretTalk")
     noteSecretTalk(queryClient, event.value.conversationId, context.myId);
+  if (event.case === "conversationRemoved") noteRemoved(queryClient, event.value, context.myId);
   sync.applyChatEvent(queryClient, event, context, chatSync);
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
     callEnded(event.value.call.id);

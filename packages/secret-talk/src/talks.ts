@@ -10,12 +10,14 @@ import type { ClientSource } from "@tokuly/core/query";
 import {
   type Claimed,
   type MessagePage,
+  type People,
   type Plain,
   type SafetyComparison,
   type SecretApi,
   SecretApiError,
   SecretEngine,
   type TalkDevices,
+  type When,
   type WireMessage,
 } from "./engine";
 import { type PreparedFile, type SealedFile, sendFile } from "./files";
@@ -130,18 +132,11 @@ function serverApi(
           }),
         ),
       ),
-    commit: (conversationId, deviceId, epoch, commit, welcomes) =>
+    commit: (conversationId, deviceId, { epoch, ...commit }) =>
       call(async () =>
         Number(
-          (
-            await talks().commit({
-              conversationId,
-              deviceId,
-              epoch: BigInt(epoch),
-              commit,
-              welcomes,
-            })
-          ).epoch,
+          (await talks().commit({ conversationId, deviceId, epoch: BigInt(epoch), ...commit }))
+            .epoch,
         ),
       ),
     reportEpoch: (conversationId, deviceId, epoch) =>
@@ -154,6 +149,9 @@ function serverApi(
           (c) => ({
             epoch: Number(c.epoch),
             commit: c.commit,
+            restart: c.restart,
+            deviceId: c.deviceId,
+            deviceIds: c.deviceIds,
           }),
         ),
       ),
@@ -229,12 +227,14 @@ export class SecretTalks {
   private closed = false;
   /** The messages the engine sent, as the server answered, for the timeline. */
   private readonly sent = new Map<string, chat.Message>();
-  /** Talks synced here with their two people, so events can sync them again. */
-  private readonly members = new Map<string, string[]>();
+  /** Talks synced here with whose they are, so events can sync them again. */
+  private readonly people = new Map<string, People>();
   /** Talks whose kept messages the screens were given. */
   private readonly shown = new Set<string>();
-  /** Syncs running, and whether another was asked for meanwhile. */
-  private readonly running = new Map<string, { again: boolean }>();
+  /** Syncs running, and which other was asked for meanwhile. */
+  private readonly running = new Map<string, { again?: When }>();
+  /** Talks this device changes the group of when its turn comes, if nobody has by then. */
+  private readonly turns = new Map<string, ReturnType<typeof setTimeout>>();
 
   private readonly files: ShownFiles;
 
@@ -249,14 +249,15 @@ export class SecretTalks {
   }
 
   /** Brings a talk up to date; how far it is stands in the state. */
-  async sync(conversationId: string, members: string[]): Promise<void> {
-    this.members.set(conversationId, members);
+  async sync(conversationId: string, people: People, when: When = "now"): Promise<void> {
+    this.people.set(conversationId, people);
+    this.endTurn(conversationId);
     const busy = this.running.get(conversationId);
     if (busy) {
-      busy.again = true;
+      if (busy.again !== "now") busy.again = when;
       return;
     }
-    const state = { again: false };
+    const state: { again?: When } = { again: when };
     this.running.set(conversationId, state);
     try {
       const engine = await this.device();
@@ -271,12 +272,14 @@ export class SecretTalks {
         this.publish(conversationId, [...read.entries()], []);
         this.shown.add(conversationId);
       }
-      do {
-        state.again = false;
-        this.setStatus(conversationId, await engine.sync(conversationId, members));
-      } while (state.again);
+      while (state.again) {
+        const next = state.again;
+        state.again = undefined;
+        this.setStatus(conversationId, await engine.sync(conversationId, people, next));
+      }
     } catch (error) {
-      if (this.closed) return;
+      // Closed, or left meanwhile.
+      if (this.closed || !this.people.has(conversationId)) return;
       console.error("secret talk: sync failed", error);
       this.setStatus(conversationId, "failed");
     } finally {
@@ -285,9 +288,16 @@ export class SecretTalks {
   }
 
   /** Something changed on the server: syncs a talk that was synced here before. */
-  syncAgain(conversationId: string): void {
-    const members = this.members.get(conversationId);
-    if (members) void this.sync(conversationId, members);
+  syncAgain(conversationId: string, when: When = "inTurn"): void {
+    if (this.people.has(conversationId))
+      void this.sync(conversationId, this.people.get(conversationId), when);
+  }
+
+  /** The person is in the talk no more: this device can read nothing of what is said from now on. */
+  async left(conversationId: string): Promise<void> {
+    this.people.delete(conversationId);
+    this.endTurn(conversationId);
+    await (await this.engine()).left(conversationId);
   }
 
   /**
@@ -295,7 +305,7 @@ export class SecretTalks {
    * synced here before is brought up to date.
    */
   resynchronize(): void {
-    for (const conversationId of this.members.keys()) this.syncAgain(conversationId);
+    for (const conversationId of this.people.keys()) this.syncAgain(conversationId);
     this.files.retryAll();
   }
 
@@ -304,12 +314,12 @@ export class SecretTalks {
     await (await this.engine()).forget(conversationId, messageIds);
   }
 
-  /** The talk's safety number on this device; `undefined` while there is none. */
-  async safety(conversationId: string): Promise<SafetyNumber | undefined> {
-    return (await this.engine()).safety(conversationId);
+  /** The safety number with another person of the talk on this device; `undefined` while there is none. */
+  async safety(conversationId: string, person: string): Promise<SafetyNumber | undefined> {
+    return (await this.engine()).safety(conversationId, person);
   }
 
-  /** Compares the other phone's code with this one's; the same is noted in the talk's devices. */
+  /** Compares another phone's code with this one's; the same is noted in the talk's devices. */
   async compare(conversationId: string, scanned: string): Promise<SafetyComparison> {
     return (await this.engine()).compare(conversationId, scanned);
   }
@@ -347,16 +357,16 @@ export class SecretTalks {
    */
   async send(
     conversationId: string,
-    members: string[],
+    people: People,
     clientId: string,
     payload: Payload,
     files: readonly SealedFile[] = [],
   ): Promise<chat.Message> {
-    this.members.set(conversationId, members);
+    this.people.set(conversationId, people);
     const engine = await this.device();
     try {
       const contents = files.flatMap((file) => file.contents);
-      const message = await engine.send(conversationId, members, clientId, payload, contents);
+      const message = await engine.send(conversationId, people, clientId, payload, contents);
       // The pictures its message shows at once are there with it.
       const atOnce = files.flatMap(({ item }) => (item.preview ? [item.preview.url] : []));
       for (const [assetId, content] of contents) {
@@ -379,6 +389,7 @@ export class SecretTalks {
   async close(): Promise<void> {
     this.files.close();
     this.closed = true;
+    for (const conversationId of this.turns.keys()) this.endTurn(conversationId);
     const held = this.open;
     this.open = undefined;
     await held?.store.close();
@@ -396,6 +407,7 @@ export class SecretTalks {
       lock: this.options.lock,
       onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),
       onDevices: (conversationId, devices) => this.publishDevices(conversationId, devices),
+      onTurn: (conversationId, inMs) => this.waitTurn(conversationId, inMs),
     });
     this.open = { engine, store, preparedAt: 0 };
     // An engine that could not start is made anew on the next try.
@@ -419,6 +431,20 @@ export class SecretTalks {
         });
     }
     return engine;
+  }
+
+  private waitTurn(conversationId: string, inMs: number): void {
+    if (this.closed) return;
+    this.endTurn(conversationId);
+    this.turns.set(
+      conversationId,
+      setTimeout(() => this.syncAgain(conversationId, "now"), inMs),
+    );
+  }
+
+  private endTurn(conversationId: string): void {
+    clearTimeout(this.turns.get(conversationId));
+    this.turns.delete(conversationId);
   }
 
   private change(update: (state: SecretState) => Partial<SecretState>): void {

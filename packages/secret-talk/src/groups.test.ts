@@ -1,0 +1,315 @@
+import * as mls from "ts-mls";
+import { beforeEach, describe, expect, it } from "vitest";
+import { type NewCommit, SecretApiError, SecretEngine } from "./engine";
+import type { SecretStore } from "./store";
+import { type Client, client, FakeServer, plainOf, say, sync, texts } from "./testing/server";
+import { STORES } from "./testing/stores";
+
+const person = (n: number) => `0a000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const [HANA, SORA, RIKU, YUI] = [person(1), person(2), person(3), person(4)] as [
+  string,
+  string,
+  string,
+  string,
+];
+
+/** The devices of a client's group, by whose they are. */
+const peopleIn = async (c: Client) =>
+  (await c.engine.devices(c.conversationId))?.now.map((device) => device.userId).sort();
+
+describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
+  let server: FakeServer;
+  let talk: string;
+
+  beforeEach(() => {
+    server = new FakeServer();
+    talk = "";
+  });
+
+  async function device(userId: string, session: string, store: SecretStore = newStore()) {
+    const c = await client(server, userId, session, talk, store, undefined);
+    await c.engine.prepare();
+    return c;
+  }
+
+  /** A group of these people, with a device each, all in it. */
+  async function groupOf(...people: string[]): Promise<Client[]> {
+    talk = server.groupTalk([...people]);
+    const clients: Client[] = [];
+    for (const [i, userId] of people.entries()) clients.push(await device(userId, `s${i}`));
+    for (const c of clients) expect(await sync(c)).toBe("ready");
+    return clients;
+  }
+
+  it("is read by everyone in it, and made by one commit", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    expect(server.epoch(talk)).toBe(1);
+    await say(hana, "hello");
+    await sync(sora);
+    await say(sora, "hi");
+    for (const c of [hana, sora, riku]) {
+      await sync(c);
+      expect(await texts(c)).toEqual(["hello", "hi"]);
+      expect(await peopleIn(c)).toEqual([HANA, SORA, RIKU]);
+    }
+  });
+
+  it("lets somebody in while others send, and out again, who reads nothing said after", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    await say(sora, "before Yui");
+    server.addMember(talk, YUI);
+    const yui = await device(YUI, "y1");
+    // Hana adds Yui while Sora and Riku write.
+    await Promise.all([sync(hana), say(sora, "while Yui comes"), say(riku, "and so do I")]);
+    expect(await sync(yui)).toBe("ready");
+    await say(yui, "hello all");
+    await say(hana, "welcome");
+    for (const c of [hana, sora, riku, yui]) await sync(c);
+    for (const c of [hana, sora, riku]) {
+      const said = await texts(c);
+      expect(said).toHaveLength(5);
+      expect(said).not.toContain("<failed>");
+      expect(said.slice(-2)).toEqual(["hello all", "welcome"]);
+    }
+    expect((await texts(yui)).filter((text) => text !== "<before>").slice(-2)).toEqual([
+      "hello all",
+      "welcome",
+    ]);
+    expect(await texts(yui)).toContain("<before>");
+
+    // Yui is removed while Sora and Riku write; nobody's app has taken Yui's device out yet.
+    const kept = new Map(await yui.store.list<Uint8Array>(""));
+    server.removeMember(talk, YUI);
+    const after = await Promise.all([say(sora, "without Yui"), say(riku, "me too")]);
+    for (const c of [hana, sora, riku]) {
+      await sync(c);
+      expect((await texts(c)).slice(-2).sort()).toEqual(["me too", "without Yui"]);
+      expect(await peopleIn(c)).toEqual([HANA, SORA, RIKU]);
+    }
+
+    // Yui's app is told so and lets go of the keys; what Yui read stays.
+    await expect(sync(yui)).rejects.toMatchObject({ reason: "CONVERSATION_NOT_FOUND" });
+    expect(await yui.store.keys(`group/${talk}`)).toEqual([]);
+    expect(await texts(yui)).toContain("welcome");
+
+    // An app that keeps them all the same, and is handed the messages, cannot open one.
+    const { state } = kept.get(`group/${talk}`) as unknown as { state: Uint8Array };
+    const cs = await mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+    for (const message of after) {
+      const own = mls.decode(mls.clientStateDecoder, state) as mls.ClientState;
+      const framed = mls.decode(
+        mls.mlsMessageDecoder,
+        message.encrypted?.ciphertext as Uint8Array,
+      ) as mls.MlsPrivateMessage;
+      await expect(
+        mls.processMessage({
+          context: { cipherSuite: cs, authService: mls.unsafeTestingAuthenticationService },
+          state: own,
+          message: framed,
+        }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("lets somebody who was removed in again, who cannot read what was said meanwhile", async () => {
+    const [hana, sora] = (await groupOf(HANA, SORA)) as [Client, Client];
+    await say(hana, "one");
+    await sync(sora);
+    server.removeMember(talk, SORA);
+    const meanwhile = await say(hana, "two");
+    server.addMember(talk, SORA);
+    await sync(hana);
+    expect(await sync(sora)).toBe("ready");
+    await say(hana, "three");
+    await sync(sora);
+    expect(await texts(sora)).toEqual(["one", "<before>", "three"]);
+    expect(await plainOf(sora, meanwhile.id)).toEqual({ kind: "unreadable", why: "before" });
+  });
+
+  it("settles two commits of one moment: each does what it was for", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    // One adds, one removes, from what each read of the group a moment apart.
+    server.addMember(talk, YUI);
+    const yui = await device(YUI, "y1");
+    const hanaSyncs = sync(hana);
+    server.removeMember(talk, RIKU);
+    await Promise.all([hanaSyncs, sync(sora)]);
+    for (const c of [hana, sora]) await sync(c);
+    expect(await sync(yui)).toBe("ready");
+    for (const c of [hana, sora, yui]) expect(await peopleIn(c)).toEqual([HANA, SORA, YUI]);
+    await expect(sync(riku)).rejects.toMatchObject({ reason: "CONVERSATION_NOT_FOUND" });
+    await say(yui, "here");
+    for (const c of [hana, sora]) {
+      await sync(c);
+      expect((await texts(c)).at(-1)).toBe("here");
+    }
+  });
+
+  it("replaces a device: the old one is out before the next message, the new one is in", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    const old = server.deviceOf("s2");
+    server.signOut("s2");
+    await say(sora, "is Riku gone?");
+    expect(await peopleIn(sora)).toEqual([HANA, SORA]);
+    const phone = await device(RIKU, "s2-again");
+    await sync(hana);
+    expect(await sync(phone)).toBe("ready");
+    await say(phone, "a new phone");
+    for (const c of [hana, sora]) {
+      await sync(c);
+      expect((await texts(c)).at(-1)).toBe("a new phone");
+      const devices = await c.engine.devices(talk);
+      expect(devices?.now.map((d) => d.deviceId)).not.toContain(old);
+      expect(devices?.changes.map((x) => [x.change, x.userId])).toEqual([
+        ["left", RIKU],
+        ["joined", RIKU],
+      ]);
+    }
+    // The browser that was signed out comes back as a device of its own.
+    expect(await sync(riku)).toBe("waiting");
+  });
+
+  it("takes turns where everybody hears of a change at once, and does not wait for who sends", async () => {
+    const people = [HANA, SORA, RIKU];
+    talk = server.groupTalk([...people]);
+    const waits = new Map<string, number>();
+    const clients: Client[] = [];
+    for (const userId of people) {
+      const store = newStore();
+      const engine = await SecretEngine.create({
+        api: server.session(userId, userId),
+        store,
+        userId,
+        onTurn: (_, inMs) => waits.set(userId, inMs),
+      });
+      await engine.prepare();
+      clients.push({ userId, engine, store, people: undefined, conversationId: talk });
+    }
+    for (const c of clients) await sync(c);
+    server.addMember(talk, YUI);
+    const yui = await device(YUI, "y1");
+    const epoch = server.epoch(talk);
+    // Told at the same moment: one of them acts, the others say when they would.
+    await Promise.all(clients.map((c) => sync(c, "inTurn")));
+    expect(server.epoch(talk)).toBe(epoch + 1);
+    expect([...waits.values()].sort()).toEqual([1000, 2000]);
+    expect(server.usable(server.deviceOf("y1"))).toHaveLength(19);
+    // Their turn comes, and there is nothing left to do.
+    for (const c of clients) expect(await sync(c)).toBe("ready");
+    expect(server.epoch(talk)).toBe(epoch + 1);
+    expect(await sync(yui)).toBe("ready");
+
+    // The next change is another device's to make first, and who has something to say makes it at once.
+    server.removeMember(talk, YUI);
+    waits.clear();
+    for (const c of clients) {
+      if (server.epoch(talk) > epoch + 1) break;
+      await sync(c, "inTurn");
+    }
+    const [first] = clients as [Client];
+    await say(first, "goodbye");
+    expect(await peopleIn(first)).toEqual([HANA, SORA, RIKU]);
+  });
+
+  it("takes part in no group that is another one than its commit told the server", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    // Riku is removed. Sora's app says it took Riku's device out, and leaves it in.
+    server.removeMember(talk, RIKU);
+    const api = server.session(SORA, "s1");
+    const own = server.deviceOf("s1");
+    const record = await sora.store.get<{ state: Uint8Array }>(`group/${talk}`);
+    const state = mls.decode(mls.clientStateDecoder, record?.state as Uint8Array);
+    const { commit } = await mls.createCommit({
+      context: {
+        cipherSuite: await mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519"),
+        authService: mls.unsafeTestingAuthenticationService,
+      },
+      state: state as mls.ClientState,
+    });
+    const lie: NewCommit = {
+      epoch: server.epoch(talk),
+      commit: mls.encode(mls.mlsMessageEncoder, commit),
+      restart: false,
+      deviceIds: [server.deviceOf("s0"), own],
+      welcome: new Uint8Array(),
+      welcomed: [],
+    };
+    // The truth would be refused.
+    await expect(
+      api.commit(talk, own, { ...lie, deviceIds: [...lie.deviceIds, server.deviceOf("s2")] }),
+    ).rejects.toMatchObject({ reason: "GROUP_CHANGED" });
+    await api.commit(talk, own, lie);
+    const said = await say(hana, "between us");
+    // Hana did not go along: the message is in a group of Hana's making.
+    expect(said.encrypted?.epoch).toBe(server.epoch(talk));
+    expect(await peopleIn(hana)).toEqual([HANA, SORA]);
+    await sync(sora);
+    expect((await texts(sora)).at(-1)).toBe("between us");
+    expect(await texts(riku)).toEqual([]);
+  });
+
+  it("gives up on a server that refuses every try, and says why", async () => {
+    const [hana] = (await groupOf(HANA, SORA)) as [Client];
+    const api = server.session(HANA, "s0");
+    const engine = await SecretEngine.create({
+      api: {
+        ...api,
+        sendEncrypted: async () => {
+          throw new SecretApiError("GROUP_CHANGED");
+        },
+      },
+      store: hana.store,
+      userId: HANA,
+    });
+    await expect(
+      engine.send(talk, undefined, "c", { t: "text", text: "hi" }),
+    ).rejects.toMatchObject({ reason: "GROUP_CHANGED" });
+  });
+
+  it("has a safety number for each two people, which a third's device leaves as it is", async () => {
+    const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+    const number = async (c: Client, other: Client) => {
+      const safety = await c.engine.safety(talk, other.userId);
+      return safety?.code as string;
+    };
+    const withSora = await number(hana, sora);
+    expect(await number(sora, hana)).toBe(withSora);
+    expect(await number(hana, riku)).not.toBe(withSora);
+    expect(await number(sora, riku)).not.toBe(withSora);
+
+    // Hana scans both, and is told whose it was.
+    expect(await hana.engine.compare(talk, await number(sora, hana))).toEqual({ same: SORA });
+    expect(await hana.engine.compare(talk, await number(riku, hana))).toEqual({ same: RIKU });
+    // What Sora shows to Riku is none of Hana's.
+    expect(await hana.engine.compare(talk, await number(sora, riku))).toBe("different");
+    const marks = async () => {
+      const compared = (await hana.engine.devices(talk))?.compared ?? {};
+      return Object.fromEntries(Object.entries(compared).map(([id, mark]) => [id, mark.current]));
+    };
+    expect(await marks()).toEqual({ [SORA]: true, [RIKU]: true });
+
+    // Riku signs in elsewhere: what is between Hana and Sora stays.
+    await device(RIKU, "phone");
+    for (const c of [hana, sora, riku]) await sync(c);
+    expect(await number(hana, sora)).toBe(withSora);
+    expect(await marks()).toEqual({ [SORA]: true, [RIKU]: false });
+    // Hana does: both have another one to compare with.
+    await device(HANA, "phone");
+    await sync(hana);
+    expect(await number(hana, sora)).not.toBe(withSora);
+    expect(await marks()).toEqual({ [SORA]: false, [RIKU]: false });
+  });
+
+  it("holds twenty people, and one commit takes several of them out", async () => {
+    const people = Array.from({ length: 20 }, (_, i) => person(i + 1));
+    const clients = await groupOf(...people);
+    expect(server.epoch(talk)).toBe(1);
+    for (const userId of people.slice(15)) server.removeMember(talk, userId);
+    await say(clients[7] as Client, "fifteen of us");
+    expect(server.epoch(talk)).toBe(2);
+    for (const c of clients.slice(0, 15)) {
+      await sync(c);
+      expect(await texts(c)).toEqual(["fifteen of us"]);
+    }
+  }, 30_000);
+});

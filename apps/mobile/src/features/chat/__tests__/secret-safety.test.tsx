@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, common, create } from "@tokuly/api";
-import { accountPerson } from "@tokuly/core/chat";
-import type { SafetyComparison, TalkDevices } from "@tokuly/secret-talk/state";
+import { common, create } from "@tokuly/api";
+import type { Compared, SafetyComparison, TalkDevices } from "@tokuly/secret-talk/state";
 import { router } from "expo-router";
 import { VisionCamera } from "react-native-vision-camera";
 import { said } from "#/testing/overlays";
@@ -52,20 +51,15 @@ jest.mock("#/platform/code-scanner", () => ({
   },
 }));
 
-const conversation = create(chat.ConversationSchema, {
-  id: TALK,
-  kind: chat.ConversationKind.DIRECT,
-  members: ["me", "aoi"].map((id) =>
-    accountPerson(create(common.UserSummarySchema, { id, displayName: id })),
-  ),
-});
-const devices = (compared?: TalkDevices["compared"], ...ids: string[]): TalkDevices => ({
+const aoi = create(common.UserSummarySchema, { id: "aoi", displayName: "aoi" });
+const devices = (compared?: Compared, ...ids: string[]): TalkDevices => ({
   now: ["1", "2", ...ids].map((deviceId) => ({ deviceId, userId: "aoi" })),
   changes: [],
-  compared,
+  // What was compared with somebody else of a group says nothing of this person.
+  compared: { riku: { at: 5, current: true }, ...(compared && { aoi: compared }) },
 });
 const put = (value: TalkDevices) => useSecret.setState({ devices: { [TALK]: value } });
-const section = () => render(<SafetySection conversation={conversation} myId="me" />);
+const section = () => render(<SafetySection conversationId={TALK} myId="me" person={aoi} />);
 const camera = VisionCamera as { cameraPermissionStatus: string };
 
 beforeEach(() => {
@@ -134,10 +128,11 @@ describe("the number in the sheet of devices", () => {
   });
 
   it("notes digits that were read out and equal, but not once the devices changed meanwhile", async () => {
-    mockCompare.mockResolvedValueOnce("same");
+    mockCompare.mockResolvedValueOnce({ same: "aoi" });
     await section();
     await screen.findByTestId("safety-digits");
     await fireEvent.press(screen.getByTestId("safety-same"));
+    expect(mockSafety).toHaveBeenCalledWith(TALK, "me", "aoi");
     expect(mockCompare).toHaveBeenCalledWith(TALK, "me", NUMBER.code);
     await waitFor(() => expect(said).toHaveBeenCalledWith("おなじだったね！"));
     mockCompare.mockResolvedValueOnce("different");
@@ -156,7 +151,7 @@ describe("scanning the other phone", () => {
   };
 
   it("says the same, once, and goes back", async () => {
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await open();
     await scan("theirs");
     await scan("theirs");
@@ -176,7 +171,7 @@ describe("scanning the other phone", () => {
     expect(screen.getByText(/端末のリストをくらべてみてね/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("safety-again"));
     await screen.findByTestId("safety-scan-screen");
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await scan("theirs");
     expect(screen.getByTestId("safety-same")).toBeOnTheScreen();
   });
@@ -186,7 +181,7 @@ describe("scanning the other phone", () => {
     ["otherTalk", "ほかのトークの番号だよ。ふたりのシークレットトークをひらいてね！"],
     ["version", "アプリのバージョンがちがうみたい。ふたりともアップデートしてね！"],
   ])("refuses a code that is %s under the frame and goes on reading", async (result, words) => {
-    mockCompare.mockResolvedValueOnce(result).mockResolvedValueOnce("same");
+    mockCompare.mockResolvedValueOnce(result).mockResolvedValueOnce({ same: "aoi" });
     await open();
     await scan("something else");
     expect(screen.getByTestId("scan-refused")).toHaveTextContent(words);
@@ -212,7 +207,7 @@ describe("scanning the other phone", () => {
   });
 
   it("says nothing to another account that took over", async () => {
-    mockCompare.mockResolvedValue("same");
+    mockCompare.mockResolvedValue({ same: "aoi" });
     await open();
     mockActive = false;
     await scan("theirs");

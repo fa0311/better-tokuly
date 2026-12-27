@@ -10,14 +10,23 @@ import type { Timeline } from "./timeline";
 export function isGroup(conversation: Pick<chat.Conversation, "kind">): boolean {
   return (
     conversation.kind === chat.ConversationKind.GROUP ||
-    conversation.kind === chat.ConversationKind.ANONYMOUS_GROUP
+    conversation.kind === chat.ConversationKind.ANONYMOUS_GROUP ||
+    conversation.kind === chat.ConversationKind.SECRET_GROUP
   );
 }
 
-/** A secret talk: end-to-end encrypted, between two friends. */
+/** A secret talk: end-to-end encrypted, of two friends or of a group of them. */
 export function isSecret(conversation: Pick<chat.Conversation, "kind">): boolean {
-  return conversation.kind === chat.ConversationKind.SECRET;
+  return (
+    conversation.kind === chat.ConversationKind.SECRET ||
+    conversation.kind === chat.ConversationKind.SECRET_GROUP
+  );
 }
+
+/** Whether the person is in a conversation no more, which left their list: they left it, or were removed. */
+export const hasLeft = ({ reason }: chat.ConversationRemoved): boolean =>
+  reason === chat.ConversationRemovalReason.LEFT ||
+  reason === chat.ConversationRemovalReason.REMOVED;
 
 /** The other person of a direct conversation (undefined for groups). */
 export function peerOf(

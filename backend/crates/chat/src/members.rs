@@ -3,6 +3,8 @@
 //! Every change locks the conversation first, so the member count, the
 //! "exactly one owner" rule and the system messages that tell the story
 //! stay consistent under concurrent changes.
+use std::collections::HashMap;
+
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{events, outbound, prelude::*};
 use tokuly_proto::chat as pb;
@@ -16,7 +18,7 @@ use crate::{
     events::{MEMBER_LEFT, MemberLeft},
     invites,
     model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
-    notices,
+    notices, secret,
     send::{Draft, Posted},
     shown,
 };
@@ -32,6 +34,8 @@ pub(crate) struct Departure {
     pub user_id: Uuid,
     /// The group had nobody left and was deleted.
     pub deleted: bool,
+    /// It is a secret talk: the devices left take theirs out of the group.
+    secret: bool,
     /// The member who inherited the group, when the owner went.
     pub new_owner: Option<Uuid>,
     posted: Vec<Posted>,
@@ -54,6 +58,11 @@ impl Chat {
         // Whoever is brought in is known to who brought them.
         shown::ensure_not_anonymous(&access.conv)?;
         self.ensure_accepted(&access)?;
+        let secret = access.conv.is_secret();
+        if secret {
+            self.ensure_secret_enabled()?;
+        }
+        let max_members = if secret { self.cfg.e2ee_max_group_members } else { self.cfg.max_group_members };
         let mut wanted: Vec<Uuid> = Vec::new();
         for id in user_ids {
             if *id != user_id && !wanted.contains(id) {
@@ -66,6 +75,13 @@ impl Chat {
         let friends = graph::friend_ids(core, user_id).await?;
         // Tokuly Bot needs no friendship, but a caller it would answer.
         let bot = self.bot_id().await?;
+        ensure!(
+            !secret || !wanted.contains(&bot),
+            precondition,
+            "NOT_IN_SECRET_TALK",
+            "Tokuly Bot has no device to read a secret talk with"
+        );
+        let blocks = if secret { secret::blocks_of(core, &wanted).await? } else { HashMap::new() };
         let bot = if wanted.contains(&bot) && access::find_member(core, conversation_id, bot).await?.is_none() {
             Some(self.bot_for(user_id).await?)
         } else {
@@ -92,6 +108,11 @@ impl Chat {
             "NOT_FRIENDS",
             "you can only add your friends to a group"
         );
+        if secret {
+            let mut together = access::everyone_in_tx(&mut tx, conversation_id).await?;
+            together.extend(&new);
+            secret::ensure_together(&blocks, &together)?;
+        }
         if !me.manages() {
             let removed: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM chat_removed_members WHERE conversation_id = $1 AND user_id = ANY($2))",
@@ -108,11 +129,10 @@ impl Chat {
             );
         }
         ensure!(
-            conv.member_count as usize + new.len() <= self.cfg.max_group_members as usize,
+            conv.member_count as usize + new.len() <= max_members as usize,
             precondition,
             "TOO_MANY_MEMBERS",
-            "a group can have at most {} members",
-            self.cfg.max_group_members
+            "a group can have at most {max_members} members"
         );
         // New members see the conversation from here on: nothing before
         // this point is visible to them, and nothing counts as unread.
@@ -160,6 +180,9 @@ impl Chat {
         for posted in &posted {
             self.announce(posted).await;
         }
+        if secret {
+            self.push_secret_changed(conversation_id).await;
+        }
         let added = self.members_to_proto(&access.conv, &access.me, &rows).await?;
         Ok((self.access(user_id, conversation_id).await?, added))
     }
@@ -188,6 +211,9 @@ impl Chat {
             .execute(&mut **tx)
             .await?;
         conv.member_count -= 1;
+        if conv.is_secret() {
+            secret::forget_member_tx(tx, conversation_id, user_id).await?;
+        }
         let call = self.drop_from_live_call(tx, conv, user_id).await?;
         let pov = self.cancel_pov_of_member(tx, conversation_id, user_id).await?;
         events::emit(
@@ -198,8 +224,16 @@ impl Chat {
             &MemberLeft { conversation_id, user_id, removed_by },
         )
         .await?;
-        let mut departure =
-            Departure { conversation_id, user_id, deleted: false, new_owner: None, posted: Vec::new(), call, pov };
+        let mut departure = Departure {
+            conversation_id,
+            user_id,
+            deleted: false,
+            secret: conv.is_secret(),
+            new_owner: None,
+            posted: Vec::new(),
+            call,
+            pov,
+        };
 
         if conv.member_count <= 0 {
             delete_conversation(tx, conversation_id).await?;
@@ -259,6 +293,9 @@ impl Chat {
             self.after_pov_closed(request).await;
         }
         self.push_conversation_shared(conversation_id).await;
+        if departure.secret {
+            self.push_secret_changed(conversation_id).await;
+        }
         if let Some(owner) = departure.new_owner {
             self.push_conversation_to(conversation_id, owner).await;
         }

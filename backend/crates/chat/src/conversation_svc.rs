@@ -5,7 +5,12 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::{chat::*, common::PageRequestView, media::AssetPurpose};
 
-use crate::{Chat, content, conversations::Settings, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
+use crate::{
+    Chat, content,
+    conversations::{NewGroup, Settings},
+    reactions::MAX_PINNED_MESSAGES,
+    state::PreferenceChange,
+};
 
 /// A page request with this RPC's default and maximum size.
 pub(crate) fn page_of(page: Option<&PageRequestView<'_>>, default: i64, max: i64) -> Page {
@@ -32,6 +37,7 @@ impl Chat {
             ring_seconds: seconds(self.cfg.ring_seconds),
             assist_enabled: self.assist_enabled_for(user_id).await?,
             secret_talk_enabled: self.cfg.e2ee_enabled,
+            max_secret_group_members: self.cfg.e2ee_max_group_members,
             max_secret_attachment_bytes: tokuly_media::max_upload_bytes(
                 &self.core,
                 AssetPurpose::ASSET_PURPOSE_CHAT_SECRET,
@@ -76,7 +82,13 @@ impl ConversationService for Chat {
             let user_id = ctx.user_id()?;
             let req = request.to_owned_message();
             let members = parse_ids(&req.member_ids)?;
-            let access = self.create_group(user_id, &req.name, &members, &req.icon_asset_id, req.anonymous).await?;
+            let access = self
+                .create_group(
+                    user_id,
+                    &members,
+                    NewGroup::Named { name: &req.name, icon_asset_id: &req.icon_asset_id, anonymous: req.anonymous },
+                )
+                .await?;
             let conversation = self.conversation_for(&access).await?;
             let personas = self.personas_in(access.me.user_id, &conversation).await?;
             ok(CreateGroupResponse { conversation: conversation.into(), personas, ..Default::default() })

@@ -1,404 +1,33 @@
 import * as mls from "ts-mls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type Claimed,
-  decodeEnvelope,
-  encodeEnvelope,
-  type MessagePage,
-  type NewKeyPackage,
-  type Plain,
-  type SecretApi,
-  SecretApiError,
-  SecretEngine,
-  type WelcomeIn,
-  type WireMessage,
-} from "./engine";
+import { type SecretApi, SecretApiError, SecretEngine } from "./engine";
 import { FileTooLarge, type PreparedFile, sendFile, UnreadableFile } from "./files";
 import { decodePayload, encodePayload, type MediaItem, type Payload } from "./payload";
 import type { SecretStore } from "./store";
+import {
+  ALICE,
+  BOB,
+  type Client,
+  client as clientOf,
+  FakeServer,
+  plainOf,
+  say,
+  send,
+  sync,
+  texts,
+} from "./testing/server";
 import { STORES } from "./testing/stores";
-
-/** The delivery service as the server runs it, in memory, with its rules. */
-class FakeServer {
-  private devices = new Map<string, { userId: string; session: string; key: Uint8Array }>();
-  /** Of every device there was. */
-  private keys = new Map<string, { userId: string; key: Uint8Array }>();
-  private keyPackages = new Map<string, Array<{ id: string } & NewKeyPackage>>();
-  /** A server that hands out KeyPackages also after their end. */
-  servesExpired = false;
-  private groups = new Map<string, { epoch: number; users: [string, string]; open: boolean }>();
-  private commits = new Map<string, Array<{ epoch: number; commit: Uint8Array }>>();
-  private welcomes = new Map<string, WelcomeIn>();
-  private messages = new Map<string, WireMessage[]>();
-  private claims = new Map<string, number>();
-  /** `<device>|<talk>` → the epoch it said it is at. */
-  readonly positions = new Map<string, number>();
-  private unsent = new Map<string, string[]>();
-  private seq = 0;
-  private ids = 0;
-  /** The object store: what was uploaded, by upload. */
-  readonly blobs = new Map<string, Uint8Array>();
-  /** message → its uploads. */
-  private attached = new Map<string, string[]>();
-  /** Everything a client told the server, in every call. */
-  readonly heard: unknown[] = [];
-  downloads = 0;
-  offline = false;
-
-  private id(): string {
-    this.ids += 1;
-    return `00000000-0000-4000-8000-${this.ids.toString(16).padStart(12, "0")}`;
-  }
-
-  talk(a: string, b: string, open = true): string {
-    const id = this.id();
-    this.groups.set(id, { epoch: 0, users: [a, b], open });
-    this.messages.set(id, []);
-    return id;
-  }
-
-  accept(conversationId: string): void {
-    const group = this.groups.get(conversationId);
-    if (group) group.open = true;
-  }
-
-  /** Signing out: the session's device goes. */
-  signOut(session: string): void {
-    for (const [id, device] of this.devices)
-      if (device.session === session) this.devices.delete(id);
-  }
-
-  epoch(conversationId: string): number {
-    return this.groups.get(conversationId)?.epoch ?? -1;
-  }
-
-  /** The ceiling was reached: only the newest commit is left. */
-  dropOldCommits(conversationId: string): void {
-    this.commits.set(conversationId, (this.commits.get(conversationId) ?? []).slice(-1));
-  }
-
-  /** KeyPackages in place of the ones a device published itself. */
-  replacePackages(deviceId: string, packages: NewKeyPackage[]): string[] {
-    if (packages.length)
-      this.keyPackages.set(
-        deviceId,
-        packages.map((made) => ({ id: this.id(), ...made })),
-      );
-    return packages.length ? (this.keyPackages.get(deviceId) ?? []).map((kp) => kp.id) : [];
-  }
-
-  /** The server names another key for a device than it did before. */
-  swapKey(userId: string, key: Uint8Array): void {
-    for (const device of this.devices.values()) if (device.userId === userId) device.key = key;
-  }
-
-  /** The device's KeyPackages that can still be used. */
-  usable(deviceId: string) {
-    const held = this.keyPackages.get(deviceId) ?? [];
-    return this.servesExpired ? held : held.filter((kp) => kp.expiresAt > Date.now());
-  }
-
-  /** The others were claimed: only the last-resort one is left. */
-  keepLast(deviceId: string): string | undefined {
-    const left = this.usable(deviceId).slice(-1);
-    this.keyPackages.set(deviceId, left);
-    return left[0]?.id;
-  }
-
-  deviceOf(session: string): string {
-    return [...this.devices].find(([, d]) => d.session === session)?.[0] ?? "";
-  }
-
-  serverMessages(conversationId: string): WireMessage[] {
-    return this.messages.get(conversationId) ?? [];
-  }
-
-  private own(userId: string, deviceId: string) {
-    const device = this.devices.get(deviceId);
-    if (!device || device.userId !== userId) throw new SecretApiError("DEVICE_NOT_FOUND");
-    return device;
-  }
-
-  private group(conversationId: string, userId: string) {
-    const group = this.groups.get(conversationId);
-    if (!group?.users.includes(userId)) throw new SecretApiError("CONVERSATION_NOT_FOUND");
-    return group;
-  }
-
-  private groupDevices(conversationId: string) {
-    const group = this.groups.get(conversationId);
-    return [...this.devices.entries()]
-      .filter(([, d]) => group?.users.includes(d.userId))
-      .map(([deviceId, d]) => ({
-        deviceId,
-        userId: d.userId,
-        signatureKey: d.key,
-        addable: this.usable(deviceId).length > 0,
-      }));
-  }
-
-  upload = async (sealed: Uint8Array): Promise<string> => {
-    const id = this.id();
-    this.blobs.set(id, sealed);
-    this.heard.push(sealed);
-    return id;
-  };
-
-  /** The API of one signed-in session. */
-  session(userId: string, session: string): SecretApi {
-    const api = this.api(userId, session);
-    return Object.fromEntries(
-      Object.entries(api).map(([name, work]) => [
-        name,
-        (...told: unknown[]) => {
-          this.heard.push(structuredClone(told));
-          return (work as (...args: unknown[]) => unknown)(...told);
-        },
-      ]),
-    ) as unknown as SecretApi;
-  }
-
-  private api(userId: string, session: string): SecretApi {
-    return {
-      registerDevice: async (signatureKey) => {
-        this.signOut(session);
-        const id = this.id();
-        this.devices.set(id, { userId, session, key: signatureKey });
-        this.keys.set(id, { userId, key: signatureKey });
-        return id;
-      },
-      listDevices: async () =>
-        [...this.devices.entries()].filter(([, d]) => d.userId === userId).map(([id]) => id),
-      uploadKeyPackages: async (deviceId, packages, replace) => {
-        this.own(userId, deviceId);
-        const held = replace ? [] : this.usable(deviceId);
-        if (held.length + packages.length > 20) throw new SecretApiError("TOO_MANY_KEY_PACKAGES");
-        for (const made of packages) held.push({ id: this.id(), ...made });
-        this.keyPackages.set(deviceId, held);
-        return held.map((kp) => kp.id);
-      },
-      getGroup: async (conversationId) => {
-        const group = this.group(conversationId, userId);
-        return { epoch: group.epoch, open: group.open, devices: this.groupDevices(conversationId) };
-      },
-      listDeviceKeys: async (conversationId, deviceIds) => {
-        const { users } = this.group(conversationId, userId);
-        if (deviceIds.some((id) => id.length !== 36)) throw new SecretApiError("INVALID_ID");
-        return deviceIds.flatMap((deviceId) => {
-          const known = this.keys.get(deviceId);
-          return known && users.includes(known.userId)
-            ? [{ deviceId, userId: known.userId, signatureKey: known.key }]
-            : [];
-        });
-      },
-      claimKeyPackages: async (conversationId, deviceId, deviceIds) => {
-        const group = this.group(conversationId, userId);
-        this.own(userId, deviceId);
-        if (!group.open) throw new SecretApiError("REQUEST_PENDING");
-        const used = (this.claims.get(userId) ?? 0) + 1;
-        if (used > 30) throw new SecretApiError("RATE_LIMITED");
-        this.claims.set(userId, used);
-        const allowed = new Set(this.groupDevices(conversationId).map((d) => d.deviceId));
-        const out: Claimed[] = [];
-        for (const target of deviceIds) {
-          if (target === deviceId || !allowed.has(target)) continue;
-          const held = this.usable(target);
-          // The last one is handed out without being used up.
-          const kp = held.length > 1 ? held.shift() : held[0];
-          this.keyPackages.set(target, held);
-          if (kp) out.push({ deviceId: target, keyPackageId: kp.id, keyPackage: kp.keyPackage });
-        }
-        return out;
-      },
-      commit: async (conversationId, deviceId, epoch, commit, welcomes) => {
-        const group = this.group(conversationId, userId);
-        this.own(userId, deviceId);
-        if (!group.open) throw new SecretApiError("REQUEST_PENDING");
-        const allowed = new Set(this.groupDevices(conversationId).map((d) => d.deviceId));
-        if (!welcomes.every((w) => allowed.has(w.deviceId)))
-          throw new SecretApiError("DEVICE_NOT_FOUND");
-        if (group.epoch !== epoch) throw new SecretApiError("STALE_EPOCH");
-        group.epoch += 1;
-        const list = this.commits.get(conversationId) ?? [];
-        list.push({ epoch, commit });
-        this.commits.set(conversationId, list);
-        for (const w of welcomes)
-          this.welcomes.set(`${w.deviceId}|${conversationId}`, {
-            conversationId,
-            epoch: group.epoch,
-            keyPackageId: w.keyPackageId,
-            welcome: w.welcome,
-          });
-        return group.epoch;
-      },
-      reportEpoch: async (conversationId, deviceId, epoch) => {
-        this.group(conversationId, userId);
-        this.own(userId, deviceId);
-        this.positions.set(`${deviceId}|${conversationId}`, epoch);
-      },
-      listCommits: async (conversationId, fromEpoch) => {
-        this.group(conversationId, userId);
-        return (this.commits.get(conversationId) ?? [])
-          .filter((c) => c.epoch >= fromEpoch)
-          .slice(0, 100);
-      },
-      listWelcomes: async (deviceId) => {
-        this.own(userId, deviceId);
-        return [...this.welcomes.entries()]
-          .filter(([key]) => key.startsWith(`${deviceId}|`))
-          .map(([, w]) => w);
-      },
-      deleteWelcome: async (deviceId, conversationId) => {
-        this.own(userId, deviceId);
-        this.welcomes.delete(`${deviceId}|${conversationId}`);
-      },
-      sendEncrypted: async (
-        conversationId,
-        clientId,
-        deviceId,
-        epoch,
-        ciphertext,
-        control,
-        assetIds,
-      ) => {
-        const group = this.group(conversationId, userId);
-        this.own(userId, deviceId);
-        const list = this.messages.get(conversationId) ?? [];
-        const existing = list.find((m) => m.senderId === userId && m.clientId === clientId);
-        if (existing) return existing;
-        if (!group.open) throw new SecretApiError("REQUEST_PENDING");
-        if (group.epoch !== epoch) throw new SecretApiError("STALE_EPOCH");
-        this.seq += 1;
-        const message: WireMessage = {
-          id: this.id(),
-          seq: this.seq,
-          senderId: userId,
-          clientId,
-          deleted: false,
-          encrypted: { ciphertext, epoch, deviceId, control },
-        };
-        list.push(message);
-        this.attached.set(message.id, assetIds);
-        return message;
-      },
-      locateFiles: async (messageId) =>
-        (this.attached.get(messageId) ?? []).flatMap((assetId) => {
-          const blob = this.blobs.get(assetId);
-          return blob ? [{ assetId, url: assetId, size: blob.length }] : [];
-        }),
-      download: async (url) => {
-        this.downloads += 1;
-        if (this.offline) throw new Error("no connection");
-        const blob = this.blobs.get(url);
-        if (!blob) throw new UnreadableFile("gone");
-        return blob;
-      },
-      listUnsent: async (conversationId, after) => {
-        this.group(conversationId, userId);
-        const all = this.unsent.get(conversationId) ?? [];
-        // Pages of two, so that a test with three walks on.
-        const messageIds = all.slice(after, after + 2);
-        const last = after + messageIds.length;
-        return { messageIds, last, hasMore: all.length > last };
-      },
-      listMessages: async (conversationId, position, limit): Promise<MessagePage> => {
-        this.group(conversationId, userId);
-        const all = this.messages.get(conversationId) ?? [];
-        let window: WireMessage[];
-        if (position.after !== undefined) {
-          const after = Number(position.after);
-          window = all.filter((m) => m.seq > after).slice(0, limit);
-        } else if (position.before !== undefined) {
-          const before = Number(position.before);
-          window = all.filter((m) => m.seq < before).slice(-limit);
-        } else window = all.slice(-limit);
-        const first = window[0]?.seq ?? this.seq + 1;
-        const last =
-          window.at(-1)?.seq ?? (position.after !== undefined ? Number(position.after) : this.seq);
-        return {
-          messages: window.map((m) => structuredClone(m)),
-          olderCursor: String(first),
-          hasOlder: all.some((m) => m.seq < first),
-          newerCursor: String(last),
-          hasNewer: all.some((m) => m.seq > last),
-        };
-      },
-    };
-  }
-
-  /** A message nobody can read, as if a client sent garbage. */
-  forge(conversationId: string, userId: string, ciphertext: Uint8Array): void {
-    this.seq += 1;
-    const deviceId = [...this.devices.entries()].find(([, d]) => d.userId === userId)?.[0] ?? "";
-    this.messages.get(conversationId)?.push({
-      id: this.id(),
-      seq: this.seq,
-      senderId: userId,
-      clientId: `forged-${this.seq}`,
-      deleted: false,
-      encrypted: { ciphertext, epoch: this.epoch(conversationId), deviceId, control: false },
-    });
-  }
-
-  /** Unsending: the server keeps a tombstone, and numbers it. */
-  unsend(conversationId: string, messageId: string): void {
-    const message = this.messages.get(conversationId)?.find((m) => m.id === messageId);
-    if (message) {
-      this.unsent.set(conversationId, [...(this.unsent.get(conversationId) ?? []), messageId]);
-      message.deleted = true;
-      message.encrypted = undefined;
-      for (const assetId of this.attached.get(messageId) ?? []) this.blobs.delete(assetId);
-      this.attached.delete(messageId);
-    }
-  }
-}
-
-const ALICE = "0a000000-0000-4000-8000-00000000000a";
-const BOB = "0b000000-0000-4000-8000-00000000000b";
 
 /** Of the kind the running tests are about. */
 let newStore: () => SecretStore;
 
-interface Client {
-  engine: SecretEngine;
-  store: SecretStore;
-  members: string[];
-  conversationId: string;
-}
-
-async function client(
+const client = (
   server: FakeServer,
   userId: string,
   session: string,
   conversationId: string,
   store: SecretStore = newStore(),
-): Promise<Client> {
-  const engine = await SecretEngine.create({ api: server.session(userId, session), store, userId });
-  return { engine, store, members: [ALICE, BOB], conversationId };
-}
-
-const sync = (c: Client) => c.engine.sync(c.conversationId, c.members);
-let sent = 0;
-const send = (c: Client, payload: Payload) => {
-  sent += 1;
-  return c.engine.send(c.conversationId, c.members, `client-${sent}`, payload);
-};
-const say = (c: Client, text: string) => send(c, { t: "text", text });
-
-async function texts(c: Client): Promise<string[]> {
-  const read = await c.engine.read(c.conversationId);
-  return [...read.values()].map((plain: Plain) =>
-    plain.kind === "message"
-      ? plain.payload.t === "text"
-        ? plain.payload.text
-        : plain.payload.t
-      : `<${plain.why}>`,
-  );
-}
-
-async function plainOf(c: Client, messageId: string): Promise<Plain | undefined> {
-  return (await c.engine.read(c.conversationId)).get(messageId);
-}
+) => clientOf(server, userId, session, conversationId, store, [ALICE, BOB]);
 
 describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
   beforeEach(() => {
@@ -548,7 +177,14 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     const api = server.session(ALICE, "a1");
     const [device] = await api.listDevices();
     await expect(
-      api.commit(talk, device as string, 0, new Uint8Array([1]), []),
+      api.commit(talk, device as string, {
+        epoch: 0,
+        commit: new Uint8Array([1]),
+        restart: false,
+        deviceIds: [device as string],
+        welcome: new Uint8Array(),
+        welcomed: [],
+      }),
     ).rejects.toMatchObject({
       reason: "STALE_EPOCH",
     });
@@ -665,7 +301,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
       userId: BOB,
       onPlain: (_, __, ids) => removed.push(...ids),
     });
-    expect(await again.sync(talk, bob.members)).toBe("ready");
+    expect(await again.sync(talk, bob.people)).toBe("ready");
     expect(await texts({ ...bob, engine: again })).toEqual(["what?", "nothing"]);
     expect(removed).toEqual(expect.arrayContaining(secrets.map((s) => s.id)));
     expect(JSON.stringify(await bob.store.list("plain/"))).not.toMatch(/typo|tpyo|two|three/);
@@ -922,11 +558,10 @@ describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
 
   async function sendFiles(server: FakeServer, from: Client, files: PreparedFile[], text = "") {
     const sealed = await Promise.all(files.map((file) => sendFile(file, server.upload, LIMIT)));
-    sent += 1;
     const message = await from.engine.send(
       from.conversationId,
-      from.members,
-      `client-${sent}`,
+      from.people,
+      crypto.randomUUID(),
       { t: "media", text, items: sealed.map(({ item }) => item) },
       sealed.flatMap(({ contents }) => contents),
     );
@@ -1032,7 +667,7 @@ describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
     const wrong: MediaItem = { ...item, file: { ...item.file, key: other.item.file.key } };
     const message = await alice.engine.send(
       alice.conversationId,
-      alice.members,
+      alice.people,
       "wrong-key",
       { t: "media", text: "", items: [wrong] },
       contents,
@@ -1174,7 +809,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       const engine = await SecretEngine.create({ api, store, userId });
       await engine.prepare();
       apis.push(api);
-      clients.push({ engine, store, members: [ALICE, BOB], conversationId: talk });
+      clients.push({ userId, engine, store, people: [ALICE, BOB], conversationId: talk });
     }
     for (const c of clients) expect(await sync(c)).toBe("ready");
     return { server, talk, clients, apis };
@@ -1448,19 +1083,15 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       const api = server.session(BOB, "b1");
       const own = server.deviceOf("b1");
       const epoch = server.epoch(bob.conversationId);
-      const last = (await api.listCommits(bob.conversationId, epoch - 1))[0]?.commit;
-      await api.commit(
-        bob.conversationId,
-        own,
+      const last = (await api.listCommits(bob.conversationId, epoch - 1))[0];
+      await api.commit(bob.conversationId, own, {
         epoch,
-        encodeEnvelope({
-          kind: "commit",
-          committer: own,
-          members: decodeEnvelope(last as Uint8Array)?.members ?? [],
-          mls: mls.encode(mls.mlsMessageEncoder, result.commit),
-        }),
-        [],
-      );
+        commit: mls.encode(mls.mlsMessageEncoder, result.commit),
+        restart: false,
+        deviceIds: last?.deviceIds ?? [],
+        welcome: new Uint8Array(),
+        welcomed: [],
+      });
     }
 
     it.each([
@@ -1514,11 +1145,14 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
   });
 
   describe("safety numbers", () => {
-    const number = async (c: Client) => (await c.engine.safety(c.conversationId))?.digits;
-    const codeOf = async (c: Client) => (await c.engine.safety(c.conversationId))?.code as string;
+    const friendOf = (c: Client) => (c.userId === ALICE ? BOB : ALICE);
+    const safety = (c: Client) => c.engine.safety(c.conversationId, friendOf(c));
+    const number = async (c: Client) => (await safety(c))?.digits;
+    const codeOf = async (c: Client) => (await safety(c))?.code as string;
     const compare = async (c: Client, other: Client) =>
       c.engine.compare(c.conversationId, await codeOf(other));
-    const mark = async (c: Client) => (await c.engine.devices(c.conversationId))?.compared;
+    const mark = async (c: Client) =>
+      (await c.engine.devices(c.conversationId))?.compared?.[friendOf(c)];
 
     it("are the same on both sides while the devices stay, through new keys and a group started over", async () => {
       const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
@@ -1526,7 +1160,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       const first = await number(alice);
       expect(first).toMatch(/^\d{60}$/);
       expect(await number(bob)).toBe(first);
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       const at = Date.now();
 
       pass(8);
@@ -1550,7 +1184,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       const { server, clients, talk } = await talking([ALICE, "a1"], [BOB, "b1"]);
       const [alice, bob] = clients as [Client, Client];
       const first = await number(alice);
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       const at = Date.now();
 
       const phone = await client(server, BOB, "b2", talk);
@@ -1569,7 +1203,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       expect(await number(alice)).toBe(first);
       expect(await mark(alice)).toEqual({ at, current: false });
       await sync(bob);
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       expect((await mark(alice))?.current).toBe(true);
 
       // Replaced: Bob signs out and in again.
@@ -1586,7 +1220,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
     it("lose the mark also when it is one's own device that is a new one", async () => {
       const { server, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
       const [alice, bob] = clients as [Client, Client];
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       const before = await number(alice);
       server.signOut("a1");
       // Bob takes the old one out; Alice's phone registers anew, and Bob lets that one in.
@@ -1598,6 +1232,18 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       expect((await mark(alice))?.current).toBe(false);
       expect(await number(alice)).not.toBe(before);
       expect(await number(alice)).toBe(await number(bob));
+    });
+
+    it("keep the mark of a talk from when a talk was of two people only", async () => {
+      const { clients, talk } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice] = clients as [Client];
+      const key = `devices/${talk}`;
+      const kept = await alice.store.get<object>(key);
+      await alice.store.write([[key, { ...kept, compared: { at: 7, current: true } }]]);
+      expect(await mark(alice)).toEqual({ at: 7, current: true });
+      await say(alice, "hi");
+      await sync(alice);
+      expect(await mark(alice)).toEqual({ at: 7, current: true });
     });
 
     it("differ when the server shows two people different devices", async () => {
@@ -1623,7 +1269,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
     it("differ when one side's group holds a leaf the other's does not", async () => {
       const { server, clients, talk } = await talking([ALICE, "a1"], [BOB, "b1"]);
       const [alice, bob] = clients as [Client, Client];
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       const before = await mark(alice);
       const phone = await client(server, BOB, "b2", talk);
       await phone.engine.prepare();
@@ -1632,7 +1278,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       // It marks nothing, takes nothing back and stops nothing.
       expect(await mark(alice)).toEqual(before);
       await say(alice, "still here");
-      expect(await compare(alice, bob)).toBe("same");
+      expect(await compare(alice, bob)).toEqual({ same: BOB });
       expect((await texts(alice)).at(-1)).toBe("still here");
     });
 
@@ -1670,9 +1316,9 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
       const alice = await client(server, ALICE, "a1", talk);
       const { clients } = await talking([ALICE, "x1"], [BOB, "x2"]);
       const elsewhere = clients[0] as Client;
-      expect(await alice.engine.safety(talk)).toBeUndefined();
+      expect(await safety(alice)).toBeUndefined();
       await sync(alice);
-      expect(await alice.engine.safety(talk)).toBeUndefined();
+      expect(await safety(alice)).toBeUndefined();
       expect(await alice.engine.compare(talk, await codeOf(elsewhere))).toBe("notReady");
 
       const bob = await client(server, BOB, "b1", talk);

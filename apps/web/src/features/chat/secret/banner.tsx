@@ -1,5 +1,5 @@
 import { isSecret, peerOf } from "@tokuly/core/chat";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -46,7 +46,7 @@ export function SecretBanner() {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => secretTalks.sync(conversation.id, membersOf(conversation), me.id)}
+          onClick={() => secretTalks.sync(conversation.id, peopleOf(conversation), me.id)}
         >
           {t("secret.retry")}
         </Button>
