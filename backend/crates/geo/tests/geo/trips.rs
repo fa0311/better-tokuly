@@ -254,7 +254,9 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
     // Each change has a higher revision than the one before, so an app keeps the later of two. Read again it is the same.
     let read_again = get_trip(&ctx, &ren, &trip.id).await.unwrap();
-    assert_eq!([&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision), [1, 2, 3, 3]);
+    let first = trip.revision;
+    let revisions = [&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision - first);
+    assert_eq!(revisions, [0, 1, 2, 2]);
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);
     assert!(ctx.seen_by(&ren, &aoi).await.unwrap().trip_id.is_empty());
