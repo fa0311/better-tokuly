@@ -41,8 +41,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   obtaining or minting a credential (signing in, passwords, devices, overlay widgets, the audio of a space
   or hangout; a call's is handed to a token with `chat:write`, a stream key to one with `live:broadcast`), appointing a
   stream's moderators, consent (to an application, an AI, training), the account itself (its age, export, deletion,
-  move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history
-  from before Tokuly, running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing
+  move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret talks, showing
+  friends [imported location history](geo.md), running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing
   an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
