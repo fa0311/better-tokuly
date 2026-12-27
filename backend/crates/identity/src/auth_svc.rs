@@ -16,7 +16,7 @@ use crate::{
     mailer::Link,
     password,
     session_source::AccountChanged,
-    sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
+    sessions::{Issued, NamedSession, REFRESH_COOKIE, cookie_value, ends_the_session},
     totp::SecondFactor,
     users::{self, UserRow},
 };
@@ -93,6 +93,12 @@ fn normalize_user_code(input: &str) -> String {
 /// The one answer to a wrong name or password.
 fn wrong_credentials() -> AppError {
     AppError::unauthenticated("INVALID_CREDENTIALS", "wrong email, handle or password")
+}
+
+/// The refresh token a request brings: in its body (a native client), else in the cookie.
+fn presented_refresh_token(in_body: &str, meta: &ClientMeta) -> String {
+    let token = if in_body.is_empty() { cookie_value(&meta.cookies, REFRESH_COOKIE) } else { Some(in_body) };
+    token.unwrap_or_default().to_owned()
 }
 
 fn link_invalid() -> AppError {
@@ -469,11 +475,7 @@ impl AuthService for Identity {
         request: ServiceRequest<'_, RefreshTokenRequest>,
     ) -> ServiceResult<AuthResponse> {
         let meta = ctx.client();
-        let presented = if request.refresh_token.is_empty() {
-            cookie_value(&meta.cookies, REFRESH_COOKIE).unwrap_or_default().to_owned()
-        } else {
-            request.refresh_token.to_owned()
-        };
+        let presented = presented_refresh_token(request.refresh_token, &meta);
         match self.refresh_session(&presented, &meta).await {
             Ok((issued, user)) => Ok(self.auth_response(issued, &user, &meta).await?),
             Err(e) => {
@@ -498,24 +500,14 @@ impl AuthService for Identity {
         handle(async {
             let meta = ctx.client();
             // Signing out must work even when the access token already expired.
-            if let Ok(Some(auth)) = ctx.maybe_auth() {
-                if request.all_sessions {
-                    self.revoke_all_sessions(auth.user_id, None).await?;
-                } else {
-                    self.revoke_session(auth.user_id, auth.session_id).await?;
+            let named = match ctx.maybe_auth() {
+                Ok(Some(auth)) => {
+                    Some(NamedSession { user_id: auth.user_id, session_id: auth.session_id, vouches: true })
                 }
-                self.log_security_event(
-                    auth.user_id,
-                    "SIGN_OUT",
-                    &meta,
-                    "",
-                    serde_json::json!({ "all": request.all_sessions }),
-                )
-                .await;
-            } else if let Some(token) = cookie_value(&meta.cookies, REFRESH_COOKIE) {
-                for (session_id, user_id) in self.sessions_behind(&[token.to_owned()]).await? {
-                    self.revoke_session(user_id, session_id).await?;
-                }
+                _ => self.signed_out_by(&presented_refresh_token(request.refresh_token, &meta), &meta).await?,
+            };
+            if let Some(NamedSession { user_id, session_id, vouches }) = named {
+                self.sign_out_device_account(&meta, user_id, session_id, request.all_sessions && vouches).await?;
             }
             // A shared computer: every account of this device goes, the parked ones too.
             if request.all_accounts_on_device {
@@ -525,8 +517,7 @@ impl AuthService for Identity {
                     request.parked_refresh_tokens.iter().take(16).map(|t| t.to_string()).collect()
                 };
                 for (session_id, user_id) in self.sessions_behind(&parked).await? {
-                    self.revoke_session(user_id, session_id).await?;
-                    self.log_security_event(user_id, "SIGN_OUT", &meta, "", serde_json::json!({ "all": false })).await;
+                    self.sign_out_device_account(&meta, user_id, session_id, false).await?;
                 }
             }
             let response = Response::new(SignOutResponse::default());
