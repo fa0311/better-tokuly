@@ -266,9 +266,6 @@ impl Chat {
             "a group can have at most {max_members} members"
         );
         self.ensure_friends(user_id, &others).await?;
-        if group_kind == kind::SECRET_GROUP {
-            secret::ensure_together(&secret::blocks_of(core, &others).await?, &others)?;
-        }
         let icon = if icon_asset_id.is_empty() { None } else { Some(self.resolve_icon(user_id, icon_asset_id).await?) };
         core.cache
             .rate_limit(&format!("chat-group-create:{user_id}"), 20, std::time::Duration::from_secs(3600))

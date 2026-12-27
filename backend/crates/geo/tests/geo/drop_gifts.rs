@@ -88,6 +88,11 @@ impl Three {
     }
 }
 
+/// Whether 300 stands in it as a number: ids and times hold those digits by chance.
+fn says_300(text: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric()).any(|word| word == "300")
+}
+
 #[tokio::test]
 async fn the_first_who_opens_it_finds_all_of_it() {
     let three = funded().await;
@@ -101,10 +106,10 @@ async fn the_first_who_opens_it_finds_all_of_it() {
     let there = json!({ "state": "DROP_GIFT_STATE_THERE" });
     assert_eq!(three.get(ren, &id).await.unwrap()["gift"], there);
     let on_map = serde_json::to_string(&ctx.happenings(ren).await).unwrap();
-    assert!(on_map.contains("コイン入り") && !on_map.contains("300"), "{on_map}");
+    assert!(on_map.contains("コイン入り") && !says_300(&on_map), "{on_map}");
     let told = ctx.notifications_for(ren.id, "geo.drop").await;
     let told = serde_json::to_string(&told.iter().map(|told| format!("{told:?}")).collect::<Vec<_>>()).unwrap();
-    assert!(told.contains("コインのギフト入り") && !told.contains("300"), "{told}");
+    assert!(told.contains("コインのギフト入り") && !says_300(&told), "{told}");
 
     let found = three.find(ren, &id).await;
     assert_eq!(found["gift"], json!({ "state": "DROP_GIFT_STATE_FOUND", "foundCoins": "210" }));
