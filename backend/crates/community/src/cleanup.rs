@@ -341,7 +341,8 @@ impl Community {
                 self.push_thread_removed(&thread).await;
             }
             REPLY => {
-                let Some(reply) = self.reply_by_id(removed.subject_id).await? else { return Ok(()) };
+                // Also one whose thread is down: it stays away when that comes back.
+                let Some(reply) = self.reply_retained(removed.subject_id).await? else { return Ok(()) };
                 let mut tx = db.begin().await?;
                 if self.remove_reply(&mut tx, &reply).await? {
                     let entry = log(reply.community_id)

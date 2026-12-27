@@ -23,7 +23,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
-    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
+    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC},
     text::clean,
 };
 use tokuly_identity::session_source::AccountChanged;
@@ -602,18 +602,23 @@ impl Admin {
         Ok(done)
     }
 
-    /// Gives back what a removal took. `false` when it was not kept.
+    /// Gives back what a removal took, or has it wait for what it hangs on, where
+    /// that is down itself. `false` when it was not kept.
     async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<bool> {
         let Some((subject_type, subject_id)) = decision.subject() else { return Ok(false) };
-        if !takedown::reverse(conn, decision.id).await? {
+        let reversal = takedown::reverse(&self.core.takedowns, &mut *conn, decision.id).await?;
+        let waits_for = reversal.handed_over.as_ref().map(|handed| handed.to);
+        if let Some(handed) = &reversal.handed_over {
+            self.hand_uploads_over(&mut *conn, handed).await?;
+        } else if let Some(restored) = &reversal.given_back {
+            core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", subject_id), Some(staff.id), restored)
+                .await?;
+        } else {
             return Ok(false);
         }
-        let restored = Restored { action_id: decision.id, subject_type, subject_id };
-        core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", subject_id), Some(staff.id), &restored)
-            .await?;
         Audit::by(staff, "content.restored")
             .subject(subject_type, subject_id, decision.target_user_id, decision.target_hidden)
-            .after(serde_json::json!({ "action_id": decision.id }))
+            .after(serde_json::json!({ "action_id": decision.id, "waits_for": waits_for }))
             .record(conn)
             .await?;
         Ok(true)

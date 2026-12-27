@@ -456,13 +456,16 @@ impl Admin {
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        // Nobody can appeal for content without an owner: nothing is kept of it.
-        if removal.owner_id.is_some() {
-            let subject = (removal.subject_type, removal.subject_id);
-            let holders =
-                takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await?;
-            if let Some(holders) = holders {
-                self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
+        // Nobody can appeal for content without an owner: nothing is kept of it. What a takedown of the content it
+        // hangs on has of it is taken from there, or it would come back with that.
+        let subject = (removal.subject_type, removal.subject_id);
+        let takedowns = &self.core.takedowns;
+        if removal.owner_id.is_some() || takedown::is_held_by_another(takedowns, &mut *conn, subject).await? {
+            if let Some(taken) = takedown::keep(takedowns, &mut *conn, action.id, subject, removal.owner_id).await? {
+                self.keep_uploads(&mut *conn, action.id, subject, &taken).await?;
+            }
+            if removal.owner_id.is_none() {
+                self.let_go_of(&mut *conn, action.id, Some(staff.id)).await?;
             }
         }
         let event = ContentRemoved {

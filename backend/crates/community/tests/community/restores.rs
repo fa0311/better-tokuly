@@ -136,3 +136,48 @@ async fn the_pictures_of_a_thread_and_its_replies_come_back_with_it() {
     of_staying.is_only_the_cases().await;
     of_thread.is_only_the_cases().await;
 }
+
+/// A reply that was taken down by itself has a mark of its own: the thread brings back the others, and a reply that is
+/// given back while the thread is down is seen with the thread.
+#[tokio::test]
+async fn a_reply_taken_down_by_itself_does_not_come_back_with_its_thread() {
+    let ctx = start().await;
+    let (owner, author) = (ctx.app.user("Owner").await, ctx.app.user("Author").await);
+    let community = ctx.public(&owner).await;
+    ctx.join(&author, &community).await;
+    let general = ctx.general(&owner, &community).await;
+    let (threads, replies) = (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY);
+    let take = async |kind: SubjectType, id: &str| {
+        let takedown = ctx.app.take_down(kind, id).await;
+        ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+        takedown
+    };
+    let give = async |takedown: &tokuly_testkit::Takedown| {
+        ctx.app.reverse_takedown(takedown).await;
+        ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    };
+    for (reply_first, thread_back_first) in [(true, true), (true, false), (false, true), (false, false)] {
+        let thread = ctx.thread(&author, &general, "スレッド", "本文").await;
+        let reply = ctx.reply(&author, &thread, "ひどいこと").await;
+        ctx.reply(&owner, &thread, "ふつうのこと").await;
+        let (of_reply, of_thread) = if reply_first {
+            let of_reply = take(replies, &reply.id).await;
+            (of_reply, take(threads, &thread.id).await)
+        } else {
+            let of_thread = take(threads, &thread.id).await;
+            (take(replies, &reply.id).await, of_thread)
+        };
+        if thread_back_first {
+            give(&of_thread).await;
+            let texts: Vec<_> = ctx.replies(Some(&owner), &thread.id).await.into_iter().map(|r| r.body).collect();
+            assert_eq!(texts, ["ふつうのこと"], "reply first: {reply_first}");
+            give(&of_reply).await;
+        } else {
+            give(&of_reply).await;
+            assert!(ctx.get_thread(Some(&owner), &thread.id).await.is_err(), "reply first: {reply_first}");
+            give(&of_thread).await;
+        }
+        assert_eq!(ctx.replies(Some(&owner), &thread.id).await.len(), 2);
+        assert_eq!(ctx.get_thread(Some(&owner), &thread.id).await.unwrap().reply_count, 2);
+    }
+}

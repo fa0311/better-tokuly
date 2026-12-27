@@ -412,7 +412,8 @@ sent anywhere.
   content are not these. Reversed, they show the upload as they did: to the same people, until the same end, at
   addresses with an end if that was all they gave out. One that waited for a moderator goes on waiting. An upload that was
   itself taken down stays away when a note that shows it comes back, and is deleted once that is final, whatever becomes
-  of the note. Content that ended meanwhile (an unsent message) does not show it again. Until it is decided a
+  of the note. Content that ended meanwhile (an unsent message) does not show it again. Where the rows of something go from
+  one takedown to [another](admin.md#behaviour), its marks go along (`hand_over`). Until it is decided a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
   short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was
