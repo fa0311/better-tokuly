@@ -113,7 +113,7 @@ starts the reconnect grace of a stream on air; a publisher on a path nobody may 
 compared, so a restart of MediaMTX or of the worker loses nothing; when MediaMTX is unreachable for minutes its
 encoders are taken for gone.
 
-Viewer count is the largest of: readers of the path (with those this server passes HLS on to), connections subscribed to `live:<id>`, and players reporting with
+Viewer count is the largest of: readers of the path (with those this server passes HLS on to, from the first file they fetch), connections subscribed to `live:<id>`, and players reporting with
 `ReportWatching`. The streamer counts in none of them. Guests are whatever `client_id` a request names, so only a few
 anonymous viewers per address count in one stream's audience, and directories ("live now", by game, by category) rank
 by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move. An embed on
@@ -152,7 +152,9 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   at longer and longer intervals up to half a minute. When the playlist or the pictures of the one its size asks for
   fail, the next larger one plays, and the smaller is asked for again after half a minute (`loadable-cap.ts`). A
   WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
-  there. The apps hand the playlist to the player of the system, which chooses by itself.
+  there. A viewer who came before the lower qualities were made has the gear all the same: the entry says they are
+  not ready, reads the playlist again while the menu is open and offers them once they are there. A picture that runs is
+  not stopped for them; one that stands still opens again by itself. The apps hand the playlist to the player of the system, which chooses by itself.
 
 ### Gifts and money
 

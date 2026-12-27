@@ -1,4 +1,4 @@
-//! Background work: the event consumer and the maintenance timer.
+//! Background work: the event consumer and the timers.
 //!
 //! One durable consumer, `ask`, handles both this domain's own delivery
 //! events (see `delivery.rs`) and what other domains announce (see
@@ -30,6 +30,14 @@ impl Kind for Purge {
     const KIND: JobKind = JobKind::worker("ask.purge");
 }
 
+/// Pays the rewards of poll rounds that could not be paid when the round ended, every minute.
+struct Rewards;
+
+impl Kind for Rewards {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("ask.rewards");
+}
+
 impl Ask {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
@@ -40,6 +48,19 @@ impl Ask {
                 match ask.purge().await? {
                     0 => {}
                     rows => tracing::info!(rows, "purged expired ask data"),
+                }
+                Ok(())
+            }
+        });
+
+        let ask = self.clone();
+        // Again after success: a reward has its key, and is paid once.
+        self.core.jobs.every(Rewards, Schedule::EveryMinutes(1, 0), move || {
+            let ask = ask.clone();
+            async move {
+                match ask.settle_unpaid_rounds().await? {
+                    0 => {}
+                    rounds => tracing::info!(rounds, "settled rewards of poll rounds that were still owed"),
                 }
                 Ok(())
             }

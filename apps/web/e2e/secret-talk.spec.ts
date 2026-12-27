@@ -164,6 +164,50 @@ test("an unsent message leaves the other browser, also when it was away meanwhil
   await theirs.context().close();
 });
 
+test("a message shows once it is decrypted, and says that it is there when that takes long", async ({
+  page,
+  browser,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await say(page, "ひとつめ");
+  await expect(theirs.getByText("ひとつめ")).toBeVisible();
+
+  // Everything the list showed from here on, however short.
+  await theirs.getByTestId("message-list").evaluate((list) => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      seen.add(list.textContent ?? "");
+    }).observe(list, { childList: true, subtree: true, characterData: true });
+  });
+  const seen = () =>
+    theirs.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen].join("\n"));
+  const reading = async (ms: number) => {
+    await theirs.route("**/tokuly.chat.v1.MessageService/ListMessages", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await route.continue();
+    });
+  };
+  await reading(500);
+  await say(page, "ふたつめ");
+  await expect(theirs.getByText("ふたつめ")).toBeVisible();
+  expect(await seen()).not.toContain("復号中");
+
+  await theirs.unrouteAll({ behavior: "wait" });
+  await reading(4000);
+  await say(page, "みっつめ");
+  await expect(theirs.getByText("復号中")).toBeVisible();
+  await expect(theirs.getByText("みっつめ")).toBeVisible();
+  await expect(theirs.getByText("復号中")).toHaveCount(0);
+  await theirs.unrouteAll({ behavior: "wait" });
+  await theirs.context().close();
+});
+
 test("a device that joins a talk is said and listed, and its owner signs it out", async ({
   page,
   me,
