@@ -47,9 +47,9 @@ describe("cutting a stream on air", () => {
 
   it("asks for the recording of the range by the clock, and for the clip by its seconds", () => {
     const range = { start: 570, end: 599.96 };
-    const url = clipRecordingUrl("https://m.example/get?path=x", Date.UTC(2026, 0, 1), range);
+    const url = clipRecordingUrl("https://m.example/index.m3u8?t=x", Date.UTC(2026, 0, 1), range);
     expect(url).toBe(
-      "https://m.example/get?path=x&start=2026-01-01T00%3A09%3A30.000Z&duration=30.0",
+      "https://m.example/index.m3u8?t=x&start=2026-01-01T00%3A09%3A30.000Z&duration=30",
     );
     expect(clipRequest({ streamId: "s" }, { title: " 名場面 ", adultsOnly: true }, range)).toEqual({
       streamId: "s",
@@ -67,14 +67,14 @@ describe("what a stream's clips are cut from", () => {
   const stream = (
     status: live.StreamStatus,
     visibility: common.Visibility,
-    more: { playback?: { dvrGetUrl: string }; archiveVideoId?: string } = {},
+    more: { playback?: { dvrUrl: string }; archiveVideoId?: string } = {},
   ) =>
     create(live.StreamSchema, {
       summary: { id: "s1", status, visibility },
       archiveStatus: more.archiveVideoId ? ArchiveStatus.READY : ArchiveStatus.PENDING,
       ...more,
     });
-  const dvr = { playback: { dvrGetUrl: "https://m.example/get" } };
+  const dvr = { playback: { dvrUrl: "https://m.example/index.m3u8" } };
 
   it("is the stream on air, then its archive once that is ready", () => {
     expect(clipSourceOf(stream(StreamStatus.LIVE, Visibility.PUBLIC, dvr))).toEqual({

@@ -4,6 +4,7 @@ import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
+  hasRead,
   isAnonymous,
   isGone,
   isGroup,
@@ -679,8 +680,7 @@ function Open({
         ? t("message.readCount", { count: message.readCount })
         : undefined;
     const peer = peerOf(conversation, me.id);
-    const peerSeq = peer ? cursors?.[peer.id] : undefined;
-    return (peerSeq !== undefined && peerSeq >= message.seq) || message.readCount > 0
+    return (peer && hasRead(cursors?.[peer.id], message)) || message.readCount > 0
       ? t("message.read")
       : undefined;
   };

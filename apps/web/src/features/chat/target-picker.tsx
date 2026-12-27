@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { canWrite, isGroup, peerOf, whoIn } from "@tokuly/core/chat";
+import { canWrite, isGroup, isSecret, peerOf, whoIn } from "@tokuly/core/chat";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -27,6 +27,7 @@ export interface Target {
 /**
  * Picks where to send something: the viewer's conversations, then the
  * friends they have not talked to yet, with one search over both.
+ * A secret talk is not among them: what is sent from here goes through the server in the clear.
  */
 export function TargetPicker({
   selected,
@@ -48,6 +49,7 @@ export function TargetPicker({
   const conversations = (list.data?.pages.flatMap((page) => page.conversations) ?? []).filter(
     (conversation) =>
       canWrite(conversation) &&
+      !isSecret(conversation) &&
       matchesQuery(conversation, myId, query, whoIn(queryClient, conversation.id)),
   );
   const talkedTo = new Set(

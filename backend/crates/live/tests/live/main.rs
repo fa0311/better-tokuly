@@ -12,5 +12,6 @@ mod mediamtx;
 mod owner_locks;
 mod reconciler;
 mod revocation;
+mod rewinding;
 mod standing;
 mod streams;

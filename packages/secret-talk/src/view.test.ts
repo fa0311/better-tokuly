@@ -272,6 +272,26 @@ describe("a secret talk's messages on screen", () => {
     expect(show([a], {}, "ready", { devices }).at(-1)?.seq).toBe(0n);
   });
 
+  it("names whose device went also when they are no member any more", () => {
+    const removed = create(chat.MessageSchema, {
+      id: "s",
+      seq: 1n,
+      kind: chat.MessageKind.SYSTEM,
+      createdAt: timestampFromMs(1000),
+      system: {
+        type: chat.SystemEventType.MEMBER_REMOVED,
+        targets: [
+          accountPerson(create(common.UserSummarySchema, { id: "ren", displayName: "Ren" })),
+        ],
+      },
+    });
+    const devices: TalkDevices = {
+      now: [],
+      changes: [{ deviceId: "d1", userId: "ren", epoch: 2, change: "left", at: 1 }],
+    };
+    expect(show([removed], {}, "ready", { devices }).at(-1)?.text).toBe("Ren left");
+  });
+
   it("dates a device's line by when it was seen, also once a later message stands below it", () => {
     const DAY = 24 * 3600 * 1000;
     const at = (id: string, seq: number, epoch: number, day: number) => {
