@@ -29,7 +29,7 @@ describe("the files of a reported message", () => {
 
   it("leave the device only when asked for, and once", async () => {
     const read = vi.fn(async ({ assetId }: { assetId: string }) => file(assetId));
-    const send = vi.fn(async ({ part }: DecryptedFile) => {
+    const send = vi.fn(async ({ part }: DecryptedFile, _purpose: media.AssetPurpose) => {
       if (part.url === "b" && send.mock.calls.length === 2) throw new Error("no network");
       return `up-${part.url}`;
     });
