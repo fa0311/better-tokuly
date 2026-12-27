@@ -568,6 +568,9 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     said, so it stays readable there after the server's copy is gone and leaves when the message is unsent. One that is gone,
     or is not what the message says, is said to be so in the room it takes; a failed download can be tried again.
     A device that joined later reads the files of no message from before.
+- **Arriving.** A message that arrives while the talk is open shows once it is decrypted, so that what is above it moves
+  once. After 1.5 seconds (`HELD_BACK_MS`), or when it cannot be read, a one-line placeholder stands for it; it counts as
+  read only once either is on the screen.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
 - **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
