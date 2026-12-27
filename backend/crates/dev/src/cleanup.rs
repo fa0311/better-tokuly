@@ -33,15 +33,14 @@ pub const ACCOUNT_TOPICS: &[&str] = &[
 impl Dev {
     /// Handles one of [`ACCOUNT_TOPICS`]. Events arrive at least once and
     /// not always in order, so every branch gives the same result when it
-    /// runs twice or late: what a ban or a password change revokes is what
-    /// existed when it happened (`occurred_at`), not what exists now.
+    /// runs twice or late: what a ban revokes is what existed when it
+    /// happened (`occurred_at`), and what a password change revokes is what
+    /// was made under another password than the one of now.
     pub async fn on_account_event(&self, event: &Event) -> AppResult<()> {
         match event.topic.as_str() {
             "identity.user.banned" => self.on_user_banned(event.data::<UserRef>()?.user_id, event.occurred_at).await,
             "identity.user.unbanned" => self.judge_afresh(event.data::<UserRef>()?.user_id).await,
-            "identity.user.password_changed" => {
-                self.on_password_changed(event.data::<UserRef>()?.user_id, event.occurred_at).await
-            }
+            "identity.user.password_changed" => self.on_password_changed(event.data::<UserRef>()?.user_id).await,
             // The answer may be under the minimum age: the account's tokens and
             // its bots' stop at once (`verify`), not when the cached answer expires.
             "identity.user.birthdate_given" => self.judge_afresh(event.data::<UserRef>()?.user_id).await,
@@ -127,9 +126,10 @@ impl Dev {
     }
 
     /// A changed password ends every personal and bot token its owner made
-    /// before the change.
-    pub async fn on_password_changed(&self, user_id: Uuid, changed_at: Time) -> AppResult<()> {
-        self.revoke_tokens_created_by(user_id, "password_changed", Some(changed_at)).await?;
+    /// under the one before. Not by the time of the event, which is when the
+    /// change began: a token made between that and the commit is one of them.
+    pub async fn on_password_changed(&self, user_id: Uuid) -> AppResult<()> {
+        self.revoke_tokens_with_stale_password(user_id).await?;
         Ok(())
     }
 

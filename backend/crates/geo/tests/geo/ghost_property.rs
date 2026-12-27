@@ -267,6 +267,11 @@ impl World {
                 json!({ "userId": aoi_id, "bounds": around(spots.abroad), "zoom": 15.0 }),
             ),
             ("geo.v1.FootprintService/GetCells", json!({ "userId": aoi_id, "bounds": around(spots.aoi), "zoom": 4.0 })),
+            // All friends' at once: as fine as they come, their parents, and where she may have gone.
+            ("geo.v1.FootprintService/GetTurf", json!({ "bounds": around(spots.aoi), "zoom": 15.0 })),
+            ("geo.v1.FootprintService/GetTurf", json!({ "bounds": around(spots.aoi), "zoom": 9.0 })),
+            ("geo.v1.FootprintService/GetTurf", json!({ "bounds": around(spots.aoi), "zoom": 4.0 })),
+            ("geo.v1.FootprintService/GetTurf", json!({ "bounds": around(spots.abroad), "zoom": 15.0 })),
             ("geo.v1.FootprintService/GetStats", json!({ "userId": aoi_id })),
             ("geo.v1.FootprintService/GetStats", json!({})),
             ("geo.v1.FootprintService/GetLeaderboard", json!({ "scope": "LEADERBOARD_SCOPE_FRIENDS" })),

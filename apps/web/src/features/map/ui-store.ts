@@ -1,4 +1,5 @@
 import type { geo } from "@tokuly/api";
+import type { TurfSpot } from "@tokuly/core/footprints/turf";
 import type { FlagSubject, Happening } from "@tokuly/core/happenings";
 import type { MapPoint, PostRef } from "@tokuly/core/map";
 import type { Middle } from "@tokuly/core/meet";
@@ -28,6 +29,8 @@ export type Panel =
   | { kind: "flag"; flag: FlagSubject }
   /** The places around the middle of the friends who were picked, as they stood then. */
   | { kind: "meet"; middle: Middle }
+  /** Who knows a cell of turf. */
+  | { kind: "turf"; spot: TurfSpot }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 

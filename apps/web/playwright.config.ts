@@ -25,7 +25,7 @@ export default defineConfig({
   workers: e2eWorkers(),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: [["list"]],
+  reporter: [["list"], ["./e2e/skip-reasons.ts"]],
   timeout: 45_000,
   expect: { timeout: 10_000 },
   use: {

@@ -22,6 +22,9 @@ async fn an_api_token_used_during_the_change_outlives_the_previous_secret() {
     let (_, unused) = personal_token(&before, &alice, &["identity:read"]).await;
 
     let during = start_with_secret(NEW, OLD).await;
+    // A late event about the password they were made under: their mark is still of the old secret.
+    let late = event("identity.user.password_changed", serde_json::json!({ "user_id": alice.id }));
+    during.dev.on_account_event(&late).await.unwrap();
     for _ in 0..2 {
         assert!(whoami(&during, &with_token(&alice, &used)).await.is_ok(), "found under the old hash, then the new");
     }

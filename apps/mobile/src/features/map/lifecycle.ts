@@ -3,6 +3,7 @@ import { clearHappenings } from "./happenings/store";
 import { useLocations } from "./locations-store";
 import { leaveSharing } from "./sharing";
 import { endCountdown } from "./sos-store";
+import { setTurf } from "./turf/store";
 
 /**
  * Nothing more is sent for the account, and the server hears that it stopped
@@ -14,6 +15,7 @@ export default {
   forget() {
     useLocations.getState().clear();
     clearHappenings();
+    setTurf(false);
     endCountdown();
   },
 } satisfies AccountLifecycle;

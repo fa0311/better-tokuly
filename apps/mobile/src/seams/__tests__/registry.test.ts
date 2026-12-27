@@ -36,6 +36,7 @@ describe("the seam registries", () => {
     expect(areasOf("profile")).toEqual([
       "ask",
       "community",
+      "emoji",
       "federation",
       "footprints",
       "friends",
