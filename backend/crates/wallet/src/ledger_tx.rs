@@ -220,6 +220,22 @@ pub enum Hides {
     Payer,
 }
 
+/// The platform's fee of `amount` coins at `percent` (0-100). Every fee is
+/// worked out here. It is rounded up: rounded down, an amount small enough
+/// would carry none, and a price cut into such amounts neither.
+pub fn fee_of(amount: i64, percent: u32) -> i64 {
+    (amount * i64::from(percent) + 99) / 100
+}
+
+/// The least amount of which anything is left after the fee; 1 where the fee
+/// is all of it, and nothing ever is.
+pub fn least_with_fee(percent: u32) -> i64 {
+    match 100 - i64::from(percent) {
+        ..=0 => 1,
+        kept => (100 + kept - 1) / kept,
+    }
+}
+
 /// Coins of one user that become the earnings of another, minus the platform
 /// fee: what [`transfer`] moves.
 #[derive(Debug, Clone, Copy)]
@@ -227,7 +243,7 @@ pub struct Transfer<'a> {
     pub from: Uuid,
     pub to: Uuid,
     pub amount: i64,
-    /// 0-100, of `amount`, rounded down.
+    /// 0-100, of `amount` ([`fee_of`]).
     pub fee_percent: u32,
     pub reason: &'a str,
     pub key: &'a str,
@@ -267,7 +283,7 @@ pub async fn transfer(
 ) -> AppResult<TransferReceipt> {
     transfer.check()?;
     let Transfer { from, to, amount, fee_percent, reason, key, memo, hides } = transfer;
-    let fee = amount * i64::from(fee_percent) / 100;
+    let fee = fee_of(amount, fee_percent);
     let net = amount - fee;
     // Lock both accounts in a stable order so opposite transfers cannot deadlock.
     let (first, second) = if from < to { (from, to) } else { (to, from) };
@@ -288,10 +304,8 @@ pub async fn transfer(
     let payer = if first == from { first_balance } else { second_balance };
     ensure!(payer.coins >= amount, precondition, "INSUFFICIENT_COINS", "not enough coins");
     spending::check(tx, from, ceiling.0, amount).await?;
-    let mut postings = vec![(Account::Coins.of(from), -amount), (Account::Earnings.of(to), net)];
-    if fee > 0 {
-        postings.push((system::FEES.to_owned(), fee));
-    }
+    let postings =
+        [(Account::Coins.of(from), -amount), (Account::Earnings.of(to), net), (system::FEES.to_owned(), fee)];
     let entry =
         NewEntry { kind: "transfer", reason, key, from: Some(from), to: Some(to), amount, fee, refund_of: None, memo };
     let entry_id = post(tx, entry, &postings).await?;
@@ -397,10 +411,11 @@ async fn refund_inner(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason
                 "REFUND_IMPOSSIBLE",
                 "the recipient already withdrew these earnings"
             );
-            let mut postings = vec![(Account::Earnings.of(recipient), -net), (Account::Coins.of(payer), amount)];
-            if fee > 0 {
-                postings.push((system::FEES.to_owned(), -fee));
-            }
+            let postings = [
+                (Account::Earnings.of(recipient), -net),
+                (Account::Coins.of(payer), amount),
+                (system::FEES.to_owned(), -fee),
+            ];
             let entry = NewEntry {
                 kind: "refund",
                 reason,
@@ -715,4 +730,31 @@ pub async fn close_account(tx: &mut Transaction<'_, Postgres>, user_id: Uuid) ->
     }
     sqlx::query("DELETE FROM wallet_accounts WHERE user_id = $1").bind(user_id).execute(&mut **tx).await?;
     Ok(closing_entry)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fee_is_rounded_up() {
+        assert_eq!([1, 2, 3, 4, 10, 15, 100].map(|amount| fee_of(amount, 30)), [1, 1, 1, 2, 3, 5, 30]);
+        assert_eq!((fee_of(7, 0), fee_of(7, 100), fee_of(100_000_000, 30)), (0, 7, 30_000_000));
+        // Cut into parts, an amount never carries less.
+        for percent in 0..=100 {
+            for part in 1..=20 {
+                assert!(fee_of(part, percent) * 12 >= fee_of(part * 12, percent), "{part} at {percent}");
+            }
+        }
+    }
+
+    #[test]
+    fn of_the_least_amount_something_is_left() {
+        assert_eq!([0, 1, 30, 50, 51, 99, 100].map(least_with_fee), [1, 2, 2, 2, 3, 100, 1]);
+        for percent in 0..100 {
+            let least = least_with_fee(percent);
+            assert!(least - fee_of(least, percent) > 0, "{percent}");
+            assert_eq!(least - 1, fee_of(least - 1, percent), "{percent}");
+        }
+    }
 }

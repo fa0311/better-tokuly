@@ -284,6 +284,9 @@ impl Ask {
         // about the sender.
         let memo = serde_json::json!({ "flame_id": flame.id, "hint": position + 1 });
         let ledger_key = format!("{HINT_REASON}:{}:{position}", flame.id);
+        // Paid without being given, by the release before (migration 1814): what was paid then counts, whatever the
+        // price is by now.
+        let price = ledger_tx::find_by_key(&mut tx, &ledger_key).await?.map_or(price, |paid| paid.amount);
         let charge = ledger_tx::spend(&mut tx, receiver, price, HINT_REASON, &ledger_key, &memo).await?;
         // Whichever request stored this position's hint first, every
         // request that asked for it is remembered as having bought it.

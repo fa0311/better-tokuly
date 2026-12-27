@@ -90,13 +90,17 @@ A season is a calendar month on each player's own calendar, finalized when it is
 snapshot of XP and rank among friends who took part; the top third of each group wins the month's badge, first place
 in a group of three or more is a champion, groups of one have no contest.
 
+A mission's reward is claimed by the person, never by an application's token
+([why](dev.md#coins-a-token-brings-in)).
+
 Coins settle exactly once and are never lost: grants follow the change they reward, which records that they are owed
 (`paid_at` on a claimed mission, `bonus_paid_at`, `rewarded_level`); what is still owed is granted from every later
-entry point and by the `payouts` worker.
+entry point and by the `payouts` worker. The coins of a level and the record that they were paid (`rewarded_level`) are
+one transaction, since their amount is a setting and is stored nowhere before it is paid.
 
 Concurrency: no transaction of this domain asks the pool for a second connection (what it needs from another domain or
-the pool is read before it opens; wallet movements happen after it committed, but for a streak restore, whose charge
-is part of it: `ledger_tx`, the wallet's rows locked last). Everything that changes a player's
+the pool is read before it opens; wallet movements happen after it committed, but for a streak restore and the coins
+of a level, which are part of it: `ledger_tx`, the wallet's rows locked last). Everything that changes a player's
 numbers locks their `quest_profiles` row first; a streak locks its pair's row, then the two profiles (lower user ID
 first), then a restore order. Decisions that must hold under concurrency (who claims a mission, uses the day's
 reroll, places a month's restore, sends a reminder, settles a season result) are made by the database through a

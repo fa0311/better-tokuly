@@ -127,7 +127,7 @@ describe("the studio's front page", () => {
     await fireEvent.press(screen.getByTestId("pack-save"));
     expect(createPack).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("pack-price"), "105");
-    expect(screen.getByTestId("pack-net")).toHaveTextContent(/74$/);
+    expect(screen.getByTestId("pack-net")).toHaveTextContent(/73$/);
     await fireEvent.press(screen.getByTestId("pack-save"));
     await waitFor(() =>
       expect(createPack).toHaveBeenCalledWith({

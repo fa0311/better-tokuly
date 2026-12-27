@@ -146,14 +146,6 @@ pub(crate) async fn member_in_tx(
     .await?)
 }
 
-/// Everybody in a conversation (after it was locked).
-pub(crate) async fn everyone_in_tx(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1")
-        .bind(conversation_id)
-        .fetch_all(&mut **tx)
-        .await?)
-}
-
 /// Who a user is, as far as the wording of a notification needs it, read
 /// through the open transaction (which must not wait for a second
 /// connection). Unknown and deleted users come back as a placeholder.

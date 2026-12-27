@@ -99,7 +99,8 @@ approved or paid (`ACCOUNT_SUSPENDED`).
 `transfer` (payer to recipient earnings, with the platform fee), `refund`,
 `grant`, `grant_earnings` (creator income issued directly to earnings, e.g.
 impression rewards) and `balance`. `Wallet` adds `transfer_with_fee` and
-`platform_fee_percent`: take the fee from these rather than hard-coding it.
+`platform_fee_percent`: take the fee from these rather than hard-coding it. Every fee, whoever's percentage it is, is
+`ledger_tx::fee_of`: rounded up, so no amount is too small to carry one.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
 same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and

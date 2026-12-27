@@ -21,7 +21,7 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::quest::{self as pb, quest_event::Event as Push};
-use tokuly_wallet::ledger;
+use tokuly_wallet::{ledger, ledger_tx};
 
 use crate::{
     Quest,
@@ -228,13 +228,15 @@ impl Quest {
         if effects.is_empty() {
             return;
         }
-        let coins = match self.reward_levels(user_id, effects.rewarded_level, effects.level_after).await {
-            Ok(coins) => coins,
-            Err(e) => {
-                tracing::error!(%user_id, error = %e, "quest: level-up reward not granted; it will be retried");
-                0
+        let mut coins = 0;
+        if effects.level_after > effects.rewarded_level {
+            match self.reward_levels(user_id).await {
+                Ok(granted) => coins = granted,
+                Err(e) => {
+                    tracing::error!(%user_id, error = %e, "quest: level-up reward not granted; it will be retried")
+                }
             }
-        };
+        }
         let progress = levels::progress(effects.total_xp);
         let gained = effects.xp_total();
         if gained > 0 {
@@ -295,41 +297,42 @@ impl Quest {
         }
     }
 
-    /// Grants the coins of every level above `rewarded` up to `level` and
-    /// remembers how far it got. Each grant is idempotent per level, so
-    /// repeating this after a failure never pays twice. Returns the coins
-    /// granted by this call.
-    pub(crate) async fn reward_levels(&self, user_id: Uuid, rewarded: i32, level: i32) -> AppResult<i64> {
+    /// Grants the coins of every level the player reached and was not paid for yet, and records that they were
+    /// paid, in one transaction: a stop in between leaves neither. Returns the coins granted by this call.
+    pub(crate) async fn reward_levels(&self, user_id: Uuid) -> AppResult<i64> {
+        let mut tx = self.core.db.begin().await?;
+        ledger_tx::bound(&mut tx).await?;
+        // The profile first, the wallet's rows last. Whoever has none is owed nothing.
+        let owed: Option<(i32, i32)> = sqlx::query_as(
+            "SELECT rewarded_level, level FROM quest_profiles WHERE user_id = $1 AND rewarded_level < level FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((rewarded, level)) = owed else { return Ok(0) };
         let mut coins = 0;
         for reached in (rewarded + 1)..=level {
             let amount = levels::level_up_coins(reached, self.cfg.level_up_coins, self.cfg.milestone_level_coins);
-            if amount > 0 {
-                let key = format!("quest.level:{user_id}:{reached}");
-                let granted = ledger::grant(
-                    &self.core,
-                    user_id,
-                    amount,
-                    "quest.level_up",
-                    &key,
-                    serde_json::json!({ "level": reached }),
-                )
-                .await;
-                match granted {
-                    Ok((_, true)) => coins += amount,
-                    Ok((_, false)) => {}
-                    // A bot levels up without coins, and so does an account erased meanwhile.
-                    Err(e) if ledger::has_no_wallet(&e) => {}
-                    Err(e) => return Err(e),
-                }
+            let key = format!("quest.level:{user_id}:{reached}");
+            // Paid without being recorded, from before the two were one transaction. What it was paid then
+            // counts, whatever the settings say by now.
+            if amount == 0 || ledger_tx::find_by_key(&mut tx, &key).await?.is_some() {
+                continue;
+            }
+            let memo = serde_json::json!({ "level": reached });
+            match ledger_tx::grant(&mut tx, user_id, amount, "quest.level_up", &key, &memo).await {
+                Ok(_) => coins += amount,
+                // A bot levels up without coins, and so does an account erased meanwhile.
+                Err(e) if ledger::has_no_wallet(&e) => {}
+                Err(e) => return Err(e),
             }
         }
-        if level > rewarded {
-            sqlx::query("UPDATE quest_profiles SET rewarded_level = GREATEST(rewarded_level, $2) WHERE user_id = $1")
-                .bind(user_id)
-                .bind(level)
-                .execute(&self.core.db)
-                .await?;
-        }
+        sqlx::query("UPDATE quest_profiles SET rewarded_level = $2 WHERE user_id = $1")
+            .bind(user_id)
+            .bind(level)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(coins)
     }
 

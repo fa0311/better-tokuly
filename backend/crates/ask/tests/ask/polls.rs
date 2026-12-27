@@ -851,28 +851,29 @@ async fn a_hint_charged_by_the_release_before_is_given_without_paying_again() {
     let flame = ctx.flames(receiver).await.remove(0);
 
     let flame_id = Uuid::parse_str(&flame.id).unwrap();
+    // At a price from before the setting changed.
     tokuly_wallet::ledger::spend(
         &ctx.app.core,
         receiver.id,
-        30,
+        25,
         "ask.hint",
         &format!("ask.hint:{flame_id}:0"),
         serde_json::json!({ "flame_id": flame_id, "hint": 1 }),
     )
     .await
     .unwrap();
-    assert_eq!(ctx.coins(receiver).await, 70);
+    assert_eq!(ctx.coins(receiver).await, 75);
     assert!(ctx.flames(receiver).await[0].hints.is_empty());
 
     // The next attempt gets the hint that was paid for.
     let completed = buy_hint(&ctx, receiver, &flame.id, 1, "retry-after-crash").await.unwrap();
     assert_eq!((completed.coins_spent, completed.hint.as_option().unwrap().value.as_str()), (0, "Z"));
-    assert_eq!(ctx.coins(receiver).await, 70, "the buyer paid once");
+    assert_eq!(ctx.coins(receiver).await, 75, "the buyer paid once");
     assert_eq!(ctx.flames(receiver).await[0].hints.len(), 1);
     // And the one after that buys the second.
     let second = buy_hint(&ctx, receiver, &flame.id, 2, "second-purchase").await.unwrap();
     assert_eq!(second.coins_spent, 60);
-    assert_eq!(ctx.coins(receiver).await, 10);
+    assert_eq!(ctx.coins(receiver).await, 15);
 }
 
 #[tokio::test]

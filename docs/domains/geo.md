@@ -197,6 +197,12 @@ nobody else is: "gone" says that something was there.
   others `trip_gone` and writes down who has it. Whatever changes who sees a person comes through `Geo::update_maps`,
   which goes over the trips of theirs and those towards them; what changes the trip's own audience (its plan, its share
   list, its end, its deletion) goes through the same function.
+- **An end is told even if whoever stored it is gone.** A trip that is over and a timed rule whose time is up are found
+  once: nothing comes back to them. So the transaction that stores such an end owes the telling (job `geo.tell`,
+  `crates/geo/src/owed.rs`), and the job is the only place that does it. It goes by what is on file when it runs, and may
+  run late or twice. A change that somebody comes back to after a failure (the event is handled again, the next sample
+  arrives, the person taps again) is told right after its commit. So are, for now, the end of an SOS, gatherings and
+  lapsed shares and alerts, to which nobody comes back (#3010).
 - **What is delivered goes by the rules of its delivery.** An arrival time that was on its way when sight was lost has no
   higher `revision` than the `trip_gone`, and an app leaves it out. A trip that is back in sight has a higher one. The
   number says that somebody gained sight, to whoever counts the others; not who, nor where anybody is.
@@ -247,15 +253,16 @@ remembers which map was given what, and a client ignores an ID it does not know.
   whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
   missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
   two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
-- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every reading
-  of the map's things has a number (`Geo::read_number`, the sequence `geo_read_numbers`), and a later one a higher number.
-  One that gives a `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each
-  `Where` carries it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone
-  draws it when it has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with
-  the higher number was therefore read from start to end after the other reading, and stays; one of a reading that was
-  still going on goes, which is the safe side: it is back when the map is read next. The number says nothing about the
-  cause or about anybody. It is not a version of the thing's row, because what a viewer gets hangs on much besides it:
-  blocks, friendships, circles, ages, suspensions.
+- **The later reading wins.** What was closed may be open again, and read again, before "gone" arrives. So every
+  reading of the map's things has a number (`Geo::read_number`), and a later one a higher number. One that gives a
+  `Where` draws it before it reads anything the answer goes by (`Reader::read` in the feed), and each `Where` carries
+  it (`read_number`; `where_read_number` beside a post's engagement). One that finds something gone draws it when it
+  has read everything (`Geo::tell_gone`), and the event carries it (`gone_read_number`). A `Where` with the higher
+  number was therefore read from start to end after the other reading, and stays; one of a reading that was still going
+  on goes, which is the safe side: it is back when the map is read next. The number says nothing about the cause or
+  about anybody: it is the moment it was drawn (microseconds, by Valkey's clock; `Cache::moment` keeps the order also
+  where that clock is set back). A count would tell everybody how much is read for others. It is not a version of the
+  thing's row, because what a viewer gets hangs on much besides it: blocks, friendships, circles, ages, suspensions.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale.
 
@@ -730,9 +737,7 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
   shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
 - `trip_updated` — to the traveller and the friends who may see it. A trip counts its changes (`revision`) and the later
-  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
-  [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
-  would tell them how much is read for others, a frozen friend among them.
+  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own.
 - `trip_gone` — to whoever had a trip on their map and [may not see it any more](#losing-sight-is-told). It carries the
   trip's `revision`, so a `trip_updated` from before brings nothing back.
 - `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
@@ -802,6 +807,8 @@ Search documents: kind `place` for public places.
   `ReportLocations` also flushes before returning; a ClickHouse outage buffers rows and never fails location sharing.
 - Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
   those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
+- Job `geo.tell` (`Geo::tell_owed`) — tells open apps that a trip or a timed ghost rule ended
+  ([owed](#losing-sight-is-told) by the transaction that ended it).
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
   shares, place alerts that waited too long, abandoned or overlong trips, gathering members silent too long, and drops whose time is up (a
   read asks the clock itself, so this is for maps that are open).
