@@ -3,7 +3,15 @@
  * owner is taken out, and a small picture is made of a photo or a video. In an ordinary talk the
  * server does both, but it cannot read these. Loaded when the first file is sent.
  */
-import { CannotClean, cleanImage, cleanMedia } from "@tokuly/secret-talk/clean";
+import { BlobWriter } from "@tokuly/secret-talk/blobs";
+import {
+  BlobSource,
+  CannotClean,
+  cleanImage,
+  cleanMedia,
+  MAX_PHOTO,
+  type StreamTargetChunk,
+} from "@tokuly/secret-talk/clean";
 import type { PreparedFile } from "@tokuly/secret-talk/client";
 import { type OutgoingFile, toJpeg } from "../attachments";
 
@@ -69,11 +77,23 @@ function videoPreview(address: string): Promise<Uint8Array | undefined> {
 /** A photo as it was picked, or encoded again where it cannot be taken apart. */
 async function cleanPhoto({ file, name }: OutgoingFile) {
   try {
-    return await cleanImage(await bytesOf(file));
+    if (file.size > MAX_PHOTO) throw new CannotClean();
+    const { content, contentType } = await cleanImage(await bytesOf(file));
+    return { content: new Blob([content as Uint8Array<ArrayBuffer>]), contentType };
   } catch (error) {
     if (!(error instanceof CannotClean)) throw error;
-    return { content: await bytesOf(await toJpeg(file, name)), contentType: "image/jpeg" };
+    return { content: await toJpeg(file, name), contentType: "image/jpeg" };
   }
+}
+
+/** A video or a recording, read from its `Blob` and written to another one in pieces. */
+async function cleanClip(file: Blob, kind: "video" | "audio") {
+  const writer = new BlobWriter();
+  const written = new WritableStream<StreamTargetChunk>({
+    write: ({ data, position }) => writer.write(data, position),
+  });
+  const contentType = await cleanMedia(new BlobSource(file), written, kind);
+  return { content: writer.blob(), contentType };
 }
 
 export async function prepareFile(file: OutgoingFile): Promise<PreparedFile> {
@@ -87,7 +107,7 @@ export async function prepareFile(file: OutgoingFile): Promise<PreparedFile> {
     }
     case "video": {
       const [clip, preview] = await Promise.all([
-        bytesOf(file.file).then((content) => cleanMedia(content, kind)),
+        cleanClip(file.file, kind),
         videoPreview(file.previewUrl),
       ]);
       return { kind, ...clip, width, height, preview, duration: file.durationSeconds };
@@ -95,12 +115,12 @@ export async function prepareFile(file: OutgoingFile): Promise<PreparedFile> {
     case "audio":
       return {
         kind,
-        ...(await cleanMedia(await bytesOf(file.file), kind)),
+        ...(await cleanClip(file.file, kind)),
         duration: file.durationSeconds,
         waveform,
       };
     default:
       // A file goes as it is, like in every talk: whoever sends one means these very bytes.
-      return { kind, content: await bytesOf(file.file), contentType: file.file.type, name };
+      return { kind, content: file.file, contentType: file.file.type, name };
   }
 }

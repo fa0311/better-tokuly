@@ -130,6 +130,9 @@ export function membersOf(conversation: chat.Conversation): string[] {
   return conversation.members.map((member) => personId(member) ?? "");
 }
 
+/** What an encrypted upload is declared as, whatever it holds. */
+export const SEALED_TYPE = "application/octet-stream";
+
 /** What of a file goes to the server: its preview first, which is small. */
 export const uploadsOf = <Stored extends StoredBytes>({
   file,

@@ -24,6 +24,8 @@ import {
 import remove from "picscrub";
 import { Refusal } from "./refusal";
 
+export { BlobSource, CustomSource, type StreamTargetChunk } from "mediabunny";
+
 /** The file is of a kind this device cannot take apart, so it cannot say what is in it. */
 export class CannotClean extends Refusal {
   constructor(options?: { cause?: unknown }) {

@@ -11,15 +11,13 @@
 import { decrypt, encodings, encrypt } from "@apeleghq/rfc8188";
 import { base64Decode, base64Encode } from "@bufbuild/protobuf/wire";
 import { RECORD_BYTES, sealedSize } from "@tokuly/core/chat/sealed";
+import { SEALED_TYPE } from "./client";
 import type { ExternalPart, MediaItem, MediaKind, PiecedPart, WholePart } from "./payload";
 import { Refusal } from "./refusal";
 
 const KEY_BYTES = 16;
 /** What the encryption of a file as a whole added to it: GCM's tag. */
 const WHOLE_EXTRA = 16;
-
-/** What an encrypted upload is declared as, whatever it holds. */
-export const SEALED_TYPE = "application/octet-stream";
 
 /** Bytes that are not in memory: a `Blob` of the browser, a file on the phone. */
 export interface StoredBytes {
@@ -246,6 +244,7 @@ export interface PreparedFile {
 export interface SealedUpload<Stored extends StoredBytes = StoredBytes> {
   part: Omit<PiecedPart, "url">;
   bytes: Stored;
+  /** Set where it is uploaded; no screen draws it. */
   assetId?: string;
 }
 
