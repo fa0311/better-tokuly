@@ -7,10 +7,20 @@ use tokuly_proto::live::{overlay_settings::Widget, *};
 use tokuly_video::channels;
 
 use crate::{
-    Live, chat,
+    Live, chat, overlay_addresses,
     overlays::{self, OverlayEdit},
     polls, streams,
 };
+
+impl Live {
+    /// Counted for each access, so that an application does not use up how
+    /// often the person may change their overlays.
+    async fn count_overlay_edit(&self, ctx: &RequestContext) -> AppResult<()> {
+        let auth = ctx.auth()?;
+        let whose = auth.api_token.as_ref().map_or(auth.user_id, |token| token.id);
+        self.core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, whose, 120, Duration::from_secs(60)).await
+    }
+}
 
 #[protovalidate_buffa::connect_impl]
 impl OverlayService for Live {
@@ -33,7 +43,12 @@ impl OverlayService for Live {
             let user_id = ctx.user_id()?;
             let channel = channels::require_owned_ref(core, user_id, request.channel_id).await?;
             let rows = overlays::of_channel(core, channel.id).await?;
-            let overlays = rows.iter().map(|row| row.to_proto(core, true)).collect::<AppResult<Vec<_>>>()?;
+            let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+            let addresses = self.addresses(&ctx, channel.id, &ids).await?;
+            let overlays = rows
+                .iter()
+                .filter_map(|row| addresses.get(&row.id).map(|address| row.to_proto(core, Some(address))))
+                .collect::<AppResult<Vec<_>>>()?;
             ok(ListOverlaysResponse { overlays, ..Default::default() })
         })
         .await
@@ -57,8 +72,11 @@ impl OverlayService for Live {
                 settings: req.settings.into_option(),
                 reset_goal: false,
             };
-            let row = self.add_overlay(&channel, kind, edit).await?;
-            ok(CreateOverlayResponse { overlay: Some(row.to_proto(core, true)?).into(), ..Default::default() })
+            let (row, address) = self.add_overlay(&ctx, &channel, kind, edit).await?;
+            ok(CreateOverlayResponse {
+                overlay: Some(row.to_proto(core, Some(&address))?).into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -74,7 +92,7 @@ impl OverlayService for Live {
             let req = request.to_owned_message();
             let row = overlays::find_owned(core, user_id, &req.overlay_id).await?;
             // Every change makes the open widget reload.
-            core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, user_id, 120, Duration::from_secs(60)).await?;
+            self.count_overlay_edit(&ctx).await?;
             let edit = OverlayEdit {
                 name: req.name,
                 preset: req.preset,
@@ -83,7 +101,12 @@ impl OverlayService for Live {
                 reset_goal: req.reset_goal,
             };
             let updated = self.change_overlay(&row, edit).await?;
-            ok(UpdateOverlayResponse { overlay: Some(updated.to_proto(core, true)?).into(), ..Default::default() })
+            let addresses = self.addresses(&ctx, updated.channel_id, &[updated.id]).await?;
+            let address = addresses.get(&updated.id).ok_or_else(overlays::not_found)?;
+            ok(UpdateOverlayResponse {
+                overlay: Some(updated.to_proto(core, Some(address))?).into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -111,9 +134,12 @@ impl OverlayService for Live {
             let core = &self.core;
             let user_id = ctx.user_id()?;
             let row = overlays::find_owned(core, user_id, request.overlay_id).await?;
-            core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, user_id, 120, Duration::from_secs(60)).await?;
-            let rotated = self.renew_overlay_token(&row).await?;
-            ok(RotateOverlayTokenResponse { overlay: Some(rotated.to_proto(core, true)?).into(), ..Default::default() })
+            self.count_overlay_edit(&ctx).await?;
+            let address = self.renew_address(&ctx, &row).await?;
+            ok(RotateOverlayTokenResponse {
+                overlay: Some(row.to_proto(core, Some(&address))?).into(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -127,17 +153,15 @@ impl OverlayService for Live {
             let core = &self.core;
             core.cache.rate_limit(limits::LIVE_OVERLAY, ctx.client().ip, 120, Duration::from_secs(60)).await?;
             let token = request.token.trim();
-            let row = overlays::find_by_token(core, token)
-                .await?
-                .ok_or_else(|| AppError::not_found("OVERLAY_NOT_FOUND", "overlay not found"))?;
+            let (row, address) = overlay_addresses::find(core, token).await?.ok_or_else(overlays::not_found)?;
             let channel = channels::summaries(core, &[row.channel_id]).await?.remove(&row.channel_id);
             let stream = streams::current_of_channel(core, row.channel_id).await?;
             let settings = row.settings();
             let mut response = GetOverlayResponse {
-                overlay: Some(row.to_proto(core, false)?).into(),
+                overlay: Some(row.to_proto(core, None)?).into(),
                 css: row.css(),
                 channel: channel.into(),
-                realtime_topic: row.topic(),
+                realtime_topic: address.topic(),
                 goal: overlays::goal_progress(core, &row).await?.into(),
                 ..Default::default()
             };

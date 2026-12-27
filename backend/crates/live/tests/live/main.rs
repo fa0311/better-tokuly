@@ -9,6 +9,7 @@ mod features;
 mod gifts;
 mod lifecycle;
 mod mediamtx;
+mod overlay_addresses_migration;
 mod owner_locks;
 mod reconciler;
 mod revocation;

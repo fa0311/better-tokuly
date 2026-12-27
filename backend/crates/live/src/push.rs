@@ -4,11 +4,11 @@ use tokuly_core::prelude::*;
 use tokuly_proto::live::{EncoderState, LiveEvent, OverlayKind, StreamStats, live_event::Event};
 
 use crate::{
-    Live, overlays,
+    Live, overlay_addresses,
     streams::{self, StreamRow, topic},
 };
 
-fn wrap(event: Event) -> LiveEvent {
+pub(crate) fn wrap(event: Event) -> LiveEvent {
     LiveEvent { event: Some(event), ..Default::default() }
 }
 
@@ -31,12 +31,12 @@ impl Live {
 
     /// Pushes an event to the channel's widgets of the given kinds.
     pub(crate) async fn push_to_overlays(&self, channel_id: Uuid, kinds: &[OverlayKind], event: Event) {
-        match overlays::topics(self, channel_id).await {
+        match overlay_addresses::widgets(self, channel_id).await {
             Ok(widgets) => {
-                for (kind, topic) in widgets.iter() {
-                    if kinds.iter().any(|wanted| *wanted as i32 == *kind) {
-                        self.core.rt.notify_topic(topic, &wrap(event.clone())).await;
-                    }
+                let event = wrap(event);
+                let concerned = widgets.iter().filter(|widget| kinds.iter().any(|kind| *kind as i32 == widget.kind));
+                for topic in concerned.flat_map(|widget| &widget.topics) {
+                    self.core.rt.notify_topic(topic, &event).await;
                 }
             }
             Err(error) => tracing::warn!(%channel_id, %error, "could not look up the channel's widgets"),

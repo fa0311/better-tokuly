@@ -3,10 +3,8 @@
 //! A widget (chat box, alert box, goal bar, poll results) belongs to a
 //! channel and is opened with an unguessable token instead of a sign-in:
 //! the page `/overlay/<token>` calls `OverlayService.GetOverlay` and then
-//! follows the realtime topic `overlay:<token>`, which only the token opens
-//! ([`guard`]). Rotating the token makes the old page stop: its topic is no
-//! longer published to. Tokens are stored hashed (lookups) and encrypted
-//! (to show the owner the URL again).
+//! follows the realtime topic that answer names. Whose token opens it, and
+//! until when, is [`crate::overlay_addresses`].
 //!
 //! Styles: every kind has built-in presets ([`PRESETS`], returned by
 //! `ListOverlayPresets` so clients do not hard-code them); a widget's CSS is
@@ -17,13 +15,10 @@
 //! `.chat-gift-amount`; `.alert`, `.alert-title`, `.alert-message`;
 //! `.goal`, `.goal-title`, `.goal-bar`, `.goal-fill`, `.goal-numbers`;
 //! `.poll`, `.poll-question`, `.poll-option`, `.poll-bar`, `.poll-votes`.
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use connectrpc::RequestContext;
 use tokuly_core::{prelude::*, realtime::TopicGuard};
 use tokuly_proto::{
     common::LocalizedText,
@@ -38,7 +33,8 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Live,
     access::{self, Viewer},
-    streams, tiers,
+    overlay_addresses::{self, Address, AddressGuard},
+    push, streams, tiers,
 };
 
 pub const MAX_OVERLAYS: i64 = 20;
@@ -53,16 +49,6 @@ pub const KIND_ALERT_BOX: i32 = OverlayKind::OVERLAY_KIND_ALERT_BOX as i32;
 pub const KIND_GOAL: i32 = OverlayKind::OVERLAY_KIND_GOAL as i32;
 pub const KIND_POLL: i32 = OverlayKind::OVERLAY_KIND_POLL as i32;
 
-const TOKEN_LABEL: &str = "live/overlay-token";
-
-pub(crate) const SEALED: tokuly_core::rekey::Sealed =
-    tokuly_core::rekey::Sealed::bytes("live_overlays", "token_sealed", TOKEN_LABEL).hashed("token_hash");
-/// How long the widgets of a channel are remembered before they are read again.
-const TOPICS_TTL: Duration = Duration::from_secs(5);
-
-/// The widgets of a channel as `(kind, topic)`, cached per process.
-pub type TopicCache = parking_lot::Mutex<HashMap<Uuid, (Instant, Arc<Vec<(i32, String)>>)>>;
-
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct OverlayRow {
     pub id: Uuid,
@@ -75,36 +61,28 @@ pub struct OverlayRow {
     /// `tokuly.live.v1.OverlaySettings` as proto JSON.
     pub settings: serde_json::Value,
     pub goal_baseline: i64,
-    pub token_sealed: Vec<u8>,
-    /// Names the widget's realtime topic; derived from the token.
-    pub topic_key: String,
     pub created_at: Time,
     pub updated_at: Time,
 }
 
-const OVERLAY_COLUMNS: &str = "id, channel_id, owner_id, kind, name, preset, custom_css, settings, goal_baseline, token_sealed, topic_key, created_at, updated_at";
+const OVERLAY_COLUMNS: &str =
+    "id, channel_id, owner_id, kind, name, preset, custom_css, settings, goal_baseline, created_at, updated_at";
 
 impl OverlayRow {
     pub fn settings(&self) -> OverlaySettings {
         serde_json::from_value(self.settings.clone()).unwrap_or_default()
     }
 
-    fn token(&self, core: &Core) -> AppResult<String> {
-        core.keys
-            .open(TOKEN_LABEL, &self.token_sealed)
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(|| AppError::internal(anyhow::anyhow!("token of overlay {} cannot be opened", self.id)))
-    }
-
-    /// The widget as the API returns it; `with_secret` adds the token and
-    /// the page URL (for the owner).
-    pub fn to_proto(&self, core: &Core, with_secret: bool) -> AppResult<Overlay> {
-        let (token, url) = if with_secret {
-            let token = self.token(core)?;
-            let url = core.web_url(&tokuly_core::pages::overlay(&token));
-            (token, url)
-        } else {
-            Default::default()
+    /// The widget as the API returns it; with the caller's `address`, its
+    /// token and the page's URL.
+    pub fn to_proto(&self, core: &Core, address: Option<&Address>) -> AppResult<Overlay> {
+        let (token, url) = match address {
+            Some(address) => {
+                let token = address.token(core)?;
+                let url = core.web_url(&tokuly_core::pages::overlay(&token));
+                (token, url)
+            }
+            None => Default::default(),
         };
         Ok(Overlay {
             id: self.id.to_string(),
@@ -122,11 +100,6 @@ impl OverlayRow {
         })
     }
 
-    /// The realtime topic of this widget.
-    pub fn topic(&self) -> String {
-        topic_name(&self.topic_key)
-    }
-
     /// The preset's CSS followed by the owner's.
     pub fn css(&self) -> String {
         let base = preset(self.kind, &self.preset).map(|preset| preset.css).unwrap_or_default();
@@ -134,28 +107,8 @@ impl OverlayRow {
     }
 }
 
-fn not_found() -> AppError {
+pub(crate) fn not_found() -> AppError {
     AppError::not_found("OVERLAY_NOT_FOUND", "overlay not found")
-}
-
-/// The topic that carries the events of the widget with this topic key.
-pub fn topic_name(topic_key: &str) -> String {
-    format!("overlay:{topic_key}")
-}
-
-/// The topic key of a token: a keyed hash, so the topic's name says
-/// nothing about the token and cannot be turned back into it.
-fn topic_key_of(core: &Core, token: &str) -> String {
-    hex::encode(&core.keys.mac("live/overlay-topic", token.as_bytes())[..16])
-}
-
-/// A new token: sealed, hashed, and its topic key.
-fn new_token(core: &Core) -> (Vec<u8>, String, String) {
-    let token = tokuly_core::keys::random_token(24);
-    let sealed = core.keys.seal(TOKEN_LABEL, token.as_bytes());
-    let hash = core.keys.token_hash(&token);
-    let topic_key = topic_key_of(core, &token);
-    (sealed, hash, topic_key)
 }
 
 // ───────────────────────────── presets ─────────────────────────────
@@ -483,16 +436,11 @@ pub async fn find_owned(core: &Core, owner_id: Uuid, overlay_id: &str) -> AppRes
     .ok_or_else(not_found)
 }
 
-pub async fn find_by_token(core: &Core, token: &str) -> AppResult<Option<OverlayRow>> {
-    if token.is_empty() || token.len() > 128 {
-        return Ok(None);
-    }
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {OVERLAY_COLUMNS} FROM live_overlays WHERE token_hash = ANY($1)"
-    )))
-    .bind(core.keys.token_hashes(token))
-    .fetch_optional(&core.db)
-    .await?)
+pub(crate) async fn find_by_id(core: &Core, id: Uuid) -> AppResult<Option<OverlayRow>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {OVERLAY_COLUMNS} FROM live_overlays WHERE id = $1")))
+        .bind(id)
+        .fetch_optional(&core.db)
+        .await?)
 }
 
 pub async fn of_channel(core: &Core, channel_id: Uuid) -> AppResult<Vec<OverlayRow>> {
@@ -502,27 +450,6 @@ pub async fn of_channel(core: &Core, channel_id: Uuid) -> AppResult<Vec<OverlayR
     .bind(channel_id)
     .fetch_all(&core.db)
     .await?)
-}
-
-/// The widgets of a channel as `(kind, topic)`. Remembered for a few
-/// seconds: this is asked for every chat message.
-pub async fn topics(live: &Live, channel_id: Uuid) -> AppResult<Arc<Vec<(i32, String)>>> {
-    if let Some((read_at, cached)) = live.overlay_topics.lock().get(&channel_id)
-        && read_at.elapsed() < TOPICS_TTL
-    {
-        return Ok(cached.clone());
-    }
-    let rows = of_channel(&live.core, channel_id).await?;
-    let widgets: Arc<Vec<(i32, String)>> = Arc::new(rows.iter().map(|row| (row.kind, row.topic())).collect());
-    let mut cache = live.overlay_topics.lock();
-    // Channels come and go; do not remember them forever.
-    cache.retain(|_, (read_at, _)| read_at.elapsed() < TOPICS_TTL);
-    cache.insert(channel_id, (Instant::now(), widgets.clone()));
-    Ok(widgets)
-}
-
-fn forget_topics(live: &Live, channel_id: Uuid) {
-    live.overlay_topics.lock().remove(&channel_id);
 }
 
 // ───────────────────────────── goals ─────────────────────────────
@@ -563,12 +490,7 @@ pub async fn push_goal_progress(live: &Live, channel_id: Uuid) {
     let pushed = async {
         for row in of_channel(&live.core, channel_id).await?.iter().filter(|row| row.kind == KIND_GOAL) {
             if let Some(progress) = goal_progress(&live.core, row).await? {
-                let topic = row.topic();
-                let event = tokuly_proto::live::LiveEvent {
-                    event: Some(Event::GoalProgress(Box::new(progress))),
-                    ..Default::default()
-                };
-                live.core.rt.notify_topic(&topic, &event).await;
+                live.push_to_overlay(row, Event::GoalProgress(Box::new(progress))).await?;
             }
         }
         AppResult::Ok(())
@@ -595,16 +517,22 @@ pub struct OverlayEdit {
 }
 
 impl Live {
-    /// Adds a widget to a channel.
-    pub async fn add_overlay(&self, channel: &ChannelRow, kind: i32, edit: OverlayEdit) -> AppResult<OverlayRow> {
+    /// Adds a widget to a channel, with an address for the caller.
+    pub(crate) async fn add_overlay(
+        &self,
+        ctx: &RequestContext,
+        channel: &ChannelRow,
+        kind: i32,
+        edit: OverlayEdit,
+    ) -> AppResult<(OverlayRow, Address)> {
         let core = &self.core;
         let name = validate_name(edit.name.as_deref().unwrap_or_default())?;
         let preset = validate_preset(kind, edit.preset.as_deref().unwrap_or_default())?;
         let css = validate_css(edit.custom_css.as_deref().unwrap_or_default())?;
         let settings = validate_settings(kind, edit.settings.as_ref(), None)?;
         let baseline = if kind == KIND_GOAL { subscriber_count(core, channel.id).await? } else { 0 };
-        let (sealed, hash, topic_key) = new_token(core);
         let mut tx = core.db.begin().await?;
+        overlay_addresses::hold(core, &mut tx, ctx).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(format!("live:overlays:{}", channel.id.simple()))
             .execute(&mut *tx)
@@ -620,8 +548,8 @@ impl Live {
             "a channel has at most {MAX_OVERLAYS} overlays"
         );
         let row: OverlayRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO live_overlays (channel_id, owner_id, kind, name, preset, custom_css, settings, goal_baseline, token_hash, token_sealed, topic_key)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING {OVERLAY_COLUMNS}"
+            "INSERT INTO live_overlays (channel_id, owner_id, kind, name, preset, custom_css, settings, goal_baseline)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {OVERLAY_COLUMNS}"
         )))
         .bind(channel.id)
         .bind(channel.owner_id)
@@ -631,17 +559,15 @@ impl Live {
         .bind(&css)
         .bind(settings_json(&settings)?)
         .bind(baseline)
-        .bind(&hash)
-        .bind(&sealed)
-        .bind(&topic_key)
         .fetch_one(&mut *tx)
         .await?;
+        let address = overlay_addresses::make(core, &mut tx, ctx.auth()?, row.id).await?;
         tx.commit().await?;
-        forget_topics(self, channel.id);
-        Ok(row)
+        self.forget_widgets(channel.id);
+        Ok((row, address))
     }
 
-    /// Applies `edit` to a widget and tells the open widget to reload.
+    /// Applies `edit` to a widget and tells the pages it is open on to reload.
     pub async fn change_overlay(&self, row: &OverlayRow, edit: OverlayEdit) -> AppResult<OverlayRow> {
         let core = &self.core;
         let name = edit.name.as_deref().map(validate_name).transpose()?;
@@ -686,48 +612,37 @@ impl Live {
         .fetch_optional(&core.db)
         .await?
         .ok_or_else(not_found)?;
-        self.push_overlay_changed(&updated, false).await;
+        let change = OverlayChanged { overlay_id: updated.id.to_string(), ..Default::default() };
+        if let Err(error) = self.push_to_overlay(&updated, Event::OverlayChanged(Box::new(change))).await {
+            tracing::warn!(overlay_id = %updated.id, %error, "could not tell an overlay that it changed");
+        }
         Ok(updated)
     }
 
-    /// Tells the page behind `row`'s topic (as it was when `row` was read).
-    async fn push_overlay_changed(&self, row: &OverlayRow, revoked: bool) {
-        let change = OverlayChanged { overlay_id: row.id.to_string(), revoked, ..Default::default() };
-        let event = tokuly_proto::live::LiveEvent {
-            event: Some(Event::OverlayChanged(Box::new(change))),
-            ..Default::default()
-        };
-        self.core.rt.notify_topic(&row.topic(), &event).await;
-        if revoked {
-            // After the event: the page behind the old token hears nothing more.
-            self.core.rt.close_topic(&row.topic()).await;
+    /// Pushes an event to every page a widget is open on.
+    async fn push_to_overlay(&self, row: &OverlayRow, event: Event) -> AppResult<()> {
+        let widgets = overlay_addresses::widgets(self, row.channel_id).await?;
+        let event = push::wrap(event);
+        for topic in widgets.iter().filter(|widget| widget.overlay_id == row.id).flat_map(|widget| &widget.topics) {
+            self.core.rt.notify_topic(topic, &event).await;
         }
-    }
-
-    pub async fn remove_overlay(&self, row: &OverlayRow) -> AppResult<()> {
-        sqlx::query("DELETE FROM live_overlays WHERE id = $1").bind(row.id).execute(&self.core.db).await?;
-        forget_topics(self, row.channel_id);
-        self.push_overlay_changed(row, true).await;
         Ok(())
     }
 
-    /// Gives a widget a new token; the page behind the old one is told to stop.
-    pub async fn renew_overlay_token(&self, row: &OverlayRow) -> AppResult<OverlayRow> {
-        let core = &self.core;
-        let (sealed, hash, topic_key) = new_token(core);
-        let updated: OverlayRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE live_overlays SET token_hash = $2, token_sealed = $3, topic_key = $4 WHERE id = $1 RETURNING {OVERLAY_COLUMNS}"
-        )))
-        .bind(row.id)
-        .bind(&hash)
-        .bind(&sealed)
-        .bind(&topic_key)
-        .fetch_optional(&core.db)
-        .await?
-        .ok_or_else(not_found)?;
-        forget_topics(self, row.channel_id);
-        self.push_overlay_changed(row, true).await;
-        Ok(updated)
+    /// Deletes a widget; every page it is open on is told to stop.
+    pub async fn remove_overlay(&self, row: &OverlayRow) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        // Nobody gets an address of it from here on.
+        sqlx::query("SELECT 1 FROM live_overlays WHERE id = $1 FOR UPDATE").bind(row.id).execute(&mut *tx).await?;
+        let topic_keys: Vec<String> =
+            sqlx::query_scalar("DELETE FROM live_overlay_addresses WHERE overlay_id = $1 RETURNING topic_key")
+                .bind(row.id)
+                .fetch_all(&mut *tx)
+                .await?;
+        sqlx::query("DELETE FROM live_overlays WHERE id = $1").bind(row.id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        self.close_addresses(row.channel_id, row.id, &topic_keys).await;
+        Ok(())
     }
 
     /// Plays a sample alert on the channel's alert boxes. Returns how many
@@ -754,30 +669,15 @@ impl Live {
                 ..Default::default()
             },
         };
-        forget_topics(self, channel.id);
-        let boxes = topics(self, channel.id).await?.iter().filter(|(kind, _)| *kind == KIND_ALERT_BOX).count();
+        self.forget_widgets(channel.id);
+        let widgets = overlay_addresses::widgets(self, channel.id).await?;
+        let boxes = widgets.iter().filter(|widget| widget.kind == KIND_ALERT_BOX).count();
         self.push_to_overlays(channel.id, &[OverlayKind::OVERLAY_KIND_ALERT_BOX], Event::Alert(Box::new(alert))).await;
         Ok(boxes as i32)
     }
 }
 
 // ───────────────────────────── topic guards ─────────────────────────────
-
-/// Guard of `overlay:<token>` topics: the token is the key.
-struct OverlayGuard {
-    core: Core,
-}
-
-#[async_trait]
-impl TopicGuard for OverlayGuard {
-    async fn may_subscribe(&self, _subscriber: Option<Uuid>, topic: &str) -> AppResult<bool> {
-        let Some(topic_key) = topic.strip_prefix("overlay:") else { return Ok(false) };
-        Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM live_overlays WHERE topic_key = $1)")
-            .bind(topic_key)
-            .fetch_one(&self.core.db)
-            .await?)
-    }
-}
 
 /// Guard of `live:<stream id>` topics: whoever may watch the stream may
 /// follow it (guests included for streams open to everyone).
@@ -801,8 +701,8 @@ impl TopicGuard for StreamGuard {
 /// place in every process, the gateway's included.
 pub fn register_guards(core: &Core) {
     core.topic_guards.register("live", Arc::new(StreamGuard { core: core.clone() }));
-    core.topic_guards.register("overlay", Arc::new(OverlayGuard { core: core.clone() }));
-    // The key in the name is derived from the widget's secret token: OBS follows it without an account,
+    core.topic_guards.register("overlay", Arc::new(AddressGuard { core: core.clone() }));
+    // The key in the name is derived from the secret token of the widget's address: OBS follows it without an account,
     // on servers that keep guests out too (as `GetOverlay` is `Anyone`).
     core.topic_guards.open_to_anyone("overlay");
 }
@@ -888,7 +788,6 @@ mod tests {
         assert!(validate_css(".chat-message { color: red; }").is_ok());
         assert_eq!(validate_css(&"a".repeat(MAX_CSS + 1)).unwrap_err().reason, "OVERLAY_CSS_TOO_LONG");
         assert_eq!(validate_css("x {} </STYLE><script>").unwrap_err().reason, "OVERLAY_SETTINGS_INVALID");
-        assert_eq!(topic_name("abc"), "overlay:abc");
         // Remote loads and escapes that could hide them are refused.
         for css in [
             "@import url(https://evil.example/x.css);",

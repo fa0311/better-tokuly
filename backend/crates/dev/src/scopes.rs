@@ -296,6 +296,17 @@ const SCOPES: &[Scope] = &[
             "Go on air on your streams, send your audience to another stream (a raid), and get or replace a stream key of its own, which is all it takes to broadcast as you. That key stops working at once when its access ends. It never sees your own stream key, which stays the same",
         ),
     },
+    // Moderators outlast the token, and an overlay's address is a credential: apart from `live:write` too.
+    Scope {
+        domain: "live",
+        power: "manage",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの配信チャンネルのモデレーターを任命・解任する、配信のオーバーレイを作成・変更・削除する、オーバーレイ専用のURLを取得・再発行する。URLを知っていれば、だれでもそのオーバーレイを見られるよ。連携やトークンを止めると、そのURLはすぐに使えなくなるよ。あなたのURLは見られないし、変わらないよ。任命されたモデレーターはそのまま残るよ",
+            "Appoint and dismiss the moderators of your live channels, create, change and delete your stream overlays, and get or replace overlay addresses of its own. Whoever has an address sees that overlay. Those addresses stop working at once when its access ends. It never sees your own addresses, which stay the same. Moderators it appointed stay",
+        ),
+    },
     Scope {
         domain: "feed",
         power: READ,
@@ -765,8 +776,9 @@ mod tests {
         assert_eq!(ok.as_slice(), ["geo:read", "notes:write"], "a read included in a write is dropped");
         assert_eq!(validate(&[]).unwrap_err().reason, "SCOPES_REQUIRED");
         // A named power is kept beside the levels of its domain: neither includes the other.
-        let ok = validate(&["live:read".into(), "live:write".into(), "live:broadcast".into()]).unwrap();
-        assert_eq!(ok.as_slice(), ["live:broadcast", "live:write"]);
+        let ok = validate(&["live:read".into(), "live:write".into(), "live:broadcast".into(), "live:manage".into()])
+            .unwrap();
+        assert_eq!(ok.as_slice(), ["live:broadcast", "live:manage", "live:write"]);
         for bad in ["admin:write", "notes", "notes:delete", "notes:broadcast", "nope:read", ""] {
             assert_eq!(validate(&[bad.to_owned()]).unwrap_err().reason, "SCOPE_UNKNOWN", "{bad}");
         }
@@ -799,6 +811,7 @@ mod tests {
             ("geo:write", false),
             ("notes:read", false),
             ("live:broadcast", false),
+            ("live:manage", false),
             ("geo:import", false),
         ] {
             assert_eq!(includes(&held, scope), covered, "{scope}");
@@ -853,6 +866,18 @@ mod tests {
         for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
+        assert!(
+            en("live:write").contains("cannot") && en("live:write").contains("manage overlays or appoint moderators")
+        );
+        assert!(find("live:manage").unwrap().sensitive);
+        for said in [
+            "Appoint and dismiss",
+            "overlay addresses of its own",
+            "stop working at once",
+            "Moderators it appointed stay",
+        ] {
+            assert!(en("live:manage").contains(said), "{said}");
+        }
         // A consent to change rooms was never one to announce them.
         assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
         assert!(en("spaces:write").contains("cannot enter a room to listen or talk"));
@@ -887,6 +912,7 @@ mod tests {
             "stamp:write",
             "live:write",
             "live:broadcast",
+            "live:manage",
             "spaces:schedule",
             "spaces:join",
         ] {
