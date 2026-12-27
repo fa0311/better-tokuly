@@ -124,6 +124,50 @@ async fn level_rewards_left_behind_are_granted_by_the_worker() {
     assert_eq!(ctx.coins(&bob).await, 100);
 }
 
+/// A player who reached level 3 a while ago, with no coins for it yet.
+async fn owed_two_levels(ctx: &Ctx, user: Uuid) {
+    sqlx::query(
+        "INSERT INTO quest_profiles (user_id, xp, level, rewarded_level, updated_at)
+         VALUES ($1, 260, 3, 1, now() - interval '5 minutes')",
+    )
+    .bind(user)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_level_paid_but_not_recorded_is_recorded_whatever_the_setting_says_by_now() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    // Level 2 was paid when a level gave 7 coins, and the server stopped before it was recorded.
+    let key = format!("quest.level:{}:2", alice.id);
+    tokuly_wallet::ledger::grant(&ctx.app.core, alice.id, 7, "quest.level_up", &key, json!({ "level": 2 }))
+        .await
+        .unwrap();
+    owed_two_levels(&ctx, alice.id).await;
+
+    ctx.quest.reward_stragglers().await.unwrap();
+    assert_eq!(ctx.coins(&alice).await, 7 + 20);
+    let recorded: i32 = sqlx::query_scalar("SELECT rewarded_level FROM quest_profiles WHERE user_id = $1")
+        .bind(alice.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(recorded, 3);
+}
+
+#[tokio::test]
+async fn level_coins_granted_twice_at_once_are_paid_once() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    owed_two_levels(&ctx, alice.id).await;
+    let (one, other) = tokio::join!(ctx.quest.reward_stragglers(), ctx.quest.reward_stragglers());
+    one.unwrap();
+    other.unwrap();
+    assert_eq!(ctx.coins(&alice).await, 40);
+}
+
 #[tokio::test]
 async fn pruning_removes_what_nothing_reads_any_more() {
     let ctx = start().await;

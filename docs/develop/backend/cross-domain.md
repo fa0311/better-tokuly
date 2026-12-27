@@ -497,7 +497,9 @@ core.rt.to_user(user_id, &event).await?;              // the same, but a failure
 ```
 
 The `notify_*` methods log a failed publish instead of returning it: a push is an optimization on top of
-committed state. A domain's first event message is added in three places that tests keep in step: the list
+committed state. Where nobody comes back to a change whose telling failed (what a sweep ends is found once), the
+transaction owes the telling as a [job](jobs.md) that goes by what is on file; `backend/crates/geo/src/owed.rs` is an
+example. A domain's first event message is added in three places that tests keep in step: the list
 at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/`
 (`events.ts`, `schemas.ts`, `schemas.native.ts`).
 

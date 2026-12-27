@@ -9,6 +9,7 @@ mod boards;
 mod common;
 mod concurrency;
 mod failing_account;
+mod failing_level;
 mod failing_restore;
 mod farming;
 mod lifecycle;
