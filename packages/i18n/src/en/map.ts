@@ -70,7 +70,7 @@ export default {
     here: "You made it! Open it",
     needLocation: "Turn on location sharing to open it",
     toSharing: "Location settings",
-    tellsThem: "{{name}} will see that you opened it",
+    tellsThem: "{{name}} and friends who opened it too will see that you did",
     open: "Open",
     opened: "Opened!",
     openers: "Who opened it",

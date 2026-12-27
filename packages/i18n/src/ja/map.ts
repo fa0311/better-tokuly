@@ -70,7 +70,7 @@ export default {
     here: "着いたね！ひらいてみよう",
     needLocation: "ひらくには位置情報の共有をオンにしてね",
     toSharing: "位置情報の設定へ",
-    tellsThem: "ひらくと、{{name}}さんにもわかるよ",
+    tellsThem: "ひらくと、{{name}}さんと、ここをひらいたともだちにもわかるよ",
     open: "ひらく",
     opened: "ひらいたよ！",
     openers: "ひらいた人",

@@ -493,17 +493,20 @@ audience, either side of a block, a friend that was, and for everybody once it e
 | Who | Gets |
 |---|---|
 | a friend it is for | a sealed pin: where, who left it, when, and the day it ends. Not what is in it, not how long the text is, not whether there are pictures (`Drop.content` unset) |
-| who opened it | what is in it, and which of *their own friends* opened it too |
-| its author | what is in it, and everybody who opened it, with when |
+| who opened it | what is in it, and which of *their own friends* opened it too, with when |
+| its author | what is in it, and every friend of theirs who opened it, with when |
 
 **Opening is the person's act, like a check-in**, and the one thing here that is decided by a true position without
-asking ghost mode: it is the opener's own, and they are told before the tap that the author will know. `OpenDrop`
+asking ghost mode: it is the opener's own, and they are told before the tap that the author and the friends who opened it
+too will know. `OpenDrop`
 carries no position. The server takes what their phone last reported: at most two minutes old, within 100 m of the drop,
-or within the accuracy of that fix when it is worse, up to 250 m.
+or within the accuracy of that fix when it is worse, up to 250 m. That is the device's word: a position made up in a
+browser or by a changed client opens a drop like a true one.
 
 | Reason | When |
 |---|---|
-| `DROP_NOT_HERE` | they are somewhere else, or the position is a mock one. Nothing says how far |
+| `DROP_POSITION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
+| `DROP_NOT_HERE` | they are somewhere else. Nothing says how far |
 | `DROP_POSITION_STALE` | no position, an old one, or sharing is off. The client reports once and asks again; with sharing off the sheet says so and leads to the setting |
 | `DROP_GONE` | see above |
 
@@ -512,14 +515,15 @@ Opened once, it stays open for them until it ends, wherever they are.
 **Who is told what.**
 
 - *Placed*: those it is for, by inbox and push (`geo.drop`), who and where, never what.
-- *Opened*: nobody is notified. The author's sheet has it, and an app of theirs that is open reads it again.
+- *Opened*: nobody is notified. The author's sheet has it and an app of theirs that is open reads it again; so has the
+  sheet of the opener's friends who opened it too, the next time they look.
 - *Opened by a second one*: a happening at the place ("both found it", `drop.found`) for the author, if both are friends
   of theirs still, and for the two if they are friends of each other. A third adds nothing.
 - *Walking past*: nobody, of anything. No "a drop is near", no number of how many passed; nothing is stored.
 
 **It ends** after 30 days, or when its author deletes it, or a moderator does: gone at that moment for everybody, opened or
-not, and its pictures with it (their addresses stop answering, media deletes the files). The row without its place is
-kept another 30 days for one use, so that who opened it can still report what was in it; then `purge_drops` removes it.
+not, its place deleted and its pictures [withdrawn](media.md#withdrawn-assets). The row without its place, who opened it and the picture files are
+kept another 30 days for one use, so that who opened it can still report what was in it; then `purge_drops` removes them.
 A person has 20 out at a time (`TOO_MANY_DROPS`) and leaves 10 in 24 hours (`DROPS_PER_DAY`, those that ended count);
 all four numbers are [settings](#settings). Deleting the account removes the drops at once and the openings of others'.
 
@@ -540,7 +544,8 @@ not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactio
 | export | the author's own drops; of others', only which one was opened and when |
 | report | what was in it, from who opened it |
 | applications | map scopes may list and open (`geo:read`, `geo:write`); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
-| webhooks, search, activity log, level and badges | never |
+| a webhook of who is told | `notification.created`: who, never where or what ([dev.md](dev.md)) |
+| search, activity log, level and badges | never |
 
 ### Places: who may know one
 

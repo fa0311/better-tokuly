@@ -1685,6 +1685,7 @@ service DropService {
   // this request. One that is open for the caller already answers as GetDrop.
   // Errors: DROP_GONE, DROP_POSITION_STALE (the server has no position of the
   // caller from the last two minutes: report one and ask again),
+  // DROP_POSITION_MOCKED (the phone says that another app made its position up),
   // DROP_NOT_HERE (they are not there; not how far it is), RATE_LIMITED.
   rpc OpenDrop(OpenDropRequest) returns (OpenDropResponse);
   // Who opened a drop, the newest first: its author gets everybody who is

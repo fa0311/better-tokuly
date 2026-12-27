@@ -54,7 +54,7 @@ env:
     commands:
       - tapOn: { id: "drop-open" }
       - extendedWaitUntil:
-          visible: "(You don't seem to be there yet.*|まだここにはいないみたい.*)"
+          visible: "(Another app seems to be setting your location.*|いまの場所は、ほかのアプリが決めてるみたい.*)"
           timeout: 20000
       - assertNotVisible: ${output.words}
       - waitForAnimationToEnd

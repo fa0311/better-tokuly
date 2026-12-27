@@ -776,6 +776,8 @@ export default {
   DROP_GONE: "このドロップはもうないよ",
   DROP_POSITION_STALE:
     "いまの場所がわからなかったよ。位置情報の共有をオンにして、もう一度ためしてね",
+  DROP_POSITION_MOCKED:
+    "いまの場所は、ほかのアプリが決めてるみたい。そのアプリをオフにして、もう一度ためしてね",
   DROP_NOT_HERE: "まだここにはいないみたい。ドロップのところでひらいてね",
   DROP_IS_ITS_PLACE: "ドロップは地図から外せないよ。いらなくなったら消してね",
   TOO_MANY_SAVED: "お気に入りがいっぱいだよ",

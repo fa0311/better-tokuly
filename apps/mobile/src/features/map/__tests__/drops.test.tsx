@@ -126,7 +126,7 @@ describe("a sealed drop", () => {
     await inside(<MapScreen />);
     expect(await screen.findByTestId("drop-sealed")).toBeOnTheScreen();
     expect(screen.getByText("あおいさんのドロップ")).toBeOnTheScreen();
-    expect(screen.getByText("ひらくと、あおいさんにもわかるよ")).toBeOnTheScreen();
+    expect(screen.getByText("ひらくと、あおいさんと、ここをひらいたともだちにもわかるよ")).toBeOnTheScreen();
     expect(mockEaseTo).toHaveBeenCalledWith(
       expect.objectContaining({ center: [HERE.lng, HERE.lat] }),
     );

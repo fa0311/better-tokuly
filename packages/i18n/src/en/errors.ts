@@ -776,6 +776,8 @@ export default {
   DROPS_PER_DAY: "That's enough drops for today. Leave more tomorrow",
   DROP_GONE: "This drop is gone",
   DROP_POSITION_STALE: "We couldn't tell where you are. Turn on location sharing and try again",
+  DROP_POSITION_MOCKED:
+    "Another app seems to be setting your location. Turn that app off and try again",
   DROP_NOT_HERE: "You don't seem to be there yet. Open it where it lies",
   DROP_IS_ITS_PLACE: "A drop can't be taken off the map. Delete it instead",
   TOO_MANY_SAVED: "Your favourites are full",

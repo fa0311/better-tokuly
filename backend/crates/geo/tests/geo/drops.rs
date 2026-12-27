@@ -145,7 +145,7 @@ async fn a_drop_is_sealed_until_it_is_opened_where_it_lies() {
     assert_eq!(three.open(ren, &id).await.unwrap_err(), "DROP_POSITION_STALE");
     let mocked = LocationSample { mocked: true, ..sample(*spot, next_fix_time(ren.id)) };
     ctx.report(ren, vec![mocked]).await;
-    assert_eq!(three.open(ren, &id).await.unwrap_err(), "DROP_NOT_HERE");
+    assert_eq!(three.open(ren, &id).await.unwrap_err(), "DROP_POSITION_MOCKED");
     assert!(three.events("geo.drop.opened", &id).await.is_empty());
     assert!(three.openers(aoi, &id).await.unwrap().is_empty(), "a try tells nobody");
 
