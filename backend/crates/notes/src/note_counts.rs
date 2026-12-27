@@ -131,6 +131,8 @@ impl Notes {
         if viewer.id.is_none() && authors.is_empty() {
             return Ok(HashMap::new());
         }
+        // The clips are asked for in two parts, each found by its owners in the index: with one `OR`, every
+        // clip a note is in is read.
         let sql = format!(
             "SELECT 0, id, sum(n)::bigint FROM ({replies}) r GROUP BY id
              UNION ALL
@@ -142,9 +144,11 @@ impl Notes {
              SELECT 3, note_id, -count(*) FROM note_likes
              WHERE note_id = ANY($7) AND user_id = ANY($10) AND NOT suspended GROUP BY note_id
              UNION ALL
-             SELECT 4, note_id, count(*) * CASE WHEN open THEN -1 ELSE 1 END FROM note_clip_items
-             WHERE note_id = ANY($7) AND ((open AND owner_id = ANY($10)) OR (NOT open AND owner_id = $1))
-             GROUP BY note_id, open",
+             SELECT 4, note_id, -count(*) FROM note_clip_items
+             WHERE note_id = ANY($7) AND owner_id = ANY($10) AND open GROUP BY note_id
+             UNION ALL
+             SELECT 4, note_id, count(*) FROM note_clip_items
+             WHERE note_id = ANY($7) AND owner_id = $1 AND NOT open GROUP BY note_id",
             replies = notes_apart("reply_to_id", "n.reply_to_id = ANY($7)"),
             quotes = notes_apart("quote_of_id", "n.quote_of_id = ANY($7)"),
         );
