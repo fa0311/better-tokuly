@@ -674,6 +674,16 @@ impl ReportEvidence for EvidenceOfReports {
         tokuly_media::takedown::keep(conn, action_id, used_by, upload).await
     }
 
+    async fn hand_taken_down_over(
+        &self,
+        conn: &mut PgConnection,
+        from: Uuid,
+        to: Uuid,
+        holders: &[String],
+    ) -> AppResult<()> {
+        tokuly_media::takedown::hand_over(conn, from, to, holders).await
+    }
+
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
         assets::detach_holder(conn, holder).await?;
         Ok(())

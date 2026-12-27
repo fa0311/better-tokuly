@@ -75,6 +75,8 @@ mod staff_changes;
 #[cfg(test)]
 mod stories_of_things;
 #[cfg(test)]
+mod taken_down_apart;
+#[cfg(test)]
 mod testing;
 
 #[derive(Parser)]
