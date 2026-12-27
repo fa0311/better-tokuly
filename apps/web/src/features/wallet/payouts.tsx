@@ -213,7 +213,7 @@ export function PayoutRequestDialog({
                   : requested
                     ? t("earnings.blockedOpen")
                     : errorReason(send.error) === "PRICE_CHANGED"
-                      ? t("errors:PRICE_CHANGED")
+                      ? t("payout.form.moneyChanged")
                       : undefined
               }
             />

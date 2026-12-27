@@ -122,7 +122,11 @@ export function PayoutForm({
       try {
         await send.mutateAsync(attempt.current);
       } catch (error) {
-        setRefused(refuseFields(formApi, error, PAYOUT_FIELDS, "wallet"));
+        setRefused(
+          errorReason(error) === "PRICE_CHANGED"
+            ? t("payout.form.moneyChanged")
+            : refuseFields(formApi, error, PAYOUT_FIELDS, "wallet"),
+        );
       }
     },
   });

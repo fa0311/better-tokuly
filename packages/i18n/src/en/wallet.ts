@@ -330,6 +330,7 @@ export default {
       belowMinimum: "Payouts start at {{coins}} coins",
       aboveAvailable: "You can pay out up to {{coins}} coins",
       youGet: "You receive",
+      moneyChanged: "What you receive changed. Please check it again",
       method: "How to receive it",
       destination: "Where to send it",
       destinationHint: "Stored encrypted; only you and the reviewing staff can see it.",

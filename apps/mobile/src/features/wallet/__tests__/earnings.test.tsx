@@ -189,7 +189,7 @@ describe("asking for a payout", () => {
     state.minorPer100Coins = 85n;
     await fireEvent.press(screen.getByTestId("payout-send"));
     await waitFor(() =>
-      expect(screen.getByTestId("payout-refused")).toHaveTextContent(/価格が変わったよ/),
+      expect(screen.getByTestId("payout-refused")).toHaveTextContent(/受け取り額が変わったよ/),
     );
     expect(screen.getByTestId("payout-money")).toHaveTextContent("￥1,700");
     expect(state.available).toBe(3000n);

@@ -327,6 +327,7 @@ export default {
       belowMinimum: "出金は{{coins}}コインからだよ",
       aboveAvailable: "出金できるのは{{coins}}コインまでだよ",
       youGet: "受け取り額",
+      moneyChanged: "受け取り額が変わったよ。もう一度たしかめてね",
       method: "受け取り方法",
       destination: "受け取り先",
       destinationHint: "暗号化して保存され、本人と審査スタッフだけが見られるよ。",
