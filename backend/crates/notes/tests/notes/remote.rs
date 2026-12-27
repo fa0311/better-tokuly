@@ -194,6 +194,13 @@ async fn muted_words_reports_and_takedowns_apply() {
     assert_eq!(info.title, "ふつう リンク");
     // A page of this server, not the address of the post on its own.
     assert!(info.path.as_str().starts_with("/fediverse/@"), "{}", info.path);
+    // That one goes to the moderation team with a report.
+    let mut conn = ctx.app.core.db.acquire().await.unwrap();
+    let original = subjects.original_url(&mut conn, note, id.parse().unwrap()).await.unwrap();
+    assert_eq!(original.as_deref(), Some(kept.url.as_str()));
+    let ours: Uuid = ctx.post(&other, "ここの").await.id.parse().unwrap();
+    assert_eq!(subjects.original_url(&mut conn, note, ours).await.unwrap(), None);
+    drop(conn);
     assert!(subjects.resolve(note, &id, Some(other.id)).await.is_err());
     assert_eq!(ctx.app.card_titles(note, &[&id], Some(me.id)).await[&id], "ふつう リンク");
     assert!(ctx.app.card_titles(note, &[&id], Some(other.id)).await.is_empty());
