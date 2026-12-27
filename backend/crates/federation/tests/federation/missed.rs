@@ -17,6 +17,12 @@ async fn decide(ctx: &Ctx, staff: &TestUser, host: &str, policy: &str) {
     ctx.admin("SetInstancePolicy", Some(staff), decision).await.unwrap();
 }
 
+/// The server is let back while no pass runs: one that began before and tells it is followed by one that tells it again.
+async fn let_back(ctx: &Ctx, staff: &TestUser, host: &str) {
+    let _none = no_pass().await;
+    decide(ctx, staff, host, "UNSPECIFIED").await;
+}
+
 async fn followed(ctx: &Ctx, name: &str, remote: &Remote) -> TestUser {
     let user = ctx.federating(name).await;
     follower(ctx, &user, remote, "alice").await;
@@ -119,7 +125,7 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     assert!(ctx.pending(&rekeyed).await.is_empty());
     let before = remote.received().len();
 
-    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    let_back(&ctx, &staff, &remote.host()).await;
     for _ in 0..2 {
         for user in everyone {
             tell_missed(&ctx, user).await;
@@ -632,7 +638,7 @@ async fn a_withdrawal_a_suspended_server_could_not_check_goes_again_when_it_know
         assert!(ctx.pending(&yui).await.is_empty());
         assert_eq!(withdrawal(&ctx, note).await, "owed");
 
-        decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+        let_back(&ctx, &staff, &remote.host()).await;
         let before = remote.received().len();
         tell_missed(&ctx, &yui).await;
         let queued: Vec<String> = ctx.pending(&yui).await.into_iter().map(|(_, kind, _)| kind).collect();
@@ -721,7 +727,7 @@ async fn an_owed_withdrawal_stands_when_the_note_is_back_and_ends_with_the_accou
     show("VISIBILITY_PUBLIC").await;
     show("VISIBILITY_FRIENDS").await;
     show("VISIBILITY_PUBLIC").await;
-    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    let_back(&ctx, &staff, &remote.host()).await;
     let before = remote.received().len();
     all_is_told(&ctx, &yui).await;
     let first = json!(format!("{HERE}/ap/notes/{note}"));
@@ -785,7 +791,7 @@ async fn an_edit_a_suspended_server_missed_is_told_when_it_is_let_back() {
         .unwrap();
     ctx.purge().await;
 
-    decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
+    let_back(&ctx, &staff, &remote.host()).await;
     let before = remote.received().len();
     all_is_told(&ctx, &yui).await;
     let heard = heard(&remote, before, &ctx.actor_url(&yui).await);
