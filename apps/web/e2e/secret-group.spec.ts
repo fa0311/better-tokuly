@@ -126,21 +126,27 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
   await expect(page.getByTestId("conversation-title")).toHaveText("Sora");
 });
 
-test("people who blocked each other are not brought together, and it is not said who", async ({
+test("two friends who blocked each other are both in it, and nobody is told", async ({
   page,
   me,
   request,
+  browser,
 }) => {
   const [aoi, ren] = (await friendsOf(request, me, "Aoi", "Ren")) as [Account, Account];
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: aoi.userId }, ren);
   await signInAs(page, me);
   await pickForSecretGroup(page, aoi, ren);
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("いっしょのシークレットトークには入れないみたい");
-  // Another choice answers it.
-  await dialog.getByRole("button", { name: "Renを外す" }).click();
-  await dialog.getByRole("button", { name: "シークレットグループをつくる" }).click();
-  await expect(page.getByTestId("conversation-title")).toHaveText("Aoi");
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  await expect(page.getByTestId("conversation-title")).toHaveText(/^(Aoi、Ren|Ren、Aoi)$/);
+  const [aoiPage, renPage] = [await browserOf(browser, aoi), await browserOf(browser, ren)];
+  for (const each of [page, aoiPage, renPage]) await openTalk(each, conversationId);
+  await say(page, "三人の話");
+  await say(aoiPage, "あおいの話");
+  await say(renPage, "れんの話");
+  for (const each of [page, aoiPage, renPage])
+    for (const text of ["三人の話", "あおいの話", "れんの話"])
+      await expect(said(each, text)).toBeVisible();
 });
 
 test("the devices of a group are listed by person, and a plan from it is not sent into it", async ({
