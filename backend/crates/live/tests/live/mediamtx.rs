@@ -293,6 +293,16 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     .await;
     assert!(connected, "the preview encoder did not connect");
     let preview_path = ctx.row(&preview).await.media_path();
+    // The connection the hook was asked about is the one the server lists:
+    // that is how the reconciler finds who came in with a key replaced since.
+    let publisher = ctx.live.media_path(&preview_path).await.unwrap().expect("the preview's path").source_id;
+    let let_in: Option<i64> = redis::cmd("HGET")
+        .arg(format!("live:publishers:{}", ctx.row(&preview).await.id))
+        .arg(&publisher)
+        .query_async(&mut ctx.app.core.cache.conn())
+        .await
+        .unwrap();
+    assert_eq!(let_in, Some(ctx.row(&preview).await.key_rotated_at.timestamp_micros()), "{publisher}");
     let _: DeleteStreamResponse = ctx
         .call(
             STREAMS,

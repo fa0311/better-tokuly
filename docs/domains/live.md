@@ -109,7 +109,11 @@ works for someone else for its lifetime and is cut with its viewer.
 
 Lifecycle comes from the control API, not from hooks: the reconciler compares MediaMTX's path list with stream state. A
 path that came online marks the encoder connected (and puts an `auto_start` stream on air); a path that went away
-starts the reconnect grace of a stream on air; a publisher on a path nobody may publish to is kicked. States are
+starts the reconnect grace of a stream on air; a publisher on a path nobody may publish to is kicked. So is one that was
+let in with a stream key replaced since, at every look until it is gone: replacing a key disconnects its publisher, but
+MediaMTX may not answer at that moment, or the publisher may be just coming in. The hook remembers which connection it
+let in with which key (`live:publishers:<stream>` in Valkey); one it does not remember is judged by when it was first
+seen (`live_ingest_sessions`). States are
 compared, so a restart of MediaMTX or of the worker loses nothing; when MediaMTX is unreachable for minutes its
 encoders are taken for gone.
 
@@ -228,6 +232,17 @@ disconnected, as by `RotateStreamKey`: the streamer's own encoder needs the new 
 the consent screen. The events of the developer platform cause it at once; what ends without an event is found by the job
 `live.stream_keys` within a minute. A key an application was never told stays.
 
+A person's own broadcast is not ended for an application's sake. When they ended the access themselves (revoked the
+token, withdrew the authorization, changed their password, switched the bot off, deleted it or handed it over), the key
+is replaced at once, on air too. When it ended without them, the key of a stream **on air** stays until that stream
+ends, and opens nothing from then on: a key belongs to one stream, and one that is over does not start again. Off air it
+is replaced at once. The cost is accepted: until that one stream ends, whoever holds the key could publish in the
+streamer's place if their encoder drops. `RotateStreamKey` replaces it at any moment. Which of the two it was is the
+developer platform's answer (`core.api_tokens.ended`), not the event's.
+
+The streamer (for a bot, its owner) is told in a notification, `live.stream_key`: which application or token lost
+access, and that the key is replaced now or when the stream ends.
+
 ## For other domains
 
 ```rust
@@ -329,6 +344,7 @@ User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `
 | `live.started` | subscribers; friends of the owner for friends-only streams | per the subscriber's notify level (ALL inbox + push, PERSONALIZED inbox, NONE nothing); friends inbox + push | Same collapse key. Only PUBLIC streams and those shared with an audience, to the people in that audience; not to people who got the reminder. |
 | `live.gift` | the streamer | inbox + push | Only while their dashboard is closed, on every device; actor the sender; collapsed per stream. |
 | `live.moderator` | the appointed user | inbox + push | Once per appointment; collapsed per channel. |
+| `live.stream_key` | the streamer; a bot's owner | inbox + push | An application's or a token's access ended that knew a stream key ([API tokens](#api-tokens)). Once per ended access, whatever number of streams; collapsed per token or authorization: one that waited for the end of a stream says so, and is brought up to date when the person then ends the access themselves. |
 
 The wallet adds `wallet.received` for the transfer to the inbox, [without a push](wallet.md#notifications).
 
@@ -393,8 +409,8 @@ there waits for a stream.
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
-- Job `live.stream_keys` (every minute) — replaces the stream keys known to a token or an application whose access ended
-  ([API tokens](#api-tokens)).
+- Job `live.stream_keys` (every minute) — replaces the stream keys known to a token or an application whose access ended,
+  or leaves them until the stream on air ends, and tells the streamer ([API tokens](#api-tokens)).
 - Job `live.owner_locks` (hourly) — finds accounts whose streams or clips say something else of their lock or suspension
   than the account (a missed event, a pass that broke off) and applies it. One account's failure keeps no other from its
   turn; the job fails at its end.

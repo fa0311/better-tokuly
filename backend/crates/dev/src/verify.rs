@@ -9,14 +9,14 @@
 //! effect with the next request rather than when the entry expires, and a
 //! request that read the database a moment before cannot put its "valid"
 //! back. Without Valkey every token is judged against the database.
-use std::{collections::HashSet, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
 use async_trait::async_trait;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
     analytics::AnalyticsEvent,
-    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Scopes, TokenRejection},
+    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, Ended, Scopes, TokenRejection},
     cache::{Json, Loaded, ReadThrough},
     prelude::*,
 };
@@ -25,6 +25,7 @@ use crate::{
     Dev,
     mini_app_consents::SIGN_IN_SCOPE,
     secrets::{self, SecretKind},
+    tokens,
 };
 
 /// How long a valid answer is trusted before the database is asked again.
@@ -109,8 +110,8 @@ impl Judged {
 /// SQL: personal and bot tokens (`t`) as [`TokenLookup`] reads them.
 macro_rules! token_lookup {
     () => {
-        "SELECT t.id, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
-         t.revoked_at IS NOT NULL AS revoked,
+        "SELECT t.id, t.name, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
+         t.revoked_at IS NOT NULL AS revoked, t.revoked_reason,
          (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
          (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
          c.password_hash AS creator_password_hash,
@@ -129,6 +130,7 @@ macro_rules! token_lookup {
 #[derive(sqlx::FromRow)]
 struct TokenLookup {
     id: Uuid,
+    name: String,
     token_hash: String,
     kind: String,
     user_id: Uuid,
@@ -138,6 +140,7 @@ struct TokenLookup {
     password_mark: Option<String>,
     expires_at: Option<Time>,
     revoked: bool,
+    revoked_reason: String,
     account_gone: bool,
     creator_gone: bool,
     creator_password_hash: Option<String>,
@@ -157,7 +160,7 @@ struct TokenLookup {
 /// (`p`), the person (`u`) and the application's owner (`w`).
 macro_rules! access_columns {
     () => {
-        "a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.rate_tier,
+        "a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.name AS app_name, p.rate_tier,
          (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
          u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
          u.email_verified_at IS NOT NULL AS account_confirmed,
@@ -173,6 +176,7 @@ macro_rules! access_columns {
 struct AccessLookup {
     authorization_id: Option<Uuid>,
     app_active: bool,
+    app_name: String,
     rate_tier: String,
     account_gone: bool,
     account_birthdate: Option<chrono::NaiveDate>,
@@ -273,6 +277,7 @@ impl Dev {
         Ok(Verdict::Valid(ApiToken {
             kind: if is_bot { ApiTokenKind::Bot } else { ApiTokenKind::Personal },
             id: row.id,
+            name: row.name,
             user_id: row.user_id,
             app_id: None,
             scopes: Scopes::new(scopes),
@@ -328,6 +333,7 @@ impl Dev {
         Ok(Judged::current(Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,
             id: authorization_id,
+            name: row.app_name,
             user_id,
             app_id: Some(app_id),
             scopes,
@@ -355,20 +361,34 @@ impl Dev {
         None
     }
 
-    /// Of the credentials `ids`, those that give `scope` right now, by the
-    /// rules their requests are judged by. An authorization gives what the
-    /// person agreed to, whether or not an access token of it lives.
-    async fn standing_credentials(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
-        let mut standing = HashSet::new();
+    /// Of the credentials `ids`, those that do not give `scope` right now, by
+    /// the rules their requests are judged by, and whether their person ended
+    /// them. An authorization gives what the person agreed to, whether or not
+    /// an access token of it lives.
+    async fn ended_credentials(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
+        // Whatever is not found below is gone, and not by the person.
+        let mut ended: HashMap<Uuid, Ended> = ids.iter().map(|id| (*id, Ended::WithoutThem)).collect();
         let tokens: Vec<TokenLookup> = sqlx::query_as(concat!(token_lookup!(), " WHERE t.id = ANY($1)"))
             .bind(ids)
             .fetch_all(&self.core.db)
             .await?;
         for token in tokens {
-            if let Verdict::Valid(token) = self.token_verdict(token).await?
-                && token.scopes.allows(scope)
-            {
-                standing.insert(token.id);
+            let id = token.id;
+            let theirs = if token.revoked {
+                tokens::ENDED_BY_OWNER.contains(&token.revoked_reason.as_str())
+            } else {
+                // Refused as revoked before the row says so: the bot switched
+                // off or handed over, or the password changed.
+                !token.account_gone && !token.creator_gone
+            };
+            match self.token_verdict(token).await? {
+                Verdict::Valid(token) if token.scopes.allows(scope) => {
+                    ended.remove(&id);
+                }
+                Verdict::Revoked if theirs => {
+                    ended.insert(id, Ended::ByThem);
+                }
+                _ => {}
             }
         }
         #[derive(sqlx::FromRow)]
@@ -392,10 +412,17 @@ impl Dev {
         .await?;
         for Authorization { access, scopes } in authorizations {
             if !access.account_gone && self.withheld(&access).is_none() && Scopes::new(scopes).allows(scope) {
-                standing.extend(access.authorization_id);
+                access.authorization_id.map(|id| ended.remove(&id));
             }
         }
-        Ok(standing)
+        let withdrawn: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT authorization_id FROM dev_withdrawn_authorizations WHERE authorization_id = ANY($1)",
+        )
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        ended.extend(withdrawn.into_iter().map(|id| (id, Ended::ByThem)));
+        Ok(ended)
     }
 
     async fn verdict(&self, token: &str) -> AppResult<Verdict> {
@@ -516,8 +543,8 @@ impl ApiTokenVerifier for Verifier {
         }
     }
 
-    async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
-        self.0.standing_credentials(ids, scope).await
+    async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
+        self.0.ended_credentials(ids, scope).await
     }
 
     async fn record(&self, token: &ApiToken, call: ApiCall) {
@@ -544,6 +571,7 @@ mod tests {
         ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(["notes:read"]),

@@ -54,6 +54,7 @@ use tokuly_core::{
     keys::Keys,
     rekey::{Hashed, Sealed},
 };
+use uuid::Uuid;
 
 use crate::{mini_app_consents, scopes};
 
@@ -329,6 +330,8 @@ pub struct Removed {
     pub access_tokens: Vec<String>,
     /// For a client: whether its registration was there.
     pub existed: bool,
+    /// The authorizations that went (`dev_oauth_consents.listed_id`), of a withdrawal.
+    pub authorizations: Vec<Uuid>,
 }
 
 impl Removed {
@@ -534,22 +537,26 @@ impl OAuthStore {
                 .await
                 .map_err(db)?;
         let Some((client_id, subject, kind)) = whose else { return Ok(Removed::default()) };
-        self.withdraw_kinds(&client_id, &subject, &[ConsentKind::read(&kind)?], window).await
+        let mut tx = self.begin().await?;
+        let removed = Self::withdraw_kinds(&mut tx, &client_id, &subject, &[ConsentKind::read(&kind)?], window).await?;
+        tx.commit().await.map_err(db)?;
+        Ok(removed)
     }
 
     /// A person's withdrawal of an application: every consent they gave it,
-    /// whatever the kind, as [`Self::withdraw`] ends one.
+    /// whatever the kind, as [`Self::withdraw`] ends one, on the caller's transaction.
     pub async fn withdraw_all(
         &self,
+        tx: &mut PgConnection,
         client_id: &str,
         subject: &str,
         window: RevocationWindow,
     ) -> Result<Removed, StorageError> {
-        self.withdraw_kinds(client_id, subject, &ConsentKind::ALL, window).await
+        Self::withdraw_kinds(tx, client_id, subject, &ConsentKind::ALL, window).await
     }
 
     async fn withdraw_kinds(
-        &self,
+        tx: &mut PgConnection,
         client_id: &str,
         subject: &str,
         kinds: &[ConsentKind],
@@ -558,11 +565,10 @@ impl OAuthStore {
         // Refused before anything goes: the barriers name them.
         reject_empty("client_id", client_id)?;
         reject_empty("subject", subject)?;
-        let mut tx = self.begin().await?;
-        lock_consents(&mut tx, client_id, subject, kinds).await?;
+        lock_consents(tx, client_id, subject, kinds).await?;
         let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
-        let held: Vec<String> = sqlx::query_scalar(
-            "SELECT consent_id FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = ANY($3)
+        let held: Vec<(String, Uuid)> = sqlx::query_as(
+            "SELECT consent_id, listed_id FROM dev_oauth_consents WHERE client_id = $1 AND subject = $2 AND kind = ANY($3)
              ORDER BY consent_id FOR UPDATE",
         )
         .bind(client_id)
@@ -574,11 +580,10 @@ impl OAuthStore {
         if held.is_empty() {
             return Ok(Removed::default());
         }
-        let subjects = delete_consents(&mut tx, &held).await?;
-        let mut removed = end_issued(&mut tx, client_id, &subjects, kinds, window).await?;
-        removed.existed = true;
-        tx.commit().await.map_err(db)?;
-        Ok(removed)
+        let (consent_ids, authorizations): (Vec<String>, Vec<Uuid>) = held.into_iter().unzip();
+        let subjects = delete_consents(tx, &consent_ids).await?;
+        let removed = end_issued(tx, client_id, &subjects, kinds, window).await?;
+        Ok(Removed { existed: true, authorizations, ..removed })
     }
 
     /// Ends the consents people gave the mini apps that `which` names, on the

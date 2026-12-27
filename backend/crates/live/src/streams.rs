@@ -36,7 +36,7 @@ use tokuly_video::{
 use crate::{
     access::{self, ENDED, LIVE, StreamFacts, UPCOMING, Viewer},
     events::{STREAM_DELETED, StreamEvent},
-    search,
+    key_holders, search,
     subjects::MARKS,
 };
 
@@ -536,7 +536,7 @@ pub(crate) fn new_stream_key(core: &Core) -> (String, Vec<u8>, String) {
 
 /// Gives a stream, which `tx` holds locked, a new key. Nobody it was not told to knows it.
 pub(crate) async fn renew_key(core: &Core, tx: &mut Tx<'_>, stream_id: Uuid) -> AppResult<StreamRow> {
-    sqlx::query("DELETE FROM live_stream_key_holders WHERE stream_id = $1").bind(stream_id).execute(&mut **tx).await?;
+    key_holders::forget(tx, stream_id).await?;
     let (_, sealed, hash) = new_stream_key(core);
     Ok(sqlx::query_as(concat!(
         "UPDATE live_streams s SET stream_key_sealed = $2, stream_key_hash = $3, key_rotated_at = now()

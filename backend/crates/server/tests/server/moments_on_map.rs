@@ -2,14 +2,17 @@
 //! finds one there only while they may see the thing itself (a moment's
 //! audience, lock and day; a vlog's audience and 24 hours), whatever ghost mode
 //! was or is.
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::{
-    api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
+    api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, Ended, RateTier, Scopes, TokenRejection},
     error::AppResult,
     jobs::Kind,
 };
@@ -247,6 +250,7 @@ impl ApiTokenVerifier for TokensOf {
         Ok(ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: self.0,
             app_id: None,
             scopes: Scopes::new(scopes.split(',')),
@@ -255,8 +259,8 @@ impl ApiTokenVerifier for TokensOf {
         })
     }
 
-    async fn standing(&self, _ids: &[Uuid], _scope: &str) -> AppResult<HashSet<Uuid>> {
-        Ok(HashSet::new())
+    async fn ended(&self, ids: &[Uuid], _scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
+        Ok(ids.iter().map(|id| (*id, Ended::WithoutThem)).collect())
     }
 }
 

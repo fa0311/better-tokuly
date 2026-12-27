@@ -38,7 +38,7 @@ use oauth_as::{
     store::{RevocationWindow, Storage, StorageError},
 };
 use tokuly_core::{
-    api_tokens::Scopes,
+    api_tokens::{Ended, Scopes},
     events,
     host::Host,
     keys::{Keys, secure_eq},
@@ -708,21 +708,43 @@ impl Dev {
 
     // ───────────────────────────── withdrawal ─────────────────────────────
 
-    /// Withdraws a user's authorization of an application, on the consent
-    /// screen and inside its mini app, with everything issued from it. `false` when there was none.
-    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    /// Ends a user's authorization of an application, on the consent screen
+    /// and inside its mini app, with everything issued from it. `false` when
+    /// there was none. That they withdrew it themselves is kept for a while:
+    /// whoever handed something out to it asks ([`Dev::ended_credentials`]).
+    pub(crate) async fn revoke_authorization(&self, app_id: Uuid, user_id: Uuid, how: Ended) -> AppResult<bool> {
         let (client_id, subject) = (app_id.to_string(), user_id.to_string());
-        let removed =
-            self.oauth().store.withdraw_all(&client_id, &subject, self.revocation_window()).await.map_err(storage)?;
-        self.forget_tokens(&removed.access_tokens).await;
+        let mut tx = self.core.db.begin().await?;
+        let removed = self
+            .oauth()
+            .store
+            .withdraw_all(&mut tx, &client_id, &subject, self.revocation_window())
+            .await
+            .map_err(storage)?;
         // Of two withdrawals at once, the one that removed the consents tells.
         if removed.existed {
-            let mut tx = self.core.db.begin().await?;
+            if how == Ended::ByThem {
+                sqlx::query("INSERT INTO dev_withdrawn_authorizations (authorization_id) SELECT unnest($1::uuid[])")
+                    .bind(&removed.authorizations)
+                    .execute(&mut *tx)
+                    .await?;
+            }
             let event = AccessEnded { user_id };
             events::emit(&mut *tx, "dev.authorization.revoked", Key::of("user", user_id), None, &event).await?;
-            tx.commit().await?;
         }
+        tx.commit().await?;
+        self.forget_tokens(&removed.access_tokens).await;
         Ok(removed.existed)
+    }
+
+    /// Forgets which authorizations their people withdrew: whoever handed
+    /// something out to one asks within minutes.
+    pub(crate) async fn purge_withdrawn_authorizations(&self) -> AppResult<u64> {
+        let done =
+            sqlx::query("DELETE FROM dev_withdrawn_authorizations WHERE withdrawn_at < now() - interval '30 days'")
+                .execute(&self.core.db)
+                .await?;
+        Ok(done.rows_affected())
     }
 
     /// Everything an application was issued goes with it.

@@ -304,8 +304,9 @@ impl Live {
         Ok(response.status().is_success())
     }
 
-    /// Disconnects a stream's encoder, without failing the caller: the
-    /// reconciler kicks whatever is left on the next tick anyway.
+    /// Disconnects a stream's encoder, without failing the caller: every look
+    /// of the reconciler tries again with whoever publishes to a stream that
+    /// is over, suspended or gone, or with a key replaced since.
     pub(crate) async fn kick_quietly(&self, stream: &StreamRow) {
         if !self.cfg.media_server_configured() {
             return;

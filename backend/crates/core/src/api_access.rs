@@ -1904,6 +1904,30 @@ mod tests {
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
     }
 
+    /// Every named power (not `read` or `write`) and exactly the RPCs it opens,
+    /// written out a second time: one moved to another power, or into one, is
+    /// noticed here and not by a person who agreed to something else.
+    #[test]
+    fn every_named_power_opens_exactly_these_rpcs() {
+        let expected =
+            [("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream")];
+        let mut expected: Vec<(String, String)> = expected
+            .iter()
+            .flat_map(|(scope, service, methods)| {
+                methods.split_whitespace().map(move |method| (scope.to_string(), format!("/tokuly.{service}/{method}")))
+            })
+            .collect();
+        let mut opened: Vec<(String, String)> = Vec::new();
+        for (path, access) in classified() {
+            let Access::Scopes(needed) = access else { continue };
+            let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
+            opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
+        }
+        expected.sort();
+        opened.sort();
+        assert_eq!(opened, expected);
+    }
+
     /// What stays closed to every token, written out a second time: an RPC is
     /// opened by taking its name off here as well, so not by a slip in the table.
     #[test]

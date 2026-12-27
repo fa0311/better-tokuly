@@ -41,10 +41,12 @@ impl Dev {
         let tokens = self.purge_dead_oauth_tokens().await;
         let bots = self.purge_bot_records().await;
         let payments = self.purge_unpaid_payments().await;
+        let withdrawn = self.purge_withdrawn_authorizations().await;
         deliveries?;
         tokens?;
         bots?;
         payments?;
+        withdrawn?;
         Ok(())
     }
 

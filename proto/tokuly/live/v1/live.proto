@@ -104,7 +104,9 @@ service LiveStreamService {
   // publishes. An API token needs the scope `live:broadcast`; when its
   // access ends (it is revoked or expires, or the person withdraws the
   // application's authorization), the key is replaced, as by
-  // RotateStreamKey.
+  // RotateStreamKey. When the person did not end it themselves, the key of a
+  // stream on air stays until that stream ends. They get a notification of
+  // the kind `live.stream_key`.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED, MEDIA_SERVER_NOT_CONFIGURED
   // (unavailable).
   rpc GetIngestInfo(GetIngestInfoRequest) returns (GetIngestInfoResponse);

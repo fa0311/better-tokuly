@@ -10,7 +10,7 @@
 //! | job `live.reconcile` | `reconcile_interval_seconds` | [`Live::reconcile`]: follows the media server, ends abandoned streams, samples viewers |
 //! | job `live.polls` | 1 s | [`Live::tick_polls`]: closes polls whose time is up, pushes held-back vote counts |
 //! | job `live.owner_locks` | hourly | [`Live::sync_owner_locks`], [`Live::sync_owner_suspensions`]: applies locks, suspensions and their ends that streams and clips missed |
-//! | job `live.stream_keys` | 1 min | [`Live::replace_lapsed_keys`]: replaces the stream keys known to a credential whose access ended |
+//! | job `live.stream_keys` | 1 min | [`Live::settle_keys`]: replaces the stream keys known to a credential whose access ended, and tells the person |
 //! | job `live.sweep` | 5 min | [`Live::sweep_recordings`] |
 //!
 //! The reconciler holds a short lock in Valkey: a process that stood still long
@@ -158,7 +158,7 @@ impl Live {
         // Again after success: a new key is known to nobody whose access ended.
         self.core.jobs.every(StreamKeys, Schedule::EveryMinutes(1, 0), move || {
             let live = live.clone();
-            async move { live.replace_lapsed_keys(None).await.map(drop) }
+            async move { live.settle_keys(None).await.map(drop) }
         });
 
         let live = self.clone();
@@ -298,10 +298,10 @@ impl Live {
                 }
             }
             TOKEN_REVOKED | AUTHORIZATION_REVOKED => {
-                self.replace_lapsed_keys(Some(event.data::<UserRef>()?.user_id)).await.map(drop)
+                self.settle_keys(Some(event.data::<UserRef>()?.user_id)).await.map(drop)
             }
             // Everybody who used the application.
-            APP_DELETED | APP_DISABLED => self.replace_lapsed_keys(None).await.map(drop),
+            APP_DELETED | APP_DISABLED => self.settle_keys(None).await.map(drop),
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             CHANNEL_DELETED => {
                 let channel = event.data::<ChannelEvent>()?;

@@ -259,7 +259,7 @@ fit their order; "new" is an entity the transaction creates.
 | `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
 | `community.thread.deleted` | `thread` | the thread |
 | `dev.app.deleted`, `dev.app.disabled` | `app` | the application |
-| `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
+| `dev.authorization.revoked` | `user` | the consent |
 | `dev.bot.transferred` | `bot` | the bot's account |
 | `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
 | `dev.token.revoked` | `token` | the token |

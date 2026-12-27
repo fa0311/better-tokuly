@@ -34,7 +34,7 @@
 //! After the response the verifier's [`ApiTokenVerifier::record`] hook is
 //! told what was called and how it ended (usage statistics, "last used").
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -168,6 +168,8 @@ pub struct ApiToken {
     /// token, or — for OAuth — the user's authorization of the app (which
     /// outlives the access tokens issued under it).
     pub id: Uuid,
+    /// What the person knows it by: the token's name, or the application's.
+    pub name: String,
     /// The account the token acts as.
     pub user_id: Uuid,
     /// The application acting, for OAuth tokens.
@@ -228,6 +230,17 @@ pub struct ApiCall {
     pub duration: Duration,
 }
 
+/// How the access of a credential ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// The person ended it: revoked the token, withdrew the authorization.
+    /// For a bot's token the person is the bot's owner.
+    ByThem,
+    /// It ran out, or somebody else ended or suspended it: the application's
+    /// developer, the moderation, the system.
+    WithoutThem,
+}
+
 /// Judges API tokens. Implemented by the domain that issues them.
 #[async_trait]
 pub trait ApiTokenVerifier: Send + Sync + 'static {
@@ -236,9 +249,10 @@ pub trait ApiTokenVerifier: Send + Sync + 'static {
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection>;
 
     /// Of the credentials `ids` ([`ApiToken::id`]), those a request with which
-    /// would still be let in and allowed `scope`. For whoever handed one of
-    /// them something that has to end with its access. Asks the stores, not a cache.
-    async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>>;
+    /// would no longer be let in and allowed `scope`, and how that came. For
+    /// whoever handed one of them something that has to end with its access.
+    /// Asks the stores, not a cache.
+    async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>>;
 
     /// A request made with `token` finished (or was refused by the
     /// middleware). Runs after the response, off the request path.
@@ -272,11 +286,11 @@ impl ApiTokens {
         }
     }
 
-    /// See [`ApiTokenVerifier::standing`].
-    pub async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
+    /// See [`ApiTokenVerifier::ended`].
+    pub async fn ended(&self, ids: &[Uuid], scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
         match self.verifier() {
-            Some(verifier) => verifier.standing(ids, scope).await,
-            None => Ok(HashSet::new()),
+            Some(verifier) => verifier.ended(ids, scope).await,
+            None => Ok(ids.iter().map(|id| (*id, Ended::WithoutThem)).collect()),
         }
     }
 }

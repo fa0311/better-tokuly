@@ -1,10 +1,12 @@
 //! Per-token rate limits of the auth middleware against a real Valkey
 //! (`TOKULY_VALKEY_URL`, as exported by `tools/dev/infra.sh env`).
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
-    api_tokens::{ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, ApiTokens, RateTier, Scopes, TokenRejection},
+    api_tokens::{
+        ApiCall, ApiToken, ApiTokenKind, ApiTokenVerifier, ApiTokens, Ended, RateTier, Scopes, TokenRejection,
+    },
     auth::{AuthLayer, Tokens, auth_middleware},
     cache::Cache,
     error::AppResult,
@@ -26,8 +28,8 @@ impl ApiTokenVerifier for OneToken {
         if token == "tkl_pat_limited" { Ok(self.token.clone()) } else { Err(TokenRejection::Invalid) }
     }
 
-    async fn standing(&self, _ids: &[Uuid], _scope: &str) -> AppResult<HashSet<Uuid>> {
-        Ok(HashSet::new())
+    async fn ended(&self, _ids: &[Uuid], _scope: &str) -> AppResult<HashMap<Uuid, Ended>> {
+        Ok(HashMap::new())
     }
 
     async fn record(&self, _token: &ApiToken, call: ApiCall) {
@@ -40,6 +42,7 @@ fn verifier(per_minute: u32) -> Arc<OneToken> {
         kind: ApiTokenKind::Personal,
         // A fresh ID per test: the counter is keyed by it.
         id: Uuid::now_v7(),
+        name: "test".into(),
         user_id: Uuid::now_v7(),
         app_id: None,
         scopes: Scopes::new(["notes:read"]),

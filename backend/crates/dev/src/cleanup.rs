@@ -3,6 +3,7 @@
 //! report subject for applications; the personal data export.
 use async_trait::async_trait;
 use tokuly_core::{
+    api_tokens::Ended,
     events::{self, Event},
     export::DataExporter,
     outbound::{self, Localized, NotificationRequest},
@@ -100,7 +101,7 @@ impl Dev {
                 .fetch_all(&self.core.db)
                 .await?;
         for app_id in apps {
-            self.revoke_authorization(app_id, user_id).await?;
+            self.revoke_authorization(app_id, user_id, Ended::WithoutThem).await?;
         }
         self.judge_afresh(user_id).await
     }

@@ -46,6 +46,7 @@ use crate::{
     access::{self, FRIENDS, PUBLIC},
     audience,
     events::{Archive, ArchiveJob, STREAM_STARTED},
+    key_holders,
     media_server::MediaPath,
     polls, recordings, search,
     streams::{self, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, Tx, stream_columns},
@@ -316,6 +317,8 @@ impl Live {
             .bind(stream.id)
             .execute(&mut **tx)
             .await?;
+        // The key opens nothing any more: whoever still knows it has nothing.
+        key_holders::forget(tx, stream.id).await?;
         if archive {
             jobs::enqueue(tx, Archive, &ArchiveJob { stream_id: stream.id }, EnqueueOptions::default()).await?;
         }
@@ -512,7 +515,21 @@ impl Live {
             for (short_id, path) in &online {
                 match by_short_id.get(short_id) {
                     Some(stream) if !stream.is_ended() && !stream.suspended => {
-                        if !stream.encoder_connected {
+                        let replaced = turns.took(stream.id, self.publishes_with_replaced_key(stream, path).await);
+                        if replaced == Some(true) {
+                            // Whoever replaced the key could not send them away, or they were just
+                            // coming in. The next look finds whoever comes with the new key.
+                            match self.kick(path).await {
+                                Ok(true) => {
+                                    report.kicked += 1;
+                                    turns.took(stream.id, self.encoder_disconnected(stream).await);
+                                }
+                                Ok(false) => {}
+                                Err(error) => {
+                                    tracing::warn!(stream_id = %stream.id, %error, "could not disconnect who publishes with a replaced key")
+                                }
+                            }
+                        } else if replaced == Some(false) && !stream.encoder_connected {
                             report.connected += 1;
                             let started = self.encoder_connected(stream, path.protocol()).await;
                             report.started += u32::from(turns.took(stream.id, started).unwrap_or(false));

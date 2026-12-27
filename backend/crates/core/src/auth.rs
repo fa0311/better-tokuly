@@ -920,11 +920,11 @@ mod tests {
             self.known.get(token).cloned().unwrap_or(Err(TokenRejection::Invalid))
         }
 
-        async fn standing(
+        async fn ended(
             &self,
             _ids: &[Uuid],
             _scope: &str,
-        ) -> crate::error::AppResult<std::collections::HashSet<Uuid>> {
+        ) -> crate::error::AppResult<std::collections::HashMap<Uuid, crate::api_tokens::Ended>> {
             Ok(Default::default())
         }
 
@@ -950,6 +950,7 @@ mod tests {
         ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(scopes.iter().copied()),

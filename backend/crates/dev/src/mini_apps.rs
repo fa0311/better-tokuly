@@ -14,7 +14,9 @@ use std::{
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
-    adults_only, db,
+    adults_only,
+    api_tokens::Ended,
+    db,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -784,7 +786,7 @@ impl MiniAppService for Dev {
                     .bind(user_id)
                     .execute(&self.core.db)
                     .await?;
-                self.revoke_authorization(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, Ended::ByThem).await?;
             }
             ok(RemoveMiniAppResponse::default())
         })
@@ -878,7 +880,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                self.revoke_authorization(app_id, user_id).await?;
+                self.revoke_authorization(app_id, user_id, Ended::ByThem).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })

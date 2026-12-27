@@ -51,9 +51,12 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   marked sensitive.
 - **What was handed out ends with the access.** A credential of another kind that a token was given (a stream key) is
   replaced by the domain that gave it once the token, or the person's authorization of the application, no longer
-  stands. That domain keeps the `ApiToken::id` it gave it to and asks `core.api_tokens.standing`, which judges by the rules
+  stands. That domain keeps the `ApiToken::id` it gave it to and asks `core.api_tokens.ended`, which judges by the rules
   a request is judged by; this domain's events say when to ask, and a timer finds what ends without one (expiry, a
   suspended owner). An authorization stands until the person withdraws it, also while no access token of it lives.
+  The answer says whether the person ended it themselves: a token by its `revoked_reason`, an authorization by
+  `dev_withdrawn_authorizations`, written in the transaction that removes the consent and kept 30 days. Whatever they
+  did not end themselves must not cost them something they are in the middle of (`live` waits for the end of a stream).
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
@@ -262,7 +265,7 @@ Emitted:
   person when an application is deleted.
 - `dev.app.deleted`, `dev.app.disabled` — an application is gone, or moderation took it down; carries `app_id`.
 - These four have no actor and no reason: they say when whoever handed something out to a credential has to ask whether
-  it still stands (`live` for stream keys).
+  it still stands, and how it ended (`live` for stream keys).
 - `dev.bot.transferred` — a bot was handed over to `to_id`, who accepted.
 - `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
 
@@ -325,7 +328,7 @@ System notices (no actor, inbox + push):
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention, OAuth token pairs that are used up, the
-ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
+ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out; which authorizations people withdrew, after 30 days). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations

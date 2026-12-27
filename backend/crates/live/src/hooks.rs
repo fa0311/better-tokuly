@@ -37,7 +37,10 @@
 //! are served on the session's own ID without asking again), so a session
 //! that is already open has to be cut on the media server. Every session
 //! the hook lets in is remembered with its viewer (`live:sessions:<stream>`
-//! in Valkey, anonymous ones included) for [`Live::enforce_access`].
+//! in Valkey, anonymous ones included) for [`Live::enforce_access`]. An
+//! encoder is asked about once too: with which key it was let in is remembered
+//! (`live:publishers:<stream>`), and the reconciler sends away one whose key
+//! was replaced since ([`Live::publishes_with_replaced_key`]).
 //!
 //! # Who may call the hook
 //!
@@ -66,7 +69,7 @@ use tokuly_core::{keys::secure_eq, prelude::*};
 use crate::{
     Live,
     access::{self, Viewer},
-    media_server::API_USER,
+    media_server::{API_USER, MediaPath},
     streams::{self, StreamRow},
 };
 
@@ -154,6 +157,10 @@ fn access_epoch_key(owner_id: Uuid) -> String {
     format!("live:access-epoch:{owner_id}")
 }
 
+fn publishers_key(stream_id: Uuid) -> String {
+    format!("live:publishers:{stream_id}")
+}
+
 fn sessions_key(stream_id: Uuid) -> String {
     format!("live:sessions:{stream_id}")
 }
@@ -218,7 +225,53 @@ impl Live {
             // The stream key opens the stream, not what is made from it.
             return Ok(if self.makes_ladder(stream.id, key).await? { Ok(()) } else { Err(Refusal::WrongKey) });
         }
-        Ok(if streams::key_matches(&self.core, &stream, key) { Ok(()) } else { Err(Refusal::WrongKey) })
+        if !streams::key_matches(&self.core, &stream, key) {
+            return Ok(Err(Refusal::WrongKey));
+        }
+        self.remember_publisher(&stream, request).await?;
+        Ok(Ok(()))
+    }
+
+    /// Remembers with which of the stream's keys a connection was let in: the
+    /// one of [`StreamRow::key_rotated_at`].
+    async fn remember_publisher(&self, stream: &StreamRow, request: &AuthRequest) -> AppResult<()> {
+        let Some(connection) = request.id.as_deref().filter(|id| !id.is_empty()) else { return Ok(()) };
+        let key = publishers_key(stream.id);
+        redis::pipe()
+            .cmd("HSET")
+            .arg(&key)
+            .arg(connection)
+            .arg(stream.key_rotated_at.timestamp_micros())
+            .ignore()
+            .cmd("EXPIRE")
+            .arg(&key)
+            .arg((self.cfg.max_hours + 1) * 3600)
+            .ignore()
+            .query_async::<()>(&mut self.core.cache.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// Whether who publishes to a stream was let in with a key that has been
+    /// replaced since. The media server asks once per connection, so it does
+    /// not notice by itself. A connection that is not remembered is judged by
+    /// when it was first seen, which is a moment after it was let in.
+    pub(crate) async fn publishes_with_replaced_key(&self, stream: &StreamRow, path: &MediaPath) -> AppResult<bool> {
+        let let_in: Option<i64> = redis::cmd("HGET")
+            .arg(publishers_key(stream.id))
+            .arg(&path.source_id)
+            .query_async(&mut self.core.cache.conn())
+            .await?;
+        if let Some(let_in) = let_in {
+            return Ok(let_in < stream.key_rotated_at.timestamp_micros());
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM live_ingest_sessions WHERE stream_id = $1 AND ended_at IS NULL AND started_at < $2)",
+        )
+        .bind(stream.id)
+        .bind(stream.key_rotated_at)
+        .fetch_one(&self.core.db)
+        .await?)
     }
 
     async fn authorize_read(&self, request: &AuthRequest, dvr: bool) -> AppResult<Result<(), Refusal>> {

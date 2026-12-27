@@ -26,6 +26,10 @@ use crate::{
 
 const MAX_PAGE_SIZE: i64 = 100;
 
+/// The `revoked_reason`s that are an act of the person the token was made by.
+/// The others are `banned` and `operator`.
+pub(crate) const ENDED_BY_OWNER: [&str; 4] = ["owner", "password_changed", "bot_deleted", "bot_transferred"];
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct TokenRow {
     pub id: Uuid,
