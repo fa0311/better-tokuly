@@ -8,6 +8,7 @@ import { api, profileClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { conversationClient } from "./api";
 import { useLive } from "./live";
+import { useCalled } from "./secret/held";
 
 export { matchesQuery } from "@tokuly/core/chat";
 
@@ -53,11 +54,12 @@ export function useWho(conversationId: string): Who {
 /** What a conversation is called: the group's name or its members', or the other person. */
 export function useTitleOf() {
   const nameOf = useNameOf();
+  const called = useCalled();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       isGroup(conversation)
-        ? groupTitle(i18n, conversation, myId, (user) => nameOf({ user }))
+        ? groupTitle(i18n, called(conversation, myId), myId, (user) => nameOf({ user }))
         : nameOf({ user: peerOf(conversation, myId) }),
-    [nameOf],
+    [nameOf, called],
   );
 }

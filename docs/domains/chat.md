@@ -466,11 +466,32 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
     does not exist in a secret talk: the server refuses it to everybody.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
-  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
-    and a picture, which the server would read. It is called by its members' names (`groupTitle` of
-    `@tokuly/core/chat`), and calls are not offered either: they are not end-to-end encrypted.
+  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
+    a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.
   - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
     devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
+- **A group's name is read by its members' devices only** (`packages/secret-talk/src/name.ts`). It is an extension of the
+  MLS group's `GroupContext` (RFC 9420, section 13; type `0xF7A1`, of those for private use), changed by a
+  `GroupContextExtensions` proposal in a commit, so who joins gets it with the group. Our commits are private messages and
+  the group info of a welcome is encrypted, so it needs no key of its own. A group may have none; then, and on a device
+  that does not know it (a list before the keys are there, a notification), it is called by its members' names.
+  A device that was away when the name changed shows the one it knows until the group is opened there or changes again:
+  nothing is decrypted before.
+  - *What the server knows*: that there is a name, when it changed and by whom, which is a line in the timeline
+    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same
+    number of bytes. A commit says a digest of the name it leads to (`CommitRequest.name_digest`): SHA-256 over it and 32
+    random bytes, so names cannot be tried against it.
+  - *Who changes it*: the owner and admins, as in an ordinary group. The server takes another digest from nobody else, by
+    the role at that moment, which a device that reads the commit later could not know; and each device compares the digest
+    with the group it gets, and follows no commit that says something else, as with `device_ids`.
+  - *A group that starts over* keeps it, from a device that knows it. When one started it over that does not, any that does
+    puts it back: the server has the digest of the last one, so an old name does not come back.
+  - *Who is gone does not learn it*: a commit is encrypted for the epoch it is made in, so one that names the group is
+    refused (`GROUP_CHANGED`) while a device is in it that does not belong there.
+  - *Apps from before there were names* say so in their leaf and KeyPackages. The standard lets such a device be in no
+    group with the extension: while one is in the group it takes no name (`SECRET_NAME_NOT_YET`), and into a group that
+    has one it comes once its app is updated. Until then each of the others asks for its KeyPackage every ten minutes at
+    most (`NAMELESS_MS`): claims are limited per hour, and somebody else may need them.
 - **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
   that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
   (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
@@ -649,7 +670,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
   player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
-- **Later phases.** Mini-app cards, and a name for a group that only its members can read.
+- **Later phases.** Mini-app cards.
 
 ## For other domains
 
