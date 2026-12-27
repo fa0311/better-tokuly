@@ -403,7 +403,8 @@ Payload structs are in `tokuly_admin::events`.
 Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
-  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`. One for the content and one for each part of it.
+  moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`. One for the content and one for each part of it
+  (`part`: nothing was decided about that, so nobody's report about it is answered).
 - `admin.content.restored` — something taken down is given back, one event for the content and for each part of it that
   comes back: `action_id` (whose copies it is made of), `subject_type`, `subject_id`; the domains put back
   what they had. Actor: the moderator who answered.

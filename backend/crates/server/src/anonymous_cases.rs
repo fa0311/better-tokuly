@@ -1688,6 +1688,90 @@ async fn an_answer_and_its_question_come_back_in_either_order() {
     }
 }
 
+/// A decision about the question is none about the answer: whoever reported the answer still waits for theirs.
+#[tokio::test]
+async fn a_report_of_the_answer_is_not_answered_by_a_takedown_of_the_question() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.reported(&scene.bystander, SHOWN, &question).await;
+    let state = async || {
+        done(&scene.app, &scene.bystander, "engagement.v1.ReportService/ListMyReports", json!({})).await["reports"][0]
+            ["status"]
+            .clone()
+    };
+    let before = state().await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    scene.hear(&question, &mut heard).await;
+    assert_eq!(state().await, before);
+    // Its own case is decided by itself.
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    scene.hear(&question, &mut heard).await;
+    assert_ne!(state().await, before);
+}
+
+/// An answer written between the decision about its question and its handling is gone for good, and so is what others
+/// wrote down about it.
+#[tokio::test]
+async fn an_answer_written_after_the_decision_leaves_nothing_behind() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.hear(&question, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    assert_eq!((scene.liked(&question).await, scene.in_feed().await), (None, 0));
+    let (kinds, _) = scene.told(&scene.asker).await;
+    assert!(!kinds.contains(&"ask.answered".to_owned()), "{kinds:?}");
+}
+
+/// Whose answer was given back while its question is down reads that it cannot come back. It does, with the question.
+#[tokio::test]
+#[ignore = "open in #2934: the appeal says that the answer cannot come back, and it comes back"]
+async fn who_is_told_that_their_answer_is_lost_does_not_find_it_back() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let (answer, removal) = (scene.decision_about(&scene.asked).await, scene.decision_about(&scene.asker).await);
+    scene.hear(&question, &mut heard).await;
+    scene.appealed(&scene.asked, &answer).await;
+    scene.appealed(&scene.asker, &removal).await;
+    scene.hear(&question, &mut heard).await;
+    assert!(scene.liked(&question).await.is_some(), "it is on the page again");
+    assert!(!scene.lost(&scene.asked, &answer).await, "and its author was told that it cannot be");
+}
+
+/// An answered question cannot be taken back. While the answer is down, whoever asked can, and the answer is lost
+/// although its author was right.
+#[tokio::test]
+#[ignore = "open in #2934: whoever asked can make an answer that is down go for good"]
+async fn who_asked_cannot_undo_an_appeal_that_was_granted() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.hear(&question, &mut heard).await;
+    let take_back = async || {
+        let of = json!({ "questionId": question });
+        ask(&scene.app, &scene.asker, "ask.v1.QuestionBoxService/WithdrawQuestion", of).await
+    };
+    assert_eq!(take_back().await.unwrap_err(), "QUESTION_ALREADY_ANSWERED");
+    scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+    let answer = scene.decision_about(&scene.asked).await;
+    scene.hear(&question, &mut heard).await;
+    let _ = take_back().await;
+    scene.appealed(&scene.asked, &answer).await;
+    scene.hear(&question, &mut heard).await;
+    assert!(!scene.lost(&scene.asked, &answer).await);
+    assert!(scene.liked(&question).await.is_some());
+}
+
 /// What a migration does to the rows that were there, from its first statement of the kind on.
 fn carried(migration: &'static str, first: &str) -> &'static str {
     &migration[migration.find(first).expect("the statement")..]

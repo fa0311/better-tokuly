@@ -200,6 +200,9 @@ pub struct ContentRemoved {
     pub reason: String,
     #[serde(default)]
     pub moderator_id: Option<Uuid>,
+    /// It went with other content that was decided about.
+    #[serde(default)]
+    pub part: bool,
 }
 
 /// `notify.mute.changed`: `user_id` muted or unmuted `muted_user_id`.

@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1813_ask_received_questions.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1814_ask_response_kept_off_page.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -118,8 +118,9 @@ Emitted:
 
 - `ask.answer.published` — the owner answered (`first: true`), or an edit changed the audience. Actor: the owner;
   says nothing about the asker.
-- `ask.answer.deleted` — an answer went away (owner, its question, or its only content was a deleted
-  upload). Not on a takedown, which `admin.content.removed` tells and which can be reversed. Actor: the owner or nobody.
+- `ask.answer.deleted` — an answer went away (owner, its question, its only content was a deleted
+  upload, or it was written after its question was decided about). Not on another takedown, which
+  `admin.content.removed` tells and which can be reversed. Actor: the owner or nobody.
 - `ask.prompt.opened` — a prompt was posted to the owner's friends.
 - `ask.round.completed` — a user finished a poll round; says nothing about who was picked.
 - `subject.deleted` — a question, prompt or prompt response was purged (a question and a response as both of their

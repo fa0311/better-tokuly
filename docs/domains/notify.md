@@ -77,7 +77,8 @@ of `data`, including events folded into it while unread.
 - Deleted or taken down: every entry referring to the ID leaves every inbox (`NotifyEvent.removed`); a grouped entry
   standing for other events stays with one event less. The ID is remembered, so a late request or queued push about
   it is dropped. An answer that was taken down is the exception: its question waits again under the same ID, so the
-  recipient's entries about what they were sent stay, and nothing is remembered.
+  recipient's entries about what they were sent stay, and nothing is remembered. A prompt is not: the entries about
+  responses to it go.
 - A request taken back (`data.request_id`): the same, except that the requests of one person share an entry, of which only
   the newest can be waiting: it goes whole when that one is taken back.
 - Hidden (a video back to draft): withdrawn from everyone but the owner; not remembered, since it can come back.

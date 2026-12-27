@@ -42,6 +42,9 @@ pub struct ContentRemoved {
     /// The reason shown to the owner.
     pub reason: String,
     pub moderator_id: Uuid,
+    /// It went with other content, which is what was decided about: nothing was decided about this.
+    #[serde(default)]
+    pub part: bool,
 }
 
 /// A moderator decided a case about an upload and did not remove it.
@@ -169,13 +172,18 @@ mod tests {
     #[test]
     fn content_removed_serializes_to_the_agreed_shape() {
         let (subject, moderator) = (Uuid::now_v7(), Uuid::now_v7());
-        let event =
-            ContentRemoved {
-                subject_type: 5, subject_id: subject, reason: "規約違反".into(), moderator_id: moderator
-            };
+        let event = ContentRemoved {
+            subject_type: 5,
+            subject_id: subject,
+            reason: "規約違反".into(),
+            moderator_id: moderator,
+            part: false,
+        };
         assert_eq!(
             serde_json::to_value(&event).unwrap(),
-            serde_json::json!({ "subject_type": 5, "subject_id": subject, "reason": "規約違反", "moderator_id": moderator })
+            serde_json::json!({
+                "subject_type": 5, "subject_id": subject, "reason": "規約違反", "moderator_id": moderator, "part": false,
+            })
         );
     }
 }

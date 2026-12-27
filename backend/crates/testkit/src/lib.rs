@@ -824,6 +824,7 @@ impl TestApp {
             holders: taken.holders,
             removed: serde_json::json!({
                 "subject_type": taken.subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
+                "part": taken.subject.0 != subject.0,
             }),
             restored: serde_json::json!({
                 "action_id": taken.id, "subject_type": taken.subject.0, "subject_id": subject_id,

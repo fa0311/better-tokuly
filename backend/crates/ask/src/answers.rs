@@ -374,6 +374,16 @@ impl Ask {
         actor: Option<Uuid>,
     ) -> AppResult<()> {
         self.withdraw_answer(tx, answered).await?;
+        self.answer_is_gone(tx, answered, actor).await
+    }
+
+    /// Tells the others that the answer is gone for good.
+    pub(crate) async fn answer_is_gone(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        answered: &QuestionRow,
+        actor: Option<Uuid>,
+    ) -> AppResult<()> {
         events::emit(
             &mut **tx,
             ANSWER_DELETED,

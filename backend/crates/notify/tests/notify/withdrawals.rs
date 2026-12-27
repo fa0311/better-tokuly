@@ -295,6 +295,35 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
     ctx.deliver_to_inbox(&answered).await;
 }
 
+/// A prompt that is taken down takes what its owner was told of the responses along: there is no page to open. A
+/// response taken off the page leaves it, for its owner still has the response.
+#[tokio::test]
+async fn a_prompt_taken_down_leaves_no_entry_about_its_responses() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let (prompt, response) = (Uuid::now_v7(), Uuid::now_v7());
+    // As ask writes it.
+    let answered = NotificationRequest::new(
+        owner.id,
+        "ask.prompt_response",
+        Localized::same("お題に回答が届いたよ！"),
+        Localized::same("匿名の回答が届いたよ"),
+        tokuly_core::pages::ASK,
+    )
+    .collapse(format!("ask.prompt_response:{prompt}"))
+    .data(serde_json::json!({ "prompt_id": prompt, "response_id": response }));
+    ctx.deliver_to_inbox(&answered).await;
+    let shown = SubjectType::SUBJECT_TYPE_QUESTION as i32;
+    let removed = async |id: Uuid| {
+        withdraw_event(&ctx, "admin.content.removed", serde_json::json!({ "subject_type": shown, "subject_id": id }))
+            .await;
+    };
+    removed(response).await;
+    assert_eq!(kinds(&ctx, &owner).await, ["ask.prompt_response"]);
+    removed(prompt).await;
+    assert!(kinds(&ctx, &owner).await.is_empty());
+}
+
 #[tokio::test]
 async fn hidden_content_leaves_everyone_but_its_owner() {
     let ctx = start().await;

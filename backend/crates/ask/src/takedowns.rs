@@ -123,12 +123,12 @@ struct TakenResponse {
 fn question_removed(owner: Uuid, answered: bool) -> NotificationRequest {
     let body = if answered {
         Localized::new(
-            "ルールに違反していたのは質問のほうで、あなたの回答ではないよ。質問がなくなったから、回答もいっしょに見えなくなったよ。",
+            "ルールに違反していたのは質問のほうで、あなたの回答ではないよ。質問がなくなったから回答もいっしょに見えなくなったけど、安心してね。",
             "It was the question that broke the rules, not your answer. Your answer is hidden too, because its question is gone.",
         )
     } else {
         Localized::new(
-            "届いていた質問がルールに違反していたから、運営が削除したよ。あなたは何も悪くないよ。",
+            "届いていた質問がルールに違反していたから、運営が削除したよ。あなたは何も悪くないから、安心してね。",
             "A question you got broke the rules, so we removed it. You did nothing wrong.",
         )
     };
@@ -143,7 +143,7 @@ fn response_removed(owner: Uuid, prompt_id: Uuid) -> NotificationRequest {
         RESPONSE_REMOVED_KIND,
         Localized::new("お題への回答が削除されたよ", "A response to your prompt was removed"),
         Localized::new(
-            "届いていた回答がルールに違反していたから、運営が削除したよ。あなたのお題は何も悪くないよ。",
+            "届いていた回答がルールに違反していたから、運営が削除したよ。あなたのお題は何も悪くないから、安心してね。",
             "A response you got broke the rules, so we removed it. There is nothing wrong with your prompt.",
         ),
         prompt_path(prompt_id),
@@ -196,9 +196,10 @@ impl Ask {
         .fetch_optional(&mut **tx)
         .await?;
         let Some(TakenQuestion { row, in_box }) = question else { return Ok(false) };
-        // Written since it was decided, so no copy has it: it goes for good.
+        // Written since it was decided, so no copy has it: it goes for good. The others may hear of it after the takedown.
         if row.answered_at.is_some_and(|answered_at| answered_at > at) {
             self.empty_answer(tx, &row).await?;
+            self.answer_is_gone(tx, &row, None).await?;
         }
         sqlx::query("UPDATE ask_questions SET removed_at = COALESCE(removed_at, now()), removed_by = $2 WHERE id = $1")
             .bind(id)

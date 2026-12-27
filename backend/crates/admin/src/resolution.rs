@@ -471,6 +471,7 @@ impl Admin {
                 subject_id: removal.subject_id,
                 reason: removal.reason.to_owned(),
                 moderator_id: staff.id,
+                part: subject_type != removal.subject_type,
             };
             core_events::emit(
                 &mut *conn,
