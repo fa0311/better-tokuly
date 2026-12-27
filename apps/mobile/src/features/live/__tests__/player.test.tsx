@@ -10,11 +10,12 @@ const mockPlayer = {
     mockListeners.set(name, listener);
     return { remove: () => {} };
   },
-  replaceAsync: jest.fn(async () => {}),
+  replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
   play: jest.fn(),
   currentOffsetFromLive: null,
   maxResolution: null,
 };
+jest.mock("expo-crypto", () => ({ randomUUID: () => require("node:crypto").randomUUID() }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => mockPlayer }));
 
 const size = (width: number, height: number) => ({ width, height });
@@ -112,4 +113,20 @@ test("on Android a choice begins at the live edge, in a new session: the limit a
   expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
   await pick("sheet-auto");
   expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(3);
+});
+
+test("every session of a player names the player, so that opening again is not a second viewer", async () => {
+  const opened = () =>
+    mockPlayer.replaceAsync.mock.calls.map(([{ uri }]) => new URL(uri).searchParams.get("player"));
+  await watch();
+  await tell("statusChange", { status: "error" });
+  await act(async () => jest.advanceTimersByTimeAsync(2_000));
+  const [first, second] = opened();
+  expect(first).toMatch(/^[\w-]{32,64}$/);
+  expect(second).toBe(first);
+
+  await screen.unmount();
+  mockPlayer.replaceAsync.mockClear();
+  await watch();
+  expect(opened()).not.toContain(first);
 });
