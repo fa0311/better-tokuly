@@ -63,19 +63,18 @@ becomes a video.
 
 ### The media server
 
-MediaMTX asks `POST /hooks/live/auth` (`authMethod: http`) before anyone publishes, reads, uses the playback server or
+MediaMTX asks `POST /hooks/live/auth` (`authMethod: http`) before anyone publishes, reads or uses
 its control API:
 
 | `action` | Allowed when |
 |---|---|
 | `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is one of its [stream keys](#stream-keys), with nobody publishing under another; on `ladder/<short_id>/<height>p` the credential is the ID of the run that makes the stream's lower qualities now |
 | `read` | the stream is on air and open to everyone (and its owner not locked); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now. The run that makes the lower qualities may read its source. A lower quality is read by no one but this server |
-| `playback` | as `read`, with DVR on, and `start` after `started_at` and within the DVR window |
 | `api`, `metrics`, `pprof` | user `tokuly` with `TOKULY_MEDIAMTX_API_SECRET` (the worker) |
 
-MediaMTX records everything an encoder sends, including the owner's preview, but rewinding never reaches that: a
-`start` before `started_at` (to the millisecond) is refused, a stream not on air has no DVR, and clips and the archive are cut from
-`started_at`.
+MediaMTX records everything an encoder sends, including the owner's preview, but nobody is ever given that:
+[rewinding](#rewinding) serves no fragment from before `started_at`, a stream not on air has no DVR, and clips and the
+archive are cut from `started_at`.
 
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
 credentials from `authHTTPAddress`, or `Bearer`); `?secret=` is refused so the secret stays out of access logs. A wrong
@@ -105,7 +104,7 @@ cached. Open sessions are cut on the media server: MediaMTX asks the hook once p
 every session it lets in with its viewer, and `Live::enforce_access(&stream, cut_unknown)` kicks the sessions of viewers
 who may no longer watch (after a change also sessions it cannot attribute; those reconnect through the hook). Only the
 HLS path is proven against the real server (`tests/mediamtx.rs`); WebRTC, RTMP and SRT readers go through the same
-code. The DVR has no sessions: every request asks the hook. A token cannot be bound to a device, so a passed-on token
+code. Rewinding has no sessions: every request is checked by itself. A token cannot be bound to a device, so a passed-on token
 works for someone else for its lifetime and is cut with its viewer.
 
 Lifecycle comes from the control API, not from hooks: the reconciler compares MediaMTX's path list with stream state. A
@@ -127,6 +126,28 @@ anonymous viewers per address count in one stream's audience, and directories ("
 by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which costs a real account per viewer to move. An embed on
 another site (`/embed/live/<id>`) reports as a guest from the press on play on, with a `client_id` made for that page;
 a stream that ended shows its recording there when everyone may watch that, else that it is over.
+
+### Rewinding
+
+`src/dvr.rs` serves the recording of a stream on air as HLS, at `/live/dvr/<short_id>/index.m3u8` (`Playback.dvr_url`)
+with `start` and `duration`. The web rewinds in it, and the clip editors of the web, the app and the Studio show from it
+what will be cut. MediaMTX's own playback server is off: what it answers has no byte ranges, without which WebKit plays
+no file.
+
+- **What it is made of**: MediaMTX records fragmented MP4, one fragment a second. A segment of the playlist is a stretch
+  of such a file as it is, so nothing is muxed. `mp4-atom` reads where the fragments are; what was read of a file is
+  remembered, and a file that is still written is read on from there. A piece is about five seconds and has a key frame
+  where the encoder sends them that often. Each file has an `EXT-X-MAP` of its own and begins after a discontinuity.
+- **Where it begins**: at the key frame before `start`, with `EXT-X-START` for the exact moment. After a time without an
+  encoder it begins with what came next. `EXT-X-PROGRAM-DATE-TIME` says when a piece was, which the web counts how far
+  behind it is by. It ends with a whole fragment, up to a second after what was asked for.
+- **Who may**: `start` lies after `started_at` (to the millisecond) and within the DVR window, and the viewer passes
+  `may_read`, the check of the hook. The playlist's addresses carry a grant: a keyed hash of the stream, the viewer, where
+  the playlist begins and when it runs out (its length and an hour). Every piece asks `may_read` again, so a viewer who may
+  no longer watch stops with the next one. A piece must be made of whole fragments, none from before `started_at` or
+  before the grant's beginning; anything else in the file is refused, whatever the address says. The first fragment of a
+  broadcast is the first that began after `started_at`, so up to a second and the wait for a key frame are missing there.
+- **Where it runs**: the `api` role reads `TOKULY_LIVE_RECORDINGS_DIR`, which it needs read-only.
 
 ### Lower qualities
 
@@ -274,9 +295,9 @@ tokuly_live::access::can_watch(&viewer, &stream.facts()) -> bool
 ```
 
 `Live::new(core, identity, cfg, wallet, media.ffmpeg())` runs in every process (it registers the topic guards of `live:` and `overlay:`
-the gateway needs); `live.http_routes()` is mounted at `/hooks/live` on the API listener, served with connect info
+the gateway needs); `live.dvr_routes()` is mounted at `/live/dvr` and `live.http_routes()` at `/hooks/live` on the API listener, served with connect info
 because the hook counts wrong secrets per peer address; the media role needs `ffmpeg` and `ffprobe` (the media domain's, `TOKULY_MEDIA_FFMPEG_PATH`). Deployment (`compose.yaml`,
-`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker and `media`) is in those files.
+`infra/mediamtx/mediamtx.yml`, the recordings volume shared with the worker, `media` and, read-only, `api`) is in those files.
 
 ## Events
 

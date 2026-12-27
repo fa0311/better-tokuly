@@ -184,45 +184,8 @@ async fn the_media_server_is_answered_through_the_hook() {
         ctx.live.playback_token(&card(&friends_only).short_id, friend.id, now() - chrono::Duration::seconds(5));
     assert_eq!(ask(secret, read(&friends_only, &format!("t={expired}"))).await, 401);
 
-    // Rewinding: only with DVR, and only inside the window.
-    let dvr = |stream: &Stream, start: Time| {
-        let start = start.to_rfc3339().replace(':', "%3A").replace('+', "%2B");
-        serde_json::json!({ "action": "playback", "path": path(stream), "query": format!("path={}&start={start}&duration=30", path(stream)) })
-    };
-    // The stream went on air 45 minutes ago; its encoder was connected (and recorded) before that.
-    let started_at: Time = sqlx::query_scalar(
-        "UPDATE live_streams
-         SET started_at = date_trunc('milliseconds', now() - interval '45 minutes') + interval '700 microseconds'
-         WHERE id = $1 RETURNING started_at",
-    )
-    .bind(sid(&public))
-    .fetch_one(&ctx.app.core.db)
-    .await
-    .unwrap();
-    // Browsers know that moment to the millisecond.
-    let first = started_at - chrono::Duration::microseconds(700);
-    assert_eq!(ask(secret, dvr(&public, first)).await, 200, "from the first moment of the broadcast");
-    assert_eq!(ask(secret, dvr(&public, first - chrono::Duration::milliseconds(1))).await, 401);
-    assert_eq!(ask(secret, dvr(&public, now() - chrono::Duration::minutes(30))).await, 200);
-    assert_eq!(
-        ask(secret, dvr(&public, now() - chrono::Duration::minutes(50))).await,
-        401,
-        "the preview before the broadcast is inside the window but not part of it"
-    );
-    // A stream that is not on air yet has nothing to rewind, even for its owner's token.
-    let upcoming = ctx.stream(&alice, &channel, "まだ").await;
-    let owner_token =
-        ctx.live.playback_token(&card(&upcoming).short_id, alice.id, now() + chrono::Duration::minutes(5));
-    let mut preview = dvr(&upcoming, now() - chrono::Duration::seconds(10));
-    preview["query"] = format!("{}&t={owner_token}", preview["query"].as_str().unwrap()).into();
-    assert_eq!(ask(secret, preview).await, 401);
-    assert_eq!(ask(secret, dvr(&public, now() - chrono::Duration::hours(2))).await, 401);
-    assert_eq!(ask(secret, dvr(&no_dvr, now() - chrono::Duration::minutes(1))).await, 401);
-    assert_eq!(
-        ask(secret, serde_json::json!({ "action": "playback", "path": path(&public), "query": "start=yesterday" }))
-            .await,
-        401
-    );
+    // The media server serves no recordings: rewinding is this server's (`rewinding.rs`).
+    assert_eq!(ask(secret, serde_json::json!({ "action": "playback", "path": path(&public) })).await, 401);
 
     // A token is worth what its viewer may do right now. The friend's token is good for minutes
     // yet, and was accepted a moment ago (so the answer is cached): once the friendship ends
@@ -837,12 +800,12 @@ async fn a_stream_ends_once_however_many_ask() {
     }
 }
 
-fn ffmpeg_available() -> bool {
+pub(crate) fn ffmpeg_available() -> bool {
     std::process::Command::new("ffmpeg").arg("-version").output().is_ok_and(|out| out.status.success())
 }
 
 /// Records `seconds` of test picture and tone into `path` as fragmented MP4.
-fn record(path: &std::path::Path, seconds: u32) {
+pub(crate) fn record(path: &std::path::Path, seconds: u32) {
     let status = std::process::Command::new("ffmpeg")
         .args([
             "-hide_banner",
