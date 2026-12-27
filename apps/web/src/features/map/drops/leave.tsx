@@ -6,8 +6,10 @@ import {
   DROP_PEOPLE_MAX,
   DROP_PICTURES_MAX,
   DROP_TEXT_MAX,
+  type DropAttempt,
   type DropDraft,
   type DropSpot,
+  dropAttempt,
   dropTextRule,
   leaveDrop,
   mayLeave,
@@ -16,7 +18,7 @@ import {
 } from "@tokuly/core/drops";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { ImagePlus, Smile, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -30,6 +32,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dropClient } from "../data";
 import { useMapUi } from "../ui-store";
+import { GiftFields, useGiftChoice } from "./gift";
 
 const EMPTY = {
   text: "",
@@ -37,6 +40,8 @@ const EMPTY = {
   whom: "friends" as Whom,
   circleId: "",
   peopleIds: [] as string[],
+  giftCoins: 0,
+  giftShares: 1,
 };
 
 /** A picture, the stamp and what adds one are of one size: adding moves nothing below them. */
@@ -74,11 +79,14 @@ export function LeaveDropDialog({
     stampId: stamp?.id,
     pictureAssetIds: uploads.assetIds,
   });
+  // What the server has not answered with: sent again, it is the same drop and is paid once.
+  const last = useRef<DropAttempt>(undefined);
   const form = useAppForm({
     defaultValues: EMPTY,
     onSubmit: async ({ value, formApi }) => {
       try {
-        const drop = await leaveDrop(queryClient, dropClient, where, draftOf(value));
+        last.current = dropAttempt(last.current, where, draftOf(value), () => crypto.randomUUID());
+        const drop = await leaveDrop(queryClient, dropClient, last.current);
         toast.success(t("drops.form.done"));
         onClose();
         if (drop) useMapUi.getState().open({ kind: "drop", id: drop.id });
@@ -88,7 +96,8 @@ export function LeaveDropDialog({
     },
   });
   const values = useStore(form.store, (state) => state.values);
-  const { stamp, whom, peopleIds } = values;
+  const { stamp, whom, peopleIds, giftCoins, giftShares } = values;
+  const { short } = useGiftChoice(giftCoins);
 
   return (
     <form.AppForm>
@@ -98,8 +107,12 @@ export function LeaveDropDialog({
         title={t("drops.leave")}
         description={t("drops.form.lead")}
         cancelLabel={false}
-        submitLabel={t("drops.form.submit")}
-        submitProps={{ disabled: uploads.busy || !mayLeave(draftOf(values)) }}
+        submitLabel={
+          giftCoins > 0
+            ? t("drops.gift.submit", { coins: giftCoins.toLocaleString("en-US") })
+            : t("drops.form.submit")
+        }
+        submitProps={{ disabled: uploads.busy || short || !mayLeave(draftOf(values)) }}
       >
         <p className="truncate rounded-2xl bg-surface-2 px-4 py-3 font-black">
           <span className="sr-only">{t("drops.form.where")} </span>
@@ -187,6 +200,12 @@ export function LeaveDropDialog({
             limit={DROP_PEOPLE_MAX}
           />
         )}
+        <GiftFields
+          coins={giftCoins}
+          shares={giftShares}
+          onCoins={(coins) => form.setFieldValue("giftCoins", coins)}
+          onShares={(shares) => form.setFieldValue("giftShares", shares)}
+        />
         <p className="text-xs leading-relaxed text-ink-soft">{t("drops.form.told")}</p>
       </FormDialog>
     </form.AppForm>

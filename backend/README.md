@@ -30,7 +30,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | core | 0001 | — |
 | identity | 0100 | media |
 | social | 0200 | identity |
-| geo | 0300 | social, media, stamp |
+| geo | 0300 | social, media, stamp, wallet |
 | media | 0400 | — |
 | stamp | 0500 | identity, media, wallet |
 | chat | 0600 | social, stamp, media |

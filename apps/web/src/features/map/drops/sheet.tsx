@@ -33,6 +33,7 @@ import { dropClient, useNow } from "../data";
 import { reportFreshFix, useSharingState } from "../own-location";
 import { MapSheet, SheetEmpty, SheetSection } from "../sheet";
 import { useMapUi } from "../ui-store";
+import { GiftNote, OwnGift } from "./gift";
 
 /**
  * A drop, as its reader has it: sealed, with who left it and how to open it; opened, with what is in
@@ -125,6 +126,7 @@ function Sealed({ drop }: { drop: geo.Drop }) {
       >
         {refused || says}
       </p>
+      <GiftNote drop={drop} />
       <div className="mt-1 flex h-12 w-full max-w-xs items-center justify-center">
         {!shares ? (
           <Button
@@ -162,6 +164,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
   return (
     <div data-testid="drop-opened">
       <div className="flex flex-col gap-3 pt-1">
+        {drop.mine ? drop.gift && <OwnGift gift={drop.gift} /> : <GiftNote drop={drop} />}
         {text && <p className="text-base font-bold break-words whitespace-pre-wrap">{text}</p>}
         {pictures.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
@@ -280,7 +283,7 @@ function DeleteDrop({ drop }: { drop: geo.Drop }) {
         open={asking}
         onOpenChange={setAsking}
         title={t("drops.deleteTitle")}
-        description={t("drops.deleteBody")}
+        description={t(drop.gift ? "drops.gift.deleteBody" : "drops.deleteBody")}
         confirmLabel={t("drops.delete")}
         danger
         loading={remove.isPending}

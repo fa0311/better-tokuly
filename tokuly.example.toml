@@ -838,6 +838,11 @@
 # (TOKULY_GEO_DROPS_PER_DAY; console; restart: api, worker)
 # drops_per_day = 10
 
+# The most coins a gift in one drop may have; 0 turns gifts in drops off. Kept small: whether somebody
+# is where a drop lies is their phone's word, and a changed one says what it likes.
+# (TOKULY_GEO_DROP_GIFT_MAX_COINS; restart: api, worker)
+# drop_gift_max_coins = 1000
+
 # Days a drop that ended stays on record for reports, shown to nobody.
 # (TOKULY_GEO_DROP_EVIDENCE_DAYS; console; restart: api, worker)
 # drop_evidence_days = 30

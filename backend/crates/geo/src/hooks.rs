@@ -231,10 +231,11 @@ impl DataExporter for GeoExporter {
             "drops": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'text', text, 'pictures', pictures, 'stamp_id', stamp_id,
                      'audience', audience, 'circle_id', circle_id, 'people', people, 'placed_at', placed_at, 'ends_at', ends_at,
-                     'ended_at', ended_at) ORDER BY placed_at), '[]'::jsonb)
+                     'ended_at', ended_at, 'gift_coins', gift_coins, 'gift_shares', gift_shares, 'gift_found', gift_found,
+                     'gift_returned_at', gift_returned_at) ORDER BY placed_at), '[]'::jsonb)
                  FROM geo_drops WHERE user_id = $1", user_id).await?,
             "drops_opened": self.list(
-                "SELECT COALESCE(jsonb_agg(jsonb_build_object('drop_id', drop_id, 'opened_at', opened_at) ORDER BY opened_at), '[]'::jsonb)
+                "SELECT COALESCE(jsonb_agg(jsonb_build_object('drop_id', drop_id, 'opened_at', opened_at, 'gift_coins', gift_coins) ORDER BY opened_at), '[]'::jsonb)
                  FROM geo_drop_openings WHERE user_id = $1", user_id).await?,
             "raw_point_count": point_count,
             "raw_points": points,

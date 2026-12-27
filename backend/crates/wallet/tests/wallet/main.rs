@@ -5,6 +5,7 @@ mod common;
 mod daily_bonus;
 mod events;
 mod failing_checkout;
+mod gift_holds;
 mod ledger;
 mod ledger_tx;
 mod payouts;

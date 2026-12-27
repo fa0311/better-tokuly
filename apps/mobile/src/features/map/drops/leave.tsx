@@ -6,8 +6,10 @@ import {
   DROP_PEOPLE_MAX,
   DROP_PICTURES_MAX,
   DROP_TEXT_MAX,
+  type DropAttempt,
   type DropDraft,
   type DropSpot,
+  dropAttempt,
   dropTextRule,
   leaveDrop,
   mayLeave,
@@ -16,9 +18,11 @@ import {
 } from "@tokuly/core/drops";
 import { isCloseFriends } from "@tokuly/core/friends";
 import { dropPath } from "@tokuly/core/map";
+import { formatCoins } from "@tokuly/core/wallet";
+import { randomUUID } from "expo-crypto";
 import { type Href, router } from "expo-router";
 import { ImagePlus, Smile, UserPlus, X } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -36,6 +40,7 @@ import { StampPicker } from "#/features/stamps/picker";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { GiftFields, useGiftChoice } from "./gift";
 
 type Spot = DropSpot & { name?: string };
 
@@ -45,6 +50,8 @@ const EMPTY = {
   whom: "friends" as Whom,
   circleId: "",
   people: [] as common.UserSummary[],
+  giftCoins: 0,
+  giftShares: 1,
 };
 
 /**
@@ -82,12 +89,16 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
     pictureAssetIds: photos.assetIds,
     peopleIds: people.map(({ id }) => id),
   });
+  // What the server has not answered with: sent again, it is the same drop and is paid once.
+  const last = useRef<DropAttempt>(undefined);
   const form = useAppForm({
     defaultValues: EMPTY,
     onSubmit: async ({ value, formApi }) => {
+      const attempt = dropAttempt(last.current, where, draftOf(value), randomUUID);
+      last.current = attempt;
       try {
         const drop = await asAccount((account) =>
-          leaveDrop(queryClient, () => account.api.service(geo.DropService), where, draftOf(value)),
+          leaveDrop(queryClient, () => account.api.service(geo.DropService), attempt),
         );
         if (!drop) return;
         toast.success(t("drops.form.done"));
@@ -100,7 +111,8 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
   });
   const { submitting } = useSubmitting(form);
   const values = useStore(form.store, (state) => state.values);
-  const { stamp, whom, people } = values;
+  const { stamp, whom, people, giftCoins, giftShares } = values;
+  const { short } = useGiftChoice(giftCoins);
 
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
@@ -218,6 +230,16 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
             </Button>
           </View>
         )}
+        <GiftFields
+          coins={giftCoins}
+          shares={giftShares}
+          onCoins={(coins) => form.setFieldValue("giftCoins", coins)}
+          onShares={(shares) => form.setFieldValue("giftShares", shares)}
+          onBuy={() => {
+            onDone();
+            router.push("/wallet/buy");
+          }}
+        />
       </SentFields>
       <Text className="text-xs leading-5 text-ink-soft">{t("drops.form.told")}</Text>
       <form.AppForm>
@@ -225,9 +247,11 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
           testID="leave-drop-submit"
           size="lg"
           block
-          disabled={photos.busy || !mayLeave(draftOf(values))}
+          disabled={photos.busy || short || !mayLeave(draftOf(values))}
         >
-          {t("drops.form.submit")}
+          {giftCoins > 0
+            ? t("drops.gift.submit", { coins: formatCoins(BigInt(giftCoins)) })
+            : t("drops.form.submit")}
         </form.SubmitButton>
       </form.AppForm>
       {photos.node}

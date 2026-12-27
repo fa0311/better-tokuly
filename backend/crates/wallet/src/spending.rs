@@ -14,7 +14,10 @@
 //!   expired still counts until its checkout is voided at the provider
 //!   (`checkout_voided_at`): until then it may still be paid;
 //! - `transfer` entries the account paid (gifts, stamp packs of creators),
-//!   unless refunded. There is no exchange rate for coins: one coin is ¥1.
+//!   unless refunded. There is no exchange rate for coins: one coin is ¥1;
+//! - gifts it made for whoever takes them (`gift_hold`), whole from the moment
+//!   they were made, without what came back since. Giving a part of one to
+//!   somebody is a `transfer` that counts nothing again.
 //!
 //! Grants (purchased coins arriving, the daily bonus, rewards), spends on
 //! what the platform sells and everything the account receives are not
@@ -72,7 +75,12 @@ pub(crate) async fn spent_since(db: impl PgExecutor<'_>, user_id: Uuid, since: T
                     AND (status = 'pending' OR (status = 'completed' AND completed_at >= $2)
                          OR (status IN ('failed', 'cancelled', 'expired') AND provider_ref <> '' AND checkout_voided_at IS NULL)))
                + (SELECT COALESCE(sum(amount), 0) FROM wallet_entries
-                  WHERE from_user_id = $1 AND id >= $3 AND created_at >= $2 AND kind = 'transfer' AND refunded_at IS NULL))::bigint",
+                  WHERE from_user_id = $1 AND id >= $3 AND created_at >= $2 AND kind = 'transfer' AND refunded_at IS NULL
+                    AND hold_id IS NULL)
+               + (SELECT COALESCE(sum(h.amount - (SELECT COALESCE(sum(back.amount), 0) FROM wallet_entries back
+                                                  WHERE back.hold_id = h.id AND (back.kind = 'refund' OR back.refunded_at IS NOT NULL))), 0)
+                  FROM wallet_entries h
+                  WHERE h.from_user_id = $1 AND h.id >= $3 AND h.created_at >= $2 AND h.kind = 'gift_hold'))::bigint",
     )
     .bind(user_id)
     .bind(since)
@@ -88,6 +96,14 @@ fn minor_ceiling(core: &Core) -> i64 {
     core.settings
         .current::<WalletConfig>("wallet")
         .map_or_else(|| WalletConfig::default().minor_monthly_limit_yen, |cfg| cfg.minor_monthly_limit_yen)
+}
+
+/// Share of every gift between users the platform keeps, in percent, as this
+/// server sets it, for the domains that do not hold a [`Wallet`].
+pub fn platform_fee_percent(core: &Core) -> u32 {
+    core.settings
+        .current::<WalletConfig>("wallet")
+        .map_or_else(|| WalletConfig::default().platform_fee_percent, |cfg| cfg.platform_fee_percent)
 }
 
 /// The ceiling that applies to `user_id` today: `None` from 18 on. Asks

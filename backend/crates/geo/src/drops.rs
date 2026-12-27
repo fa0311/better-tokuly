@@ -18,6 +18,10 @@
 //!   its author was: they need not be there, and are not asked.
 //! - **On the map** it is a happening without an entry in the activity log
 //!   ([`DropSubjects`]).
+//! - **A gift of coins** may be in it ([`Gift`]): paid when the drop is made,
+//!   held by the wallet's ledger, found by the first who open it, each in the
+//!   transaction of the opening, and what is left goes back in the one that ends
+//!   the drop. That there is a gift is said on a sealed drop, not how much.
 //! - **Its end** (its time, its author, a moderator) takes it from everybody
 //!   with its pictures. The row stays for the evidence period, for reports, and
 //!   is purged ([`Geo::purge_drops`]).
@@ -30,8 +34,9 @@ use async_trait::async_trait;
 use chrono::Utc;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use sqlx::{Arguments as _, PgConnection, postgres::PgArguments};
+use sqlx::{Arguments as _, PgConnection, PgExecutor, Postgres, Transaction, postgres::PgArguments};
 use tokuly_core::{
+    auth::AuthContext,
     events,
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest, TellsWhere},
@@ -49,6 +54,7 @@ use tokuly_proto::{
 };
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 use tokuly_stamp::SendContext;
+use tokuly_wallet::{ledger, ledger_tx};
 
 use crate::{
     Geo,
@@ -90,6 +96,16 @@ const NOTIFICATION: &str = "geo.drop";
 /// The most openings on one page.
 const MAX_OPENINGS: i64 = 100;
 const HOUR: Duration = Duration::from_secs(3600);
+
+/// The least a gift may be: that of a live gift. (The most is a setting.)
+pub(crate) const MIN_GIFT_COINS: i64 = 10;
+/// Among how many a gift may be split.
+const GIFT_SHARES: [i32; 4] = [1, 3, 5, 10];
+/// What the wallet's entries of a gift are for: put in, and found.
+const GIFT: &str = "geo.drop.gift";
+/// ...and what was left of it, returned by itself, or by its author.
+const GIFT_RETURNED: &str = "geo.drop.returned";
+const GIFT_WITHDRAWN: &str = "geo.drop.withdrawn";
 
 /// A position older than this says nothing about where its owner is, for a drop.
 pub const FRESH: chrono::Duration = chrono::Duration::minutes(2);
@@ -156,10 +172,64 @@ struct DropRow {
     placed_at: Time,
     ends_at: Time,
     ended_at: Option<Time>,
+    #[sqlx(flatten)]
+    gift: Gift,
 }
 
 const DROP_COLUMNS: &str = "d.id, d.user_id, d.text, d.pictures, d.stamp_id, d.audience, d.circle_id, d.people,
-     d.placed_at, d.ends_at, d.ended_at";
+     d.placed_at, d.ends_at, d.ended_at, d.gift_coins, d.gift_shares, d.gift_found, d.gift_hold_id, d.gift_returned_at";
+
+/// The gift of coins in a drop, as its row has it. Without one, no shares.
+#[derive(Debug, Clone, Default, sqlx::FromRow)]
+struct Gift {
+    /// All of it.
+    gift_coins: i64,
+    /// Among how many it is split, and how many of them found theirs.
+    gift_shares: i32,
+    gift_found: i32,
+    /// The wallet's entry that holds the coins.
+    gift_hold_id: Option<Uuid>,
+    gift_returned_at: Option<Time>,
+}
+
+impl Gift {
+    /// What the next who opens the drop finds, if there is something: an even
+    /// share, and one coin more for the first ones when it does not divide.
+    fn next(&self) -> Option<(Uuid, i64)> {
+        let hold_id = self.gift_hold_id.filter(|_| self.gift_returned_at.is_none())?;
+        let (shares, found) = (i64::from(self.gift_shares), i64::from(self.gift_found));
+        (found < shares).then(|| (hold_id, self.gift_coins / shares + i64::from(found < self.gift_coins % shares)))
+    }
+
+    fn state(&self) -> DropGiftState {
+        if self.next().is_some() {
+            DropGiftState::DROP_GIFT_STATE_THERE
+        } else if self.gift_found == self.gift_shares {
+            DropGiftState::DROP_GIFT_STATE_FOUND
+        } else {
+            DropGiftState::DROP_GIFT_STATE_RETURNED
+        }
+    }
+
+    /// The gift as its author (`mine`) or somebody who found `found_coins` in it
+    /// has it; amounts only where `amounts` may be told.
+    fn to_proto(&self, mine: bool, found_coins: i64, amounts: bool) -> Option<DropGift> {
+        let state = self.state();
+        let gone = state == DropGiftState::DROP_GIFT_STATE_RETURNED;
+        if self.gift_shares == 0 || (gone && !mine && found_coins == 0) {
+            return None;
+        }
+        let told = mine && amounts;
+        Some(DropGift {
+            state: state.into(),
+            found_coins: if amounts { found_coins } else { 0 },
+            coins: if told { self.gift_coins } else { 0 },
+            shares: if told { self.gift_shares } else { 0 },
+            shares_found: if told { self.gift_found } else { 0 },
+            ..Default::default()
+        })
+    }
+}
 
 /// SQL on `d`: it has not ended.
 const STANDING: &str = "(d.ended_at IS NULL AND d.ends_at > now())";
@@ -252,7 +322,41 @@ struct For {
     people: Vec<Uuid>,
 }
 
+/// The name an attempt was given by its client, if it was given one.
+fn client_key(request: &CreateDropRequest) -> AppResult<&str> {
+    let key = request.idempotency_key.as_str();
+    let named = (8..=64).contains(&key.len())
+        && key.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    ensure!(
+        named || (key.is_empty() && !request.gift.is_set()),
+        invalid,
+        "IDEMPOTENCY_KEY_INVALID",
+        "the idempotency key is 8 to 64 letters, digits, '-' or '_', and a gift needs one"
+    );
+    Ok(key)
+}
+
 impl Geo {
+    /// The gift a request puts in a drop, not paid yet.
+    fn new_gift(&self, request: &CreateDropRequest) -> AppResult<Gift> {
+        let Some(gift) = request.gift.as_option() else { return Ok(Gift::default()) };
+        let most = self.cfg.drop_gift_max_coins;
+        ensure!(most > 0, precondition, "DROP_GIFTS_OFF", "this server has no gifts in drops");
+        ensure!(
+            GIFT_SHARES.contains(&gift.shares),
+            invalid,
+            "DROP_GIFT_SHARES",
+            "a gift is split among one of {GIFT_SHARES:?}"
+        );
+        ensure!(
+            (MIN_GIFT_COINS..=most).contains(&gift.coins),
+            invalid,
+            "DROP_GIFT_AMOUNT",
+            "a gift in a drop is {MIN_GIFT_COINS} to {most} coins"
+        );
+        Ok(Gift { gift_coins: gift.coins, gift_shares: gift.shares, ..Default::default() })
+    }
+
     async fn drop_content(&self, user_id: Uuid, request: &CreateDropRequest) -> AppResult<Content> {
         let text = request.text.trim().to_owned();
         ensure!(
@@ -338,6 +442,13 @@ impl Geo {
     async fn place_drop(&self, user_id: Uuid, request: CreateDropRequest) -> AppResult<Uuid> {
         let core = &self.core;
         core.cache.rate_limit(&format!("geo-drop:{user_id}"), 60, HOUR).await?;
+        // A repeated request first of all: it was left, and paid, whatever holds now.
+        let key = client_key(&request)?;
+        if let Some(drop_id) = drop_of_key(&core.db, user_id, key).await? {
+            return Ok(drop_id);
+        }
+        let gift = self.new_gift(&request)?;
+        let ceiling = ledger_tx::spending_ceiling(core, user_id).await?;
         // Everything read through the pool is read before the transaction.
         let place = self.drop_spot(user_id, &request).await?;
         let (whom, content) =
@@ -355,6 +466,7 @@ impl Geo {
             placed_at: now(),
             ends_at,
             ended_at: None,
+            gift,
         };
         let asset_ids: Vec<Uuid> = content.pictures.iter().map(|(id, _)| *id).collect();
         let name = tokuly_identity::summary(core, user_id).await?.display_name;
@@ -368,11 +480,16 @@ impl Geo {
         let spot = core.wheres.named(place).ok_or_else(|| AppError::invalid("INVALID_LOCATION", "no such point"))?;
 
         let mut tx = core.db.begin().await?;
+        ledger_tx::bound(&mut tx).await?;
         // Two at once are counted one after the other.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('geo-drops:' || $1::text, 0))")
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        // The same attempt, sent twice at once.
+        if let Some(drop_id) = drop_of_key(&mut *tx, user_id, key).await? {
+            return Ok(drop_id);
+        }
         let (out, today, used): (i64, i64, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FILTER (WHERE {STANDING}), count(*) FILTER (WHERE d.placed_at > now() - interval '1 day'),
                     COALESCE(bool_or(d.picture_asset_ids && $2), false)
@@ -390,10 +507,19 @@ impl Geo {
             "as many drops as one person may have out"
         );
         ensure!(today < self.cfg.drops_per_day, precondition, "DROPS_PER_DAY", "as many drops as fit in a day");
+        let gift = &row.gift;
+        let held = if gift.gift_shares > 0 {
+            let memo = serde_json::json!({ "drop_id": row.id });
+            let ledger_key = format!("{GIFT}:{}", row.id);
+            let held = ledger_tx::hold_gift(&mut tx, user_id, gift.gift_coins, GIFT, &ledger_key, &memo, ceiling);
+            Some(held.await?.entry_id)
+        } else {
+            None
+        };
         sqlx::query(
             "INSERT INTO geo_drops (id, user_id, text, pictures, picture_asset_ids, stamp_id, audience, circle_id, people,
-                                    placed_at, ends_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                    placed_at, ends_at, client_key, gift_coins, gift_shares, gift_hold_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
         )
         .bind(row.id)
         .bind(user_id)
@@ -406,6 +532,10 @@ impl Geo {
         .bind(&row.people)
         .bind(row.placed_at)
         .bind(ends_at)
+        .bind(key)
+        .bind(gift.gift_coins)
+        .bind(gift.gift_shares)
+        .bind(held)
         .execute(&mut *tx)
         .await?;
         for asset_id in &asset_ids {
@@ -418,6 +548,14 @@ impl Geo {
         events::emit(&mut *tx, DROP_PLACED, Key::of("drop", row.id), Some(user_id), &placed).await?;
         // Those who are friends still.
         let friends = graph::friends_in(&mut tx, &[user_id]).await?.remove(&user_id).unwrap_or_default();
+        let body = if held.is_some() {
+            Localized::new(
+                "コインのギフト入り！そこに行くとひらけるよ",
+                "There's a gift of coins in it! Go there to open it",
+            )
+        } else {
+            Localized::new("そこに行くとひらけるよ", "Go there to open it")
+        };
         for friend in reached.into_iter().filter(|id| friends.contains(id)) {
             let notification = NotificationRequest::new(
                 friend,
@@ -426,7 +564,7 @@ impl Geo {
                     format!("{name}さんが{where_ja}にドロップを置いたよ！"),
                     format!("{name} left a drop at {where_en}"),
                 ),
-                Localized::new("そこに行くとひらけるよ", "Go there to open it"),
+                body.clone(),
                 tokuly_core::pages::map_drop(row.id),
             )
             .actor(user_id)
@@ -500,18 +638,25 @@ impl Geo {
     }
 
     async fn opened_at(&self, drop_id: Uuid, user_id: Uuid) -> AppResult<Option<Time>> {
-        Ok(sqlx::query_scalar("SELECT opened_at FROM geo_drop_openings WHERE drop_id = $1 AND user_id = $2")
+        Ok(self.opening(drop_id, user_id).await?.map(|(at, _)| at))
+    }
+
+    /// When they opened it, and the coins they found.
+    async fn opening(&self, drop_id: Uuid, user_id: Uuid) -> AppResult<Option<(Time, i64)>> {
+        Ok(sqlx::query_as("SELECT opened_at, gift_coins FROM geo_drop_openings WHERE drop_id = $1 AND user_id = $2")
             .bind(drop_id)
             .bind(user_id)
             .fetch_optional(&self.core.db)
             .await?)
     }
 
-    /// The drop as `viewer`, for whom it is there, has it. `read`: this reading, begun before `row` was read.
-    async fn render_drop(&self, viewer: Uuid, row: &DropRow, read: ReadNumber) -> AppResult<Drop> {
+    /// The drop as the caller, for whom it is there, has it. `read`: this reading, begun before `row` was read.
+    async fn render_drop(&self, caller: &AuthContext, row: &DropRow, read: ReadNumber) -> AppResult<Drop> {
         let core = &self.core;
+        let viewer = caller.user_id;
         let mine = row.user_id == viewer;
-        let opened_at = if mine { None } else { self.opened_at(row.id, viewer).await? };
+        let opening = if mine { None } else { self.opening(row.id, viewer).await? };
+        let (opened_at, found_coins) = (opening.map(|(at, _)| at), opening.map_or(0, |(_, coins)| coins));
         let content = if mine || opened_at.is_some() {
             let stamps = tokuly_stamp::stamp_refs(core, &[viewer], &Vec::from_iter(row.stamp_id)).await?;
             Some(DropContent {
@@ -545,13 +690,16 @@ impl Geo {
             audience: if mine { i32::from(row.audience).into() } else { Default::default() },
             circle_id: row.circle_id.filter(|_| mine).map(|id| id.to_string()).unwrap_or_default(),
             people: named.into_iter().filter_map(|id| names.get(&id).cloned()).collect(),
+            gift: row.gift.to_proto(mine, found_coins, caller.allows("wallet:read")).into(),
             ..Default::default()
         })
     }
 
-    /// Opens a drop that is there for `viewer`, once, if they are there.
-    async fn open(&self, viewer: Uuid, row: &DropRow) -> AppResult<()> {
+    /// Opens a drop that is there for the caller, once, if they are there. The
+    /// first ones find coins in it, if there is a gift.
+    async fn open(&self, caller: &AuthContext, row: &DropRow) -> AppResult<()> {
         let core = &self.core;
+        let viewer = caller.user_id;
         if row.user_id == viewer || self.opened_at(row.id, viewer).await?.is_some() {
             return Ok(());
         }
@@ -559,17 +707,24 @@ impl Geo {
         there(self.load_state(viewer).await?.as_ref(), lies.point, Utc::now())?;
 
         let mut tx = core.db.begin().await?;
+        ledger_tx::bound(&mut tx).await?;
         // Two who open it at once come one after the other, and so does its end.
-        let standing: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id FROM geo_drops d WHERE d.id = $1 AND {STANDING} FOR UPDATE"
+        let standing: Option<Gift> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT d.gift_coins, d.gift_shares, d.gift_found, d.gift_hold_id, d.gift_returned_at
+             FROM geo_drops d WHERE d.id = $1 AND {STANDING} FOR UPDATE"
         )))
         .bind(row.id)
         .fetch_optional(&mut *tx)
         .await?;
         let friends = graph::friends_in(&mut tx, &[viewer]).await?.remove(&viewer).unwrap_or_default();
-        if standing.is_none() || !friends.contains(&row.user_id) {
-            return Err(gone());
-        }
+        let Some(gift) = standing.filter(|_| friends.contains(&row.user_id)) else { return Err(gone()) };
+        // Opened by an application that may not take the coins, the drop would have lost them for the person.
+        ensure!(
+            gift.next().is_none() || caller.allows("wallet:write"),
+            denied,
+            "INSUFFICIENT_SCOPE",
+            "this drop has coins in it: this token lacks the scope wallet:write"
+        );
         let nth: Option<i32> = sqlx::query_scalar(
             "INSERT INTO geo_drop_openings (drop_id, user_id, nth)
              SELECT id, $2, opened_count + 1 FROM geo_drops WHERE id = $1
@@ -586,6 +741,9 @@ impl Geo {
             .bind(nth)
             .execute(&mut *tx)
             .await?;
+        if let Some((hold_id, share)) = gift.next() {
+            self.find_gift(&mut tx, row.id, viewer, hold_id, share).await?;
+        }
         let found_by = if nth == 2 { first_two(&mut tx, row.id).await? } else { Vec::new() };
         let opened = DropOpened { drop_id: row.id, owner_id: row.user_id, user_id: viewer, found_by };
         events::emit(&mut *tx, DROP_OPENED, Key::of("drop", row.id), Some(viewer), &opened).await?;
@@ -593,20 +751,58 @@ impl Geo {
         Ok(())
     }
 
-    /// Ends a drop for `reason`: gone for everybody at once, with its pictures.
-    /// Idempotent.
+    /// Gives `viewer`, who just opened the drop the caller holds, their share of
+    /// its gift.
+    async fn find_gift(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        drop_id: Uuid,
+        viewer: Uuid,
+        hold_id: Uuid,
+        share: i64,
+    ) -> AppResult<()> {
+        let fee_percent = tokuly_wallet::platform_fee_percent(&self.core);
+        let key = format!("{GIFT}:{drop_id}:{viewer}");
+        let found = match ledger_tx::give_held(tx, hold_id, viewer, share, fee_percent, GIFT, &key).await {
+            Ok(receipt) => receipt.net,
+            // Refused before anything was written: a bot opens the drop, and leaves the coins to people.
+            Err(error) if error.reason == ledger::NOT_FOR_BOTS => return Ok(()),
+            // The author's account was erased a moment ago, and the drop goes with it.
+            Err(error) if error.reason == ledger::ACCOUNT_CLOSED => return Err(gone()),
+            Err(error) => return Err(error),
+        };
+        sqlx::query("UPDATE geo_drops SET gift_found = gift_found + 1 WHERE id = $1")
+            .bind(drop_id)
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query("UPDATE geo_drop_openings SET gift_coins = $3 WHERE drop_id = $1 AND user_id = $2")
+            .bind(drop_id)
+            .bind(viewer)
+            .bind(found)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    }
+
+    /// Ends a drop for `reason`: gone for everybody at once, with its pictures,
+    /// and what nobody found of its gift is its author's again. Idempotent.
     async fn end_drop(&self, drop_id: Uuid, reason: &str) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let ended = sqlx::query(
-            "UPDATE geo_drops SET ended_at = now(), end_reason = $2 WHERE id = $1 AND ended_at IS NULL
-               AND ($2 <> 'expired' OR ends_at <= now())",
+        ledger_tx::bound(&mut tx).await?;
+        let ended: Option<Option<Uuid>> = sqlx::query_scalar(
+            "UPDATE geo_drops SET ended_at = now(), end_reason = $2,
+                    gift_returned_at = CASE WHEN gift_found < gift_shares THEN COALESCE(gift_returned_at, now()) END
+             WHERE id = $1 AND ended_at IS NULL AND ($2 <> 'expired' OR ends_at <= now())
+             RETURNING gift_hold_id",
         )
         .bind(drop_id)
         .bind(reason)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if ended.rows_affected() == 0 {
-            return Ok(false);
+        let Some(hold_id) = ended else { return Ok(false) };
+        if let Some(hold_id) = hold_id {
+            let why = if reason == reason::OWNER { GIFT_WITHDRAWN } else { GIFT_RETURNED };
+            ledger_tx::return_held(&mut tx, hold_id, why).await?;
         }
         assets::withdraw(&mut tx, &[drop_holder(drop_id)]).await?;
         self.forget(&mut tx, (DROP as i32, drop_id)).await?;
@@ -675,7 +871,8 @@ impl Geo {
     }
 
     /// The takedown of a drop was reversed: it is there again, unless its time
-    /// is up by now. Its place was put back on the same transaction.
+    /// is up by now. Its place was put back on the same transaction. Its gift was
+    /// not: those coins are its author's again, who was not asked for them anew.
     pub(crate) async fn restore_drop(&self, conn: &mut PgConnection, restored: &Restored) -> AppResult<()> {
         let back: Option<Uuid> = sqlx::query_scalar(
             "UPDATE geo_drops SET ended_at = NULL, end_reason = ''
@@ -721,8 +918,21 @@ impl Geo {
     }
 
     /// Everything of a deleted account: the drops it left, and that it opened
-    /// others'. (Their places went with [`Geo::forget_all_wheres`].)
-    pub(crate) async fn forget_drops(&self, conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    /// others'. (Their places went with [`Geo::forget_all_wheres`].) What is
+    /// left of a gift is forfeited like the rest of their coins, by whichever of
+    /// this domain and the wallet hears of it first.
+    pub(crate) async fn forget_drops(&self, tx: &mut Transaction<'_, Postgres>, user_id: Uuid) -> AppResult<()> {
+        let held: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT gift_hold_id FROM geo_drops
+             WHERE user_id = $1 AND gift_hold_id IS NOT NULL AND gift_returned_at IS NULL ORDER BY gift_hold_id FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        for hold_id in held {
+            ledger_tx::return_held(tx, hold_id, GIFT_RETURNED).await?;
+        }
+        let conn: &mut PgConnection = tx;
         let drops: Vec<Uuid> = sqlx::query_scalar("DELETE FROM geo_drops WHERE user_id = $1 RETURNING id")
             .bind(user_id)
             .fetch_all(&mut *conn)
@@ -736,6 +946,18 @@ impl Geo {
             .await?;
         Ok(())
     }
+}
+
+/// The drop that the attempt `key` of `user_id` left, if it left one.
+async fn drop_of_key(db: impl PgExecutor<'_>, user_id: Uuid, key: &str) -> AppResult<Option<Uuid>> {
+    if key.is_empty() {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar("SELECT id FROM geo_drops WHERE user_id = $1 AND client_key = $2")
+        .bind(user_id)
+        .bind(key)
+        .fetch_optional(db)
+        .await?)
 }
 
 /// The first two who opened a drop, as far as their accounts are there.
@@ -853,6 +1075,8 @@ fn drop_on_map(row: &DropRow, open: bool, found: &[&Early]) -> MapEntry {
     } else if open {
         let text = Localized::same(&row.text);
         ("drop.opened", if row.text.is_empty() { Localized::new("ドロップ", "Drop") } else { text })
+    } else if row.gift.next().is_some() {
+        ("drop.sealed", Localized::new("コイン入りのドロップを置いたよ", "Left a drop with coins in it"))
     } else {
         ("drop.sealed", Localized::new("ドロップを置いたよ", "Left a drop"))
     };
@@ -875,11 +1099,30 @@ impl DropService for Geo {
         request: ServiceRequest<'_, CreateDropRequest>,
     ) -> ServiceResult<CreateDropResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let caller = ctx.auth()?;
+            let user_id = caller.user_id;
             let drop_id = self.place_drop(user_id, request.to_owned_message()).await?;
             let read = self.read_number().await?;
             let row = self.reached_drop(user_id, drop_id).await?.ok_or_else(gone)?;
-            ok(CreateDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
+            ok(CreateDropResponse { drop: self.render_drop(caller, &row, read).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_drop_gift_terms(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, GetDropGiftTermsRequest>,
+    ) -> ServiceResult<GetDropGiftTermsResponse> {
+        handle(async {
+            let max_coins = self.cfg.drop_gift_max_coins;
+            ok(GetDropGiftTermsResponse {
+                min_coins: MIN_GIFT_COINS.min(max_coins),
+                max_coins,
+                shares: GIFT_SHARES.to_vec(),
+                platform_fee_percent: tokuly_wallet::platform_fee_percent(&self.core) as i32,
+                ..Default::default()
+            })
         })
         .await
     }
@@ -905,10 +1148,10 @@ impl DropService for Geo {
         request: ServiceRequest<'_, GetDropRequest>,
     ) -> ServiceResult<GetDropResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let caller = ctx.auth()?;
             let read = self.read_number().await?;
-            let row = self.require_drop(user_id, request.drop_id).await?;
-            ok(GetDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
+            let row = self.require_drop(caller.user_id, request.drop_id).await?;
+            ok(GetDropResponse { drop: self.render_drop(caller, &row, read).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -919,12 +1162,15 @@ impl DropService for Geo {
         request: ServiceRequest<'_, OpenDropRequest>,
     ) -> ServiceResult<OpenDropResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let caller = ctx.auth()?;
+            let user_id = caller.user_id;
             self.core.cache.rate_limit(&format!("geo-drop-open:{user_id}"), 120, HOUR).await?;
             let read = self.read_number().await?;
             let row = self.require_drop(user_id, request.drop_id).await?;
-            self.open(user_id, &row).await?;
-            ok(OpenDropResponse { drop: self.render_drop(user_id, &row, read).await?.into(), ..Default::default() })
+            self.open(caller, &row).await?;
+            // What is left of a gift is another number now.
+            let row = self.require_drop(user_id, request.drop_id).await?;
+            ok(OpenDropResponse { drop: self.render_drop(caller, &row, read).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -986,6 +1232,62 @@ mod tests {
             pin: Pin { lat, lng, accuracy, recorded_ms, sharing: true, ..Default::default() },
             ..Default::default()
         }
+    }
+
+    /// What each who opens it finds, one after the other.
+    fn found(coins: i64, shares: i32) -> Vec<i64> {
+        let mut gift =
+            Gift { gift_coins: coins, gift_shares: shares, gift_hold_id: Some(Uuid::nil()), ..Default::default() };
+        let mut found = Vec::new();
+        while let Some((_, share)) = gift.next() {
+            found.push(share);
+            gift.gift_found += 1;
+        }
+        found
+    }
+
+    #[test]
+    fn a_gift_is_split_evenly_and_to_the_last_coin() {
+        assert_eq!(found(500, 1), [500]);
+        assert_eq!(found(100, 3), [34, 33, 33]);
+        assert_eq!(found(10, 10), [1; 10]);
+        for coins in 10..60 {
+            for shares in GIFT_SHARES {
+                let found = found(coins, shares);
+                assert_eq!((found.len() as i32, found.iter().sum::<i64>()), (shares, coins));
+                assert!(found[0] - found[found.len() - 1] <= 1 && found.is_sorted_by(|a, b| a >= b), "{found:?}");
+            }
+        }
+        assert!(Gift::default().next().is_none() && Gift::default().to_proto(true, 0, true).is_none());
+    }
+
+    #[test]
+    fn how_much_is_in_a_gift_is_told_to_its_author_and_what_was_found_to_who_found_it() {
+        let gift = Gift {
+            gift_coins: 300,
+            gift_shares: 3,
+            gift_found: 1,
+            gift_hold_id: Some(Uuid::nil()),
+            gift_returned_at: None,
+        };
+        let told = |gift: &Gift, mine, found, amounts| {
+            gift.to_proto(mine, found, amounts).map(|gift| {
+                (gift.state.as_known().unwrap(), gift.found_coins, gift.coins, gift.shares, gift.shares_found)
+            })
+        };
+        let there = DropGiftState::DROP_GIFT_STATE_THERE;
+        assert_eq!(told(&gift, false, 0, true), Some((there, 0, 0, 0, 0)), "sealed: that there is one");
+        assert_eq!(told(&gift, false, 70, true), Some((there, 70, 0, 0, 0)));
+        assert_eq!(told(&gift, true, 0, true), Some((there, 0, 300, 3, 1)));
+        assert_eq!(told(&gift, true, 0, false), Some((there, 0, 0, 0, 0)), "a token without the wallet");
+        assert_eq!(told(&gift, false, 70, false), Some((there, 0, 0, 0, 0)));
+        let all = Gift { gift_found: 3, ..gift.clone() };
+        assert_eq!(told(&all, false, 0, true), Some((DropGiftState::DROP_GIFT_STATE_FOUND, 0, 0, 0, 0)));
+        let back = Gift { gift_returned_at: Some(now()), ..gift };
+        let returned = DropGiftState::DROP_GIFT_STATE_RETURNED;
+        assert_eq!(told(&back, false, 0, true), None);
+        assert_eq!(told(&back, false, 70, true), Some((returned, 70, 0, 0, 0)));
+        assert_eq!(told(&back, true, 0, true), Some((returned, 0, 300, 3, 1)));
     }
 
     #[test]

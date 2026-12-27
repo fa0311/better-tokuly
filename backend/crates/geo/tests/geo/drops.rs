@@ -16,20 +16,20 @@ use uuid::Uuid;
 
 const DROP: SubjectType = SubjectType::SUBJECT_TYPE_DROP;
 
-struct Three {
-    ctx: Ctx,
-    aoi: TestUser,
-    ren: TestUser,
-    kai: TestUser,
-    spot: Point,
+pub struct Three {
+    pub ctx: Ctx,
+    pub aoi: TestUser,
+    pub ren: TestUser,
+    pub kai: TestUser,
+    pub spot: Point,
 }
 
 /// Three people who are friends of each other, and a spot none of them is at.
-async fn three() -> Three {
+pub async fn three() -> Three {
     three_with(GeoConfig::default()).await
 }
 
-async fn three_with(cfg: GeoConfig) -> Three {
+pub async fn three_with(cfg: GeoConfig) -> Three {
     let ctx = start_with(cfg).await;
     let (aoi, ren, kai) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await);
     for (a, b) in [(&aoi, &ren), (&aoi, &kai), (&ren, &kai)] {
@@ -46,12 +46,12 @@ fn answered(mut response: Value) -> Value {
 }
 
 impl Three {
-    async fn call(&self, method: &str, user: &TestUser, request: Value) -> Result<Value, String> {
+    pub async fn call(&self, method: &str, user: &TestUser, request: Value) -> Result<Value, String> {
         self.ctx.rpc::<Value, Value>("DropService", method, user, &request).await.map_err(|e| e.reason)
     }
 
     /// Aoi leaves a drop at the spot; `with` is the rest of the request.
-    async fn leave(&self, with: Value) -> Result<String, String> {
+    pub async fn leave(&self, with: Value) -> Result<String, String> {
         let mut request = json!({ "position": { "lat": self.spot.0, "lng": self.spot.1 }, "text": "ここだよ",
                                   "audience": "DROP_AUDIENCE_FRIENDS" });
         request.as_object_mut().unwrap().extend(with.as_object().unwrap().clone());
@@ -59,38 +59,38 @@ impl Three {
         Ok(left["drop"]["id"].as_str().expect("an ID").to_owned())
     }
 
-    async fn dropped(&self) -> String {
+    pub async fn dropped(&self) -> String {
         self.leave(json!({})).await.expect("a drop")
     }
 
-    async fn get(&self, user: &TestUser, id: &str) -> Result<Value, String> {
+    pub async fn get(&self, user: &TestUser, id: &str) -> Result<Value, String> {
         self.call("GetDrop", user, json!({ "dropId": id })).await.map(answered)
     }
 
-    async fn open(&self, user: &TestUser, id: &str) -> Result<Value, String> {
+    pub async fn open(&self, user: &TestUser, id: &str) -> Result<Value, String> {
         self.call("OpenDrop", user, json!({ "dropId": id })).await.map(answered)
     }
 
     /// `user` goes there and opens it.
-    async fn find(&self, user: &TestUser, id: &str) -> Value {
+    pub async fn find(&self, user: &TestUser, id: &str) -> Value {
         self.ctx.at(user, self.spot).await;
         self.open(user, id).await.expect("opened")
     }
 
     /// Who `user` is told opened it, the newest first.
-    async fn openers(&self, user: &TestUser, id: &str) -> Result<Vec<String>, String> {
+    pub async fn openers(&self, user: &TestUser, id: &str) -> Result<Vec<String>, String> {
         let list = self.call("ListDropOpenings", user, json!({ "dropId": id })).await?;
         let openings = list["openings"].as_array().cloned().unwrap_or_default();
         Ok(openings.iter().map(|opening| opening["user"]["id"].as_str().unwrap().to_owned()).collect())
     }
 
     /// What `user`'s map has of drops: the kind of each and who it is with.
-    async fn on_map(&self, user: &TestUser) -> Vec<(String, Vec<String>)> {
+    pub async fn on_map(&self, user: &TestUser) -> Vec<(String, Vec<String>)> {
         self.ctx.happenings(user).await.iter().map(kind_of).collect()
     }
 
     /// Nobody of these has it in any way.
-    async fn is_gone_for(&self, users: &[&TestUser], id: &str) {
+    pub async fn is_gone_for(&self, users: &[&TestUser], id: &str) {
         for user in users {
             assert_eq!(self.get(user, id).await.unwrap_err(), "DROP_GONE", "{}", user.handle);
             assert_eq!(self.open(user, id).await.unwrap_err(), "DROP_GONE", "{}", user.handle);
@@ -100,14 +100,14 @@ impl Three {
     }
 
     /// What was said about this drop, by topic.
-    async fn events(&self, topic: &str, id: &str) -> Vec<tokuly_core::events::Event> {
+    pub async fn events(&self, topic: &str, id: &str) -> Vec<tokuly_core::events::Event> {
         let mut events = self.ctx.app.events(topic).await;
         events.retain(|event| event.data["drop_id"] == json!(id));
         events
     }
 
     /// Hands the feed every opening.
-    async fn deliver_openings(&self, id: &str) {
+    pub async fn deliver_openings(&self, id: &str) {
         for event in self.events("geo.drop.opened", id).await {
             self.ctx.feed.handle_event(event).await.unwrap();
         }

@@ -147,6 +147,7 @@ What people leave at places for their friends ([geo](../domains/geo.md#drops)). 
 | `drop_days` (30, at most 31) | A drop ends by itself after so many days |
 | `drops_at_once` (20) | The most one person may have out at a time |
 | `drops_per_day` (10) | The most one person may leave within 24 hours |
+| `drop_gift_max_coins` (1,000) | The most coins a gift in one drop may have; 0 has no gifts in drops. Not in the console. Kept small because whether somebody is where a drop lies is only what their phone says: with a changed app a friend it is for can take a gift [without going there](../domains/geo.md#a-gift-in-a-drop) |
 | `drop_evidence_days` (30) | How long one that ended is still kept, shown to nobody, so that who opened it can report it |
 
 ## Other servers (federation)

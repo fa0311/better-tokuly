@@ -14,7 +14,8 @@ pub fn entry_kind(kind: &str) -> EntryKind {
     match kind {
         "grant" => EntryKind::ENTRY_KIND_GRANT,
         "spend" => EntryKind::ENTRY_KIND_SPEND,
-        "transfer" => EntryKind::ENTRY_KIND_TRANSFER,
+        // A gift for whoever takes it is a gift to people, as one to somebody named.
+        "transfer" | "gift_hold" => EntryKind::ENTRY_KIND_TRANSFER,
         "refund" => EntryKind::ENTRY_KIND_REFUND,
         "payout" => EntryKind::ENTRY_KIND_PAYOUT,
         "adjustment" => EntryKind::ENTRY_KIND_ADJUSTMENT,
@@ -28,6 +29,7 @@ enum Topic {
     Purchase,
     DailyBonus,
     LiveGift,
+    DropGift,
     StampPack,
     AppPayment,
     Impressions,
@@ -43,6 +45,7 @@ fn topic(reason: &str) -> Topic {
         "purchase" => Topic::Purchase,
         "daily_bonus" => Topic::DailyBonus,
         "live" => Topic::LiveGift,
+        "geo" => Topic::DropGift,
         "stamp" => Topic::StampPack,
         "dev" => Topic::AppPayment,
         "monetization" => Topic::Impressions,
@@ -68,6 +71,9 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
 
         ("transfer", Topic::LiveGift) if received => ("ライブギフトを受け取ったよ", "Received a live gift"),
         ("transfer", Topic::LiveGift) => ("ライブギフトを送ったよ", "Sent a live gift"),
+        ("gift_hold", Topic::DropGift) => ("ドロップにコインを入れたよ", "Put coins in a drop"),
+        ("gift_hold", _) => ("コインのギフトを用意したよ", "Set coins aside for a gift"),
+        ("transfer", Topic::DropGift) => ("ドロップでコインを見つけたよ", "Found coins in a drop"),
         ("transfer", Topic::StampPack) if received => ("スタンプパックが売れたよ", "Sold a stamp pack"),
         ("transfer", Topic::StampPack) => ("スタンプパックを購入したよ", "Bought a stamp pack"),
         ("transfer", Topic::AppPayment) if received => ("アプリで支払いがあったよ", "Payment in your app"),
@@ -79,6 +85,9 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
             ("出金申請が却下され、売上に戻ったよ", "Payout request rejected; earnings returned")
         }
         ("refund", Topic::PayoutCancelled) => ("出金申請を取り消したよ", "Payout request cancelled"),
+        ("refund", Topic::DropGift) => {
+            ("ドロップに残ったコインが戻ってきたよ", "Coins nobody found in your drop came back")
+        }
         ("refund", _) if received => ("返金されたよ", "Refund"),
         ("refund", _) => ("返金のため売上が取り消されたよ", "Earnings reversed by a refund"),
 
@@ -94,6 +103,7 @@ pub fn describe(kind: &str, reason: &str, coins_delta: i64, earnings_delta: i64)
 pub fn earnings_label(reason: &str) -> Localized {
     match topic(reason) {
         Topic::LiveGift => Localized::new("ライブギフト", "Live gifts"),
+        Topic::DropGift => Localized::new("ドロップで見つけたコイン", "Coins found in drops"),
         Topic::StampPack => Localized::new("スタンプパックの売上", "Stamp pack sales"),
         Topic::AppPayment => Localized::new("アプリでの支払い", "Payments in your apps"),
         Topic::Impressions => Localized::new("インプレッション収益", "Impression earnings"),
@@ -113,6 +123,9 @@ mod tests {
         assert_eq!(describe("transfer", "stamp.pack", 0, 84).en, "Sold a stamp pack");
         assert_eq!(describe("transfer", "dev.payment", -100, 0).en, "Paid in an app");
         assert_eq!(describe("transfer", "dev.payment", 0, 70).en, "Payment in your app");
+        assert_eq!(describe("gift_hold", "geo.drop.gift", -300, 0).en, "Put coins in a drop");
+        assert_eq!(describe("transfer", "geo.drop.gift", 0, 70).en, "Found coins in a drop");
+        assert_eq!(describe("refund", "geo.drop.returned", 200, 0).en, "Coins nobody found in your drop came back");
     }
 
     #[test]
@@ -139,6 +152,7 @@ mod tests {
     #[test]
     fn kinds_map_to_the_api_enum() {
         assert_eq!(entry_kind("transfer"), EntryKind::ENTRY_KIND_TRANSFER);
+        assert_eq!(entry_kind("gift_hold"), EntryKind::ENTRY_KIND_TRANSFER);
         assert_eq!(entry_kind("payout"), EntryKind::ENTRY_KIND_PAYOUT);
         assert_eq!(entry_kind("payout_settlement"), EntryKind::ENTRY_KIND_UNSPECIFIED);
     }
@@ -146,6 +160,7 @@ mod tests {
     #[test]
     fn earnings_labels_name_the_source() {
         assert_eq!(earnings_label("live.gift").ja, "ライブギフト");
+        assert_eq!(earnings_label("geo.drop.gift").en, "Coins found in drops");
         assert_eq!(earnings_label("stamp.pack").en, "Stamp pack sales");
         assert_eq!(earnings_label("tip").en, "Other (tip)");
         assert_eq!(earnings_label("monetization.impressions.video").en, "Impression earnings");

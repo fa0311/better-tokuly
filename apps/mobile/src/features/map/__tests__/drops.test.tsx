@@ -100,6 +100,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   for (const name of Object.keys(mockAnswers)) delete mockAnswers[name];
   mockAnswers.getGhostSettings = jest.fn(async () => ({ overrides: {} }));
+  mockAnswers.getDropGiftTerms = jest.fn(async () =>
+    create(geo.GetDropGiftTermsResponseSchema, {
+      minCoins: 10n,
+      maxCoins: 1000n,
+      shares: [1, 3, 5, 10],
+      platformFeePercent: 30,
+    }),
+  );
+  mockAnswers.getBalance = jest.fn(async () => ({ balance: { coins: 400n, revision: 1n } }));
   mockSharing = "sharing";
   useLocations.setState({ friends: {}, own: null });
   jest.mocked(useLocalSearchParams).mockReturnValue({ drop: "d1" });
@@ -157,6 +166,26 @@ describe("a sealed drop", () => {
     expect(mockAnswers.openDrop).toHaveBeenCalledWith({ dropId: "d1" });
   });
 
+  it("says that there is a gift in it, then what was found, or that it was found already", async () => {
+    const { THERE, FOUND } = geo.DropGiftState;
+    serve(drop({ gift: { state: THERE } }));
+    standAt(HERE.lat);
+    mockAnswers.openDrop = jest.fn(async () => ({
+      drop: drop({ content: CONTENT, openedAt: at(0), gift: { state: FOUND, foundCoins: 210n } }),
+    }));
+    const { unmount } = await inside(<MapScreen />);
+    expect(await screen.findByTestId("drop-gift-note")).toHaveTextContent(/ギフトが入ってるよ/);
+    await fireEvent.press(await screen.findByTestId("drop-open"));
+    await waitFor(() =>
+      expect(screen.getByTestId("drop-gift-note")).toHaveTextContent(/210コイン見つけたよ/),
+    );
+    await unmount();
+    serve(drop({ content: CONTENT, openedAt: at(0), gift: { state: FOUND } }));
+    await inside(<MapScreen />);
+    expect(await screen.findByTestId("drop-gift-note")).toHaveTextContent(/来てくれてありがとう/);
+    expect(screen.getByText(CONTENT.text)).toBeOnTheScreen();
+  });
+
   it("leads to the setting while this phone does not share", async () => {
     mockSharing = "needsConsent";
     serve(drop());
@@ -189,6 +218,18 @@ describe("one's own drop", () => {
     await answerNextConfirm(true);
     await waitFor(() => expect(mockAnswers.deleteDrop).toHaveBeenCalledWith({ dropId: "d1" }));
     await waitFor(() => expect(screen.queryByTestId("drop-opened")).toBeNull());
+  });
+});
+
+describe("the gift in one's own drop", () => {
+  it.each([
+    [geo.DropGiftState.THERE, /300コインのギフト先着3人でわける・3人中1人が見つけたよ/],
+    [geo.DropGiftState.RETURNED, /残りのコインは戻ってきたよ/],
+  ])("says how much and what became of it (%s)", async (state, words) => {
+    const gift = { state, coins: 300n, shares: 3, sharesFound: 1 };
+    serve(drop({ mine: true, content: CONTENT, gift }));
+    await inside(<MapScreen />);
+    expect(await screen.findByTestId("drop-gift-own")).toHaveTextContent(words);
   });
 });
 
@@ -229,5 +270,39 @@ describe("leaving a drop", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByTestId("leave-drop-text")).toHaveDisplayValue(CONTENT.text);
+  });
+
+  it("puts coins in it, and sends the same attempt again after no answer", async () => {
+    const answers = [new ConnectError("gone", Code.Unavailable), undefined];
+    mockAnswers.createDrop = jest.fn(async () => {
+      const failed = answers.shift();
+      if (failed) throw failed;
+      return { drop: drop({ mine: true }) };
+    });
+    const onClose = await form();
+    await fireEvent.changeText(screen.getByTestId("leave-drop-text"), CONTENT.text);
+    await fireEvent.press(await screen.findByTestId("drop-gift-coins-300"));
+    expect(screen.getByTestId("drop-gift")).toHaveTextContent(/手数料30%/);
+    await fireEvent.press(screen.getByTestId("drop-gift-shares-3"));
+    const submit = screen.getByTestId("leave-drop-submit");
+    await waitFor(() => expect(submit).toHaveTextContent("300コインを入れて置く"));
+    await fireEvent.press(submit);
+    await waitFor(() => expect(mockAnswers.createDrop).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("leave-drop-submit")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("leave-drop-submit"));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [[first], [second]] = mockAnswers.createDrop.mock.calls;
+    expect(first.gift).toEqual({ coins: 300n, shares: 3 });
+    expect(second.idempotencyKey).toBe(first.idempotencyKey);
+  });
+
+  it("does not leave more coins than one has, and leads to where they are bought", async () => {
+    const onClose = await form();
+    await fireEvent.changeText(screen.getByTestId("leave-drop-text"), CONTENT.text);
+    await fireEvent.press(await screen.findByTestId("drop-gift-coins-500"));
+    await waitFor(() => expect(screen.getByTestId("leave-drop-submit")).toBeDisabled());
+    await fireEvent.press(screen.getByTestId("drop-gift-buy"));
+    expect(onClose).toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledWith("/wallet/buy");
   });
 });

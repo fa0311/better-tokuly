@@ -108,9 +108,12 @@ enum EntryKind {
   // Coins spent on something the platform sells.
   ENTRY_KIND_SPEND = 2;
   // Coins sent to another user; the recipient's earnings grow by the amount
-  // minus the platform fee. Both sides see the entry.
+  // minus the platform fee. Both sides see the entry. Also coins put in a gift
+  // for whoever comes for it (`geo.drop.gift`): the giver's entry is made when
+  // the gift is, without a counterpart; who takes some of it has one of their own.
   ENTRY_KIND_TRANSFER = 3;
-  // An earlier entry reversed (see `refund_of_entry_id`), including a
+  // An earlier entry reversed (see `refund_of_entry_id`), or what nobody took
+  // of a gift that was put somewhere (`geo.drop.returned`), including a
   // rejected or cancelled payout request returning to earnings.
   ENTRY_KIND_REFUND = 4;
   // Earnings locked for a payout request.

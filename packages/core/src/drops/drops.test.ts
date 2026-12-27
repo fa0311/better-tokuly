@@ -2,7 +2,9 @@ import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, create, geo } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { mapKeys } from "../map/keys";
-import { type DropDraft, dropRequest, mayLeave, whomLabel } from "./leave";
+import { walletKeys } from "../wallet/keys";
+import { giftAmounts, giftLine } from "./gift";
+import { type DropDraft, dropAttempt, dropRequest, leaveDrop, mayLeave, whomLabel } from "./leave";
 import { openDrop, seemsThere } from "./open";
 
 const SPOT = { lat: 35, lng: 139 };
@@ -76,6 +78,8 @@ describe("leaving one", () => {
     whom: "friends",
     circleId: "c",
     peopleIds: ["u"],
+    giftCoins: 0,
+    giftShares: 1,
   };
 
   it("needs something in it and somebody it is for", () => {
@@ -88,7 +92,7 @@ describe("leaving one", () => {
   });
 
   it("names the place or the point, and only the audience that was chosen", () => {
-    expect(dropRequest(SPOT, draft)).toMatchObject({
+    expect(dropRequest({ key: "k", spot: SPOT, draft })).toMatchObject({
       where: { case: "position", value: SPOT },
       text: "hi",
       audience: geo.DropAudience.FRIENDS,
@@ -96,15 +100,83 @@ describe("leaving one", () => {
       peopleIds: [],
     });
     const place = { ...SPOT, placeId: "p" };
-    expect(dropRequest(place, { ...draft, whom: "people" })).toMatchObject({
+    expect(
+      dropRequest({ key: "k", spot: place, draft: { ...draft, whom: "people" } }),
+    ).toMatchObject({
       where: { case: "placeId", value: "p" },
       circleId: "",
       peopleIds: ["u"],
     });
   });
 
+  it("puts coins in it only when some were chosen, and names the attempt either way", () => {
+    expect(dropRequest({ key: "k", spot: SPOT, draft })).toMatchObject({
+      gift: undefined,
+      idempotencyKey: "k",
+    });
+    const gift = { ...draft, giftCoins: 300, giftShares: 3 };
+    expect(dropRequest({ key: "k", spot: SPOT, draft: gift }).gift).toEqual({
+      coins: 300n,
+      shares: 3,
+    });
+  });
+
+  it("is the same attempt while the same is asked for", () => {
+    let made = 0;
+    const key = () => `key-${++made}`;
+    const first = dropAttempt(undefined, SPOT, draft, key);
+    expect(dropAttempt(first, { ...SPOT }, { ...draft }, key)).toBe(first);
+    expect(dropAttempt(first, SPOT, { ...draft, giftCoins: 100 }, key).key).toBe("key-2");
+    expect(dropAttempt(first, { ...SPOT, placeId: "p" }, draft, key).key).toBe("key-3");
+  });
+
+  it("reads the balance again after paying, and only then", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(walletKeys.balance, {});
+    const old = () => queryClient.getQueryState(walletKeys.balance)?.isInvalidated;
+    const client = () =>
+      ({ createDrop: async () => create(geo.CreateDropResponseSchema, { drop: sealed }) }) as never;
+    await leaveDrop(queryClient, client, { key: "k", spot: SPOT, draft });
+    expect(old()).toBe(false);
+    const gift = { ...draft, giftCoins: 100 };
+    await leaveDrop(queryClient, client, { key: "k", spot: SPOT, draft: gift });
+    expect(old()).toBe(true);
+  });
+
   it("says whom one's own is for", () => {
     const drop = create(geo.DropSchema, { audience: geo.DropAudience.CIRCLE });
     expect(whomLabel(drop)).toBe("map:drops.whom.circle");
+  });
+});
+
+describe("a gift in one", () => {
+  const { THERE, FOUND, RETURNED } = geo.DropGiftState;
+  const line = (gift: object | undefined, opened = false) =>
+    giftLine(
+      create(geo.DropSchema, {
+        gift,
+        openedAt: opened ? { seconds: 1n } : undefined,
+      } as object),
+    );
+
+  it("offers what the server takes", () => {
+    expect(giftAmounts({ minCoins: 10n, maxCoins: 1000n })).toEqual([50, 100, 300, 500, 1000]);
+    expect(giftAmounts({ minCoins: 100n, maxCoins: 400n })).toEqual([100, 300]);
+    expect(giftAmounts({ minCoins: 10n, maxCoins: 20n })).toEqual([20]);
+    expect(giftAmounts({ minCoins: 0n, maxCoins: 0n })).toEqual([]);
+  });
+
+  it("is told before the way there, and how it went after", () => {
+    expect(line(undefined)).toBeUndefined();
+    expect(line({ state: THERE })?.key).toBe("map:drops.gift.there");
+    expect(line({ state: FOUND })?.key).toBe("map:drops.gift.found");
+    expect(line({ state: FOUND }, true)?.key).toBe("map:drops.gift.late");
+    for (const state of [THERE, FOUND, RETURNED])
+      expect(line({ state, foundCoins: 70n }, true)).toEqual({
+        key: "map:drops.gift.yours",
+        coins: 70n,
+      });
+    // Opened by somebody who takes no coins: nothing was found, and nothing was missed.
+    expect(line({ state: THERE }, true)).toBeUndefined();
   });
 });

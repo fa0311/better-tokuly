@@ -31,6 +31,8 @@ pub(crate) struct EntryRow {
     pub fee: i64,
     pub refunded: bool,
     pub refund_of: Option<Uuid>,
+    /// It was paid from a held gift (`hold_id`).
+    pub held: bool,
     pub memo: serde_json::Value,
     /// The party whose account the other party does not get to see.
     pub hidden_user_id: Option<Uuid>,
@@ -52,7 +54,7 @@ pub(crate) struct EntryRow {
 macro_rules! entry_columns {
     () => {
         "e.id, e.kind, e.reason, e.from_user_id, e.to_user_id, e.amount, e.fee,
-         e.refunded_at IS NOT NULL AS refunded, e.refund_of, e.memo, e.hidden_user_id, e.created_at,
+         e.refunded_at IS NOT NULL AS refunded, e.refund_of, e.hold_id IS NOT NULL AS held, e.memo, e.hidden_user_id, e.created_at,
          COALESCE(p.coins_delta, 0)::bigint AS coins_delta,
          COALESCE(p.earnings_delta, 0)::bigint AS earnings_delta,
          COALESCE(p.revision, 0) AS revision"
@@ -361,6 +363,7 @@ mod tests {
             fee: 90,
             refunded: false,
             refund_of: None,
+            held: false,
             memo: serde_json::json!({ "stream_id": "s1" }),
             hidden_user_id: None,
             created_at: now(),

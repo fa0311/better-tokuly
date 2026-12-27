@@ -37,6 +37,7 @@ env:
     visible: { id: "drop-sealed" }
     timeout: 20000
 - assertVisible: "(Go there to open it|ここに行くとひらけるよ)"
+- assertVisible: "🎁 (There's a gift of coins in it!|コインのギフトが入ってるよ！)"
 - assertNotVisible: { id: "drop-open" }
 - assertNotVisible: ${output.words}
 - waitForAnimationToEnd
@@ -61,7 +62,7 @@ env:
       - takeScreenshot: map-drop-03-mocked
 - tapOn: { id: "map-sheet-close" }
 
-# One's own, from the map's own "add".
+# One's own, from the map's own "add", with coins in it.
 - runFlow:
     file: ../subflows/create.yaml
     env:
@@ -76,13 +77,24 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env:
+      ID: drop-gift-coins-300
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env:
+      ID: drop-gift-shares-3
+- waitForAnimationToEnd
+- takeScreenshot: map-drop-05-gift
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env:
       ID: leave-drop-submit
 - extendedWaitUntil:
     visible: { id: "drop-delete" }
     timeout: 30000
 - assertVisible: "look behind the bench"
+- assertVisible: "🎁 (A gift of 300 coins|300コインのギフト)"
 - waitForAnimationToEnd
-- takeScreenshot: map-drop-05-own
+- takeScreenshot: map-drop-06-own
 - tapOn: { id: "drop-delete" }
 - tapOn: { id: "confirm-ok" }
 - extendedWaitUntil:

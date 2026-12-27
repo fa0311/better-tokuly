@@ -204,6 +204,19 @@ impl Wallet {
                     None => notice,
                 }
             }
+            Received::Leftover { coins } => {
+                let amount = format_coins(coins);
+                NotificationRequest::new(
+                    user_id,
+                    "wallet.received",
+                    description,
+                    Localized::new(
+                        format!("+{amount}コインがウォレットに戻ったよ。"),
+                        format!("{amount} coins are back in your wallet."),
+                    ),
+                    tokuly_core::pages::WALLET,
+                )
+            }
             Received::Refund { coins } => {
                 let amount = format_coins(coins);
                 NotificationRequest::new(
@@ -280,6 +293,8 @@ enum Received {
     /// A spend or transfer was reversed and the coins came back. No domain
     /// tells the payer of it: the wallet pushes.
     Refund { coins: i64 },
+    /// What nobody took of a gift the payer made for whoever comes for it.
+    Leftover { coins: i64 },
     /// Staff added coins (`earnings`: to the earnings balance).
     Adjustment { coins: i64, earnings: bool },
 }
@@ -293,6 +308,9 @@ impl Received {
             }
             // Payout holds coming back raise earnings, not coins, and have
             // their own `wallet.payout` notification.
+            // They took the gift back themselves (`ledger_tx::return_held`).
+            "refund" if entry.held && entry.reason.ends_with(".withdrawn") => None,
+            "refund" if entry.held && entry.coins_delta > 0 => Some(Self::Leftover { coins: entry.coins_delta }),
             "refund" if entry.coins_delta > 0 => Some(Self::Refund { coins: entry.coins_delta }),
             "adjustment" if entry.coins_delta > 0 => {
                 Some(Self::Adjustment { coins: entry.coins_delta, earnings: false })
@@ -307,7 +325,7 @@ impl Received {
     fn coins(self) -> i64 {
         match self {
             Self::Transfer { net, .. } => net,
-            Self::Refund { coins } | Self::Adjustment { coins, .. } => coins,
+            Self::Refund { coins } | Self::Leftover { coins } | Self::Adjustment { coins, .. } => coins,
         }
     }
 }
@@ -334,6 +352,7 @@ mod tests {
             fee: 0,
             refunded: false,
             refund_of: None,
+            held: false,
             memo: serde_json::json!({}),
             hidden_user_id: None,
             created_at: now(),

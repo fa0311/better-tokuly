@@ -51,6 +51,7 @@ mod workers;
 
 pub use config::WalletConfig;
 pub use providers::{Checkout, DevelopmentProvider, PaymentProvider, PaymentState, PurchaseOrder};
+pub use spending::platform_fee_percent;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &[payouts::SEALED];

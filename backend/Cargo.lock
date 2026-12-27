@@ -9531,6 +9531,7 @@ dependencies = [
  "tokuly-social",
  "tokuly-stamp",
  "tokuly-testkit",
+ "tokuly-wallet",
  "tracing",
  "tzf-rs",
  "uuid",

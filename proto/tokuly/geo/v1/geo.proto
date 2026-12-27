@@ -1678,9 +1678,14 @@ service DropService {
   // ASSET_FAILED / ASSET_NOT_IMAGE (tokuly.media.v1; the pictures are uploads
   // for ASSET_PURPOSE_DROP) / ASSET_IN_USE (in another drop), TOO_MANY_DROPS
   // (as many as one person may have out at a time), DROPS_PER_DAY,
+  // IDEMPOTENCY_KEY_INVALID, DROP_GIFTS_OFF, DROP_GIFT_AMOUNT,
+  // DROP_GIFT_SHARES, INSUFFICIENT_COINS, SPENDING_LIMIT_REACHED,
   // RATE_LIMITED.
   rpc CreateDrop(CreateDropRequest) returns (CreateDropResponse);
+  // What a gift of coins in a drop may be on this server.
+  rpc GetDropGiftTerms(GetDropGiftTermsRequest) returns (GetDropGiftTermsResponse);
   // Deletes one of the caller's drops, for everybody. Succeeds when it is gone.
+  // What nobody found of its gift is back in their wallet with it.
   // Errors: DROP_GONE (not the caller's).
   rpc DeleteDrop(DeleteDropRequest) returns (DeleteDropResponse);
   // One drop, as the caller has it: sealed, opened, or their own.
@@ -1689,6 +1694,9 @@ service DropService {
   // Opens a drop where it lies. Whether the caller is there is decided from
   // what their phone last reported to the server (ReportLocations), never from
   // this request. One that is open for the caller already answers as GetDrop.
+  // With a gift in it, the first ones find their share, which is in their
+  // earnings when this answers; for that an API token needs `wallet:write` too
+  // (INSUFFICIENT_SCOPE, and the drop stays sealed).
   // Errors: DROP_GONE, DROP_POSITION_STALE (the server has no position of the
   // caller from the last two minutes: report one and ask again),
   // DROP_POSITION_MOCKED (the phone says that another app made its position up),
@@ -1729,6 +1737,32 @@ message Drop {
   string circle_id = 10;
   // For DROP_AUDIENCE_PEOPLE: those of them who are friends of the caller now.
   repeated tokuly.common.v1.UserSummary people = 11;
+  // The gift of coins in it. Unset without one, and once what was left of it
+  // went back to its author, except for them and for who found some of it.
+  DropGift gift = 12;
+}
+
+enum DropGiftState {
+  DROP_GIFT_STATE_UNSPECIFIED = 0;
+  // Whoever opens the drop now finds coins.
+  DROP_GIFT_STATE_THERE = 1;
+  // All of it was found.
+  DROP_GIFT_STATE_FOUND = 2;
+  // What was left went back to its author (the drop was taken down for a while).
+  DROP_GIFT_STATE_RETURNED = 3;
+}
+
+// How much is in it is said to its author only, and to who opened it what they
+// found themselves. An API token is told amounts with the scope `wallet:read`.
+message DropGift {
+  DropGiftState state = 1;
+  // What the caller found, as it arrived in their earnings; 0 if nothing.
+  int64 found_coins = 2;
+  // Only on the caller's own: all of it, among how many it is split, and how
+  // many of them found theirs.
+  int64 coins = 3;
+  int32 shares = 4;
+  int32 shares_found = 5;
 }
 
 message DropContent {
@@ -1771,6 +1805,33 @@ message CreateDropRequest {
       reason: "INVALID_ID"
     }
   ];
+  // A gift of coins for who opens it first; paid with this call. Beside a text,
+  // a picture or a stamp, not instead.
+  NewDropGift gift = 9;
+  // Names this attempt: 8 to 64 letters, digits, '-' or '_'. The same key again
+  // answers with the drop it made and leaves, and charges, nothing more. Needed
+  // with a gift.
+  string idempotency_key = 10;
+}
+
+message NewDropGift {
+  // All of it, within GetDropGiftTerms and at least one for each share.
+  int64 coins = 1;
+  // Among how many it is split, one of GetDropGiftTerms: 1 is for the first who
+  // opens the drop. What does not divide evenly goes one coin each to the first.
+  int32 shares = 2;
+}
+
+message GetDropGiftTermsRequest {}
+
+message GetDropGiftTermsResponse {
+  // Coins one gift may have. Both 0 where this server has no gifts in drops.
+  int64 min_coins = 1;
+  int64 max_coins = 2;
+  // Among how many a gift may be split.
+  repeated int32 shares = 3;
+  // What the platform keeps of what somebody finds, as of any gift.
+  int32 platform_fee_percent = 4;
 }
 
 message CreateDropResponse {

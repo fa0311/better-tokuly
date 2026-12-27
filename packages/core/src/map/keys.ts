@@ -28,6 +28,7 @@ export const mapKeys = {
   happeningDays: ["feed", "happeningDays"] as const,
   /** What was read of drops, one by one (`@tokuly/core/drops`). */
   drops: ["geo", "drops"] as const,
+  dropGiftTerms: ["geo", "dropGiftTerms"] as const,
   drop: (dropId: string) => ["geo", "drops", dropId] as const,
   dropOpenings: (dropId: string) => ["geo", "drops", dropId, "openings"] as const,
   happeningDay: (date: string, zone: string) => ["feed", "happeningDays", date, zone] as const,
