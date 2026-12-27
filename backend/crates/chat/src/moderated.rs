@@ -156,7 +156,12 @@ impl Chat {
     /// Site moderation only: whether `user_id` is, was or asked to be in the
     /// anonymous group of a message, and so must not be told who wrote it.
     /// Also `true` where nothing is known of the message any more.
-    pub async fn is_party_for_moderation(&self, message_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    pub async fn is_party_for_moderation(
+        &self,
+        conn: &mut PgConnection,
+        message_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool> {
         Ok(sqlx::query_scalar(
             "SELECT COALESCE(bool_or($3 = ANY(k.there) OR EXISTS (
                         SELECT 1 FROM chat_personas p WHERE p.conversation_id = k.conversation_id AND p.user_id = $3)), true)
@@ -166,7 +171,7 @@ impl Chat {
         .bind(MESSAGE as i32)
         .bind(message_id)
         .bind(user_id)
-        .fetch_one(&self.core.db)
+        .fetch_one(conn)
         .await?)
     }
 
@@ -189,6 +194,7 @@ impl Chat {
     /// `user_id`.
     pub async fn is_party_to_shown(
         &self,
+        conn: &mut PgConnection,
         subject_type: SubjectType,
         subject_id: Uuid,
         user_id: Uuid,
@@ -203,7 +209,7 @@ impl Chat {
         .bind(subject_type as i32)
         .bind(subject_id)
         .bind(user_id)
-        .fetch_one(&self.core.db)
+        .fetch_one(conn)
         .await?)
     }
 

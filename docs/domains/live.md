@@ -86,6 +86,10 @@ once the first picture has gone out, at once where there is no picture, and afte
 such a recording can still be out of step. Other WHIP senders (OBS and the like) do as they do; what an operator can do
 is in [`hardware.md`](../operate/hardware.md#live-streams).
 
+**The codec of the picture.** MediaMTX neither records VP8 nor makes HLS from it, so `publishOverWhip` offers H.264 first,
+then VP9 and AV1, and VP8 last: a phone without an H.264 encoder is recorded too. A Safari that does not play VP9 in HLS
+has no picture of such a broadcast there.
+
 Who may call the hook: only MediaMTX, proving it with `TOKULY_LIVE_HOOK_SECRET` in the `Authorization` header (Basic
 credentials from `authHTTPAddress`, or `Bearer`); `?secret=` is refused so the secret stays out of access logs. A wrong
 secret is `403`; a peer that presents wrong secrets repeatedly gets `429` for the rest of the minute. The hook secret and

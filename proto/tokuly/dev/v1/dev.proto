@@ -198,7 +198,10 @@ message GetCurrentTokenResponse {
 
 // ───────────────────────────── OAuth applications ─────────────────────────────
 
-// Registering OAuth 2.1 applications (the developer's side). Session only.
+// Registering OAuth 2.1 applications (the developer's side). Session only,
+// except `GetApp` and `ListApps`, which the owner's own token may call with
+// `dev:apps` (another application's gets OWN_TOKEN_REQUIRED), and
+// `ProveAppWebhookHost`.
 service AppService {
   // Registers an application. A confidential client gets its client secret
   // in the response, once. Errors: APP_NAME_INVALID, DESCRIPTION_TOO_LONG,
@@ -614,7 +617,9 @@ message RevokeAuthorizedAppResponse {}
 // ───────────────────────────── bots ─────────────────────────────
 
 // Bots: accounts of their own that act through the API, each owned by the
-// person who created it. Session only. Every RPC that names a bot fails
+// person who created it. Session only, except `GetBot`, `ListBots`,
+// `UpdateBot` and `SetBotDisabled`, which the owner's own token may call with
+// `dev:apps`. Every RPC that names a bot fails
 // with BOT_NOT_FOUND unless the caller owns it.
 service BotService {
   // Creates a bot account. Errors: HANDLE_INVALID, HANDLE_RESERVED,
@@ -1320,7 +1325,9 @@ message GetUsageResponse {
 // scope shows any application.
 //
 // Session only, except `ListMiniAppScopes`, `GetMiniApp` and `ListMiniApps`,
-// which any token may call. The latter two answer every token the same, whoever
+// which any token may call, and `GetMiniAppReview`, `SetMiniAppManifest` and
+// `SubmitMiniApp`, which the owner's own token may call with `dev:apps`. `GetMiniApp` and
+// `ListMiniApps` answer every token the same, whoever
 // it acts for: approved mini apps that are not for adults only, and nothing of
 // what the person allowed or opened.
 service MiniAppService {

@@ -14,12 +14,17 @@ class Peer extends EventTarget {
   framesSent = 0;
   /** What is sent, as it was added or put in later. */
   sending: (string | null)[] = [];
+  /** The order the video codecs are offered in, once one was asked for. */
+  offered: string[] = [];
   addTransceiver(source: string | { kind: string }) {
     const at = this.sending.push(typeof source === "string" ? null : source.kind) - 1;
     const replaceTrack = async (track: { kind: string } | null) => {
       this.sending[at] = track?.kind ?? null;
     };
-    return { sender: { replaceTrack } };
+    const setCodecPreferences = (codecs: { mimeType: string }[]) => {
+      this.offered = codecs.map((codec) => codec.mimeType);
+    };
+    return { sender: { replaceTrack }, setCodecPreferences };
   }
   async getStats() {
     return new Map([["v", { type: "outbound-rtp", kind: "video", framesSent: this.framesSent }]]);
@@ -110,6 +115,25 @@ describe("publishOverWhip", () => {
     warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => warned.mockRestore());
+
+  it.each([
+    [
+      "H.264 first where the device has it",
+      ["video/VP8", "video/rtx", "video/VP9", "video/H264", "video/AV1", "video/red"],
+      ["video/H264", "video/VP9", "video/AV1", "video/VP8", "video/rtx", "video/red"],
+    ],
+    [
+      "without H.264 what else can be recorded before VP8",
+      ["video/VP8", "video/rtx", "video/AV1", "video/VP9"],
+      ["video/VP9", "video/AV1", "video/VP8", "video/rtx"],
+    ],
+    ["VP8 where there is nothing else", ["video/VP8", "video/rtx"], ["video/VP8", "video/rtx"]],
+  ])("offers %s", async (_, able, offered) => {
+    const codecs = able.map((mimeType) => ({ mimeType }));
+    vi.stubGlobal("RTCRtpReceiver", { getCapabilities: () => ({ codecs }) });
+    await publish(capture("video"));
+    expect(Peer.last.offered).toEqual(offered);
+  });
 
   it("sends the sound once the first picture has gone out", async () => {
     await publish(capture("audio", "video"));

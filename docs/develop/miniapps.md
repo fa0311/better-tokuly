@@ -219,6 +219,38 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
   submitted (`LAUNCH_URL_LOCAL`), except where `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK` is set
   (development and tests, refused in production).
 
+### From a script
+
+A build can put the manifest up and submit it by itself, with a personal token of the developer's. Make one at
+`https://tokuly.example/developers/tokens` with the permission `dev:apps` alone and give it to the build as a secret. It
+reads your applications and bots, changes bots, and changes and submits manifests; it cannot change redirect URIs, delete
+anything or see a secret. An application you allow the permission cannot use it (`OWN_TOKEN_REQUIRED`).
+
+```sh
+#!/bin/sh
+# TOKULY_TOKEN: the personal token. APP_ID: the application's client ID.
+set -eu
+api=https://tokuly.example/api
+
+call() { # method, JSON request
+  curl --fail-with-body --silent --show-error "$api/tokuly.dev.v1.MiniAppService/$1" \
+    -H "Authorization: Bearer $TOKULY_TOKEN" -H 'Content-Type: application/json' --data "$2"
+}
+
+call SetMiniAppManifest "$(jq -n --arg app "$APP_ID" '{
+  appId: $app,
+  name: "Split the bill",
+  description: "Who owes whom after a trip",
+  launchUrl: "https://split.example/app",
+  scopes: ["profile", "plans:read"]
+}')" >/dev/null
+call SubmitMiniApp "$(jq -n --arg app "$APP_ID" '{ appId: $app }')" | jq -r .review.state
+```
+
+It prints `MINI_APP_REVIEW_STATE_IN_REVIEW`. Every run makes a new revision and takes back a review under way, so run it when
+the manifest changed, not on every build. What is left out stays as it is (the icon, `adultsOnly`); a refusal has its reason in the
+header `x-tokuly-error` and in the body. `GetMiniAppReview` tells later what the review decided.
+
 ## Developer mode
 
 The owner of a mini app opens its draft before any review, on `http://localhost:<port>` or a
@@ -369,7 +401,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
-| `<domain>:<name>` (`live:broadcast`, `live:manage`) | what the domain's `write` leaves out; includes neither of the two |
+| `<domain>:<name>` (`live:broadcast`, `live:manage`) | what the domain's `write` leaves out; includes neither of the two. `dev:apps` works only in a token the developer made |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.

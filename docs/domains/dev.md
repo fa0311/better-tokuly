@@ -21,7 +21,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed hash is stored (OAuth records
   sealed). A webhook's signing secret has the standard's form (`whsec_…`) and is stored encrypted.
 - **Scopes** are `<domain>:<power>`. The powers are `read`, `write` (which includes `read`), and one with a name of its
-  own where writing leaves something out (`live:broadcast`, `live:manage`), which includes nothing and is included in nothing: an
+  own where writing leaves something out (`live:broadcast`, `live:manage`, `dev:apps`), which includes nothing and is included in nothing: an
   application asks for each beside the others. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
@@ -38,13 +38,19 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
   reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
-  personal or bot token with the scope can: having the host of a webhook proved.
+  personal or bot token with the scope can: having the host of a webhook proved, and what the next point says.
+- **A developer's own scripts** take `dev:apps`, one scope for all of it, which no bot's token holds. It reads their
+  applications, their bots and the review of their mini apps, changes a bot's profile, switches a bot off and on, and
+  changes and submits a manifest ([example](../develop/miniapps.md#from-a-script)). A changed manifest reaches other
+  people only through the review. Nothing stands between a changed redirect URI and the codes of everybody who uses the
+  application, so that stays with the session, as do creating, deleting and handing over, whatever answers with a secret,
+  and who uses an application (`ListAppUsers`).
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices; the audio of a call is handed to a token with
   `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with `live:broadcast`, the
   address of an overlay to one with `live:manage`), consent (to an application, an AI, training), the account itself (its
   age, export, deletion, move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret
-  talks, showing friends [imported location history](geo.md), running applications and bots (webhooks a token sets up for
+  talks, showing friends [imported location history](geo.md), credentials and ownership of applications and bots (webhooks a token sets up for
   itself, [below](#webhooks)), revealing
   an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.

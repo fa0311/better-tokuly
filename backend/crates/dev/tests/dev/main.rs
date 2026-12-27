@@ -10,6 +10,7 @@ mod bots;
 mod cleanup;
 mod common;
 mod concurrency;
+mod developer_scripts;
 mod hardening;
 mod mini_app_and_website;
 mod mini_app_authorization;

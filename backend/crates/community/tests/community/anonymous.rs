@@ -806,7 +806,10 @@ async fn a_moderator_who_is_part_of_it_does_not_look_up_the_author() {
     // (the server bridges it to the admin domain), and gets the same answers.
     let involved = |kind: SubjectType, id: &str, who: &TestUser| {
         let (ctx, id, who) = (&ctx, id.parse::<uuid::Uuid>().unwrap(), who.id);
-        async move { ctx.community.is_party_for_moderation(kind, id, who).await.unwrap() }
+        async move {
+            let mut conn = ctx.app.core.db.acquire().await.unwrap();
+            ctx.community.is_party_for_moderation(&mut conn, kind, id, who).await.unwrap()
+        }
     };
     const THREAD: SubjectType = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
     const REPLY: SubjectType = SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY;

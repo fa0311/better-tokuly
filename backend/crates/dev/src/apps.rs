@@ -407,7 +407,7 @@ impl AppService for Dev {
         request: ServiceRequest<'_, GetAppRequest>,
     ) -> ServiceResult<GetAppResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
             ok(GetAppResponse { app: app.to_proto().into(), ..Default::default() })
         })
@@ -420,7 +420,7 @@ impl AppService for Dev {
         request: ServiceRequest<'_, ListAppsRequest>,
     ) -> ServiceResult<ListAppsResponse> {
         handle(async {
-            let owner = ctx.require_session()?.user_id;
+            let owner = ctx.require_own_credential()?.user_id;
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<Uuid> = page.decode()?;
             let mut rows: Vec<AppRow> = sqlx::query_as(concat!(

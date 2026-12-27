@@ -581,7 +581,9 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
         Authorship::hidden(Some(responder.id))
     );
     for (user, party) in [(&owner, true), (&responder, true), (&moderator, false), (&friend, false)] {
-        let involved = tokuly_ask::is_party_for_moderation(&ctx.app.core, id, user.id).await.unwrap();
+        let involved = tokuly_ask::is_party_for_moderation(&mut ctx.app.core.db.acquire().await.unwrap(), id, user.id)
+            .await
+            .unwrap();
         assert_eq!(involved, party, "{}", user.handle);
     }
     assert_eq!(

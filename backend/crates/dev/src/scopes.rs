@@ -39,7 +39,7 @@ enum Bots {
     /// bots and nothing else. For writing location, school timetables and
     /// rooms, and federation, which publish a person rather than a program.
     Demo,
-    /// None: the wallet, and bringing in location history. A bot is an account
+    /// None: the wallet, what a developer runs, and bringing in location history. A bot is an account
     /// anyone can make more of, so it neither collects coins nor spends them
     /// (the wallet's ledger refuses a bot's account too, `NOT_FOR_BOTS`,
     /// whatever pays it); and it was nowhere before Tokuly.
@@ -581,6 +581,18 @@ const SCOPES: &[Scope] = &[
             "Set up webhooks, which send what happens on your account to an outside server as it happens. Only what the other permissions let it see is sent",
         ),
     },
+    // What the owner's own scripts need, in one: a build that submits a manifest needs one permission and gets no more
+    // of the account. (`api_access` keeps it from an application's token; a bot runs nothing of its own.)
+    Scope {
+        domain: "dev",
+        power: "apps",
+        sensitive: true,
+        bots: Bots::No,
+        words: (
+            "あなたが開発しているアプリとボット、ミニアプリの審査状況を見る、ボットのプロフィールを変える・ボットを止める・また動かす、ミニアプリの設定（マニフェスト）を変えて審査に出す。使えるのはあなたが自分で作ったトークンだけで、アプリに許可しても使えないよ。リダイレクトURIの変更、アプリやボットの作成・削除、シークレットの取得はできないよ",
+            "See the applications and bots you develop and the review of your mini apps, change a bot's profile and switch it off and on, and change a mini app's manifest and submit it for review. Only a token you made yourself can do this, never an application you allow it. Cannot change redirect URIs, create or delete an application or a bot, or get a secret",
+        ),
+    },
 ];
 
 impl Scope {
@@ -889,7 +901,7 @@ mod tests {
             catalogue().into_iter().filter(|scope| !scope.for_bots).map(|scope| scope.scope).collect();
         assert_eq!(
             closed,
-            ["geo:write", "geo:import", "wallet:read", "wallet:write", "school:write", "federation:write"]
+            ["geo:write", "geo:import", "wallet:read", "wallet:write", "school:write", "federation:write", "dev:apps"]
         );
         for scope in [
             "shorts:write",
@@ -916,7 +928,7 @@ mod tests {
         for scope in ["chat:write", "social:write", "geo:write", "school:write", "federation:write"] {
             assert!(allowed_for_bots(scope, true), "{scope}");
         }
-        for scope in ["wallet:read", "wallet:write", "geo:import", "chat", "chat:admin"] {
+        for scope in ["wallet:read", "wallet:write", "geo:import", "dev:apps", "chat", "chat:admin"] {
             assert!(!allowed_for_bots(scope, true), "{scope}");
         }
     }
