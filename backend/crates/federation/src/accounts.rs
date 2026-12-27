@@ -320,7 +320,8 @@ impl Federation {
         let mut tx = self.core.db.begin().await?;
         let key = handover::lock(&mut tx, user_id).await?;
         let turned = sqlx::query(
-            "UPDATE federation_accounts SET enabled = true, disabled_at = NULL WHERE user_id = $1 AND NOT enabled",
+            "UPDATE federation_accounts SET enabled = true, enabled_since = now(), disabled_at = NULL
+             WHERE user_id = $1 AND NOT enabled",
         )
         .bind(user_id)
         .execute(&mut *tx)

@@ -65,8 +65,8 @@ async fn edits_follow_and_withdrawals_delete() {
 
     // Narrowed to friends: withdrawn, and the URL says gone.
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_FRIENDS" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);
     let delete = remote.activities().last().unwrap().clone();
     assert_eq!((delete["type"].as_str(), delete["object"]["type"].as_str()), (Some("Delete"), Some("Tombstone")));
@@ -75,7 +75,7 @@ async fn edits_follow_and_withdrawals_delete() {
 
     // Public again: published again, as a new Create.
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_PUBLIC" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
     let creates: Vec<_> = remote.activities().into_iter().filter(|a| a["type"] == "Create").collect();
     assert_eq!(creates.len(), 2);
@@ -170,7 +170,7 @@ async fn a_narrowed_note_leaves_the_log_at_once() {
     ctx.deliver_all(&yui).await;
     assert!(logged_text(&ctx, note).await.contains("やっぱり内緒"));
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_FRIENDS" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(logged_text(&ctx, note).await, "");
 }
 

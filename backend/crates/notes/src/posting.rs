@@ -1053,7 +1053,8 @@ impl Notes {
         // have come to this note yet, and asking for public again lists it.
         let public = applied.visibility == visibility::PUBLIC;
         let listed = public && state.lists();
-        if Audience::of_note(&note) == applied && note.listed == listed {
+        let same_audience = Audience::of_note(&note) == applied;
+        if same_audience && note.listed == listed {
             return Ok(note);
         }
         // Taken with the lock held, so consumers can order racing changes
@@ -1104,6 +1105,8 @@ impl Notes {
                     updated.visibility
                 },
                 visible_to: (!updated.is_listed()).then_some(members),
+                // What is left then is what `sync_author` had not come to yet.
+                by_lock: same_audience,
                 changed_at,
             },
         )

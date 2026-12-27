@@ -73,7 +73,7 @@ impl DataExporter for FederationExporter {
             // The key itself stays out: it is the server's to keep sealed.
             "account": section(
                 "SELECT jsonb_build_object('enabled', enabled, 'public_key_pem', public_key_pem, 'key_created_at', key_created_at,
-                        'created_at', created_at, 'disabled_at', disabled_at)
+                        'created_at', created_at, 'enabled_since', enabled_since, 'disabled_at', disabled_at)
                  FROM federation_accounts WHERE user_id = $1"
             ).await?,
             "replaced_keys": section(

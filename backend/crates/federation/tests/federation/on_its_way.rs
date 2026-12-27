@@ -324,7 +324,7 @@ async fn a_deletion_does_not_wait_for_the_note_that_is_being_sent() {
 
 async fn show(ctx: &Ctx, user: &TestUser, note: Uuid, visibility: &str) {
     ctx.notes("SetNoteVisibility", user, json!({ "noteId": note, "visibility": visibility })).await;
-    ctx.fed.note_reach_changed(note, user.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, user.id, changed()).await.unwrap();
 }
 
 /// Everyone's again right after its deletion was taken: it is not to arrive before that is done.

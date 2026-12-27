@@ -1,6 +1,6 @@
 //! A note's edits and its deletion reach the servers that hold it, whoever there still follows its author.
 use serde_json::json;
-use tokuly_federation::delivery::Outcome;
+use tokuly_federation::{Opening, delivery::Outcome};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -162,7 +162,7 @@ async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before(
         let (ctx, yui) = (&ctx, &yui);
         async move {
             ctx.notes("SetNoteVisibility", yui, request).await;
-            ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+            ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
         }
     };
     show("VISIBILITY_FRIENDS").await;
@@ -320,7 +320,7 @@ async fn a_note_whose_author_is_locked_while_it_is_published_is_withdrawn() {
             )
             .await
             .unwrap();
-        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        ctx.fed.note_reach_changed(note, yui.id, Opening::Unlocked).await.unwrap();
     };
     ctx.app.once_it_waits(held, ctx.fed.note_posted(note, yui.id), locks).await.unwrap();
     let state: String = sqlx::query_scalar("SELECT state FROM federation_notes WHERE note_id = $1")

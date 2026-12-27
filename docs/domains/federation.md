@@ -27,8 +27,8 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   avatar only. A change is sent to the followers' servers (`Update(Person)`) half a
   minute after the last one, if the document reads otherwise than the one last sent
   (`federation_accounts.announced`).
-- New public notes go to the followers' servers as signed deliveries with
-  retries; edits follow, deletions and narrowed audiences are withdrawn. A note
+- Public notes go to the followers' servers as signed deliveries with
+  retries, [when they become public](#when-a-note-is-sent); edits follow, deletions and narrowed audiences are withdrawn. A note
   carries its markup as HTML, its hashtags (`Hashtag`), its pictures (WebP) and
   videos (MP4) with their descriptions, and whom it names (`Mention`): accounts
   here that federate, and accounts elsewhere written `@name@host`, ten at most.
@@ -171,6 +171,44 @@ counts once. A row goes when the poll ends, or before that with the note, or whe
 stays counted, as one of an erased account of this server does: a count that moves would say who voted. The row of an
 account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
 somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
+
+## When a note is sent
+
+**When it becomes everyone's, whenever that is, once.** That is when it is posted, when its author opens to everyone what was for
+friends, or when the mark for adults comes off. It goes as it reads then. One that was withdrawn goes again when it is
+everyone's again. An edit changes nothing about who may see a note, so it opens none.
+
+`federation_notes` has a row for a note that was sent (`published` or `withdrawn`), none for one that never was. What made the
+note everyone's (`publishing::Opening`) goes with the decision, also while the note waits for its video or for the end of a suspension:
+
+| What made it everyone's | How it is known | Never sent before | Withdrawn before |
+|---|---|---|---|
+| It was posted | `notes.note.created` | sent | |
+| Something about the note itself: its audience, its mark | `notes.note.visibility_changed` with `by_lock: false`; `subject.unrestricted` | sent | sent again |
+| Its author unlocked the account | `notes.note.visibility_changed` with `by_lock: true` | **not sent** | sent again |
+
+An unlock opens all the notes of an account at once, through one event for each. Those are no news to other servers, so only what they
+had before the lock goes out again. A note posted, or opened by its author, while the account was locked stays here until its author
+changes who may see it once more.
+
+Never sent, only listed in the outbox:
+
+- a note from before the account began to federate (`federation_accounts.enabled_since`). Turned off and on again it begins anew: other
+  servers deleted what they had with the farewell, and nothing from before comes back;
+- a note that became everyone's after its author's account moved away. One that was everyone's before still goes out, and one that was out can come
+  back. When the move is taken back this ends.
+
+**The time is when it was posted** (`published` of the note and of the `Create`), not when it was opened. Other servers sort it
+there:
+
+| A `Create` whose `published` is old | Mastodon 5.0.4 | Misskey 2026.12.0 |
+|---|---|---|
+| On the profile | at its time (its ID is made of `published`) | at its time (likewise) |
+| In the home timelines of followers | only if it is less than six hours old, at its time (`REAL_TIME_WINDOW`) | at its time if it is less than three minutes old or newer than the oldest one the kept timeline has; who has the timeline open gets it at once |
+| Whom it names is notified | only if it is less than six hours old | yes, and so is who asked to be told of every note of the account |
+
+So a note opened after more than six hours is on the profile on Mastodon and nobody there is told of it. A time that is not true
+would put it at the top everywhere, and is not said.
 
 ## What is said of a note, and when
 
@@ -400,11 +438,11 @@ are handled while the server's switch is off too, publications are not):
   to withdraw. An event that comes again makes up for a look that was missed.
 - `subject.restricted` — a published note that was marked for adults is
   withdrawn (`Delete`).
-- `subject.unrestricted` — a withdrawn note whose mark was taken off (by its
-  author or by a won appeal) goes out again, if everyone may see it.
+- `subject.unrestricted` — a note whose mark was taken off (by its
+  author or by a won appeal) goes out, if everyone may see it.
 - `notes.note.visibility_changed` — a published note nobody outside its
-  audience may see any more is withdrawn (`Delete`); a withdrawn one everyone
-  may see again is published again.
+  audience may see any more is withdrawn (`Delete`); one that everyone may see
+  now is published ([when](#when-a-note-is-sent)).
 - `notes.note.edited` — a published note goes out again (`Update`).
 - `notes.note.deleted` — a published note is withdrawn for good; what accounts
   elsewhere did to it goes.

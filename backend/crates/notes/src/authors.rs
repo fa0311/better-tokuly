@@ -421,6 +421,7 @@ async fn apply_lock(
                 // What the note's audience is now in effect.
                 visibility: if locked { visibility::FOLLOWERS } else { visibility::PUBLIC },
                 visible_to,
+                by_lock: true,
                 changed_at,
             },
         )
