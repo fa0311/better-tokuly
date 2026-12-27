@@ -145,7 +145,7 @@ export default {
       price: "お支払い",
       free: "請求なし",
       provider: "お支払い方法",
-      confirm: "{{price}}で購入する",
+      confirm: "購入する",
       confirmDevelopment: "テスト購入する",
     },
   },

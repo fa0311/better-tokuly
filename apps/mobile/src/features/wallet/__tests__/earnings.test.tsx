@@ -29,7 +29,12 @@ function server(
   payouts: wallet.PayoutRequest[] = [],
   payoutAgeRestricted = false,
 ) {
-  const state = { available, payouts, sent: [] as wallet.RequestPayoutRequest[] };
+  const state = {
+    available,
+    payouts,
+    sent: [] as wallet.RequestPayoutRequest[],
+    minorPer100Coins: 100n,
+  };
   const fail: { summary?: Error; list?: Error; request?: Error; cancel?: Error; lost?: Error } = {};
   const cancelled: string[] = [];
   const client = {
@@ -43,7 +48,7 @@ function server(
         byReason: [{ reason: "live.gift", label: "Gifts", totals: { net: 700n, count: 4 } }],
         payoutTerms: {
           minCoins: 1000n,
-          minorPer100Coins: 100n,
+          minorPer100Coins: state.minorPer100Coins,
           currency: "JPY",
           platformFeePercent: 30,
           minAge: 16,
@@ -57,6 +62,8 @@ function server(
     requestPayout: async (request: wallet.RequestPayoutRequest) => {
       state.sent.push(request);
       if (fail.request) throw fail.request;
+      if (request.expectedPrice !== (request.coins * state.minorPer100Coins) / 100n)
+        throw refused("PRICE_CHANGED");
       const payout = payoutOf({ id: "p9", coins: request.coins });
       state.payouts = [payout, ...state.payouts];
       state.available -= request.coins;
@@ -171,6 +178,27 @@ describe("asking for a payout", () => {
     });
     await screen.findByTestId("payout-p9");
     expect(state.sent.map(({ coins }) => coins)).toEqual([2000n, 1500n]);
+    expect(state.sent[1]?.idempotencyKey).not.toBe(state.sent[0]?.idempotencyKey);
+  });
+
+  it("shows money that changed in the open form, and asks for it once it is agreed to", async () => {
+    const { state } = server(3000n);
+    await show(<EarningsScreen />);
+    await fillIn("2000");
+    expect(screen.getByTestId("payout-money")).toHaveTextContent("￥2,000");
+    state.minorPer100Coins = 85n;
+    await fireEvent.press(screen.getByTestId("payout-send"));
+    await waitFor(() =>
+      expect(screen.getByTestId("payout-refused")).toHaveTextContent(/価格が変わったよ/),
+    );
+    expect(screen.getByTestId("payout-money")).toHaveTextContent("￥1,700");
+    expect(state.available).toBe(3000n);
+    await fireEvent.press(screen.getByTestId("payout-send"));
+    await screen.findByTestId("payout-p9");
+    expect(state.sent.map((sent) => [sent.expectedPrice, sent.expectedCurrency])).toEqual([
+      [2000n, "JPY"],
+      [1700n, "JPY"],
+    ]);
     expect(state.sent[1]?.idempotencyKey).not.toBe(state.sent[0]?.idempotencyKey);
   });
 

@@ -1,9 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { wallet } from "@tokuly/api";
+import { errorReason, wallet } from "@tokuly/api";
 import {
   formatCoins,
   formatMoney,
+  knownPayoutTerms,
   PAYOUT_FIELDS,
   PAYOUT_METHOD_NAMES,
   PAYOUT_METHODS,
@@ -20,7 +21,7 @@ import {
   payoutStatusKey,
   walletKeys,
 } from "@tokuly/core/wallet";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
@@ -68,6 +69,9 @@ export function PayoutRequestDialog({
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
   const attempt = useRef<PayoutAttempt>(undefined);
+  // The rate the form shows its money at, whatever the server says since: what is sent is what was shown.
+  const [rate, setRate] = useState(terms);
+  const money = useRef<HTMLDivElement>(null);
   const send = useMutation({
     mutationFn: (request: PayoutAttempt) => earningsClient().requestPayout(request),
     onSuccess: (answer) => {
@@ -75,7 +79,15 @@ export function PayoutRequestDialog({
       toast.success(t("payout.toast.requested"));
       onOpenChange(false);
     },
-    onError: () => {
+    onError: async (error) => {
+      if (errorReason(error) === "PRICE_CHANGED") {
+        // The money at the new rate takes the old one's place, and is agreed to anew.
+        await queryClient.refetchQueries({ queryKey: walletKeys.earnings });
+        setRate((shown) => knownPayoutTerms(queryClient) ?? shown);
+        // The button is in sight wherever the form is scrolled to; the amount may not be.
+        money.current?.scrollIntoView({ block: "nearest" });
+        return;
+      }
       // The answer may have been lost after the request went through: show what the server has.
       void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
       void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
@@ -108,6 +120,8 @@ export function PayoutRequestDialog({
           attempt.current,
           {
             coins: parseCoins(value.amount) ?? 0n,
+            expectedPrice: payoutMoney(parseCoins(value.amount) ?? 0n, rate.minorPer100Coins),
+            expectedCurrency: rate.currency,
             method: PAYOUT_METHODS[value.method],
             destination: value.destination.trim(),
             note: value.note.trim(),
@@ -116,6 +130,8 @@ export function PayoutRequestDialog({
         );
         await send.mutateAsync(attempt.current);
       } catch (error) {
+        // Said in the form, beside the new amount.
+        if (errorReason(error) === "PRICE_CHANGED") return;
         const text = refuseFields(formApi, error, PAYOUT_FIELDS, "wallet");
         if (text) toast.error(text);
       }
@@ -178,15 +194,29 @@ export function PayoutRequestDialog({
               />
             )}
           </form.AppField>
-          <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
-            <span className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</span>
-            <span className="text-xl font-black">
-              {formatMoney(
-                payoutMoney(coins ?? 0n, terms.minorPer100Coins),
-                terms.currency,
-                i18n.language,
-              )}
-            </span>
+          {/* The money and what is wrong with it stand together: a new amount is seen with its reason. */}
+          <div ref={money} className="flex scroll-my-3 flex-col gap-3">
+            <div className="flex items-center justify-between rounded-2xl bg-surface-2 px-4 py-3">
+              <span className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</span>
+              <span data-testid="payout-money" className="text-xl font-black">
+                {formatMoney(
+                  payoutMoney(coins ?? 0n, rate.minorPer100Coins),
+                  rate.currency,
+                  i18n.language,
+                )}
+              </span>
+            </div>
+            <FormError
+              error={
+                sending
+                  ? undefined
+                  : requested
+                    ? t("earnings.blockedOpen")
+                    : errorReason(send.error) === "PRICE_CHANGED"
+                      ? t("errors:PRICE_CHANGED")
+                      : undefined
+              }
+            />
           </div>
           <form.AppField name="method">
             {(field) => (
@@ -229,7 +259,6 @@ export function PayoutRequestDialog({
               />
             )}
           </form.AppField>
-          <FormError error={requested && !sending ? t("earnings.blockedOpen") : undefined} />
           {/* Lets the keyboard's "go" key send the form. */}
           <button type="submit" hidden disabled={requested} />
         </form.Form>

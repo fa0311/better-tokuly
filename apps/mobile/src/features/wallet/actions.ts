@@ -1,6 +1,12 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { wallet } from "@tokuly/api";
-import { rememberBalance, rememberPurchase, walletKeys } from "@tokuly/core/wallet";
+import { errorReason, wallet } from "@tokuly/api";
+import {
+  knownPackage,
+  type packageAgreed,
+  rememberBalance,
+  rememberPurchase,
+  walletKeys,
+} from "@tokuly/core/wallet";
 import { errorMessage } from "#/lib/errors";
 import { asAccount } from "./data";
 
@@ -71,23 +77,32 @@ export function useSetSpendingLimit(onSaved: (limitYen: bigint | null) => void) 
  * to the call: a retry after a lost answer returns the same purchase
  * instead of charging twice, so the screen makes a key once per attempt.
  * What the server answers (a purchase, the balance if it settled at once)
- * goes into the cache; the screen reads the purchase from there.
+ * goes into the cache; the screen reads the purchase from there. When the package is not what the
+ * person was shown (`PRICE_CHANGED`), `onRepriced` hands it over as it is now.
  */
 export function useStartPurchase(
   onStarted: (purchase: wallet.Purchase) => void,
+  onRepriced: (pkg: wallet.CoinPackage) => void,
   onError: (message: string) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (request: { packageId: string; provider: string; idempotencyKey: string }) =>
-      asAccount((account) => account.api.service(wallet.WalletService).startPurchase(request)),
+    mutationFn: (
+      request: ReturnType<typeof packageAgreed> & { provider: string; idempotencyKey: string },
+    ) => asAccount((account) => account.api.service(wallet.WalletService).startPurchase(request)),
     onSuccess: (response) => {
       if (!response?.purchase) return;
       rememberBalance(queryClient, response.balance);
       rememberPurchase(queryClient, response.purchase);
       onStarted(response.purchase);
     },
-    onError: (error) => onError(errorMessage(error, { namespace: "wallet" })),
+    onError: async (error, { packageId }) => {
+      if (errorReason(error) !== "PRICE_CHANGED")
+        return onError(errorMessage(error, { namespace: "wallet" }));
+      await queryClient.refetchQueries({ queryKey: walletKeys.packages });
+      const now = knownPackage(queryClient, packageId);
+      if (now) onRepriced(now);
+    },
   });
 }
 

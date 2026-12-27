@@ -1,10 +1,10 @@
 import zlib from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { grantCoins, laidOut } from "./coins";
 import { type TestFile, uploadPicture } from "./pictures";
 import {
   BLUE,
   draftPack,
-  grantCoins,
   type PackResponse,
   publishedPack,
   RED,
@@ -403,11 +403,36 @@ test.describe("store", () => {
     const dialog = page.getByRole("dialog", { name: "コインで購入する" });
     await expect(dialog.getByRole("alert")).toHaveText("コインが40枚たりないよ…");
     await expect(dialog.getByRole("button", { name: "購入する" })).toHaveCount(0);
-    await expect(dialog.getByRole("link", { name: "コインをチャージ" })).toHaveAttribute(
-      "href",
-      "/wallet/buy",
-    );
     expect(await coinsOf(request, me)).toBe("0");
+    await dialog.getByRole("button", { name: "コインをチャージ" }).click();
+    await expect(page).toHaveURL(/\/wallet\/buy$/);
+  });
+
+  test("a price that changed is shown in the open confirmation, and paid once it is agreed to", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const pack = await publishedPack(request, { price: 40, stamps: 1 });
+    await grantCoins(request, me);
+    await open(page, `/stamps/${pack.shortId}`);
+    await page.getByRole("button", { name: "40コインで購入" }).click();
+    const dialog = page.getByRole("dialog", { name: "コインで購入する" });
+    await expect(dialog.getByTestId("purchase-after").getByText(coins(60))).toBeVisible();
+    await rpc(request, `${STUDIO}/UpdatePack`, { packId: pack.id, price: 50 }, pack.creator);
+
+    const before = await laidOut(dialog);
+    const buy = dialog.getByRole("button", { name: "購入する" });
+    await buy.click();
+    await expect(dialog.getByRole("alert")).toHaveText("価格が変わったよ。もう一度たしかめてね");
+    await expect(dialog.getByTestId("purchase-price").getByText(coins(50))).toBeVisible();
+    await expect(dialog.getByTestId("purchase-after").getByText(coins(50))).toBeVisible();
+    expect(await laidOut(dialog)).toEqual(before);
+    expect(await coinsOf(request, me)).toBe("100");
+
+    await buy.click();
+    await expect(page.getByText(`「${pack.name}」をゲット！🎉`)).toBeVisible();
+    expect(await coinsOf(request, me)).toBe("50");
   });
 });
 

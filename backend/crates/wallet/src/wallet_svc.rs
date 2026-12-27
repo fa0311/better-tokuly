@@ -9,6 +9,7 @@ use tokuly_proto::wallet::*;
 use crate::{
     Wallet,
     entries::{Reader, Scope},
+    purchases::AgreedPrice,
 };
 
 /// Largest page of any wallet list.
@@ -66,7 +67,13 @@ impl WalletService for Wallet {
         handle(async {
             let user_id = ctx.user_id()?;
             let package_id = parse_id(request.package_id)?;
-            let purchase = self.open_purchase(user_id, package_id, request.provider, request.idempotency_key).await?;
+            let agreed = AgreedPrice {
+                price_minor: request.expected_price,
+                currency: request.expected_currency.to_owned(),
+                coins: request.expected_coins,
+            };
+            let purchase =
+                self.open_purchase(user_id, package_id, &agreed, request.provider, request.idempotency_key).await?;
             ok(StartPurchaseResponse {
                 purchase: purchase.to_proto().into(),
                 balance: self.balance_snapshot(user_id).await?.into(),

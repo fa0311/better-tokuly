@@ -93,6 +93,9 @@ export function payoutMethodKey(method: wallet.PayoutMethod): string {
 /** What a payout request asks for, as it is sent. */
 export interface PayoutAsked {
   coins: bigint;
+  /** The money the form shows for them, in the minor unit of `expectedCurrency`. */
+  expectedPrice: bigint;
+  expectedCurrency: string;
   method: wallet.PayoutMethod;
   destination: string;
   note: string;
@@ -114,10 +117,26 @@ export function payoutAttempt(
   const same =
     last &&
     last.coins === asked.coins &&
+    last.expectedPrice === asked.expectedPrice &&
+    last.expectedCurrency === asked.expectedCurrency &&
     last.method === asked.method &&
     last.destination === asked.destination &&
     last.note === asked.note;
   return same ? last : { ...asked, idempotencyKey: newKey() };
+}
+
+/**
+ * The terms of payouts as the server said them last. The form keeps the ones it opened with, so that the
+ * money it shows changes under nobody's finger, until the server refuses that money (`PRICE_CHANGED`).
+ */
+export function knownPayoutTerms(queryClient: QueryClient): wallet.PayoutTerms | undefined {
+  let latest: { at: number; terms: wallet.PayoutTerms | undefined } | undefined;
+  for (const { state } of queryClient.getQueryCache().findAll({ queryKey: walletKeys.earnings })) {
+    const summary = state.data as wallet.GetEarningsSummaryResponse | undefined;
+    if (summary && (!latest || state.dataUpdatedAt > latest.at))
+      latest = { at: state.dataUpdatedAt, terms: summary.payoutTerms };
+  }
+  return latest?.terms;
 }
 
 /** Which field of the request form a refusal of the server belongs under. */

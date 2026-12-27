@@ -144,7 +144,7 @@ export default {
       price: "You pay",
       free: "No charge",
       provider: "Pay with",
-      confirm: "Buy for {{price}}",
+      confirm: "Buy",
       confirmDevelopment: "Make test purchase",
     },
   },

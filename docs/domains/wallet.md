@@ -31,6 +31,21 @@ bundled: purchases go through a pluggable provider interface with a built-in
   provider flow, the daily login bonus (a streak ladder), the spending limit,
   an earnings summary and payout requests.
 
+### The price shown is the price charged
+
+Nothing is charged or paid at a price other than the one the person was shown. Whatever takes coins or money names it
+(`expected_price`); when it is another by then, the answer is `PRICE_CHANGED` with the new price in its message, nothing
+moves, and the open confirmation shows the new price and waits for another tap.
+
+- `StartPurchase` names the price, its currency and the coins with the bonus. They are compared with the package as it is
+  read, and held, in the transaction that writes the purchase; the order the provider charges is made from that purchase.
+- `RequestPayout` names the money for the coins and its currency, compared with the rate the request is written with.
+- An idempotency key belongs to the price it was used with: the same request again is the same purchase or payout, at the
+  price agreed then, and with another price `IDEMPOTENCY_KEY_REUSED`.
+- A price another domain sets is that domain's to compare, before it has the wallet move the coins: stamp packs. A gift
+  names its coins itself, and an application's payment is fixed when it is asked for, before the person sees it.
+- A client keeps the price a confirmation opened with, whatever its lists say since, until the server refuses it.
+
 ### Spending limit
 
 Under 18 (on the day of the charge, `tokuly_identity::age::is_minor`) an
@@ -162,6 +177,8 @@ results with `Wallet::settle_purchase(provider, reference, purchase_id, state)`.
 - Every call has a time limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the implementation does.
 - An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
   provider that refuses answers `PaymentState::Failed`.
+- A checkout charges exactly the order's `price_minor` in its `currency`, which the buyer agreed to in Tokuly: no fee or
+  tax on top, no conversion.
 - `create_checkout` sends the purchase ID as the provider's idempotency key: asked twice, it charges once.
 - `find_checkout` only looks. It answers "none" only when that is sure, otherwise with an error (a search that lags
   behind).
