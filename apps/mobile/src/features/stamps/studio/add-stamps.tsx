@@ -12,10 +12,10 @@ import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import { pickFiles } from "#/features/media/files";
 import { usePictureUpload } from "#/features/media/picture-upload";
+import type { LocalFile } from "#/features/media/upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
-import type { LocalFile } from "#/lib/upload";
 import { NS } from "../data";
 import { useStampMaker } from "../maker";
 
