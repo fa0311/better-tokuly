@@ -191,9 +191,30 @@ macro_rules! unread_now {
 }
 pub(crate) use unread_now;
 
-pub(crate) const MEMBER: &str = "m.conversation_id, m.user_id, m.role, m.request_state, m.request_messages, m.read_seq, \
+pub(crate) const MEMBER: &str = "m.conversation_id, m.user_id, m.role, m.request_state, m.request_messages, m.joined_seq, m.read_seq, \
      m.read_at, m.history_from_seq, m.pinned_at, m.muted, m.muted_until, \
      m.archived_at, m.hidden_at, m.marked_unread, m.state_version, m.added_by, m.joined_at, m.ai_left_out_at, m.ai_question_put_off_at";
+
+/// What a member has read of a conversation. The one rule for who read a message: `hasRead` of
+/// `@tokuly/core/chat` is the same for the clients.
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+pub(crate) struct Reads {
+    /// The newest message when they came. Not where their history begins, which clearing it moves.
+    pub joined_seq: i64,
+    /// Up to where they read since; who comes starts at `joined_seq`.
+    pub read_seq: i64,
+}
+
+impl Reads {
+    /// Whether they were in the conversation when it was said: if not, they neither read it nor have it to read.
+    pub fn were_there(self, seq: i64) -> bool {
+        self.joined_seq < seq
+    }
+
+    pub fn have_read(self, seq: i64) -> bool {
+        self.were_there(seq) && seq <= self.read_seq
+    }
+}
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MemberRow {
@@ -202,7 +223,8 @@ pub(crate) struct MemberRow {
     pub role: i16,
     pub request_state: i16,
     pub request_messages: i32,
-    pub read_seq: i64,
+    #[sqlx(flatten)]
+    pub reads: Reads,
     pub read_at: Option<Time>,
     pub history_from_seq: i64,
     pub pinned_at: Option<Time>,

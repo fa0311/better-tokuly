@@ -3,6 +3,7 @@ import { chat, toMillis } from "@tokuly/api";
 import type { PendingState, Row } from "@tokuly/core/chat";
 import {
   abilitiesOf,
+  hasRead,
   isAnonymous,
   isAnswer,
   isBeingWritten,
@@ -92,14 +93,14 @@ function Notice({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/** How many other members have read up to this message; an anonymous group says only the count. */
+/** How many other members have read this message; an anonymous group says only the count. */
 function useReaders(conversation: chat.Conversation, message: chat.Message, myId: string): number {
   return useLive((state) => {
     if (isAnonymous(conversation)) return message.readCount;
     const cursors = state.cursors[conversation.id];
-    if (!cursors) return 0;
     let readers = 0;
-    for (const userId in cursors) if (userId !== myId && cursors[userId]! >= message.seq) readers++;
+    for (const userId in cursors)
+      if (userId !== myId && hasRead(cursors[userId], message)) readers++;
     return readers;
   });
 }

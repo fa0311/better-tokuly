@@ -18,6 +18,7 @@ mod evidence;
 mod failing_account;
 mod invites;
 mod jobs;
+mod joined_seq_migration;
 mod looked_up_unsent_migration;
 mod message_use_migration;
 mod messages;
