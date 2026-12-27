@@ -187,15 +187,18 @@ pub(crate) struct MayAnswer {
     pub own_decision: bool,
 }
 
+fn involved() -> AppError {
+    AppError::denied(
+        "CONFLICT_OF_INTEREST",
+        "you sent this appeal or are involved in what it is about; another moderator has to answer",
+    )
+}
+
 impl MayAnswer {
     /// The refusal of a staff member who may not.
     fn check(self) -> AppResult<Self> {
         match self.block {
-            AppealBlock::APPEAL_BLOCK_CONFLICT_OF_INTEREST => bail!(
-                denied,
-                "CONFLICT_OF_INTEREST",
-                "you sent this appeal or are involved in what it is about; another moderator has to answer"
-            ),
+            AppealBlock::APPEAL_BLOCK_CONFLICT_OF_INTEREST => Err(involved()),
             AppealBlock::APPEAL_BLOCK_OTHER_MODERATOR_REQUIRED => {
                 bail!(denied, "OTHER_MODERATOR_REQUIRED", "you made this decision; another moderator has to answer")
             }
@@ -390,13 +393,18 @@ impl Admin {
 
     /// Whether `staff_id` has a part in what was decided about: it is about
     /// them, they reported it, or they are involved in the anonymous post.
-    async fn is_party_to_decision(&self, staff_id: Uuid, decision: &ActionRow) -> AppResult<bool> {
+    async fn is_party_to_decision(
+        &self,
+        conn: &mut PgConnection,
+        staff_id: Uuid,
+        decision: &ActionRow,
+    ) -> AppResult<bool> {
         if decision.target_user_id == Some(staff_id) {
             return Ok(true);
         }
         let Some((subject_type, subject_id)) = decision.subject() else { return Ok(false) };
         if decision.target_hidden {
-            return self.is_party_to_hidden(staff_id, subject_type, subject_id).await;
+            return self.is_party_to_hidden(conn, staff_id, subject_type, subject_id).await;
         }
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM moderation_reports r JOIN moderation_cases c ON c.id = r.case_id
@@ -406,14 +414,14 @@ impl Admin {
         .bind(subject_type)
         .bind(subject_id)
         .bind(decision.case_id)
-        .fetch_one(&self.core.db)
+        .fetch_one(conn)
         .await?)
     }
 
     /// Whether `staff` may answer an appeal against `decision`, or why not.
     pub(crate) async fn may_answer(&self, staff: &Staff, decision: &ActionRow) -> AppResult<MayAnswer> {
         let blocked = |block| Ok(MayAnswer { block, own_decision: false });
-        if self.is_party_to_decision(staff.id, decision).await? {
+        if self.is_party_to_decision(&mut *self.core.db.acquire().await?, staff.id, decision).await? {
             return blocked(AppealBlock::APPEAL_BLOCK_CONFLICT_OF_INTEREST);
         }
         let about_staff = match decision.target_user_id {
@@ -446,8 +454,9 @@ impl Admin {
         .bind(COLLEAGUES)
         .fetch_all(&self.core.db)
         .await?;
+        let mut conn = self.core.db.acquire().await?;
         for colleague in colleagues {
-            if !self.is_party_to_decision(colleague, decision).await? {
+            if !self.is_party_to_decision(&mut conn, colleague, decision).await? {
                 return Ok(true);
             }
         }
@@ -502,6 +511,9 @@ impl Admin {
                 .fetch_optional(&mut *tx)
                 .await?;
         open.ok_or_else(already_answered)?;
+        if self.is_party_to_decision(&mut tx, staff.id, &decision).await? {
+            return Err(involved());
+        }
         let done = self.carry_out(&mut tx, staff, &target, &decision, verdict, until).await?;
         if may.own_decision {
             Audit::by(staff, "appeal.own_decision").appeal(appeal.id, &decision).record(&mut *tx).await?;

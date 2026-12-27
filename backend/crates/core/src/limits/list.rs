@@ -244,6 +244,7 @@ limits! {
             FEDERATION_REMOVE = "federation:remove",
             FEDERATION_ROTATE = "federation:rotate",
             FEDERATION_SETTING = "federation:setting",
+            FEDERATION_TAKEN_BACK = "federation:taken-back",
             FEDERATION_UNDO_MOVE = "federation:undo-move",
             FEDERATION_VOTES = "federation:votes",
         }
