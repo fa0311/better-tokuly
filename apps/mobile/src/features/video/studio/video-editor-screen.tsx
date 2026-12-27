@@ -45,6 +45,7 @@ import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
 import { CircleField, LockedNote } from "../audience";
@@ -141,6 +142,9 @@ function Editor({
   const uri = withheld ? undefined : mediaUrl(item.playback?.hlsUrl || item.playback?.mp4Url);
   const player = useVideoPlayer(
     uri ? { uri, ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}) } : null,
+    (created) => {
+      created.bufferOptions = RECORDED_BUFFER;
+    },
   );
 
   const store = (updated: video.Video | undefined) => {
