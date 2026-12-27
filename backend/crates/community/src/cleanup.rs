@@ -18,6 +18,7 @@ use crate::{
     moderation::Post,
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
+    push::Left,
 };
 
 /// The event topics this domain consumes.
@@ -249,7 +250,7 @@ impl Community {
             self.push_thread_removed(thread).await;
         }
         if let Some(reply) = &hidden_reply {
-            self.push_reply_removed(reply).await;
+            self.push_reply_removed(reply, Left::Hidden).await;
         }
         if hidden_thread.is_some() || hidden_reply.is_some() {
             self.push_staff_queues(community.id).await;
@@ -293,7 +294,11 @@ impl Community {
                     .author(reply.author_id, reply.anonymous);
                 modlog::record(&mut *tx, &entry).await?;
                 tx.commit().await?;
-                self.push_thread_counts(reply.thread_id).await;
+                if !reply.is_visible() {
+                    self.push_hidden_replies_changed(&reply).await;
+                } else if let Some(community) = self.community_by_id(reply.community_id).await? {
+                    self.push_reply_created(&community, &reply).await;
+                }
             }
             _ => {}
         }
@@ -349,7 +354,7 @@ impl Community {
                     modlog::record(&mut *tx, &entry).await?;
                 }
                 tx.commit().await?;
-                self.push_reply_removed(&reply).await;
+                self.push_reply_removed(&reply, Left::Deleted).await;
             }
             EVENT => {
                 let Some(event) = self.event_by_id(removed.subject_id).await? else { return Ok(()) };
@@ -417,7 +422,7 @@ impl Community {
             let removed = self.remove_reply(&mut tx, &reply).await?;
             tx.commit().await?;
             if removed {
-                self.push_reply_removed(&reply).await;
+                self.push_reply_removed(&reply, Left::Deleted).await;
             }
         }
         Ok(())

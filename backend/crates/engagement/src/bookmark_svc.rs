@@ -6,7 +6,6 @@ use tokuly_proto::engagement::*;
 use crate::{
     Engagement,
     bookmarks::BookmarkRow,
-    stats,
     subjects::{SubjectKey, preview_of},
 };
 
@@ -15,7 +14,7 @@ const PAGE_MAX: i64 = 100;
 
 impl Engagement {
     async fn bookmark_count(&self, key: SubjectKey) -> AppResult<i64> {
-        Ok(stats::load(&self.core, &[key], self.cfg.reaction_emoji_per_subject).await?.of(key).bookmark_count)
+        Ok(self.stats_for(None, &[key]).await?.of(key).bookmark_count)
     }
 }
 

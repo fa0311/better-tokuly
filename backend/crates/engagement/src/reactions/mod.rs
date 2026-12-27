@@ -274,6 +274,7 @@ pub(crate) async fn uncount(
     reactions: &[Stored],
 ) -> AppResult<()> {
     let moved: Vec<(&Stored, i64)> = reactions.iter().map(|reaction| (reaction, -1)).collect();
+    effects.moved_by_anyone(key);
     move_counts(conn, effects, key, None, &moved, None).await
 }
 
@@ -417,6 +418,9 @@ pub(crate) async fn change(
         _ => None,
     };
     move_counts(conn, effects, key, owner_id, &moved, new_emoji).await?;
+    if !moved.is_empty() {
+        effects.moved_by(key, [user_id]);
+    }
     Ok(changed)
 }
 
@@ -564,7 +568,7 @@ impl Engagement {
                 tracing::warn!(%error, "emoji use was not recorded");
             }
             if added.is_applause() {
-                self.pop(subject, pictures.reaction(&added)).await;
+                self.pop(user_id, subject, pictures.reaction(&added)).await;
             }
         }
         Ok(())
@@ -603,7 +607,7 @@ impl Engagement {
     /// rules and the pictures of its custom emoji.
     pub(crate) async fn reaction_summary(&self, subject: &Subject, viewer: Option<Uuid>) -> AppResult<ReactionSummary> {
         let key = subject.key;
-        let stats = stats::load(&self.core, &[key], self.cfg.reaction_emoji_per_subject).await?;
+        let stats = self.stats_for(viewer, &[key]).await?;
         let own = match viewer {
             Some(viewer) => of_user(&self.core, viewer, &[key]).await?.remove(&key).unwrap_or_default(),
             None => Vec::new(),
@@ -639,8 +643,7 @@ impl Engagement {
             ReactionKind::REACTION_KIND_EMOJI if !emoji.trim().is_empty() => requested_emoji(emoji)?,
             _ => String::new(),
         };
-        let mut hidden = self.hidden_from(viewer).await?;
-        hidden.extend(self.muted_by(viewer).await?);
+        let hidden = self.reader(viewer).await?.left_out_of_reactions();
         let after: Option<(DateTime<Utc>, Uuid, String)> = page.decode()?;
         let (after_time, after_user, after_emoji) = match after {
             Some((time, user, emoji)) => (Some(time), Some(user), emoji),

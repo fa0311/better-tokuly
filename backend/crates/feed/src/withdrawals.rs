@@ -48,8 +48,9 @@ pub enum Change {
     Gone,
     /// The owner's entries about it are shown to this audience from now on.
     Audience(i16),
-    /// The entries of this kind about it are deleted; nothing is remembered
-    /// (the content can come back under the same ID).
+    /// The entries of this kind about it, of what happened until then, are
+    /// deleted; nothing is remembered (another thing can take the content's
+    /// place under the same ID, and its entry stays).
     Withdrawn(&'static str),
     /// Nothing: there are no entries about it, or another event brings the change.
     Nothing,
@@ -280,12 +281,13 @@ impl Feed {
             Change::Withdrawn(kind) => {
                 let mut tx = self.core.db.begin().await?;
                 let gone: Vec<GoneEntry> = sqlx::query_as(
-                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 AND kind = $3
+                    "DELETE FROM activities WHERE subject_type = $1 AND subject_id = $2 AND kind = $3 AND occurred_at <= $4
                      RETURNING user_id, where_id",
                 )
                 .bind(change.subject_type)
                 .bind(change.subject_id)
                 .bind(kind)
+                .bind(change.changed_at)
                 .fetch_all(&mut *tx)
                 .await?;
                 let owners = self.entries_gone(&mut tx, gone).await?;

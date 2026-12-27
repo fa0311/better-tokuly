@@ -47,6 +47,7 @@ mod cleanup;
 mod communities;
 mod community_svc;
 pub mod config;
+mod counts;
 mod discovery;
 mod event_svc;
 pub mod events;
