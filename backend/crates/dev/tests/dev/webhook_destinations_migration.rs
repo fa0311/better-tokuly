@@ -33,7 +33,7 @@ async fn webhooks_from_before_go_on_unproved() {
     let as_before = "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint)
                      SELECT holder_id, url, description, event_types, secret_sealed, secret_hint FROM dev_webhooks WHERE id = $1";
     let refused = sqlx::query(as_before).bind(Uuid::parse_str(&own.id).unwrap()).execute(db).await.unwrap_err();
-    assert!(refused.as_database_error().unwrap().is_not_null_violation(), "{refused}");
+    assert!(refused.as_database_error().unwrap().kind() == sqlx::error::ErrorKind::NotNullViolation, "{refused}");
     let checked = "SELECT convalidated FROM pg_constraint WHERE conname = 'dev_webhooks_destination_id_not_null'";
     let is_checked = async || -> bool { sqlx::query_scalar(checked).fetch_one(db).await.unwrap() };
     // One that nobody can place is named, not guessed at, and the others have theirs.
