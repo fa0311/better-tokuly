@@ -73,7 +73,7 @@ impl Chat {
             }
         }
         ensure!(!wanted.is_empty(), invalid, "NO_MEMBERS", "name at least one user to add");
-        core.cache.rate_limit(&format!("chat-add-members:{user_id}"), 60, std::time::Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_ADD_MEMBERS, user_id, 60, std::time::Duration::from_secs(3600)).await?;
         let adder = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
         let friends = graph::friend_ids(core, user_id).await?;
         // Tokuly Bot needs no friendship, but a caller it would answer.
@@ -369,7 +369,7 @@ impl Chat {
         let target = self.account_of(&access.conv, target).await?;
         ensure!(target != user_id, invalid, "CANNOT_CHANGE_OWN_ROLE", "you cannot change your own role");
         // Every change adds a line to the conversation.
-        self.core.cache.rate_limit(&format!("chat-role:{user_id}"), 60, std::time::Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::CHAT_ROLE, user_id, 60, std::time::Duration::from_secs(3600)).await?;
 
         let mut tx = self.core.db.begin().await?;
         let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;

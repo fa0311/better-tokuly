@@ -318,9 +318,9 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
     }
 
     // An account that takes back more than a thousand things a day: what stands still goes, and no more is remembered.
-    let key = format!("federation:taken-back:{}", remote.actor("bob"));
+    let (limit, who) = (limits::FEDERATION_TAKEN_BACK, remote.actor("bob"));
     let day = std::time::Duration::from_secs(24 * 3600);
-    while ctx.app.core.cache.allowance(&key, 1_000, day).await.unwrap().is_none() {}
+    while ctx.app.core.cache.allowance(limit, &who, 1_000, day).await.unwrap().is_none() {}
     assert_eq!(send(&ctx, &remote, "bob", &undo(&remote, "bob", &like)).await, 202);
     assert_eq!(counters(&ctx, &yui, note).await, [0, 0, 0]);
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_taken_back WHERE digest = $1")
@@ -525,7 +525,7 @@ async fn a_server_that_takes_back_too_much_has_no_more_remembered() {
         assert!(!comes(name, written).await, "{name}");
     }
     let day = std::time::Duration::from_secs(24 * 3600);
-    ctx.app.core.cache.rate_limit_by(&format!("federation:taken-back:{host}"), 19_995, 20_000, day).await.unwrap();
+    ctx.app.core.cache.rate_limit_by(limits::FEDERATION_TAKEN_BACK, &host, 19_995, 20_000, day).await.unwrap();
     // The last there is room for, then none for either.
     assert!(!comes("bob", &in_letters).await);
     for (name, written) in accounts {

@@ -154,7 +154,8 @@ impl CommentModerationService for Engagement {
             self.core
                 .cache
                 .rate_limit(
-                    &format!("engagement:comment:settings:{user_id}"),
+                    limits::ENGAGEMENT_COMMENT_SETTINGS,
+                    user_id,
                     SETTINGS_CHANGES_PER_MINUTE,
                     Duration::from_secs(60),
                 )

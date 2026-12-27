@@ -419,7 +419,7 @@ impl Notes {
     pub(crate) async fn create_channel(&self, owner: Uuid, input: ChannelInput) -> AppResult<ChannelRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-create:{owner}"), CREATES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_CHANNEL_CREATE, owner, CREATES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let banner = match input.banner_asset_id {
             Some(asset_id) => Some(self.banner_image(owner, asset_id).await?),
@@ -471,7 +471,7 @@ impl Notes {
         require_moderator(role_of(&self.core.db, &before, user_id).await?)?;
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-update:{user_id}"), UPDATES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_CHANNEL_UPDATE, user_id, UPDATES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         // The picture for the banner asked for, resolved before anything is
         // locked: the current one as stored, a new one as the caller's upload.
@@ -531,7 +531,7 @@ impl Notes {
         ensure!(channel.owner_id == user_id, denied, "NOT_CHANNEL_OWNER", "only the channel's owner can do this");
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-update:{user_id}"), UPDATES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::NOTES_CHANNEL_UPDATE, user_id, UPDATES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         let mut tx = self.core.db.begin().await?;
         let sql = format!(
@@ -606,7 +606,7 @@ impl Notes {
     pub(crate) async fn follow_channel(&self, user_id: Uuid, channel_id: Uuid) -> AppResult<ChannelRow> {
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-follow:{user_id}"), FOLLOWS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_CHANNEL_FOLLOW, user_id, FOLLOWS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let viewer = Viewer::load(&self.core, Some(user_id)).await?;
         let channel = self.channel_for(&viewer, channel_id).await?;
@@ -647,7 +647,7 @@ impl Notes {
     pub(crate) async fn unfollow_channel(&self, user_id: Uuid, channel_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-follow:{user_id}"), FOLLOWS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_CHANNEL_FOLLOW, user_id, FOLLOWS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         sqlx::query(
             "WITH gone AS (DELETE FROM note_channel_follows WHERE channel_id = $1 AND user_id = $2 RETURNING channel_id)
@@ -668,11 +668,7 @@ impl Notes {
         ensure!(channel.owner_id == owner, denied, "NOT_CHANNEL_OWNER", "only the channel's owner can do this");
         self.core
             .cache
-            .rate_limit(
-                &format!("notes:channel-moderators:{owner}"),
-                MODERATOR_CHANGES_PER_HOUR,
-                Duration::from_secs(3600),
-            )
+            .rate_limit(limits::NOTES_CHANNEL_MODERATORS, owner, MODERATOR_CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await?;
         if target == owner {
             return Ok(());
@@ -725,7 +721,8 @@ impl Notes {
         self.core
             .cache
             .rate_limit(
-                &format!("notes:channel-moderators:{user_id}"),
+                limits::NOTES_CHANNEL_MODERATORS,
+                user_id,
                 MODERATOR_CHANGES_PER_HOUR,
                 Duration::from_secs(3600),
             )
@@ -781,7 +778,7 @@ impl Notes {
         require_moderator(role_of(&self.core.db, &channel, user_id).await?)?;
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-pin:{user_id}"), PINS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_CHANNEL_PIN, user_id, PINS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let note = self.channel_note(&viewer, &channel, note_id).await?;
         let mut tx = self.core.db.begin().await?;
@@ -817,7 +814,7 @@ impl Notes {
         require_moderator(role_of(&self.core.db, &channel, user_id).await?)?;
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-pin:{user_id}"), PINS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_CHANNEL_PIN, user_id, PINS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         sqlx::query("DELETE FROM note_channel_pins WHERE channel_id = $1 AND note_id = $2")
             .bind(channel.id)
@@ -836,7 +833,7 @@ impl Notes {
         require_moderator(role_of(&self.core.db, &channel, user_id).await?)?;
         self.core
             .cache
-            .rate_limit(&format!("notes:channel-remove:{user_id}"), REMOVALS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_CHANNEL_REMOVE, user_id, REMOVALS_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let note = self.channel_note(&viewer, &channel, note_id).await?;
         let mut tx = self.core.db.begin().await?;

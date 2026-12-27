@@ -30,7 +30,7 @@ impl Shorts {
             Some(user_id) => user_id.to_string(),
             None => format!("ip:{}", ctx.client().ip),
         };
-        self.core.cache.rate_limit(&format!("shorts-suggest:{who}"), 240, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::SHORTS_SUGGEST, who, 240, Duration::from_secs(60)).await
     }
 
     /// The pinned shorts of a channel that `viewer` sees on its grid, the

@@ -277,7 +277,7 @@ impl Identity {
         current: Option<Uuid>,
         native_parked: &[String],
     ) -> AppResult<(Vec<DeviceAccount>, Option<String>)> {
-        self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::DEVICE_ACCOUNTS, &meta.ip, 120, Duration::from_secs(60)).await?;
         let (tokens, web_cookie) = if meta.is_web {
             let tokens = DeviceTokens::from_cookies(meta);
             let mut all: Vec<String> = tokens.active.iter().cloned().collect();
@@ -359,7 +359,7 @@ impl Identity {
         totp_code: &str,
     ) -> AppResult<Response<AuthResponse>> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("switch:ip:{}", meta.ip), 30, Duration::from_secs(300)).await?;
+        core.cache.rate_limit(limits::SWITCH_IP, &meta.ip, 30, Duration::from_secs(300)).await?;
         let not_on_device = || AppError::not_found("ACCOUNT_NOT_ON_DEVICE", "sign in to that account again");
         let cookies = meta.is_web.then(|| DeviceTokens::from_cookies(meta));
         let target_token = match &cookies {
@@ -384,7 +384,7 @@ impl Identity {
             "ACCOUNT_ALREADY_ACTIVE",
             "this account is already the active one"
         );
-        core.cache.rate_limit(&format!("switch:session:{}", target.id), 10, Duration::from_secs(300)).await?;
+        core.cache.rate_limit(limits::SWITCH_SESSION, target.id, 10, Duration::from_secs(300)).await?;
         let user = users::get(core, target.user_id).await.map_err(|_| not_on_device())?;
         ensure!(user.deleted_at.is_none(), not_found, "ACCOUNT_NOT_ON_DEVICE", "sign in to that account again");
         if user.banned_at.is_some() {
@@ -475,7 +475,7 @@ impl Identity {
     /// give something up, takes the refusal for "it is over", and the session
     /// would go on in the hands of whoever has the token after it.
     pub async fn set_aside_session(&self, meta: &ClientMeta, refresh_token: &str) -> AppResult<(Uuid, Uuid)> {
-        self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::DEVICE_ACCOUNTS, &meta.ip, 120, Duration::from_secs(60)).await?;
         let held = self.live_sessions(&[refresh_token.to_owned()], meta).await?;
         let Some(session) = held.first() else {
             self.end_replayed(refresh_token, meta).await?;
@@ -511,7 +511,7 @@ impl Identity {
         all_sessions: bool,
     ) -> AppResult<Option<String>> {
         if meta.is_web {
-            self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::DEVICE_ACCOUNTS, &meta.ip, 120, Duration::from_secs(60)).await?;
             let cookies = DeviceTokens::from_cookies(meta);
             let wanted = parse_id(session_id).map_err(|_| not_on_device())?;
             let live = self.live_sessions(&cookies.parked, meta).await?;

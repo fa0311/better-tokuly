@@ -82,7 +82,7 @@ async fn admit(federation: &Federation, client: &Option<Extension<ClientMeta>>) 
         let limited = federation
             .core
             .cache
-            .rate_limit(&format!("federation:read:{ip}"), READS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::FEDERATION_READ, ip, READS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
             .await;
         if limited.is_err() {
             return Err(StatusCode::TOO_MANY_REQUESTS.into_response());

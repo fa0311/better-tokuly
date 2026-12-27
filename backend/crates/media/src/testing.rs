@@ -241,7 +241,7 @@ pub async fn keep_taken_down(core: &Core, action_id: Uuid, holders: &[String]) -
 /// decision that did it does.
 pub async fn hand_taken_down_over(core: &Core, handed: &tokuly_core::takedown::HandedOver) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
-    crate::takedown::hand_over(&mut tx, handed.from, handed.to, &handed.holders).await?;
+    crate::takedown::hand_over(&mut tx, handed).await?;
     tx.commit().await?;
     Ok(())
 }

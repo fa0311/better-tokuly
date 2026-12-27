@@ -83,7 +83,7 @@ impl StampStoreService for Stamp {
         handle(async {
             let viewer = Viewer::of(&ctx)?;
             let limiter = viewer.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
-            self.core.cache.rate_limit(&format!("stamp-search:{limiter}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::STAMP_SEARCH, limiter, 120, Duration::from_secs(60)).await?;
             let Some(query) = validate::search_query(request.query)? else {
                 return ok(SearchPacksResponse::default());
             };

@@ -85,7 +85,7 @@ impl Social {
     /// Replaces the user's invite code; the old link stops working. Intros
     /// already counted stay.
     pub(crate) async fn reset_invite(&self, user_id: Uuid) -> AppResult<Invite> {
-        self.core.cache.rate_limit(&format!("invite-reset:{user_id}"), 10, Duration::from_secs(24 * 3600)).await?;
+        self.core.cache.rate_limit(limits::INVITE_RESET, user_id, 10, Duration::from_secs(24 * 3600)).await?;
         let code = self.store_invite_code(user_id, REPLACE).await?;
         Ok(self.invite(code, intro_count(&self.core, user_id).await?))
     }
@@ -155,7 +155,7 @@ impl Social {
         let core = &self.core;
         // Codes are short; make guessing them slow.
         let limiter = viewer.map(|id| id.to_string()).unwrap_or_else(|| client_ip.to_owned());
-        core.cache.rate_limit(&format!("invite-resolve:{limiter}"), 60, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::INVITE_RESOLVE, limiter, 60, Duration::from_secs(60)).await?;
 
         // An inviter who is gone, suspended or in a block with the viewer
         // looks the same as a code that never existed.

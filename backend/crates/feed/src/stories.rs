@@ -225,7 +225,7 @@ impl MapStoryService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let activity_ids = request.activity_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
-            self.core.cache.rate_limit(&format!("feed:story-seen:{user_id}"), 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_STORY_SEEN, user_id, 120, Duration::from_secs(60)).await?;
 
             let reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;

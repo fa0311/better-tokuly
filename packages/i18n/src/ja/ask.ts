@@ -282,6 +282,7 @@ export default {
       publish: "公開する",
       unpublish: "公開をやめる",
       publishedBadge: "公開中",
+      keptOff: "運営がページから外したから、もう公開できないよ",
       release: "受けとる",
       new: "NEW",
       close: "しめきる",

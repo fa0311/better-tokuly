@@ -92,7 +92,7 @@ impl Chat {
         );
         self.ensure_accepted(&access)?;
         self.ensure_writable(&access).await?;
-        core.cache.rate_limit(&format!("chat-react:{user_id}"), 120, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::CHAT_REACT, user_id, 120, Duration::from_secs(60)).await?;
 
         // The limit on different emoji is checked and the reaction stored in
         // one statement. (Reactions arriving at the same instant may overshoot
@@ -246,7 +246,7 @@ impl Chat {
         self.ensure_writable(&access).await?;
         self.ensure_may_post(&access).await?;
         // Every pin adds a line to the conversation.
-        self.core.cache.rate_limit(&format!("chat-pin:{user_id}"), 30, Duration::from_secs(60)).await?;
+        self.core.cache.rate_limit(limits::CHAT_PIN, user_id, 30, Duration::from_secs(60)).await?;
 
         let mut tx = self.core.db.begin().await?;
         let mut conv = access::lock_conversation(&mut tx, access.conv.id).await?;

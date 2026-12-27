@@ -18,7 +18,7 @@ impl Live {
     async fn count_overlay_edit(&self, ctx: &RequestContext) -> AppResult<()> {
         let auth = ctx.auth()?;
         let whose = auth.api_token.as_ref().map_or(auth.user_id, |token| token.id);
-        self.core.cache.rate_limit(&format!("live-overlay-edit:{whose}"), 120, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::LIVE_OVERLAY_EDIT, whose, 120, Duration::from_secs(60)).await
     }
 }
 
@@ -151,7 +151,7 @@ impl OverlayService for Live {
     ) -> ServiceResult<GetOverlayResponse> {
         handle(async {
             let core = &self.core;
-            core.cache.rate_limit(&format!("live-overlay:{}", ctx.client().ip), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_OVERLAY, ctx.client().ip, 120, Duration::from_secs(60)).await?;
             let token = request.token.trim();
             let (row, address) = overlay_addresses::find(core, token).await?.ok_or_else(overlays::not_found)?;
             let channel = channels::summaries(core, &[row.channel_id]).await?.remove(&row.channel_id);
@@ -204,7 +204,7 @@ impl OverlayService for Live {
                 .kind
                 .as_known()
                 .ok_or_else(|| AppError::invalid("ALERT_KIND_INVALID", "unknown kind of alert"))?;
-            core.cache.rate_limit(&format!("live-test-alert:{user_id}"), 30, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::LIVE_TEST_ALERT, user_id, 30, Duration::from_secs(60)).await?;
             ok(SendTestAlertResponse {
                 overlay_count: self.play_test_alert(&channel, kind).await?,
                 ..Default::default()

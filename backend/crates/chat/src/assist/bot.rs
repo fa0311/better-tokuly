@@ -635,9 +635,9 @@ impl Chat {
     /// Counts `hits` against the hourly limits of the asker, wherever they ask, and of the conversation: false once one is reached.
     pub(super) async fn within_limits(&self, asker: Uuid, conversation_id: Option<Uuid>, hits: u32) -> AppResult<bool> {
         let there =
-            conversation_id.map(|id| (format!("chat-bot-conversation:{id}"), self.cfg.bot_conversation_hourly_limit));
-        for (key, max) in [(format!("chat-bot:{asker}"), self.cfg.bot_hourly_limit)].into_iter().chain(there) {
-            match self.core.cache.rate_limit_by(&key, hits, max, HOUR).await {
+            conversation_id.map(|id| (limits::CHAT_BOT_CONVERSATION, id, self.cfg.bot_conversation_hourly_limit));
+        for (limit, who, max) in [(limits::CHAT_BOT, asker, self.cfg.bot_hourly_limit)].into_iter().chain(there) {
+            match self.core.cache.rate_limit_by(limit, who, hits, max, HOUR).await {
                 Ok(()) => {}
                 Err(e) if e.reason == "RATE_LIMITED" => return Ok(false),
                 Err(e) => return Err(e),

@@ -317,10 +317,7 @@ impl Chat {
         if let Some(look) = look {
             ensure!(emoji::is_emoji(look), invalid, "EMOJI_INVALID", "a persona looks like exactly one emoji");
         }
-        self.core
-            .cache
-            .rate_limit(&format!("chat-persona:{user_id}"), 30, std::time::Duration::from_secs(3600))
-            .await?;
+        self.core.cache.rate_limit(limits::CHAT_PERSONA, user_id, 30, std::time::Duration::from_secs(3600)).await?;
         let changed = sqlx::query(
             "UPDATE chat_personas SET name = COALESCE($3, name), name_key = COALESCE($4, name_key),
                     emoji = COALESCE($5, emoji), color = COALESCE($6, color), version = version + 1

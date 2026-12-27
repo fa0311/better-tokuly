@@ -108,9 +108,7 @@ impl Plans {
         user_ids: &[String],
     ) -> AppResult<(Plan, i32)> {
         let core = &self.core;
-        core.cache
-            .rate_limit(&format!("plans:invite:{user_id}"), INVITE_CALLS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_INVITE, user_id, INVITE_CALLS_PER_HOUR, Duration::from_secs(3600)).await?;
         let wanted = input::people(user_ids, user_id)?;
         people::require_friends(core, user_id, &wanted).await?;
 
@@ -184,10 +182,8 @@ impl Plans {
         let comment = input::line(comment, MAX_COMMENT, "COMMENT_TOO_LONG")?;
         let core = &self.core;
         // Every change of mind reaches the host and everyone's screen.
-        core.cache.rate_limit(&format!("plans:rsvp:{user_id}"), ANSWERS_PER_MINUTE, Duration::from_secs(60)).await?;
-        core.cache
-            .rate_limit(&format!("plans:rsvp:hour:{user_id}"), ANSWERS_PER_HOUR, Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_RSVP, user_id, ANSWERS_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::PLANS_RSVP_HOUR, user_id, ANSWERS_PER_HOUR, Duration::from_secs(3600)).await?;
         // Asked before the plan is locked: does the host hear about the
         // answer? Not when the two are in a block with each other.
         let host = self.plan_access(plan_id, user_id).await?.plan.host_id;
@@ -257,7 +253,7 @@ impl Plans {
     /// Removing people, leaving and changing roles redraw the plan on every
     /// participant's screen; one account may do so this often.
     async fn limit_management(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("plans:manage:{user_id}"), 300, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::PLANS_MANAGE, user_id, 300, Duration::from_secs(3600)).await
     }
 
     /// Whether one more person can be going.

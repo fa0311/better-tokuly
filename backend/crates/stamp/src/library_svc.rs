@@ -32,7 +32,7 @@ impl Stamp {
     /// moves a pack's install counter and emits an event (quests count
     /// installs), so a loop of them must not run unchecked.
     async fn limit_library_changes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("stamp-install:{user_id}"), 60, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::STAMP_INSTALL, user_id, 60, Duration::from_secs(60)).await
     }
 }
 
@@ -280,7 +280,7 @@ impl StampLibraryService for Stamp {
     ) -> ServiceResult<SaveStampResponse> {
         handle(async {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
-            self.core.cache.rate_limit(&format!("stamp-save:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::STAMP_SAVE, user_id, 60, Duration::from_secs(60)).await?;
             let saved = self.save_received_stamp(&viewer, user_id, parse_id(request.stamp_id)?).await?;
             let stamp = stamps::view(&self.core, Some(user_id), saved.stamp_id).await?.ok_or_else(stamps::not_found)?;
             let pack = match &saved.pack {
@@ -306,7 +306,7 @@ impl StampLibraryService for Stamp {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             let keywords: Vec<&str> = request.keywords.iter().copied().collect();
             let text = validate::stamp_text(request.name, request.emoji, &keywords)?;
-            self.core.cache.rate_limit(&format!("stamp-personal:{user_id}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::STAMP_PERSONAL, user_id, 60, Duration::from_secs(3600)).await?;
             let source = stamps::source_from_upload(&self.core, request.asset_id, user_id).await?;
             let stamp_id = personal::create(&self.core, user_id, &source, &text, self.cfg.max_personal_stamps).await?;
             let view = personal::owned(&self.core, user_id, stamp_id).await?;
@@ -394,10 +394,7 @@ impl StampLibraryService for Stamp {
         handle(async {
             let (viewer, user_id) = Viewer::signed_in(&ctx)?;
             // Called on every keystroke of a picker's search box.
-            self.core
-                .cache
-                .rate_limit(&format!("stamp-library-search:{user_id}"), 300, Duration::from_secs(60))
-                .await?;
+            self.core.cache.rate_limit(limits::STAMP_LIBRARY_SEARCH, user_id, 300, Duration::from_secs(60)).await?;
             let Some(query) = validate::search_query(request.query)? else {
                 return ok(SearchLibraryStampsResponse::default());
             };

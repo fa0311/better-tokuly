@@ -295,7 +295,8 @@ impl Previews {
             && core
                 .cache
                 .rate_limit(
-                    &format!("media:link-image-client:{client}"),
+                    limits::MEDIA_LINK_IMAGE_CLIENT,
+                    client,
                     FETCHES_PER_MINUTE_PER_CLIENT,
                     Duration::from_secs(60),
                 )
@@ -308,7 +309,7 @@ impl Previews {
         let server = host::server(&url);
         if core
             .cache
-            .rate_limit(&format!("media:link-image-host:{server}"), HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::MEDIA_LINK_IMAGE_HOST, server, HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))
             .await
             .is_err()
         {

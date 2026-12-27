@@ -220,7 +220,7 @@ impl Social {
     /// Up to `limit` accounts `user_id` may want to follow (0 = the default).
     pub(crate) async fn list_follow_suggestions(&self, user_id: Uuid, limit: i32) -> AppResult<Vec<FollowSuggestion>> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("follow-suggestions:{user_id}"), 60, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::FOLLOW_SUGGESTIONS, user_id, 60, Duration::from_secs(60)).await?;
         let limit = if limit <= 0 { DEFAULT_LIMIT } else { (limit as usize).min(MAX_LIMIT) };
 
         let signals = self.follow_signals();

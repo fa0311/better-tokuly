@@ -408,11 +408,11 @@ impl NewsService for Feed {
         handle(async {
             let viewer = ctx.maybe_user_id()?;
             let article_id = parse_id(request.article_id)?;
-            let limiter = match viewer {
-                Some(user_id) => format!("feed:news-click:user:{user_id}"),
-                None => format!("feed:news-click:ip:{}", client_key(&ctx)),
+            let who = match viewer {
+                Some(user_id) => format!("user:{user_id}"),
+                None => format!("ip:{}", client_key(&ctx)),
             };
-            self.core.cache.rate_limit(&limiter, 120, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_NEWS_CLICK, who, 120, Duration::from_secs(60)).await?;
             let article = self.visible_article(article_id).await?;
 
             // An article counts one click per reader: per account, or per
@@ -468,7 +468,7 @@ impl NewsService for Feed {
                 Some(NewsFeedback::NEWS_FEEDBACK_UNSPECIFIED) => None,
                 None => bail!(invalid, "INVALID_FEEDBACK", "unknown feedback value"),
             };
-            self.core.cache.rate_limit(&format!("feed:news-feedback:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_NEWS_FEEDBACK, user_id, 60, Duration::from_secs(60)).await?;
             let article = self.visible_article(article_id).await?;
             let signed = |feedback: i16| if feedback == 1 { FEEDBACK_WEIGHT } else { -FEEDBACK_WEIGHT };
 

@@ -174,7 +174,7 @@ impl ActivityService for Feed {
                 "RANGE_REQUIRED",
                 "give a time range, or confirm with `everything` that the whole log is meant"
             );
-            self.core.cache.rate_limit(&format!("feed:clear:{user_id}"), 10, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_CLEAR, user_id, 10, Duration::from_secs(60)).await?;
 
             let mut query: QueryBuilder<Postgres> = QueryBuilder::new("DELETE FROM activities a WHERE a.user_id = ");
             query.push_bind(user_id);
@@ -330,7 +330,7 @@ impl ActivityService for Feed {
         handle(async {
             let user_id = ctx.user_id()?;
             let kind = kinds::parse_required(request.kind)?;
-            self.core.cache.rate_limit(&format!("feed:kind-visibility:{user_id}"), 60, Duration::from_secs(60)).await?;
+            self.core.cache.rate_limit(limits::FEED_KIND_VISIBILITY, user_id, 60, Duration::from_secs(60)).await?;
 
             let mut tx = self.core.db.begin().await?;
             // One user's changes are applied one after the other, so the limit holds.

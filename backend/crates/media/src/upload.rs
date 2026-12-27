@@ -128,7 +128,7 @@ impl Media {
             look::check(look)?;
         }
 
-        core.cache.rate_limit(&format!("media:upload:{owner_id}"), UPLOADS_PER_WINDOW, UPLOAD_WINDOW).await?;
+        core.cache.rate_limit(limits::MEDIA_UPLOAD, owner_id, UPLOADS_PER_WINDOW, UPLOAD_WINDOW).await?;
 
         let asset_id = new_id();
         let key = store::original_key(asset_id, &recipe::extension_of(&file_name));
@@ -352,7 +352,7 @@ impl Media {
             return self.completed_asset(row).await;
         }
         core.cache
-            .rate_limit(&format!("media:complete:{upload_id}"), COMPLETIONS_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::MEDIA_COMPLETE, upload_id, COMPLETIONS_PER_MINUTE, Duration::from_secs(60))
             .await?;
 
         if let Some(multipart_id) = &row.multipart_id {

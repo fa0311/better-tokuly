@@ -99,6 +99,7 @@ async fn removing_content_emits_the_takedown_event_and_notifies_owner_and_report
             "subject_id": case.subject.id,
             "reason": "スパム投稿のため",
             "moderator_id": moderator.id,
+            "part": false,
         })
     );
 

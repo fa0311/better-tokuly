@@ -122,10 +122,7 @@ impl Engagement {
             Some(viewer) => viewer.to_string(),
             None => format!("guest:{}", crate::shares::guest_key(&self.core, client_ip)),
         };
-        self.core
-            .cache
-            .rate_limit(&format!("engagement:links:{caller}"), CALLS_PER_MINUTE, Duration::from_secs(60))
-            .await?;
+        self.core.cache.rate_limit(limits::ENGAGEMENT_LINKS, caller, CALLS_PER_MINUTE, Duration::from_secs(60)).await?;
         let resolved = self.named_by(viewer, urls).await?;
 
         let owners: Vec<Uuid> = resolved

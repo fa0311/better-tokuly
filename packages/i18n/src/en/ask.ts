@@ -282,6 +282,7 @@ export default {
       publish: "Publish",
       unpublish: "Unpublish",
       publishedBadge: "Published",
+      keptOff: "The team took it off the page, so it cannot be published again",
       release: "Accept",
       new: "NEW",
       close: "Close prompt",

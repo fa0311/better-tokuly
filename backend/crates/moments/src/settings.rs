@@ -46,7 +46,7 @@ impl Moments {
         user_id: Uuid,
         request: UpdateMomentSettingsRequest,
     ) -> AppResult<Settings> {
-        self.core.cache.rate_limit(&format!("moments-settings:{user_id}"), 30, Duration::from_secs(3600)).await?;
+        self.core.cache.rate_limit(limits::MOMENTS_SETTINGS, user_id, 30, Duration::from_secs(3600)).await?;
         let audience = match request.audience.as_known() {
             Some(MomentAudience::MOMENT_AUDIENCE_UNSPECIFIED) => None,
             Some(chosen) => Some(chosen as i16),

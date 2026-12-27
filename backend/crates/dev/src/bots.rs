@@ -226,7 +226,7 @@ impl BotService for Dev {
             let handle = users::validate_unheld_handle(&self.core, request.handle, None).await?;
             let display_name = users::validate_display_name(request.display_name)?;
             let bio = users::validate_bio(request.bio)?;
-            self.core.cache.rate_limit(&format!("dev-bot-create:{owner}"), 10, Duration::from_secs(24 * 3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_BOT_CREATE, owner, 10, Duration::from_secs(24 * 3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // One at a time per owner, so the limit cannot be raced past.
             // Everything until the commit runs on this transaction.
@@ -292,11 +292,11 @@ impl BotService for Dev {
                 None => None,
             };
             // Each change is announced to every domain that keeps a copy of profiles.
-            self.core.cache.rate_limit(&format!("dev-bot-update:{owner}"), 30, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_BOT_UPDATE, owner, 30, Duration::from_secs(3600)).await?;
             if handle.is_some() {
                 self.core
                     .cache
-                    .rate_limit(&format!("dev-bot-handle:{}", bot.user_id), 5, Duration::from_secs(7 * 24 * 3600))
+                    .rate_limit(limits::DEV_BOT_HANDLE, bot.user_id, 5, Duration::from_secs(7 * 24 * 3600))
                     .await?;
             }
             // Looked up before the transaction: it reads through the pool.
@@ -321,7 +321,7 @@ impl BotService for Dev {
         handle(async {
             let owner = ctx.require_own_credential()?.user_id;
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
-            self.core.cache.rate_limit(&format!("dev-bot-switch:{owner}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_BOT_SWITCH, owner, 60, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             lock_owned_bot(&mut tx, bot.user_id, owner).await?;
             sqlx::query("UPDATE dev_bots SET disabled_at = CASE WHEN $2 THEN COALESCE(disabled_at, now()) END WHERE user_id = $1")
@@ -373,7 +373,7 @@ impl BotService for Dev {
             let owner = ctx.require_session()?.user_id;
             let req = request.to_owned_message();
             let bot = self.owned_bot(parse_id(&req.bot_id)?, owner).await?;
-            self.core.cache.rate_limit(&format!("dev-token-create:{owner}"), 20, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_TOKEN_CREATE, owner, 20, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             let new =
                 NewToken { kind: SecretKind::Bot, user_id: bot.user_id, created_by: owner, name: &req.name, scopes: &req.scopes, expiry: req.expiry, limit: self.cfg.max_bot_tokens };

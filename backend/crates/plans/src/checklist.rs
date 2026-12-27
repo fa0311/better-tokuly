@@ -116,7 +116,7 @@ impl Plans {
     /// Every change to a checklist is pushed to everyone in the plan; one
     /// account may make this many in an hour.
     async fn limit_checklist_changes(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("plans:checklist:{user_id}"), 300, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::PLANS_CHECKLIST, user_id, 300, Duration::from_secs(3600)).await
     }
 
     async fn push_checklist(

@@ -15,7 +15,7 @@ impl Federation {
     async fn limit_alias_changes(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("federation:aliases:{user_id}"), CHANGES_PER_HOUR, Duration::from_secs(3600))
+            .rate_limit(limits::FEDERATION_ALIASES, user_id, CHANGES_PER_HOUR, Duration::from_secs(3600))
             .await
     }
 

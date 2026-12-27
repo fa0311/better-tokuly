@@ -192,7 +192,8 @@ impl Engagement {
     /// `admin.content.removed`: a moderator took content down. A comment is
     /// deleted with its replies; for anything else, what this domain kept
     /// about it is purged. Either way the open reports about it are
-    /// answered: action was taken.
+    /// answered: action was taken. Not where it only went with other content:
+    /// nobody decided about it, and its own case answers them.
     pub(crate) async fn on_content_removed(&self, removed: ContentRemoved, at: Time) -> AppResult<()> {
         let key = SubjectKey { kind: removed.subject_type, id: removed.subject_id };
         let mut tx = self.core.db.begin().await?;
@@ -219,7 +220,9 @@ impl Engagement {
         } else {
             purge_subject(&mut tx, &mut effects, key).await?;
         }
-        reports::resolve_for_subject(&mut tx, key).await?;
+        if !removed.part {
+            reports::resolve_for_subject(&mut tx, key).await?;
+        }
         tx.commit().await?;
         self.subject_gone(key, effects).await;
         Ok(())

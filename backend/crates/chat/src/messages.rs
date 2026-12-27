@@ -225,7 +225,7 @@ impl Chat {
     pub(crate) async fn limit_sending(&self, user_id: Uuid) -> AppResult<()> {
         self.core
             .cache
-            .rate_limit(&format!("chat-send:{user_id}"), self.cfg.messages_per_minute, Duration::from_secs(60))
+            .rate_limit(limits::CHAT_SEND, user_id, self.cfg.messages_per_minute, Duration::from_secs(60))
             .await
     }
 

@@ -10,5 +10,6 @@ mod polls;
 mod prompts;
 mod question_box;
 mod shown_counts;
+mod takedowns;
 mod unpaid_rounds;
 mod workers;

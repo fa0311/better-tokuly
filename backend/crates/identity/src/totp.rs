@@ -52,8 +52,8 @@ impl Identity {
     /// a month about one time in five.
     pub(crate) async fn limit_totp_attempts(&self, user_id: Uuid) -> AppResult<()> {
         let cache = &self.core.cache;
-        cache.rate_limit(&format!("totp:{user_id}"), 8, Duration::from_secs(300)).await?;
-        cache.rate_limit(&format!("totp-day:{user_id}"), 30, Duration::from_secs(24 * 3600)).await
+        cache.rate_limit(limits::TOTP, user_id, 8, Duration::from_secs(300)).await?;
+        cache.rate_limit(limits::TOTP_DAY, user_id, 30, Duration::from_secs(24 * 3600)).await
     }
 
     /// Whether `code` is a valid, unspent TOTP code for `secret`, spending it

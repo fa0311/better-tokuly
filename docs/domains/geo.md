@@ -479,7 +479,7 @@ those friends asked along (`@tokuly/core/meet`; the apps draw it). Nothing exist
 frozen ones too, and their own position where the device knows it. No request names people and is answered with a point,
 so a pin that is not the truth stays exactly as untrue as it was: the proposals say nothing the map did not. A friend
 without a pin cannot be picked, and the sheet closes when somebody in it loses theirs. The server is asked for the places
-near a point (`SearchPlaces`, with its rate limit), and hears of nobody.
+near a point (`SearchPlaces`), and hears of nobody.
 
 **Fair is the shortest way for whoever comes from furthest**: the centre of the smallest circle around everybody. The
 point with the least way in all would leave two neighbours at home and send the third all the way. Places come nearest to
@@ -851,7 +851,7 @@ Search documents: kind `place` for public places.
 ## Settings
 
 Groups: geocoder, routing and weather endpoints (`TOKULY_GEOCODER_URL`, `TOKULY_ROUTING_URL`, `TOKULY_WEATHER_URL`;
-empty falls back to the bundled gazetteer, a great-circle estimate and no weather), stay and gathering thresholds,
+empty falls back to the bundled gazetteer, a great-circle estimate and no weather; only what the outside geocoder is asked counts against a limit), stay and gathering thresholds,
 upload cadence, backlog age, alert and SOS lifetimes, how long drops last and how many a person may leave, pipeline lanes, import concurrency. Keys and defaults are in
 `tokuly.example.toml`. Data sources and attribution of the bundled boundaries and gazetteer:
 `backend/crates/geo/data/README.md`.

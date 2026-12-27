@@ -179,7 +179,7 @@ impl Chat {
             return Err(reach::user_not_found());
         }
         let talk = Talk::first(&Facts::load(core, Some(me), &[other]).await?, other)?;
-        core.cache.rate_limit(&format!("chat-open:{me}"), 60, std::time::Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_OPEN, me, 60, std::time::Duration::from_secs(3600)).await?;
         let conversation_id = self.create_direct(me, other, talk.theirs, Some(me)).await?;
         self.access(me, conversation_id).await
     }
@@ -267,9 +267,7 @@ impl Chat {
         );
         self.ensure_friends(user_id, &others).await?;
         let icon = if icon_asset_id.is_empty() { None } else { Some(self.resolve_icon(user_id, icon_asset_id).await?) };
-        core.cache
-            .rate_limit(&format!("chat-group-create:{user_id}"), 20, std::time::Duration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::CHAT_GROUP_CREATE, user_id, 20, std::time::Duration::from_secs(3600)).await?;
         let creator = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
 
         let conversation_id = new_id();
@@ -375,7 +373,7 @@ impl Chat {
         // Every change adds a line to the conversation.
         self.core
             .cache
-            .rate_limit(&format!("chat-group-update:{user_id}"), 60, std::time::Duration::from_secs(3600))
+            .rate_limit(limits::CHAT_GROUP_UPDATE, user_id, 60, std::time::Duration::from_secs(3600))
             .await?;
         if let Some(Some((_, asset_id))) = &icon {
             let audience = invites::icon_audience(&mut *self.core.db.acquire().await?, conversation_id).await?;

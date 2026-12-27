@@ -103,11 +103,12 @@ impl Scene {
     /// Hands what was decided to the domains that take content down and give it back.
     async fn hear(&mut self) {
         for event in self.app.events("admin.content.").await {
-            if self.heard.contains(&event.id) {
+            // (The tests share the outbox. A removal of another's could be heard after that was given back.)
+            let decided_here = event.actor_id.is_none_or(|by| [self.moderator.id, self.second.id].contains(&by));
+            if !decided_here || self.heard.contains(&event.id) {
                 continue;
             }
             self.heard.push(event.id);
-            // (The tests share the outbox; to hear of what is another's does nothing twice.)
             self.domains.video.handle_event(event.clone()).await.unwrap();
             self.domains.shorts.handle_event(event.clone()).await.unwrap();
             self.domains.engagement.handle_event(event.clone()).await.unwrap();
@@ -137,8 +138,9 @@ impl Scene {
         }
     }
 
-    /// Whom it was about appeals, and is right. Whether they are told that it cannot come back.
-    async fn give_back(&mut self, whose: &TestUser, decision: &str) -> bool {
+    /// Whom it was about appeals, and is right. What a moderator reads before that is what they are told: what it
+    /// comes to for the content, and what it waits for.
+    async fn give_back(&mut self, whose: &TestUser, decision: &str) -> (String, String) {
         let request = json!({ "decisionId": decision, "text": "これはちがうよ" });
         done(&self.app, whose, "admin.v1.DecisionService/AppealDecision", request).await;
         let appeal: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1::uuid")
@@ -146,12 +148,21 @@ impl Scene {
             .fetch_one(&self.app.core.db)
             .await
             .unwrap();
+        let before = json!({ "appealId": appeal });
+        let before = done(&self.app, &self.second, "admin.v1.AppealService/GetAppeal", before).await;
         let request = json!({ "appealId": appeal, "outcome": "APPEAL_OUTCOME_REVERSED", "answer": "まちがいだったよ" });
         done(&self.app, &self.second, "admin.v1.AppealService/AnswerAppeal", request).await;
         self.hear().await;
-        let seen =
-            done(&self.app, whose, "admin.v1.DecisionService/GetMyDecision", json!({ "decisionId": decision })).await;
-        seen["decision"]["appeal"]["contentLost"].as_bool().unwrap_or(false)
+        let told = self.comes_to(whose, decision).await;
+        assert_eq!(came_to(&before["appeal"]), told);
+        told
+    }
+
+    /// What the page of the decision says by now.
+    async fn comes_to(&self, whose: &TestUser, decision: &str) -> (String, String) {
+        let request = json!({ "decisionId": decision });
+        let seen = done(&self.app, whose, "admin.v1.DecisionService/GetMyDecision", request).await;
+        came_to(&seen["decision"]["appeal"])
     }
 
     /// What the newest answer to an appeal of theirs says.
@@ -195,6 +206,23 @@ impl Scene {
         .unwrap();
         Some((texts, count))
     }
+}
+
+fn came_to(appeal: &Value) -> (String, String) {
+    let named = |name: &str| appeal[name].as_str().unwrap_or_default().to_owned();
+    (named("contentReturn"), named("contentStandsOn"))
+}
+
+fn shown_again() -> (String, String) {
+    ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), String::new())
+}
+
+fn never() -> (String, String) {
+    ("CONTENT_RETURN_NEVER".to_owned(), String::new())
+}
+
+fn waits_for(kind: SubjectType) -> (String, String) {
+    ("CONTENT_RETURN_WAITS".to_owned(), format!("{kind:?}"))
 }
 
 fn found(texts: &[&str]) -> Option<(Vec<String>, i64)> {
@@ -243,22 +271,68 @@ async fn what_is_taken_down_by_itself_is_no_part_of_what_the_content_brings_back
             }
             assert_eq!(scene.under(on).await, None, "{case}");
             if content_first {
-                assert!(!scene.give_back(&owner, &of_content).await, "{case}");
+                assert_eq!(scene.give_back(&owner, &of_content).await, shown_again(), "{case}");
                 assert_eq!(scene.under(on).await, left, "{case}: its own takedown stands");
-                assert!(!scene.give_back(&author, &of_it).await, "{case}");
+                assert_eq!(scene.give_back(&author, &of_it).await, shown_again(), "{case}");
             } else {
-                assert!(!scene.give_back(&author, &of_it).await, "{case}: it comes back with the content");
+                assert_eq!(scene.give_back(&author, &of_it).await, waits_for(kind), "{case}");
                 let told = scene.told_of_the_answer(&author).await;
-                assert!(told.contains("if that comes back, yours comes back with it"), "{case}: {told}");
+                assert!(told.contains("When that comes back, this comes back with it"), "{case}: {told}");
                 assert_eq!(scene.under(on).await, None, "{case}");
                 let seen = json!({ "commentId": bad });
                 let seen = ask(&scene.app, &scene.reader, "engagement.v1.CommentService/GetComment", seen).await;
                 assert!(seen.is_err(), "{case}: {seen:?}");
-                assert!(!scene.give_back(&owner, &of_content).await, "{case}");
+                assert_eq!(scene.give_back(&owner, &of_content).await, shown_again(), "{case}");
+                assert_eq!(scene.comes_to(&author, &of_it).await, shown_again(), "{case}");
             }
             assert_eq!(scene.under(on).await, all, "{case}");
         }
     }
+}
+
+/// A reply waits for the video, then for the comment it answers when that is taken down by itself meanwhile, and is
+/// gone for good with that. A comment waits for the other of two takedowns of the video, too.
+#[tokio::test]
+async fn what_waits_for_the_content_waits_for_whatever_has_it_and_is_lost_with_that() {
+    let _others = CARRYING_OVER.read().await;
+    let mut scene = Scene::new().await;
+    let (owner, author) = (scene.owner.clone(), scene.author.clone());
+    let kind = SubjectType::SUBJECT_TYPE_VIDEO;
+    let id = scene.content(kind).await;
+    let on = (kind, id.as_str());
+    let top = scene.comment(on, "ひどいこと").await;
+    let reply = scene.reply(&top, "その返信").await;
+    let other = scene.comment(on, "ふつうのこと").await;
+    // Whose each is is known when it is gone.
+    for (kind, bad) in [(kind, &id), (COMMENT, &top), (COMMENT, &reply), (COMMENT, &other)] {
+        scene.report(kind, bad).await;
+    }
+    let of_content = scene.take_down(kind, &id, false).await;
+    let of_reply = scene.take_down(COMMENT, &reply, false).await;
+    let of_other = scene.take_down(COMMENT, &other, false).await;
+    assert_eq!(scene.give_back(&author, &of_reply).await, waits_for(kind));
+    assert_eq!(scene.give_back(&author, &of_other).await, waits_for(kind));
+
+    let again = scene.take_down(kind, &id, false).await;
+    let of_top = scene.take_down(COMMENT, &top, false).await;
+    assert_eq!(scene.comes_to(&author, &of_reply).await, waits_for(COMMENT));
+    let one_of_two = ("CONTENT_RETURN_WAITS".to_owned(), String::new());
+    assert_eq!(scene.give_back(&owner, &of_content).await, one_of_two);
+    assert_eq!(scene.comes_to(&author, &of_other).await, waits_for(kind));
+    assert_eq!(scene.give_back(&owner, &again).await, shown_again());
+    assert_eq!(scene.comes_to(&author, &of_other).await, shown_again());
+    assert_eq!(scene.comes_to(&author, &of_reply).await, waits_for(COMMENT));
+    assert_eq!(scene.under(on).await, found(&["ふつうのこと"]));
+
+    sqlx::query("UPDATE moderation_actions SET created_at = created_at - interval '1 year' WHERE id = $1::uuid")
+        .bind(&of_top)
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
+    scene.domains.admin.let_go_of_final_takedowns().await.unwrap();
+    scene.hear().await;
+    assert_eq!(scene.comes_to(&author, &of_reply).await, never());
+    assert_eq!(scene.under(on).await, found(&["ふつうのこと"]));
 }
 
 /// Whose it was has no account any more, and what it is on is down: nobody can appeal, and nothing waits.
@@ -411,7 +485,7 @@ async fn what_the_version_before_kept_goes_to_the_takedown_it_belongs_to() {
         assert_eq!(scene.under((kind, &elsewhere)).await, found(&["べつの動画"]));
         assert!(!scene.is_shown(picture).await);
         for own in &theirs {
-            assert!(!scene.give_back(&author, own).await);
+            assert_ne!(scene.give_back(&author, own).await, never());
         }
         assert_eq!(scene.under(on).await, found(&["うえ", "ひどいこと", "ふつうのこと", "ゆるされた", "写真"]));
         let names: Option<Uuid> = sqlx::query_scalar("SELECT reply_to_id FROM comments WHERE id = $1::uuid")

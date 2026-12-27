@@ -166,7 +166,7 @@ impl Notes {
         scheduled_at: Option<DateTime<Utc>>,
     ) -> AppResult<DraftRow> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("notes:draft:{author}"), SAVES_PER_MINUTE, Duration::from_secs(60)).await?;
+        core.cache.rate_limit(limits::NOTES_DRAFT, author, SAVES_PER_MINUTE, Duration::from_secs(60)).await?;
         ensure!(
             crate::text::fits(&crate::text::clean(&content.text), content::MAX_NOTE_CHARS),
             invalid,

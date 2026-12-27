@@ -757,7 +757,7 @@ impl Plans {
     /// Creates a plan hosted by `user_id` and invites friends to it.
     pub(crate) async fn create_plan(&self, user_id: Uuid, req: &CreatePlanRequest) -> AppResult<Plan> {
         let core = &self.core;
-        core.cache.rate_limit(&format!("plans:create:{user_id}"), 30, StdDuration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::PLANS_CREATE, user_id, 30, StdDuration::from_secs(3600)).await?;
         let zone = dates::zone_of(core, user_id).await?;
         let new = NewPlan {
             title: plan_title(&req.title)?,
@@ -917,9 +917,7 @@ impl Plans {
         let plan_id = parse_id(&req.plan_id)?;
         let now = now();
         // A change of time or place notifies everyone in the plan.
-        core.cache
-            .rate_limit(&format!("plans:update:{user_id}"), CHANGES_PER_HOUR, StdDuration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_UPDATE, user_id, CHANGES_PER_HOUR, StdDuration::from_secs(3600)).await?;
         // Asked before the plan is locked: inside the transaction nothing goes through the pool.
         let hidden = graph::blocked_ids_either(core, user_id).await?;
 
@@ -973,7 +971,8 @@ impl Plans {
             // (Valkey, not the pool: nothing here waits for a database connection.)
             core.cache
                 .rate_limit(
-                    &format!("plans:update:announced:{plan_id}"),
+                    limits::PLANS_UPDATE_ANNOUNCED,
+                    plan_id,
                     ANNOUNCED_CHANGES_PER_HOUR,
                     StdDuration::from_secs(3600),
                 )
@@ -1079,9 +1078,7 @@ impl Plans {
     pub(crate) async fn cancel_plan(&self, user_id: Uuid, plan_id: Uuid, reason: &str) -> AppResult<Plan> {
         let core = &self.core;
         let reason = input::line(reason, MAX_CANCEL_REASON, "REASON_TOO_LONG")?;
-        core.cache
-            .rate_limit(&format!("plans:update:{user_id}"), CHANGES_PER_HOUR, StdDuration::from_secs(3600))
-            .await?;
+        core.cache.rate_limit(limits::PLANS_UPDATE, user_id, CHANGES_PER_HOUR, StdDuration::from_secs(3600)).await?;
         let hidden = graph::blocked_ids_either(core, user_id).await?;
 
         let mut tx = core.db.begin().await?;

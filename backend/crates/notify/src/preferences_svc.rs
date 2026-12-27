@@ -50,7 +50,7 @@ pub(crate) async fn set_mute_state<'e, E: PgExecutor<'e>>(
 impl Notify {
     /// Muting and unmuting share one limit: both write a row.
     async fn mute_rate_limit(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("notify-mute:{user_id}"), 120, Duration::from_secs(60)).await
+        self.core.cache.rate_limit(limits::NOTIFY_MUTE, user_id, 120, Duration::from_secs(60)).await
     }
 
     /// Applies a mute or unmute requested through the API and announces it,

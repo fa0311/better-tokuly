@@ -80,9 +80,9 @@ impl Ask {
     /// flooding one person).
     pub(crate) async fn limit_sends(&self, sender: Uuid, recipient: Uuid) -> AppResult<()> {
         let cache = &self.core.cache;
-        cache.rate_limit(&format!("ask:send:{sender}"), self.cfg.sends_per_hour, HOUR).await?;
-        cache.rate_limit(&format!("ask:pair:{sender}:{recipient}"), self.cfg.pair_sends_per_day, DAY).await?;
-        match cache.rate_limit(&format!("ask:box:{recipient}"), self.cfg.box_receives_per_hour, HOUR).await {
+        cache.rate_limit(limits::ASK_SEND, sender, self.cfg.sends_per_hour, HOUR).await?;
+        cache.rate_limit(limits::ASK_PAIR, format!("{sender}:{recipient}"), self.cfg.pair_sends_per_day, DAY).await?;
+        match cache.rate_limit(limits::ASK_BOX, recipient, self.cfg.box_receives_per_hour, HOUR).await {
             Err(e) if e.reason == "RATE_LIMITED" => {
                 Err(AppError::rate_limited("BOX_BUSY", "this person is receiving a lot right now; try again later"))
             }

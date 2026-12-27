@@ -205,7 +205,7 @@ impl Federation {
         if let Some(ip) = &request.client_ip {
             self.core
                 .cache
-                .rate_limit(&format!("federation:inbox:ip:{ip}"), POSTS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
+                .rate_limit(limits::FEDERATION_INBOX_IP, ip, POSTS_PER_ADDRESS_PER_MINUTE, Duration::from_secs(60))
                 .await
                 .map_err(|_| (StatusCode::TOO_MANY_REQUESTS, "slow down"))?;
         }
@@ -272,7 +272,8 @@ impl Federation {
         self.core
             .cache
             .rate_limit(
-                &format!("federation:inbox:host:{host}"),
+                limits::FEDERATION_INBOX_HOST,
+                host,
                 self.cfg.inbox_per_host_per_minute,
                 Duration::from_secs(60),
             )
@@ -597,7 +598,8 @@ impl Federation {
             ("minute", self.cfg.posts_per_actor_per_minute, Duration::from_secs(60)),
             ("day", self.cfg.posts_per_actor_per_day, Duration::from_secs(24 * 3600)),
         ] {
-            match self.core.cache.rate_limit(&format!("federation:posts:{cap}:{actor_uri}"), max, window).await {
+            match self.core.cache.rate_limit(limits::FEDERATION_POSTS, format!("{cap}:{actor_uri}"), max, window).await
+            {
                 Ok(()) => {}
                 Err(e) if e.reason == "RATE_LIMITED" => return Ok(Some(cap)),
                 Err(e) => return Err(e),

@@ -95,7 +95,7 @@ impl Federation {
     ) -> AppResult<()> {
         let day = Duration::from_secs(24 * 3600);
         for (whose, most) in [(&signer.uri, PER_ACCOUNT_PER_DAY), (&signer.host, PER_HOST_PER_DAY)] {
-            if self.core.cache.allowance(&format!("federation:taken-back:{whose}"), most, day).await?.is_some() {
+            if self.core.cache.allowance(limits::FEDERATION_TAKEN_BACK, whose, most, day).await?.is_some() {
                 tracing::debug!(actor = %signer.uri, "federation: too much taken back to remember all of it");
                 return Ok(());
             }

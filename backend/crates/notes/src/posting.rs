@@ -502,11 +502,11 @@ impl Notes {
         rules::ensure_agreed(&self.core, author).await?;
         self.core
             .cache
-            .rate_limit(&format!("notes:post:{author}"), self.cfg.posts_per_minute, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_POST, author, self.cfg.posts_per_minute, Duration::from_secs(60))
             .await?;
         self.core
             .cache
-            .rate_limit(&format!("notes:post-day:{author}"), MAX_POSTS_PER_DAY, Duration::from_secs(24 * 3600))
+            .rate_limit(limits::NOTES_POST_DAY, author, MAX_POSTS_PER_DAY, Duration::from_secs(24 * 3600))
             .await
     }
 
@@ -1025,7 +1025,7 @@ impl Notes {
         // copies (feed entries, inboxes): not something to repeat in a loop.
         self.core
             .cache
-            .rate_limit(&format!("notes:visibility:{user_id}"), VISIBILITY_CHANGES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(limits::NOTES_VISIBILITY, user_id, VISIBILITY_CHANGES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let note = self.own_note(user_id, note_id).await?;
         let actor = tokuly_identity::summary(&self.core, user_id).await?;

@@ -322,7 +322,7 @@ impl Chat {
     }
 
     async fn limit_making(&self, user_id: Uuid) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("chat-invite-create:{user_id}"), 30, Duration::from_secs(3600)).await
+        self.core.cache.rate_limit(limits::CHAT_INVITE_CREATE, user_id, 30, Duration::from_secs(3600)).await
     }
 
     /// Locks the group for a new invite (so their cap holds), reads the
@@ -652,7 +652,7 @@ impl Chat {
     /// found only by trying, so the tries are few for both.
     async fn limit_tries(
         &self,
-        what: &str,
+        limit: Limit,
         viewer: Option<Uuid>,
         ip: &str,
         (own, address): (u32, u32),
@@ -660,9 +660,9 @@ impl Chat {
     ) -> AppResult<()> {
         let cache = &self.core.cache;
         if let Some(viewer) = viewer {
-            cache.rate_limit(&format!("chat-invite-{what}:{viewer}"), own, window).await?;
+            cache.rate_limit(limit, viewer, own, window).await?;
         }
-        cache.rate_limit(&format!("chat-invite-{what}:address:{ip}"), address, window).await
+        cache.rate_limit(limit, format!("address:{ip}"), address, window).await
     }
 
     /// The invite with this code and its group, as `viewer` may see them:
@@ -703,7 +703,7 @@ impl Chat {
         ip: &str,
         code: &str,
     ) -> AppResult<pb::PreviewGroupInviteResponse> {
-        self.limit_tries("preview", viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
+        self.limit_tries(limits::CHAT_INVITE_PREVIEW, viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
         let (_, conv, standing) = self.invite_seen_by(viewer, code).await?;
         let member = standing == pb::GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER;
         Ok(pb::PreviewGroupInviteResponse {
@@ -787,7 +787,8 @@ impl Chat {
     /// `message` is what they say to whoever approves them, where somebody does.
     pub(crate) async fn join_by_invite(&self, user_id: Uuid, ip: &str, code: &str, message: &str) -> AppResult<Joined> {
         let message = message.trim().to_owned();
-        self.limit_tries("join", Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600)).await?;
+        self.limit_tries(limits::CHAT_INVITE_JOIN, Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600))
+            .await?;
         let invite = self.find_invite(Some(user_id), code).await?;
         // Those that join this group right now take turns, so that a class
         // opening one link together does not decide over and over against each
@@ -828,8 +829,14 @@ impl Chat {
                 && !has_request(&mut *core.db.acquire().await?, conversation_id, user_id).await?
             {
                 // Asking and withdrawing in turns would ring the managers each time.
-                let key = format!("chat-join-ask:{conversation_id}:{user_id}");
-                core.cache.rate_limit(&key, ASKS_PER_DAY, Duration::from_secs(86_400)).await?;
+                core.cache
+                    .rate_limit(
+                        limits::CHAT_JOIN_ASK,
+                        format!("{conversation_id}:{user_id}"),
+                        ASKS_PER_DAY,
+                        Duration::from_secs(86_400),
+                    )
+                    .await?;
                 asking = true;
             }
             let stays_on = self.stays_on_with(conversation_id, &[user_id]).await?;
@@ -907,7 +914,8 @@ impl Chat {
     /// Withdraws a waiting request, also by a link that no longer works for
     /// new people.
     pub(crate) async fn cancel_join_request(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<()> {
-        self.limit_tries("cancel", Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600)).await?;
+        self.limit_tries(limits::CHAT_INVITE_CANCEL, Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600))
+            .await?;
         let conversation_id: Option<Uuid> =
             sqlx::query_scalar("SELECT conversation_id FROM chat_invites WHERE code = $1")
                 .bind(code.trim())
@@ -988,7 +996,7 @@ impl Chat {
         let access = self.managed_group(user_id, conversation_id).await?;
         let target = self.account_of(&access.conv, target).await?;
         // Letting someone in adds a line to the conversation and notifies them.
-        core.cache.rate_limit(&format!("chat-join-respond:{user_id}"), 200, Duration::from_secs(3600)).await?;
+        core.cache.rate_limit(limits::CHAT_JOIN_RESPOND, user_id, 200, Duration::from_secs(3600)).await?;
         if !approve {
             return if self.end_request(conversation_id, target, true).await? {
                 Ok(None)

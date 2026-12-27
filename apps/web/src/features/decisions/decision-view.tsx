@@ -2,6 +2,7 @@ import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, type Timestamp, toDate } from "@tokuly/api";
 import {
+  contentReturnKey,
   decisionKeys,
   decisionState,
   decisionTitleKey,
@@ -203,11 +204,8 @@ function AnswerWords({
         ? t("appeal.changedToWarning")
         : t("appeal.changedToSuspension", { time: moment(appeal.changedUntil) }),
     );
-  if (
-    appeal.outcome === admin.AppealOutcome.REVERSED &&
-    decision.kind === admin.ModerationActionKind.REMOVE_CONTENT
-  )
-    more.push(t(appeal.contentLost ? "appeal.contentLost" : "appeal.contentBack"));
+  const content = contentReturnKey(appeal);
+  if (content) more.push(t(`appeal.content.${content}`));
   return (
     <>
       <p className="font-bold">{t(`states.${decisionState(decision)}`)}</p>

@@ -330,7 +330,7 @@ impl AppService for Dev {
                 _ => bail!(invalid, "CLIENT_TYPE_REQUIRED", "say whether the client is confidential or public"),
             };
             let fields = AppFields::check(&req.name, &req.description, &req.homepage_url, &req.privacy_policy_url, &req.redirect_uris, &req.scopes, confidential)?;
-            self.core.cache.rate_limit(&format!("dev-app-create:{owner}"), 10, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_APP_CREATE, owner, 10, Duration::from_secs(3600)).await?;
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, Some(req.icon_asset_id.as_str()).filter(|id| !id.is_empty())).await?;
             let secret = confidential.then(|| secrets::generate(SecretKind::ClientSecret));
@@ -375,7 +375,7 @@ impl AppService for Dev {
             let req = request.to_owned_message();
             let app = self.owned_app(parse_id(&req.app_id)?, owner).await?;
             let fields = AppFields::check(&req.name, &req.description, &req.homepage_url, &req.privacy_policy_url, &req.redirect_uris, &req.scopes, app.confidential)?;
-            self.core.cache.rate_limit(&format!("dev-app-update:{owner}"), 60, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_APP_UPDATE, owner, 60, Duration::from_secs(3600)).await?;
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
             let mut tx = self.core.db.begin().await?;
             sqlx::query("UPDATE dev_apps SET name = $2, description = $3, homepage_url = $4, privacy_policy_url = $5, redirect_uris = $6, scopes = $7, device_flow = $8 WHERE id = $1")
@@ -472,7 +472,7 @@ impl AppService for Dev {
             let owner = ctx.require_session()?.user_id;
             let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
             ensure!(app.confidential, precondition, "CLIENT_IS_PUBLIC", "a public client has no secret");
-            self.core.cache.rate_limit(&format!("dev-secret-rotate:{}", app.id), 10, Duration::from_secs(3600)).await?;
+            self.core.cache.rate_limit(limits::DEV_SECRET_ROTATE, app.id, 10, Duration::from_secs(3600)).await?;
             let secret = secrets::generate(SecretKind::ClientSecret);
             // The secret being replaced stays good for the overlap, unless it leaked.
             let overlap = (!request.revoke_previous).then(|| Utc::now() + self.cfg.secret_overlap());

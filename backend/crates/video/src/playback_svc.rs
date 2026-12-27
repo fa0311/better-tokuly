@@ -47,7 +47,7 @@ impl PlaybackService for Video {
             let video = videos::find_watchable(core, &viewer, request.video_id).await?;
             ensure!(video.is_ready(), precondition, "PLAYBACK_BLOCKED", "the video is not ready to play");
             let limiter = playback::viewer_key(core, user_id, &client.ip);
-            core.cache.rate_limit(&format!("video-play:{limiter}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_PLAY, limiter, 120, Duration::from_secs(60)).await?;
 
             let resume = match user_id {
                 Some(user_id) => {
@@ -84,7 +84,7 @@ impl PlaybackService for Video {
             let session_id = request.session_id;
             let mut session = playback::load(core, session_id).await?.ok_or_else(gone)?;
             // Players report every few seconds; anything much faster is not a player.
-            core.cache.rate_limit(&format!("video-report:{session_id}"), 120, Duration::from_secs(60)).await?;
+            core.cache.rate_limit(limits::VIDEO_REPORT, session_id, 120, Duration::from_secs(60)).await?;
             // A session belongs to whoever opened it.
             ensure!(
                 session.user_id.is_none() || session.user_id == caller,
