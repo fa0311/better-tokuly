@@ -2,17 +2,24 @@ import type { live } from "@tokuly/api";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Volume2, VolumeX } from "lucide-react-native";
+import { Settings, Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActionSheet } from "#/components/action-sheet";
 import { VideoStage } from "#/components/video-stage";
 import { mediaUrl } from "#/lib/config";
+import { type Quality, qualitiesOf, readQualities, sideOf } from "./qualities";
 
 /** How long to wait before opening the media again after the n-th failure in a row. */
 export function retryDelay(failures: number): number {
   return Math.min(15_000, 1000 * 2 ** failures);
 }
+
+/** How long a stream in one quality may stand still before its qualities are read again. */
+const STILL_ALONE_MS = 6000;
+/** How often the qualities are read again while a viewer who looks for them has the sheet open. */
+const LOOK_AGAIN_MS = 4000;
 
 /** How far behind the live edge a low-latency stream aims to play (iOS honours it). */
 const LOW_LATENCY_OFFSET_SECONDS = 2;
@@ -29,6 +36,10 @@ const LOW_LATENCY_OFFSET_SECONDS = 2;
  * the token ran out, the viewer lost access — `onSessionLost` lets the
  * screen read the stream again, and the media is opened again a moment
  * later with the URLs the cache holds by then.
+ *
+ * The device's player reads the playlist once and chooses among its qualities
+ * by the connection. A stream has its own alone until the server has made the
+ * others: the gear says so, and offers them once they are there, as the web's.
  */
 export function LivePlayer({
   playback,
@@ -45,6 +56,7 @@ export function LivePlayer({
   onSessionLost(): void;
 }) {
   const { t } = useTranslation("live");
+  const { t: videoText } = useTranslation("video");
   // The newest URLs and callback, read when a session opens (not a reason to open one).
   const latest = useRef({ playback, onSessionLost });
   latest.current = { playback, onSessionLost };
@@ -53,6 +65,13 @@ export function LivePlayer({
   const [muted, setMuted] = useState(startMuted);
   const [waiting, setWaiting] = useState(true);
   const [offset, setOffset] = useState<number | null>(null);
+  /** The qualities of the session that opened last; `null` until its playlist was read. */
+  const [read, setRead] = useState<{ attempt: number; qualities: Quality[] } | null>(null);
+  /** The qualities the server has made since: the next session has them. */
+  const [made, setMade] = useState<Quality[] | null>(null);
+  /** The most the viewer wants; `null`: automatic. */
+  const [chosen, setChosen] = useState<Quality | null>(null);
+  const [sheet, setSheet] = useState<"settings" | "quality" | null>(null);
 
   const player = useVideoPlayer(null, (created) => {
     created.staysActiveInBackground = false;
@@ -72,6 +91,52 @@ export function LivePlayer({
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
+
+  useEffect(() => {
+    player.maxResolution = chosen;
+  }, [player, chosen]);
+
+  useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
+    setRead({ attempt, qualities: qualitiesOf(availableVideoTracks.map(({ size }) => size)) });
+    setMade(null);
+  });
+
+  const single = playback.hasLowerQualities && read !== null && read.qualities.length < 2;
+  // A picture that stands still for want of a smaller one asks again. One that runs is not stopped.
+  const alone = waiting && single && read.attempt === attempt;
+  useEffect(() => {
+    if (!alone) return;
+    const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
+    return () => clearTimeout(timer);
+  }, [alone]);
+
+  const notReady = single && !made;
+  const looksFor = notReady && sheet === "settings";
+  useEffect(() => {
+    if (!looksFor) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      const url = mediaUrl(latest.current.playback.hlsUrl);
+      const now = url ? await readQualities(url, abort.signal).catch(() => []) : [];
+      if (abort.signal.aborted) return;
+      if (now.length > 1) setMade(now);
+      else timer = setTimeout(look, LOOK_AGAIN_MS);
+    };
+    void look();
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+    };
+  }, [looksFor]);
+
+  const offered = made ?? read?.qualities ?? [];
+  const nameOf = (quality: Quality) => `${sideOf(quality)}p`;
+  const choose = (quality: Quality | null) => {
+    setChosen(quality);
+    // They were made after this session opened: a new one has them.
+    if (made) setAttempt((value) => value + 1);
+  };
 
   // How far behind live the picture is, once a second.
   useEffect(() => {
@@ -126,6 +191,18 @@ export function LivePlayer({
               : t("player.latencySeconds", { count: Math.round(offset) })}
           </Text>
         )}
+        {(offered.length > 1 || notReady) && (
+          <Pressable
+            testID="live-settings"
+            accessibilityRole="button"
+            accessibilityLabel={videoText("player.settings")}
+            onPress={() => setSheet("settings")}
+            hitSlop={6}
+            className="rounded-full bg-black/55 p-2"
+          >
+            <Settings size={18} color="#ffffff" />
+          </Pressable>
+        )}
         <Pressable
           testID="live-sound"
           accessibilityRole="button"
@@ -137,6 +214,36 @@ export function LivePlayer({
           {muted ? <VolumeX size={18} color="#ffffff" /> : <Volume2 size={18} color="#ffffff" />}
         </Pressable>
       </View>
+      <ActionSheet
+        visible={sheet === "settings"}
+        title={videoText("player.settings")}
+        actions={[
+          {
+            key: "quality",
+            label: `${videoText("player.quality")}: ${
+              notReady
+                ? videoText("player.notReady")
+                : chosen
+                  ? nameOf(chosen)
+                  : videoText("player.auto")
+            }`,
+            disabled: notReady,
+            onPress: () => setSheet("quality"),
+          },
+        ]}
+        onClose={() => setSheet(null)}
+      />
+      <ActionSheet
+        visible={sheet === "quality"}
+        title={videoText("player.quality")}
+        actions={[null, ...offered].map((quality) => ({
+          key: quality ? nameOf(quality) : "auto",
+          label: quality ? nameOf(quality) : videoText("player.auto"),
+          checked: (quality && sideOf(quality)) === (chosen && sideOf(chosen)),
+          onPress: () => choose(quality),
+        }))}
+        onClose={() => setSheet(null)}
+      />
     </VideoStage>
   );
 }

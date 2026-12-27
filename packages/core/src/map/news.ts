@@ -37,7 +37,7 @@ export function alertPlaceName(alert: geo.PlaceAlert, { t }: MapWords): string {
  */
 export function geoEventTold(
   queryClient: QueryClient,
-  { event }: geo.GeoEvent,
+  { event, goneReadNumber }: geo.GeoEvent,
   viewerId: string | undefined,
   words: MapWords,
 ): MapNews | undefined {
@@ -47,7 +47,7 @@ export function geoEventTold(
       gatheringTold(queryClient, event.value);
       return;
     case "gatheringEndedId":
-      gatheringEnded(queryClient, event.value);
+      gatheringEnded(queryClient, event.value, goneReadNumber);
       return;
     case "tripUpdated": {
       const trip = event.value;

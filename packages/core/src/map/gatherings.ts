@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { geo } from "@tokuly/api";
-import { type ClientSource, journal, pushTo } from "../query";
+import { type ClientSource, goneFor, journal, pushTo, rememberGone, wasGone } from "../query";
 import { mapKeys } from "./keys";
 
 type Locations = ClientSource<typeof geo.LocationService>;
@@ -25,17 +25,30 @@ export const gatheringsQuery = (client: Locations) => ({
   persister: journal,
 });
 
-/** A gathering started, or its members changed. */
+/**
+ * A gathering started, or its members changed. One that a later reading gave otherwise, or found
+ * gone, was only late.
+ */
 export function gatheringTold(queryClient: QueryClient, gathering: geo.Gathering): void {
-  pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
-    list.some(({ id }) => id === gathering.id)
-      ? list.map((entry) => (entry.id === gathering.id ? gathering : entry))
-      : [...list, gathering],
-  );
+  const { id, readNumber } = gathering;
+  if (wasGone(queryClient, id, readNumber)) return;
+  pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) => {
+    const held = list.find((entry) => entry.id === id);
+    if (!held) return [...list, gathering];
+    if (held.readNumber > readNumber) return list;
+    return list.map((entry) => (entry === held ? gathering : entry));
+  });
 }
 
-export function gatheringEnded(queryClient: QueryClient, gatheringId: string): void {
+/** It is over, or not for the caller to see any more; `goneReadNumber`: which reading found that. */
+export function gatheringEnded(
+  queryClient: QueryClient,
+  gatheringId: string,
+  goneReadNumber = 0n,
+): void {
+  const goes = goneFor(goneReadNumber);
+  rememberGone(queryClient, gatheringId, goneReadNumber);
   pushTo<geo.Gathering[]>(queryClient, mapKeys.gatherings, (list) =>
-    list.filter(({ id }) => id !== gatheringId),
+    list.filter(({ id, readNumber }) => id !== gatheringId || !goes(readNumber)),
   );
 }

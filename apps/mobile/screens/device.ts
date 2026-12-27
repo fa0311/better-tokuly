@@ -42,9 +42,23 @@ export interface Bounds {
   bottom: number;
 }
 
+let bar: Bounds | null | undefined;
+
+/** Where the system's clock and signal are: they change by themselves, whatever the app does. */
+function statusBar(): Bounds | null {
+  if (bar === undefined) {
+    const frame = /type=statusBars frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(
+      shell("dumpsys window displays"),
+    );
+    const [left = 0, top = 0, right = 0, bottom = 0] = frame?.slice(1).map(Number) ?? [];
+    bar = frame ? { left, top, right, bottom } : null;
+  }
+  return bar;
+}
+
 /**
- * A hash of what the screen shows, which tells two moments apart, leaving out `except`: a field
- * with the cursor in it changes twice a second while nothing happens.
+ * A hash of what the app shows, which tells two moments apart: without the system's status bar,
+ * and without `except` (a field with the cursor in it changes twice a second while nothing happens).
  */
 export function look(except?: Bounds | null): string {
   let raw: Buffer;
@@ -55,13 +69,16 @@ export function look(except?: Bounds | null): string {
     return "";
   }
   // Without `-p` it is the width, the height and two more numbers, then four bytes a pixel.
-  if (except && raw.length > 16) {
+  if (raw.length > 16) {
     const width = raw.readUInt32LE(0);
     const height = raw.readUInt32LE(4);
     const start = raw.length - width * height * 4;
-    const right = Math.min(except.right, width);
-    for (let y = Math.max(0, except.top); y < Math.min(except.bottom, height); y += 1)
-      raw.fill(0, start + (y * width + except.left) * 4, start + (y * width + right) * 4);
+    for (const part of [statusBar(), except]) {
+      if (!part) continue;
+      const right = Math.min(part.right, width);
+      for (let y = Math.max(0, part.top); y < Math.min(part.bottom, height); y += 1)
+        raw.fill(0, start + (y * width + part.left) * 4, start + (y * width + right) * 4);
+    }
   }
   return createHash("md5").update(raw).digest("hex");
 }
