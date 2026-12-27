@@ -67,7 +67,6 @@ async fn a_new_video_is_a_private_draft_only_its_owner_sees() {
     assert!(studio.notify_subscribers && !studio.has_custom_thumbnail && studio.asset_id == upload);
     assert!(video.viewer.as_option().unwrap().is_owner);
     assert!(assets::is_attached(&ctx.app.core, id(&upload)).await.unwrap());
-    assert_eq!(ctx.app.events_by("video.video.created", alice.id).await.len(), 1);
 
     // Both ID forms resolve for the owner; nobody else learns the draft exists.
     for reference in [&summary.id, &summary.short_id] {

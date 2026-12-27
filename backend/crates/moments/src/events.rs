@@ -4,26 +4,14 @@
 //! [`tokuly_core::events::Event::data`]. Every event is written in the
 //! transaction that makes the change it describes. None carries a picture,
 //! a caption or a location.
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 // ── emitted ──
 
-pub const PROMPT_SENT: &str = "moments.prompt.sent";
 pub const MOMENT_POSTED: &str = "moments.moment.posted";
 pub const MOMENT_DELETED: &str = "moments.moment.deleted";
-
-/// `moments.prompt.sent`: a region's prompt went out; its day began. Once
-/// per region and date. No actor.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PromptSent {
-    pub day_id: Uuid,
-    /// The IANA time zone.
-    pub region: String,
-    pub date: NaiveDate,
-    pub prompt_at: DateTime<Utc>,
-}
 
 /// `moments.moment.posted`: someone posted their moment of a day. Actor:
 /// the owner.

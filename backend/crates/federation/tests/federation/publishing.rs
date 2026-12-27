@@ -202,7 +202,7 @@ async fn who_a_note_names_elsewhere_is_told_of_it() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
     ctx.fed.note_deleted(note, yui.id).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);

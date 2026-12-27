@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, type ShotRecord } from "./run-files.ts";
+import { hasPicture, readJson, type ShotRecord } from "./run-files.ts";
 
 /**
  * Writes `index.html` of a run from the records under `shots/`: every client's shots (the web's
  * phone and desktop, the app's), one row per screen with its shots side by side, grouped by area.
  * An app screen is in the row of the web route it names (`pairsWith`), else in a row of its own.
  * A static page with its script inline and the images beside it; it works from the file system.
- * Returns the counts it shows.
+ * Returns the counts it shows: `shots` are the pictures that exist.
  */
 export function writeGallery(dir: string): { shots: number; screens: number; marked: number } {
   const records: ShotRecord[] = [];
@@ -15,7 +15,10 @@ export function writeGallery(dir: string): { shots: number; screens: number; mar
   if (existsSync(shots))
     for (const client of readdirSync(shots))
       for (const file of readdirSync(join(shots, client)))
-        if (file.endsWith(".json")) records.push(readJson<ShotRecord>(join(shots, client, file)));
+        if (file.endsWith(".json")) {
+          const record = readJson<ShotRecord>(join(shots, client, file));
+          records.push(hasPicture(dir, record) ? record : { ...record, image: "" });
+        }
   const rows = new Map<string, { key: string; area: string; shots: ShotRecord[] }>();
   for (const record of records) {
     // An app screen sits next to the web route it pairs with.
@@ -32,7 +35,7 @@ export function writeGallery(dir: string): { shots: number; screens: number; mar
   const marked = data.filter((row) => row.shots.some((shot) => shot.problems.length)).length;
   const json = JSON.stringify(data).replaceAll("<", "\\u003c");
   writeFileSync(join(dir, "index.html"), page(json, dir));
-  return { shots: records.length, screens: data.length, marked };
+  return { shots: records.filter(({ image }) => image).length, screens: data.length, marked };
 }
 
 function page(json: string, dir: string): string {

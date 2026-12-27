@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
 import { askPayment, consentToPay, shopApplication } from "../e2e/app-payments";
 import {
@@ -1237,22 +1238,26 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN" },
         owner,
       );
-    const questions = [];
     for (const [from, text] of [
       [aoi, "好きなカフェはどこ？"],
       [ren, "最近ハマってることは？"],
       [hina, "おすすめの曲教えて！"],
     ] as [Account, string][])
-      questions.push(
-        (
-          await rpc<{ question: { id: string } }>(
-            request,
-            `${BOX}/AskQuestion`,
-            { user: me.userId, text },
-            from,
-          )
-        ).question.id,
-      );
+      await rpc(request, `${BOX}/AskQuestion`, { user: me.userId, text }, from);
+    // A worker brings them to the box; the oldest one first.
+    let questions: string[] = [];
+    await expect
+      .poll(async () => {
+        const inbox = await rpc<{ questions?: { id: string }[] }>(
+          request,
+          `${BOX}/ListInbox`,
+          {},
+          me,
+        );
+        questions = (inbox.questions ?? []).map((question) => question.id).reverse();
+        return questions.length;
+      })
+      .toBe(3);
     await rpc(
       request,
       `${BOX}/AnswerQuestion`,

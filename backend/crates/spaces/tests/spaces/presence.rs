@@ -350,8 +350,6 @@ async fn a_room_without_host_or_cohost_ends() {
         event,
         Push::ParticipantLeft(left) if left.reason == SpaceLeaveReason::SPACE_LEAVE_REASON_ENDED
     )));
-    let event = ctx.app.events_by("spaces.room.ended", host.id).await.pop().unwrap();
-    assert_eq!(event.data["reason"].as_i64(), Some(2));
 
     // A room nobody is in ends even sooner.
     let lonely = ctx.public_room(&host, "だれもいない").await;

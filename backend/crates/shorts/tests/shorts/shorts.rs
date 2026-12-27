@@ -132,10 +132,10 @@ async fn a_short_from_a_processed_upload_is_published_at_once() {
     // What follows from going public.
     let events = ctx.app.events_by("shorts.short.", alice.id).await;
     let topics: Vec<&str> = events.iter().map(|event| event.topic.as_str()).collect();
-    assert_eq!(topics, ["shorts.short.created", "shorts.short.published"]);
-    assert_eq!(events[1].data["first_publication"], true);
+    assert_eq!(topics, ["shorts.short.published"]);
+    assert_eq!(events[0].data["first_publication"], true);
     assert_eq!(
-        (events[1].data["id"].as_str(), events[1].data["short_id"].as_str()),
+        (events[0].data["id"].as_str(), events[0].data["short_id"].as_str()),
         (Some(short.id.as_str()), Some(short.short_id.as_str()))
     );
     let activity = ctx.app.events_by("activity.recorded", alice.id).await;
@@ -311,7 +311,7 @@ async fn a_draft_goes_live_when_its_upload_is_processed() {
     assert_eq!(ctx.get(Some(&alice), &draft.id).await.unwrap().status, ShortStatus::SHORT_STATUS_PROCESSING);
     assert_eq!(hashtag_count(&ctx, &tag).await, 0);
     let topics: Vec<String> = ctx.app.events_by("shorts.short.", alice.id).await.into_iter().map(|e| e.topic).collect();
-    assert_eq!(topics, ["shorts.short.created"]);
+    assert!(topics.is_empty(), "nothing went public: {topics:?}");
 
     // The first rendition is there: the event publishes the short.
     let step = async |status| {
