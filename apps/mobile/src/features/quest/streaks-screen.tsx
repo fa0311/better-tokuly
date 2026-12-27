@@ -81,8 +81,12 @@ export function StreaksScreen() {
     onError: async (error, { streak }) => {
       if (errorReason(error) === "PRICE_CHANGED") {
         // The new price takes the old one's place in the open confirmation, and is agreed to anew.
+        // One closed meanwhile stays closed, and one opened for another friend stays theirs.
         const now = (await query.refetch()).data?.pages[0]?.restore;
-        if (now) setRestoring({ streak, cost: now.costCoins });
+        if (now)
+          setRestoring((open) =>
+            open?.streak === streak ? { streak, cost: now.costCoins } : open,
+          );
         return;
       }
       setRestoring(null);

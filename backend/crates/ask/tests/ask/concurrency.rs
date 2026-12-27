@@ -224,6 +224,70 @@ async fn two_purchases_at_once_never_pay_twice_for_the_same_hint() {
     }
 }
 
+/// The first hints of two flames, by somebody with coins for one.
+#[tokio::test]
+async fn two_hints_at_once_are_not_bought_with_the_coins_of_one() {
+    let ctx = start_with(AskConfig { round_cooldown_seconds: 0, ..Default::default() }).await;
+    let voter = ctx.user("Voter").await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 50).await;
+    let (one, other) = (flame_for(&ctx, &voter, receiver).await, flame_for(&ctx, &voter, receiver).await);
+    assert_ne!(one.id, other.id);
+    let buy = |flame: &Flame| BuyHintRequest {
+        flame_id: flame.id.clone(),
+        position: 1,
+        expected_price: 30,
+        idempotency_key: format!("tap-{}", flame.id),
+        ..Default::default()
+    };
+    let (first, second) = (buy(&one), buy(&other));
+    let answers = <[_; 2]>::from(tokio::join!(
+        ctx.call::<_, BuyHintResponse>(POLLS, "BuyHint", receiver, &first),
+        ctx.call::<_, BuyHintResponse>(POLLS, "BuyHint", receiver, &second),
+    ));
+    assert_eq!((successes(&answers), reasons(&answers)), (1, vec!["INSUFFICIENT_COINS"]));
+    let hints: usize = ctx.flames(receiver).await.iter().map(|flame| flame.hints.len()).sum();
+    assert_eq!((ctx.coins(receiver).await, hints), (20, 1));
+}
+
+/// A server with the new price setting and one that still runs with the old one are asked for the same hint at once.
+#[tokio::test]
+async fn two_devices_that_were_shown_different_prices_pay_one_of_them_once() {
+    let ctx = start_with(AskConfig { round_cooldown_seconds: 0, ..Default::default() }).await;
+    let (dearer, _ask) = launch(AskConfig { hint_prices: "45,60".into(), ..Default::default() }).await;
+    let voter = ctx.user("Voter").await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 500).await;
+    for attempt in 0..4 {
+        let flame = flame_for(&ctx, &voter, receiver).await;
+        let buy = |expected_price: i64| BuyHintRequest {
+            flame_id: flame.id.clone(),
+            position: 1,
+            expected_price,
+            idempotency_key: format!("shown-{expected_price}-{attempt}"),
+            ..Default::default()
+        };
+        let (at_30, at_45) = (buy(30), buy(45));
+        let before = ctx.coins(receiver).await;
+        let path = format!("{POLLS}/BuyHint");
+        let answers = <[_; 2]>::from(tokio::join!(
+            ctx.app.call::<_, BuyHintResponse>(&path, Some(receiver), &at_30),
+            dearer.call::<_, BuyHintResponse>(&path, Some(receiver), &at_45),
+        ));
+        let spent: Vec<i64> = answers.iter().flatten().map(|answer| answer.coins_spent).filter(|c| *c > 0).collect();
+        assert!(spent == [30] || spent == [45], "{spent:?}");
+        assert_eq!(ctx.coins(receiver).await, before - spent[0]);
+        // Whichever came second gets the hint for nothing, now or when it asks again.
+        for request in [&at_30, &at_45] {
+            let again: BuyHintResponse = ctx.call(POLLS, "BuyHint", receiver, request).await.unwrap();
+            assert_eq!((again.coins_spent, again.hint.as_option().unwrap().value.as_str()), (0, "V"));
+        }
+        assert_eq!(ctx.coins(receiver).await, before - spent[0]);
+    }
+}
+
 #[tokio::test]
 async fn a_reward_that_could_not_be_paid_is_paid_later_and_only_once() {
     let ctx = start().await;
