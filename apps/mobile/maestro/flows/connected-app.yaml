@@ -1,0 +1,46 @@
+appId: app.tokuly.mobile
+name: See where a connected application has things sent, and disconnect it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/pay-page.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- openLink: tokuly://settings
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "settings-screen" }
+    timeout: 20000
+- scrollUntilVisible:
+    element: { id: "settings-dev-authorized" }
+    centerElement: true
+- tapOn: { id: "settings-dev-authorized" }
+# The web's page, in the app's language.
+- extendedWaitUntil:
+    visible: "hooks.example.com"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 01-connected
+- tapOn: "What is sent.*|送られること.*"
+- extendedWaitUntil:
+    visible: ".*You became friends.*|.*ともだちになった.*"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 02-what-is-sent
+- tapOn: "Disconnect|連携を解除"
+- extendedWaitUntil:
+    visible: ".*its webhooks stop sending.*|.*Webhook.*も止まるよ.*"
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 03-disconnect
+- tapOn: { text: "Disconnect|連携を解除", index: 1 }
+- extendedWaitUntil:
+    notVisible: "hooks.example.com"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 04-gone

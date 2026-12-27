@@ -13,6 +13,7 @@ import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
+import { dev } from "./api";
 
 /** A button that copies `text` and says so for a moment. */
 export function CopyButton({
@@ -154,6 +155,21 @@ export function ScopeChips({ scopes, className }: { scopes: string[]; className?
         </Chip>
       ))}
     </span>
+  );
+}
+
+/** Whether a webhook sends. */
+export function WebhookStatusChip({ status }: { status: dev.WebhookStatus }) {
+  const { t } = useTranslation("dev");
+  return (
+    <Chip
+      className={cn(
+        status === dev.WebhookStatus.ACTIVE && "bg-lime text-[#17122b]",
+        status === dev.WebhookStatus.DISABLED && "bg-danger/15 text-danger",
+      )}
+    >
+      {t(`webhooks.status.${status}`)}
+    </Chip>
   );
 }
 

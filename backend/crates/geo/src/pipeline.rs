@@ -320,7 +320,7 @@ impl Geo {
             self.push_visit_news(user_id, &ctx, &effects.visits).await?;
         }
         if push {
-            self.fan_out(user_id, Some(&state.pin), &ctx, Recipients::Friends, Cause::Live).await?;
+            self.fan_out(user_id, Recipients::Friends, Cause::Live).await?;
             self.publish_shares(user_id, &state.pin, &ctx).await;
         }
         if let Some(changes) = effects.gatherings {

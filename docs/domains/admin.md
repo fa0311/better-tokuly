@@ -224,7 +224,8 @@ cannot be held. Once the content is deleted the case is the only way to its file
 may bring them decrypted (`CreateReportRequest.evidence_asset_ids`, for such a message only): held by the same holders for the
 same time, and nobody's but the case's from the report on, the reporter's neither. In the console they are marked as sent
 by the reporter (`CaseUpload.from_reporter`), with a line that the server could not check them against what was sent. One that is on the
-list of known hashes makes the report's own case urgent; it opens none about the reporter, whose upload it is.
+list of known hashes makes the report's own case urgent, so that any decision but a dismissal removes the message too
+(`REMOVAL_REQUIRED`); it opens none about the reporter, whose upload it is.
 A moderator opens every kind of upload of a case: pictures and videos are shown, recordings played, and a file can be saved.
 A chat message that [disappears](chat.md#behaviour) is no exception. **Reported** while it is there, or within ten
 minutes after its end, staff see all of its text with every kept version, who sent it, and its uploads, for as long as

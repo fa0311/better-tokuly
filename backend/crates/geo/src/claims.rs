@@ -42,8 +42,9 @@
 //! while the account is staying in one spot — still phones report rarely)
 //! and the claim lies within reach of it: the two accuracies, a margin, and
 //! walking speed for the time since the fix, at most [`MAX_CLAIM_M`].
-//! Otherwise the verdict is "too coarse" when the latest sample was refused
-//! only for its accuracy (approximate location), and "not verified" else.
+//! Otherwise the verdict is "mocked" while the latest sample is a mock one no
+//! older than such a fix may be, "too coarse" when it was refused only for its
+//! accuracy (approximate location), and "not verified" else.
 //!
 //! What this guarantees: the real fix moves at ground speed, or jumps only
 //! after two minutes of consistent reports at the new place. The samples
@@ -242,8 +243,12 @@ fn plausible(fix: Option<&TrustedFix>, claim: &Claim, now_ms: i64) -> bool {
 #[async_trait::async_trait]
 impl PositionCheck for Geo {
     async fn check(&self, user_id: Uuid, claim: Claim) -> AppResult<Verdict> {
-        let trust = self.load_state(user_id).await?.map(|state| state.trust).unwrap_or_default();
-        Ok(trust.verdict(&claim, Utc::now().timestamp_millis()))
+        let state = self.load_state(user_id).await?.unwrap_or_default();
+        let now_ms = Utc::now().timestamp_millis();
+        Ok(match state.trust.verdict(&claim, now_ms) {
+            Verdict::NotVerified if state.mocked && now_ms - state.pin.recorded_ms <= FRESH_MS => Verdict::Mocked,
+            verdict => verdict,
+        })
     }
 }
 

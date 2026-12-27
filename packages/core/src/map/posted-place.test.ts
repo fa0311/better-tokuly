@@ -10,7 +10,7 @@ import {
 } from "./posted-place";
 
 it("says why what is posted now is not on the map, as the server told", async () => {
-  const { READY, NO_POSITION, STARTS_OFF } = geo.PostedPlace;
+  const { READY, NO_POSITION, MOCKED, STARTS_OFF } = geo.PostedPlace;
   const told = (postedPlace: geo.PostedPlace) =>
     new QueryClient().fetchQuery(
       postedPlaceQuery(
@@ -21,6 +21,9 @@ it("says why what is posted now is not on the map, as the server told", async ()
       ),
     );
   expect(postedPlaceRefusal(await told(NO_POSITION))).toBe("onTheMap.noPosition");
+  expect(postedPlaceRefusal(await told(MOCKED))).toBe("onTheMap.mocked");
+  // The app that made it up may be off by now: the first fix tells.
+  expect(postedPlaceRefusal(MOCKED, true)).toBe("onTheMap.looking");
   expect(postedPlaceRefusal(await told(READY))).toBeUndefined();
   expect(postedPlaceRefusal(await told(STARTS_OFF))).toBeUndefined();
   expect(postedPlaceStartsOff(await told(STARTS_OFF))).toBe(true);

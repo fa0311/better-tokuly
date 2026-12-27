@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { consentTo, shopApplication } from "./app-payments";
 import { type Account, createAccount, expect, PASSWORD, RpcError, rpc, test } from "./support";
 
 const TOKENS = "tokuly.dev.v1.TokenService";
@@ -582,11 +583,11 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
   await page.getByRole("checkbox", { name: /friend\.added/ }).check();
   await page.getByRole("dialog").getByRole("button", { name: "追加する" }).click();
   const secret = await takeSecret(page);
-  expect(secret).toMatch(/^tkl_whs_/);
+  expect(secret).toMatch(/^whsec_/);
   expect(await browserStorage(page)).not.toContain(secret);
 
   await expect(page).toHaveURL(/\/developers\/webhooks\/[0-9a-f-]+$/);
-  await expect(page.getByText("受信中")).toBeVisible();
+  await expect(page.getByText("動作中")).toBeVisible();
   await expect(page.getByText("まだなにも送られていないよ")).toBeVisible();
 
   // A test delivery: the dialog shows what was sent and how the endpoint answered.
@@ -617,6 +618,42 @@ test("a webhook is added, a test delivery shows in the log with its payload, and
   await expect(page.getByText("一時停止", { exact: true })).toBeVisible();
 });
 
+test("what an application has sent on is seen where it was allowed, and ends when it is withdrawn", async ({
+  page,
+  request,
+  me,
+}) => {
+  const scopes = ["dev:write", "social:read"];
+  const shop = await shopApplication(request, await createAccount(request, "maker"), scopes);
+  const token = await consentTo(request, shop, me, scopes);
+  const hook = (eventTypes: string[]) =>
+    callWithToken(request, `${WEBHOOKS}/CreateWebhook`, token, {
+      url: "https://hooks.tokuly-e2e.example.com/in",
+      eventTypes,
+    });
+  // Only what it may see itself.
+  expect((await hook(["chat.message_received"])).reason).toBe("INSUFFICIENT_SCOPE");
+  expect((await hook(["friend.added"])).status).toBe(200);
+
+  await page.goto("/developers/authorized");
+  const card = page.getByRole("listitem").filter({ hasText: "ねこのおみせ" }).first();
+  await expect(card.getByText("hooks.tokuly-e2e.example.com")).toBeVisible();
+  await card.getByText("送られること(1)").click();
+  await expect(card.getByText("ともだちになった")).toBeVisible();
+  // It is not among the person's own.
+  await page.goto("/developers/webhooks");
+  await expect(page.getByText("Webhookはまだないよ")).toBeVisible();
+
+  await page.goto("/developers/authorized");
+  await page.getByRole("button", { name: "連携を解除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "連携を解除" }).click();
+  await expect(page.getByText("連携しているアプリはないよ")).toBeVisible();
+  // Allowed again, the application starts with none.
+  const again = await consentTo(request, shop, me, scopes);
+  const left = await callWithToken(request, `${WEBHOOKS}/ListWebhooks`, again);
+  expect(left.json.webhooks ?? []).toEqual([]);
+});
+
 test("a webhook receives a signed delivery, the log shows it, and replay delivers it again", async ({
   page,
   request,
@@ -624,7 +661,7 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
 }) => {
   // A tiny receiver inside the test. The API must be able to reach this machine's loopback
   // address for it, which only a development API allows.
-  const received: { signature: string; event: string; body: string }[] = [];
+  const received: { signature: string; id: string; timestamp: string; body: string }[] = [];
   const server: Server = createServer((incoming, outgoing) => {
     let body = "";
     incoming.on("data", (chunk) => {
@@ -632,8 +669,9 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
     });
     incoming.on("end", () => {
       received.push({
-        signature: String(incoming.headers["tokuly-signature"] ?? ""),
-        event: String(incoming.headers["tokuly-event"] ?? ""),
+        signature: String(incoming.headers["webhook-signature"] ?? ""),
+        id: String(incoming.headers["webhook-id"] ?? ""),
+        timestamp: String(incoming.headers["webhook-timestamp"] ?? ""),
         body,
       });
       outgoing.writeHead(200, { "content-type": "text/plain" }).end("thanks");
@@ -666,23 +704,23 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
     await expect(detail.getByText("HTTP 200")).toBeVisible();
     await expect(detail.getByText("thanks")).toBeVisible();
 
-    // What arrived is signed with the webhook's secret: v1 = HMAC-SHA256(secret, "<t>.<body>").
+    // Signed as Standard Webhooks says, written out here: base64(HMAC-SHA256(key, "<id>.<timestamp>.<body>")).
     expect(received).toHaveLength(1);
     const first = received[0];
     if (!first) throw new Error("no delivery arrived");
-    expect(first.event).toBe("ping");
-    const parts = new Map(
-      first.signature.split(",").map((part) => part.split("=") as [string, string]),
-    );
-    const expected = createHmac("sha256", webhook.secret)
-      .update(`${parts.get("t")}.${first.body}`)
-      .digest("hex");
-    expect(parts.get("v1")).toBe(expected);
+    expect(JSON.parse(first.body).type).toBe("ping");
+    const expected = createHmac(
+      "sha256",
+      Buffer.from(webhook.secret.replace(/^whsec_/, ""), "base64"),
+    )
+      .update(`${first.id}.${first.timestamp}.${first.body}`)
+      .digest("base64");
+    expect(first.signature).toBe(`v1,${expected}`);
 
     await detail.getByRole("button", { name: "もう一度送る" }).click();
     await expect(page.getByText("もう一度送ったよ！")).toBeVisible();
     await expect.poll(() => received.length).toBe(2);
-    expect(JSON.parse(received[1]?.body ?? "{}").id).toBe(JSON.parse(first.body).id);
+    expect(received[1]?.id, "the same message to who receives it").toBe(first.id);
   } finally {
     server.close();
   }

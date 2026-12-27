@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { common, type plans } from "@tokuly/api";
 import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
+import { wayToPlan } from "@tokuly/core/plans";
 import type { ReactNode } from "react";
 import { commentsAt } from "#/features/comments";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
@@ -24,8 +25,7 @@ export function usePlanRuns(
   const { t } = useTranslation("plans");
   const router = useRouter();
   const respond = useRespond(plan);
-  const at = plan.place?.location;
-  const wayThere = useWayThere(at && { lat: at.lat, lng: at.lng, name: plan.place?.name ?? "" });
+  const wayThere = useWayThere(wayToPlan(plan));
   const share = useShareEntries(
     { type: common.SubjectType.PLAN, id: plan.id },
     { title: plan.title },

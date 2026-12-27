@@ -41,7 +41,8 @@ their ghost rule.
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
   to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.
 - Gatherings: friends within a short distance for a short time ("N人が集合中!"). Trips: a destination, ETA and
-  optional arrival notice, shared with chosen friends or all friends. Place alerts: a one-time or recurring alert
+  optional arrival notice, shared with chosen friends, all friends or
+  [the friends in a plan](#on-the-way-to-a-plan). Place alerts: a one-time or recurring alert
   about a friend arriving at or leaving a place, needing the subject's approval when recurring. Both apps read and
   change trips, alerts and live links with the same code (`trips`, `alerts`, `shares`, `ghost` in `@tokuly/core/map`),
   and `geoEventTold` brings every pushed `GeoEvent` into what they read and says what is worth a toast. SOS: the people
@@ -341,7 +342,7 @@ its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
 It is absent while the setting `share_posts_on_map` is off, and starts on, but off while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
 the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
-fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
+fresh position at all that no other app made up, from the check that decides it at the post (`postable`); without one the choice is dimmed and
 says why. While a composer is open the client
 takes one fix as it opens and one a minute and sends it (`postingFixQuery` with each client's `reportFreshFix`), then
 asks again: what is posted goes where the author is now, not where the last map left them. Only a device that already
@@ -435,6 +436,24 @@ much as any plan says.
 
 An SOS ends the picking.
 
+### On the way to a plan
+
+「向かう」 of a plan the person is in starts a trip that leads to the plan (`Destination.plan_id`), to its place. The
+plan's page and its flag on the map say who is on their way and when they arrive, and who is there (`ListPlanTrips`: a
+person's last trip, for a day after it ended), and lead to them on the map.
+
+**It is for the traveller's friends in the plan, and among them for whoever sees the traveller precisely**, like any trip.
+People in a plan need not be friends: those who are not see nothing, and the page does not say that anybody is missing.
+The app says before the start whom it is for; a list of people beside the plan is refused (`PLAN_TRIP_SHARED`).
+
+**It follows who is in the plan.** Who joins, or becomes the traveller's friend, sees it from then on. Who leaves,
+declines or is taken out sees it no more, and it is taken off their screen (`trip_gone`); when the traveller does, it goes
+on for themselves alone. The plans domain says who is in a plan (`tokuly_core::outings`) and never where anybody is.
+
+A running trip keeps the place it set out for when the plan's place changes. A plan that is over, cancelled or without a
+point on the map starts none of these; its 「向かう」, and that of somebody who declined, is a trip to the place for all
+friends.
+
 ### Echoes
 
 Whoever walks past the spot where a friend posted something, or they themselves a year ago, sees it come up on the live
@@ -523,7 +542,7 @@ browser or by a changed client opens a drop like a true one.
 
 | Reason | When |
 |---|---|
-| `DROP_POSITION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
+| `LOCATION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
 | `DROP_NOT_HERE` | they are somewhere else. Nothing says how far |
 | `DROP_POSITION_STALE` | no position, an old one, or sharing is off. With sharing off the sheet says so and leads to the setting |
 | `DROP_GONE` | see above |
@@ -582,10 +601,14 @@ A place is public, for friends or private (home, work and school always private)
 
 Claimed positions (`tokuly_geo::claims`): social matches nearby discovery and bumps on a position the client sends and
 asks this domain first (`tokuly_social::claims::PositionCheck`, plugged in by `Geo::new`). The answer is a verdict on
-the caller's own claim (plausible, not verified, too coarse), never a position or distance; ghost rules play no part.
+the caller's own claim (plausible, not verified, too coarse, mocked), never a position or distance; ghost rules play no part.
 The real fix is the newest accurate, unmocked sample that follows from the last one at a plausible speed; a jump
 becomes real only after consecutive consistent fixes over a couple of minutes, and a mock sample drops it (the app passes
-on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). The limit:
+on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). While the newest position is
+such a one, every place that needs a true one refuses in the same words, never with "turn on location":
+`LOCATION_MOCKED` (`tokuly_social::claims::mocked`) for nearby, a bump and opening a drop, `POSTED_PLACE_MOCKED` for
+the place of a post. Footprints and trails leave it out without a message each time; the setting that keeps them,
+`record_history`, says so. The limit:
 samples are the device's word, so a device that fakes a believable track moves its real fix there.
 
 ## For other domains
@@ -632,7 +655,8 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
 - `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
   gatherings, samples ignored; unbanned: the pin is pushed again.
-- `social.friend.accepted` — each gets the other's pin at once.
+- `plans.plan.people_changed` — the trips to the plan follow who is in it.
+- `social.friend.accepted` — each gets the other's pin at once, and the other's trip to a plan both are in.
 - `social.friend.removed` — removal pushed to both; ghost overrides, place alerts and trips between them dropped; each
   leaves the other's trip share lists and active SOS; non-public places saved from each other are un-saved.
 - `social.user.blocked` — drops the same but pushes nothing, because a block between friends also ends the friendship
@@ -675,15 +699,25 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
   [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
   would tell them how much is read for others, a frozen friend among them.
+- `trip_gone` — to whoever saw a trip to a plan and is no longer in its company. It carries the trip's `revision`, so a
+  `trip_updated` from before brings nothing back.
 - `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
   that knows its end takes no later word that it runs, and sounds no alarm.
 - `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
-A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered
-per recipient (`removal_sequence`) when their app watches, and a snapshot carries the count it was read at, so a
-snapshot that answers after such a push neither brings back the removed user nor drops the new one. Any other pin (a
-friend's first position too) has no number: a client keeps it against a snapshot that was on its way when it came.
+A removal, and the `location` that follows a change of who is on the recipient's map or how they are seen (a new
+friend, a lifted ban, another ghost rule), are numbered per recipient (`removal_sequence`) when their app watches. A
+snapshot carries the count it was read at, so one that answers after such a push neither brings back the removed user
+nor drops the new one. Any other pin (a friend's first position too) has no number: a client keeps it against a
+snapshot that was on its way when it came.
+
+Every pin says at which count it was read (`location_read_sequence`), and a client drops one read before the last
+numbered push about the same user: a precise position that was on its way does not come back after the blur or the end
+of the friendship. The number is drawn before the reading it is pushed with, and the pin is read before the rules it
+goes out under (`Geo::fan_out`). The count is the recipient's own and moves only with what they are sent; one that
+began when an unseen friend moved would tell them so, so only a push to them or their own snapshot begins it. It begins
+at the clock's milliseconds, above any count that was lost.
 What these pushes do to a map is `friendsTold` and `keepSnapshots` (`packages/core/src/map/sync.ts`), in both apps.
 A friend who stops sharing is pushed as a pin that says so, where they were last seen; freezing pushes nothing.
 
@@ -710,7 +744,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 | `geo.drop` | the friends a [drop](#drops) is for | Who and where, never what. Opens the drop at its pin. |
 | `geo.new_region` | the user (no actor) | First time in a country or first-level subdivision, except where the account starts. |
 | `geo.import_completed` | the user (no actor) | What an import added. |
-| `geo.trip_started` | friends a trip was explicitly shared with, as far as they may see it | Not for trips shared with all friends. |
+| `geo.trip_started` | friends a trip was explicitly shared with, or in the plan it leads to, as far as they may see it | Not for trips shared with all friends. |
 | `geo.trip_arrived` | friends who may see the trip | Only with `notify_on_arrival`; written in the transaction that ends the trip, exactly once. |
 | `geo.place_alert_set` / `geo.place_alert_request` | the subject | A one-time alert is active / a recurring one awaits approval. |
 | `geo.place_alert_response` | the owner | Approved or declined. |

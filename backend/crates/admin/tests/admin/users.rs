@@ -9,6 +9,10 @@ use tokuly_proto::{admin::*, common::PageRequest};
 use tokuly_testkit::{TestApp, TestUser};
 use uuid::Uuid;
 
+/// Held by a test that writes old corrections of a birthdate to the audit log and applies a migration of them: 1608
+/// takes the dates out of the entries of every test in the database, and 1604 reads them.
+static OLD_CORRECTIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn search(app: &TestApp, staff: &TestUser, request: SearchUsersRequest) -> SearchUsersResponse {
     app.call(&format!("{USERS}/SearchUsers"), Some(staff), &request).await.unwrap()
 }
@@ -750,6 +754,7 @@ async fn a_correction_is_previewed_by_the_ages_of_this_server() {
 #[tokio::test]
 async fn the_dates_in_the_audit_log_move_to_the_record() {
     let (app, _admin) = start().await;
+    let _alone = OLD_CORRECTIONS.lock().await;
     let (user, moderator) = (app.user("user").await, app.user("mod").await);
     sqlx::query(
         "INSERT INTO admin_audit_log (action, actor_id, target_user_id, reason, before, after) VALUES
@@ -792,11 +797,11 @@ async fn the_dates_in_the_audit_log_move_to_the_record() {
     }
 }
 
-/// Migration 1604: the corrections from before `users.answers_void_before` are read from the audit log. It only
-/// ever raises the mark of accounts with such an entry, so it runs beside the other tests.
+/// Migration 1604: the corrections from before `users.answers_void_before` are read from the audit log.
 #[tokio::test]
 async fn what_was_answered_while_too_young_is_void_after_the_corrections_already_in_the_log_too() {
     let (app, _admin) = start().await;
+    let _alone = OLD_CORRECTIONS.lock().await;
     let at = |time: &str| time.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
     // The date a correction of 2026-12-01 replaced, the zone, whether it is about a birthdate, and the mark.
     let cases = [

@@ -94,6 +94,11 @@ describe("list previews", () => {
     expect(media1([attachment(media.AssetKind.VIDEO)])).toBe("🎬 動画");
     expect(media1([attachment(media.AssetKind.AUDIO)])).toBe("🎤 ボイスメッセージ");
     expect(media1([attachment(media.AssetKind.FILE, "宿題.pdf")])).toBe("宿題.pdf");
+    const mixed = [media.AssetKind.VIDEO, media.AssetKind.IMAGE, media.AssetKind.ANIMATION];
+    expect(media1(mixed.map((kind) => attachment(kind)))).toBe("🎬 動画 📷 写真 2枚");
+    expect(
+      media1([attachment(media.AssetKind.IMAGE), attachment(media.AssetKind.FILE, "宿題.pdf")]),
+    ).toBe("📷 写真 📎 ファイル");
   });
 });
 

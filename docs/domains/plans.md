@@ -65,6 +65,8 @@ and a calendar view of the month.
   (Tokuly Bot, with their leave). A plan keeps, per field, everyone who ever wrote its title or place, former
   organizers too, so their words leave only with all their consent and past no block (chat withholds them). A block
   does not take the plan itself out: what is missing would tell about it.
+- `tokuly_core::outings` (`OutingSource for Plans`) — a plan's place, whether it is still ahead, and who is in it and has
+  not declined, for [trips to a plan](geo.md#on-the-way-to-a-plan). Geo decides who sees the way.
 
 ## Events
 
@@ -75,6 +77,8 @@ Emitted:
 
 - `plans.plan.created` — a plan was created by `CreatePlan`, or by finalizing a poll (`poll_id` set). `starts_at` is
   null while the time is to be decided.
+- `plans.plan.people_changed` — who is in a plan and has not declined changed, or the plan is gone. It names the plan
+  only; the payload is in `tokuly_core::outings`.
 - `subject.deleted` — a plan was deleted (`SUBJECT_TYPE_PLAN`): its host's account was erased and nobody was left to
   take it over. A cancelled plan stays readable and is not announced.
 

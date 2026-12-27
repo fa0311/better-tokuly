@@ -369,7 +369,7 @@ async fn deleting_a_bot_deletes_its_account() {
         ctx.app.call(&format!("{BOT_SERVICE}/ListBots"), Some(&owen), &ListBotsRequest::default()).await.unwrap();
     assert!(listed.bots.is_empty());
     let left: (i64, i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM dev_bots WHERE user_id = $1 AND deleted_at IS NULL), (SELECT count(*) FROM dev_tokens WHERE user_id = $1), (SELECT count(*) FROM dev_webhooks WHERE account_id = $1)",
+        "SELECT (SELECT count(*) FROM dev_bots WHERE user_id = $1 AND deleted_at IS NULL), (SELECT count(*) FROM dev_tokens WHERE user_id = $1), (SELECT count(*) FROM dev_webhook_holders WHERE account_id = $1)",
     )
     .bind(account_id)
     .fetch_one(&ctx.app.core.db)

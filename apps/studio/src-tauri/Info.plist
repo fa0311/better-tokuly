@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged into the app bundle's Info.plist by the Tauri CLI. macOS shows these when the studio
-     first asks for the camera and the microphone (going live from the app, without OBS). -->
+     first asks for the camera and the microphone (going live from the app, without OBS), and for
+     the local network: WebRTC, which the monitor plays over, makes it ask even when the server is
+     on the internet. -->
 <plist version="1.0">
   <dict>
     <key>NSCameraUsageDescription</key>
     <string>Tokuly Studio はカメラの映像をライブ配信に使います。 / Tokuly Studio uses your camera for your live stream.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Tokuly Studio はマイクの音声をライブ配信に使います。 / Tokuly Studio uses your microphone for your live stream.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Tokuly Studio は配信の映像を遅れなく確認するために使います。許可しなくても、少し遅れて確認できます。 / Tokuly Studio uses it to show your stream without delay. Without it, you see your stream a few seconds late.</string>
   </dict>
 </plist>

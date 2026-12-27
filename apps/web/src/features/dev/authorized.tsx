@@ -13,6 +13,7 @@ import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
+import { HeldWebhooks } from "./held-webhooks";
 import { SquareImage } from "./image-field";
 import { Ago, Notice, When } from "./parts";
 import { ScopeMeanings } from "./scope-picker";
@@ -87,6 +88,7 @@ export function AuthorizedAppsScreen() {
                     <ScopeMeanings scopes={row.scopes} />
                   </div>
                 </details>
+                <HeldWebhooks webhooks={row.webhooks} />
                 <div className="mt-3 flex justify-end">
                   <Button variant="danger" size="sm" onClick={() => setRevoking(row)}>
                     {t("authorized.revoke")}
