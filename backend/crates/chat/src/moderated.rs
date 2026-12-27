@@ -12,8 +12,11 @@
 //! taken down; for an upload, and for a stamp somebody made themselves, when
 //! it is sent, since screening looks later and a message can be unsent before
 //! that. What no case was asked about goes with the upload or the stamp.
+//!
+//! A message and a persona outlive the account behind them. An account that is
+//! erased is not written down (`existing_account`), and is taken out ([`erase`]).
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::common::SubjectType;
 
 use crate::{Chat, model::kind};
@@ -30,8 +33,8 @@ const FORGET_BATCH: i64 = 500;
 pub(crate) async fn keep_message(conn: &mut PgConnection, message_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO chat_moderated (subject_type, subject_id, conversation_id, author_id, there)
-         SELECT $1, x.id, x.conversation_id, x.sender_id,
-                ARRAY(SELECT p.user_id FROM chat_personas p WHERE p.conversation_id = x.conversation_id)
+         SELECT $1, x.id, x.conversation_id, existing_account(x.sender_id),
+                existing_accounts(ARRAY(SELECT p.user_id FROM chat_personas p WHERE p.conversation_id = x.conversation_id))
          FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id
          WHERE x.id = $2 AND c.kind = $3
          ON CONFLICT DO NOTHING",
@@ -47,7 +50,7 @@ pub(crate) async fn keep_message(conn: &mut PgConnection, message_id: Uuid) -> A
 /// Before a group is deleted: who has been there, for the cases about it.
 pub(crate) async fn keep_members(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
     sqlx::query(
-        "UPDATE chat_moderated SET there = ARRAY(SELECT user_id FROM chat_personas WHERE conversation_id = $1)
+        "UPDATE chat_moderated SET there = existing_accounts(ARRAY(SELECT user_id FROM chat_personas WHERE conversation_id = $1))
          WHERE conversation_id = $1",
     )
     .bind(conversation_id)
@@ -129,27 +132,25 @@ pub(crate) async fn erase(core: &Core, account: Uuid) -> AppResult<()> {
 }
 
 impl Chat {
-    /// Site moderation only: who wrote a message of an anonymous group. `None`
-    /// for every other message, whose resolver names its sender.
-    pub async fn author_for_moderation(&self, message_id: Uuid) -> AppResult<Option<Uuid>> {
-        let known: Option<Option<Uuid>> =
-            sqlx::query_scalar("SELECT author_id FROM chat_moderated WHERE subject_type = $1 AND subject_id = $2")
-                .bind(MESSAGE as i32)
-                .bind(message_id)
-                .fetch_optional(&self.core.db)
-                .await?;
-        if let Some(author) = known {
-            return Ok(author);
-        }
+    /// Site moderation only: a message of an anonymous group hides its author,
+    /// who is whoever wrote it. Nothing is known here of every other message,
+    /// whose resolver names its sender.
+    pub async fn authorship_for_moderation(&self, message_id: Uuid) -> AppResult<Authorship> {
+        // What was written down for its cases stands for a message that is gone.
         let author: Option<Option<Uuid>> = sqlx::query_scalar(
-            "SELECT x.sender_id FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id
-             WHERE x.id = $1 AND c.kind = $2",
+            "SELECT author_id FROM (
+                 SELECT author_id, 0 AS turn FROM chat_moderated WHERE subject_type = $1 AND subject_id = $2
+                 UNION ALL
+                 SELECT x.sender_id, 1 FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id
+                 WHERE x.id = $2 AND c.kind = $3) known
+             ORDER BY turn LIMIT 1",
         )
+        .bind(MESSAGE as i32)
         .bind(message_id)
         .bind(kind::ANONYMOUS)
         .fetch_optional(&self.core.db)
         .await?;
-        Ok(author.flatten())
+        Ok(author.map_or_else(Authorship::default, Authorship::hidden))
     }
 
     /// Site moderation only: whether `user_id` is, was or asked to be in the
@@ -202,6 +203,18 @@ impl Chat {
         .bind(subject_type as i32)
         .bind(subject_id)
         .bind(user_id)
+        .fetch_one(&self.core.db)
+        .await?)
+    }
+
+    /// Site moderation only: whether an anonymous group was shown this upload, or
+    /// this stamp somebody made themselves, also when it is gone.
+    pub async fn was_shown_unnamed(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM chat_moderated WHERE subject_type = $1 AND subject_id = $2)",
+        )
+        .bind(subject_type as i32)
+        .bind(subject_id)
         .fetch_one(&self.core.db)
         .await?)
     }

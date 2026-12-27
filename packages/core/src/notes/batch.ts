@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { type notes, toMillis } from "@tokuly/api";
-import { type ClientSource, readBeside, reread } from "../query";
+import { type ClientSource, readBeside, readInTurn, reread } from "../query";
 import { together } from "../query/together";
-import { patchNote, withNumbersOf } from "./cache";
+import { noteAgain, patchNote, withNumbersOf } from "./cache";
 import { notesKeys } from "./keys";
 
 /** `BatchGetNotes` takes at most this many IDs. */
@@ -35,18 +35,23 @@ export function noteLoader(client: ClientSource<typeof notes.NoteService>): Note
  *
  * The answer, with what was pushed while it was on its way, takes the place of every cached copy. A copy
  * edited later than the answer keeps its words. The note's own query, if any, is read again (`reread`: a
- * read in flight may be older). Resolves to whether the note is gone, which the app then hides.
+ * read in flight may be older). Resolves to whether the note is gone, which the app then hides; asked for while
+ * the note is being read, it is read once more after that, and who asked first is told.
  */
 export async function readNoteAgain(
   queryClient: QueryClient,
   load: NoteLoader,
   noteId: string,
 ): Promise<boolean> {
-  void reread(queryClient, [notesKeys.note(noteId)]);
-  const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
-  if (fresh)
-    patchNote(queryClient, noteId, (note) =>
-      toMillis(note.editedAt) > toMillis(fresh.editedAt) ? withNumbersOf(note, fresh) : fresh,
-    );
-  return fresh === null;
+  let gone = false;
+  await readInTurn(queryClient, noteAgain(noteId), async () => {
+    void reread(queryClient, [notesKeys.note(noteId)]);
+    const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
+    if (fresh)
+      patchNote(queryClient, noteId, (note) =>
+        toMillis(note.editedAt) > toMillis(fresh.editedAt) ? withNumbersOf(note, fresh) : fresh,
+      );
+    gone = fresh === null;
+  });
+  return gone;
 }

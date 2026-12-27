@@ -197,6 +197,12 @@ nobody else is: "gone" says that something was there.
   others `trip_gone` and writes down who has it. Whatever changes who sees a person comes through `Geo::update_maps`,
   which goes over the trips of theirs and those towards them; what changes the trip's own audience (its plan, its share
   list, its end, its deletion) goes through the same function.
+- **An end is told even if whoever stored it is gone.** A trip that is over and a timed rule whose time is up are found
+  once: nothing comes back to them. So the transaction that stores such an end owes the telling (job `geo.tell`,
+  `crates/geo/src/owed.rs`), and the job is the only place that does it. It goes by what is on file when it runs, and may
+  run late or twice. A change that somebody comes back to after a failure (the event is handled again, the next sample
+  arrives, the person taps again) is told right after its commit. So are, for now, the end of an SOS, gatherings and
+  lapsed shares and alerts, to which nobody comes back (#3010).
 - **What is delivered goes by the rules of its delivery.** An arrival time that was on its way when sight was lost has no
   higher `revision` than the `trip_gone`, and an app leaves it out. A trip that is back in sight has a higher one. The
   number says that somebody gained sight, to whoever counts the others; not who, nor where anybody is.
@@ -213,6 +219,20 @@ nobody else is: "gone" says that something was there.
 | the account is suspended or deleted | removed | `trip_gone`; with a deleted friend a trip towards them goes from its traveller too |
 | the plan is left, declined or gone | stays | `trip_gone` |
 | the history is deleted | stays | `trip_gone` for one still in its plan's list |
+
+**The open page of a live share** (`/share/<token>`) has no viewer Tokuly knows: the link is a grant of its own. It is
+over for everybody at once, and says so in place of the map, when nobody may have the person on a map any more or the
+grant itself ends. One function says it (`Geo::tell_shares_over`); a link of a suspended or deleted account opens
+nothing from that moment, and an open page's stream looks again every 30 seconds in case it was not told.
+
+| Cause | The open page |
+|---|---|
+| the account is suspended | over, for good: a lifted ban does not open it again |
+| the account is deleted | over; one whose deletion is only scheduled is on friends' maps still, and on the page |
+| the share is switched off, or its time is up | over |
+| the person stops sharing | the pin where it was, paused, as friends have it |
+| ghost mode, for everybody or for some | goes on: whoever makes a link shows their position to those who have it |
+| a friendship ends, a block | goes on: nobody knows who has the page open. The person can switch the share off |
 
 A circle decides about posts, drops and stories, not about pins and trips: leaving one takes those away
 ([below](#what-leaves-a-map-says-so)).
@@ -680,13 +700,13 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 
 - `identity.user.deleted` — every row about the user goes (places with their photos and search documents, visits,
   nights, cells, trips, alerts, SOS, shares, ghost rules, bumps), their raw points in ClickHouse, live state and
-  geoindex entry; live shares end; they leave other people's active SOS.
+  geoindex entry; live shares [end](#losing-sight-is-told); they leave other people's active SOS.
 - `identity.user.privacy_changed` — rebuilds the cached context, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
-- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
-  gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
+- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, live shares ended, off
+  the geoindex, out of gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
   not hold the removal up, of the pin or from a gathering that is on a map, and brings nothing back: the index and the
   gathering's rows are cleared under the account's pipeline lock, after it, and news of a visit or a share goes by the
   rows of the moment it is told (`tokuly_geo::sight`).
@@ -756,7 +776,7 @@ A friend who stops sharing is pushed as a pin that says so, where they were last
 
 Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared
 open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on servers that keep guests out too. When a share ends
-(revoked, expired, account deleted) its topic is closed after `location_removed_user_id`.
+([causes](#losing-sight-is-told)) its topic is closed after `location_removed_user_id`.
 
 ## Notifications
 
@@ -801,6 +821,8 @@ Search documents: kind `place` for public places.
   `ReportLocations` also flushes before returning; a ClickHouse outage buffers rows and never fails location sharing.
 - Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
   those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
+- Job `geo.tell` (`Geo::tell_owed`) — tells open apps that a trip or a timed ghost rule ended
+  ([owed](#losing-sight-is-told) by the transaction that ended it).
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
   shares, place alerts that waited too long, abandoned or overlong trips, gathering members silent too long, and drops whose time is up (a
   read asks the clock itself, so this is for maps that are open).

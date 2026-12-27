@@ -47,3 +47,23 @@ export function read(secret: string, headers: Record<string, string>, body: stri
   // Throws when the signature is wrong or more than five minutes old.
   return new Webhook(secret).verify(body, headers);
 }`;
+
+/** The one step that proves a host: a receiver that answers the challenge, as a `fetch` handler. */
+export const WEBHOOK_CHALLENGE_EXAMPLE = `import { Webhook } from "standardwebhooks";
+
+// secret: "whsec_…" of the webhook this address belongs to.
+export async function receive(secret: string, request: Request): Promise<Response> {
+  const webhook = new Webhook(secret);
+  const challenge = request.headers.get("webhook-challenge");
+  if (challenge) {
+    // Not an event: answer, and do nothing else.
+    const answer = webhook.endpointVerificationResponse(challenge);
+    return new Response(null, {
+      status: 204,
+      headers: { "webhook-challenge-response": answer },
+    });
+  }
+  const event = webhook.verify(await request.text(), Object.fromEntries(request.headers));
+  // … do something with the event
+  return new Response(null, { status: 204 });
+}`;

@@ -209,9 +209,12 @@ impl Community {
             Post::Reply(_) => "SELECT 1 FROM community_replies WHERE id = $1 FOR UPDATE",
         };
         sqlx::query(lock).bind(report.subject_id).execute(&mut *tx).await?;
+        // Whoever was erased since their membership was read does not count, as if
+        // the erasure had come first and they were no member any more.
         sqlx::query(
             "INSERT INTO community_reports (subject_type, subject_id, reporter_id, community_id, report_id)
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (subject_type, subject_id, reporter_id) DO NOTHING",
+             SELECT $1, $2, reporter, $4, $5 FROM existing_account($3) AS reporter WHERE reporter IS NOT NULL
+             ON CONFLICT (subject_type, subject_id, reporter_id) DO NOTHING",
         )
         .bind(report.subject_type)
         .bind(report.subject_id)

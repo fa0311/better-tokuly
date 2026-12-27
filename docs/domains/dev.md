@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2417` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2418` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps, `2411` staff's decisions on mini apps, `2412` a mini app's consents beside the consent screen's, and which of them a token is from, `2413` webhook attempts as jobs only, `2414` payments to an application's owner, `2415` their trials, `2416` where they lead back to, `2417` whose a webhook is, `2418` where webhooks go and whether it is proved), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`, `AppPaymentService`). Depends on `identity`
 and `wallet`.
 
@@ -28,12 +28,14 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
+- **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
+  personal or bot token with the scope can: having the host of a webhook proved.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
   or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
-  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
-  talks, location history from before Tokuly, running applications and bots (webhooks a token
-  sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, a mission's
+  reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history from before Tokuly,
+  running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
   public card, the scope catalogues, the reference. It also reads the mini app store, which takes an account and is
@@ -68,6 +70,23 @@ the person allowed it: a mini app's `profile` gives the name and picture, and a 
 account it is (`GetCurrentToken`: Tokuly's ID, name and handle;
 [mini apps](../develop/miniapps.md#security-model)), which the consent screen, the device page and the mini app's sheet
 say in one sentence. An application without a mini app meets the ID of its own only in its payments.
+
+### Coins a token brings in
+
+Spending takes `wallet:write`; collecting coins for the person takes a scope whose words name those coins, or the call
+is session only. Every way a call ends in more coins for the token's account:
+
+- `ClaimDailyBonus`: `wallet:write` names it.
+- `ClaimMission`: no scope names it, so it is session only. An application shows what is claimable (`ListMissions`) and
+  leaves the button to Tokuly.
+- The reward of a round of compliment polls (`Vote`) and the coins of a new level: nothing collects them. The server owes
+  them for what the person's scopes do name (voting, posting, a chat) and pays them by itself, now or from a worker.
+  `ListMissions`, `GetProgress` and `GetRound` pay what was owed before and decide nothing.
+- A refund (`RefundAppPayment` to who paid; a pack, a streak or a live gift that could not be delivered) returns coins that
+  were spent.
+- Impression earnings ([monetization](monetization.md), off by default): a timer pays them for what other people viewed. No
+  call collects them.
+- Buying coins, and taking back a payout request: session only.
 
 ### Webhooks
 
@@ -133,10 +152,40 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
 - Deliveries come in no particular order (several go to one endpoint at a time, and a retried one comes after newer
   ones), and one may arrive twice. Receivers go by `timestamp` for the order and `webhook-id` for what they have seen.
 - Only `https` URLs, connected to an address verified public when resolved (no loopback, private, link-local, CGNAT,
-  multicast or reserved ranges), without proxy. All webhooks about one person (their bots' and those of
-  the applications they use included) may send a capped number of
-  deliveries a minute to one host; the rest are dropped, not queued, so webhooks cannot be aimed at someone's server
-  as a flood.
+  multicast or reserved ranges), without proxy.
+- **How much goes to one host** is counted per minute for its registered name (`Host::registrable`: every spelling,
+  port and subdomain of `example.com` is one; each customer of a service on the Public Suffix List is their own, and so is an IP address), in
+  Valkey, in two budgets: one per person (`TOKULY_DEV_WEBHOOK_RATE_PER_MINUTE`; their bots' webhooks and those of the
+  applications they use included), and one for everybody on the server together towards a host that is not proved
+  (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
+  webhooks nor with many people. A request takes its place in both or in neither, and there is one function that sends
+  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays and pings count here, challenges
+  in budgets of their own (below).
+- What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
+  (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
+  says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
+- **A host proves that it wants webhooks** by the
+  [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
+  of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
+  `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). The body is
+  that of a ping. The specification holds back every event until then; here they flow within the shared budget.
+- **Only the owner asks for a proof**, with a session or a token they made (`Own` in `api_access.rs`, else
+  `OWN_TOKEN_REQUIRED`): of their own webhooks with `ProveWebhookHost`, of their application's with
+  `ProveAppWebhookHost`. Who allowed the application cannot, with its token. An application's host is challenged through
+  a webhook the owner has there under the application, if there is one: anybody who allows it can make one whose secret
+  its server does not know.
+- **Challenges are no deliveries**: they take nothing from the two budgets of those, and those nothing from them. The
+  proof is the way out of the shared budget, so other people's traffic must not close it. They have two limits per
+  registered name and hour: 3 for each person who asks, whatever they own, and 60 for everybody on the server. A refusal
+  names the limit (`attempt.over_budget`) and when to try again (`retry_at`). What remains: twenty accounts that work
+  together can keep one name from being proved for as long as they are the first to ask when the hour is over.
+- The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
+  (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
+  there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
+  host needs its own proof, another path or port of the same host does not (the specification asks for a check at every
+  change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
+  application or person only. Every webhook has a destination (`NOT NULL`). It goes, and its proof with it, in the hourly
+  housekeeping after the last webhook to the host is gone, but not within a day of the last one that was pointed there.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.
@@ -186,7 +235,7 @@ milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage`
 A person pays an application's owner in coins (`AppPaymentService`, `payments.rs`, `dev_app_payments`).
 
 - **What is sold is the developer's business.** A payment is a title the person reads (1 to 80 characters), an
-  amount (1 to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
+  amount (the least of which a coin is left after the fee, 2 at 30 %, to `max_app_payment` coins) and a reference of the developer's own. Tokuly keeps no catalogue and no
   record of what was bought. This is the shape of
   [Telegram's payments for digital goods](https://core.telegram.org/bots/payments-stars) (an invoice with a
   payload, delivered on `successful_payment`), not a catalogue of products with entitlements as
@@ -315,7 +364,7 @@ Consumed:
   - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
     once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
-    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, the webhooks about it with their logs, and its bots (whose
+    their mini apps), the authorizations it gave (a mini app's among them), the list of mini apps it used, the webhooks about it with their logs, its proofs of hosts, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.
   - `dev.bot.transferred` — its own event: every direct conversation of the bot gets the new-owner notice, keyed on the
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.
@@ -346,7 +395,7 @@ System notices (no actor, inbox + push):
 Two consumers; job `dev.webhook.deliver` (`DeliverJob { delivery_id }`, one attempt at a
 delivery, claimed in the database first so it is idempotent), queued in the transaction that stores the delivery or
 records the attempt before it, at the time the retry is due; hourly job `dev.housekeeping` (delivery log past its retention,
-OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
+OAuth token pairs that are used up, the webhooks of credentials that ran out or lost `dev:write`, destinations no webhook goes to, the ownership records of bots deleted past the retention: their `dev_bots` rows and their accounts' owners; payments nobody confirmed, a day after they ran out). Attempts at one webhook are settled one at a time (row lock), so
 a webhook is disabled and its owner told exactly once and an attempt in flight meanwhile is recorded but not retried.
 
 ## Registrations
@@ -361,7 +410,7 @@ a webhook is disabled and its owner told exactly once and an attempt in flight m
 `TOKULY_DEV_*`: per-account caps (tokens, applications, bots, bot tokens, webhooks), the request rate tiers
 (`standard`, `elevated`), OAuth lifetimes (access token, refresh token, authorization code, device code and poll
 pause), the rotated-secret overlap, the webhook delivery numbers (timeout, attempts, retry pause, disabling thresholds,
-per-host rate, log retention), the retention of bot ownership records, payments to applications (`app_payments`,
+rates per person and per host, log retention), the retention of bot ownership records, payments to applications (`app_payments`,
 `max_app_payment`, `app_payment_fee_percent`; [for operators](../operate/configuration.md#selling-coins-and-paying-out)), and two development-only switches that make
 startup fail in production (`TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE`, `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK`). Keys and
 defaults are in `tokuly.example.toml`.

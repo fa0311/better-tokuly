@@ -143,7 +143,7 @@ pub fn requested_type(value: EnumValue<SubjectType>) -> AppResult<SubjectType> {
     }
 }
 
-fn not_found() -> AppError {
+pub(crate) fn not_found() -> AppError {
     AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you")
 }
 

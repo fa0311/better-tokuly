@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
-import { engagementKeys, subjectTypeKey } from "@tokuly/core/engagement";
+import { engagementKeys, isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -18,6 +18,7 @@ const STATUS: Record<engagement.ReportStatus, string> = {
   [engagement.ReportStatus.ACTION_TAKEN]: "actionTaken",
   [engagement.ReportStatus.NO_ACTION]: "noAction",
   [engagement.ReportStatus.SUPERSEDED]: "superseded",
+  [engagement.ReportStatus.ACCOUNT_DELETED]: "accountDeleted",
 };
 
 /** "通報履歴", as the web's `ReportsList`: what the viewer reported, newest first, each with where it stands. */
@@ -89,7 +90,12 @@ export function ReportsList({ testID }: { testID?: string }) {
                   {t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
                 </Text>
                 <Text numberOfLines={2} className="text-[15px] font-bold text-ink">
-                  {report.subjectTitle || t("subjects.untitled")}
+                  {report.subjectTitle ||
+                    t(
+                      isDeletedAccount(report.subject)
+                        ? "report.mine.deletedAccount"
+                        : "subjects.untitled",
+                    )}
                 </Text>
               </View>
               {report.subjectPath ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
@@ -99,7 +105,12 @@ export function ReportsList({ testID }: { testID?: string }) {
             ) : null}
             {resolved ? (
               <Text className="text-xs font-bold text-ink-faint">
-                {t("report.mine.resolvedOn", { date: date(resolved) })}
+                {t(
+                  report.status === engagement.ReportStatus.ACCOUNT_DELETED
+                    ? "report.mine.endedOn"
+                    : "report.mine.resolvedOn",
+                  { date: date(resolved) },
+                )}
               </Text>
             ) : null}
           </View>

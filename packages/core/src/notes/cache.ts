@@ -6,6 +6,9 @@ import type { TimelineData } from "./timeline";
 
 export type ThreadData = InfiniteData<notes.GetNoteThreadResponse, string>;
 
+/** The read of a note that is out of date (`readInTurn`): no push of its numbers is applied meanwhile. */
+export const noteAgain = (noteId: string) => `note:${noteId}`;
+
 const NOTE_TYPE = "tokuly.notes.v1.Note";
 
 /**

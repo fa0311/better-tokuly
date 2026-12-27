@@ -403,6 +403,81 @@ describe("Session", () => {
       expect(suspended.state).toEqual({ status: "signedOut" });
     });
 
+    it.each([
+      ["gives the token of the session before", "rt-start"],
+      ["is refused", null],
+    ])("lets a sign-in stand that was made while the store waited, when it %s", async (_, read) => {
+      const { fake, transport } = server();
+      const store = memoryStore();
+      const asked = later<string | null>();
+      const session = new Session(transport, { ...store, get: () => asked.promise });
+      const restored = session.restore();
+      await session.adopt(tokens("bob", "s2"));
+      asked.resolve(read);
+      await restored;
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
+      expect(fake.refreshes).toEqual([]);
+    });
+
+    it.each<[string, (answer: ReturnType<typeof later<AuthResponse>>) => void]>([
+      ["gives tokens", (answer) => answer.resolve(tokens("alice"))],
+      [
+        "says the session is over",
+        (answer) => answer.reject(new ConnectError("ended", Code.Unauthenticated)),
+      ],
+    ])("lets a sign-in stand that is being kept when it %s", async (_, settle) => {
+      const { fake, transport } = server();
+      const store = memoryStore();
+      const keeping = later<void>();
+      const session = new Session(transport, {
+        ...store,
+        clear: store.clear,
+        set: async (next) => {
+          await store.set(next);
+          await keeping.promise;
+        },
+      });
+      const answer = later<AuthResponse>();
+      fake.answer = () => answer.promise;
+      const restored = session.restore();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fake.refreshes).toEqual(["rt-start"]);
+      const bob = tokens("bob", "s2");
+      const adopted = session.adopt(bob);
+      settle(answer);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.token).toBe(bob.refreshToken);
+      keeping.resolve();
+      expect(await adopted).toBe(true);
+      await restored;
+      expect(store.token).toBe(bob.refreshToken);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
+      expect(session.peekAccessToken()).toBe(bob.accessToken);
+    });
+
+    it("lets a sign-in stand that was made while its own tokens were being kept", async () => {
+      const { transport } = server();
+      const store = memoryStore();
+      const keeping = later<void>();
+      const session = new Session(transport, {
+        ...store,
+        set: async (next) => {
+          await store.set(next);
+          if (next.startsWith("rt-alice")) await keeping.promise;
+        },
+      });
+      const restored = session.restore();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.token).toMatch(/^rt-alice/);
+      const bob = tokens("bob", "s2");
+      expect(await session.adopt(bob)).toBe(true);
+      keeping.resolve();
+      await restored;
+      expect(store.token).toBe(bob.refreshToken);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s2" });
+      expect(session.peekAccessToken()).toBe(bob.accessToken);
+    });
+
     it("is not adopted late once another was", async () => {
       const { fake, session, store } = await expired();
       const late = later<AuthResponse>();

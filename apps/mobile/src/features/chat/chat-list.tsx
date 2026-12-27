@@ -41,6 +41,7 @@ import {
   useListSearch,
 } from "./list-search";
 import { keepPlace, placeOf, useListView } from "./list-view";
+import { useCalled } from "./secret/held";
 import { useTitleOf } from "./text";
 
 const FILTERS: ListFilter[] = ["inbox", "requests", "archived"];
@@ -123,6 +124,7 @@ type Item = { type: "conversation"; conversation: chat.Conversation } | SearchIt
 
 function ConversationList({ filter, query }: { filter: ListFilter; query: string }) {
   const titleOf = useTitleOf();
+  const called = useCalled();
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();
@@ -130,7 +132,9 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   const refresh = usePullRefresh(() => list.refetch());
   const held = list.data?.pages.flatMap((page) => page.conversations) ?? [];
   const conversations = query
-    ? held.filter((each) => matchesQuery(each, myId, query, whoIn(queryClient, each.id)))
+    ? held.filter((each) =>
+        matchesQuery(called(each, myId), myId, query, whoIn(queryClient, each.id)),
+      )
     : held;
   const search = useListSearch(query, conversations);
   const items: Item[] = [

@@ -219,14 +219,14 @@ impl Admin {
 
     /// The uploads of a case, for a moderator who may look at it.
     pub(crate) async fn case_uploads(&self, staff: &Staff, case: &CaseRow) -> AppResult<Vec<CaseUpload>> {
-        let (Some(evidence), Some(subject_type)) =
-            (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known())
+        let (Some(evidence), Some(subject_type), Some(subject_id)) =
+            (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known(), case.subject_id)
         else {
             return Ok(Vec::new());
         };
         let takedowns = self.takedowns_of(case).await?;
         let role = staff.site_role(&self.core.staff_looks);
-        evidence.uploads(staff.id, &role, subject_type, case.subject_id, &case_holder(case.id), &takedowns).await
+        evidence.uploads(staff.id, &role, subject_type, subject_id, &case_holder(case.id), &takedowns).await
     }
 
     /// The takedowns that resolved the case.
@@ -271,10 +271,11 @@ impl Admin {
         case: &CaseRow,
         asset_id: Uuid,
     ) -> AppResult<ViewCaseUploadResponse> {
-        let found = match (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known()) {
-            (Some(evidence), Some(subject_type)) => {
+        let subject_type = buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known();
+        let found = match (self.evidence.get(), subject_type, case.subject_id) {
+            (Some(evidence), Some(subject_type), Some(subject_id)) => {
                 let takedowns = self.takedowns_of(case).await?;
-                evidence.view_upload(subject_type, case.subject_id, &case_holder(case.id), &takedowns, asset_id).await?
+                evidence.view_upload(subject_type, subject_id, &case_holder(case.id), &takedowns, asset_id).await?
             }
             _ => None,
         };
