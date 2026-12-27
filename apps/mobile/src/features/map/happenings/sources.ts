@@ -89,7 +89,7 @@ export function useHappeningSources(
       if (topic) return;
       if (body.case === "feed") {
         const { event } = body.value;
-        applyFeedEvent(queryClient, event);
+        applyFeedEvent(queryClient, body.value);
         if (event.case === "opened") wereOpened(event.value.things);
         // A stream shows while it is on air, and that is for the friends' streams to say.
         if (event.case === "happened" && event.value.activity?.kind === "live.started")
