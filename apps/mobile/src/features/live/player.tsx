@@ -5,7 +5,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Settings, Volume2, VolumeX } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { VideoStage } from "#/components/video-stage";
 import { mediaUrl } from "#/lib/config";
@@ -62,6 +62,7 @@ export function LivePlayer({
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [muted, setMuted] = useState(startMuted);
   const [waiting, setWaiting] = useState(true);
   const [offset, setOffset] = useState<number | null>(null);
@@ -81,6 +82,8 @@ export function LivePlayer({
   useEffect(() => {
     const uri = mediaUrl(latest.current.playback.hlsUrl);
     if (!uri) return;
+    // It is what a retry that still waits would open.
+    clearTimeout(retry.current);
     setWaiting(true);
     void player.replaceAsync({ uri, contentType: "hls" }).then(() => {
       if (lowLatency) player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
@@ -133,9 +136,13 @@ export function LivePlayer({
   const offered = made ?? read?.qualities ?? [];
   const nameOf = (quality: Quality) => `${sideOf(quality)}p`;
   const choose = (quality: Quality | null) => {
+    if ((quality && sideOf(quality)) === (chosen && sideOf(chosen))) return;
     setChosen(quality);
-    // They were made after this session opened: a new one has them.
-    if (made) setAttempt((value) => value + 1);
+    // A new session has the qualities that were made after this one opened, and begins at the live edge.
+    // ExoPlayer needs one for every choice: a new limit stops it for a moment, it goes on from where it was
+    // and hardly catches up, further behind each time; and in a quality it had within the last half minute
+    // it asks for a part that is gone, and stands still for seconds. AVPlayer changes over while it plays.
+    if (made || Platform.OS === "android") setAttempt((value) => value + 1);
   };
 
   // How far behind live the picture is, once a second.
@@ -144,7 +151,6 @@ export function LivePlayer({
     return () => clearInterval(timer);
   }, [player]);
 
-  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(retry.current), []);
 
   useEventListener(player, "statusChange", ({ status }) => {
