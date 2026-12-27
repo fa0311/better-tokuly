@@ -5,8 +5,8 @@
 //! was paid — and grants the coins itself, exactly once, when a provider says
 //! "paid". A real integration (card processor, app-store receipts) implements
 //! the trait and is registered with [`crate::Wallet::add_payment_provider`];
-//! if it learns about payments through webhooks it reports them with
-//! [`crate::Wallet::settle_purchase`].
+//! if it learns about payments through webhooks it verifies them and reports
+//! them with [`crate::Wallet::settle_purchase`], with the purchase ID they carry.
 //!
 //! The only built-in provider is [`DevelopmentProvider`], which pretends every
 //! checkout was paid immediately.
@@ -88,10 +88,12 @@ pub trait PaymentProvider: Send + Sync + 'static {
     /// with what became of it. Asked when [`Self::create_checkout`] did not
     /// answer. Must open and charge nothing. `None` says that there is none:
     /// a provider that cannot be sure yet (a search that lags behind) returns
-    /// an error, and is asked again.
+    /// an error, and is asked again. After "none" only the buyer has it asked
+    /// again.
     async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>>;
 
-    /// Reports whether the checkout `reference` was paid. `client_proof` is
+    /// Reports whether the checkout `reference`, which must be the one of
+    /// `order`, was paid; for another it is an error. `client_proof` is
     /// whatever the provider's client SDK handed the app (a receipt, a
     /// session ID); it is empty when the wallet asks on its own, e.g. before
     /// letting an unpaid purchase expire. Must verify with the provider —

@@ -27,6 +27,10 @@
 //! then may one be opened, and only for a buyer who asks. The job charges
 //! nothing.
 //!
+//! "None" is final for the job and for the spending limit, not for the buyer or
+//! the provider, which may have charged after it said so: a buyer who confirms
+//! has it asked again, and a webhook that names the purchase finds it.
+//!
 //! The monthly spending limit (`spending.rs`) is checked when a purchase
 //! starts, never when it completes: by then the money was taken.
 use std::{collections::BTreeMap, time::Duration};
@@ -202,6 +206,14 @@ fn bad_answer(what: &'static str) -> AppError {
     AppError::unavailable("PAYMENT_PROVIDER_ERROR", what)
 }
 
+fn unknown_checkout() -> AppError {
+    AppError::not_found("PURCHASE_NOT_FOUND", "no purchase has this checkout reference")
+}
+
+fn orphaned() -> AppError {
+    AppError::precondition("PURCHASE_ORPHANED", "the buyer's account no longer exists")
+}
+
 impl Wallet {
     /// Starts buying `package_id` through the named provider (empty = the
     /// default one). See `WalletService.StartPurchase`.
@@ -365,7 +377,8 @@ impl Wallet {
     async fn note_absence(&self, purchase: &PurchaseRow) -> AppResult<()> {
         sqlx::query(
             "UPDATE wallet_purchases SET checkout_absent_at = now()
-             WHERE id = $1 AND provider_ref = '' AND checkout_asked_at IS NOT DISTINCT FROM $2",
+             WHERE id = $1 AND provider_ref = '' AND checkout_absent_at IS NULL
+               AND checkout_asked_at IS NOT DISTINCT FROM $2",
         )
         .bind(purchase.id)
         .bind(purchase.checkout_asked_at)
@@ -447,14 +460,15 @@ impl Wallet {
         let purchase = self.find_purchase(user_id, purchase_id).await?;
         // Only completed is final. A failed, cancelled or expired purchase is
         // asked about again: the buyer may have retried the payment or paid at
-        // the last moment, and money that was taken must become coins.
-        if purchase.status == "completed" || !purchase.may_have_checkout() {
+        // the last moment, and money that was taken must become coins. So is
+        // one whose provider said before that there is no checkout.
+        if purchase.status == "completed" {
             return Ok(purchase);
         }
         let (Some(provider), Some(order)) = (self.provider(&purchase.provider), purchase.order(&self.core)) else {
             return Ok(purchase);
         };
-        if purchase.is_unknown() {
+        if purchase.provider_ref.is_empty() {
             let found = self.look_for_checkout(&purchase, &provider, &order).await;
             return match found.map_err(|e| provider_error("say whether it opened a checkout", e))? {
                 Some((purchase, state)) => self.apply_payment_state(purchase, state, Trigger::Buyer).await,
@@ -469,9 +483,18 @@ impl Wallet {
     }
 
     /// Records what a provider learned about a checkout on its own (a
-    /// webhook). Safe to call any number of times for the same payment.
-    /// Fails with `PURCHASE_NOT_FOUND` for a reference this wallet never issued.
-    pub async fn settle_purchase(&self, provider: &str, reference: &str, state: PaymentState) -> AppResult<()> {
+    /// webhook, verified by its implementation). Safe to call any number of
+    /// times for the same payment. `purchase_id` is the purchase the webhook
+    /// names ([`PurchaseOrder::purchase_id`]), if it names one: that finds a
+    /// purchase without a reference. Fails with `PURCHASE_NOT_FOUND` when this
+    /// provider has no purchase here with either.
+    pub async fn settle_purchase(
+        &self,
+        provider: &str,
+        reference: &str,
+        purchase_id: Option<Uuid>,
+        state: PaymentState,
+    ) -> AppResult<()> {
         let purchase: Option<PurchaseRow> = sqlx::query_as(concat!(
             "SELECT ",
             purchase_columns!(),
@@ -481,7 +504,54 @@ impl Wallet {
         .bind(reference)
         .fetch_optional(&self.core.db)
         .await?;
-        let purchase = purchase.or_not_found("PURCHASE_NOT_FOUND", "no purchase has this checkout reference")?;
+        match (purchase, purchase_id) {
+            (Some(purchase), _) => {
+                self.apply_payment_state(purchase, state, Trigger::Background).await?;
+                Ok(())
+            }
+            (None, Some(purchase_id)) => self.settle_named_purchase(provider, reference, purchase_id, state).await,
+            (None, None) => Err(unknown_checkout()),
+        }
+    }
+
+    /// [`Self::settle_purchase`] for a purchase that has no reference yet: the
+    /// provider is asked about the checkout, and its answer counts, not what
+    /// was `reported`.
+    async fn settle_named_purchase(
+        &self,
+        provider: &str,
+        reference: &str,
+        purchase_id: Uuid,
+        reported: PaymentState,
+    ) -> AppResult<()> {
+        // With the same reference: another call was faster.
+        let purchase: Option<PurchaseRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            purchase_columns!(),
+            " FROM wallet_purchases WHERE id = $1 AND provider = $2 AND provider_ref IN ('', $3) AND $3 <> ''"
+        ))
+        .bind(purchase_id)
+        .bind(provider)
+        .bind(reference)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let purchase = purchase.ok_or_else(unknown_checkout)?;
+        let provider = self.resolve_provider(provider)?;
+        let order = purchase.order(&self.core).ok_or_else(orphaned)?;
+        let state = provider.confirm(&order, reference, "").await?;
+        if state == PaymentState::Pending {
+            // Nothing is kept: the page to pay on is known only to who opens or
+            // finds the checkout. An error has the webhook sent again.
+            ensure!(
+                reported == PaymentState::Pending,
+                unavailable,
+                "PAYMENT_PROVIDER_ERROR",
+                "the payment provider does not confirm its webhook yet"
+            );
+            return Ok(());
+        }
+        let checkout = Checkout { reference: reference.to_owned(), checkout_url: None, state };
+        let (purchase, state) = self.keep_checkout(&purchase, &provider, &order, checkout).await?;
         self.apply_payment_state(purchase, state, Trigger::Background).await?;
         Ok(())
     }
@@ -515,9 +585,7 @@ impl Wallet {
         if purchase.status == "completed" {
             return Ok(purchase);
         }
-        let user_id = purchase
-            .user_id
-            .ok_or_else(|| AppError::precondition("PURCHASE_ORPHANED", "the buyer's account no longer exists"))?;
+        let user_id = purchase.user_id.ok_or_else(orphaned)?;
         let total = purchase.total_coins();
         let memo = serde_json::json!({ "purchase_id": purchase.id, "sku": purchase.sku, "provider": purchase.provider, "bonus_coins": purchase.bonus_coins });
         let granted =

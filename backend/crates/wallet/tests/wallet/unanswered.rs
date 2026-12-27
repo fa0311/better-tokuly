@@ -662,23 +662,148 @@ async fn a_round_logs_one_line_for_each_provider_that_failed() {
     assert!(turns.iter().any(|line| line.contains("3 of 3 purchases with fakepay")), "{turns:#?}");
 }
 
-/// The provider had nothing when it was asked, and charged after that (it worked on the request for longer than the
-/// wallet waited). "None" settled the purchase, so neither the job nor "I did pay" asks again: paid, and no coins.
-#[tokio::test]
-#[ignore = "open question of #2893: a charge made after the provider said that there is none"]
-async fn a_charge_made_after_none_becomes_coins_when_the_buyer_says_so() {
-    let (app, wallet, provider, _turn) = impatient_app().await;
+async fn confirm(app: &TestApp, buyer: &TestUser, purchase: Uuid) -> Result<Purchase, RpcError> {
+    let request = ConfirmPurchaseRequest { purchase_id: purchase.to_string(), ..Default::default() };
+    let response: ConfirmPurchaseResponse =
+        app.call(&format!("{WALLET}/ConfirmPurchase"), Some(buyer), &request).await?;
+    Ok(response.purchase.into_option().unwrap())
+}
+
+/// A purchase whose request got lost and whose provider said that there is no checkout.
+async fn settled_by_none(app: &TestApp, wallet: &Wallet, provider: &SilentPay, buyer: &TestUser) -> Uuid {
     provider.silence(&["create"]);
     *provider.lost.lock().unwrap() = true;
-    let buyer = app.user("slow").await;
-    let purchase = start_unanswered(&app, &buyer, &key("buy")).await;
-    asked_long_ago(&app, purchase).await;
+    let purchase = start_unanswered(app, buyer, &key("buy")).await;
+    asked_long_ago(app, purchase).await;
     wallet.close_checkouts().await.unwrap();
-    assert_eq!(state(&app, purchase).await, is("pending", true));
+    assert_eq!(state(app, purchase).await, is("pending", true));
+    purchase
+}
 
+/// The provider had nothing when it was asked, and charged after that (it worked on the request for longer than the
+/// wallet waited). The job does not ask again; "I did pay" does, whatever became of the purchase and however old it is.
+#[tokio::test]
+async fn a_charge_made_after_none_becomes_coins_when_the_buyer_says_so() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    let buyer = app.user("slow").await;
+    let open = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    let cancelled = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    cancel(&app, &buyer, cancelled).await;
+    let expired = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    expired_for(&app, expired, 1).await;
+    wallet.close_checkouts().await.unwrap();
+    let two_months = "UPDATE wallet_purchases SET created_at = created_at - interval '2 months',
+                      expires_at = expires_at - interval '2 months', checkout_asked_at = checkout_asked_at - interval '2 months',
+                      checkout_absent_at = checkout_absent_at - interval '2 months' WHERE id = $1";
+    sqlx::query(two_months).bind(expired).execute(&app.core.db).await.unwrap();
+    assert_eq!(
+        (state(&app, cancelled).await, state(&app, expired).await),
+        (is("cancelled", true), is("expired", true))
+    );
+    assert_eq!(spent(&app, &buyer).await, 100, "only the open one");
+
+    let asked = provider.finds().len();
+    for purchase in [open, cancelled, expired] {
+        provider.set(purchase, PaymentState::Paid);
+    }
+    looked_long_ago(&app).await;
+    wallet.close_checkouts().await.unwrap();
+    assert_eq!((provider.finds().len(), balance(&app, &buyer).await.coins), (asked, 0), "final for the job");
+
+    let stranger = app.user("stranger").await;
+    for (n, purchase) in (1..).zip([open, cancelled, expired]) {
+        assert_eq!(confirm(&app, &stranger, purchase).await.unwrap_err().reason, "PURCHASE_NOT_FOUND");
+        let (one, two) = tokio::join!(confirm(&app, &buyer, purchase), confirm(&app, &buyer, purchase));
+        one.unwrap();
+        two.unwrap();
+        assert_eq!(state(&app, purchase).await.0, "completed");
+        assert_eq!(balance(&app, &buyer).await.coins, 100 * n, "once");
+    }
+    assert_eq!(spent(&app, &buyer).await, 300, "in the month they were found");
+    assert_eq!((history(&app, &buyer).await.len(), postings_sum(&app).await), (3, 0));
+}
+
+/// The buyer's word is no payment: as long as the provider has none, asking changes nothing, and it can be repeated up
+/// to the limit of requests.
+#[tokio::test]
+async fn saying_so_without_a_payment_changes_nothing() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    let buyer = app.user("claims").await;
+    let purchase = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    cancel(&app, &buyer, purchase).await;
+    let row = async || -> serde_json::Value {
+        sqlx::query_scalar("SELECT to_jsonb(p) FROM wallet_purchases p WHERE id = $1")
+            .bind(purchase)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap()
+    };
+    let (before, asked) = (row().await, provider.finds().len());
+    for _ in 0..60 {
+        let same = confirm(&app, &buyer, purchase).await.unwrap();
+        assert_eq!(same.status.as_known(), Some(PurchaseStatus::PURCHASE_STATUS_CANCELLED));
+    }
+    assert_eq!(confirm(&app, &buyer, purchase).await.unwrap_err().reason, "RATE_LIMITED");
+    assert_eq!((row().await, provider.finds().len()), (before, asked + 60));
+    assert_eq!((spent(&app, &buyer).await, balance(&app, &buyer).await.coins), (0, 0));
+
+    // A checkout that is not paid is no payment either: it is voided.
+    let buyer = app.user("unpaid").await;
+    let other = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    provider.set(other, PaymentState::Pending);
+    cancel(&app, &buyer, other).await;
+    confirm(&app, &buyer, other).await.unwrap();
+    wallet.close_checkouts().await.unwrap();
+    assert_eq!((state(&app, other).await, provider.voided()), (is("cancelled", true), vec![other]));
+    assert_eq!(balance(&app, &buyer).await.coins, 0);
+}
+
+/// A webhook that names the purchase finds it without a stored reference. What it says is not believed: the provider is
+/// asked, and the coins arrive once.
+#[tokio::test]
+async fn a_webhook_that_names_the_purchase_completes_it_when_the_provider_says_paid() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    let buyer = app.user("webhook").await;
+    let purchase = settled_by_none(&app, &wallet, &provider, &buyer).await;
+    cancel(&app, &buyer, purchase).await;
+    let reference = format!("si_{}", purchase.simple());
+    let settle = async |by: &str, reference: &str, named: Option<Uuid>, state: PaymentState| {
+        wallet.settle_purchase(by, reference, named, state).await.map_err(|e| e.reason)
+    };
+
+    // "Paid", but the provider does not say so, or does not answer.
+    provider.set(purchase, PaymentState::Pending);
+    let not_believed = Err("PAYMENT_PROVIDER_ERROR".into());
+    assert_eq!(settle("silentpay", &reference, Some(purchase), PaymentState::Paid).await, not_believed);
+    assert_eq!(settle("silentpay", &reference, Some(purchase), PaymentState::Pending).await, Ok(()));
     provider.set(purchase, PaymentState::Paid);
-    let request = ConfirmPurchaseRequest { purchase_id: purchase.to_string(), ..Default::default() };
-    let _: ConfirmPurchaseResponse =
-        app.call(&format!("{WALLET}/ConfirmPurchase"), Some(&buyer), &request).await.unwrap();
-    assert_eq!((state(&app, purchase).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 100));
+    provider.silence(ALL);
+    assert_eq!(settle("silentpay", &reference, Some(purchase), PaymentState::Paid).await, not_believed);
+    provider.silence(&[]);
+    // It names nothing of ours, or not to this provider.
+    let refused = Err("PURCHASE_NOT_FOUND".into());
+    with_fakepay(&wallet);
+    for (by, reference, named) in [
+        ("silentpay", reference.as_str(), None),
+        ("silentpay", reference.as_str(), Some(new_id())),
+        ("silentpay", "", Some(purchase)),
+        (FakePay::NAME, reference.as_str(), Some(purchase)),
+    ] {
+        assert_eq!(settle(by, reference, named, PaymentState::Paid).await, refused);
+    }
+    assert_eq!((state(&app, purchase).await, balance(&app, &buyer).await.coins), (is("cancelled", true), 0));
+    assert_eq!(provider_ref(&app, &purchase.to_string()).await, "");
+
+    let (one, two) = tokio::join!(
+        settle("silentpay", &reference, Some(purchase), PaymentState::Paid),
+        settle("silentpay", &reference, Some(purchase), PaymentState::Paid)
+    );
+    assert_eq!((one, two), (Ok(()), Ok(())));
+    assert_eq!(settle("silentpay", &reference, None, PaymentState::Paid).await, Ok(()), "known by its reference now");
+    assert_eq!(state(&app, purchase).await.0, "completed");
+    assert_eq!(provider_ref(&app, &purchase.to_string()).await, reference);
+    assert_eq!((balance(&app, &buyer).await.coins, history(&app, &buyer).await.len()), (100, 1), "granted once");
+    assert_eq!(spent(&app, &buyer).await, 100, "in the month it was found");
+    // One that has a reference is not found by another.
+    assert_eq!(settle("silentpay", "si_other", Some(purchase), PaymentState::Paid).await, refused);
 }

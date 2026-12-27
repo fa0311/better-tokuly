@@ -152,8 +152,8 @@ Rules for callers:
 
 Payment providers: implement `tokuly_wallet::PaymentProvider`
 (`create_checkout`, `find_checkout`, `confirm`, `cancel_checkout`), register with
-`Wallet::add_payment_provider` (the first is the default) and report webhook
-results with `Wallet::settle_purchase(provider, reference, state)`.
+`Wallet::add_payment_provider` (the first is the default) and report verified webhook
+results with `Wallet::settle_purchase(provider, reference, purchase_id, state)`.
 
 - Every call has a time limit (`TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS`), whatever the implementation does.
 - An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
@@ -164,8 +164,15 @@ results with `Wallet::settle_purchase(provider, reference, state)`.
 - A purchase with no reference whose provider never said "none" is one the wallet **does not know about**, in every
   status but completed, however it got there (also by an earlier release). The provider is asked before a checkout may be
   opened again: by the buyer's next try, by `ConfirmPurchase` and by `wallet.checkouts`. "None" settles it.
-- A webhook for a checkout the wallet has not heard of yet fails with `PURCHASE_NOT_FOUND`. Answer the provider with an
-  error then, so that it sends it again; the job finds the payment on its own as well.
+- "None" is final for the job and for the spending limit, never for the buyer or the provider, which may have charged after
+  it said so. `ConfirmPurchase` asks about every purchase of the buyer's that has no reference and is not completed,
+  whatever its status and however long ago "none" was said. A payment found completes it and counts in the month it is
+  found.
+- A webhook names the purchase by the ID the wallet gave with the order. It finds a purchase that has no reference: the
+  provider is asked (`confirm`), its answer counts and not the webhook's, and the reference is stored with a payment or a
+  refusal. When neither the reference nor the purchase is known for this provider, or the purchase has another reference, it
+  fails with `PURCHASE_NOT_FOUND`. Answer the provider with an error whenever `settle_purchase` fails, so that it sends
+  the webhook again.
 
 ## Events
 
