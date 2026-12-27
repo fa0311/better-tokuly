@@ -1,3 +1,4 @@
+import { accountOf, isGroup, personId } from "@tokuly/core/chat";
 import type { SafetyComparison } from "@tokuly/secret-talk/state";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
@@ -5,14 +6,17 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { useNameOf } from "#/components/identity";
 import { QrScanner } from "#/components/qr-scanner";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
+import { useConversation } from "../data";
+import { useSecretPeople } from "../members";
 import { secretTalks } from "./talk";
 
-type Outcome = SafetyComparison | "failed";
+type Outcome = Exclude<SafetyComparison, object> | "same" | "failed";
 /** What ends the scan; any other code is refused under the frame, and the camera goes on. */
-type Answer = Extract<Outcome, "same" | "different" | "notReady" | "failed">;
+type Answer = "same" | "different" | "notReady" | "failed";
 
 const isAnswer = (outcome: Outcome): outcome is Answer =>
   outcome === "same" || outcome === "different" || outcome === "notReady" || outcome === "failed";
@@ -24,6 +28,11 @@ export function SafetyScanScreen({ conversationId }: { conversationId: string })
   const { t } = useTranslation("mobile");
   const myId = useMe()?.user?.id ?? "";
   const [outcome, setOutcome] = useState<Outcome>();
+  /** Whose number it was, in a talk of several. */
+  const [whose, setWhose] = useState<string>();
+  const nameOf = useNameOf();
+  const conversation = useConversation(conversationId).data;
+  const people = useSecretPeople(conversation);
   /** The camera hands over the same code many times a second. */
   const seen = useRef<string>(undefined);
 
@@ -34,11 +43,20 @@ export function SafetyScanScreen({ conversationId }: { conversationId: string })
     seen.current = value;
     const result: Outcome = await secretTalks
       .compare(conversationId, myId, value)
+      .then((found) => {
+        if (typeof found !== "object") return found;
+        setWhose(found.same);
+        return "same" as const;
+      })
       .catch(() => "failed" as const);
     // Another code came into the frame meanwhile: that one's answer counts.
     if (isActive(owner) && seen.current === value) setOutcome(result);
   };
 
+  const name =
+    conversation && isGroup(conversation)
+      ? nameOf({ user: accountOf(people.find((person) => personId(person) === whose)) })
+      : "";
   if (outcome && isAnswer(outcome))
     return (
       <SafeAreaView
@@ -50,7 +68,9 @@ export function SafetyScanScreen({ conversationId }: { conversationId: string })
           {EMOJI[outcome]}
         </Text>
         <Text accessibilityRole="alert" className="text-center text-xl font-black text-ink">
-          {t(`safety.result.${outcome}`)}
+          {outcome === "same" && name
+            ? t("safety.result.sameWith", { name })
+            : t(`safety.result.${outcome}`)}
         </Text>
         <Text className="text-center text-base text-ink-soft">
           {t(`safety.result.${outcome}Body`)}

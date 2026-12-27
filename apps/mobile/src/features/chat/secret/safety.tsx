@@ -1,5 +1,4 @@
-import type { chat } from "@tokuly/api";
-import { peerOf } from "@tokuly/core/chat";
+import type { common } from "@tokuly/api";
 import { digitGroups, type SafetyNumber } from "@tokuly/secret-talk/safety";
 import { router } from "expo-router";
 import { ScanLine } from "lucide-react-native";
@@ -21,23 +20,23 @@ import { secretTalks, useTalkDevices } from "./talk";
 type Safety = SafetyNumber | "loading" | "none" | "failed";
 
 /**
- * The talk's safety number, worked out on this phone and worked out again whenever its group moved.
+ * The safety number with another person of the talk, worked out on this phone and worked out again whenever its group moved.
  * It stays in the component: in no cache, no store, no file.
  */
-function useSafety(conversationId: string, myId: string): Safety {
+function useSafety(conversationId: string, myId: string, person: string): Safety {
   const devices = useTalkDevices(conversationId);
   const [safety, setSafety] = useState<Safety>("loading");
   // `devices` is another object after every change of the group.
   useEffect(() => {
     let live = true;
-    secretTalks.safety(conversationId, myId).then(
+    secretTalks.safety(conversationId, myId, person).then(
       (number) => live && setSafety(number ?? "none"),
       () => live && setSafety("failed"),
     );
     return () => {
       live = false;
     };
-  }, [conversationId, myId, devices]);
+  }, [conversationId, myId, person, devices]);
   return safety;
 }
 
@@ -74,18 +73,23 @@ function Digits({ digits }: { digits: string }) {
  * web has none, since its code comes from the server the number is to check (docs/domains/chat.md).
  */
 export function SafetySection({
-  conversation,
+  conversationId,
   myId,
+  person,
+  group = false,
 }: {
-  conversation: chat.Conversation;
+  conversationId: string;
   myId: string;
+  /** Whose phone it is compared with. */
+  person: common.UserSummary;
+  /** The talk is a group's: the number says nothing of its other members, and it has a heading of its own. */
+  group?: boolean;
 }) {
   const { t } = useTranslation("mobile");
   const nameOf = useNameOf();
   const { colors } = useTheme();
-  const { id } = conversation;
-  const safety = useSafety(id, myId);
-  const compared = useTalkDevices(id)?.compared;
+  const safety = useSafety(conversationId, myId, person.id);
+  const compared = useTalkDevices(conversationId)?.compared?.[person.id];
   const camera = usePermission("camera").state;
   const [saving, setSaving] = useState(false);
   const number = typeof safety === "object" ? safety : undefined;
@@ -95,10 +99,12 @@ export function SafetySection({
     const owner = currentAccount();
     if (!number || !owner) return;
     setSaving(true);
-    const result = await secretTalks.compare(id, myId, number.code).catch(() => undefined);
+    const result = await secretTalks
+      .compare(conversationId, myId, number.code)
+      .catch(() => undefined);
     setSaving(false);
     if (!isActive(owner)) return;
-    if (result === "same") toast.success(t("safety.noted"));
+    if (typeof result === "object") toast.success(t("safety.noted"));
     else toast.error(t("safety.changed"));
   };
 
@@ -113,14 +119,18 @@ export function SafetySection({
 
   return (
     <View testID="safety">
-      <Text accessibilityRole="header" className="mb-1 text-sm font-black text-ink">
-        {t("safety.title")}
+      {!group && (
+        <Text accessibilityRole="header" className="mb-1 text-sm font-black text-ink">
+          {t("safety.title")}
+        </Text>
+      )}
+      <Text className="text-sm leading-5 text-ink-soft">
+        {group ? t("safety.leadGroup", { name: nameOf({ user: person }) }) : t("safety.lead")}
       </Text>
-      <Text className="text-sm leading-5 text-ink-soft">{t("safety.lead")}</Text>
       {safety === "none" || safety === "failed" ? (
         <Text testID={`safety-${safety}`} className="py-3 text-sm text-ink-soft">
           {safety === "none"
-            ? t("safety.none", { name: nameOf({ user: peerOf(conversation, myId) }) })
+            ? t("safety.none", { name: nameOf({ user: person }) })
             : t("safety.failed")}
         </Text>
       ) : (
@@ -163,7 +173,7 @@ export function SafetySection({
             testID="safety-scan"
             icon={<ScanLine size={16} color={colors["on-brand"]} />}
             disabled={!number}
-            onPress={() => router.push(`/chat/${id}/safety`)}
+            onPress={() => router.push(`/chat/${conversationId}/safety`)}
           >
             {t("safety.scan")}
           </Button>

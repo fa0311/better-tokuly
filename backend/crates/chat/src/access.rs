@@ -146,6 +146,14 @@ pub(crate) async fn member_in_tx(
     .await?)
 }
 
+/// Everybody in a conversation (after it was locked).
+pub(crate) async fn everyone_in_tx(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1")
+        .bind(conversation_id)
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
 /// Who a user is, as far as the wording of a notification needs it, read
 /// through the open transaction (which must not wait for a second
 /// connection). Unknown and deleted users come back as a placeholder.
@@ -227,7 +235,7 @@ impl Chat {
     }
 
     /// Fails with `CONVERSATION_READ_ONLY` when nobody can send in the
-    /// conversation: a direct conversation or secret talk whose other side
+    /// conversation: a direct conversation or secret talk of two whose other side
     /// is gone or in a block with the caller. Blocks are checked live, so a
     /// block takes effect before its event has been processed.
     pub(crate) async fn ensure_writable(&self, access: &Access) -> AppResult<()> {
@@ -254,7 +262,11 @@ impl Chat {
     pub(crate) async fn ensure_can_send(&self, access: &Access, content: Content) -> AppResult<SendPermit> {
         if access.conv.is_secret() {
             self.ensure_writable(access).await?;
-            // A secret talk opens once both accepted; nothing goes before.
+            if access.conv.is_group() {
+                self.ensure_accepted(access)?;
+                return Ok(SendPermit::default());
+            }
+            // A secret talk of two opens once both accepted; nothing goes before.
             let other = access.other_user().ok_or_else(read_only)?;
             let other_state = self.request_state_of(access.conv.id, other).await?;
             return match other_state {

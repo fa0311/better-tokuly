@@ -1,7 +1,9 @@
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { make } from "../testing/make";
-import { listAfter } from "./conversation-cache";
+import { dropConversation, listAfter } from "./conversation-cache";
+import { chatKeys } from "./keys";
 
 function conversation(
   id: string,
@@ -57,5 +59,29 @@ describe("conversation lists", () => {
     const a = conversation("a", 3);
     const data = list([a, conversation("b", 2)]);
     expect(listAfter(data, "inbox", a)).toBe(data);
+  });
+});
+
+describe("a conversation that left the viewer's lists", () => {
+  const gone = new Error("CONVERSATION_NOT_FOUND");
+
+  it("is asked for again where it is open, so its screen says that it is gone", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryFn = vi.fn(async () => conversation("a", 1));
+    const open = new QueryObserver(client, { queryKey: chatKeys.conversation("a"), queryFn });
+    const stop = open.subscribe(() => {});
+    await vi.waitFor(() => expect(open.getCurrentResult().data?.id).toBe("a"));
+    queryFn.mockRejectedValue(gone);
+    dropConversation(client, "a");
+    await vi.waitFor(() => expect(open.getCurrentResult().error).toBe(gone));
+    expect(open.getCurrentResult().data).toBeUndefined();
+    stop();
+  });
+
+  it("is forgotten where nobody looks at it", () => {
+    const client = new QueryClient();
+    client.setQueryData(chatKeys.conversation("a"), conversation("a", 1));
+    dropConversation(client, "a");
+    expect(client.getQueryCache().getAll()).toEqual([]);
   });
 });

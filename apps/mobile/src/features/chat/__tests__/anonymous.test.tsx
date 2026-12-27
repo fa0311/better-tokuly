@@ -151,7 +151,7 @@ it("says how many members there are where the list is hidden", async () => {
 
 it("makes an anonymous group by its name alone", async () => {
   const sent = server({ createGroup: { conversation: group(chat.MemberRole.OWNER) } });
-  await show(<NewGroupScreen anonymous />);
+  await show(<NewGroupScreen kind="anonymous" />);
   expect(screen.getByTestId("anonymous-notice")).toBeTruthy();
   expect(screen.queryByTestId("group-search")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("group-name"), "そうだん室");

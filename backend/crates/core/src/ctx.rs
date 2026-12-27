@@ -34,11 +34,8 @@ pub trait CtxExt {
     /// in [`crate::api_tokens`]; use this where a handler decides by itself.
     fn require_session(&self) -> AppResult<&AuthContext> {
         let auth = self.auth()?;
-        if auth.is_session() {
-            Ok(auth)
-        } else {
-            Err(AppError::denied("SESSION_REQUIRED", "API tokens cannot do this; it takes a signed-in session"))
-        }
+        auth.ensure_session()?;
+        Ok(auth)
     }
     /// Fails in an RPC that is not listed as one of staff: whether it shows
     /// somebody's data, and so leaves an entry, is said there.
