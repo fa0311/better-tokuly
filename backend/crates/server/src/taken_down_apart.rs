@@ -33,6 +33,8 @@ struct Scene {
     moderator: TestUser,
     second: TestUser,
     channel: String,
+    /// What was taken down here.
+    taken: Vec<String>,
     heard: Vec<Uuid>,
 }
 
@@ -49,6 +51,7 @@ impl Scene {
             reader: app.user("reader").await,
             moderator: app.user_with_roles("moderator", &["moderator"]).await,
             second: app.user_with_roles("second", &["moderator"]).await,
+            taken: Vec::new(),
             heard: Vec::new(),
             owner,
             app,
@@ -104,8 +107,8 @@ impl Scene {
     async fn hear(&mut self) {
         for event in self.app.events("admin.content.").await {
             // (The tests share the outbox. A removal of another's could be heard after that was given back.)
-            let decided_here = event.actor_id.is_none_or(|by| [self.moderator.id, self.second.id].contains(&by));
-            if !decided_here || self.heard.contains(&event.id) {
+            let taken_here = self.taken.contains(&at(&event.data, "/subject_id"));
+            if !taken_here || self.heard.contains(&event.id) {
                 continue;
             }
             self.heard.push(event.id);
@@ -126,6 +129,7 @@ impl Scene {
         }
         let request = json!({ "subject": { "type": kind as i32, "id": id }, "reason": "いやがらせ" });
         let taken = done(&self.app, &self.moderator, "admin.v1.ModerationService/TakedownContent", request).await;
+        self.taken.push(id.to_owned());
         self.hear().await;
         at(&taken, "/action/id")
     }
@@ -133,7 +137,7 @@ impl Scene {
     async fn report(&self, kind: SubjectType, id: &str) {
         let report = json!({ "subject": { "type": kind as i32, "id": id }, "category": "REPORT_CATEGORY_HARASSMENT" });
         done(&self.app, &self.reader, "engagement.v1.ReportService/CreateReport", report).await;
-        for event in self.app.events("engagement.report.created").await {
+        for event in self.app.events_by("engagement.report.created", self.reader.id).await {
             self.domains.admin.handle_event(event).await.unwrap();
         }
     }
