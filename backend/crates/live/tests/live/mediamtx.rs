@@ -69,6 +69,10 @@ fn mediamtx_binary() -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|candidate| runs(candidate, "--version"))
 }
 
+/// How long an encoder sends unless its test ends before: longer than all that a test waits for on a busy machine, one
+/// after the other. One that stops by itself takes the stream away under the test.
+const ON_AIR: u32 = 600;
+
 fn encoder(url: &str, seconds: u32) -> Command {
     let mut command = Command::new("ffmpeg");
     command
@@ -282,7 +286,7 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
         .await
         .unwrap();
     let _preview_encoder =
-        Process(encoder(&preview_info.ingest.as_option().unwrap().rtmp_url, 60).spawn().expect("ffmpeg starts"));
+        Process(encoder(&preview_info.ingest.as_option().unwrap().rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let connected = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&preview).await.encoder_connected
@@ -305,7 +309,7 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
     assert!(kicked, "the encoder of a deleted stream was left connected");
 
     // The right key: the encoder connects and the next looks at the media server put the stream on air.
-    let _publisher = Process(encoder(&ingest.rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let _publisher = Process(encoder(&ingest.rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()
@@ -503,7 +507,7 @@ async fn a_stream_is_played_in_lower_qualities() {
     let request = GetIngestInfoRequest { stream_id: stream_id.clone(), ..Default::default() };
     let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
     let ingest = info.ingest.as_option().unwrap();
-    let _publisher = Process(encoder(&ingest.rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let _publisher = Process(encoder(&ingest.rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()
@@ -725,7 +729,8 @@ async fn all_qualities_have_the_same_clock_when_the_encoder_lags() {
     let stream = ctx.stream(&alice, &channel, "おくれる配信").await;
     let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
     let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
-    let publisher = Process(encoder(&info.ingest.as_option().unwrap().rtmp_url, 60).spawn().expect("ffmpeg starts"));
+    let publisher =
+        Process(encoder(&info.ingest.as_option().unwrap().rtmp_url, ON_AIR).spawn().expect("ffmpeg starts"));
     let on_air = eventually(30, || async {
         ctx.live.reconcile().await.unwrap();
         ctx.row(&stream).await.is_live()
