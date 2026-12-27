@@ -54,7 +54,7 @@ use crate::{
     ClipDirectory, Shorts,
     access::{self, PROCESSING, PUBLISHED, ShortFacts, Viewer, WITHDRAWN},
     config::ShortsConfig,
-    events::{ClipDeleted, Cover, CoverJob, SHORT_CREATED, SHORT_DELETED, ShortEvent},
+    events::{ClipDeleted, Cover, CoverJob, SHORT_DELETED, ShortEvent},
     hydrate, listing, locks,
     sounds::{self, SoundChoice},
     subjects::MARKS,
@@ -706,8 +706,6 @@ impl Shorts {
             assets::attach(&mut *tx, asset_id, &holder(short_id), shown).await?;
         }
         let row = find_in(&mut tx, short_id).await?.ok_or_else(not_found)?;
-        core_events::emit(&mut *tx, SHORT_CREATED, Key::of("short", row.id), Some(owner_id), &row.event(false, ""))
-            .await?;
         core.wheres.record(&mut tx, owner_id, Some((SubjectType::SUBJECT_TYPE_SHORT as i32, short_id)), spot).await?;
         let first_on_channel: bool =
             sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM shorts WHERE channel_id = $1 AND id <> $2)")

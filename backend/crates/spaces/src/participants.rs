@@ -7,14 +7,13 @@
 //! the person's connection at once, and whoever leaves is disconnected.
 use std::time::Duration;
 
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{outbound, prelude::*};
 use tokuly_identity::{settings, users};
 use tokuly_proto::{common::PageInfo, spaces as pb};
 use tokuly_social::graph;
 
 use crate::{
     Spaces,
-    events::{ROOM_JOINED, RoomJoined},
     limits::{Limit, RoomFanout},
     model::{PARTICIPANT, ParticipantRow, SPACE, SpaceRow, Venue, leave, role, space_topic},
     notices,
@@ -305,11 +304,6 @@ impl Spaces {
             .fetch_one(&mut *tx)
             .await?;
             let space = recount(&mut tx, space_id).await?;
-            if existing.is_none() && role != role::HOST {
-                let joined =
-                    RoomJoined { space_id, user_id, host_id: space.host_id, audience: i32::from(space.audience) };
-                events::emit(&mut *tx, ROOM_JOINED, Key::of("space", space_id), Some(user_id), &joined).await?;
-            }
             tx.commit().await?;
             Ok(Entered::Now(space, row))
         };

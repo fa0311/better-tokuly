@@ -4,9 +4,8 @@
 //!
 //! | Topic | Payload | When |
 //! |---|---|---|
-//! | `video.channel.created` / `.updated` / `.deleted` | [`ChannelEvent`] | a channel was created, edited (name, handle, art) or deleted with its content |
+//! | `video.channel.deleted` | [`ChannelEvent`] | a channel was deleted with its content |
 //! | `video.channel.subscribed` / `.unsubscribed` | [`SubscriptionEvent`] | a subscription began or ended |
-//! | `video.video.created` | [`VideoEvent`] | a draft was created |
 //! | `video.video.published` | [`VideoEvent`] | a video went live (first time or again) |
 //! | `video.video.unpublished` | [`VideoEvent`] | a published video went back to draft |
 //! | `video.video.visibility_changed` | [`VideoVisibilityChanged`] | a published video got another audience (it stays published), or its owner locked or unlocked their account |
@@ -20,12 +19,9 @@ use tokuly_core::{
     prelude::*,
 };
 
-pub const CHANNEL_CREATED: &str = "video.channel.created";
-pub const CHANNEL_UPDATED: &str = "video.channel.updated";
 pub const CHANNEL_DELETED: &str = "video.channel.deleted";
 pub const CHANNEL_SUBSCRIBED: &str = "video.channel.subscribed";
 pub const CHANNEL_UNSUBSCRIBED: &str = "video.channel.unsubscribed";
-pub const VIDEO_CREATED: &str = "video.video.created";
 pub const VIDEO_PUBLISHED: &str = "video.video.published";
 pub const VIDEO_UNPUBLISHED: &str = "video.video.unpublished";
 pub const VIDEO_VISIBILITY_CHANGED: &str = "video.video.visibility_changed";

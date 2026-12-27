@@ -34,9 +34,9 @@ and a calendar view of the month.
   `tokuly_identity::birthdays::shared_birthdays`. `AnniversaryService.UpdatePlansSettings` (`share_birthday`) is the
   switch on this domain's screen and writes identity's setting (on: friends, or everyone when it already was; off:
   nobody). Only month and day are returned here.
-- **Attendance** (`plans.plan.attended`) counts once per plan, only for plans that existed before they started (one
+- **Attendance** (the activity entry `plans.attended`) counts once per plan, only for plans that existed before they started (one
   written down afterwards to split a bill counts nobody), and a plan moved to another day after counting is not counted
-  again, so whatever other domains grant for attendance is granted once.
+  again.
 - **The cost split cannot be used against someone.** An expense names only people who are going, as payer and share
   holders (`PAYER_NOT_GOING`, `SHARE_NOT_GOING`); nobody is kept in a plan by a share they did not agree to
   (`HAS_EXPENSES`). A transfer is recorded only by its receiver, only up to what is owed between the two
@@ -65,8 +65,6 @@ and a calendar view of the month.
   (Tokuly Bot, with their leave). A plan keeps, per field, everyone who ever wrote its title or place, former
   organizers too, so their words leave only with all their consent and past no block (chat withholds them). A block
   does not take the plan itself out: what is missing would tell about it.
-- Attendance is announced by `plans.plan.attended`; consumers grant by it, not by polling plans (see
-  [quest](quest.md#events)).
 
 ## Events
 
@@ -75,17 +73,8 @@ user-written text or a position.
 
 Emitted:
 
-- `plans.free.set` — a user said "ひま" (also when replacing the status).
 - `plans.plan.created` — a plan was created by `CreatePlan`, or by finalizing a poll (`poll_id` set). `starts_at` is
   null while the time is to be decided.
-- `plans.plan.cancelled` — the host called a plan off.
-- `plans.plan.rsvp_changed` — a participant's answer changed, including moving up from the waitlist.
-- `plans.plan.attended` — the plan's time has passed and `user_id` was going: one event per person who was going,
-  `attendee_ids` lists all.
-- `plans.poll.created` — a date poll was started.
-- `plans.poll.finalized` — a poll became a plan (`plans.plan.created` follows alongside).
-- `plans.anniversary.started` — a "days since" counter came into being: a friendship counter started, or a couple
-  invitation accepted.
 - `subject.deleted` — a plan was deleted (`SUBJECT_TYPE_PLAN`): its host's account was erased and nobody was left to
   take it over. A cancelled plan stays readable and is not announced.
 
@@ -154,7 +143,7 @@ only): `plans.created` (the host; subject `SUBJECT_TYPE_PLAN`, invitees) and `pl
 `Plans::spawn_workers` starts the event consumer and the timer `plans.due`, which calls `Plans::run_due_work` every
 `TOKULY_PLANS_WORKER_INTERVAL_SECONDS`. A pass, in order: delete ended free statuses; day-before reminders (for a plan
 on a day without a time, the evening before at `TOKULY_PLANS_DAY_BEFORE_HOUR`); "soon" reminders
-(`remind_minutes_before`); attendance (`plans.plan.attended` plus activity, at the end, or 3 hours after a start
+(`remind_minutes_before`); attendance (the activity entries, at the end, or 3 hours after a start
 without an end); poll deadlines (close, `plans.poll_closed`); poll reminders (24 h before the deadline, or 48 h after
 creation without one; once per poll); countdown notices (`TOKULY_PLANS_MORNING_HOUR` on the day; yearly ones are
 rescheduled); milestone notices (the earlier of the two people's mornings).

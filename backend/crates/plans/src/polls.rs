@@ -18,7 +18,7 @@ use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
 use sqlx::PgConnection;
 use tokuly_core::{
-    calendar, events as bus,
+    calendar,
     ids::{Ref, new_short_id},
     jobs::Turns,
     outbound::{self, NotificationRequest},
@@ -32,9 +32,7 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, dates,
-    events::{POLL_CREATED, POLL_FINALIZED, PollCreated, PollFinalized},
-    input, people,
+    Plans, copy, dates, input, people,
     plan::{NewPlan, Place, Schedule, When, plan_changed, plan_description},
 };
 
@@ -643,13 +641,6 @@ impl Plans {
             .execute(&mut *tx)
             .await?;
         self.invite_to_poll_rows(&mut tx, &row, &invitees).await?;
-        let created = PollCreated {
-            poll_id: row.id,
-            creator_id: user_id,
-            invitee_ids: invitees.clone(),
-            slot_count: candidates.len() as i32,
-        };
-        bus::emit(&mut *tx, POLL_CREATED, Key::of("poll", row.id), Some(user_id), &created).await?;
         tx.commit().await?;
 
         self.push_poll(row.id, true).await?;
@@ -1088,15 +1079,6 @@ impl Plans {
             .bind(plan.id)
             .fetch_one(&mut *tx)
             .await?;
-        let answered: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM date_poll_participants WHERE poll_id = $1 AND answered_at IS NOT NULL",
-        )
-        .bind(poll.id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let finalized =
-            PollFinalized { poll_id: poll.id, creator_id: user_id, plan_id: plan.id, answered_count: answered as i32 };
-        bus::emit(&mut *tx, POLL_FINALIZED, Key::of("poll", poll.id), Some(user_id), &finalized).await?;
         tx.commit().await?;
 
         self.push_poll(poll.id, false).await?;
