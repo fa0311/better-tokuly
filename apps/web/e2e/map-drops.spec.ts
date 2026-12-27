@@ -208,7 +208,8 @@ test("coins are put in a drop, leave the wallet, and come back when it is delete
   // More than one has: nothing is left, and the way to the shop is there.
   await amounts.getByRole("radio", { name: "300コイン" }).click();
   await expect(gift.getByRole("alert")).toContainText("コインが足りない");
-  await expect(form.getByRole("button", { name: "300コインを入れて置く" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "300コインを入れて置く" })).toBeHidden();
+  await expect(form.getByRole("link", { name: "コインを買いにいく" })).toBeVisible();
   await gift.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("gift-short.png") });
 

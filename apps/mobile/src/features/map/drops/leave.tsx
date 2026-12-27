@@ -112,7 +112,8 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
   const { submitting } = useSubmitting(form);
   const values = useStore(form.store, (state) => state.values);
   const { stamp, whom, people, giftCoins, giftShares } = values;
-  const { short } = useGiftChoice(giftCoins);
+  // Not while it is sent: the coins that leave for this drop are not missing for it.
+  const short = useGiftChoice(giftCoins).short && !submitting;
 
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
@@ -233,27 +234,39 @@ function Fields({ spot, onDone }: { spot: Spot; onDone(): void }) {
         <GiftFields
           coins={giftCoins}
           shares={giftShares}
+          short={short}
           onCoins={(coins) => form.setFieldValue("giftCoins", coins)}
           onShares={(shares) => form.setFieldValue("giftShares", shares)}
-          onBuy={() => {
-            onDone();
-            router.push("/wallet/buy");
-          }}
         />
       </SentFields>
       <Text className="text-xs leading-5 text-ink-soft">{t("drops.form.told")}</Text>
-      <form.AppForm>
-        <form.SubmitButton
-          testID="leave-drop-submit"
+      {short ? (
+        <Button
+          testID="drop-gift-buy"
           size="lg"
+          variant="lime"
           block
-          disabled={photos.busy || short || !mayLeave(draftOf(values))}
+          onPress={() => {
+            onDone();
+            router.push("/wallet/buy");
+          }}
         >
-          {giftCoins > 0
-            ? t("drops.gift.submit", { coins: formatCoins(BigInt(giftCoins)) })
-            : t("drops.form.submit")}
-        </form.SubmitButton>
-      </form.AppForm>
+          {t("drops.gift.buy")}
+        </Button>
+      ) : (
+        <form.AppForm>
+          <form.SubmitButton
+            testID="leave-drop-submit"
+            size="lg"
+            block
+            disabled={photos.busy || !mayLeave(draftOf(values))}
+          >
+            {giftCoins > 0
+              ? t("drops.gift.submit", { coins: formatCoins(BigInt(giftCoins)) })
+              : t("drops.form.submit")}
+          </form.SubmitButton>
+        </form.AppForm>
+      )}
       {photos.node}
       <StampPicker
         visible={picking === "stamp"}

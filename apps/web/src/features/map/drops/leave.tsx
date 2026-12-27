@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type common, media } from "@tokuly/api";
 import {
   DROP_FIELD_OF_REASON,
@@ -21,6 +22,7 @@ import { ImagePlus, Smile, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { InlineFriendPicker } from "#/components/friend-picker";
+import { buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
@@ -97,7 +99,9 @@ export function LeaveDropDialog({
   });
   const values = useStore(form.store, (state) => state.values);
   const { stamp, whom, peopleIds, giftCoins, giftShares } = values;
-  const { short } = useGiftChoice(giftCoins);
+  // Not while it is sent: the coins that leave for this drop are not missing for it.
+  const sending = useStore(form.store, (state) => state.isSubmitting);
+  const short = useGiftChoice(giftCoins).short && !sending;
 
   return (
     <form.AppForm>
@@ -107,12 +111,19 @@ export function LeaveDropDialog({
         title={t("drops.leave")}
         description={t("drops.form.lead")}
         cancelLabel={false}
+        instead={
+          short && (
+            <Link to="/wallet/buy" className={buttonLook({ variant: "lime" })}>
+              {t("drops.gift.buy")}
+            </Link>
+          )
+        }
         submitLabel={
           giftCoins > 0
             ? t("drops.gift.submit", { coins: giftCoins.toLocaleString("en-US") })
             : t("drops.form.submit")
         }
-        submitProps={{ disabled: uploads.busy || short || !mayLeave(draftOf(values)) }}
+        submitProps={{ disabled: uploads.busy || !mayLeave(draftOf(values)) }}
       >
         <p className="truncate rounded-2xl bg-surface-2 px-4 py-3 font-black">
           <span className="sr-only">{t("drops.form.where")} </span>
@@ -203,6 +214,7 @@ export function LeaveDropDialog({
         <GiftFields
           coins={giftCoins}
           shares={giftShares}
+          short={short}
           onCoins={(coins) => form.setFieldValue("giftCoins", coins)}
           onShares={(shares) => form.setFieldValue("giftShares", shares)}
         />

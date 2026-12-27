@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { Skeleton } from "#/components/page";
+import { FieldMessage } from "#/components/text-field";
 import { useBalance } from "#/features/wallet/data";
 import { coinText } from "#/features/wallet/parts";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -23,19 +24,19 @@ export function useGiftChoice(coins: number) {
 export function GiftFields({
   coins,
   shares,
+  short,
   onCoins,
   onShares,
-  onBuy,
 }: {
   coins: number;
   shares: number;
+  /** There are fewer coins than are chosen. */
+  short: boolean;
   onCoins(coins: number): void;
   onShares(shares: number): void;
-  /** Leaves the form for where coins are bought. */
-  onBuy(): void;
 }) {
   const { t } = useTranslation("map");
-  const { terms, balance, short } = useGiftChoice(coins);
+  const { terms, balance } = useGiftChoice(coins);
   const amounts = terms && giftAmounts(terms);
   // A server without gifts in drops has nothing to ask.
   if (amounts?.length === 0) return null;
@@ -74,32 +75,14 @@ export function GiftFields({
               return { value, label: t(key, count) };
             })}
           />
-          {/* As high whichever of the two is in it: coins that arrive meanwhile move nothing below. */}
-          <View className="min-h-11 px-1">
-            {short ? (
-              <View className="flex-row flex-wrap items-center gap-x-3">
-                <Text accessibilityRole="alert" className="text-xs font-bold text-danger">
-                  {t("drops.gift.short")}
-                </Text>
-                <Pressable
-                  testID="drop-gift-buy"
-                  accessibilityRole="link"
-                  onPress={onBuy}
-                  className="min-h-11 justify-center active:opacity-70"
-                >
-                  <Text className="text-xs font-black text-brand underline">
-                    {t("drops.gift.buy")}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Text className="text-xs leading-5 text-ink-soft">
-                {terms.platformFeePercent > 0
-                  ? t("drops.gift.terms", { fee: terms.platformFeePercent })
-                  : t("drops.gift.termsFree")}
-              </Text>
-            )}
-          </View>
+          <FieldMessage
+            hint={
+              terms.platformFeePercent > 0
+                ? t("drops.gift.terms", { fee: terms.platformFeePercent })
+                : t("drops.gift.termsFree")
+            }
+            error={short ? t("drops.gift.short") : undefined}
+          />
         </>
       )}
     </View>

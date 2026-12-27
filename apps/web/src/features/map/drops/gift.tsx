@@ -4,6 +4,7 @@ import { geo } from "@tokuly/api";
 import { dropGiftTermsQuery, giftAmounts, giftFor, giftLine } from "@tokuly/core/drops";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
+import { FieldMessage } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { useBalance } from "#/features/wallet";
 import { useTranslation } from "#/lib/use-translation";
@@ -16,23 +17,23 @@ export function useGiftChoice(coins: number) {
   return { terms, balance, short: balance !== undefined && balance < BigInt(coins) };
 }
 
-/** Two lines, whichever of the notes is in it: coins that arrive meanwhile move nothing below. */
-const NOTE = "min-h-10 px-1 text-xs leading-relaxed";
-
 /** Coins for the first who come: how many, among how many, and what becomes of them. */
 export function GiftFields({
   coins,
   shares,
+  short,
   onCoins,
   onShares,
 }: {
   coins: number;
   shares: number;
+  /** There are fewer coins than are chosen. */
+  short: boolean;
   onCoins(coins: number): void;
   onShares(shares: number): void;
 }) {
   const { t } = useTranslation("map");
-  const { terms, balance, short } = useGiftChoice(coins);
+  const { terms, balance } = useGiftChoice(coins);
   const amounts = terms && giftAmounts(terms);
   // A server without gifts in drops has nothing to ask.
   if (amounts?.length === 0) return null;
@@ -76,20 +77,14 @@ export function GiftFields({
               return { value, label: t(key, count) };
             })}
           />
-          {short ? (
-            <p role="alert" className={`${NOTE} font-bold text-danger`}>
-              {t("drops.gift.short")}{" "}
-              <Link to="/wallet/buy" className="text-brand underline underline-offset-2">
-                {t("drops.gift.buy")}
-              </Link>
-            </p>
-          ) : (
-            <p className={`${NOTE} text-ink-soft`}>
-              {terms.platformFeePercent > 0
+          <FieldMessage
+            hint={
+              terms.platformFeePercent > 0
                 ? t("drops.gift.terms", { fee: terms.platformFeePercent })
-                : t("drops.gift.termsFree")}
-            </p>
-          )}
+                : t("drops.gift.termsFree")
+            }
+            error={short ? t("drops.gift.short") : undefined}
+          />
         </>
       )}
     </section>

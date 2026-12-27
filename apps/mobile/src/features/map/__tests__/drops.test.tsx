@@ -306,8 +306,8 @@ describe("leaving a drop", () => {
     const onClose = await form();
     await fireEvent.changeText(screen.getByTestId("leave-drop-text"), CONTENT.text);
     await fireEvent.press(await screen.findByTestId("drop-gift-coins-500"));
-    await waitFor(() => expect(screen.getByTestId("leave-drop-submit")).toBeDisabled());
-    await fireEvent.press(screen.getByTestId("drop-gift-buy"));
+    await fireEvent.press(await screen.findByTestId("drop-gift-buy"));
+    expect(screen.queryByTestId("leave-drop-submit")).toBeNull();
     expect(onClose).toHaveBeenCalled();
     expect(router.push).toHaveBeenCalledWith("/wallet/buy");
   });
