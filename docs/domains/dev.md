@@ -35,11 +35,14 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
+- **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
+  reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
   personal or bot token with the scope can: having the host of a webhook proved.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
-  obtaining or minting a credential (signing in, passwords, devices, overlay widgets, the audio of a space
-  or hangout; a call's is handed to a token with `chat:write`, a stream key to one with `live:broadcast`), appointing a
+  obtaining or minting a credential (signing in, passwords, devices, overlay widgets; the audio of a call
+  is handed to a token with `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with
+  `live:broadcast`), appointing a
   stream's moderators, consent (to an application, an AI, training), the account itself (its age, export, deletion,
   move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret talks, showing
   friends [imported location history](geo.md), running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing

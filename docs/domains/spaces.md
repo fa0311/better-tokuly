@@ -17,7 +17,12 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
   to the stage, muted, removed or banned; emoji bursts; a pinned note or link;
   scheduled rooms with reminders. A person is inside one venue at a time.
 - Going live (`CreateSpace`, `StartSpace`) puts the host inside and answers
-  with audio credentials, so it takes a session, as entering does. Planning a
+  with audio credentials. A token enters with `spaces:join`, as the person could:
+  a space as they may (`JoinSpace`, `CreateSpace` for one on the spot,
+  `StartSpace` for one they planned, `RespondToStageInvite`) and a hangout they belong to (`JoinHangout`), with the
+  rules and the audio credentials of anybody else. It leaves by closing the
+  connection, or with `LeaveSpace` and `LeaveHangout` (`spaces:join` or
+  `spaces:write`). Planning a
   room (`ScheduleSpace`) hands out none and works without LiveKit. A token plans
   with `spaces:schedule`; `spaces:write` changes, calls off, moderates and invites,
   and never spoke of announcing a new room, so the two are asked for apart. Both

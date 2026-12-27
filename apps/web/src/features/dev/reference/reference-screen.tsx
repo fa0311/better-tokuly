@@ -243,7 +243,11 @@ function Heading({ id, children }: { id: string; children: ReactNode }) {
 /** How a method can be called with a token. */
 function Access({ method }: { method: dev.ApiMethod }) {
   const { t } = useTranslation("dev");
-  if (method.access === dev.ApiAccess.SCOPE || method.access === dev.ApiAccess.OWN_TOKEN)
+  if (
+    method.access === dev.ApiAccess.SCOPE ||
+    method.access === dev.ApiAccess.ANY_SCOPE ||
+    method.access === dev.ApiAccess.OWN_TOKEN
+  )
     return (
       <>
         {splitScopes(method.scope).map((scope) => (
@@ -251,6 +255,7 @@ function Access({ method }: { method: dev.ApiMethod }) {
             {scope}
           </Chip>
         ))}
+        {method.access === dev.ApiAccess.ANY_SCOPE && <Chip>{t("reference.access.anyScope")}</Chip>}
         {method.access === dev.ApiAccess.OWN_TOKEN && <Chip>{t("reference.access.ownToken")}</Chip>}
       </>
     );
