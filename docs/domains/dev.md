@@ -36,7 +36,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
 - **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
-  public card, the scope catalogues, the reference.
+  public card, the scope catalogues, the reference. It also reads the mini app store, which takes an account and is
+  [the same for every token](../develop/miniapps.md#cards-and-the-store): nothing in it tells what the person allowed or
+  opened, or their age.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);

@@ -310,7 +310,6 @@ async fn people_grant_only_what_the_approved_copy_asks_for() {
     // A token is not a person consenting.
     let (_, secret) = personal_token(&ctx, &eve, &["identity:read"]).await;
     let token = with_token(&eve, &secret);
-    assert_eq!(open(&ctx, &token, &app_id).await.unwrap_err().reason, "SESSION_REQUIRED");
     assert_eq!(grant(&ctx, &token, &app_id, &["friends"]).await.unwrap_err().reason, "SESSION_REQUIRED");
 }
 
@@ -1130,6 +1129,64 @@ async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() 
         assert_eq!(subject_path(&ctx, Some(person), &app_id).await, page);
     }
     assert_eq!(mine(&ctx, &adult).await, [app_id]);
+}
+
+#[tokio::test]
+async fn every_token_is_told_the_same_of_the_store() {
+    let ctx = start().await;
+    let (dana, mod_) =
+        (ctx.app.user_aged("dana", Some(30)).await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let (adult, unsaid) = (ctx.app.user_aged("adult", Some(18)).await, ctx.app.user_aged("unsaid", None).await);
+    let blocker = ctx.app.user_aged("blocker", Some(18)).await;
+    let word = format!("w{}", &Uuid::now_v7().simple().to_string()[24..]);
+    let open_to_all = approved_named(&ctx, &dana, &mod_, &format!("{word} 割り勘")).await;
+    let for_adults = approved_named(&ctx, &dana, &mod_, &format!("{word} 飲み会")).await;
+    mark(&ctx, &mod_, &for_adults, true).await.unwrap();
+    // The adult uses both, the owner has a draft, and somebody blocked the developer.
+    for app_id in [&open_to_all, &for_adults] {
+        use_it(&ctx, &adult, app_id).await.unwrap();
+    }
+    let asking = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    use_it(&ctx, &adult, &asking).await.unwrap();
+    grant(&ctx, &adult, &asking, &["profile"]).await.unwrap();
+    developer_mode(&ctx, &dana, true).await;
+    block(&ctx, &blocker, &dana).await;
+
+    let mut told = Vec::new();
+    for person in [&adult, &unsaid, &dana, &blocker] {
+        // A scope of another domain: none is needed.
+        let token = with_token(person, &personal_token(&ctx, person, &["emoji:read"]).await.1);
+        let listed = store(&ctx, &token, &word, 0, "").await.unwrap();
+        assert_eq!(ids(&listed), [open_to_all.as_str()]);
+        let one = open(&ctx, &token, &asking).await.unwrap();
+        assert!(one.granted_scopes.is_empty() && !one.mine, "nothing of the person: {one:?}");
+        assert_eq!(one.mini_app.as_option().unwrap().app_id, asking);
+
+        // For adults only, a draft and one that never was: one answer.
+        let missing = open(&ctx, &token, &Uuid::now_v7().to_string()).await.unwrap_err();
+        assert_eq!(missing.reason, "MINI_APP_NOT_FOUND");
+        for refused in [open(&ctx, &token, &for_adults).await, open_draft(&ctx, &token, &asking).await] {
+            let refused = refused.unwrap_err();
+            assert_eq!((&refused.code, &refused.reason), (&missing.code, &missing.reason));
+            assert_eq!(refused.message, missing.message);
+        }
+        for method in ["ListMyMiniApps", "OpenMiniApp", "GrantMiniApp", "AuthorizeMiniApp", "RemoveMiniApp"] {
+            let request = serde_json::json!({});
+            let refused = call::<_, serde_json::Value>(&ctx, method, &token, &request).await.unwrap_err();
+            assert_eq!(refused.reason, "SESSION_REQUIRED", "{method}");
+        }
+        told.push((listed, one));
+    }
+    assert!(told.windows(2).all(|pair| pair[0] == pair[1]), "{told:?}");
+
+    // Their sessions see what they saw before.
+    assert_eq!(ids(&store(&ctx, &adult, &word, 0, "").await.unwrap()), [for_adults.as_str(), open_to_all.as_str()]);
+    assert_eq!(ids(&store(&ctx, &unsaid, &word, 0, "").await.unwrap()), [open_to_all.as_str()]);
+    assert_eq!(open(&ctx, &unsaid, &for_adults).await.unwrap_err().reason, "ADULTS_ONLY");
+    assert!(store(&ctx, &blocker, &word, 0, "").await.unwrap().mini_apps.is_empty());
+    let own = open(&ctx, &adult, &asking).await.unwrap();
+    assert_eq!((own.granted_scopes, own.mine), (vec!["profile".to_owned()], true));
+    open_draft(&ctx, &dana, &asking).await.expect("the owner's draft");
 }
 
 #[tokio::test]
