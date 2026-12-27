@@ -28,11 +28,13 @@ function Visuals({
   attachments,
   mine,
   passing,
+  onLongPress,
   sealed,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
   passing: boolean;
+  onLongPress?(): void;
   sealed: SealedIn | undefined;
 }) {
   const { t } = useTranslation("chat");
@@ -71,6 +73,7 @@ function Visuals({
             : tn("media.open", { index: photos.indexOf(attachment) + 1, count: photos.length }),
           onPress: () =>
             isVideo(attachment) ? setVideo(attachment) : setPhoto(photos.indexOf(attachment)),
+          onLongPress,
         };
         const key = attachment.assetId || `${index}`;
         return sealed ? (
@@ -102,12 +105,15 @@ export function Attachments({
   attachments,
   mine,
   passing,
+  onLongPress,
   secretIn,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
   /** They go away again by themselves (a POV answer nobody saved): nobody keeps them. */
   passing: boolean;
+  /** Opens the message's menu. */
+  onLongPress?(): void;
   /** The message of a secret talk they are in: this phone opens them itself. */
   secretIn?: SealedIn;
 }) {
@@ -117,9 +123,15 @@ export function Attachments({
   const rest = attachments.filter((attachment) => !isVisual(attachment));
   return (
     <>
-      <Visuals attachments={attachments} mine={mine} passing={passing} sealed={sealed} />
+      <Visuals
+        attachments={attachments}
+        mine={mine}
+        passing={passing}
+        onLongPress={onLongPress}
+        sealed={sealed}
+      />
       {rest.map((attachment, index) => {
-        const shared = { attachment, mine };
+        const shared = { attachment, mine, onLongPress };
         const key = attachment.assetId || index;
         if (isAudio(attachment))
           return sealed ? (

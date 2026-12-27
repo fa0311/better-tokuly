@@ -104,8 +104,8 @@ export default {
     detailsPlaceholder: "What happened, as far as you can tell",
     attached:
       "This message is end-to-end encrypted, so what this device can read of it is sent along with the report.",
-    files_one: "Include the file",
-    files_other: "Include the {{count}} files",
+    files_one: "Include {{count}} file",
+    files_other: "Include {{count}} files",
     filesHint:
       "What you include leaves the encrypted talk, and the moderation team will see it. The other person won't. Without it the moderation team can't look at the file.",
     sendingFiles: "Sending the file…",
