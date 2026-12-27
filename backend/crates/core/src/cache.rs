@@ -28,6 +28,19 @@ mod shared_load;
 pub use held::Lock;
 pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 
+/// The microsecond it is, by the server's clock, or the one after the last this
+/// gave where the clock has not gone on since (it was set back).
+const MOMENT: &str = r"
+local time = redis.call('TIME')
+local now = time[1] * 1000000 + time[2]
+local last = tonumber(redis.call('GET', KEYS[1]) or '0')
+if now <= last then
+    now = last + 1
+end
+redis.call('SET', KEYS[1], string.format('%.0f', now))
+return now
+";
+
 /// How long a command waits for its answer: as long as a query waits for a
 /// connection of the database pool. The library's own limit is half a second,
 /// which a machine under load passes, and the person it answers is then told of
@@ -181,6 +194,14 @@ impl Cache {
             .query_async(&mut self.conn())
             .await?;
         Ok(result.is_some())
+    }
+
+    /// A number for this moment, higher than every one `key` gave before,
+    /// whichever process asked: for telling which of two things was the later.
+    /// It is the time in microseconds and no count, so whoever is given two of
+    /// them learns when, which they know, and not how many were given to others.
+    pub async fn moment(&self, key: &str) -> AppResult<i64> {
+        Ok(redis::Script::new(MOMENT).key(key).invoke_async(&mut self.conn()).await?)
     }
 
     /// Whether Valkey answers at all, within a second.
