@@ -72,6 +72,72 @@ pub(crate) async fn forget_subjects(conn: &mut PgConnection, kind: i32, subject_
     Ok(())
 }
 
+/// Removes what was attached to a subject until `at`, when what it was went and
+/// its ID stayed ([`tokuly_core::outbound::subject_emptied`]). What came since
+/// is about what took its place, and stays, also when this is handled late or
+/// twice. Shares alone are only counted, without when: they start over when
+/// this is handled. The order is that of [`forget_subjects`].
+async fn empty_subject(conn: &mut PgConnection, effects: &mut Effects, key: SubjectKey, at: Time) -> AppResult<()> {
+    // A thread goes whole, with replies somebody was still writing.
+    let comments: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+        "SELECT id, subject_owner_id, status FROM comments
+         WHERE subject_type = $1 AND subject_id = $2
+           AND (created_at <= $3 OR parent_id IN (SELECT id FROM comments
+                                                  WHERE subject_type = $1 AND subject_id = $2 AND created_at <= $3))
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(key.kind)
+    .bind(key.id)
+    .bind(at)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (_, owner_id, _) in comments.iter().filter(|(_, _, state)| *state == status::HELD) {
+        effects.review_queue(*owner_id);
+    }
+    let comment_ids: Vec<Uuid> = comments.into_iter().map(|(id, _, _)| id).collect();
+    if !comment_ids.is_empty() {
+        // What the people who read them read stays reportable, as when each is deleted.
+        kept::keep_deleted(conn, &comment_ids).await?;
+        lifecycle::release(conn, &comment_ids).await?;
+        sqlx::query("DELETE FROM comments WHERE id = ANY($1)").bind(&comment_ids).execute(&mut *conn).await?;
+    }
+
+    sqlx::query(
+        "SELECT id FROM bookmark_collections
+         WHERE id IN (SELECT collection_id FROM bookmarks
+                      WHERE subject_type = $1 AND subject_id = $2 AND created_at <= $3)
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(key.kind)
+    .bind(key.id)
+    .bind(at)
+    .execute(&mut *conn)
+    .await?;
+    for sql in [
+        "WITH gone AS (
+             DELETE FROM bookmarks WHERE subject_type = $1 AND subject_id = $2 AND created_at <= $3 RETURNING collection_id
+         )
+         UPDATE bookmark_collections c SET item_count = GREATEST(c.item_count - g.items, 0)
+         FROM (SELECT collection_id, count(*)::integer AS items FROM gone GROUP BY collection_id) g
+         WHERE c.id = g.collection_id",
+        "DELETE FROM reactions WHERE subject_type = $1 AND subject_id = $2 AND created_at <= $3",
+    ] {
+        sqlx::query(sql).bind(key.kind).bind(key.id).bind(at).execute(&mut *conn).await?;
+    }
+    sqlx::query("DELETE FROM share_counts WHERE subject_type = $1 AND subject_id = $2")
+        .bind(key.kind)
+        .bind(key.id)
+        .execute(&mut *conn)
+        .await?;
+    stats::recount(conn, &[key]).await?;
+    sqlx::query("UPDATE subject_stats SET share_count = 0 WHERE subject_type = $1 AND subject_id = $2")
+        .bind(key.kind)
+        .bind(key.id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// What a takedown takes from this domain, and its reversal puts back: a
 /// comment, and what hangs on any content. The texts kept of comments their
 /// authors had removed do not come back.
@@ -267,6 +333,26 @@ impl Engagement {
         reports::withhold_message(&mut tx, key).await?;
         tx.commit().await?;
         self.subject_gone(key, effects).await;
+        Ok(())
+    }
+
+    /// `subject.emptied`: what the subject was is gone for good, and its ID may
+    /// hold something else by now. As [`Self::on_subject_deleted`], for what was
+    /// there when that was said. Its owner keeps its own copies of the counters
+    /// and started them over itself.
+    pub(crate) async fn on_subject_emptied(&self, emptied: SubjectDeleted, at: Time) -> AppResult<()> {
+        let key = SubjectKey { kind: emptied.subject_type, id: emptied.subject_id };
+        if key.is_comment() {
+            return Ok(());
+        }
+        let mut tx = self.core.db.begin().await?;
+        let mut effects = Effects::default();
+        empty_subject(&mut tx, &mut effects, key, at).await?;
+        tx.commit().await?;
+        self.apply(effects).await;
+        // Whoever follows what took its place goes on, with its numbers; the others are let go.
+        self.counters_dirty(key).await;
+        self.core.rt.recheck_topic(&key.topic()).await;
         Ok(())
     }
 

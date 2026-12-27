@@ -213,6 +213,8 @@ reactions, the feed's entries, search results, one's own reports.
   what it kept; not when the subject is only hidden, and not while `resolve_for_report` still answers for it. Until
   then lists show the subject as unavailable. What goes by a database cascade sends no event; such saves stay
   unavailable.
+- When what a subject was goes and its ID stays for another thing, say `outbound::subject_emptied` in the same
+  transaction, and start your copies of the counters over: no `counter_changed` is called for it.
 
 Server wiring:
 
@@ -263,6 +265,9 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
   numbers are counted again from the rows that came back, without accounts erased meanwhile.
 - `subject.deleted` — everything kept about the subject is purged and its realtime topic closed. Reports are **not**
   answered: a deletion by the owner is no moderation decision. Ignored for `SUBJECT_TYPE_COMMENT`.
+- `subject.emptied` — what was attached to the subject until the event was committed is removed (threads that began by
+  then whole; shares, which are only counted, start over); what came later is about what took its place, and stays.
+  The removed comments can still be reported, like deleted ones. Reports are **not** answered.
 - `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`.
 - `identity.user.deleted` — erases the user's comments (threads with replies), reactions, bookmarks, collections,
   reports they filed, screening rules, comment blocks, mentions and kept texts; purges everything on subjects they
@@ -278,7 +283,7 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
 `EngagementEvent` on topic `subject:<type number>:<subject uuid>` (`SubjectKey::topic`). The `subject` topic kind
 is guarded: only viewers for whom the subject resolves, and who are not in a block with its owner, may subscribe. A
 block, an unfriending, a narrowed note audience and a removal from a community re-check the affected people's
-subscriptions; `subject.deleted` closes the topic; other visibility changes are caught by the gateway's periodic
+subscriptions; `subject.deleted` closes the topic, `subject.emptied` re-checks who follows it; other visibility changes are caught by the gateway's periodic
 re-check.
 
 | Event | When |
