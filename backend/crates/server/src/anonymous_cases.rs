@@ -99,6 +99,14 @@ impl Scene {
         });
         let own = ask(&self.app, &self.author, "engagement.v1.ReportService/CreateReport", report.clone()).await;
         assert_eq!(own.unwrap_err(), "CANNOT_REPORT_OWN");
+        self.report_by_reporter().await;
+    }
+
+    async fn report_by_reporter(&self) {
+        let report = json!({
+            "subject": { "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": self.message },
+            "category": "REPORT_CATEGORY_HARASSMENT",
+        });
         done(&self.app, &self.reporter, "engagement.v1.ReportService/CreateReport", report).await;
     }
 
@@ -1632,4 +1640,203 @@ async fn what_was_sent_before_is_carried_over() {
         sqlx::raw_sql(sqlx::AssertSqlSafe(again)).execute(&app.core.db).await.unwrap();
     }
     assert_eq!(written().await, when_sent);
+}
+
+/// The account is erased, and every domain that keeps moderation records has heard of it.
+async fn erase(app: &TestApp, domains: &Domains, user: &TestUser) {
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
+    let erased = || Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "user_id": user.id }),
+    };
+    domains.chat.handle_event(&erased()).await.unwrap();
+    domains.community.handle_event(erased()).await.unwrap();
+    domains.ask.handle_event(erased()).await.unwrap();
+    domains.engagement.handle_event(erased()).await.unwrap();
+    domains.admin.handle_event(erased()).await.unwrap();
+}
+
+/// The records of moderation that name the account, in whatever column.
+async fn named_in(app: &TestApp, user: &TestUser) -> Vec<&'static str> {
+    let mut named = Vec::new();
+    for records in [
+        "chat_moderated",
+        "chat_moderated_asked",
+        "community_moderated",
+        // An entry about an anonymous post keeps the key of its pseudonym, as the post does.
+        "(SELECT * FROM community_moderation_log WHERE NOT target_anonymous)",
+        "ask_moderated",
+        "reports",
+        "moderation_cases",
+        "moderation_reports",
+        "moderation_actions",
+        "admin_audit_log",
+        "content_takedowns",
+    ] {
+        let there = format!("SELECT EXISTS (SELECT 1 FROM {records} k WHERE to_jsonb(k)::text LIKE '%{}%')", user.id);
+        if sqlx::query_scalar(sqlx::AssertSqlSafe(there)).fetch_one(&app.core.db).await.unwrap() {
+            named.push(records);
+        }
+    }
+    named
+}
+
+const NOWHERE: [&str; 0] = [];
+
+/// A message outlives the accounts of its group. Reported after its author and a member were erased, it has a case,
+/// about nobody, that names neither, whatever is decided and whatever becomes of the group.
+#[tokio::test]
+async fn a_message_reported_after_its_author_was_erased_names_nobody() {
+    let scene = scene().await;
+    let (app, member) = (&scene.app, &scene.inside[0]);
+    for user in [&scene.author, member] {
+        erase(app, &scene.domains, user).await;
+    }
+    scene.report_by_reporter().await;
+    let case = scene.case().await;
+    let case_is: (Option<Uuid>, bool) =
+        sqlx::query_as("SELECT subject_owner_id, status = 'open' FROM moderation_cases WHERE id = $1::uuid")
+            .bind(&case)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(case_is, (None, true), "it is there to be decided");
+    for user in [&scene.author, member] {
+        assert_eq!(named_in(app, user).await, NOWHERE, "opened");
+    }
+
+    let resolve = format!("{MODERATION}/ResolveCase");
+    let warn = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_WARN", "reason": "いやがらせ" });
+    assert_eq!(ask(app, &scene.outside, &resolve, warn).await.unwrap_err(), "ACTION_NOT_APPLICABLE");
+    let remove = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_REMOVE_CONTENT", "reason": "いやがらせ" });
+    done(app, &scene.outside, &resolve, remove).await;
+    for event in app.events("admin.content.removed").await {
+        scene.domains.chat.handle_event(&event).await.unwrap();
+    }
+    let of_group = json!({ "conversationId": scene.group });
+    done(app, &scene.reporter, "chat.v1.ConversationService/LeaveConversation", of_group).await;
+    let there: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(there) FROM chat_moderated WHERE subject_id = $1::uuid")
+        .bind(&scene.message)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert!(there.contains(&scene.inside[1].id), "the others are kept out all the same: {there:?}");
+    for user in [&scene.author, member] {
+        assert_eq!(named_in(app, user).await, NOWHERE, "decided, and the group is gone");
+    }
+}
+
+/// The same for posts, anonymous and named: reported, taken down without a case, removed by the community's staff, and
+/// purged.
+#[tokio::test]
+async fn a_post_reported_after_its_author_was_erased_names_nobody() {
+    let board = board().await;
+    let (app, wrote) = (&board.app, &board.involved[0]);
+    let channel = json!({ "communityId": board.community, "name": "名前つき" });
+    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let mut named = Vec::new();
+    for title in ["ひとつめ", "ふたつめ"] {
+        let thread = json!({ "channelId": channel["channel"]["id"], "title": title, "body": "きいて" });
+        let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+        named.push(thread["thread"]["id"].as_str().unwrap().parse::<Uuid>().unwrap());
+    }
+    for user in [&board.author, wrote] {
+        erase(app, &board.domains, user).await;
+    }
+
+    let reporter = app.user("reporter").await;
+    for (kind, id) in [
+        ("SUBJECT_TYPE_COMMUNITY_THREAD", board.thread),
+        ("SUBJECT_TYPE_COMMUNITY_REPLY", board.reply),
+        ("SUBJECT_TYPE_COMMUNITY_THREAD", named[0]),
+    ] {
+        let report = json!({ "subject": { "type": kind, "id": id }, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+        for event in app.events("engagement.report.created").await {
+            board.domains.admin.handle_event(event).await.unwrap();
+        }
+        let owner: Option<Uuid> =
+            sqlx::query_scalar("SELECT subject_owner_id FROM moderation_cases WHERE subject_id = $1")
+                .bind(id)
+                .fetch_one(&app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(owner, None);
+    }
+    let delete = json!({ "threadId": named[0], "reason": "なし" });
+    done(app, &board.owner, "community.v1.CommunityBoardService/DeleteThread", delete).await;
+    let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": named[1] });
+    let takedown = json!({ "subject": subject, "reason": "なし" });
+    done(app, &board.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    for event in app.events("admin.content.removed").await {
+        board.domains.community.handle_event(event).await.unwrap();
+    }
+    let close = json!({ "communityId": board.community });
+    done(app, &board.owner, "community.v1.CommunityService/DeleteCommunity", close).await;
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM community_moderation_log WHERE thread_id = ANY($1)")
+        .bind(&named)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(logged, 2, "the entries are there");
+    board.purge().await;
+    let there: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(there) FROM community_moderated WHERE thread_id = $1")
+        .bind(board.thread)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert!(there.contains(&board.involved[1].id), "the others are kept out all the same: {there:?}");
+    for user in [&board.author, wrote] {
+        assert_eq!(named_in(app, user).await, NOWHERE);
+    }
+}
+
+/// What was written about erased accounts before: the migrations take it out, and nobody else with it.
+#[tokio::test]
+async fn erased_accounts_written_down_before_are_taken_out() {
+    let _alone = CARRYING_OVER.lock().await;
+    let scene = scene().await;
+    let board = board().await;
+    let app = &scene.app;
+    let (gone, stays) = (app.user("gone").await, &scene.inside[1]);
+    let both = format!("'{}', '{}'", gone.id, stays.id);
+    let as_before = format!(
+        "INSERT INTO chat_moderated (subject_type, subject_id, conversation_id, author_id, there)
+             SELECT 1, uuidv7(), '{group}', author, ARRAY[{both}]::uuid[] FROM unnest(ARRAY[{both}]::uuid[]) AS author;
+         INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, there, asked)
+             SELECT 22, uuidv7(), uuidv7(), '{thread}', author, ARRAY[{both}]::uuid[], true
+             FROM unnest(ARRAY[{both}]::uuid[]) AS author;
+         INSERT INTO community_moderation_log (community_id, action, target_user_id, target_anonymous)
+             SELECT '{community}', 1, target, false FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         INSERT INTO reports (reporter_id, subject_type, subject_id, subject_owner_id, category)
+             SELECT '{reporter}', 1, uuidv7(), owner, 1 FROM unnest(ARRAY[{both}]::uuid[]) AS owner;
+         INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, last_reported_at)
+             SELECT 1, uuidv7(), owner, now() FROM unnest(ARRAY[{both}]::uuid[]) AS owner;
+         INSERT INTO moderation_actions (kind, target_user_id) SELECT 1, target FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         INSERT INTO admin_audit_log (action, target_type, target_id, target_user_id)
+             SELECT 'user.suspended', 'user', target::text, target FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         UPDATE users SET deleted_at = now() WHERE id = '{gone}';",
+        group = scene.group,
+        thread = board.thread,
+        community = board.community,
+        reporter = scene.reporter.id,
+        gone = gone.id,
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
+    let everywhere = named_in(app, stays).await;
+    assert_eq!(named_in(app, &gone).await, everywhere);
+    assert_eq!(everywhere.len(), 7);
+    for migration in [
+        include_str!("../../../migrations/0647_chat_moderated_without_erased.sql"),
+        include_str!("../../../migrations/1106_engagement_reports_without_erased.sql"),
+        include_str!("../../../migrations/1618_admin_without_erased.sql"),
+        include_str!("../../../migrations/2314_community_moderated_without_erased.sql"),
+    ] {
+        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+    }
+    assert_eq!(named_in(app, &gone).await, NOWHERE);
+    assert_eq!(named_in(app, stays).await, everywhere);
 }

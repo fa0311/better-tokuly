@@ -43,8 +43,9 @@ impl Admin {
         if known {
             return Ok(());
         }
-        // Owner and reporter are looked up rather than trusted, so an event
-        // about an account that has since been erased still files cleanly.
+        // Owner and reporter are looked up rather than trusted: an account
+        // that has been erased since is not written down, and the case is
+        // about nobody.
         // Whose the subject is and whether the case hides them are one: the report
         // gives an open case both or neither (`theirs`). It does when the case
         // knew nobody. It never puts one person in the place of another where
@@ -53,7 +54,7 @@ impl Admin {
         // By name, what was handed on is its new owner's.
         let case_id: Uuid = sqlx::query_scalar(
             "INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, subject_title, subject_path, report_count, categories, last_reported_at, owner_hidden, reported_content)
-             VALUES ($1, $2, (SELECT id FROM users WHERE id = $3 AND deleted_at IS NULL), $4, $5, 1, ARRAY[$6], $7, $8, $9)
+             VALUES ($1, $2, existing_account($3), $4, $5, 1, ARRAY[$6], $7, $8, $9)
              ON CONFLICT (subject_type, subject_id) WHERE status = 'open' DO UPDATE SET
                  report_count     = moderation_cases.report_count + 1,
                  categories       = CASE WHEN $6 = ANY(moderation_cases.categories) THEN moderation_cases.categories
@@ -84,7 +85,7 @@ impl Admin {
         .await?;
         let filed = sqlx::query(
             "INSERT INTO moderation_reports (id, case_id, reporter_id, category, text, created_at)
-             VALUES ($1, $2, (SELECT id FROM users WHERE id = $3 AND deleted_at IS NULL), $4, $5, $6)
+             VALUES ($1, $2, existing_account($3), $4, $5, $6)
              ON CONFLICT (id) DO NOTHING",
         )
         .bind(report.report_id)

@@ -8,6 +8,9 @@
 //! upload, when it is posted. Who is involved in a thread is read from the
 //! thread as long as it is there, and written down before anything of it is
 //! purged. An upload that no case was asked about is forgotten when it is gone.
+//!
+//! A post outlives the account of its author. An account that is erased is not
+//! written down (`existing_account`), and is taken out ([`ERASE`]).
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_proto::common::SubjectType;
@@ -31,7 +34,7 @@ pub(crate) async fn keep_uploads(
     }
     sqlx::query(
         "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
-         SELECT $1, asset_id, $3, $4, $5, false FROM unnest($2::uuid[]) AS asset_id
+         SELECT $1, asset_id, $3, $4, existing_account($5), false FROM unnest($2::uuid[]) AS asset_id
          ON CONFLICT DO NOTHING",
     )
     .bind(UPLOAD as i32)
@@ -47,21 +50,28 @@ pub(crate) async fn keep_uploads(
 /// Before mentions and reports of a thread go: who is involved, for the cases
 /// about it.
 pub(crate) async fn keep_parties(conn: &mut PgConnection, thread_id: Uuid) -> AppResult<()> {
-    let known: Vec<(Option<Uuid>,)> =
-        sqlx::query_as("SELECT DISTINCT author_id FROM community_moderated WHERE thread_id = $1")
-            .bind(thread_id)
-            .fetch_all(&mut *conn)
-            .await?;
-    for (author,) in known {
+    // Asked of the posts, which hold their author when the account is erased:
+    // whoever is mentioned or answered there, or reported it, stays involved.
+    let posts: Vec<(Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT COALESCE(t.author_id, r.author_id, k.author_id), array_agg(DISTINCT k.post_id)
+         FROM community_moderated k
+         LEFT JOIN community_threads t ON t.id = k.post_id LEFT JOIN community_replies r ON r.id = k.post_id
+         WHERE k.thread_id = $1 GROUP BY 1",
+    )
+    .bind(thread_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (author, post_ids) in posts {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE community_moderated k
-             SET there = ARRAY(SELECT unnest(k.there) UNION SELECT user_id FROM ({PARTIES}) p WHERE user_id IS NOT NULL)
-             WHERE k.thread_id = $1 AND k.author_id IS NOT DISTINCT FROM $2"
+             SET there = existing_accounts(ARRAY(SELECT unnest(k.there) UNION SELECT user_id FROM ({PARTIES}) p))
+             WHERE k.thread_id = $1 AND k.post_id = ANY($5)"
         )))
         .bind(thread_id)
         .bind(author)
         .bind(THREAD as i32)
         .bind(REPLY as i32)
+        .bind(post_ids)
         .execute(&mut *conn)
         .await?;
     }
@@ -98,12 +108,12 @@ impl Community {
         let keep = match subject_type {
             THREAD => {
                 "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
-                 SELECT $1, id, id, id, author_id, true FROM community_threads WHERE id = $2 AND anonymous
+                 SELECT $1, id, id, id, existing_account(author_id), true FROM community_threads WHERE id = $2 AND anonymous
                  ON CONFLICT DO NOTHING"
             }
             REPLY => {
                 "INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, asked)
-                 SELECT $1, id, id, thread_id, author_id, true FROM community_replies WHERE id = $2 AND anonymous
+                 SELECT $1, id, id, thread_id, existing_account(author_id), true FROM community_replies WHERE id = $2 AND anonymous
                  ON CONFLICT DO NOTHING"
             }
             UPLOAD => {

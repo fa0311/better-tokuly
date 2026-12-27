@@ -124,7 +124,9 @@ bridges the two moderation functions to [admin](admin.md#for-other-domains) (`Hi
 under the rule of `RevealAuthor`, and each reveal is audited. `community_moderated` (`src/moderated.rs`) keeps what such a
 case needs once the post or the community is gone: a post when its case is opened, an upload when it is posted, and who was
 involved before anything of the thread is purged. It stays as long as the case; an upload no case asked about is
-forgotten when it is deleted, and an erased account is taken out. Also public: `tokuly_community::pseudonym::pseudonym`,
+forgotten when it is deleted. An erased account is taken out, and not written down again by a case opened later;
+neither is it by an entry of the community's moderation log, unless the post is anonymous: that entry keeps the key of its
+pseudonym, as the post does. Also public: `tokuly_community::pseudonym::pseudonym`,
 `permissions::{allows, permissions_of, may_assign, Role, MemberGrants}` and the payload structs in
 `tokuly_community::events`.
 

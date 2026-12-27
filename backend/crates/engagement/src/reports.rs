@@ -146,7 +146,7 @@ impl Engagement {
         .await?;
         let report: Option<ReportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO reports (reporter_id, subject_type, subject_id, subject_owner_id, subject_title, subject_path, category, text)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             VALUES ($1, $2, $3, existing_account($4), $5, $6, $7, $8)
              ON CONFLICT (reporter_id, subject_type, subject_id) WHERE status = 1 DO NOTHING
              RETURNING {REPORT_COLUMNS}"
         )))

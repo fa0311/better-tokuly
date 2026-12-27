@@ -57,7 +57,7 @@ async fn keep(conn: &mut PgConnection, item_id: Uuid, asked: bool) -> AppResult<
              SELECT f.sender_id, f.receiver_id, false, true FROM ask_flames f WHERE f.id = $1 FOR SHARE OF f
          )
          INSERT INTO ask_moderated (item_id, sender_id, recipient_id, asked, vote)
-         SELECT $1, i.sender_id, i.recipient_id, $6 AND i.hides, i.vote
+         SELECT $1, existing_account(i.sender_id), existing_account(i.recipient_id), $6 AND i.hides, i.vote
          FROM (TABLE question UNION ALL TABLE response UNION ALL TABLE flame) i
          ON CONFLICT (item_id) DO UPDATE SET asked = ask_moderated.asked OR EXCLUDED.asked"
     ))

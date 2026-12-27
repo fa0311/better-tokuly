@@ -456,11 +456,12 @@ impl Admin {
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        // Nobody can appeal for content without an owner: nothing is kept of it.
-        if removal.owner_id.is_some() {
+        // Nobody can appeal for content without an owner, or whose owner was
+        // erased while this was decided: nothing is kept of it.
+        let owner_id = action.target_user_id;
+        if owner_id.is_some() {
             let subject = (removal.subject_type, removal.subject_id);
-            let holders =
-                takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, removal.owner_id).await?;
+            let holders = takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, owner_id).await?;
             if let Some(holders) = holders {
                 self.keep_uploads(&mut *conn, action.id, subject, &holders).await?;
             }
@@ -473,7 +474,7 @@ impl Admin {
         };
         core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
             .await?;
-        if let Some(owner_id) = removal.owner_id {
+        if let Some(owner_id) = owner_id {
             let notice = notices::content_removed(
                 owner_id,
                 action.id,
@@ -484,7 +485,7 @@ impl Admin {
             outbound::notify(&mut *conn, &notice).await?;
         }
         Audit::by(staff, "content.removed")
-            .subject(removal.subject_type, removal.subject_id, removal.owner_id, removal.owner_hidden)
+            .subject(removal.subject_type, removal.subject_id, owner_id, removal.owner_hidden)
             .reason(removal.reason)
             .after(serde_json::json!({ "title": removal.title, "case_id": removal.case_id, "note": removal.note }))
             .record(&mut *conn)
@@ -593,10 +594,7 @@ impl Admin {
 
     /// `user_id` if that account exists and is not deleted.
     pub(crate) async fn existing_user(&self, user_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL")
-            .bind(user_id)
-            .fetch_optional(&self.core.db)
-            .await?)
+        tokuly_identity::existing::account(&self.core.db, user_id).await
     }
 }
 

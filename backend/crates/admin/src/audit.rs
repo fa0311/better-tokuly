@@ -196,10 +196,11 @@ impl Audit {
     }
 
     /// Writes the entry. Pass the open transaction of the change it describes.
+    /// An affected account that was erased meanwhile is not named.
     pub async fn record<'e, E: PgExecutor<'e>>(self, executor: E) -> AppResult<()> {
         sqlx::query(
             "INSERT INTO admin_audit_log (actor_id, action, target_type, target_id, target_user_id, reason, before, after, ip, target_hidden, subject_type, subject_id, untimed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+             VALUES ($1, $2, $3, $4, existing_account($5), $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(self.actor_id)
         .bind(self.action)
@@ -228,10 +229,10 @@ pub(crate) struct Looks {
 /// One entry for the calls of an hour: the unique index `admin_audit_log_one_look` decides which are one look,
 /// also when they come at once. One at somebody hidden is never one with a look that names whose the thing is: a
 /// question is its recipient's while the answer is on their page, and its hidden sender's when it is not.
-/// A filter may name an account that never was; the target still says which.
+/// A filter may name an account that never was or was erased; the target still says which.
 const LOOK: &str = "INSERT INTO admin_audit_log
         (actor_id, action, target_type, target_id, target_user_id, after, ip, target_hidden, subject_type, subject_id, look_hour)
-     VALUES ($1, $2, $3, $4, (SELECT id FROM users WHERE id = $5), $6, $7, $8, $9, $10, date_trunc('hour', now()))
+     VALUES ($1, $2, $3, $4, existing_account($5), $6, $7, $8, $9, $10, date_trunc('hour', now()))
      ON CONFLICT (target_type, target_id, actor_id, action, look_hour, ip, target_hidden, COALESCE(after, 'null'::jsonb))
         WHERE look_hour IS NOT NULL
      DO UPDATE SET times = admin_audit_log.times + 1, last_at = now()";

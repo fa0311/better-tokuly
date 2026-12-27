@@ -12,6 +12,9 @@
 //! taken down; for an upload, and for a stamp somebody made themselves, when
 //! it is sent, since screening looks later and a message can be unsent before
 //! that. What no case was asked about goes with the upload or the stamp.
+//!
+//! A message and a persona outlive the account behind them. An account that is
+//! erased is not written down (`existing_account`), and is taken out ([`erase`]).
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::common::SubjectType;
@@ -30,8 +33,8 @@ const FORGET_BATCH: i64 = 500;
 pub(crate) async fn keep_message(conn: &mut PgConnection, message_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "INSERT INTO chat_moderated (subject_type, subject_id, conversation_id, author_id, there)
-         SELECT $1, x.id, x.conversation_id, x.sender_id,
-                ARRAY(SELECT p.user_id FROM chat_personas p WHERE p.conversation_id = x.conversation_id)
+         SELECT $1, x.id, x.conversation_id, existing_account(x.sender_id),
+                existing_accounts(ARRAY(SELECT p.user_id FROM chat_personas p WHERE p.conversation_id = x.conversation_id))
          FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id
          WHERE x.id = $2 AND c.kind = $3
          ON CONFLICT DO NOTHING",
@@ -47,7 +50,7 @@ pub(crate) async fn keep_message(conn: &mut PgConnection, message_id: Uuid) -> A
 /// Before a group is deleted: who has been there, for the cases about it.
 pub(crate) async fn keep_members(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid) -> AppResult<()> {
     sqlx::query(
-        "UPDATE chat_moderated SET there = ARRAY(SELECT user_id FROM chat_personas WHERE conversation_id = $1)
+        "UPDATE chat_moderated SET there = existing_accounts(ARRAY(SELECT user_id FROM chat_personas WHERE conversation_id = $1))
          WHERE conversation_id = $1",
     )
     .bind(conversation_id)

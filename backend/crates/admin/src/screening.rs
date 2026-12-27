@@ -62,7 +62,7 @@ impl Admin {
         // owner, and whether it hides them.
         let case: Option<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
             "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, owner_hidden, categories, last_reported_at, automatic, urgent, upload_held, upload_refused)
-             SELECT $1, $2, $3, (SELECT id FROM users WHERE id = $4 AND deleted_at IS NULL), $5, ARRAY[$6], $7, true, $8, $9, $10
+             SELECT $1, $2, $3, existing_account($4), $5, ARRAY[$6], $7, true, $8, $9, $10
              WHERE NOT EXISTS (SELECT 1 FROM moderation_cases WHERE id = $1)
              ON CONFLICT (subject_type, subject_id) WHERE status = 'open' DO UPDATE SET
                  urgent      = moderation_cases.urgent OR EXCLUDED.urgent,

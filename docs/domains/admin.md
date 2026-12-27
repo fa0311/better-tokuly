@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1615_admin_hidden_looks_apart.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1618_admin_without_erased.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -105,7 +105,7 @@ it has not kept up (`screening_stalled_since`). An upload shown without its auth
 [chat](chat.md#anonymous-groups) resolve with nobody as their owner, and so does a
 [stamp somebody made themselves](stamp.md#registrations). The case
 asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
-lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
+lookup, and when the author was erased, such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
 (see [community](community.md)). Where an upload or a stamp was shown without a name is written down when it is sent, by
 the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
 opened:
@@ -410,7 +410,8 @@ Consumed (durable consumer `admin`, `Admin::handle_event`):
 
 - `engagement.report.created` — files the report into the open case, opening one if needed; idempotent on
   `report_id`. An unknown `category` is stored as `OTHER`; reporter or owner IDs matching no live account are stored
-  as unknown. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
+  as unknown: content reported after its author was erased has a case about nobody, which can take the content down and
+  sanctions no one. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
   is erased. `chat_instructions` likewise.
 - `media.asset.flagged` — opens the case about an upload; idempotent on the event.
 - `identity.user.created`, `identity.user.email_verified` — runs the admin bootstrap.

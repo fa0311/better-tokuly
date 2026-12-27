@@ -48,6 +48,7 @@ pub mod challenge;
 pub mod config;
 mod connections;
 pub mod device_accounts;
+pub mod existing;
 pub mod extras;
 pub mod handoff;
 pub mod link_check;

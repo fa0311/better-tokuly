@@ -42,7 +42,7 @@ impl Admin {
         // The event is the case's ID, as for screening: no second case.
         sqlx::query(
             "INSERT INTO moderation_cases (id, subject_type, subject_id, subject_owner_id, last_reported_at, automatic)
-             SELECT $1, $2, $3, id, $5, true FROM users WHERE id = $4 AND deleted_at IS NULL
+             SELECT $1, $2, $3, owner, $5, true FROM existing_account($4) AS owner WHERE owner IS NOT NULL
              ON CONFLICT DO NOTHING",
         )
         .bind(event.id)
