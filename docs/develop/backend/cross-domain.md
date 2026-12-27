@@ -321,7 +321,8 @@ stands here with its reason:
 <!-- unread-events:end -->
 
 Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
-and have no keys and no order.
+and have no keys and no order. An analytics event is deleted two years after it happened (the `TTL` of `events` in
+[`0001_events.sql`](../../../backend/clickhouse/0001_events.sql)).
 
 ### Guards
 

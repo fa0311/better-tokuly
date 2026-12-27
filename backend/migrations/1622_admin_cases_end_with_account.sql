@@ -20,7 +20,10 @@ FROM ended e WHERE a.case_id = e.id AND a.subject_type = 1;
 ALTER TABLE moderation_cases ADD CONSTRAINT moderation_cases_subject_known
     CHECK (subject_id IS NOT NULL OR (subject_type = 1 AND status = 'resolved'));
 
--- Whoever reported it in a case that nobody decided was never told (`notices::reported_account_deleted`).
+-- Whoever reported it in a case that nobody decided was never told (`notices::reported_account_deleted`). They are now
+-- if they reported it in the last 90 days: of what was years ago a notice helps nobody. That is how long evidence is
+-- kept by default (TOKULY_MODERATION_EVIDENCE_DAYS); a migration does not know what a server set. Everybody else finds
+-- "account deleted" at the report in their own list (1107).
 INSERT INTO outbox (topic, key, data)
 SELECT 'notify.requested', reporter_id, jsonb_build_object(
     'user_id', reporter_id,
@@ -41,4 +44,4 @@ FROM (SELECT DISTINCT r.case_id, r.reporter_id
       FROM ended e
       JOIN moderation_reports r ON r.case_id = e.id
       JOIN users u ON u.id = r.reporter_id AND u.deleted_at IS NULL
-      WHERE NOT e.decided) untold;
+      WHERE NOT e.decided AND r.created_at > now() - interval '90 days') untold;

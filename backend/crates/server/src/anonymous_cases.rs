@@ -2371,6 +2371,14 @@ async fn cases_about_accounts_erased_before_are_ended() {
         reporters.push((early, late));
     }
     let db = &gone.app.core.db;
+    // One who reported it in the same case, more than 90 days ago.
+    let long_ago = gone.app.user("long_ago").await;
+    gone.report_by(&long_ago).await;
+    gone.file_reports().await;
+    let aged = "UPDATE moderation_reports SET created_at = now() - interval '91 days' WHERE reporter_id = $1";
+    assert_eq!(sqlx::query(aged).bind(long_ago.id).execute(db).await.unwrap().rows_affected(), 1);
+    let aged = "UPDATE moderation_reports SET created_at = now() - interval '89 days' WHERE reporter_id = $1";
+    sqlx::query(aged).bind(reporters[0].1.id).execute(db).await.unwrap();
     sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(gone.person.id).execute(db).await.unwrap();
     let everywhere = named_in(&stays.app, &stays.person).await;
     assert_eq!(everywhere, ["reports", "moderation_cases", "moderation_actions", "admin_audit_log"]);
@@ -2397,6 +2405,8 @@ async fn cases_about_accounts_erased_before_are_ended() {
     let (early, late) = &reporters[0];
     assert_eq!((gone.told(early).await, gone.told(late).await), (vec![false], vec![true]));
     assert_eq!(gone.report_of(late).await["status"], "REPORT_STATUS_ACCOUNT_DELETED");
+    assert_eq!(gone.told(&long_ago).await, Vec::<bool>::new(), "a notice about it would come too late");
+    assert_eq!(gone.report_of(&long_ago).await["status"], "REPORT_STATUS_ACCOUNT_DELETED");
     let (early, late) = &reporters[1];
     assert_eq!((stays.told(early).await, stays.told(late).await), (vec![false], vec![]));
     assert_eq!(stays.report_of(late).await["status"], "REPORT_STATUS_SUBMITTED");
@@ -2541,45 +2551,179 @@ async fn an_appeal_answered_during_the_erasure_names_nobody() {
     assert_eq!(titled, 0, "no title says who it was");
 }
 
+impl Board {
+    async fn named_channel(&self) -> String {
+        let channel = json!({ "communityId": self.community, "name": "名前つき" });
+        let made = done(&self.app, &self.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+        made["channel"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn thread_in(&self, channel: &str) -> Uuid {
+        let thread = json!({ "channelId": channel, "title": "ひとつめ", "body": "きいて" });
+        let made = done(&self.app, &self.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+        made["thread"]["id"].as_str().unwrap().parse().unwrap()
+    }
+
+    /// Taken down without a case by the moderator who is involved in nothing.
+    async fn take_down(&self, kind: &str, id: Uuid) {
+        let subject = json!({ "type": format!("SUBJECT_TYPE_{kind}"), "id": id });
+        let takedown = json!({ "subject": subject, "reason": "なし" });
+        done(&self.app, &self.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    }
+
+    /// Everything the two logs say about `subject`, with what was decided and answered about its takedown.
+    async fn on_record(&self, subject: Uuid) -> Vec<Value> {
+        let rows = format!(
+            "SELECT jsonb_build_object('kind', kind, 'who', target_user_id, 'hidden', target_hidden, 'untimed', untimed,
+                                       'at', shown_at = created_at, 'about', subject_id)
+             FROM moderation_actions WHERE subject_id = $1
+             UNION ALL
+             SELECT jsonb_build_object('action', action, 'who', target_user_id, 'hidden', target_hidden,
+                                       'untimed', untimed, 'at', shown_at = created_at, 'about', subject_id)
+             FROM admin_audit_log l WHERE {ENTRIES_ABOUT} ORDER BY 1"
+        );
+        let rows = sqlx::query_scalar(sqlx::AssertSqlSafe(rows)).bind(subject);
+        rows.fetch_all(&self.app.core.db).await.unwrap()
+    }
+
+    /// Writes all of that down as it was until #2886, when `subject` was taken for something that hides its owner.
+    async fn hide_as_before(&self, kind: i32, subject: Uuid) {
+        let entries = format!(
+            "UPDATE admin_audit_log l SET target_hidden = true, subject_type = $2, subject_id = $1 WHERE {ENTRIES_ABOUT}"
+        );
+        for query in
+            ["UPDATE moderation_actions SET target_hidden = true WHERE subject_id = $1 AND subject_type = $2", &entries]
+        {
+            let query = sqlx::query(sqlx::AssertSqlSafe(query)).bind(subject).bind(kind);
+            query.execute(&self.app.core.db).await.unwrap();
+        }
+    }
+
+    async fn carry_over(&self) {
+        let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
+        sqlx::raw_sql(migration).execute(&self.app.core.db).await.unwrap();
+    }
+}
+
+/// The entries of the audit log about the thing `$1`: its takedown, appeals against that, and what came of them.
+const ENTRIES_ABOUT: &str = "(l.target_type = 'subject' AND l.target_id LIKE '%:' || $1::text
+    OR l.target_type = 'appeal' AND l.target_id IN (
+        SELECT p.id::text FROM moderation_appeals p JOIN moderation_actions d ON d.id = p.action_id WHERE d.subject_id = $1)
+    OR l.target_type = 'user' AND l.after ->> 'replaces' IN (
+        SELECT id::text FROM moderation_actions WHERE subject_id = $1))";
+
+fn hides(record: &[Value]) -> bool {
+    assert!(record.len() >= 2, "{record:?}");
+    let hidden = record.iter().filter(|entry| entry["hidden"] == json!(true)).count();
+    assert!(hidden == 0 || hidden == record.len(), "all or none: {record:?}");
+    hidden > 0
+}
+
 /// Until #2886 a named post was put on record as hiding its author also while they had their account, where the moderator
 /// who took it down does not find it by themselves: between the two there is a block. That is as wrong as the others.
 #[tokio::test]
-#[ignore = "fails: 1621 leaves out the rows that name an account (third read of #2886)"]
 async fn a_takedown_of_a_named_post_by_a_moderator_its_author_blocked_is_carried_over() {
     let _alone = CARRYING_OVER.lock().await;
     let board = board().await;
-    let app = &board.app;
-    let channel = json!({ "communityId": board.community, "name": "名前つき" });
-    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
-    let thread = json!({ "channelId": channel["channel"]["id"], "title": "ひとつめ", "body": "きいて" });
-    let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
-    let thread = thread["thread"]["id"].as_str().unwrap().to_owned();
+    let thread = board.thread_in(&board.named_channel().await).await;
     let block = json!({ "userId": board.outside.id });
-    done(app, &board.author, "social.v1.FriendService/BlockUser", block).await;
-    let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": thread });
-    let takedown = json!({ "subject": subject, "reason": "なし" });
-    done(app, &board.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
-    let on_record = async || -> Vec<(bool, Option<Uuid>)> {
-        sqlx::query_as(
-            "SELECT target_hidden, target_user_id FROM moderation_actions WHERE subject_id = $1::uuid
-             UNION ALL SELECT target_hidden, target_user_id FROM admin_audit_log WHERE target_id = '22:' || $1",
-        )
-        .bind(&thread)
-        .fetch_all(&app.core.db)
+    done(&board.app, &board.author, "social.v1.FriendService/BlockUser", block).await;
+    board.take_down("COMMUNITY_THREAD", thread).await;
+    let named = board.on_record(thread).await;
+    assert!(!hides(&named) && named.iter().all(|entry| entry["who"] == json!(board.author.id)), "{named:?}");
+    board.hide_as_before(22, thread).await;
+    assert!(hides(&board.on_record(thread).await));
+    board.carry_over().await;
+    assert_eq!(board.on_record(thread).await, named);
+}
+
+/// What was answered to an appeal against such a takedown, given back and decided instead said the same as the takedown,
+/// and so did the looks at it. All of it is carried over.
+#[tokio::test]
+async fn an_appeal_against_a_takedown_of_a_named_post_is_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let colleague = app.user_with_roles("colleague", &["moderator"]).await;
+    let thread = board.thread_in(&board.named_channel().await).await;
+    board.take_down("COMMUNITY_THREAD", thread).await;
+    let decision: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE subject_id = $1")
+        .bind(thread)
+        .fetch_one(&app.core.db)
         .await
-        .unwrap()
-    };
-    let named = vec![(false, Some(board.author.id)); 2];
-    assert_eq!(on_record().await, named, "a new one names the author");
-    let as_before = format!(
-        "UPDATE moderation_actions SET target_hidden = true WHERE subject_id = '{thread}';
-         UPDATE admin_audit_log SET target_hidden = true, subject_type = 22, subject_id = '{thread}'
-         WHERE target_id = '22:{thread}';"
-    );
-    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
-    let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
-    sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
-    assert_eq!(on_record().await, named, "carried over");
+        .unwrap();
+    let appeal = json!({ "decisionId": decision, "text": "ちがうよ" });
+    done(app, &board.author, "admin.v1.DecisionService/AppealDecision", appeal).await;
+    let appeal: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1")
+        .bind(decision)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    done(app, &colleague, "admin.v1.AppealService/GetAppeal", json!({ "appealId": appeal })).await;
+    let answer = json!({
+        "appealId": appeal, "outcome": "APPEAL_OUTCOME_CHANGED", "answer": "警告にするね",
+        "changeTo": "MODERATION_ACTION_KIND_WARN",
+    });
+    done(app, &colleague, "admin.v1.AppealService/AnswerAppeal", answer).await;
+    let named = board.on_record(thread).await;
+    for action in ["content.removed", "content.restored", "appeal.answered", "user.warned"] {
+        assert!(named.iter().any(|entry| entry["action"] == action), "{action}: {named:?}");
+    }
+    assert!(!hides(&named));
+    board.hide_as_before(22, thread).await;
+    assert!(hides(&board.on_record(thread).await));
+    board.carry_over().await;
+    assert_eq!(board.on_record(thread).await, named);
+}
+
+/// An upload was always taken for one that hides its owner, and an event and a community when theirs was erased. They
+/// are carried over as posts are. What hides somebody, by itself or in a case, goes on doing so.
+#[tokio::test]
+async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let channel = board.named_channel().await;
+    let starts = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
+    let event = json!({
+        "communityId": board.community, "title": "あつまり", "startsAt": starts, "online": true,
+        "onlineUrl": "https://meet.example/1",
+    });
+    let event = done(app, &board.owner, "community.v1.CommunityEventService/CreateEvent", event).await;
+    let event: Uuid = event["event"]["id"].as_str().unwrap().parse().unwrap();
+    let upload = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let in_a_case = board.thread_in(&channel).await;
+    let community: Uuid = board.community.parse().unwrap();
+    let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
+    sqlx::query(erased).bind(board.owner.id).execute(&app.core.db).await.unwrap();
+    let named = [("UPLOAD", 31, upload), ("COMMUNITY_EVENT", 24, event), ("COMMUNITY", 21, community)];
+    let hiding = [
+        ("UPLOAD", 31, board.pictures[0]),
+        ("COMMUNITY_THREAD", 22, board.thread),
+        ("COMMUNITY_THREAD", 22, in_a_case),
+    ];
+    let case =
+        "INSERT INTO moderation_cases (subject_type, subject_id, owner_hidden, status, resolved_at, last_reported_at)
+                VALUES (22, $1, true, 'resolved', now(), now())";
+    let mut before = Vec::new();
+    for (kind, number, id) in hiding.into_iter().chain(named) {
+        board.take_down(kind, id).await;
+        if id == in_a_case {
+            sqlx::query(case).bind(id).execute(&app.core.db).await.unwrap();
+            board.hide_as_before(number, id).await;
+        }
+        before.push(board.on_record(id).await);
+    }
+    let now: Vec<bool> = before.iter().map(|record| hides(record)).collect();
+    assert_eq!(now, [true, true, true, false, false, false]);
+    for (_, number, id) in named {
+        board.hide_as_before(number, id).await;
+        assert!(hides(&board.on_record(id).await));
+    }
+    board.carry_over().await;
+    for ((kind, _, id), before) in hiding.into_iter().chain(named).zip(before) {
+        assert_eq!(board.on_record(id).await, before, "{kind}");
+    }
 }
 
 /// A moderator decides about what somebody wrote when their account is erased and moderation has not heard of it yet: the

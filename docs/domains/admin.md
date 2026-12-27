@@ -32,6 +32,10 @@ in which this domain forgets the account.
   reports, the times, who decided and how. The console shows "deleted user" where the account was.
 - An open one is closed with the reason "account deleted", without a resolution and by nobody. It is no dismissal. Who
   reported the account is told once that it is deleted, and hears no verdict.
+- Cases about accounts that were erased before this was so are ended at the upgrade (migration 1622), which tells only
+  who reported in the last 90 days: a notice about something from years ago helps nobody. 90 is the default of
+  `TOKULY_MODERATION_EVIDENCE_DAYS`; a migration cannot read the setting. Everybody else finds "account deleted" at the
+  report in their list.
 - No such case is opened again (`CASE_ACCOUNT_DELETED`), from the moment the account is erased. A report that arrives
   later is filed in a case that ends at once.
 - The ID is not kept in case the person comes back: an erased account does not, and a new account is a new account.
