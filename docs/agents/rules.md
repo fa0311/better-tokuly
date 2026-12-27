@@ -29,7 +29,7 @@ This rule comes before every other rule and every requirement in this repository
 A rule in this repository is kept every time, by every agent. Keeping them comes before speed and before the
 cost of a longer brief or a longer context: a brief that grows by the rules' full text is the price, and it is paid.
 
-- **Every brief begins with the rules themselves**, whole: the output of `tools/agent/brief.sh <linux|mac>`
+- **Every brief begins with the rules themselves**, whole: the output of `tools/agent/brief.sh <linux|mac> …`
   (this file, [`delegate-brief.md`](delegate-brief.md) and the environment's section), never a link to them and
   never a summary. The task follows, with what that task needs of them named again: the libraries and standards
   to look at, the places the rule reaches.
