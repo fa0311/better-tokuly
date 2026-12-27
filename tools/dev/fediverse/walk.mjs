@@ -872,8 +872,8 @@ async function walk(Server) {
 
       // An account moves once: every line has its own (Mastodon passes over a second move of one for a week, Tokuly
       // allows one in thirty days).
-      const names = ["new", "shy", "fickle", "leaver", "lost"];
-      const [fresh, shy, fickle, leaver, lost] = await Server.accounts(
+      const names = ["new", "shy", "fickle", "leaver", "lost", "heir"];
+      const [fresh, shy, fickle, leaver, lost, heir] = await Server.accounts(
         names.map((name) => `${name}${run}`),
       );
       await shy.profile({ name: "しずか", locked: true });
@@ -1141,6 +1141,30 @@ async function walk(Server) {
           return { update, move };
         },
       );
+
+      await line("moves", OUT, "kei replaces the key and moves at once", async () => {
+        const kei = await mover("kei", "けい");
+        const there = await thereOf(kei);
+        await follows(bob, there);
+        await heir.names(typed(kei));
+        const began = Date.now();
+        const since = () => `${Math.round((Date.now() - began) / 1000)} s`;
+        const saw = {};
+        try {
+          await kei.federation("RotateFederationKey");
+          await kei.moveTo(heir.address);
+          // The key goes ahead at once; what is signed with it waits ten minutes, the move as well.
+          await goesTo(there, heir.id, 780);
+          saw["moved there"] = since();
+          await until(async () => (await bob.relation(heir.id)).following, 120);
+          saw["bob follows the new one"] = since();
+        } catch (error) {
+          throw new Error(
+            `${error.message}; saw ${JSON.stringify(saw)}; sent: ${sent(kei).join(", ")}`,
+          );
+        }
+        return { ...saw, sent: sent(kei) };
+      });
 
       // From there to here.
       await line("moves", IN, "an account there moves here once ayu names it", async () => {
