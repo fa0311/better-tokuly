@@ -14,7 +14,12 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
 use tokuly_chat::{Chat, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 use tokuly_community::Community;
-use tokuly_core::{outbound::Localized, prelude::*, staff_looks::SiteRole, subject::SubjectInfo};
+use tokuly_core::{
+    outbound::Localized,
+    prelude::*,
+    staff_looks::SiteRole,
+    subject::{Authorship, SubjectInfo},
+};
 use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{
@@ -554,26 +559,29 @@ struct AnonymousAuthors {
 
 #[async_trait]
 impl HiddenOwners for AnonymousAuthors {
-    async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
+    async fn authorship(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Authorship> {
         // Asked when a case is opened, which outlives what it is about.
         match subject_type {
             SubjectType::SUBJECT_TYPE_UPLOAD => {
                 self.chat.asked_for_moderation(subject_type, subject_id).await?;
                 self.community.asked_for_moderation(subject_type, subject_id).await?;
                 tokuly_ask::asked_for_moderation(&self.core, subject_id).await?;
-                assets::owner_of(&self.core, subject_id).await
+                assets::authorship_of(&self.core, subject_id).await
             }
-            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.author_for_moderation(subject_id).await,
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.authorship_for_moderation(subject_id).await,
             SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
-                tokuly_ask::sender_for_moderation(&self.core, subject_id).await
+                tokuly_ask::authorship_for_moderation(&self.core, subject_id).await
             }
             SubjectType::SUBJECT_TYPE_STAMP => {
                 self.chat.asked_for_moderation(subject_type, subject_id).await?;
-                tokuly_stamp::personal::owner_of(&self.core, subject_id).await
+                let made = tokuly_stamp::personal::authorship_of(&self.core, subject_id).await?;
+                // One that is gone is known by the groups it was sent to.
+                let hidden = made.hidden || self.chat.was_shown_unnamed(subject_type, subject_id).await?;
+                Ok(Authorship { hidden, ..made })
             }
             _ => {
                 self.community.asked_for_moderation(subject_type, subject_id).await?;
-                self.community.author_for_moderation(subject_type, subject_id).await
+                self.community.authorship_for_moderation(subject_type, subject_id).await
             }
         }
     }

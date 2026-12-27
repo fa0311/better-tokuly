@@ -65,6 +65,32 @@ async fn concurrent_hits_are_all_counted() {
 }
 
 #[tokio::test]
+async fn what_counts_in_two_budgets_takes_a_place_in_both_or_in_neither() {
+    let cache = cache().await;
+    let (wide, narrow) = (format!("test:{}", Uuid::now_v7()), format!("test:{}", Uuid::now_v7()));
+    let budgets = [(wide.clone(), 8), (narrow.clone(), 5)];
+    let taken = futures::future::join_all((0..20).map(|_| cache.allowance_in_all(&budgets, WINDOW))).await;
+    let refused: Vec<_> = taken.into_iter().filter_map(|answer| answer.unwrap()).collect();
+    assert_eq!(refused.len(), 15, "five at once, however many ask");
+    assert!(refused.iter().all(|(which, wait)| *which == 1 && *wait <= WINDOW && !wait.is_zero()), "{refused:?}");
+    let counted: i64 = cache.conn().get(format!("rl:{wide}")).await.unwrap();
+    assert_eq!(counted, 5, "what was refused by one budget cost the other nothing");
+    let ttl: i64 = cache.conn().ttl(format!("rl:{wide}")).await.unwrap();
+    assert!((1..=60).contains(&ttl), "{ttl}");
+    // Full without an end, as only a mistake leaves it: it gets one.
+    let stuck = format!("test:{}", Uuid::now_v7());
+    cache.conn().set::<_, _, ()>(format!("rl:{stuck}"), 9).await.unwrap();
+    let (_, wait) = cache.allowance_in_all(&[(stuck.clone(), 3)], WINDOW).await.unwrap().expect("full");
+    assert!(!wait.is_zero() && wait <= WINDOW, "{wait:?}");
+    assert_eq!(cache.allowance_in_all(&[], WINDOW).await.unwrap(), None);
+    let off = cache.clone().with_rate_limits(false);
+    assert_eq!(off.allowance_in_all(&[(stuck.clone(), 3)], WINDOW).await.unwrap(), None);
+    for key in [wide, narrow, stuck] {
+        cache.del(&format!("rl:{key}")).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn switched_off_limits_count_nothing() {
     let cache = cache().await.with_rate_limits(false);
     let key = format!("test:{}", Uuid::now_v7());

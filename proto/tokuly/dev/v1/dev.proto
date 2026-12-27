@@ -22,7 +22,9 @@ syntax = "proto3";
 // with reason INSUFFICIENT_SCOPE (and the scope in `x-tokuly-scope`).
 // Some RPCs can never be called with a token (signing in, changing
 // credentials, deleting the account, everything that mints tokens): reason
-// SESSION_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
+// SESSION_REQUIRED. A few take only a token the person made for themselves or
+// their bot, not one of an application they allowed: reason
+// OWN_TOKEN_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
 // with `x-ratelimit-limit` / `-remaining` / `-reset` on every response).
 //
 // Conventions of this package:
@@ -211,6 +213,48 @@ service AppService {
   rpc RotateClientSecret(RotateClientSecretRequest) returns (RotateClientSecretResponse);
   // The people who authorized the application, most recently active first.
   rpc ListAppUsers(ListAppUsersRequest) returns (ListAppUsersResponse);
+  // The hosts the application's webhooks go to, whoever they are about, newest
+  // first. Errors: APP_NOT_FOUND.
+  rpc ListAppWebhookHosts(ListAppWebhookHostsRequest) returns (ListAppWebhookHostsResponse);
+  // Challenges one of the application's webhooks to a host, as
+  // `WebhookService.ProveWebhookHost` does: proved once, it is proved for
+  // everybody who allows the application. If the owner has a webhook of the
+  // application to the host, it is that one. Also with a personal token of the
+  // owner that has `dev:write`; no application's token can call it. Errors:
+  // APP_NOT_FOUND, APP_DISABLED, WEBHOOK_NOT_FOUND (none goes there).
+  rpc ProveAppWebhookHost(ProveAppWebhookHostRequest) returns (ProveAppWebhookHostResponse);
+}
+
+// A host that webhooks of an application go to.
+message AppWebhookHost {
+  // In ASCII (`xn--…`).
+  string host = 1;
+  // Unset while the host has not proved that it wants webhooks.
+  google.protobuf.Timestamp proved_at = 2;
+  int32 webhook_count = 3;
+}
+
+message ListAppWebhookHostsRequest {
+  string app_id = 1;
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListAppWebhookHostsResponse {
+  repeated AppWebhookHost hosts = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ProveAppWebhookHostRequest {
+  string app_id = 1;
+  string host = 2;
+}
+
+message ProveAppWebhookHostResponse {
+  WebhookChallengeResult result = 1;
+  DeliveryAttempt attempt = 2;
+  AppWebhookHost host = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 enum AppClientType {
@@ -774,10 +818,29 @@ message RevokeBotTokenResponse {}
 // retried with growing pauses, or after what `Retry-After` asks (up to a day);
 // an endpoint that keeps failing is disabled, and one that answers 410 at
 // once. Deliveries are not in order (go by `timestamp`), and one may arrive
-// twice (go by `webhook-id`). The webhooks about one person (those of their
-// bots and of the applications they use included) send a limited number of
-// events per minute to the same host; events beyond that are dropped, not
-// queued.
+// twice (go by `webhook-id`).
+//
+// How much is sent to one host in a minute is limited, all names under a
+// registered one (`example.com`) taken together: for each person (their bots
+// and the applications they use included), and, for a host that has not proved
+// that it wants webhooks, for everybody on this server together. Every request
+// counts: deliveries, retries, repeated ones and pings. What is beyond is not
+// lost: the delivery says so in its log (`DeliveryAttempt.over_budget`) and is
+// tried again like a failed one, but does not count as a failure of the
+// endpoint.
+//
+// A host proves itself once for an application, whoever allows that, or once
+// for a person (their bots and tokens included), by the endpoint verification
+// of Standard Webhooks (`ProveWebhookHost`): Tokuly sends a signed `POST` with
+// the header `webhook-challenge`, which is no delivery, and the endpoint answers
+// 2xx with the header `webhook-challenge-response`. That is `v1,` and the base64
+// of the HMAC-SHA256 of the challenge as received, under the HMAC-SHA256 of
+// "wev-v1" under the key in the secret; the libraries of the standard have a
+// function for it. The proof is of the exact host, whatever the path and port
+// of the URL, and lasts while the application or person has a webhook to it.
+// Challenges count in none of the limits above and have two of their own, for
+// all names under a registered one: for each person who asks, and for
+// everybody on this server together.
 //
 // A webhook belongs to whoever made it. With a signed-in session that is the
 // caller, or a bot the caller owns (`bot_id`), and it hears every event type.
@@ -823,6 +886,11 @@ service WebhookService {
   // Sends a `ping` event now and returns how the endpoint answered. Works
   // on paused and disabled webhooks too.
   rpc PingWebhook(PingWebhookRequest) returns (PingWebhookResponse);
+  // Challenges the endpoint to prove that its host wants webhooks (above). What
+  // came of it is in the answer, also when it failed; a proof there was stays.
+  // For the caller's own webhooks: no application's token can call it, the
+  // application's owner has `AppService.ProveAppWebhookHost`.
+  rpc ProveWebhookHost(ProveWebhookHostRequest) returns (ProveWebhookHostResponse);
   // The delivery log of a webhook, newest first.
   rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
   // One delivery with its payload and every attempt. Errors:
@@ -883,6 +951,9 @@ message Webhook {
   int32 consecutive_failures = 13;
   // Until when deliveries also carry a signature of the previous secret.
   google.protobuf.Timestamp previous_secret_expires_at = 14;
+  // Since when its host is proved to want webhooks, for its application or
+  // person; unset while it is not.
+  google.protobuf.Timestamp host_proved_at = 15;
 }
 
 // A webhook that an application or a token made, as the person sees it: where
@@ -968,6 +1039,48 @@ message PingWebhookResponse {
   Delivery delivery = 1;
 }
 
+message ProveWebhookHostRequest {
+  string webhook_id = 1;
+}
+
+message ProveWebhookHostResponse {
+  WebhookChallengeResult result = 1;
+  // The request that was made and how it was answered.
+  DeliveryAttempt attempt = 2;
+  Webhook webhook = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
+}
+
+// What a challenge to an endpoint came to.
+enum WebhookChallengeResult {
+  WEBHOOK_CHALLENGE_RESULT_UNSPECIFIED = 0;
+  // The host is proved.
+  WEBHOOK_CHALLENGE_RESULT_PASSED = 1;
+  // There was no answer (`attempt.error`).
+  WEBHOOK_CHALLENGE_RESULT_NO_ANSWER = 2;
+  // The answer was not a 2xx.
+  WEBHOOK_CHALLENGE_RESULT_STATUS_NOT_OK = 3;
+  // The answer has no `webhook-challenge-response`, or several.
+  WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING = 4;
+  // The value is not the one the signing secret of this webhook gives.
+  WEBHOOK_CHALLENGE_RESULT_HEADER_WRONG = 5;
+  // Nothing was sent: too many were asked for in an hour, by this person or by
+  // everybody (`attempt.over_budget`). Try again at `retry_at`.
+  WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET = 6;
+}
+
+// A budget of requests to one host: of deliveries per minute, or of challenges
+// per hour.
+enum WebhookBudget {
+  WEBHOOK_BUDGET_UNSPECIFIED = 0;
+  // That of one person.
+  WEBHOOK_BUDGET_PERSON = 1;
+  // That of everybody on this server; of deliveries only while the host has not
+  // proved itself.
+  WEBHOOK_BUDGET_HOST = 2;
+}
+
 enum DeliveryStatus {
   DELIVERY_STATUS_UNSPECIFIED = 0;
   // Waiting for its first attempt.
@@ -990,6 +1103,8 @@ message DeliveryAttempt {
   // Why it failed when there was no answer (`timeout`, `connection failed`,
   // `address not allowed`…).
   string error = 5;
+  // Set when nothing was sent because this budget was used up.
+  WebhookBudget over_budget = 6;
 }
 
 // An event sent (or being sent) to a webhook.
@@ -1065,6 +1180,9 @@ enum ApiAccess {
   API_ACCESS_ANY_TOKEN = 2;
   // Tokens cannot call it: it takes a signed-in session.
   API_ACCESS_SESSION_ONLY = 3;
+  // Needs the scope in `ApiMethod.scope`, in a token the person made for
+  // themselves or their bot: not in one of an application they allowed.
+  API_ACCESS_OWN_TOKEN = 4;
 }
 
 message ApiMethod {
@@ -1081,7 +1199,7 @@ message ApiMethod {
   bool client_streaming = 7;
   bool server_streaming = 8;
   ApiAccess access = 9;
-  // The scopes needed when `access` is SCOPE, space separated: usually one
+  // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
   // (`<domain>:read` or `<domain>:write`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;

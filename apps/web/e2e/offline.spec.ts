@@ -5,9 +5,9 @@ import {
   befriend,
   createAccount,
   createSharingAccount,
-  OF_THE_WEB,
   PASSWORD,
   rpc,
+  signInOnce,
   test,
 } from "./support";
 
@@ -371,17 +371,6 @@ for (const unread of [false, true])
     await page.reload();
     await expect(list).toContainText("先にカフェ入ってる");
   });
-
-/** Signs the browser in once: a later page load finds what the app itself left. */
-async function signInOnce(page: Page, account: Account) {
-  const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
-    data: { identifier: account.handle, password: PASSWORD },
-    headers: OF_THE_WEB,
-  });
-  expect(response.ok()).toBeTruthy();
-  await page.goto("/login");
-  await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
-}
 
 /** What a page load shows while nothing answers. */
 async function offlineAt(page: Page, context: BrowserContext, path: string) {

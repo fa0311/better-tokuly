@@ -486,9 +486,18 @@ impl Engagement {
         self.erase_subjects_of(user_id).await?;
 
         let mut tx = self.core.db.begin().await?;
+        // All of them first, in one order: two who reported each other may be erased at once.
+        sqlx::query(
+            "SELECT 1 FROM reports WHERE reporter_id = $1 OR subject_owner_id = $1 OR (subject_type = 1 AND subject_id = $1)
+             ORDER BY id FOR UPDATE",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        reports::end_about_account(&mut tx, user_id).await?;
         for sql in [
             "DELETE FROM reports WHERE reporter_id = $1",
-            // Reports about them stay with the moderation team, without the name.
+            // Reports about what they made stay with the moderation team, without the name.
             "UPDATE reports SET subject_owner_id = NULL WHERE subject_owner_id = $1",
             "DELETE FROM comment_mentions WHERE user_id = $1",
             "DELETE FROM comment_settings WHERE user_id = $1",
