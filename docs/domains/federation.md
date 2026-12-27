@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2639_federation_actor_said_at.sql`, API `tokuly.federation.v1`
+`2645_federation_note_inboxes_publication.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -37,9 +37,10 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   address that is not found stays text until an edit looks again.
 - A note's edits and its deletion reach every server that holds it, also where everyone who followed its
   author has unfollowed, moved, or been removed or blocked. Those are the servers it was sent to and
-  those of the accounts that liked, boosted or answered it. The first are kept per note
-  (`federation_note_inboxes`), each written before the first attempt, because an inbox whose answer never came
-  may have taken the note, and forgotten once the deletion was taken there or given up on. An edit goes to a
+  those of the accounts that liked, boosted, answered it or voted in it. They are kept per
+  [publication](#a-note-that-comes-back) of the note (`federation_note_inboxes`), each written before the first attempt, because an inbox whose answer never came
+  may have taken the note, and forgotten once the deletion, or the farewell of the account, was taken there. Until then
+  that server is told what becomes of it (`Audience::NoteHeld`), whatever happened to the account's federation in between. An edit goes to a
   blocked account's server too: it replaces words that are public and already there. The account's farewell,
   and a new key before it, go to the servers of all its notes together, to its followers and to whom its notes
   named. A server that fetched a note by itself and shows no sign of it is not known, and not told.
@@ -175,17 +176,18 @@ somebody there voted (`federation_note_inboxes.by_vote`) is left out of the auth
 ## When a note is sent
 
 **When it becomes everyone's, whenever that is, once.** That is when it is posted, when its author opens to everyone what was for
-friends, or when the mark for adults comes off. It goes as it reads then. One that was withdrawn goes again when it is
-everyone's again. An edit changes nothing about who may see a note, so it opens none.
+friends, or when the mark for adults comes off. It goes as it reads then. One that was withdrawn goes out
+[as another object](#a-note-that-comes-back) when it is everyone's again. An edit changes nothing about who may see a note, so it opens none.
 
-`federation_notes` has a row for a note that was sent (`published` or `withdrawn`), none for one that never was. What made the
+`federation_notes` has a row for a note that was sent, none for one that never was: `published`, `withdrawn`, or `left`, which
+went with the farewell of its account. What made the
 note everyone's (`publishing::Opening`) goes with the decision, also while the note waits for its video or for the end of a suspension:
 
 | What made it everyone's | How it is known | Never sent before | Withdrawn before |
 |---|---|---|---|
 | It was posted | `notes.note.created` | sent | |
-| Something about the note itself: its audience, its mark | `notes.note.visibility_changed` with `by_lock: false`; `subject.unrestricted` | sent | sent again |
-| Its author unlocked the account | `notes.note.visibility_changed` with `by_lock: true` | **not sent** | sent again |
+| Something about the note itself: its audience, its mark | `notes.note.visibility_changed` with `by_lock: false`; `subject.unrestricted` | sent | sent as another object |
+| Its author unlocked the account | `notes.note.visibility_changed` with `by_lock: true` | **not sent** | sent as another object |
 
 An unlock opens all the notes of an account at once, through one event for each. Those are no news to other servers, so only what they
 had before the lock goes out again. A note posted, or opened by its author, while the account was locked stays here until its author
@@ -193,8 +195,10 @@ changes who may see it once more.
 
 Never sent, only listed in the outbox:
 
-- a note from before the account began to federate (`federation_accounts.enabled_since`). Turned off and on again it begins anew: other
-  servers deleted what they had with the farewell, and nothing from before comes back;
+- a note from before the account began to federate (`federation_accounts.enabled_since`). Turned off and on again it begins anew, and nothing from before
+  comes back. Other servers were asked to delete what they had with the farewell. One that did not take it, because the account was
+  on again before that, or because it was given up on, is still told of each note it holds: an edit, a narrowing, a deletion. An edit made while the
+  account is off is not told, and neither are new counts of a poll;
 - a note that became everyone's after its author's account moved away. One that was everyone's before still goes out, and one that was out can come
   back. When the move is taken back this ends.
 
@@ -218,28 +222,51 @@ newer text goes out as an `Update`, and newer counts, or the end, with the next 
 the transaction that asks whether the note is published, so the two take turns (`publishing::lock`).
 
 **One after the other.** Other servers answer before they are done with what they took, and work on several at once. To each
-inbox, a `Create` or `Update` of a note therefore goes a minute after what was said of it before may have been taken
-(`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; an `Update` also waits while the `Create` has only
+inbox, an `Update` of a note therefore goes a minute after what was said of it before may have been taken
+(`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; it also waits while the `Create` has only
 failed so far, until that is taken or given up on. Other notes and other inboxes are not held up.
 
 **But a withdrawal does not wait for what was said before.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
 its author's lock goes at once, and what of the note was not sent yet never is. Where the note, or an edit of it, may have been taken in
 the three minutes before, or is being sent, the same `Delete` goes once more when those are over (`until_done_with`,
 `federation_deliveries.once_more`): a server that was not done with the note may have forgotten the first. "May have been
-taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood. A note that comes
-back goes a minute after the last `Delete`, the second one included.
+taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood.
 
 One thing it does wait for: a server that is still to be told of [a new key](#a-replaced-key) would refuse the `Delete` signed with
 it, so there it goes with everything else, ten minutes after that server took the `Update`.
 
-A note that comes back is not seen again on Mastodon: it keeps a `Tombstone` of the address and refuses every later `Create`.
+**Who follows whom** goes one after the other too: a `Follow` and its `Undo`, an `Accept` and a `Reject`. Both servers end whatever
+follow there is between the two accounts, whichever the `Undo` or the `Reject` names, so one that is still on its way when the same two
+have a new follow, or a new request, is not sent any more.
 
 | | Mastodon 5.0.4 | Misskey 2026.12.0 |
 |---|---|---|
 | An `Update` before the `Create` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
-| A `Delete` before the `Create` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
+| A `Delete` before the `Create` | refuses the `Create` | drops it: the note stays |
+| A `Create` of an ID that was deleted | refuses it for good (a `Tombstone` of the ID) | makes the note |
 | A `Create` that failed there for a passing reason | | again after 60 to 72 seconds |
 | A second `Delete` | finds no note | finds no note |
+
+### A note that comes back
+
+**A `Delete` is final for the object it names.** ActivityPub does not say whether one can come back. Mastodon refuses its ID for good, and its own
+"delete and redraft" makes another object. So does Tokuly (`documents::Published`):
+
+- Each time a note becomes everyone's it is a **publication**, counted in `federation_notes.generation`. The first is the object `/ap/notes/<id>`,
+  the later ones `/ap/notes/<id>/2`, `/3` and so on. `url` is the note's one page, whichever it is. Mastodon and Misskey know a
+  post by its `id` alone, keep `url` as a link for people, and ask only that it is on the same server or `https`.
+- The object of a publication that ended answers 410 with a `Tombstone`; one that never was, 404.
+- A withdrawal is a `Delete` of the publication that was out, and **nothing takes it back**: it is tried until it is taken or given up
+  on, also when the note is everyone's again by then. The note that is back does not wait for it, and goes with a
+  `Create` to whom any new note of the author goes.
+- Every `Delete` is an activity with its own ID. Where one was given up on, the next withdrawal of the note, or its deletion, sends another,
+  for each publication some server may still have. None goes where one is still on its way.
+- What answers the note says `inReplyTo` with the publication there is now.
+
+Replies, likes and boosts that other servers gave the earlier publication went there with it. Here they are kept with the note. Whoever liked it
+then and likes it again counts once, and can take that back (`federation_interactions.generation`). What still comes for the earlier one is not taken.
+
+Until this was built, a note that came back had the same `id` as before. Every note that was out then counts as publication 1, at the address it had.
 
 The farewell of a whole account (`Delete` of the actor) goes once. Misskey takes nothing signed by an account it was told is
 gone, so a `Create` it tries again after that is refused, and so would a second farewell be; Mastodon deletes the account.
@@ -392,7 +419,7 @@ does not federate.
 | `GET /ap/users/<actor id>/outbox` | `Create(Note)` for the notes everyone may see, paged |
 | `GET /ap/users/<actor id>/followers`, `/following` | counts only |
 | `POST /ap/users/<actor id>/inbox`, `POST /ap/inbox` | activities from other servers |
-| `GET /ap/notes/<id>` | a note everyone may see, a Tombstone (410) once withdrawn, 403 while its author is suspended |
+| `GET /ap/notes/<id>`, `/ap/notes/<id>/<n>` | the first and the `n`-th [publication](#a-note-that-comes-back) of a note: a note everyone may see, a Tombstone (410) once withdrawn, 403 while its author is suspended |
 | `GET /ap/actor` | the server's actor, whose key signs fetches and reports |
 | `GET /.well-known/nodeinfo`, `/nodeinfo/2.1` | where the NodeInfo document is; NodeInfo 2.1 |
 

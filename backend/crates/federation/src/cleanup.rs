@@ -113,8 +113,8 @@ impl DataExporter for FederationExporter {
             // reason the servers the account is known to (`federation_known_to`) are no section here: a voter's is
             // among them, and nothing in a row says why it is.
             "published_notes": section(
-                "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'published_at', published_at,
-                        'held_at', ARRAY(SELECT inbox FROM federation_note_inboxes i
+                "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'publication', generation, 'published_at', published_at,
+                        'held_at', ARRAY(SELECT DISTINCT inbox FROM federation_note_inboxes i
                                          WHERE i.note_id = n.note_id AND NOT i.by_vote ORDER BY inbox))
                  FROM federation_notes n WHERE author_id = $1 ORDER BY published_at"
             ).await?,

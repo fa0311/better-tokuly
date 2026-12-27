@@ -104,11 +104,17 @@ impl Scene {
         kinds
     }
 
-    /// What the other server was told of `note`: the kinds.
+    /// What the other server was told of `note`, whichever publication: the kinds.
     fn told(&self, note: Uuid) -> Vec<String> {
-        let id = format!("{HERE}/ap/notes/{note}");
-        let about = self.remote.activities().into_iter().filter(|activity| activity["object"]["id"] == id);
-        about.map(|activity| activity["type"].as_str().unwrap().to_owned()).collect()
+        self.told_of(note).into_iter().map(|(_, kind)| kind).collect()
+    }
+
+    /// The same, with the object it was told of.
+    fn told_of(&self, note: Uuid) -> Vec<(String, String)> {
+        let first = format!("{HERE}/ap/notes/{note}");
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let told = self.remote.activities().into_iter().map(|a| (text(&a["object"]["id"]), text(&a["type"])));
+        told.filter(|(id, _)| id.starts_with(&first)).collect()
     }
 }
 
@@ -505,10 +511,15 @@ async fn whatever_happens_to_notes_the_other_server_has_what_is_everyones() {
         scene.sent().await;
         for &note in &scene.notes {
             let is_everyones = scene.ctx.notes_domain.listed_note(note).await.unwrap().is_some();
-            let told = scene.told(note);
-            // A `Create` of what it has changes nothing there: the withdrawal before it was not sent any more.
-            let has = told.iter().rfind(|kind| *kind != "Update").is_some_and(|kind| kind == "Create");
-            assert_eq!(has, is_everyones && known.contains(&note), "seed {seed}, {note}: {told:?}");
+            let told = scene.told_of(note);
+            // Every publication is another object, created once and gone for good once it was withdrawn.
+            let of_kind = |wanted: &str| -> Vec<&String> {
+                told.iter().filter(|(_, kind)| kind == wanted).map(|(id, _)| id).collect()
+            };
+            let (created, gone) = (of_kind("Create"), of_kind("Delete"));
+            assert_eq!(created.iter().collect::<HashSet<_>>().len(), created.len(), "seed {seed}: {told:?}");
+            let has = created.iter().filter(|id| !gone.contains(*id)).count();
+            assert_eq!(has, usize::from(is_everyones && known.contains(&note)), "seed {seed}, {note}: {told:?}");
         }
         ctx = scene.ctx;
     }
@@ -530,7 +541,37 @@ async fn what_waits_is_carried_over() {
     let mut like = remote.activity("alice", "Like", &json!(format!("{HERE}/ap/notes/{left}")));
     like["id"] = json!(format!("{}/likes/{}", remote.actor("alice"), Uuid::now_v7()));
     assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &like)).await.status, 202);
+    // Sent a third time under its one address; the second `Delete` was still to be given up.
+    let (back, _) = published(&ctx, &yui).await;
     let mut tx = alone_with(db, "federation_notes, federation_note_inboxes, federation_interactions").await;
+    sqlx::raw_sql(
+        "ALTER TABLE federation_note_inboxes DROP COLUMN generation;
+         ALTER TABLE federation_interactions DROP COLUMN generation",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE federation_notes SET generation = 3 WHERE note_id = $1")
+        .bind(back)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    for (kind, generation, status) in
+        [("create", 2, "delivered"), ("delete", 2, "retrying"), ("create", 3, "pending"), ("update", 3, "pending")]
+    {
+        sqlx::query(
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, note_id, generation, inbox, activity, status, batch)
+             VALUES ($1, $2, $2 || $3::text, $4, $3, 'https://xn--y8j6b9ett.xn--w8j2f.com/inbox', '{}', $5, $4)",
+        )
+        .bind(yui.id)
+        .bind(kind)
+        .bind(generation)
+        .bind(back)
+        .bind(status)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
     // As a farewell nobody took left it, and one whose own withdrawal is on its way.
     sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE note_id = $1")
         .bind(left)
@@ -562,12 +603,25 @@ async fn what_waits_is_carried_over() {
     let kept = &sql[sql.find("UPDATE federation_held_notes").unwrap()..];
     sqlx::raw_sql(kept).execute(&mut *tx).await.unwrap();
     let states =
-        [left, narrowed].map(|note| (note, "SELECT state, generation FROM federation_notes WHERE note_id = $1"));
+        [left, narrowed, back].map(|note| (note, "SELECT state, generation FROM federation_notes WHERE note_id = $1"));
     let mut found: Vec<(String, i32)> = Vec::new();
     for (note, sql) in states {
         found.push(sqlx::query_as(sql).bind(note).fetch_one(&mut *tx).await.unwrap());
     }
-    assert_eq!(found, [("left".to_owned(), 2), ("withdrawn".to_owned(), 1)]);
+    assert_eq!(found, [("left".to_owned(), 1), ("withdrawn".to_owned(), 1), ("published".to_owned(), 1)]);
+    let said: Vec<(String, i32, String)> = sqlx::query_as(
+        "SELECT kind, generation, status FROM federation_deliveries WHERE note_id = $1 ORDER BY id OFFSET 1",
+    )
+    .bind(back)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    let said: Vec<_> =
+        said.iter().map(|(kind, generation, status)| (kind.as_str(), *generation, status.as_str())).collect();
+    assert_eq!(
+        said,
+        [("create", 0, "delivered"), ("delete", 1, "cancelled"), ("create", 1, "pending"), ("update", 1, "pending")]
+    );
     for (note, after) in notes.iter().zip([
         json!({ "whole": "posted" }),
         json!({ "whole": "unlocked" }),

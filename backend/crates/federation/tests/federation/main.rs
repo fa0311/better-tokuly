@@ -23,6 +23,8 @@ mod openings;
 mod order;
 mod own_polls;
 mod polls;
+mod publications;
 mod publishing;
 mod settings;
+mod succession;
 mod suspension;

@@ -26,13 +26,13 @@ use tokuly_media::remote::{self as remote_files, Kind as PictureKind};
 use tokuly_proto::common::SubjectType;
 
 use crate::{
-    Federation,
+    Federation, delivery,
+    documents::NamedNote,
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
     inbox::Answer,
     instances::covering_hosts,
     known_to,
     notes::RemoteEmoji,
-    polls,
     remote::RemoteActor,
 };
 
@@ -68,7 +68,7 @@ pub(crate) struct Incoming<'a> {
     /// The Like or Announce, or the post of a reply or mention.
     pub activity_id: &'a str,
     /// The note of ours (not for a mention).
-    pub note_id: Option<Uuid>,
+    pub note: Option<NamedNote>,
     /// The account here (for a mention; for the others, the note's author).
     pub user_id: Option<Uuid>,
     /// Where it can be read (a reply or mention).
@@ -95,17 +95,22 @@ pub(crate) struct Quoted<'a> {
 }
 
 impl Federation {
-    /// The author of a note of ours other servers were sent and may still have.
-    pub(crate) async fn published_author(&self, note_id: Uuid) -> AppResult<Option<Uuid>> {
-        Ok(sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1 AND state = 'published'")
-            .bind(note_id)
-            .fetch_optional(&self.core.db)
-            .await?)
+    /// The author of a note of ours other servers were sent and may still have. Of a publication that ended there is
+    /// none, also when the note came back as another: what is done to that one went with it.
+    pub(crate) async fn published_author(&self, note: NamedNote) -> AppResult<Option<Uuid>> {
+        Ok(sqlx::query_scalar(
+            "SELECT author_id FROM federation_notes
+             WHERE note_id = $1 AND state = 'published' AND generation = COALESCE($2, generation)",
+        )
+        .bind(note.note_id)
+        .bind(note.generation)
+        .fetch_optional(&self.core.db)
+        .await?)
     }
 
     /// The note of ours an object ID names, if any.
-    pub(crate) fn our_note(&self, object: &str) -> Option<Uuid> {
-        self.urls.note_id(object)
+    pub(crate) fn our_note(&self, object: &str) -> Option<NamedNote> {
+        self.urls.named_note(object)
     }
 
     /// Takes one interaction (see the module documentation); a word for the answer.
@@ -114,8 +119,9 @@ impl Federation {
         if incoming.activity_id.is_empty() || incoming.activity_id.len() > 2048 {
             return Ok((StatusCode::BAD_REQUEST, "no activity ID"));
         }
-        let user_id = match (incoming.note_id, incoming.user_id) {
-            (Some(note_id), _) => match self.published_author(note_id).await? {
+        let note_id = incoming.note.map(|note| note.note_id);
+        let user_id = match (incoming.note, incoming.user_id) {
+            (Some(note), _) => match self.published_author(note).await? {
                 Some(author) => author,
                 None => return ignored,
             },
@@ -146,12 +152,13 @@ impl Federation {
 
         let mut tx = self.core.db.begin().await?;
         let stored: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO federation_interactions (kind, user_id, note_id, actor_uri, activity_id, url)
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id",
+            "INSERT INTO federation_interactions (kind, user_id, note_id, generation, actor_uri, activity_id, url)
+             VALUES ($1, $2, $3, COALESCE((SELECT generation FROM federation_notes WHERE note_id = $3), 1), $4, $5, $6)
+             ON CONFLICT DO NOTHING RETURNING id",
         )
         .bind(incoming.kind.as_str())
         .bind(user_id)
-        .bind(incoming.note_id)
+        .bind(note_id)
         .bind(&signer.uri)
         .bind(incoming.activity_id)
         .bind(incoming.url)
@@ -159,6 +166,10 @@ impl Federation {
         .await?;
         // A repeat (or a second like of the same note) is no new interaction and uses no cap.
         let Some(interaction_id) = stored else {
+            if let Some(note_id) = note_id {
+                self.liked_again(&mut tx, signer, &incoming, note_id).await?;
+                tx.commit().await?;
+            }
             return ignored;
         };
         if let Some(cap) = self.over_post_cap(&signer.uri).await? {
@@ -166,12 +177,12 @@ impl Federation {
             self.dropped(&signer.uri, cap);
             return Ok((StatusCode::ACCEPTED, "dropped"));
         }
-        if let Some(note_id) = incoming.note_id {
+        if let Some(note_id) = note_id {
             // Who likes, boosts or answers a note has it, also one that was never sent there.
-            polls::has_note(&mut tx, note_id, &signer.uri).await?;
+            delivery::has_note(&mut tx, note_id, &signer.uri).await?;
         }
         known_to::heard_from(&mut tx, user_id, signer).await?;
-        if let Some(note_id) = incoming.note_id {
+        if let Some(note_id) = note_id {
             self.recount(&mut tx, &[note_id]).await?;
         }
         if announce {
@@ -180,6 +191,34 @@ impl Federation {
         }
         tx.commit().await?;
         Ok((StatusCode::ACCEPTED, "taken"))
+    }
+
+    /// Whoever liked or boosted the note before it was withdrawn does it again, now that it is back as another
+    /// publication: that counts once, and is what an `Undo` takes back from now on.
+    async fn liked_again(
+        &self,
+        tx: &mut PgConnection,
+        signer: &RemoteActor,
+        incoming: &Incoming<'_>,
+        note_id: Uuid,
+    ) -> AppResult<()> {
+        let again = sqlx::query(
+            "UPDATE federation_interactions x SET activity_id = $4, generation = n.generation
+             FROM federation_notes n
+             WHERE n.note_id = $2 AND x.note_id = n.note_id AND x.generation < n.generation
+               AND x.kind = $1 AND x.kind IN ('like', 'announce') AND x.actor_uri = $3
+               AND NOT EXISTS (SELECT 1 FROM federation_interactions o WHERE o.activity_id = $4 AND o.user_id = x.user_id)",
+        )
+        .bind(incoming.kind.as_str())
+        .bind(note_id)
+        .bind(&signer.uri)
+        .bind(incoming.activity_id)
+        .execute(&mut *tx)
+        .await?;
+        if again.rows_affected() > 0 {
+            delivery::has_note(tx, note_id, &signer.uri).await?;
+        }
+        Ok(())
     }
 
     /// `Undo` of a Like or Announce (`object` is it or its ID), by its own actor.
@@ -370,7 +409,8 @@ fn notice(
     };
     // Likes and boosts open the note; a reply or mention opens who wrote
     // it, where they can be blocked or their server hidden.
-    let path = match (incoming.kind, incoming.note_id) {
+    let note_id = incoming.note.map(|note| note.note_id);
+    let path = match (incoming.kind, note_id) {
         (Kind::Like | Kind::Announce, Some(note_id)) => tokuly_core::pages::NOTE.path(note_id),
         _ => tokuly_core::pages::fediverse(&address),
     };
@@ -382,7 +422,7 @@ fn notice(
         data["edited_at"] = serde_json::json!(incoming.edited_at);
     }
     let mut request = NotificationRequest::new(user_id, kind, title, body, path).data(data).emojis(emojis);
-    if let Some(note_id) = incoming.note_id {
+    if let Some(note_id) = note_id {
         request = request.subject(SubjectType::SUBJECT_TYPE_NOTE, note_id);
         // Likes and boosts of one note gather into one notification.
         if matches!(incoming.kind, Kind::Like | Kind::Announce) {
@@ -402,7 +442,7 @@ mod tests {
         let mut incoming = Incoming {
             kind: Kind::Like,
             activity_id: "",
-            note_id: Some(Uuid::nil()),
+            note: Some(NamedNote { note_id: Uuid::nil(), generation: None }),
             user_id: None,
             url: "",
             text: "",

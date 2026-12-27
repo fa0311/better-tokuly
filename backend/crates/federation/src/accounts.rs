@@ -390,10 +390,9 @@ impl Federation {
             self.vote_failed(tx, &vote).await?;
         }
         // The notes went with the actor; turned on again, they are not sent again. A server that does not take the farewell
-        // still has them, and is told what becomes of them. Nothing said of them before goes there any more: it is of
-        // the generation before.
+        // still has them, and is told what becomes of them. No `Update` from before is the newest any more.
         sqlx::query(
-            "UPDATE federation_notes SET state = 'left', generation = generation + 1
+            "UPDATE federation_notes SET state = 'left', newest_update = NULL
              WHERE author_id = $1 AND state = 'published'",
         )
         .bind(user_id)

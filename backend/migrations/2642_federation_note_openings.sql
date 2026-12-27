@@ -17,6 +17,26 @@ UPDATE graphile_worker._private_jobs j SET payload = jsonb_set(j.payload::jsonb,
 FROM graphile_worker._private_tasks t
 WHERE j.task_id = t.id AND t.identifier = 'federation.publish_note' AND j.payload ->> 'publication' IN ('first', 'again');
 
+-- A note that comes back is another object to other servers (`documents::Published`): `generation` says which publication
+-- it is, and is in the address of all but the first. Until now every one went out under the first address, so what is
+-- out is publication 1, however often it was sent.
+-- (The key of the table takes it in in 2645.)
+ALTER TABLE federation_note_inboxes ADD COLUMN generation integer NOT NULL DEFAULT 1;
+
+-- What is said of it goes on: a `Create` or `Update` only if it is of the last time, as before (0 is none).
+UPDATE federation_deliveries d SET generation = CASE WHEN d.kind = 'delete' OR d.generation = n.generation THEN 1 ELSE 0 END
+FROM federation_notes n WHERE n.note_id = d.note_id AND n.generation > 1;
+UPDATE federation_notes SET generation = 1 WHERE generation > 1;
+
+-- A `Delete` is final from now on. One of a note that is out again under the same address was not sent any more.
+UPDATE federation_deliveries d
+SET status = 'cancelled', last_error = 'the note is published again', retry_at = NULL, completed_at = now()
+FROM federation_notes n
+WHERE n.note_id = d.note_id AND n.state = 'published' AND d.kind = 'delete' AND d.status IN ('pending', 'retrying');
+
+-- Which publication a like or boost is of: whoever does it again when the note is back can take that back.
+ALTER TABLE federation_interactions ADD COLUMN generation integer NOT NULL DEFAULT 1;
+
 -- `left`: it went with the farewell of its account. Only a server that did not take the farewell still has it
 -- (`federation_note_inboxes`), and hears of its edits and its withdrawal.
 ALTER TABLE federation_notes
@@ -24,7 +44,7 @@ ALTER TABLE federation_notes
     ADD CONSTRAINT federation_notes_state_check CHECK (state IN ('published', 'withdrawn', 'left'));
 
 -- Until now such a note was `withdrawn`. One that was withdrawn by itself had a `Delete`, and its inboxes went with that.
-UPDATE federation_notes n SET state = 'left', generation = generation + 1
+UPDATE federation_notes n SET state = 'left', newest_update = NULL
 WHERE n.state = 'withdrawn' AND NOT n.deleted
   AND EXISTS (SELECT 1 FROM federation_note_inboxes i WHERE i.note_id = n.note_id)
   AND NOT EXISTS (SELECT 1 FROM federation_deliveries d

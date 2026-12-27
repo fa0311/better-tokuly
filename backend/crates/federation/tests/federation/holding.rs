@@ -102,7 +102,7 @@ async fn one_shared_inbox_is_one_server_and_one_delivery() {
 }
 
 #[tokio::test]
-async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_settled() {
+async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_taken() {
     let ctx = start_with(tokuly_federation::FederationConfig { max_attempts: 2, ..config() }).await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -136,22 +136,28 @@ async fn an_inbox_holds_a_note_from_the_first_attempt_until_the_deletion_is_sett
     let (note, _) = published(&ctx, &yui).await;
     assert_eq!(held_at(&ctx, note).await, [silent.as_str()]);
 
-    // The deletion is tried like everything, and the inbox forgotten when that is given up.
+    // The deletion is tried like everything. Given up on, the inbox may still have the note.
     ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
     ctx.fed.note_deleted(note, yui.id).await.unwrap();
-    for left in [1, 0] {
+    for _ in 0..2 {
         retry_now().await;
         for (id, kind, _) in ctx.pending(&yui).await {
             if kind == "delete" {
                 assert!(matches!(ctx.fed.deliver(id).await.unwrap(), Some(Outcome::Retry(_))));
             }
         }
-        assert_eq!(held_at(&ctx, note).await.len(), left);
+        assert_eq!(held_at(&ctx, note).await, [silent.as_str()]);
+    }
+    assert!(ctx.pending(&yui).await.iter().all(|(_, kind, _)| kind != "delete"), "given up on");
+    // While one is on its way nobody is asked twice.
+    for _ in 0..2 {
+        ctx.fed.note_deleted(note, yui.id).await.unwrap();
+        assert_eq!(ctx.pending(&yui).await.iter().filter(|(_, kind, _)| kind == "delete").count(), 1);
     }
 }
 
 #[tokio::test]
-async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before() {
+async fn a_note_that_is_everyones_again_is_another_one_and_the_withdrawal_before_still_goes() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -170,9 +176,19 @@ async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before(
     assert_eq!(kind, "delete");
     // Its Delete has not gone out yet when everyone may see it again.
     show("VISIBILITY_PUBLIC").await;
-    assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Cancelled("the note is published again")));
-    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
-    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote)], "it still has it");
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete", "create"]);
+    // It took the first one a moment ago, and hears once more that it is gone.
+    assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote), shared_inbox(&remote)], "two publications");
+    ctx.time_passes(&yui).await;
+    assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Delivered));
+    let held: Vec<i32> = sqlx::query_scalar("SELECT generation FROM federation_note_inboxes WHERE note_id = $1")
+        .bind(note)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(held, [2]);
+    let object = |kind| remote.last_of(kind)["object"]["id"].clone();
+    assert_eq!(object("Create"), format!("{}/2", object("Delete").as_str().unwrap()));
 }
 
 #[tokio::test]
