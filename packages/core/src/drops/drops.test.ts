@@ -46,21 +46,26 @@ describe("opening one", () => {
   };
   const opened = create(geo.DropSchema, { id: "d", content: { text: "hi" } });
 
-  it("asks once more when the server had not heard of the phone, after telling it", async () => {
-    const { queryClient, calls, open } = setUp(refusal("DROP_POSITION_STALE"), opened);
+  it.each([
+    // Nothing lately, the last street they walked through, an app that is off by now.
+    "DROP_POSITION_STALE",
+    "DROP_NOT_HERE",
+    "DROP_POSITION_MOCKED",
+  ])("tells the server where the phone is now after %s, and asks once more", async (reason) => {
+    const { queryClient, calls, open } = setUp(refusal(reason), opened);
     await open();
     expect(calls).toEqual(["open", "report", "open"]);
     expect(queryClient.getQueryData(mapKeys.drop("d"))).toBe(opened);
   });
 
   it("asks no third time, and reports nothing for another refusal", async () => {
-    const stale = setUp(refusal("DROP_POSITION_STALE"), refusal("DROP_POSITION_STALE"));
-    await expect(stale.open()).rejects.toThrow();
-    expect(stale.calls).toEqual(["open", "report", "open"]);
-    const away = setUp(refusal("DROP_NOT_HERE"));
+    const away = setUp(refusal("DROP_NOT_HERE"), refusal("DROP_NOT_HERE"));
     await expect(away.open()).rejects.toThrow();
-    expect(away.calls).toEqual(["open"]);
-    expect(away.queryClient.getQueryData(mapKeys.drop("d"))).toBeUndefined();
+    expect(away.calls).toEqual(["open", "report", "open"]);
+    const gone = setUp(refusal("DROP_GONE"));
+    await expect(gone.open()).rejects.toThrow();
+    expect(gone.calls).toEqual(["open"]);
+    expect(gone.queryClient.getQueryData(mapKeys.drop("d"))).toBeUndefined();
   });
 });
 

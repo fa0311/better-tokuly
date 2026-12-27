@@ -23,9 +23,16 @@ export function seemsThere(
   return distanceMeters(own, point) <= reach;
 }
 
+/** Refusals about the position the server has, which may be from before the phone came here. */
+const OF_THE_POSITION: ReadonlySet<string | undefined> = new Set([
+  "DROP_POSITION_STALE",
+  "DROP_POSITION_MOCKED",
+  "DROP_NOT_HERE",
+]);
+
 /**
- * Opens a drop. When the server has heard nothing of this phone lately, `report` tells it where it
- * is, and it is asked once more; what `report` cannot tell, the server's refusal says.
+ * Opens a drop. When the server refuses for where it has this phone, `report` tells it where that is
+ * now, and it is asked once more; what `report` cannot tell, the server's refusal says.
  */
 export async function openDrop(
   queryClient: QueryClient,
@@ -38,7 +45,7 @@ export async function openDrop(
   try {
     drop = await open();
   } catch (error) {
-    if (errorReason(error) !== "DROP_POSITION_STALE") throw error;
+    if (!OF_THE_POSITION.has(errorReason(error))) throw error;
     await report();
     drop = await open();
   }

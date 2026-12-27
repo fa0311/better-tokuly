@@ -507,8 +507,11 @@ browser or by a changed client opens a drop like a true one.
 |---|---|
 | `DROP_POSITION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
 | `DROP_NOT_HERE` | they are somewhere else. Nothing says how far |
-| `DROP_POSITION_STALE` | no position, an old one, or sharing is off. The client reports once and asks again; with sharing off the sheet says so and leads to the setting |
+| `DROP_POSITION_STALE` | no position, an old one, or sharing is off. With sharing off the sheet says so and leads to the setting |
 | `DROP_GONE` | see above |
+
+After each of the first three the client reports where the phone is now and asks once more: what the server has may be
+from before they came here.
 
 Opened once, it stays open for them until it ends, wherever they are.
 
