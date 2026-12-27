@@ -493,7 +493,6 @@ fn with_media_server() -> LiveConfig {
         whip_url: "https://live.example.test/rtc".into(),
         whep_url: "https://live.example.test/rtc".into(),
         hls_url: "https://live.example.test/hls".into(),
-        playback_url: "https://live.example.test/dvr".into(),
         ..test_config()
     }
 }

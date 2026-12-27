@@ -206,7 +206,7 @@ async fn a_stream_without_auto_start_goes_on_air_when_its_owner_says_so() {
     assert!(
         playback.whep_url.ends_with("/whep")
             && playback.dvr_window_seconds == 3600
-            && playback.dvr_get_url.contains("/get?path=live/")
+            && playback.dvr_url.ends_with(&format!("/live/dvr/{}/index.m3u8", card(&stream).short_id))
     );
     assert_eq!(ctx.live.authorize_media(&read).await.unwrap(), Ok(()));
     ctx.end(&alice, &stream).await;

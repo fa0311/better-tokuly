@@ -254,7 +254,9 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
     // Each change has a higher revision than the one before, so an app keeps the later of two. Read again it is the same.
     let read_again = get_trip(&ctx, &ren, &trip.id).await.unwrap();
-    assert_eq!([&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision), [1, 2, 3, 3]);
+    let first = trip.revision;
+    let revisions = [&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision - first);
+    assert_eq!(revisions, [0, 1, 2, 2]);
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);
     assert!(ctx.seen_by(&ren, &aoi).await.unwrap().trip_id.is_empty());
@@ -688,4 +690,30 @@ async fn setting_out_for_a_plan_is_refused_in_words() {
     assert_eq!(start_trip(&ctx, &aoi, plan.trip()).await.unwrap_err().reason, "PLAN_WITHOUT_PLACE");
     plan.change(|plan| plan.ahead = false);
     assert_eq!(start_trip(&ctx, &aoi, plan.trip()).await.unwrap_err().reason, "PLAN_OVER");
+}
+
+/// The process died, or the database failed, after the new company was written and before anybody was told.
+/// The event comes again, and finds the company as it should be.
+#[tokio::test]
+async fn a_change_of_a_plan_that_was_interrupted_is_told_when_its_event_comes_again() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let plan = Plan::of(&ctx, offset(home, 90.0, 6_000.0), &[&aoi, &ren]);
+    let trip = start_trip(&ctx, &aoi, plan.trip()).await.unwrap();
+    assert!(sees_trip(&ctx, &ren, &plan, &trip).await);
+    let mut rens = ctx.open_app(&ren).await;
+    plan.change(|plan| plan.people = vec![aoi.id]);
+    sqlx::query("UPDATE geo_trips SET shared_with = ARRAY[$2]::uuid[], revision = revision + 1 WHERE id = $1")
+        .bind(Uuid::parse_str(&trip.id).unwrap())
+        .bind(aoi.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    plan.people(&ctx, &[&aoi]).await;
+    let news = pushes(&mut rens, QUIET).await;
+    assert!(news.iter().any(|push| matches!(push, Push::TripGone(gone) if gone.trip_id == trip.id)), "{news:?}");
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
 }

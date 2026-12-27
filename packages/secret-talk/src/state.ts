@@ -1,6 +1,13 @@
-import type { Plain, SafetyComparison, SyncStatus, TalkDevice, TalkDevices } from "./engine";
+import type {
+  Compared,
+  Plain,
+  SafetyComparison,
+  SyncStatus,
+  TalkDevice,
+  TalkDevices,
+} from "./engine";
 
-export type { Plain, SafetyComparison, TalkDevice, TalkDevices };
+export type { Compared, Plain, SafetyComparison, TalkDevice, TalkDevices };
 
 export type TalkStatus = SyncStatus | "loading" | "failed";
 

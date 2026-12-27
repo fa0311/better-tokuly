@@ -129,8 +129,14 @@ test("a friend on their way to a plan is on its flag and its page, and leads to 
   await page.getByTestId("happening").filter({ hasText: "花火みよ" }).press("Enter");
   const sheet = page.getByTestId("flag-sheet");
   const tile = sheet.getByRole("button", { name: "向かう" });
-  await expect(tile).toBeVisible();
-  const before = await tile.boundingBox();
+  // Once the card has come to rest: it springs in.
+  let before = await tile.boundingBox();
+  await expect(async () => {
+    const last = before;
+    await page.waitForTimeout(300);
+    before = await tile.boundingBox();
+    expect(before).toEqual(last);
+  }).toPass();
   // They set off while the card is open, as soon as the server has placed them.
   await expect(async () => {
     await rpc(
@@ -255,3 +261,75 @@ test("a group's friends are seen on the map, and nobody else in it", async ({
   await expect(page).toHaveURL(/\/map$/);
   await page.screenshot({ path: testInfo.outputPath("group.png") });
 });
+
+for (const language of ["ja", "en"] as const)
+  test(`somebody who sets off, moves on and goes out of sight moves nothing on the plan's page (${language})`, async ({
+    page,
+    baseURL,
+    me,
+    request,
+  }, testInfo) => {
+    const friend = await createSharingAccount(request, "Mio");
+    await befriend(request, me, friend);
+    await report(request, friend, at({ lat: HERE.lat - 0.02, lng: HERE.lng }));
+    const { plan } = await rpc<{ plan: { id: string } }>(
+      request,
+      "tokuly.plans.v1.PlanService/CreatePlan",
+      {
+        title: "花火みよ",
+        emoji: "🎆",
+        inviteeIds: [me.userId],
+        time: { startAt: new Date(Date.now() + 3_600_000).toISOString() },
+        place: { name: "河川敷", location: THERE },
+      },
+      friend,
+    );
+    await rpc(
+      request,
+      "tokuly.plans.v1.PlanService/RespondToPlan",
+      {
+        planId: plan.id,
+        rsvp: "RSVP_GOING",
+        // One line beside the face alone.
+        comment: "シートとお菓子をもっていくね",
+      },
+      friend,
+    );
+    await page.context().addCookies([{ name: "tokuly_lang", value: language, url: baseURL ?? "" }]);
+    await page.goto(`/plans/${plan.id}`);
+    const row = page.getByRole("listitem").filter({ hasText: "シートとお菓子" });
+    await expect(row).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await page.waitForLoadState("networkidle");
+    const size = async () => (await row.boundingBox())?.height;
+    const before = await size();
+    await page.screenshot({ path: testInfo.outputPath(`plan-${language}-0-before.png`) });
+
+    await rpc(
+      request,
+      "tokuly.geo.v1.TripService/StartTrip",
+      { destination: { planId: plan.id }, mode: "TRAVEL_MODE_WALK" },
+      friend,
+    );
+    const chip = row.getByTestId("on-the-way");
+    await expect(chip).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`plan-${language}-1-coming.png`) });
+    const first = await chip.textContent();
+    expect.soft(await size(), "set off").toBe(before);
+
+    await report(request, friend, at({ lat: HERE.lat - 0.008, lng: HERE.lng }));
+    await expect(chip).not.toHaveText(first ?? "");
+    await page.screenshot({ path: testInfo.outputPath(`plan-${language}-2-nearer.png`) });
+    expect.soft(await size(), "nearer").toBe(before);
+
+    // Out of sight, without a reload.
+    await rpc(
+      request,
+      "tokuly.geo.v1.LocationService/SetGhostMode",
+      { userIds: [me.userId], mode: "GHOST_MODE_FROZEN" },
+      friend,
+    );
+    await expect(chip).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`plan-${language}-3-gone.png`) });
+    expect.soft(await size(), "gone").toBe(before);
+  });
