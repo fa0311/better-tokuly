@@ -139,6 +139,17 @@ issuer from those used with third parties). These settings of `[dev]` bear on it
 | `max_app_payment` (10,000) | The most coins one payment may be |
 | `app_payment_fee_percent` (30) | The part of a payment the platform keeps |
 
+## Drops on the map
+
+What people leave at places for their friends ([geo](../domains/geo.md#drops)). In `[geo]`, or in the console:
+
+| Setting | What it is for |
+|---|---|
+| `drop_days` (30, at most 31) | A drop ends by itself after so many days |
+| `drops_at_once` (20) | The most one person may have out at a time |
+| `drops_per_day` (10) | The most one person may leave within 24 hours |
+| `drop_evidence_days` (30) | How long one that ended is still kept, shown to nobody, so that who opened it can report it |
+
 ## Other servers (federation)
 
 `TOKULY_FEDERATION_ENABLED=true` lets people here take part in the fediverse (Mastodon, Misskey and others); each turns it on for

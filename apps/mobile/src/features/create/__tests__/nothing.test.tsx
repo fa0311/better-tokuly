@@ -10,7 +10,7 @@ jest.mock("expo-router", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useCreate.setState({ read: undefined, open: false, startingHangout: false, subject: {} });
+  useCreate.setState({ read: undefined, open: false, form: undefined, subject: {} });
 });
 
 describe("an empty page of somebody who has just started", () => {

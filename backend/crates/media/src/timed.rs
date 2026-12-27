@@ -100,6 +100,11 @@ pub(crate) fn address_attachment(core: &Core, attachment: &mut Attachment, end: 
     }
 }
 
+/// [`address_until`] for every rendition of `image`.
+pub fn address_image_until(core: &Core, image: &mut Image, end: DateTime<Utc>) {
+    address_image(image, |url| *url = address_until(core, std::mem::take(url), Some(end)));
+}
+
 fn address_image(image: &mut Image, address: impl Fn(&mut String)) {
     address(&mut image.url);
     image.variants.iter_mut().for_each(|variant| address(&mut variant.url));

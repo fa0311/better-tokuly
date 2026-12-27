@@ -36,6 +36,7 @@ export function badgeLook({ kind, post, emoji, picture }: Happening): BadgeLook 
   if (kind === "plan") return { tone: "lime", shape: "round", glyph: emoji };
   if (kind === "music") return { tone: "sky", shape: "round", glyph: emoji };
   if (kind === "other") return { tone: "surface", shape: "round", glyph: emoji };
+  if (kind === "drop") return { tone: "lime", shape: "card", glyph: emoji };
   const tone = kind === "story" ? "pink" : (POST_TONES[post?.kind ?? ""] ?? "sun");
   return { tone, shape: "card", glyph: emoji, picture };
 }

@@ -75,6 +75,7 @@ pub fn max_bytes(cfg: &MediaConfig, purpose: AssetPurpose, declared: ContentClas
         | ASSET_PURPOSE_NOTE_IMAGE
         | ASSET_PURPOSE_PLACE_PHOTO
         | ASSET_PURPOSE_DAY_MEMO
+        | ASSET_PURPOSE_DROP
         | ASSET_PURPOSE_MOMENT => cfg.max_image_mb,
         ASSET_PURPOSE_STORY => {
             if declared == ContentClass::Image {
@@ -120,6 +121,7 @@ pub fn resolve(purpose: AssetPurpose, class: ContentClass) -> Option<AssetKind> 
             | ASSET_PURPOSE_CUSTOM_EMOJI
             | ASSET_PURPOSE_PLACE_PHOTO
             | ASSET_PURPOSE_DAY_MEMO
+            | ASSET_PURPOSE_DROP
             | ASSET_PURPOSE_STAMP
             | ASSET_PURPOSE_STORY
             | ASSET_PURPOSE_MOMENT
@@ -181,6 +183,7 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
         | ASSET_PURPOSE_SUBTITLE
         | ASSET_PURPOSE_PLACE_PHOTO
         | ASSET_PURPOSE_DAY_MEMO
+        | ASSET_PURPOSE_DROP
         | ASSET_PURPOSE_CHANNEL_ICON
         | ASSET_PURPOSE_CHANNEL_BANNER
         | ASSET_PURPOSE_COMMENT_IMAGE
@@ -272,7 +275,8 @@ pub fn largest_image_edge(cfg: &MediaConfig, purpose: AssetPurpose) -> u32 {
         | ASSET_PURPOSE_STORY
         | ASSET_PURPOSE_MOMENT
         | ASSET_PURPOSE_PLACE_PHOTO
-        | ASSET_PURPOSE_DAY_MEMO => cfg.max_photo_edge,
+        | ASSET_PURPOSE_DAY_MEMO
+        | ASSET_PURPOSE_DROP => cfg.max_photo_edge,
         _ => cfg.max_photo_edge.min(LARGEST_DESIGN_EDGE),
     }
 }

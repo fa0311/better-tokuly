@@ -66,7 +66,7 @@ impl Kind for StuckImports {
     const KIND: JobKind = JobKind::worker("geo.stuck_imports");
 }
 
-/// Location history past its retention, old rows and the visit counts of places, every day.
+/// Location history past its retention, old rows, drops past their evidence period and the visit counts of places, every day.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -111,6 +111,7 @@ impl Geo {
                     tracing::info!(users, "location history retention applied");
                 }
                 turns.took("pruning", geo.prune().await);
+                turns.took("drops", geo.purge_drops().await);
                 turns.took("visit counts", geo.count_visits().await);
                 turns.end()
             }
@@ -180,16 +181,17 @@ impl Geo {
 
     /// Ends what has run out of time, SOS alerts apart ([`Geo::expire_sos`]):
     /// timed ghost rules, live shares, waiting place alerts, abandoned trips,
-    /// and gatherings whose members went silent. One that fails keeps no other
+    /// gatherings whose members went silent, and drops. One that fails keeps no other
     /// from ending; the first failure is returned. Public so tests and
     /// operators can trigger it.
     pub async fn sweep(&self) -> AppResult<()> {
-        let parts: [(&str, AppResult<u64>); 5] = [
+        let parts: [(&str, AppResult<u64>); 6] = [
             ("ghost rules", self.expire_ghost_rules().await),
             ("live shares", self.expire_live_shares().await),
             ("place alerts", self.expire_place_alerts().await),
             ("trips", self.expire_trips().await),
             ("gatherings", self.expire_gatherings().await),
+            ("drops", self.expire_drops().await),
         ];
         let mut failed = Ok(());
         for (part, result) in parts {
