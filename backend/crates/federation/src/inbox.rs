@@ -285,7 +285,11 @@ impl Federation {
     ) -> Result<(RemoteActor, Verified), Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
-            (StatusCode::UNAUTHORIZED, "key")
+            match e {
+                // It may be had in a moment. Misskey, and a Tokuly, send nothing again after a 401.
+                FetchError::Failed(_) | FetchError::Limited => (StatusCode::SERVICE_UNAVAILABLE, "try again"),
+                FetchError::Refused(_) | FetchError::Gone | FetchError::Invalid(_) => (StatusCode::UNAUTHORIZED, "key"),
+            }
         };
         let actor = match self.actor_for_key(&signed.key_id, false, requester).await {
             Err(FetchError::Gone) if leaving => {

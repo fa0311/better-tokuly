@@ -538,7 +538,7 @@ mod tests {
             ("search.rs", 1, "when a message was sent, to tell where to look"),
             ("send.rs", 2, "a client ID is unique among all rows"),
             ("server_notices.rs", 1, "a notice's key is unique among all rows"),
-            ("subjects.rs", 1, "a report locks what it is about"),
+            ("subjects.rs", 2, "a report locks what it is about, and asks whether the server can read it"),
         ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found: BTreeMap<String, usize> = BTreeMap::new();

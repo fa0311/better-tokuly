@@ -83,16 +83,9 @@ pub enum SubjectState {
     Removed,
 }
 
-/// The parts of a subject that come from content of third people: a playlist
-/// shows one of the videos in it and counts them. They are asked when shown and
-/// never stored with a copy of the subject (a search document), because whether
-/// that content is open changes without an event.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ShownNow {
-    pub image_url: Option<String>,
-    /// Fields of the subject's `extra` in search.
-    pub extra: serde_json::Map<String, serde_json::Value>,
-}
+/// Numbers of a subject by the name they have in its `extra` in search
+/// ([`SubjectResolver::numbers_now`]).
+pub type Numbers = serde_json::Map<String, serde_json::Value>;
 
 /// What a map shows of a subject that has no entry in the activity log.
 #[derive(Debug, Clone)]
@@ -166,6 +159,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// report and a removal one comes first and the other sees it.
     async fn lock_for_report(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
         Ok(true)
+    }
+
+    /// Whether only the people it was sent to can read what the subject says or
+    /// shows, and not this server: then a report about it may bring what the
+    /// reporter's device decrypted (`tokuly_engagement::reports`).
+    async fn is_sealed(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
+        Ok(false)
     }
 
     /// What a report about the subject takes along of the chat it is in, read on the transaction that
@@ -246,10 +246,22 @@ pub trait SubjectResolver: Send + Sync + 'static {
         seen_one_by_one(self, ids, viewer).await
     }
 
-    /// Of `ids`, what `viewer` (`None`: a visitor) gets right now of the parts
-    /// that are not the subject's own ([`ShownNow`]), for a page of a list. A
-    /// subject that is gone has no entry.
-    async fn shown_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
+    /// The address of the picture `viewer` (`None`: a visitor) gets of each of
+    /// `ids` right now, for a type whose picture is content of third people: a
+    /// playlist shows one of the videos in it. It is asked for when it is shown
+    /// and never stored with a copy of the subject (a search document), because
+    /// whether that content is open changes without an event. One without a
+    /// picture has no entry.
+    async fn pictures_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
+        Ok(HashMap::new())
+    }
+
+    /// The numbers `viewer` (`None`: a visitor) reads on each of `ids` right
+    /// now where they are another for each reader: how many replies, comments or
+    /// items there are for them, by the same function as on the subject's own
+    /// page. A copy of the subject, which is everybody's, has none of them, and
+    /// whoever shows it asks for a page at once. One that is gone has no entry.
+    async fn numbers_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
         Ok(HashMap::new())
     }
 
@@ -285,7 +297,7 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// [`Self::resolve`] and [`Self::state`], which it asks one by one; a
     /// domain whose things are linked often answers for all at once, since a
     /// page of notifications or search results asks for as many as it has
-    /// links. The parts of [`Self::shown_now`] are not in it:
+    /// links. The picture of [`Self::pictures_now`] is not in it:
     /// [`Subjects::cards`] adds the picture.
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
         let asked = futures::stream::iter(ids.to_vec()).map(|id| async move {
@@ -422,6 +434,12 @@ impl Subjects {
             return Ok(());
         }
         Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))
+    }
+
+    /// Whether this server cannot read the subject (see
+    /// [`SubjectResolver::is_sealed`]).
+    pub async fn is_sealed(&self, conn: &mut PgConnection, subject_type: SubjectType, id: Uuid) -> AppResult<bool> {
+        self.resolver(subject_type)?.is_sealed(conn, id).await
     }
 
     /// What a report about the subject takes along of its chat (see
@@ -576,15 +594,26 @@ impl Subjects {
         self.resolver(subject_type)?.seen_among(ids, viewer).await
     }
 
-    /// What `viewer` gets right now of the parts of `ids` that are not their
-    /// own (see [`SubjectResolver::shown_now`]).
-    pub async fn shown_now(
+    /// The pictures of `ids` that are not their own (see
+    /// [`SubjectResolver::pictures_now`]).
+    pub async fn pictures_now(
         &self,
         subject_type: SubjectType,
         ids: &[Uuid],
         viewer: Option<Uuid>,
-    ) -> AppResult<HashMap<Uuid, ShownNow>> {
-        self.resolver(subject_type)?.shown_now(ids, viewer).await
+    ) -> AppResult<HashMap<Uuid, String>> {
+        self.resolver(subject_type)?.pictures_now(ids, viewer).await
+    }
+
+    /// The numbers `viewer` reads on `ids` (see
+    /// [`SubjectResolver::numbers_now`]).
+    pub async fn numbers_now(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, Numbers>> {
+        self.resolver(subject_type)?.numbers_now(ids, viewer).await
     }
 
     /// The state of a subject the caller resolved for `viewer` (see
@@ -595,7 +624,7 @@ impl Subjects {
 
     /// What links to `ids` show `viewer` (see [`SubjectResolver::cards`]). A
     /// card is asked for when it is shown, so a picture that comes from other
-    /// content ([`ShownNow`]) is on it too.
+    /// content ([`SubjectResolver::pictures_now`]) is on it too.
     pub async fn cards(&self, subject_type: SubjectType, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
         let resolver = self.resolver(subject_type)?;
         let mut cards = resolver.cards(ids, viewer).await?;
@@ -604,9 +633,9 @@ impl Subjects {
         bare.sort_unstable();
         bare.dedup();
         if !bare.is_empty() {
-            let shown = resolver.shown_now(&bare, viewer).await?;
+            let pictures = resolver.pictures_now(&bare, viewer).await?;
             for (info, _) in cards.values_mut().filter(|(info, _)| info.image_url.is_none()) {
-                info.image_url = shown.get(&info.id).and_then(|now| now.image_url.clone());
+                info.image_url = pictures.get(&info.id).cloned();
             }
         }
         Ok(cards)

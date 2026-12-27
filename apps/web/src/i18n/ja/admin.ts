@@ -281,7 +281,7 @@ export default {
     },
     uploads: {
       untitled: "画像・動画の確認",
-      title: "画像・動画（{{count}}件）",
+      title: "画像・動画・ファイル（{{count}}件）",
       urgent: "最優先",
       automatic: "自動チェック",
       held: "確認待ちで非公開",
@@ -291,6 +291,10 @@ export default {
       violence: "暴力的",
       show: "表示する",
       pictureAlt: "確認中の画像",
+      save: "保存する",
+      fromReporter: "通報した人が送ったファイル",
+      unverified:
+        "暗号化されたトークのファイルを、通報した人の端末が復号して送ったものだよ。トークで実際に送られたファイルと同じかどうかを、サーバーは確かめられないよ。",
       gone: "ファイルは残っていないよ",
       shownIn: "使われている場所",
       elsewhere: "ほかのサーバーのファイル（開くと、見たことが相手のサーバーに伝わるよ）:",

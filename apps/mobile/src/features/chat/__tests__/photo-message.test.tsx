@@ -23,7 +23,9 @@ const photo = create(media.AttachmentSchema, {
   },
 });
 
-async function show(text = "") {
+const menu = jest.fn();
+
+async function show(text = "", attachments = [photo]) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -38,14 +40,14 @@ async function show(text = "") {
             conversationId: "c1",
             kind: chat.MessageKind.TEXT,
             text,
-            attachments: [photo],
+            attachments,
             sender: person({ id: "haru", handle: "haru", displayName: "はる" }),
           })}
           myId="me"
           first
           last
           group={false}
-          onLongPress={() => {}}
+          onLongPress={menu}
           onReact={() => {}}
           onUnsent={() => {}}
         />
@@ -72,4 +74,29 @@ test("a photo is drawn in a box of its own size and opens full screen", async ()
   expect(screen.getByTestId("photo-viewer")).toBeTruthy();
   await pull(200);
   expect(screen.queryByTestId("photo-viewer")).toBeNull();
+});
+
+test.each([
+  ["message-photo", photo],
+  [
+    "message-video",
+    create(media.AttachmentSchema, {
+      assetId: "v1",
+      kind: media.AssetKind.VIDEO,
+      video: { mp4Url: "/media/v1.mp4", width: 640, height: 360 },
+    }),
+  ],
+  [
+    "voice-toggle",
+    create(media.AttachmentSchema, { assetId: "s1", kind: media.AssetKind.AUDIO, url: "/s1.m4a" }),
+  ],
+  [
+    "message-file",
+    create(media.AttachmentSchema, { assetId: "f1", kind: media.AssetKind.FILE, url: "/f1.pdf" }),
+  ],
+])("a long press on %s opens the message's menu, as on its words", async (id, attachment) => {
+  menu.mockClear();
+  await show("", [attachment]);
+  await fireEvent(screen.getByTestId(id), "longPress");
+  expect(menu).toHaveBeenCalledTimes(1);
 });
