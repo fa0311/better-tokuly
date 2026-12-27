@@ -33,8 +33,8 @@ pub(crate) const MAX_PINNED: usize = 3;
 /// Most countdowns of friends listed next to the caller's own.
 const MAX_SHARED_LISTED: i64 = 200;
 
-pub(crate) fn countdown_path(id: Uuid) -> String {
-    format!("/plans/countdowns/{id}")
+pub(crate) fn countdown_path(id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::plans_countdown(id)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

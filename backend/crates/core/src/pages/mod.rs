@@ -50,6 +50,7 @@ impl Thing {
     }
 
     /// The entry as a URI Template, as the list writes it.
+    #[cfg(test)]
     fn template(&self) -> String {
         format!("/{}/{{id}}", self.at.join("/"))
     }
@@ -73,7 +74,7 @@ pub const PLAYLIST: Thing = Thing::new(SUBJECT_TYPE_PLAYLIST, &["playlist"], &[]
 pub const STAMP_PACK: Thing =
     Thing::new(SUBJECT_TYPE_STAMP_PACK, &["stamps"], &["browse", "creator", "library", "studio"]);
 pub const PLACE: Thing = Thing::new(SUBJECT_TYPE_PLACE, &["places"], &["new"]);
-pub const NEWS_ARTICLE: Thing = Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]);
+pub const NEWS_ARTICLE: Thing = Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]);
 pub const CUSTOM_EMOJI: Thing =
     Thing::new(SUBJECT_TYPE_CUSTOM_EMOJI, &["emoji"], &["my-deck", "new-emoji", "submissions"]);
 pub const QUESTION: Thing = Thing::new(SUBJECT_TYPE_QUESTION, &["ask", "q"], &[]);
@@ -81,7 +82,7 @@ pub const PLAN: Thing =
     Thing::new(SUBJECT_TYPE_PLAN, &["plans"], &["anniversaries", "calendar", "countdowns", "free", "new", "polls"]);
 pub const SPACE: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]);
 /// A hangout is a space under its own address.
-pub const HANGOUT: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["hangouts"], &[]);
+pub const HANGOUT: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]);
 pub const STUDY_ROOM: Thing = Thing::new(SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]);
 pub const WATCH_PARTY: Thing = Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]);
 pub const GROUP_INVITE: Thing = Thing::new(SUBJECT_TYPE_GROUP_INVITE, &["join", "group"], &[]);
@@ -117,8 +118,9 @@ pub const PUBLISHED: &[&Thing] = &[
 /// Pages that name a thing and that nothing is published at: other routes of
 /// the web app to the same thing, which people copy from the address bar.
 const ALSO: &[Thing] = &[
-    Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]),
-    Thing::new(SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]),
+    // Earlier addresses of an article and a hangout, which the web leads on to the page.
+    Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]),
+    Thing::new(SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
     // A party's link opens one page for an account and one for a guest.
     Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
 ];
@@ -232,7 +234,7 @@ mod tests {
             serde_json::json!({
                 "template": page.template,
                 "example": path::expand(page.template, &values).as_str(),
-                "webOnly": page.shown == Shown::WebOnly,
+                "webOnly": page.shown == list::Shown::WebOnly,
             })
         }));
         format!("{}\n", serde_json::to_string_pretty(&entries).expect("the list is JSON"))
@@ -280,7 +282,8 @@ mod tests {
     /// `TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::` writes it.
     #[test]
     fn the_checked_in_list_is_this_one() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/core/src/pages/published.json");
+        let file =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/core/src/pages/published.json");
         let published = published();
         if std::env::var_os("TOKULY_WRITE_PAGES").is_some() {
             std::fs::write(&file, &published).expect("the list is written");

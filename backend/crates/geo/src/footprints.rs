@@ -274,7 +274,7 @@ impl Geo {
                             )
                             .await?;
                         let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
-                            .path("/footprints")
+                            .path(tokuly_core::pages::FOOTPRINTS)
                             .happened_at(Some(where_id))
                             .needing_where()
                             // `region_code` and `region_name` are what the feed's recaps read.
@@ -286,10 +286,15 @@ impl Geo {
                                 "country_code": region.country_code,
                             }));
                         outbound::activity(&mut *tx, &entry).await?;
-                        let notification =
-                            NotificationRequest::new(user_id, "geo.new_region", title, body, "/footprints")
-                                .collapse(format!("geo.new_region:{}", region.id))
-                                .data(serde_json::json!({ "region_id": region.id }));
+                        let notification = NotificationRequest::new(
+                            user_id,
+                            "geo.new_region",
+                            title,
+                            body,
+                            tokuly_core::pages::FOOTPRINTS,
+                        )
+                        .collapse(format!("geo.new_region:{}", region.id))
+                        .data(serde_json::json!({ "region_id": region.id }));
                         outbound::notify(&mut *tx, &notification).await?;
                     }
                     out.new_regions.push((region.clone(), news));

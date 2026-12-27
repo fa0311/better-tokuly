@@ -18,7 +18,7 @@ fn about(
 ) -> tokuly_core::outbound::ActivityEntry {
     entry(user, kind, ActivityAudience::Friends)
         .subject(subject_type, subject_id)
-        .path(format!("/x/{subject_id}"))
+        .path(tokuly_core::pages::NOTE.path(subject_id))
         .image("https://cdn.example/thumb.webp")
 }
 

@@ -72,7 +72,7 @@ pub fn vlog_holder(vlog_id: Uuid) -> String {
 }
 
 /// Where a vlog opens in the apps.
-pub fn vlog_path(vlog_id: Uuid) -> String {
+pub fn vlog_path(vlog_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::VLOG.path(vlog_id)
 }
 

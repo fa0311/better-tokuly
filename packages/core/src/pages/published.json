@@ -55,8 +55,8 @@
     "webOnly": false
   },
   {
-    "template": "/news/articles/{id}",
-    "example": "/news/articles/aB3-x_9",
+    "template": "/news/{id}",
+    "example": "/news/aB3-x_9",
     "webOnly": false
   },
   {
@@ -80,8 +80,8 @@
     "webOnly": false
   },
   {
-    "template": "/hangouts/{id}",
-    "example": "/hangouts/aB3-x_9",
+    "template": "/spaces/hangouts/{id}",
+    "example": "/spaces/hangouts/aB3-x_9",
     "webOnly": false
   },
   {
@@ -140,6 +140,16 @@
     "webOnly": false
   },
   {
+    "template": "/notes/drafts",
+    "example": "/notes/drafts",
+    "webOnly": false
+  },
+  {
+    "template": "/moments/camera",
+    "example": "/moments/camera",
+    "webOnly": false
+  },
+  {
     "template": "/notifications",
     "example": "/notifications",
     "webOnly": false
@@ -155,8 +165,23 @@
     "webOnly": false
   },
   {
+    "template": "/friends/follow-requests",
+    "example": "/friends/follow-requests",
+    "webOnly": false
+  },
+  {
     "template": "/ask",
     "example": "/ask",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/inbox",
+    "example": "/ask/inbox",
+    "webOnly": false
+  },
+  {
+    "template": "/ask/flames",
+    "example": "/ask/flames",
     "webOnly": false
   },
   {
@@ -185,6 +210,11 @@
     "webOnly": false
   },
   {
+    "template": "/school/assignments",
+    "example": "/school/assignments",
+    "webOnly": false
+  },
+  {
     "template": "/quest",
     "example": "/quest",
     "webOnly": false
@@ -202,6 +232,11 @@
   {
     "template": "/stamps",
     "example": "/stamps",
+    "webOnly": false
+  },
+  {
+    "template": "/stamps/studio",
+    "example": "/stamps/studio",
     "webOnly": false
   },
   {
@@ -255,6 +290,21 @@
     "webOnly": false
   },
   {
+    "template": "/developers/bots",
+    "example": "/developers/bots",
+    "webOnly": false
+  },
+  {
+    "template": "/admin",
+    "example": "/admin",
+    "webOnly": false
+  },
+  {
+    "template": "/admin/chat-ai",
+    "example": "/admin/chat-ai",
+    "webOnly": false
+  },
+  {
     "template": "/map{?friend}",
     "example": "/map?friend=aB3-x_9",
     "webOnly": false
@@ -277,6 +327,11 @@
   {
     "template": "/chat/{id}",
     "example": "/chat/aB3-x_9",
+    "webOnly": false
+  },
+  {
+    "template": "/chat/{id}{?message}",
+    "example": "/chat/aB3-x_9?message=aB3-x_9",
     "webOnly": false
   },
   {

@@ -2,8 +2,8 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * The rooms list, every room (`spaces.started`, `spaces.reminder`,
- * `spaces.invited`) and every hangout (`/hangouts/<id>`, the server's
- * address for one, and `/spaces/hangouts/<id>`, the web's) open here.
+ * `spaces.invited`) and every hangout (`/spaces/hangouts/<id>`, and
+ * `/hangouts/<id>`, an earlier address of one) open here.
  */
 export default [
   { path: /^\/spaces\/?$/, screen: () => "/spaces" },

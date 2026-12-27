@@ -13,6 +13,7 @@ use iri_string::{
     template::{UriTemplateStr, simple_context::SimpleContext},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::error::BoxDynError;
 
 /// A path of the web app with its query, e.g. `/map?friend=aoi`.
 ///
@@ -61,9 +62,52 @@ impl AsRef<str> for PagePath {
     }
 }
 
+/// An address is compared with text as it is; nothing is made of the text.
+impl PartialEq<str> for PagePath {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for PagePath {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<String> for PagePath {
+    fn eq(&self, other: &String) -> bool {
+        self.0 == *other
+    }
+}
+
 impl From<PagePath> for String {
     fn from(path: PagePath) -> Self {
         path.0.into_owned()
+    }
+}
+
+/// A column that keeps a page: written as its text, and read back as an
+/// event is.
+impl sqlx::Type<sqlx::Postgres> for PagePath {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        <String as sqlx::Type<sqlx::Postgres>>::type_info()
+    }
+
+    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <String as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+    }
+}
+
+impl<'q> sqlx::Encode<'q, sqlx::Postgres> for PagePath {
+    fn encode_by_ref(&self, buf: &mut sqlx::postgres::PgArgumentBuffer) -> Result<sqlx::encode::IsNull, BoxDynError> {
+        <&str as sqlx::Encode<sqlx::Postgres>>::encode_by_ref(&self.as_str(), buf)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Postgres> for PagePath {
+    fn decode(value: sqlx::postgres::PgValueRef<'r>) -> Result<Self, BoxDynError> {
+        <String as sqlx::Decode<sqlx::Postgres>>::decode(value).map(Self::made)
     }
 }
 
@@ -102,6 +146,7 @@ pub(super) fn expand(template: &'static str, values: &[(&'static str, String)]) 
 }
 
 /// The names of a template's variables, in the order they stand.
+#[cfg(test)]
 pub(super) fn variables(template: &'static str) -> Vec<String> {
     UriTemplateStr::new(template)
         .map(|template| template.variables().map(|name| name.as_str().to_owned()).collect())

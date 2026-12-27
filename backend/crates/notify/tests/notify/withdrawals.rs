@@ -21,7 +21,7 @@ fn comment_on(to: &TestUser, from: &TestUser, note_id: Uuid, comment_id: Uuid) -
         "engagement.comment",
         Localized::new("コメントが来たよ！", "New comment"),
         Localized::same("ひどいこと書いてやる"),
-        format!("/notes/{note_id}?comment={comment_id}"),
+        tokuly_core::pages::NOTE.path(note_id).at_comment(comment_id),
     )
     .actor(from.id)
     .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
@@ -47,7 +47,7 @@ async fn a_taken_down_subject_leaves_every_inbox_but_the_owners_notice() {
         "system.content_removed",
         Localized::new("投稿が削除されたよ", "Your post was removed"),
         Localized::same("…"),
-        "/notifications",
+        tokuly_core::pages::NOTIFICATIONS,
     )
     .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id);
     ctx.deliver_to_inbox(&notice).await;
@@ -217,7 +217,7 @@ async fn an_unsend_handled_at_the_same_time_as_the_message_leaves_nothing() {
 
 /// A notification about `subject` as its producer writes it.
 fn about(to: &TestUser, kind: &str, subject: (SubjectType, Uuid), data: serde_json::Value) -> NotificationRequest {
-    NotificationRequest::new(to.id, kind, Localized::same(kind), Localized::same("…"), "/somewhere")
+    NotificationRequest::new(to.id, kind, Localized::same(kind), Localized::same("…"), tokuly_core::pages::HOME)
         .subject(subject.0, subject.1)
         .data(data)
 }
@@ -259,7 +259,7 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         "ask.answered",
         Localized::same("bobさんが質問に答えたよ！"),
         Localized::same("the answer text"),
-        format!("/ask/q/{question}"),
+        tokuly_core::pages::QUESTION.path(question),
     )
     .actor(bob.id)
     .collapse(format!("ask.answered:{question}"))
@@ -270,7 +270,7 @@ async fn deleted_videos_shorts_streams_and_answers_are_withdrawn() {
         "ask.question",
         Localized::same("質問が届いたよ！"),
         Localized::same("?"),
-        "/ask",
+        tokuly_core::pages::ASK,
     )
     .data(serde_json::json!({ "question_id": question }));
     ctx.deliver_to_inbox(&asked).await;
@@ -647,10 +647,15 @@ async fn a_heart_stays_with_the_reply_author_when_the_thread_is_hidden() {
     let (owner, alice, bob) = (ctx.app.user("owner").await, ctx.app.user("alice").await, ctx.app.user("bob").await);
     let (note_id, thread, reply) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     // As engagement writes a heart: the thread is named, but not as a `*_id`.
-    let heart =
-        NotificationRequest::new(bob.id, "engagement.heart", Localized::same("❤️"), Localized::same("返信"), "/")
-            .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
-            .data(serde_json::json!({ "comment_id": reply, "thread": thread, "edited_at": null }));
+    let heart = NotificationRequest::new(
+        bob.id,
+        "engagement.heart",
+        Localized::same("❤️"),
+        Localized::same("返信"),
+        tokuly_core::pages::HOME,
+    )
+    .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
+    .data(serde_json::json!({ "comment_id": reply, "thread": thread, "edited_at": null }));
     ctx.notify.handle_request(&event_at(NOTIFY_TOPIC, heart, Utc::now() - chrono::Duration::seconds(5))).await.unwrap();
     ctx.notify.handle_event(comment_hidden(thread, &alice, &[owner.id], Utc::now())).await.unwrap();
     assert_eq!(kinds(&ctx, &bob).await, ["engagement.heart"]);

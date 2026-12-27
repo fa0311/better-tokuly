@@ -442,7 +442,7 @@ fn schedule_failed(author: Uuid, draft_id: Uuid, reason: &str) -> NotificationRe
         "notes.schedule_failed",
         Localized::new("予約したノートを投稿できなかったよ", "A scheduled note couldn't be posted"),
         Localized::new("下書きに残してあるから、見直してね", "It's kept in your drafts: have a look"),
-        "/notes/drafts",
+        tokuly_core::pages::NOTES_DRAFTS,
     )
     .collapse(format!("notes.schedule_failed:{draft_id}"))
     .data(serde_json::json!({ "draft_id": draft_id, "reason": reason }))

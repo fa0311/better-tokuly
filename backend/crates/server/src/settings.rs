@@ -126,15 +126,15 @@ const WITH_MODELS: &[Process] = &[Process::Api, Process::Worker, Process::Models
 
 /// The AI provider settings, which the staff console edits on its own
 /// screen (with the environment as initial values).
-const CHAT_AI_SCREEN: &[(&str, &str)] = &[
-    ("anthropic_api_key", "/admin/chat-ai"),
-    ("anthropic_base_url", "/admin/chat-ai"),
-    ("ai_model", "/admin/chat-ai"),
-    ("ai_default_provider", "/admin/chat-ai"),
-    ("openai_api_key", "/admin/chat-ai"),
-    ("openai_base_url", "/admin/chat-ai"),
-    ("openai_model", "/admin/chat-ai"),
-    ("openai_compat_", "/admin/chat-ai"),
+const CHAT_AI_SCREEN: &[(&str, tokuly_core::pages::PagePath)] = &[
+    ("anthropic_api_key", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("anthropic_base_url", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("ai_model", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("ai_default_provider", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("openai_api_key", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("openai_base_url", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("openai_model", tokuly_core::pages::ADMIN_CHAT_AI),
+    ("openai_compat_", tokuly_core::pages::ADMIN_CHAT_AI),
 ];
 
 /// The live media limits: read per upload and per transcode.

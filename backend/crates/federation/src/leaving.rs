@@ -91,7 +91,7 @@ fn taken_back(user_id: Uuid, moved: &Move) -> NotificationRequest {
             format!("{shown} がこのアカウントを確認できなかったから、引っ越しを取り消したよ"),
             format!("{shown} no longer confirmed your account, so the move was taken back"),
         ),
-        "/settings/move",
+        tokuly_core::pages::SETTINGS_MOVE,
     )
     .collapse(format!("federation.move_failed:{}", moved.id))
 }

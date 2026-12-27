@@ -60,7 +60,7 @@ fn names_successor(document: &Value, new: &str) -> bool {
 pub(crate) struct Opens {
     /// Its address as a person is shown it.
     pub shown: String,
-    pub path: String,
+    pub path: tokuly_core::pages::PagePath,
 }
 
 /// The account that moved, for whoever follows it.
@@ -88,7 +88,7 @@ impl Left {
 
 impl Opens {
     fn elsewhere(actor: &RemoteActor) -> Self {
-        Self { shown: actor.shown_address(), path: format!("/fediverse/{}", actor.address()) }
+        Self { shown: actor.shown_address(), path: tokuly_core::pages::fediverse(actor.address()) }
     }
 }
 

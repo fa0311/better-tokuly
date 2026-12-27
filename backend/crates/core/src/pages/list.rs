@@ -13,8 +13,9 @@ use std::fmt::Display;
 use super::path::{PagePath, expand};
 
 /// Who opens a page of the list.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shown {
+pub(super) enum Shown {
     /// The web has the page and the app opens the address: every address
     /// that reaches a person inside Tokuly (a notification, a card, a hit).
     Everywhere,
@@ -24,8 +25,9 @@ pub enum Shown {
 }
 
 /// An entry of the list.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug)]
-pub struct Page {
+pub(super) struct Page {
     pub template: &'static str,
     /// What the function of the entry takes, as the template names it.
     pub takes: &'static [&'static str],
@@ -36,8 +38,9 @@ pub struct Page {
 macro_rules! fixed {
     ($list:ident, $shown:ident: $( $(#[$doc:meta])* $name:ident = $template:literal; )*) => {
         $( $(#[$doc])* pub const $name: PagePath = PagePath::fixed($template); )*
-        pub(in crate::pages) const $list: &[Page] = &[
-            $( Page { template: $template, takes: &[], shown: Shown::$shown }, )*
+        #[cfg(test)]
+        pub(in crate::pages) const $list: &[$crate::pages::list::Page] = &[
+            $( $crate::pages::list::Page { template: $template, takes: &[], shown: $crate::pages::list::Shown::$shown }, )*
         ];
     };
 }
@@ -51,8 +54,9 @@ macro_rules! taking {
                 expand($template, &[$((stringify!($takes), $takes.to_string())),+])
             }
         )*
-        pub(in crate::pages) const $list: &[Page] = &[
-            $( Page { template: $template, takes: &[$(stringify!($takes)),+], shown: Shown::$shown }, )*
+        #[cfg(test)]
+        pub(in crate::pages) const $list: &[$crate::pages::list::Page] = &[
+            $( $crate::pages::list::Page { template: $template, takes: &[$(stringify!($takes)),+], shown: $crate::pages::list::Shown::$shown }, )*
         ];
     };
 }
@@ -65,19 +69,29 @@ fixed! { FIXED, Everywhere:
     FOOTPRINTS = "/footprints";
     CHAT = "/chat";
     NOTES = "/notes";
+    NOTES_DRAFTS = "/notes/drafts";
+    MOMENTS_CAMERA = "/moments/camera";
     NOTIFICATIONS = "/notifications";
     NOTIFICATION_SETTINGS = "/notifications/settings";
     FRIENDS_FIND = "/friends?tab=find";
+    /// People who asked to follow.
+    FOLLOW_REQUESTS = "/friends/follow-requests";
     ASK = "/ask";
+    ASK_INBOX = "/ask/inbox";
+    /// The polls in which somebody chose the person.
+    ASK_FLAMES = "/ask/flames";
     ASK_POLLS = "/ask/polls";
     PLANS = "/plans";
     PLANS_FREE = "/plans/free";
     SCHOOL_STUDY = "/school/study";
     SCHOOL_TIMETABLE = "/school/timetable";
+    SCHOOL_ASSIGNMENTS = "/school/assignments";
     QUEST = "/quest";
     QUEST_STREAKS = "/quest/streaks";
     QUEST_RANKING = "/quest/ranking";
     STAMPS = "/stamps";
+    /// The packs the person makes.
+    STAMPS_STUDIO = "/stamps/studio";
     EMOJI_SUBMISSIONS = "/emoji/submissions";
     STUDIO = "/studio";
     WALLET = "/wallet";
@@ -89,6 +103,10 @@ fixed! { FIXED, Everywhere:
     /// The apps the person let in.
     DEVELOPERS_AUTHORIZED = "/developers/authorized";
     DEVELOPERS_TOKENS = "/developers/tokens";
+    DEVELOPERS_BOTS = "/developers/bots";
+    /// The console of the staff.
+    ADMIN = "/admin";
+    ADMIN_CHAT_AI = "/admin/chat-ai";
 }
 
 taking! { TAKING, Everywhere:
@@ -99,6 +117,8 @@ taking! { TAKING, Everywhere:
     /// The map, at a call for help.
     map_sos(sos) = "/map{?sos}";
     chat_conversation(id) = "/chat/{id}";
+    /// A conversation, opened at one of its messages.
+    chat_message(id, message) = "/chat/{id}{?message}";
     /// Somebody of another server, by `@name@host`.
     fediverse(address) = "/fediverse/{+address}";
     followers(handle) = "/u/{handle}/followers";
@@ -170,10 +190,7 @@ taking! { TAKING_WEB, WebOnly:
 pub mod community {
     use std::fmt::Display;
 
-    use super::{
-        super::path::{PagePath, expand},
-        Page, Shown,
-    };
+    use super::super::path::{PagePath, expand};
 
     /// The first segment of every page of a community.
     pub(in super::super) const AT: &str = "g";
@@ -196,6 +213,7 @@ pub mod community {
 }
 
 /// Every entry, in the order of the file.
+#[cfg(test)]
 pub(super) fn all() -> impl Iterator<Item = &'static Page> {
     [FIXED, TAKING, FIXED_WEB, TAKING_WEB, community::PAGES].into_iter().flatten()
 }

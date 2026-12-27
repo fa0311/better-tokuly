@@ -54,7 +54,7 @@ fn notification(user_id: Uuid, calendar: &Calendar, class: &ResolvedClass) -> No
             format!("{}限 {name}{room_ja} {starts}〜", class.period),
             format!("Period {}: {name} at {starts}{room_en}", class.period),
         ),
-        "/school/timetable",
+        tokuly_core::pages::SCHOOL_TIMETABLE,
     )
     .collapse(KIND_CLASS_SOON)
     .data(serde_json::json!({

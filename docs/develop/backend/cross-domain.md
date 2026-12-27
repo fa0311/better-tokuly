@@ -463,7 +463,8 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
   under the same address.
 - The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
   the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
-  `activities`, `search_documents`, `reports`, `moderation_cases`).
+  `activities`, `search_documents`, `reports`, `moderation_cases`). Where the old address was a route too, as
+  `/hangouts/<id>` was, the route stays and leads on to the page, and `pages::named` still reads it (`ALSO`).
 
 ## Realtime pushes
 
