@@ -423,6 +423,45 @@ async fn a_key_replaced_while_the_account_moves_is_told_with_the_move() {
     }
 }
 
+/// The name changed, and the document that says so was made just before the move ended: made again, or its `Update` is
+/// not sent and nobody hears of the name.
+#[tokio::test]
+async fn a_profile_that_changes_while_a_move_ends_is_told() {
+    let ctx = start().await;
+    let _counted = no_pass().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let (yui, _) = followed_from(&ctx, &[&there]).await;
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    let mut row = ctx.app.core.db.begin().await.unwrap();
+    let holder: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM federation_accounts WHERE user_id = $1 FOR UPDATE")
+            .bind(yui.id)
+            .fetch_one(&mut *row)
+            .await
+            .unwrap();
+    sqlx::query("UPDATE users SET display_name = 'ゆい' WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let (told, ()) = tokio::join!(ctx.fed.announce_profile(yui.id), async {
+        behind(&ctx, holder, 1).await;
+        sqlx::query("UPDATE account_moves SET undone_at = now() WHERE user_id = $1")
+            .bind(yui.id)
+            .execute(&mut *row)
+            .await
+            .unwrap();
+        row.commit().await.unwrap();
+    });
+    told.unwrap();
+    ctx.deliver_all(&yui).await;
+    let object = there.last_of("Update")["object"].clone();
+    assert_eq!(object["name"], "ゆい");
+    assert!(object.get("movedTo").is_none());
+}
+
 #[tokio::test]
 async fn an_update_that_fails_beside_one_that_was_taken_does_not_end_the_pause() {
     let ctx = start().await;
@@ -1090,6 +1129,42 @@ async fn a_farewell_taken_after_it_was_turned_on_again_leaves_the_server_known()
         ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": true })).await.unwrap();
     });
     assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+}
+
+/// Turned off, on and off again while the first farewell is on its way: its answer says nothing of the second, which is
+/// still owed there. Turned on once more before that one goes, the account is told there of what follows.
+#[tokio::test]
+async fn an_earlier_farewell_does_not_answer_for_the_one_that_is_owed_now() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let (yui, _) = followed_from(&ctx, &[&remote]).await;
+    let set = async |enabled: bool| {
+        ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+    };
+    set(false).await;
+    let first = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    remote.takes(Duration::from_secs(3));
+    tokio::join!(async { assert_eq!(deliver(&ctx, first).await, Outcome::Delivered) }, async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        set(true).await;
+        // It reads the actor anew.
+        let follow = remote.follow("alice", &ctx.actor_url(&yui).await);
+        assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 202);
+        set(false).await;
+    });
+    remote.takes(Duration::ZERO);
+    let second = pending_to(&ctx, &yui, &remote, "delete_actor").await;
+    assert_eq!(second.len(), 1, "owed again");
+    assert_eq!(known_to(&ctx, &yui).await, [remote.host()]);
+    set(true).await;
+    replace_key(&ctx, &yui).await;
+    assert_eq!(told_of_the_key(&ctx, &yui).await, [format!("http://{}/inbox", remote.host())]);
+
+    set(false).await;
+    let last = pending_to(&ctx, &yui, &remote, "delete_actor").await[0];
+    ctx.time_passes(&yui).await;
+    assert_eq!(deliver(&ctx, last).await, Outcome::Delivered);
+    assert!(known_to(&ctx, &yui).await.is_empty(), "the one that was owed was taken");
 }
 
 /// Turning it off writes the known servers and then the notes; an edit going out has its note and then writes the
