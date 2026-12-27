@@ -678,7 +678,33 @@ async fn what_a_flame_sells_is_fixed_when_the_vote_is_cast() {
 }
 
 #[tokio::test]
-async fn a_purchase_interrupted_after_the_charge_is_completed_without_paying_again() {
+async fn a_hint_that_cannot_be_stored_is_not_paid_for() {
+    let ctx = start().await;
+    let voter = ctx.user(VOTER).await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 100).await;
+    let round = ctx.round(&voter).await;
+    ctx.vote(&voter, &poll_id(&round), &receiver.id.to_string()).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    ctx.app.refuse_insertion("ask_flame_hints", "flame_id", Uuid::parse_str(&flame.id).unwrap()).await;
+
+    buy_hint(&ctx, receiver, &flame.id, "purchase-0001").await.unwrap_err();
+    assert_eq!(ctx.coins(receiver).await, 100, "the coins stay where they were");
+    assert!(
+        ctx.app.events_by("wallet.balance.changed", receiver.id).await.iter().all(|e| e.data["reason"] != "ask.hint")
+    );
+    assert!(ctx.flames(receiver).await[0].hints.is_empty());
+
+    sqlx::query("ALTER TABLE ask_flame_hints DISABLE TRIGGER USER").execute(&ctx.app.core.db).await.unwrap();
+    let bought = buy_hint(&ctx, receiver, &flame.id, "purchase-0001").await.unwrap();
+    assert_eq!((bought.coins_spent, ctx.coins(receiver).await), (30, 70));
+}
+
+/// The release before took the coins first. Migration 1813 gives what it left; what it leaves while it is being
+/// replaced goes to the buyer's next attempt.
+#[tokio::test]
+async fn a_hint_charged_by_the_release_before_is_given_without_paying_again() {
     let ctx = start().await;
     let voter = ctx.user(VOTER).await;
     let friends = ctx.friends_of(&voter, 4).await;
@@ -688,8 +714,6 @@ async fn a_purchase_interrupted_after_the_charge_is_completed_without_paying_aga
     ctx.vote(&voter, &poll_id(&round), &receiver.id.to_string()).await;
     let flame = ctx.flames(receiver).await.remove(0);
 
-    // The wallet was charged, and the request stopped before the hint was
-    // stored.
     let flame_id = Uuid::parse_str(&flame.id).unwrap();
     tokuly_wallet::ledger::spend(
         &ctx.app.core,

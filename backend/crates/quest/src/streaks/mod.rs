@@ -31,7 +31,7 @@ use tokuly_proto::{
     quest::{self as pb, StreakChange, StreakState, StreakTurn, quest_event::Event as Push},
 };
 use tokuly_social::graph;
-use tokuly_wallet::ledger_tx;
+use tokuly_wallet::{ledger, ledger_tx};
 
 use crate::{
     Quest,
@@ -231,6 +231,11 @@ async fn save(tx: &mut PgConnection, row: &StreakRow, days: &Days, zones: Zones)
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// Whether the wallet refused a charge because the player cannot pay: too few coins, or no wallet at all.
+fn cannot_be_paid(refused: &AppError) -> bool {
+    refused.reason == "INSUFFICIENT_COINS" || ledger::has_no_wallet(refused)
 }
 
 /// Takes back an order that was not carried out; the player's restore of that month is free again.
@@ -671,7 +676,7 @@ impl Quest {
         let entry = match charge {
             Ok(entry) => entry,
             // It cannot be paid for: the order is withdrawn, and the month's restore is free again.
-            Err(e) if e.reason == "INSUFFICIENT_COINS" => {
+            Err(e) if cannot_be_paid(&e) => {
                 withdraw(&mut tx, order.id).await?;
                 tx.commit().await?;
                 return Err(e);
@@ -749,7 +754,7 @@ impl Quest {
         for order in pending {
             match self.settle_restore(&order).await {
                 // Withdrawn: there is nothing to finish.
-                Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
+                Err(e) if cannot_be_paid(&e) => {}
                 went => {
                     if let Some(Settled::Restored { paid: now_paid }) = turns.took(order.id, went) {
                         paid += now_paid;
@@ -780,7 +785,7 @@ impl Quest {
         let mut turns = Turns::new("settling a streak restore");
         for order in &pending {
             match self.settle_restore(order).await {
-                Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
+                Err(e) if cannot_be_paid(&e) => {}
                 went => drop(turns.took(order.id, went)),
             }
         }

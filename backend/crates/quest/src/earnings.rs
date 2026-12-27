@@ -317,8 +317,8 @@ impl Quest {
                 match granted {
                     Ok((_, true)) => coins += amount,
                     Ok((_, false)) => {}
-                    // A bot levels up without coins.
-                    Err(e) if e.reason == ledger::NOT_FOR_BOTS => {}
+                    // A bot levels up without coins, and so does an account erased meanwhile.
+                    Err(e) if ledger::has_no_wallet(&e) => {}
                     Err(e) => return Err(e),
                 }
             }

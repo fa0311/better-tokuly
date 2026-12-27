@@ -141,6 +141,51 @@ async fn one_purchase_sent_many_times_at_once_is_charged_once() {
     assert_eq!(charges.iter().filter(|e| e.data["reason"] == serde_json::json!("ask.hint")).count(), 1);
 }
 
+/// Two taps, each with a key of its own, that both saw a flame without hints.
+#[tokio::test]
+async fn two_purchases_that_saw_the_same_flame_share_one_charge() {
+    let ctx = start().await;
+    let voter = ctx.user("Voter").await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let receiver = &friends[0];
+    ctx.give_coins(receiver, 100).await;
+    let flame = flame_for(&ctx, &voter, receiver).await;
+    let buy =
+        |key: &str| BuyHintRequest { flame_id: flame.id.clone(), idempotency_key: key.into(), ..Default::default() };
+    let (one, other) = (buy("first-tap-0001"), buy("second-tap-0002"));
+
+    // Neither gets to the coins before both have looked.
+    let db = &ctx.app.core.db;
+    let mut account = db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM wallet_accounts WHERE user_id = $1 FOR UPDATE")
+        .bind(receiver.id)
+        .execute(&mut *account)
+        .await
+        .unwrap();
+    let both = async {
+        tokio::join!(
+            ctx.call::<_, BuyHintResponse>(POLLS, "BuyHint", receiver, &one),
+            ctx.call::<_, BuyHintResponse>(POLLS, "BuyHint", receiver, &other),
+        )
+    };
+    let both_wait = async {
+        let waiting =
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        while sqlx::query_scalar::<_, i64>(waiting).fetch_one(db).await.unwrap() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let (first, second) = ctx.app.once_it_waits(account, both, both_wait).await;
+    assert_eq!(first.unwrap().coins_spent + second.unwrap().coins_spent, 30);
+    assert_eq!((ctx.coins(receiver).await, ctx.flames(receiver).await[0].hints.len()), (70, 1));
+    // Either tap sent again finds the hint it was for.
+    for again in [&one, &other] {
+        let answer: BuyHintResponse = ctx.call(POLLS, "BuyHint", receiver, again).await.unwrap();
+        assert_eq!((answer.coins_spent, answer.hint.as_option().unwrap().value.as_str()), (0, "V"));
+    }
+    assert_eq!(ctx.coins(receiver).await, 70);
+}
+
 #[tokio::test]
 async fn two_purchases_at_once_never_pay_twice_for_the_same_hint() {
     let ctx = start_with(AskConfig { round_cooldown_seconds: 0, ..Default::default() }).await;
