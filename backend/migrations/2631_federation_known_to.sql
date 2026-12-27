@@ -15,9 +15,3 @@ CREATE TABLE federation_known_to (
     inbox   text NOT NULL,
     PRIMARY KEY (user_id, inbox)
 );
-
--- Since when the account federates: set when its federation is turned on again. A block of it and what was done to
--- its notes stay stored when it is turned off, and say where it is known only if they are newer than this
--- (`known_to::inboxes`): what is older went with the farewell. Accounts from before this column count everything.
-ALTER TABLE federation_accounts ADD COLUMN federates_since timestamptz NOT NULL DEFAULT '-infinity';
-ALTER TABLE federation_accounts ALTER COLUMN federates_since SET DEFAULT now();

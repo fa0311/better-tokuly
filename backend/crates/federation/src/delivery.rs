@@ -108,8 +108,9 @@ pub(crate) enum Audience {
     /// A note is gone: the servers that hold it, and the followers and everyone it
     /// named, moved or in a block too.
     NoteGone(Uuid),
-    /// What the account's profile says now: its followers, and the servers not told of its key yet. The `Update`
-    /// that was to tell those is not sent any more when the profile says otherwise than it (a move).
+    /// What the account's profile says now: its followers, and the servers not told of its key yet, at every
+    /// address they are known at ([`handover::untold`]). The `Update` that was to tell those is not sent any more
+    /// when the profile says otherwise than it (a move).
     Profile,
     /// Every server the account is known to ([`crate::known_to`]): each may have its actor, its key or a note
     /// of it. For what all of them must hear: another key, a suspension, the farewell.
@@ -133,17 +134,15 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
     const HOLDING: &str = "UNION SELECT inbox FROM federation_note_inboxes WHERE note_id = $2
          UNION SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_interactions x
                JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
-    const UNTOLD: &str =
-        "UNION SELECT inbox FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL";
     let (named, standing, holding, note_id) = match audience {
         Audience::KnownTo => return known_to::inboxes(tx, user_id).await,
         Audience::Followers => ("", ACTIVE, "", None),
-        Audience::Profile => ("", ACTIVE, UNTOLD, None),
+        Audience::Profile => ("", ACTIVE, "", None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
         Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
         Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
     };
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    let mut inboxes: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH told AS (SELECT actor_uri FROM federation_followers WHERE user_id = $1 {named})
          SELECT DISTINCT COALESCE(a.shared_inbox, a.inbox)
          FROM told JOIN federation_remote_actors a ON a.uri = told.actor_uri {standing} {holding}"
@@ -151,7 +150,12 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
     .bind(user_id)
     .bind(note_id)
     .fetch_all(&mut *tx)
-    .await?)
+    .await?;
+    if matches!(audience, Audience::Profile) {
+        let untold = handover::untold(tx, user_id).await?;
+        inboxes.extend(untold.into_iter().filter(|inbox| !inboxes.contains(inbox)).collect::<Vec<_>>());
+    }
+    Ok(inboxes)
 }
 
 /// Forgets what the deliveries of a withdrawn note (or, with `note_id`

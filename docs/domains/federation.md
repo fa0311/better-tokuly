@@ -385,9 +385,11 @@ that `Update`. Everything else is signed with the account's own key.
   what another takes (the inbox of somebody who blocked the account), and the sites of one network share a host
   and keep their own accounts. An inbox that is gone ends only its own delivery, and an inbox is forgotten when
   it took the farewell. A block and what was done to a note stay stored when the account stops federating: they
-  count from when it last began to (`federation_accounts.federates_since`), since what is older went with a
-  farewell. A server that had moved its inboxes when federation was turned off and on before it took the `Update`
-  is told again at every address it is known at, not at the one inbox its handover names. Migration 2633 is the
+  say where it is known only while an address of their server is written down. The row goes when the farewell
+  was taken there, so a server that took it is not told of a later key, and one it never reached is told where
+  it is now. Whatever tells the servers that do not have the key yet (the `Update` after federation was turned
+  off and on, a move, a changed profile) goes to every address they are known at (`handover::untold`), not to the
+  one inbox a handover names. Migration 2633 is the
   index the writing uses (an account by its inbox).
   Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
   Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.

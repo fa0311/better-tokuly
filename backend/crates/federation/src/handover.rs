@@ -199,27 +199,40 @@ impl Federation {
 /// Servers that were never told of the account's key are, now that it federates again: what told them was dropped
 /// when it was turned off, and the farewell when it was turned on. `update` is the `Update` of its actor. It goes to
 /// every address of such a server where the account is known ([`known_to::inboxes`]), as the one that was dropped
-/// did: the row of a server here names one inbox for its host, and that may be the one the server has left.
+/// did ([`untold`]).
 pub(crate) async fn tell_the_untold(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
     update: &Value,
 ) -> AppResult<()> {
-    let untold: HashSet<String> = sqlx::query_scalar(
-        "UPDATE federation_key_handovers SET owed_since = now()
-         WHERE user_id = $1 AND former_key_id IS NOT NULL RETURNING host",
+    sqlx::query(
+        "UPDATE federation_key_handovers SET owed_since = now() WHERE user_id = $1 AND former_key_id IS NOT NULL",
     )
     .bind(user_id)
-    .fetch_all(&mut **tx)
+    .execute(&mut **tx)
+    .await?;
+    let inboxes = untold(tx, user_id).await?;
+    delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
+}
+
+/// Every address of a server that was not told of the account's key yet. The row of such a server names its host;
+/// where it is reached is where the account is known there ([`known_to::inboxes`]), which finds a server that moved
+/// its inboxes since. Whatever tells such a server goes to these, and never to one inbox that stands for it.
+pub(crate) async fn untold(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    let hosts: HashSet<String> = sqlx::query_scalar(
+        "SELECT host FROM federation_key_handovers WHERE user_id = $1 AND former_key_id IS NOT NULL",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
     .await?
     .into_iter()
     .collect();
-    if untold.is_empty() {
-        return Ok(());
+    if hosts.is_empty() {
+        return Ok(Vec::new());
     }
     let mut inboxes = known_to::inboxes(tx, user_id).await?;
-    inboxes.retain(|inbox| host_of(inbox).is_some_and(|host| untold.contains(&host)));
-    delivery::queue(tx, &Outgoing { user_id, kind: "update_actor", activity: update, note: None }, &inboxes).await
+    inboxes.retain(|inbox| host_of(inbox).is_some_and(|host| hosts.contains(&host)));
+    Ok(inboxes)
 }
 
 /// Locks the account's row; its public key.

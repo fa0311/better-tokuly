@@ -25,9 +25,12 @@
 //! Not known: a server that only looked the account up and was sent nothing. What reads the actor without a
 //! signature leaves no name, and one with a signature that nothing else follows is no reason to write to it.
 //! And a server that nothing here points to any more, at an address it has left: nobody can know where it is.
+use std::collections::HashSet;
+
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 
+use crate::delivery::host_of;
 use crate::remote::RemoteActor;
 
 /// Something of `user_id` is queued for `inboxes`.
@@ -107,33 +110,45 @@ pub(crate) async fn forget(tx: &mut PgConnection, user_ids: &[Uuid]) -> AppResul
 /// shared inbox (ActivityPub, 7.1.3) and for nobody else. An account that moved its inbox since it was written
 /// to is told at both: the old address ends its own delivery and costs nothing more.
 ///
-/// A block and what was done to a note are kept here when the account stops federating, the others are not. They
-/// count from when it last began to (`federation_accounts.federates_since`): what is older went with a farewell,
-/// and a server that took it has nothing of the account. One that did not take it is still an address written down.
+/// A block and what was done to a note are kept here when the account stops federating, the others are not. So
+/// these two say where the account is known only while an address of their server is written down: each wrote
+/// one when it was taken, and the row goes when the farewell was taken there, after which that server has
+/// nothing of the account. One the farewell never reached keeps its row, and is found where it is now.
 pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
-    Ok(sqlx::query_scalar(
+    let written: Vec<String> = sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    // Whether the row of an account elsewhere outlasts the account's federation here.
+    let linked: Vec<(String, bool)> = sqlx::query_as(
         "WITH linked AS (
-             SELECT actor_uri FROM federation_followers WHERE user_id = $1
-             UNION SELECT actor_uri FROM federation_following WHERE user_id = $1
-             UNION SELECT actor_uri FROM federation_follow_requests WHERE user_id = $1
-             UNION SELECT b.actor_uri FROM federation_blocked_by b JOIN federation_accounts f USING (user_id)
-                   WHERE b.user_id = $1 AND b.created_at >= f.federates_since
-             UNION SELECT i.actor_uri FROM federation_interactions i JOIN federation_accounts f USING (user_id)
-                   WHERE i.user_id = $1 AND i.created_at >= f.federates_since
-             UNION SELECT m.actor_uri FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
-                   WHERE n.author_id = $1 AND n.state = 'published')
-         SELECT inbox FROM federation_known_to WHERE user_id = $1
-         UNION
-         SELECT COALESCE(a.shared_inbox, a.inbox) FROM linked JOIN federation_remote_actors a ON a.uri = linked.actor_uri",
+             SELECT actor_uri, false AS kept FROM federation_followers WHERE user_id = $1
+             UNION SELECT actor_uri, false FROM federation_following WHERE user_id = $1
+             UNION SELECT actor_uri, false FROM federation_follow_requests WHERE user_id = $1
+             UNION SELECT m.actor_uri, false FROM federation_notes n JOIN federation_note_mentions m USING (note_id)
+                   WHERE n.author_id = $1 AND n.state = 'published'
+             UNION SELECT actor_uri, true FROM federation_blocked_by WHERE user_id = $1
+             UNION SELECT actor_uri, true FROM federation_interactions WHERE user_id = $1)
+         SELECT COALESCE(a.shared_inbox, a.inbox), bool_and(linked.kept)
+         FROM linked JOIN federation_remote_actors a ON a.uri = linked.actor_uri GROUP BY 1",
     )
     .bind(user_id)
     .fetch_all(&mut *tx)
-    .await?)
+    .await?;
+    let hosts: HashSet<String> = written.iter().filter_map(|inbox| host_of(inbox)).collect();
+    let mut inboxes: HashSet<String> = written.into_iter().collect();
+    inboxes.extend(
+        linked
+            .into_iter()
+            .filter(|(inbox, kept)| !kept || host_of(inbox).is_some_and(|host| hosts.contains(&host)))
+            .map(|(inbox, _)| inbox),
+    );
+    Ok(inboxes.into_iter().collect())
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::delivery::host_of;
+    use super::host_of;
 
     #[test]
     fn a_server_has_one_name_however_its_inbox_is_written() {
