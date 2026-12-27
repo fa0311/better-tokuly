@@ -3,12 +3,27 @@
  * lock shared by the account's tabs. Loaded lazily (see `talk.ts`): it brings the cryptography.
  */
 import { chat } from "@tokuly/api";
+import { TransferError } from "@tokuly/core/errors";
+import { UnreadableFile } from "@tokuly/secret-talk/files";
 import { IdbStore } from "@tokuly/secret-talk/idb";
 import { SecretTalks } from "@tokuly/secret-talk/talks";
 import { api } from "#/lib/api";
-import i18n from "#/lib/i18n";
 import { messageClient } from "../api";
 import { useSecret } from "./talk";
+
+/** A file's encrypted bytes. The object store has no name for one that was removed. */
+async function download(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { cache: "no-store", credentials: "omit" });
+  if (response.status === 404) throw new UnreadableFile("gone");
+  if (!response.ok) throw new TransferError(response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * What a file may be at an address of this page. The sender says what it is, and an address is of
+ * this site: a page or an SVG picture opened there would run its scripts as Tokuly.
+ */
+const SHOWN = /^(image\/(jpeg|png|gif|webp)|(video|audio)\/[\w.+-]+)$/;
 
 export function openTalks(userId: string): SecretTalks {
   return new SecretTalks({
@@ -22,6 +37,15 @@ export function openTalks(userId: string): SecretTalks {
         ? navigator.locks.request(`tokuly-secret-${userId}`, work)
         : work(),
     change: (update) => useSecret.setState(update),
-    notReady: () => i18n.t("chat:secret.notReady"),
+    files: {
+      download,
+      address: (content, { contentType }) =>
+        URL.createObjectURL(
+          new Blob([content as Uint8Array<ArrayBuffer>], {
+            type: SHOWN.test(contentType) ? contentType : "application/octet-stream",
+          }),
+        ),
+      release: (address) => URL.revokeObjectURL(address),
+    },
   });
 }
