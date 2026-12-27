@@ -282,7 +282,6 @@ mod tests {
         // admin
         "admin-addresses",
         "admin-reveals",
-        "admin-sanction",
         "appeal-token:ip",
         // ask
         "ask:hint",
@@ -299,7 +298,6 @@ mod tests {
         "dev-device-start",
         "dev-mini-app-authorize",
         "dev-oauth",
-        "dev-secret-rotate",
         "dev-token-create",
         "dev-user-code",
         "dev-webhook-challenge",
@@ -309,7 +307,6 @@ mod tests {
         "dev-webhook-out",
         "dev-webhook-ping",
         "dev-webhook-replay",
-        "dev-webhook-rotate",
         "dev-webhook-update",
         // federation
         "federation:fetch",
@@ -324,7 +321,6 @@ mod tests {
         "confirm-pw",
         "confirm-pw-day",
         "devcode:user",
-        "device-accounts",
         "devlogin:ip",
         "devpoll",
         "email-change",

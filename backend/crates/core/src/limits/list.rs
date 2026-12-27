@@ -29,12 +29,12 @@ limits! {
         refuses {
             ADMIN_ADDRESSES = "admin-addresses",
             ADMIN_REVEALS = "admin-reveals",
-            ADMIN_SANCTION = "admin-sanction",
             APPEAL_TOKEN_IP = "appeal-token:ip",
         }
         lets_through {
             ADMIN_DEAD_LETTERS = "admin-dead-letters",
             ADMIN_DEAD_LETTERS_REDRIVE = "admin-dead-letters-redrive",
+            ADMIN_SANCTION = "admin-sanction",
             ADMIN_SETTINGS = "admin:settings",
             ADMIN_STATS = "admin-stats",
             ANNOUNCEMENTS = "announcements",
@@ -149,7 +149,6 @@ limits! {
             DEV_DEVICE_START = "dev-device-start",
             DEV_MINI_APP_AUTHORIZE = "dev-mini-app-authorize",
             DEV_OAUTH = "dev-oauth",
-            DEV_SECRET_ROTATE = "dev-secret-rotate",
             DEV_TOKEN_CREATE = "dev-token-create",
             DEV_USER_CODE = "dev-user-code",
             DEV_WEBHOOK_CHALLENGE = "dev-webhook-challenge",
@@ -159,7 +158,6 @@ limits! {
             DEV_WEBHOOK_OUT = "dev-webhook-out",
             DEV_WEBHOOK_PING = "dev-webhook-ping",
             DEV_WEBHOOK_REPLAY = "dev-webhook-replay",
-            DEV_WEBHOOK_ROTATE = "dev-webhook-rotate",
             DEV_WEBHOOK_UPDATE = "dev-webhook-update",
         }
         lets_through {
@@ -184,7 +182,9 @@ limits! {
             DEV_MINI_APP_UPDATE = "dev-mini-app-update",
             DEV_MODE = "dev-mode",
             DEV_REFERENCE = "dev-reference",
+            DEV_SECRET_ROTATE = "dev-secret-rotate",
             DEV_USAGE = "dev-usage",
+            DEV_WEBHOOK_ROTATE = "dev-webhook-rotate",
         }
     }
     emoji {
@@ -295,7 +295,6 @@ limits! {
             CONFIRM_PW = "confirm-pw",
             CONFIRM_PW_DAY = "confirm-pw-day",
             DEVCODE_USER = "devcode:user",
-            DEVICE_ACCOUNTS = "device-accounts",
             DEVLOGIN_IP = "devlogin:ip",
             DEVPOLL = "devpoll",
             EMAIL_CHANGE = "email-change",
@@ -321,6 +320,7 @@ limits! {
         }
         lets_through {
             CHANGE_BIRTHDATE = "change-birthdate",
+            DEVICE_ACCOUNTS = "device-accounts",
             EXPORT = "export",
             HANDLE_CHANGE = "handle-change",
             HANDLE_CHECK = "handle:check",
