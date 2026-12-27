@@ -11,6 +11,7 @@ use std::time::Duration;
 use tokuly_core::{
     jobs::{self, EnqueueOptions, Turns},
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
     storage::Bucket,
 };
 use tokuly_proto::{
@@ -155,17 +156,18 @@ impl Emoji {
     }
 
     /// Records an export request and queues the job that writes the archive.
-    pub(crate) async fn begin_export(&self, moderator_id: Uuid, scope: Scope) -> AppResult<Export> {
+    pub(crate) async fn begin_export(&self, staff: &Changer, scope: Scope) -> AppResult<Export> {
         let mut tx = self.core.db.begin().await?;
         let row: ExportRow = sqlx::query_as(concat!(
             "INSERT INTO emoji_exports AS x (requested_by, category) VALUES ($1, $2) RETURNING ",
             export_columns!()
         ))
-        .bind(moderator_id)
+        .bind(staff.id)
         .bind(scope.column())
         .fetch_one(&mut *tx)
         .await?;
         jobs::enqueue(&mut tx, WritePack, &ExportJob { export_id: row.id }, EnqueueOptions::default()).await?;
+        staff.record(&mut tx, Change::to(ChangeKind::EmojiExportStarted, "emoji_export", row.id)).await?;
         tx.commit().await?;
         Ok(self.export_protos(std::slice::from_ref(&row)).await?.pop().unwrap_or_default())
     }

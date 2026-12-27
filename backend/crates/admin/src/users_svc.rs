@@ -249,6 +249,8 @@ impl UserAdminService for Admin {
                 // person (`Admin::case_birthdate`), and not in the log.
                 Audit::by(&staff, "user.birthdate_changed").user(target.id).reason(note).record(&mut *tx).await?;
                 outbound::notify(&mut *tx, &notices::birthdate_corrected(target.id)).await?;
+            } else {
+                staff.change.set();
             }
             tx.commit().await?;
             self.identity.account_changed(stored.changed).await;
