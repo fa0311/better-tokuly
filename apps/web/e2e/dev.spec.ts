@@ -1,7 +1,9 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { consentTo, shopApplication } from "./app-payments";
 import { type Account, createAccount, expect, PASSWORD, RpcError, rpc, test } from "./support";
 
@@ -954,12 +956,23 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       String(theirs.json.secret),
       { failsFirst: false },
     );
-    // Three an hour for one person, whatever of theirs it is for.
+    // Servers for these tests refuse nothing for being too much: the answer of one that does stands in.
+    await page.route("**/ProveAppWebhookHost", (route) => {
+      const refused = create(dev.ProveAppWebhookHostResponseSchema, {
+        result: dev.WebhookChallengeResult.OVER_BUDGET,
+        attempt: { overBudget: dev.WebhookBudget.PERSON },
+        retryAt: { seconds: BigInt(Math.floor(Date.now() / 1000) + 1800) },
+      });
+      return route.fulfill({
+        contentType: "application/proto",
+        body: Buffer.from(toBinary(dev.ProveAppWebhookHostResponseSchema, refused)),
+      });
+    });
     await section("届け先の確認").getByRole("button", { name: "確認する" }).click();
-    await expect(
-      page.getByRole("dialog").getByText(/1時間に3回まで.*からまた確認できるよ/),
-    ).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).last().click();
+    const refusal = page.getByRole("dialog");
+    await expect(refusal.getByText(/1時間に3回まで.*\d:\d\d からまた確認できるよ/)).toBeVisible();
+    await expect(refusal.getByRole("button", { name: "もう一度確認する" })).toBeHidden();
+    await refusal.getByRole("button", { name: "閉じる" }).last().click();
     const now = await callWithToken(request, `${WEBHOOKS}/ListWebhooks`, token);
     expect(now.json.webhooks).toMatchObject([{ hostProvedAt: expect.any(String) }]);
   } finally {
