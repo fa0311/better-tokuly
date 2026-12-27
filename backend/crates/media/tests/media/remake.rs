@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::support::*;
 use tokuly_media::{
     MediaConfig,
-    assets::{self, Shown, attach, attach_until},
+    assets::{Shown, attach, attach_until},
     remake::{self, Replaced, Selection},
     testing::{claim_next_transcode, release_claim},
 };
@@ -286,7 +286,7 @@ async fn a_video_shown_only_until_some_time_is_left_alone() {
     assert_eq!((status.waiting, status.older, status.running), (0, 0, 0));
     // Shown for good after all (forwarded), it has its turn.
     attach(&core.db, id, "chat.message:2", Shown::CHOSEN).await.unwrap();
-    assets::settle_files(core, &[id]).await;
+    settle_files(core, id).await;
     assert_eq!(h.media.transcode_next().await.unwrap(), Some(id));
     let info = described(&h, &alice, id).await;
     for url in addresses(&info) {

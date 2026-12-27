@@ -114,6 +114,7 @@ fn public_note(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -197,7 +198,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_federation::html::Inline;
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
-        author: remote_author(&post.author),
+        author_uri: post.author_uri.clone(),
         uri: post.uri.clone(),
         url: post.url.clone(),
         paragraphs: post
@@ -245,6 +246,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
         poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
+        said: tokuly_notes::remote::Said { updated: post.said.updated, sent: post.said.sent },
     }
 }
 

@@ -58,6 +58,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -139,7 +140,7 @@ fn remote_poll(poll: &Polled) -> tokuly_notes::remote_polls::Polled {
 fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
     use tokuly_notes::remote::RemoteInline;
     tokuly_notes::remote::RemotePost {
-        author: author(&post.author),
+        author_uri: post.author_uri.clone(),
         uri: post.uri.clone(),
         url: post.url.clone(),
         paragraphs: post
@@ -187,6 +188,7 @@ fn remote_post(post: &RemotePost) -> tokuly_notes::remote::RemotePost {
         poll: remote_poll(&post.poll),
         published_at: post.published_at,
         edited_at: post.edited_at,
+        said: tokuly_notes::remote::Said { updated: post.said.updated, sent: post.said.sent },
     }
 }
 
@@ -564,10 +566,20 @@ impl Ctx {
         hourly_pass(&self.fed).await.unwrap();
     }
 
-    /// Makes every pending delivery of `user`; the kinds sent.
+    /// The other servers are done with everything they took.
+    pub async fn all_is_worked_through(&self, user: &TestUser) {
+        sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '3 minutes' WHERE user_id = $1")
+            .bind(user.id)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// Makes every pending delivery of `user`, each when the other servers are done with those before; the kinds.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
         for (id, kind, _) in self.pending(user).await {
+            self.all_is_worked_through(user).await;
             self.fed.deliver(id).await.unwrap();
             kinds.push(kind);
         }

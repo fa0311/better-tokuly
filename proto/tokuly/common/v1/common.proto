@@ -284,6 +284,9 @@ enum SubjectType {
   // whatever became of it since. It names no owner, not even to staff, and
   // takes no comments or reactions.
   SUBJECT_TYPE_RECEIVED_QUESTION = 35;
+  // Something left at a place for friends (tokuly.geo.v1.DropService):
+  // reportable by who opened it. It takes no comments or reactions.
+  SUBJECT_TYPE_DROP = 36;
 }
 
 // Polymorphic reference to a subject.

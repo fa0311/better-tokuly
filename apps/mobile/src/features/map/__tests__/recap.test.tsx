@@ -84,6 +84,7 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
         onGone={onGone}
         onPost={onPost}
         onFlag={none}
+        onDrop={none}
         onRecap={none}
         onReel={none}
       />

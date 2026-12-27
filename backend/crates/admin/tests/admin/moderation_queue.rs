@@ -418,6 +418,35 @@ async fn moderation_log_is_filterable_history() {
     assert!(!page_two.page.has_more);
 }
 
+/// A post of another server has a page of ours as its path and its own address beside it, which only the
+/// opened case shows.
+#[tokio::test]
+async fn a_case_about_another_servers_post_has_the_address_of_the_original() {
+    let (app, admin) = start().await;
+    let moderator = app.user_with_roles("mod", &["moderator"]).await;
+    let (first, second, third) = (app.user("rep1").await, app.user("rep2").await, app.user("rep3").await);
+    let post = (SubjectType::SUBJECT_TYPE_NOTE, Uuid::now_v7());
+    let filed = |by: &tokuly_testkit::TestUser, url: Option<&str>| {
+        let mut event = report_event(by.id, post, Uuid::nil(), "SPAM", "");
+        event.data["original_url"] = url.into();
+        event
+    };
+    let url = "https://elsewhere.example/@bob/1";
+    admin.handle_event(filed(&first, Some(url))).await.unwrap();
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE subject_id = $1")
+        .bind(post.1)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let shown = async || get_case(&app, &moderator, &id.to_string()).await.moderation_case.original_url.clone();
+    assert_eq!(shown().await, url);
+    // A report without one, or with one too long to keep whole, leaves it.
+    admin.handle_event(filed(&second, None)).await.unwrap();
+    assert_eq!(shown().await, url);
+    admin.handle_event(filed(&third, Some(&format!("{url}{}", "a".repeat(2000))))).await.unwrap();
+    assert_eq!(shown().await, url);
+}
+
 /// What the members ask of the AI account is with the case of a message there: in the latest wording, for
 /// whoever may open the case, until one of its authors is erased.
 #[tokio::test]

@@ -45,6 +45,7 @@ pub mod messages_api;
 mod models_process;
 mod nats;
 mod nobody;
+mod own_host;
 mod postgres;
 mod process;
 mod queries;
@@ -69,6 +70,7 @@ use http_body_util::BodyExt as _;
 pub use links::OneNote;
 pub use models_process::ModelsProcess;
 pub use nobody::nobody_listens;
+pub use own_host::OwnHost;
 pub use process::Process;
 pub use queries::count_queries;
 use serde::{Serialize, de::DeserializeOwned};
@@ -729,15 +731,7 @@ impl TestApp {
         let holder: i32 =
             sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *held).await.expect("testkit: who holds");
         let changes = async {
-            let waits = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
-            while !sqlx::query_scalar::<_, bool>(waits)
-                .bind(holder)
-                .fetch_one(&self.core.db)
-                .await
-                .expect("testkit: look who waits")
-            {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            self.once_blocked(&[holder], 1).await;
             meanwhile.await;
             held.rollback().await.expect("testkit: let go");
         };
@@ -749,6 +743,24 @@ impl TestApp {
             }
         };
         tokio::time::timeout(Duration::from_secs(60), both).await.expect("testkit: the work and the change end")
+    }
+
+    /// The connections that wait for a lock one of `holders` has, once there are `count`.
+    pub async fn once_blocked(&self, holders: &[i32], count: usize) -> Vec<i32> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let waiting: Vec<i32> =
+                sqlx::query_scalar("SELECT pid FROM pg_stat_activity WHERE pg_blocking_pids(pid) && $1")
+                    .bind(holders)
+                    .fetch_all(&self.core.db)
+                    .await
+                    .expect("testkit: look who waits");
+            if waiting.len() >= count {
+                return waiting;
+            }
+            assert!(tokio::time::Instant::now() < deadline, "testkit: {} of {count} wait", waiting.len());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 
     /// From now on every change of a row of `table` whose `column` is `account` fails, so that work on one
