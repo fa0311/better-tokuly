@@ -119,23 +119,25 @@ interface Row {
   sealed: SealedIn;
   attachment: media.Attachment;
   mine: boolean;
+  onLongPress?(): void;
 }
 
 /** A voice message; it is opened when it is played. */
-export function SecretVoice({ sealed, attachment, mine }: Row) {
+export function SecretVoice({ sealed, attachment, mine, onLongPress }: Row) {
   const [wanted, setWanted] = useState(false);
   const file = useSecretFile(sealed, wanted ? attachment.assetId : undefined);
   return (
     <VoicePlayer
       attachment={{ ...attachment, url: file.address }}
       mine={mine}
+      onLongPress={onLongPress}
       opened={{ ...file, open: () => setWanted(true) }}
     />
   );
 }
 
 /** A file: a tap brings it here and hands it to the system, to open or to keep. */
-export function SecretFile({ sealed, attachment, mine }: Row) {
+export function SecretFile({ sealed, attachment, mine, onLongPress }: Row) {
   const [asked, setAsked] = useState(0);
   // Once asked for it stays while the row does: the app it was handed to may still read it.
   const file = useSecretFile(sealed, asked > 0 ? attachment.assetId : undefined);
@@ -151,6 +153,7 @@ export function SecretFile({ sealed, attachment, mine }: Row) {
     <FileRow
       attachment={attachment}
       mine={mine}
+      onLongPress={onLongPress}
       opened={{ ...file, open: () => setAsked((count) => count + 1) }}
     />
   );
