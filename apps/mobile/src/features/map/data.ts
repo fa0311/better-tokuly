@@ -170,6 +170,7 @@ export function useMapSync(): void {
       mapKeys.sos,
       mapKeys.gatherings,
       mapKeys.trips,
+      mapKeys.plansTrips,
       mapKeys.alerts,
     ]);
     const offFrame = client.onFrame((frame) => {
