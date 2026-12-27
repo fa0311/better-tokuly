@@ -83,6 +83,7 @@ export {
   EMPTY_FORM,
   formFromDraft,
   formFromPlan,
+  isGoneTo,
   isHostLike,
   PLAN_MAX_LENGTH_DAYS,
   PLAN_START_RANGE_DAYS,
@@ -100,6 +101,7 @@ export {
   toUpdateRequest,
   untilText,
   type WhenKind,
+  wayToPlan,
   withEndTime,
 } from "./plan";
 export {

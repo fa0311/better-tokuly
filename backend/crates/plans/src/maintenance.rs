@@ -25,7 +25,7 @@ use tokuly_social::{
 use crate::{
     Plans,
     anniversaries::anniversary_ended,
-    copy,
+    copy, outing,
     plan::{PlanRow, plan_changed, plan_columns, plan_path},
     polls::poll_deleted,
 };
@@ -378,6 +378,7 @@ impl Plans {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+            outing::people_changed(&mut tx, plan.id).await?;
             // Their place, if they had one, goes to the waitlist.
             if plan.is_active() {
                 self.promote_waitlisted(&mut tx, plan).await?;
@@ -488,6 +489,9 @@ impl Plans {
                 .bind(hi)
                 .fetch_all(&mut *tx)
                 .await?;
+        for (plan_id, _) in &uninvited {
+            outing::people_changed(&mut tx, *plan_id).await?;
+        }
         tx.commit().await?;
 
         for (plan_id, user_id) in uninvited {
@@ -504,12 +508,17 @@ impl Plans {
 
     /// A moderator removed a plan: it disappears for everyone in it.
     async fn take_down_plan(&self, plan_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
         let taken_down = sqlx::query("UPDATE plans SET removed_at = now(), day_before_due_at = NULL, before_due_at = NULL, attended_due_at = NULL WHERE id = $1 AND removed_at IS NULL")
             .bind(plan_id)
-            .execute(&self.core.db)
+            .execute(&mut *tx)
             .await?
             .rows_affected()
             > 0;
+        if taken_down {
+            outing::people_changed(&mut tx, plan_id).await?;
+        }
+        tx.commit().await?;
         if taken_down {
             let everyone: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM plan_participants WHERE plan_id = $1")
                 .bind(plan_id)

@@ -206,6 +206,7 @@ export function useMapSync(): void {
       mapKeys.ghost,
       mapKeys.gatherings,
       mapKeys.trips,
+      mapKeys.plansTrips,
       mapKeys.sos,
       mapKeys.alerts,
     ]);

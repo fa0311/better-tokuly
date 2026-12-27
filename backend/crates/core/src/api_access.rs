@@ -20,19 +20,19 @@
 //! lets guests look around (`guest_viewing`, off on a closed server); with
 //! it off they are `SignedIn`. `Suspended` RPCs are all a suspended account can
 //! call beyond `Anyone` and `Guest`: they take its appeal token, which is no
-//! credential anywhere else. `Staff` and `StaffLook` RPCs take a moderator or
-//! an admin. A `StaffLook` answers with the private data of one person, or
-//! with something private they wrote, and leaves an entry in the audit log
-//! (`crate::staff_looks`); a `Staff` RPC does not: it changes something
-//! (which is on record as a change), lists many people at once (a queue), or
-//! shows nothing of a person. The handlers check the caller again themselves.
+//! credential anywhere else. `Staff`, `StaffLook` and `StaffChange` RPCs take a
+//! moderator or an admin. A `StaffLook` answers with the private data of one
+//! person, or with something private they wrote, and leaves an entry in the
+//! audit log (`crate::staff_looks`); a `StaffChange` changes something and
+//! leaves one too (`crate::staff_changes`); a `Staff` RPC leaves none: it lists
+//! many people at once (a queue), or shows nothing of a person. The handlers check the caller again themselves.
 //!
 //! The table fails closed: **an RPC that is not listed cannot be called
 //! with a token at all.** Nothing is inferred from a name. Whoever adds an
 //! RPC adds its line, having looked at what it reads and writes; a test in
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
-use Caller::{Anyone, Guest, SignedIn, Staff, StaffLook, Suspended};
+use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
 use Rule::{Any, Read, Session, With, Write};
 
 /// Who may call an RPC.
@@ -48,15 +48,17 @@ pub enum Caller {
     /// A signed-in caller, or a suspended account: that one has no session,
     /// and brings the appeal token of its refused sign-in in the request.
     Suspended,
-    /// Only staff, and no look at one person.
+    /// Only staff: changes nothing, and is no look at one person.
     Staff,
     /// Only staff: shows one person's private data, which goes on record.
     StaffLook,
+    /// Only staff: changes something, which goes on record.
+    StaffChange,
 }
 
 impl Caller {
     pub fn is_staff(self) -> bool {
-        matches!(self, Staff | StaffLook)
+        matches!(self, Staff | StaffLook | StaffChange)
     }
 }
 
@@ -138,11 +140,11 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetCaseBirthdate", Session, StaffLook),
         ("ViewCaseUpload", Session, StaffLook),
         ("ListCaseReports", Session, StaffLook),
-        ("AssignCase", Session, Staff),
-        ("AddCaseNote", Session, Staff),
-        ("ResolveCase", Session, Staff),
-        ("ReopenCase", Session, Staff),
-        ("TakedownContent", Session, Staff),
+        ("AssignCase", Session, StaffChange),
+        ("AddCaseNote", Session, StaffChange),
+        ("ResolveCase", Session, StaffChange),
+        ("ReopenCase", Session, StaffChange),
+        ("TakedownContent", Session, StaffChange),
         ("ListModerationActions", Session, StaffLook),
     ]),
     ("tokuly.admin.v1.DecisionService", &[
@@ -153,34 +155,34 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.admin.v1.AppealService", &[
         ("ListAppeals", Session, Staff),
         ("GetAppeal", Session, StaffLook),
-        ("TakeAppeal", Session, Staff),
-        ("AnswerAppeal", Session, Staff),
+        ("TakeAppeal", Session, StaffChange),
+        ("AnswerAppeal", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.UserAdminService", &[
         // By a mail address it says whose that is; else a list of what everybody sees. Opening one is `GetUser`.
         ("SearchUsers", Session, StaffLook),
         ("GetUser", Session, StaffLook),
-        ("WarnUser", Session, Staff),
-        ("SuspendUser", Session, Staff),
-        ("UnsuspendUser", Session, Staff),
-        ("SetUserVerified", Session, Staff),
-        ("SetUserBirthdate", Session, Staff),
+        ("WarnUser", Session, StaffChange),
+        ("SuspendUser", Session, StaffChange),
+        ("UnsuspendUser", Session, StaffChange),
+        ("SetUserVerified", Session, StaffChange),
+        ("SetUserBirthdate", Session, StaffChange),
         ("PreviewUserBirthdate", Session, StaffLook),
-        ("SetUserRoles", Session, Staff),
-        ("RevokeUserSessions", Session, Staff),
+        ("SetUserRoles", Session, StaffChange),
+        ("RevokeUserSessions", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.AccessBlockService", &[
         ("ListAccessBlocks", Session, Staff),
-        ("CreateAccessBlock", Session, Staff),
-        ("LiftAccessBlock", Session, Staff),
+        ("CreateAccessBlock", Session, StaffChange),
+        ("LiftAccessBlock", Session, StaffChange),
         ("ListSuspendedUserAddresses", Session, StaffLook),
-        ("BlockSuspendedUserAddresses", Session, Staff),
+        ("BlockSuspendedUserAddresses", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.FeatureFlagService", &[
         ("ListFlags", Session, Staff),
-        ("CreateFlag", Session, Staff),
-        ("UpdateFlag", Session, Staff),
-        ("DeleteFlag", Session, Staff),
+        ("CreateFlag", Session, StaffChange),
+        ("UpdateFlag", Session, StaffChange),
+        ("DeleteFlag", Session, StaffChange),
         // Which features are on for an account says nothing about the person.
         ("EvaluateFlags", Session, Staff),
     ]),
@@ -193,21 +195,21 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetAnnouncement", Any, Anyone),
         ("ListManagedAnnouncements", Session, Staff),
         ("GetManagedAnnouncement", Session, Staff),
-        ("CreateAnnouncement", Session, Staff),
-        ("UpdateAnnouncement", Session, Staff),
-        ("PublishAnnouncement", Session, Staff),
-        ("UnpublishAnnouncement", Session, Staff),
-        ("DeleteAnnouncement", Session, Staff),
+        ("CreateAnnouncement", Session, StaffChange),
+        ("UpdateAnnouncement", Session, StaffChange),
+        ("PublishAnnouncement", Session, StaffChange),
+        ("UnpublishAnnouncement", Session, StaffChange),
+        ("DeleteAnnouncement", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.SystemService", &[
         ("GetServerStats", Session, Staff),
         ("ListAuditLog", Session, StaffLook),
         ("ListDeadLetters", Session, Staff),
-        ("RedriveDeadLetters", Session, Staff),
+        ("RedriveDeadLetters", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.ServerSettingsService", &[
         ("ListServerSettings", Session, Staff),
-        ("UpdateServerSetting", Session, Staff),
+        ("UpdateServerSetting", Session, StaffChange),
         ("ExportServerSettings", Session, Staff),
         ("ListServerSettingChanges", Session, Staff),
     ]),
@@ -264,8 +266,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("InspectPromptResponse", Session, StaffLook),
         ("InspectFlame", Session, StaffLook),
         ("ListPollQuestions", Session, Staff),
-        ("AddPollQuestion", Session, Staff),
-        ("SetPollQuestionEnabled", Session, Staff),
+        ("AddPollQuestion", Session, StaffChange),
+        ("SetPollQuestionEnabled", Session, StaffChange),
     ]),
     ("tokuly.chat.v1.ConversationService", &[
         ("GetCapabilities", Read, SignedIn),
@@ -389,8 +391,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.chat.v1.AssistAdminService", &[
         ("GetAssistInstance", Session, Staff),
-        ("UpdateAssistProvider", Session, Staff),
-        ("SetDefaultAssistProvider", Session, Staff),
+        ("UpdateAssistProvider", Session, StaffChange),
+        ("SetDefaultAssistProvider", Session, StaffChange),
     ]),
     ("tokuly.dev.v1.TokenService", &[
         ("ListScopes", Any, Anyone),
@@ -472,9 +474,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.dev.v1.MiniAppReviewService", &[
         ("ListMiniAppReviews", Session, Staff),
-        ("ReviewMiniApp", Session, Staff),
-        ("MarkMiniApp", Session, Staff),
-        ("TakeDownMiniApp", Session, Staff),
+        ("ReviewMiniApp", Session, StaffChange),
+        ("MarkMiniApp", Session, StaffChange),
+        ("TakeDownMiniApp", Session, StaffChange),
     ]),
     // Asking is the application's; paying is the person's own, with their session.
     ("tokuly.dev.v1.AppPaymentService", &[
@@ -519,26 +521,26 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.emoji.v1.EmojiAdminService", &[
         ("ListReviewQueue", Session, Staff),
-        ("ApproveEmoji", Session, Staff),
-        ("RejectEmoji", Session, Staff),
+        ("ApproveEmoji", Session, StaffChange),
+        ("RejectEmoji", Session, StaffChange),
         ("ListEmoji", Session, Staff),
-        ("AddEmoji", Session, Staff),
-        ("UpdateEmoji", Session, Staff),
-        ("DisableEmoji", Session, Staff),
-        ("EnableEmoji", Session, Staff),
-        ("DeleteEmoji", Session, Staff),
-        ("BulkUpdateEmoji", Session, Staff),
-        ("BulkDeleteEmoji", Session, Staff),
-        ("SetSubmitterTrusted", Session, Staff),
+        ("AddEmoji", Session, StaffChange),
+        ("UpdateEmoji", Session, StaffChange),
+        ("DisableEmoji", Session, StaffChange),
+        ("EnableEmoji", Session, StaffChange),
+        ("DeleteEmoji", Session, StaffChange),
+        ("BulkUpdateEmoji", Session, StaffChange),
+        ("BulkDeleteEmoji", Session, StaffChange),
+        ("SetSubmitterTrusted", Session, StaffChange),
         ("ListTrustedSubmitters", Session, Staff),
-        ("CreateCategory", Session, Staff),
-        ("RenameCategory", Session, Staff),
-        ("ReorderCategories", Session, Staff),
-        ("DeleteCategory", Session, Staff),
-        ("StartImport", Session, Staff),
+        ("CreateCategory", Session, StaffChange),
+        ("RenameCategory", Session, StaffChange),
+        ("ReorderCategories", Session, StaffChange),
+        ("DeleteCategory", Session, StaffChange),
+        ("StartImport", Session, StaffChange),
         ("GetImport", Session, Staff),
         ("ListImports", Session, Staff),
-        ("StartExport", Session, Staff),
+        ("StartExport", Session, StaffChange),
         ("GetExport", Session, Staff),
         ("ListExports", Session, Staff),
     ]),
@@ -625,7 +627,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // Moderating other servers is staff work: no token does it.
     ("tokuly.federation.v1.FederationAdminService", &[
         ("ListInstances", Session, Staff),
-        ("SetInstancePolicy", Session, Staff),
+        ("SetInstancePolicy", Session, StaffChange),
         ("ListInstanceActions", Session, Staff),
     ]),
     ("tokuly.feed.v1.ActivityService", &[
@@ -664,11 +666,11 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.feed.v1.NewsAdminService", &[
         ("ListManagedNewsSources", Session, Staff),
-        ("CreateNewsSource", Session, Staff),
-        ("UpdateNewsSource", Session, Staff),
-        ("DeleteNewsSource", Session, Staff),
-        ("RefreshNewsSources", Session, Staff),
-        ("RemoveNewsArticle", Session, Staff),
+        ("CreateNewsSource", Session, StaffChange),
+        ("UpdateNewsSource", Session, StaffChange),
+        ("DeleteNewsSource", Session, StaffChange),
+        ("RefreshNewsSources", Session, StaffChange),
+        ("RemoveNewsArticle", Session, StaffChange),
     ]),
     ("tokuly.feed.v1.RecapService", &[
         ("GetRecap", With(&["feed:read", "geo:read"]), SignedIn),
@@ -735,6 +737,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("EndTrip", Write, SignedIn),
         ("GetTrip", Read, SignedIn),
         ("ListActiveTrips", Read, SignedIn),
+        ("ListPlanTrips", Read, SignedIn),
         ("GetDirections", Read, SignedIn),
     ]),
     // A mini app on the map may show and open its person's drops. Leaving one says
@@ -1079,14 +1082,14 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.search.v1.SearchAdminService", &[
         ("GetIndexStats", Session, Staff),
-        ("Reindex", Session, Staff),
-        ("DeleteDocument", Session, Staff),
+        ("Reindex", Session, StaffChange),
+        ("DeleteDocument", Session, StaffChange),
         ("ListBlockedTerms", Session, Staff),
-        ("AddBlockedTerm", Session, Staff),
-        ("RemoveBlockedTerm", Session, Staff),
+        ("AddBlockedTerm", Session, StaffChange),
+        ("RemoveBlockedTerm", Session, StaffChange),
         ("ListSynonymGroups", Session, Staff),
-        ("SaveSynonymGroup", Session, Staff),
-        ("DeleteSynonymGroup", Session, Staff),
+        ("SaveSynonymGroup", Session, StaffChange),
+        ("DeleteSynonymGroup", Session, StaffChange),
     ]),
     ("tokuly.social.v1.FriendService", &[
         ("SendFriendRequest", Write, SignedIn),
@@ -1199,12 +1202,12 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.stamp.v1.StampReviewService", &[
         ("ListReviewQueue", Session, Staff),
-        ("ApprovePack", Session, Staff),
-        ("RejectPack", Session, Staff),
-        ("SetCreatorTrusted", Session, Staff),
+        ("ApprovePack", Session, StaffChange),
+        ("RejectPack", Session, StaffChange),
+        ("SetCreatorTrusted", Session, StaffChange),
         // A mark staff gave themselves, one yes or no.
         ("GetCreatorTrusted", Session, Staff),
-        ("SetPackFeatured", Session, Staff),
+        ("SetPackFeatured", Session, StaffChange),
     ]),
     ("tokuly.live.v1.LiveStreamService", &[
         ("CreateStream", Write, SignedIn),
@@ -1404,15 +1407,15 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // The queue, without where the money goes; opening one request is `GetPayoutRequest`.
         ("ListPayoutQueue", Session, Staff),
         ("GetPayoutRequest", Session, StaffLook),
-        ("ApprovePayout", Session, Staff),
-        ("RejectPayout", Session, Staff),
-        ("MarkPayoutPaid", Session, Staff),
+        ("ApprovePayout", Session, StaffChange),
+        ("RejectPayout", Session, StaffChange),
+        ("MarkPayoutPaid", Session, StaffChange),
         ("GetUserWallet", Session, StaffLook),
         ("ListUserLedgerEntries", Session, StaffLook),
-        ("AdjustBalance", Session, Staff),
+        ("AdjustBalance", Session, StaffChange),
         ("ListAdjustments", Session, StaffLook),
         ("ListAllCoinPackages", Session, Staff),
-        ("SaveCoinPackage", Session, Staff),
+        ("SaveCoinPackage", Session, StaffChange),
     ]),
     ("tokuly.community.v1.CommunityService", &[
         ("CreateCommunity", Write, SignedIn),
@@ -1605,8 +1608,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListSeasonResults", Read, SignedIn),
     ]),
     ("tokuly.quest.v1.QuestAdminService", &[
-        ("AwardBadge", Session, Staff),
-        ("RevokeBadge", Session, Staff),
+        ("AwardBadge", Session, StaffChange),
+        ("RevokeBadge", Session, StaffChange),
         ("ListBadgeActions", Session, StaffLook),
     ]),
     // Whatever returns audio credentials takes a session: they put a
@@ -1689,7 +1692,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // Staff powers: wakes a whole region.
     ("tokuly.moments.v1.MomentAdminService", &[
         ("ListPromptRegions", Session, Staff),
-        ("SendPromptNow", Session, Staff),
+        ("SendPromptNow", Session, StaffChange),
     ]),
     ("tokuly.spaces.v1.HangoutService", &[
         ("CreateHangout", Write, SignedIn),
