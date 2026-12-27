@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { notes } from "@tokuly/api";
-import { patchNote, withPushedCounters } from "./cache";
+import { pushInTurn } from "../query";
+import { noteAgain, patchNote, withPushedCounters } from "./cache";
 import { notesKeys } from "./keys";
 import type { TimelineData } from "./timeline";
 
@@ -44,7 +45,9 @@ export function applyNotesEvent(
     case "countersChanged": {
       const open = event.value;
       const shown = cachedInTimeline(queryClient, open.noteId);
-      patchNote(queryClient, open.noteId, (note) => withPushedCounters(note, open));
+      pushInTurn(queryClient, noteAgain(open.noteId), () =>
+        patchNote(queryClient, open.noteId, (note) => withPushedCounters(note, open)),
+      );
       const before = shown?.counters;
       const now = shown && withPushedCounters(shown, open).counters;
       const grew =

@@ -131,8 +131,18 @@ describe("the number of comments", () => {
     });
     await vi.waitFor(() => expect(server.lists).toHaveLength(1));
     expect(server.asked?.page?.limit).toBe(1);
-    server.total = { totalCount: 2n, totalCountApart: -1n };
+    // Pushed meanwhile: not shown with a distance that is out of date, and read after this answer.
+    await applyThreadEvent(queryClient, subject, false, {
+      case: "countersChanged",
+      value: create(engagement.CountersChangedSchema, { commentCount: 9n }),
+    });
+    expect(total()).toBe(2n);
+    server.total = { totalCount: 1n, totalCountApart: -1n };
     server.lists[0]?.([comment("b")]);
+    await vi.waitFor(() => expect(server.lists).toHaveLength(2));
+    expect(total()).toBe(1n);
+    server.total = { totalCount: 2n, totalCountApart: -1n };
+    server.lists[1]?.([comment("b")]);
     await outdated;
     // The comments on screen stay as they are.
     expect([total(), listedIds(queryClient)]).toEqual([2n, ["a", "b"]]);
