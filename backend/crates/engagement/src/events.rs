@@ -65,6 +65,9 @@ pub struct ReportCreated {
     /// shown to the reporter, and how long it is kept is the admin
     /// domain's decision.
     pub reported_content: String,
+    /// For content of another server: its address there. For the moderation team only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_url: Option<String>,
     /// For a message: what the members of its chat ask of the AI account there. For the moderation
     /// team only, like `reported_content`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -241,6 +244,7 @@ mod tests {
             subject_title: "今日のランチ".into(),
             subject_path: tokuly_core::pages::NOTE.path("abc"),
             reported_content: "[2版] 今日のランチ → 昨日のランチ".into(),
+            original_url: None,
             chat_instructions: None,
             forward_to_remote: false,
         };

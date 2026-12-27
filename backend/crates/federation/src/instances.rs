@@ -472,10 +472,10 @@ impl Federation {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
-        // At most `max_following` of them.
+        // At most `max_following` of them. Held, so that none reads otherwise before its author is stored.
         let followed: Vec<crate::remote::RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {columns} FROM federation_following f JOIN federation_remote_actors a ON a.uri = f.actor_uri
-             WHERE f.user_id = $1 AND f.state = 'accepted'",
+             WHERE f.user_id = $1 AND f.state = 'accepted' ORDER BY a.uri FOR SHARE OF a",
             columns = crate::remote::prefixed_actor_columns("a"),
         )))
         .bind(user_id)

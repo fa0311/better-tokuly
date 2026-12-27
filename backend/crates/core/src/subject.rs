@@ -168,6 +168,12 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Where the original of a subject from another server is, on that server: what a report about it
+    /// takes along for the moderation team. An address outside, never a page of ours.
+    async fn original_url(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<String>> {
+        Ok(None)
+    }
+
     /// Whether subjects of this type are made from something else (a clip from
     /// a stream or a video, a short from a clip) and reach only whom that
     /// source reaches. Its owner may close, narrow, restrict or delete it, and
@@ -421,6 +427,17 @@ impl Subjects {
         id: Uuid,
     ) -> AppResult<Option<ChatInstructions>> {
         self.resolver(subject_type)?.chat_instructions(conn, id).await
+    }
+
+    /// Where the original of a subject from another server is (see
+    /// [`SubjectResolver::original_url`]).
+    pub async fn original_url(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        id: Uuid,
+    ) -> AppResult<Option<String>> {
+        self.resolver(subject_type)?.original_url(conn, id).await
     }
 
     /// What a subject, by type number, says to `viewer` right now (see

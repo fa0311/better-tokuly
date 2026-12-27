@@ -89,7 +89,8 @@ pub(crate) struct Quoted<'a> {
     pub text: &'a str,
     pub warning: Option<&'a str>,
     pub emojis: &'a [RemoteEmoji],
-    pub edited_at: Option<Time>,
+    /// Which version it is: later than the one before.
+    pub edited_at: Time,
 }
 
 impl Federation {
@@ -234,10 +235,14 @@ impl Federation {
         .await?;
         let body = preview(post.text, post.warning);
         let emojis = named_emojis(self.served_emojis(post.emojis), &[&body]);
-        let edited_at = post.edited_at.unwrap_or_else(now);
         for (interaction_id, user_id) in told {
-            let payload =
-                InteractionEdited { interaction_id, user_id, body: body.clone(), emojis: emojis.clone(), edited_at };
+            let payload = InteractionEdited {
+                interaction_id,
+                user_id,
+                body: body.clone(),
+                emojis: emojis.clone(),
+                edited_at: post.edited_at,
+            };
             tokuly_core::events::emit(
                 &mut *tx,
                 INTERACTION_EDITED,
@@ -251,12 +256,17 @@ impl Federation {
         Ok(())
     }
 
-    /// Hands the notes domain this domain's counts of `note_ids` as they are now.
+    /// Hands the notes domain this domain's counts of `note_ids` as they are now. Two that change one note's at once count
+    /// one after the other, so the last to hand them over has seen both.
     pub(crate) async fn recount(&self, tx: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
         let mut note_ids = note_ids.to_vec();
         note_ids.sort_unstable();
         note_ids.dedup();
         for note_id in note_ids {
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-counts:' || $1::text, 0))")
+                .bind(note_id)
+                .execute(&mut *tx)
+                .await?;
             let (likes, boosts, replies): (i64, i64, i64) = sqlx::query_as(
                 "SELECT count(*) FILTER (WHERE kind = 'like'), count(*) FILTER (WHERE kind = 'announce'),
                         count(*) FILTER (WHERE kind = 'reply')
