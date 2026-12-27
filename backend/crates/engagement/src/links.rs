@@ -332,6 +332,8 @@ mod tests {
             ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
             ("/vlog/abc", SUBJECT_TYPE_VLOG, "abc"),
             ("/map?drop=abc", SUBJECT_TYPE_DROP, "abc"),
+            ("/map?place=abc", SUBJECT_TYPE_PLACE, "abc"),
+            ("/map?friend=abc", SUBJECT_TYPE_USER, "abc"),
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/manage/roles", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/t/bXou6FpLkfK", SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK"),
@@ -347,6 +349,7 @@ mod tests {
             let path = thing.path("aB3-x_9");
             assert_eq!(named(path.as_str()), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
         }
+        assert_eq!(named(pages::map_place("abc").as_str()), Some((SubjectType::SUBJECT_TYPE_PLACE, "abc".to_owned())));
         use pages::community;
         assert_eq!(
             named(community::home("neko").as_str()),
@@ -377,7 +380,8 @@ mod tests {
             "/stamps/browse",
             "/places/new",
             "/map",
-            "/map?friend=abc",
+            "/map?panel=safety",
+            "/map?gathering=abc",
             "/map/abc?drop=abc",
             "/plans/polls/abc",
             "/plans/calendar",

@@ -450,7 +450,9 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
 `EngagementService.ResolveLinks`), and a test there takes every published address back to its kind.
 
 - An entry of the list is a URI Template (RFC 6570, expanded by `iri-string`): `/developers/apps/{id}`,
-  `/map{?friend}`. What it takes is escaped by the expansion.
+  `/map{?friend}`. What it takes is escaped by the expansion. One whose page is about a thing says which of what it
+  takes is that thing, and its kind (`map_drop(drop) = "/map{?drop}", drop: SUBJECT_TYPE_DROP`): that is all
+  `pages::named` reads a link by, so a page that is published for a thing is also read back to it.
 - The list is written to `packages/core/src/pages/published.json`
   (`TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::`; the test fails when the file is out of date). A
   unit test of the web holds every entry against the routes, asking for a whole match, and one of the app

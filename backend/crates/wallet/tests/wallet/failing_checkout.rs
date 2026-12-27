@@ -106,6 +106,7 @@ async fn purchases_that_cannot_be_finished_keep_no_later_one_from_its_turn() {
 
     // The provider is back: they are all finished, and the round is well again.
     fakepay.stuck.lock().unwrap().clear();
+    looked_long_ago(&app).await;
     wallet.close_checkouts().await.unwrap();
     assert_eq!((left(&app, "pending").await, left(&app, "expired").await), (0, 0));
 }

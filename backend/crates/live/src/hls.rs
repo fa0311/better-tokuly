@@ -5,7 +5,7 @@
 //! is made here, and everything below it is passed on:
 //!
 //! ```text
-//! {public_url}{api_path_prefix}/live/hls/<short_id>/index.m3u8[?t=<playback token>]
+//! {public_url}{api_path_prefix}/live/hls/<short_id>/index.m3u8[?t=<playback token>][&player=<secret>]
 //! …/live/hls/<short_id>/<session>/source/<file>      from the path live/<short_id>
 //! …/live/hls/<short_id>/<session>/<height>p/<file>   from the path ladder/<short_id>/<height>p
 //! ```
@@ -24,8 +24,9 @@
 //! seconds. A session nobody used for [`IDLE_SECONDS`] is over. Sessions are
 //! kept in Valkey with the time each was last used, and are how these viewers
 //! are counted, from the first file a player fetches on: whoever only reads
-//! the playlist, to see which qualities there are, watches nothing. The
-//! streamer's own are kept apart, because they are none.
+//! the playlist, to see which qualities there are, watches nothing. A session
+//! names the place it fills ([`crate::place`]), so a person or a player that
+//! has several is one viewer.
 //!
 //! This server reads from the media server with its CDN secret
 //! (`hlsCDNSecret`, which is the hook secret): such requests need no session
@@ -57,6 +58,7 @@ use crate::{
     hls_dates::Dates,
     hooks::parse_query,
     ladder::{quality_name, quality_path},
+    place::Place,
     streams::{self, StreamRow},
 };
 
@@ -104,21 +106,18 @@ impl Passing {
     }
 }
 
-/// The sessions of a stream by when each was last used. The streamer's own
-/// are no viewers and have a set to themselves.
-fn sessions_key(stream: &StreamRow, viewer: Option<Uuid>) -> String {
-    let own = if viewer == Some(stream.owner_id) { ":own" } else { "" };
-    format!("live:hls:{}{own}", stream.id)
+/// The sessions of a stream by when each was last used.
+fn sessions_key(stream: &StreamRow) -> String {
+    format!("live:hls:{}", stream.id)
 }
 
-/// `<random>.<viewer>`, or `<random>.-` for a session without a viewer.
-fn new_session(viewer: Option<Uuid>) -> String {
-    let viewer = viewer.map_or_else(|| "-".to_owned(), |viewer| viewer.simple().to_string());
-    format!("{}.{viewer}", random_base62(24))
+/// `<random>.<place>`.
+fn new_session(place: &Place) -> String {
+    format!("{}.{place}", random_base62(24))
 }
 
-fn viewer_of(session: &str) -> Option<Uuid> {
-    session.split_once('.').and_then(|(_, viewer)| viewer.parse().ok())
+fn place_of(session: &str) -> Place {
+    session.split_once('.').map(|(_, place)| Place::from(place)).unwrap_or_default()
 }
 
 /// Whether `file` is the name of a playlist or segment of the media server.
@@ -272,8 +271,8 @@ impl Live {
     async fn play(&self, short_id: &str, query: &str) -> AppResult<Response> {
         let Some(stream) = self.playable(short_id).await? else { return Ok(StatusCode::NOT_FOUND.into_response()) };
         let pairs = parse_query(query);
-        let token = pairs.iter().find(|(key, _)| key == "t").map(|(_, value)| value.as_str());
-        let holder = token.and_then(|token| self.playback_token_viewer(short_id, token));
+        let param = |name: &str| pairs.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
+        let holder = param("t").and_then(|token| self.playback_token_viewer(short_id, token));
         let Ok(viewer) = self.may_read(&stream, holder).await? else {
             return Ok(StatusCode::FORBIDDEN.into_response());
         };
@@ -303,12 +302,12 @@ impl Live {
             }
         }
 
-        let session = new_session(viewer);
+        let session = new_session(&Place::of(&self.core, viewer, param("player")));
         let mut body = Vec::new();
         all_qualities(source, lower, &session)
             .write_to(&mut body)
             .map_err(|error| AppError::internal(anyhow::anyhow!("playlist: {error}")))?;
-        let key = sessions_key(&stream, viewer);
+        let key = sessions_key(&stream);
         let now = now().timestamp();
         redis::pipe()
             .cmd("ZREMRANGEBYSCORE")
@@ -351,8 +350,8 @@ impl Live {
             return Ok(true);
         }
         let Some(stream) = self.playable(short_id).await? else { return Ok(false) };
-        let viewer = viewer_of(session);
-        let key = sessions_key(&stream, viewer);
+        let viewer = place_of(session).viewer;
+        let key = sessions_key(&stream);
         let mut conn = self.core.cache.conn();
         let used: Option<f64> = redis::cmd("ZSCORE").arg(&key).arg(session).query_async(&mut conn).await?;
         let now = now().timestamp();
@@ -377,17 +376,19 @@ impl Live {
         Ok(true)
     }
 
-    /// How many viewers this server passes a stream on to: not the streamer.
-    pub(crate) async fn passed_on_to(&self, stream: &StreamRow) -> AppResult<i64> {
+    /// The places of the sessions this server passes a stream on to.
+    pub(crate) async fn passed_on_to(&self, stream: &StreamRow) -> AppResult<Vec<Place>> {
         if self.cfg.qualities().is_empty() {
-            return Ok(0);
+            return Ok(Vec::new());
         }
-        Ok(redis::cmd("ZCOUNT")
-            .arg(sessions_key(stream, None))
+        let sessions: Vec<String> = redis::cmd("ZRANGE")
+            .arg(sessions_key(stream))
             .arg(now().timestamp() - WATCHING_SECONDS)
             .arg("+inf")
+            .arg("BYSCORE")
             .query_async(&mut self.core.cache.conn())
-            .await?)
+            .await?;
+        Ok(sessions.iter().map(|session| place_of(session)).collect())
     }
 }
 
@@ -543,10 +544,11 @@ main_stream.m3u8
     }
 
     #[test]
-    fn a_session_names_its_viewer() {
-        let viewer = Uuid::now_v7();
-        assert_eq!(viewer_of(&new_session(Some(viewer))), Some(viewer));
-        assert_eq!(viewer_of(&new_session(None)), None);
-        assert_ne!(new_session(None), new_session(None));
+    fn a_session_names_its_place() {
+        let place = Place { viewer: Some(Uuid::now_v7()), player: Some("ab12".into()) };
+        assert_eq!(place_of(&new_session(&place)), place);
+        let unknown = Place::default();
+        assert_eq!(place_of(&new_session(&unknown)), unknown);
+        assert_ne!(new_session(&unknown), new_session(&unknown));
     }
 }

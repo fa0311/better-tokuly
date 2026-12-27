@@ -9,7 +9,7 @@ use tokuly_core::{
     Core,
     presence::{
         self, CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, LOCATION_SUBJECT_PREFIX, PRESENCE_SUBJECT,
-        PresenceChange, TYPING_SUBJECT, TypingSignal,
+        PresenceChange, TYPING_SUBJECT, TopicAudience, TypingSignal,
     },
     time::from_ts,
 };
@@ -476,12 +476,52 @@ async fn audiences_add_up_across_gateways() {
 }
 
 #[tokio::test]
+async fn somebody_signed_in_is_one_on_all_their_connections_and_gateways() {
+    let harness = Harness::start().await;
+    let (_second_gateway, second_addrs) = harness.another_gateway(test_config()).await;
+    let topic = unique_topic("live");
+    let alice = harness.app.user("alice").await;
+    let audience = async || presence::topic_audience(&harness.app.core.cache, &topic).await.unwrap();
+
+    let mut guest = harness.ws_as(None, true).await;
+    assert!(is_ack(&guest.request(subscribe_body(&[&topic])).await));
+    assert_eq!(subscriber_count(&guest.next_where(is_topic_stats).await), Some(1));
+    // Two devices of one account on this gateway, a third on another.
+    let mut phone = harness.ws_as(Some(&alice), true).await;
+    assert!(is_ack(&phone.request(subscribe_body(&[&topic])).await));
+    assert_eq!(subscriber_count(&phone.next_where(is_topic_stats).await), Some(2));
+    let mut desk = harness.ws_as(Some(&alice), true).await;
+    assert!(is_ack(&desk.request(subscribe_body(&[&topic])).await));
+    assert_eq!(subscriber_count(&desk.next_where(is_topic_stats).await), Some(2));
+    let mut tablet = WsClient::connect(second_addrs.websocket).await;
+    tablet.hello(&alice.token, true).await;
+    assert!(is_ack(&tablet.request(subscribe_body(&[&topic])).await));
+    assert_eq!(subscriber_count(&tablet.next_where(is_topic_stats).await), Some(2));
+
+    // They stay one until the last device is gone.
+    phone.close().await;
+    desk.close().await;
+    assert_eq!(subscriber_count(&tablet.next_where(is_topic_stats).await), Some(2));
+    assert_eq!(audience().await, 2);
+    tablet.close().await;
+    eventually("only the guest is left", async || audience().await == 1).await;
+
+    // A connection somebody signs in on is theirs from then on.
+    let mut desk = harness.ws_as(Some(&alice), true).await;
+    assert!(is_ack(&desk.request(subscribe_body(&[&topic])).await));
+    assert_eq!(subscriber_count(&desk.next_where(is_topic_stats).await), Some(2));
+    guest.hello(&alice.token, true).await;
+    assert_eq!(subscriber_count(&desk.next_where(is_topic_stats).await), Some(1));
+}
+
+#[tokio::test]
 async fn totals_that_change_unannounced_are_pushed_at_the_next_refresh() {
     let harness = Harness::start().await;
     let cache = &harness.app.core.cache;
     let topic = unique_topic("live");
     // Another gateway reports five viewers of its own.
-    presence::set_topic_audience(cache, &topic, "another-gateway", 5).await.unwrap();
+    let five = TopicAudience { anonymous: 3, people: [Uuid::now_v7(), Uuid::now_v7()].into() };
+    presence::set_topic_audience(cache, &topic, "another-gateway", &five).await.unwrap();
 
     let mut viewer = harness.ws_as(None, true).await;
     assert!(is_ack(&viewer.request(subscribe_body(&[&topic])).await));
@@ -490,7 +530,7 @@ async fn totals_that_change_unannounced_are_pushed_at_the_next_refresh() {
     // Its report disappears without a word (it went away; a stale report
     // dropping out of the sum looks the same). Nobody published a new
     // count, yet the viewer learns it when this gateway next refreshes.
-    presence::set_topic_audience(cache, &topic, "another-gateway", 0).await.unwrap();
+    presence::set_topic_audience(cache, &topic, "another-gateway", &TopicAudience::default()).await.unwrap();
     assert_eq!(subscriber_count(&viewer.next_where(is_topic_stats).await), Some(1));
     assert_eq!(presence::topic_audience(cache, &topic).await.unwrap(), 1);
 
