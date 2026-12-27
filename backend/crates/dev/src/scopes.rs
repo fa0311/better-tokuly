@@ -241,6 +241,17 @@ const SCOPES: &[Scope] = &[
             "Plan audio rooms in your name and invite people to them",
         ),
     },
+    // Hears everybody inside and speaks as the person: `spaces:write` says that it cannot.
+    Scope {
+        domain: "spaces",
+        power: "join",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたとしてスペースとたまり場に入って、中の人の声を聞く、あなたが話せるところで話す。予定したスペースを始めることと、ステージへの招待に答えることも含まれるよ",
+            "Enter audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes starting the rooms you planned and answering invitations to the stage",
+        ),
+    },
     // Who watches which stream, and who is in whose chat.
     Scope {
         domain: "live",
@@ -792,7 +803,7 @@ mod tests {
             .collect();
         let offered: std::collections::BTreeSet<String> = catalogue().into_iter().map(|scope| scope.scope).collect();
         assert_eq!(offered, needed);
-        for gone in ["live:admin", "admin:read", "spaces:join"] {
+        for gone in ["live:admin", "admin:read"] {
             assert!(find(gone).is_none(), "{gone}");
         }
     }
@@ -814,6 +825,8 @@ mod tests {
         }
         // A consent to change rooms was never one to announce them.
         assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
+        assert!(en("spaces:write").contains("cannot enter a room to listen or talk"));
+        assert!(en("spaces:join").contains("hear everybody inside and speak"));
         assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));
@@ -838,6 +851,7 @@ mod tests {
             "live:write",
             "live:broadcast",
             "spaces:schedule",
+            "spaces:join",
         ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }

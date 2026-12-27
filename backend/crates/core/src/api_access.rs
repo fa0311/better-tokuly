@@ -1627,28 +1627,29 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RevokeBadge", Session, StaffChange),
         ("ListBadgeActions", Session, StaffLook),
     ]),
-    // Whatever returns audio credentials takes a session: they put a
-    // listener (or a microphone) into a room of people, and that is a person
-    // at a device, not a script. `spaces:read` shows who is in which room
-    // right now and is offered as a sensitive scope.
+    // Whatever returns audio credentials takes `spaces:join`: they put a
+    // listener (or a microphone) into a room of people, which the words of
+    // `spaces:write` say it cannot. A call's come with `chat:write`.
+    // `spaces:read` shows who is in which room right now and is offered as a
+    // sensitive scope.
     ("tokuly.spaces.v1.SpaceService", &[
         ("GetSpacesConfig", Read, Guest),
         // Goes live at once with the caller inside.
         ("CreateSpace", Session, SignedIn),
         ("ScheduleSpace", With(&["spaces:schedule"]), SignedIn),
         ("UpdateSpace", Write, SignedIn),
-        ("StartSpace", Session, SignedIn),
+        ("StartSpace", With(&["spaces:join"]), SignedIn),
         ("CancelSpace", Write, SignedIn),
         ("EndSpace", Write, SignedIn),
         ("DeleteSpace", Write, SignedIn),
         ("GetSpace", Read, Guest),
-        ("JoinSpace", Session, SignedIn),
+        ("JoinSpace", With(&["spaces:join"]), SignedIn),
         ("LeaveSpace", Write, SignedIn),
         ("ListParticipants", Read, SignedIn),
         ("SetHandRaised", Write, SignedIn),
         ("InviteToStage", Write, SignedIn),
         // Makes the caller a speaker and returns credentials for it.
-        ("RespondToStageInvite", Session, SignedIn),
+        ("RespondToStageInvite", With(&["spaces:join"]), SignedIn),
         ("MoveToAudience", Write, SignedIn),
         ("SetCohost", Write, SignedIn),
         ("TransferHost", Write, SignedIn),
@@ -1722,7 +1723,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("QuitHangout", Write, SignedIn),
         ("TransferHangout", Write, SignedIn),
         ("SetHangoutMuted", Write, SignedIn),
-        ("JoinHangout", Session, SignedIn),
+        ("JoinHangout", With(&["spaces:join"]), SignedIn),
         ("LeaveHangout", Write, SignedIn),
     ]),
     ("tokuly.shorts.v1.ShortService", &[
@@ -1828,15 +1829,19 @@ mod tests {
             let path = format!("/tokuly.quest.v1.QuestAdminService/{method}");
             assert_eq!(access_for(&path), Some(Access::SessionOnly), "{method}");
         }
-        // Audio credentials are not for tokens.
+        // A room opened on the spot is the person's own.
+        assert_eq!(access_for("/tokuly.spaces.v1.SpaceService/CreateSpace"), Some(Access::SessionOnly));
+        // Entering a room, which `spaces:write` says it cannot. A call is entered with what starts one.
         for path in [
-            "/tokuly.spaces.v1.SpaceService/CreateSpace",
             "/tokuly.spaces.v1.SpaceService/StartSpace",
             "/tokuly.spaces.v1.SpaceService/JoinSpace",
             "/tokuly.spaces.v1.SpaceService/RespondToStageInvite",
             "/tokuly.spaces.v1.HangoutService/JoinHangout",
         ] {
-            assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+            assert_eq!(scopes(path), ["spaces:join"], "{path}");
+        }
+        for rpc in ["StartCall", "JoinCall"] {
+            assert_eq!(scopes(&format!("/tokuly.chat.v1.CallService/{rpc}")), ["chat:write"], "{rpc}");
         }
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListParticipants"), ["spaces:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListFriendsInRooms"), ["spaces:read", "social:read"]);
@@ -1951,6 +1956,8 @@ mod tests {
         let expected = [
             ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("spaces:schedule", "spaces.v1.SpaceService", "ScheduleSpace"),
+            ("spaces:join", "spaces.v1.SpaceService", "StartSpace JoinSpace RespondToStageInvite"),
+            ("spaces:join", "spaces.v1.HangoutService", "JoinHangout"),
         ];
         let mut expected: Vec<(String, String)> = expected
             .iter()
@@ -2041,8 +2048,7 @@ mod tests {
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
             ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
-            ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
-            ("spaces.v1.HangoutService", "JoinHangout"),
+            ("spaces.v1.SpaceService", "CreateSpace"),
         ];
         let expected: Vec<String> = expected
             .iter()
