@@ -4,6 +4,7 @@ use crate::common;
 
 use std::str::FromStr as _;
 
+use buffa::Enumeration as _;
 use chrono::{DateTime, Duration, Utc};
 use common::*;
 use rand::RngExt as _;
@@ -625,7 +626,11 @@ async fn the_global_ranking_holds_nobody_the_viewer_does_not_see_now() {
     assert_eq!(sees().await, (true, true));
 
     // A narrower audience.
-    for audience in [Audience::AUDIENCE_NOBODY, Audience::AUDIENCE_FRIENDS_OF_FRIENDS, Audience::AUDIENCE_FRIENDS] {
+    // Every value there is, so that one added to the setting is asked about here too.
+    for &audience in Audience::values()
+        .iter()
+        .filter(|audience| !matches!(audience, Audience::AUDIENCE_UNSPECIFIED | Audience::AUDIENCE_EVERYONE))
+    {
         widen(audience).await;
         assert!(!seen(&aoi).await, "{audience:?}");
         widen(Audience::AUDIENCE_EVERYONE).await;

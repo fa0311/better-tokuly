@@ -615,7 +615,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 
 Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, shown
 only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
-whose footprints are visible to nobody; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
+whose footprints are visible to nobody when they enter it, an entry from before stays; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
 Search documents: kind `place` for public places.

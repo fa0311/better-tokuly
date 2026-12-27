@@ -281,16 +281,11 @@ pub fn footprints_open_to_strangers_sql(privacy: &str) -> String {
         let privacy = PrivacySettings { footprints_visible_to: audience.into(), ..Default::default() };
         admits(verdict(Action::SeeFootprints, Relationship::Stranger), Relationship::Stranger, &privacy)
     };
-    let named: Vec<String> = [
-        Audience::AUDIENCE_EVERYONE,
-        Audience::AUDIENCE_FRIENDS_OF_FRIENDS,
-        Audience::AUDIENCE_FRIENDS,
-        Audience::AUDIENCE_NOBODY,
-    ]
-    .into_iter()
-    .filter(|audience| open(*audience))
-    .map(|audience| format!("'{}'", audience.proto_name()))
-    .collect();
+    let named: Vec<String> = Audience::values()
+        .iter()
+        .filter(|audience| open(**audience))
+        .map(|audience| format!("'{}'", audience.proto_name()))
+        .collect();
     let mut any = vec!["false".to_owned()];
     if !named.is_empty() {
         any.push(format!("{privacy}->>'footprintsVisibleTo' IN ({})", named.join(", ")));
