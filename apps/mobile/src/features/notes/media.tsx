@@ -3,7 +3,7 @@ import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { useVideoPlayer, type VideoPlayer, VideoView } from "expo-video";
 import { Play } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { scheduleOnRN } from "react-native-worklets";
@@ -126,6 +126,7 @@ export function PhotoViewer({
   said,
   note,
   memoryOnly = false,
+  drawn,
   onMove,
   onClose,
 }: {
@@ -139,6 +140,8 @@ export function PhotoViewer({
   note?: string;
   /** The pictures never go into the app's files. */
   memoryOnly?: boolean;
+  /** Draws a photo that is not simply at an address (a secret talk's, opened on this phone). */
+  drawn?(attachment: media.Attachment): ReactElement;
   /** Another photo came into view. */
   onMove?(index: number): void;
   onClose(): void;
@@ -171,9 +174,11 @@ export function PhotoViewer({
             "worklet";
             if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
           }}
-          renderItem={(attachment) => (
-            <ViewerPhoto attachment={attachment} mine={mine} memoryOnly={memoryOnly} />
-          )}
+          renderItem={(attachment) =>
+            drawn?.(attachment) ?? (
+              <ViewerPhoto attachment={attachment} mine={mine} memoryOnly={memoryOnly} />
+            )
+          }
         />
         <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
         {attachments.length > 1 && (
@@ -201,7 +206,7 @@ export const viewerPicture = (attachment: media.Attachment): string =>
  * One photo of the viewer, in a box of its own shape (the gallery zooms and pans within the
  * box): the stored size, or the picture's once it has loaded.
  */
-function ViewerPhoto({
+export function ViewerPhoto({
   attachment,
   mine,
   memoryOnly,

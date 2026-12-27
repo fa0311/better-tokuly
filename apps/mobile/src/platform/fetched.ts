@@ -26,7 +26,7 @@ const SPARE_BYTES = 10_000_000;
 export const noRoomFor = (bytes: number) => Paths.availableDiskSpace < bytes * 2 + SPARE_BYTES;
 
 /**
- * Downloads `url` as `name` and answers the file's address on the phone. Rejects with a
+ * Downloads `url` (or copies a file of the app's) as `name` and answers the file's address on the phone. Rejects with a
  * `NoSpaceError`, a `TransferError` where the server refused (a file that is gone), and a
  * `NetworkError` otherwise.
  */
@@ -34,6 +34,11 @@ export async function fetchFile(url: string, name: string, bytes = 0): Promise<s
   forgetFetched();
   if (noRoomFor(bytes)) throw new NoSpaceError();
   FOLDER.create({ idempotent: true, intermediates: true });
+  if (url.startsWith("file:")) {
+    const copy = new File(FOLDER, name);
+    await new File(url).copy(copy);
+    return copy.uri;
+  }
   try {
     return (await File.downloadFileAsync(url, new File(FOLDER, name), { idempotent: true })).uri;
   } catch (error) {

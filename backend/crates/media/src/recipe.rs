@@ -20,7 +20,7 @@ const MAX_LOTTIE_BYTES: i64 = megabytes(2);
 const MAX_SUBTITLE_BYTES: i64 = megabytes(2);
 
 pub const LOTTIE_CONTENT_TYPE: &str = "application/zip+dotlottie";
-const OCTET_STREAM: &str = "application/octet-stream";
+pub const OCTET_STREAM: &str = "application/octet-stream";
 
 /// Coarse class of uploaded content, as far as the leading bytes tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +91,7 @@ pub fn max_bytes(cfg: &MediaConfig, purpose: AssetPurpose, declared: ContentClas
         ASSET_PURPOSE_SHORT => cfg.max_short_mb,
         ASSET_PURPOSE_CHAT_AUDIO => cfg.max_audio_mb,
         ASSET_PURPOSE_CHAT_FILE => cfg.max_file_mb,
+        ASSET_PURPOSE_CHAT_SECRET => cfg.max_secret_file_mb,
         ASSET_PURPOSE_LOCATION_IMPORT => cfg.max_location_import_mb,
         ASSET_PURPOSE_SUBTITLE => return Some(MAX_SUBTITLE_BYTES),
         // Live archives are produced by the server (`create_asset_from_file`).
@@ -142,6 +143,7 @@ pub fn resolve(purpose: AssetPurpose, class: ContentClass) -> Option<AssetKind> 
         // Browsers record voice messages into WebM/MP4 containers.
         (ASSET_PURPOSE_CHAT_AUDIO, Audio | AvContainer) => Some(ASSET_KIND_AUDIO),
         (ASSET_PURPOSE_CHAT_FILE, _) => Some(ASSET_KIND_FILE),
+        (ASSET_PURPOSE_CHAT_SECRET, Other) => Some(ASSET_KIND_FILE),
         (ASSET_PURPOSE_SUBTITLE, Subtitle) => Some(ASSET_KIND_FILE),
         (ASSET_PURPOSE_LOCATION_IMPORT, Zip | Json | Gpx) => Some(ASSET_KIND_FILE),
         _ => None,
@@ -174,6 +176,7 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
         | ASSET_PURPOSE_BANNER
         | ASSET_PURPOSE_CHAT_IMAGE
         | ASSET_PURPOSE_CHAT_FILE
+        | ASSET_PURPOSE_CHAT_SECRET
         | ASSET_PURPOSE_NOTE_IMAGE
         | ASSET_PURPOSE_STAMP
         | ASSET_PURPOSE_THUMBNAIL
@@ -290,6 +293,18 @@ pub fn largest_animation_edge(purpose: AssetPurpose) -> u32 {
 /// of staying private (dotLottie stamps are shown to everyone).
 pub fn publishes_files(purpose: AssetPurpose) -> bool {
     purpose == AssetPurpose::ASSET_PURPOSE_STAMP
+}
+
+/// Whether the bytes of this purpose are ciphertext the server cannot read.
+/// What such an upload is, is never looked for: random bytes begin like a
+/// picture now and then.
+pub fn is_opaque(purpose: AssetPurpose) -> bool {
+    purpose == AssetPurpose::ASSET_PURPOSE_CHAT_SECRET
+}
+
+/// What a stored upload of `purpose` is, from its first bytes.
+pub fn stored_type(purpose: AssetPurpose, prefix: &[u8]) -> Sniffed {
+    if is_opaque(purpose) { Sniffed::new(ContentClass::Other, OCTET_STREAM) } else { sniff(prefix) }
 }
 
 /// Whether a video of this purpose may run for hours: long-form uploads and

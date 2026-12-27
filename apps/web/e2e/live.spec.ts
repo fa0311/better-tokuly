@@ -74,6 +74,16 @@ async function browserOf(browser: Browser, testInfo: TestInfo, account: Account)
   return page;
 }
 
+/**
+ * Opens the choice of the quality in the open menu of the player, once there is one: a server makes the
+ * qualities of so many streams at once, and those of other tests may come first.
+ */
+async function openQualities(page: Page): Promise<void> {
+  const entry = page.getByRole("menuitem", { name: "画質" });
+  await expect(entry).toBeEnabled({ timeout: 90_000 });
+  await entry.click();
+}
+
 const composer = (page: Page) => page.getByRole("textbox", { name: "チャットにメッセージを書く" });
 
 async function say(page: Page, text: string): Promise<void> {
@@ -194,11 +204,7 @@ test("a stream on air plays in a lower quality the viewer picks, and nothing mov
   const viewer = await browserOf(browser, testInfo, watcher);
   const player = viewer.getByTestId("live-player");
   const settings = player.getByRole("button", { name: "設定" });
-  // A server makes the qualities of so many streams at once: those of other tests may come first.
-  await expect(async () => {
-    await viewer.goto(`/live/${stream.shortId}`);
-    await expect(settings).toBeVisible();
-  }).toPass({ timeout: 90_000 });
+  await viewer.goto(`/live/${stream.shortId}`);
   await expect(player).toHaveAttribute("data-transport", "hls");
   await expect(player).toHaveAttribute("data-playing", "true", { timeout: 45_000 });
   const pictureHeight = () =>
@@ -207,12 +213,73 @@ test("a stream on air plays in a lower quality the viewer picks, and nothing mov
 
   await player.hover();
   await settings.click();
-  await viewer.getByRole("menuitem", { name: "画質" }).click();
+  await openQualities(viewer);
   await viewer.getByRole("menuitemradio", { name: "240p" }).click();
   await expect(player).toHaveAttribute("data-quality", "240");
   await expect.poll(pictureHeight).toBe(240);
   await expect(player).toHaveAttribute("data-playing", "true");
   expect(await player.boundingBox()).toEqual(box);
+
+  await endStream(page);
+  await viewer.context().close();
+});
+
+test("a viewer who came before the lower qualities were made is told, and gets them without opening the page again", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: false });
+  await goLiveFromBrowser(page, request, me, stream);
+
+  const watcher = await createAccount(request, "watcher");
+  const viewer = await browserOf(browser, testInfo, watcher);
+  // As the server answers in a stream's first moments: its own quality alone, of a size not known yet.
+  const playlist = /\/live\/hls\/[^/]+\/index\.m3u8/;
+  await viewer.route(playlist, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).replace(
+      /#EXT-X-STREAM-INF:[^\n]*\n[^\n]*\/\d+p\/[^\n]*\n?/g,
+      "",
+    );
+    await route.fulfill({ response: answer, body });
+  });
+  const player = viewer.getByTestId("live-player");
+  const settings = player.getByRole("button", { name: "設定" });
+  await viewer.goto(`/live/${stream.shortId}`);
+  await expect(player).toHaveAttribute("data-playing", "true", { timeout: 45_000 });
+  await player.hover();
+  const place = await settings.boundingBox();
+  await settings.click();
+  const entry = viewer.getByRole("menuitem", { name: "画質" });
+  await expect(entry).toContainText("準備中");
+  await expect(entry).toBeDisabled();
+  // Its place in the menu's layout: the menu itself is still opening.
+  const inMenu = () =>
+    entry.evaluate((element: HTMLElement) => {
+      const menu = element.closest<HTMLElement>("[data-testid=live-settings]");
+      return [element.offsetTop, element.offsetWidth, element.offsetHeight, menu?.offsetHeight];
+    });
+  const row = await inMenu();
+
+  // The menu asks again every few seconds; that makes nobody a second viewer.
+  await viewer.waitForTimeout(12_000);
+  const watching = viewer.getByTestId("viewer-count").first();
+  await expect(watching).toHaveAttribute("data-count", "1");
+
+  // They are there now; the picture goes on, and nothing moves.
+  await viewer.unroute(playlist);
+  await expect(entry).toBeEnabled({ timeout: 90_000 });
+  expect(await inMenu()).toEqual(row);
+  await expect(player).toHaveAttribute("data-playing", "true");
+  await entry.click();
+  await viewer.getByRole("menuitemradio", { name: "240p" }).click();
+  await expect(player).toHaveAttribute("data-quality", "240");
+  await expect(player).toHaveAttribute("data-playing", "true");
+  await player.hover();
+  expect(await settings.boundingBox()).toEqual(place);
 
   await endStream(page);
   await viewer.context().close();
@@ -232,15 +299,12 @@ test("a quality that is away for a moment stays the viewer's choice", async ({
   const viewer = await browserOf(browser, testInfo, watcher);
   const player = viewer.getByTestId("live-player");
   const settings = player.getByRole("button", { name: "設定" });
-  await expect(async () => {
-    await viewer.goto(`/live/${stream.shortId}`);
-    await expect(settings).toBeVisible();
-  }).toPass({ timeout: 90_000 });
+  await viewer.goto(`/live/${stream.shortId}`);
   const pictureHeight = () =>
     player.locator("video").evaluate((video: HTMLVideoElement) => video.videoHeight);
   await player.hover();
   await settings.click();
-  await viewer.getByRole("menuitem", { name: "画質" }).click();
+  await openQualities(viewer);
   await viewer.getByRole("menuitemradio", { name: "240p" }).click();
   await expect.poll(pictureHeight).toBe(240);
   const place = await settings.boundingBox();

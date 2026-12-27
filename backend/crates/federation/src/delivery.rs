@@ -109,11 +109,11 @@ pub(crate) enum Audience {
     /// named, moved or in a block too.
     NoteGone(Uuid),
     /// What the account's profile says now: its followers, and the servers not told of its key yet, at every
-    /// address they are known at ([`handover::untold`]). The `Update` that was to tell those is not sent any more
-    /// when the profile says otherwise than it (a move).
+    /// address they are known at ([`handover::untold`]).
     Profile,
     /// Every server the account is known to ([`crate::known_to`]): each may have its actor, its key or a note
-    /// of it. For what all of them must hear: another key, a suspension, the farewell.
+    /// of it. For what all of them must hear: another key, a suspension, where the account lives (it moved, or
+    /// came back), the farewell.
     KnownTo,
 }
 
@@ -671,7 +671,7 @@ impl Federation {
         }
         if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
         {
-            known_to::gone_from(&mut tx, user_id, &delivery.inbox).await?;
+            known_to::gone_from(&mut tx, user_id, &delivery.inbox, delivery.id).await?;
         }
         if delivery.kind == VOTE && next.is_none() && *outcome != Outcome::Delivered {
             self.vote_failed(&mut tx, &delivery.activity).await?;

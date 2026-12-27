@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
 import { SERVER_URL } from "#/lib/config";
 import { useOutgoing } from "../outbox";
+import { attachmentsText } from "../text";
 import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./talk";
 
 /** The messages of a conversation as this phone shows them; `reading` until it knows how. */
@@ -44,6 +45,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
       unreadable: t("secret.unreadable"),
       before: t("secret.before"),
       decrypting: t("secret.decrypting"),
+      attachments: attachmentsText,
       device: (change: "joined" | "left", person: chat.Person | undefined) =>
         personId(person) === me.id
           ? t(`secret.devices.${change}You`)
