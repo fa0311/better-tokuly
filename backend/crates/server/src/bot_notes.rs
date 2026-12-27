@@ -459,3 +459,61 @@ async fn an_asking_its_author_did_not_choose_does_not_count() {
     deleted.share(&deleted.note, Visibility::VISIBILITY_PUBLIC).await;
     deleted.is_over_the_limit(4).await;
 }
+
+#[tokio::test]
+#[ignore = "fails: two notes above a question, shown to fewer in turns, have it answered without end (#2838)"]
+async fn notes_shown_to_fewer_in_turns_do_not_have_the_bot_answer_without_end() {
+    // One question an hour, and it is used up by the first answer.
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
+    let aoi = bot.asker("aoi").await;
+    let post = async |text: &str, to: &str| {
+        bot.post(&aoi, text, |request| {
+            request.visibility = Visibility::VISIBILITY_FOLLOWERS.into();
+            request.reply_to_id = to.into();
+        })
+        .await
+    };
+    let first = post("ひとつめ", "").await;
+    let second = post("ふたつめ", &first.id).await;
+    let note = post("@tokuly_bot これは？", &second.id).await;
+    let thread = Thread { bot: &bot, aoi: &aoi, above: second.clone(), note };
+    thread.is_answered(1).await;
+
+    // Each turn hides the one that was read and shows the other again, which the next answer then reads.
+    let mut answered = 0;
+    for turn in 0..12 {
+        let (hidden, shown) = if turn % 2 == 0 { (&first, &second) } else { (&second, &first) };
+        thread.share(shown, Visibility::VISIBILITY_FOLLOWERS).await;
+        thread.share(hidden, Visibility::VISIBILITY_PRIVATE).await;
+        let (answer, _) = bot.answered(&aoi, &thread.note).await;
+        answered += usize::from(failed(&answer).is_none() && bot.questions(&thread.note).await.len() == turn + 2);
+    }
+    // Ten: one for each note a question can be read from. The bound itself is for whoever fixes this to choose.
+    assert!(answered <= 10, "one question that counted was answered {answered} times more, and there is no end to it");
+}
+
+#[tokio::test]
+#[ignore = "fails: a takedown that is reversed has the question counted twice (#2838)"]
+async fn a_question_back_from_a_takedown_does_not_count_again() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
+    let aoi = bot.asker("aoi").await;
+    let thread = Thread::of(&bot, &aoi, false).await;
+    thread.is_answered(1).await;
+    let event = |topic: &str, data: Value| Event {
+        id: Uuid::now_v7(),
+        topic: topic.into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data,
+    };
+    let takedown = bot.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &thread.note.id).await;
+    bot.notes.handle_event(event("admin.content.removed", takedown.removed.clone())).await.unwrap();
+    // The chat domain forgets that it took the question up, and with it that it was counted.
+    for gone in bot.app.events("notes.note.deleted").await {
+        bot.chat.handle_event(&gone).await.unwrap();
+    }
+    thread.delete_above().await;
+    bot.app.reverse_takedown(&takedown).await;
+    bot.notes.handle_event(event("admin.content.restored", takedown.restored.clone())).await.unwrap();
+    thread.is_answered(2).await;
+}

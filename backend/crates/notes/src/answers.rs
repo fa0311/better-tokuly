@@ -349,9 +349,10 @@ impl Notes {
         made_from.extend(above.iter().filter_map(|note| answers.get(&note.id)).flat_map(|answer| &answer.made_from));
         made_from.sort_unstable();
         made_from.dedup();
+        // Read again while its answer is made, it may find less (the thread broke): what was read before stays.
         let chosen: Option<i64> = sqlx::query_scalar(
-            "UPDATE note_answers SET made_from = $3 WHERE note_id = $1 AND asking = $2 AND state = $4
-             RETURNING COALESCE(follows, asking)",
+            "UPDATE note_answers a SET made_from = ARRAY(SELECT DISTINCT id FROM unnest(a.made_from || $3) id)
+             WHERE note_id = $1 AND asking = $2 AND state = $4 RETURNING COALESCE(follows, asking)",
         )
         .bind(note.id)
         .bind(asking)

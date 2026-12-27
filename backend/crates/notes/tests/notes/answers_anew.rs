@@ -361,3 +361,25 @@ async fn a_note_back_from_a_takedown_has_its_answer_unless_that_was_read_from_wh
     ctx.give_back(&takedown).await;
     ctx.asks_anew(&alice, &note, 2).await;
 }
+
+#[tokio::test]
+async fn what_was_read_is_kept_track_of_though_the_thread_breaks_before_the_answer_is_there() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    bot.on_for(&alice);
+    let above = ctx.post_for(&alice, "ともだちだけのはなし", None, &all(FRIENDS)).await;
+    let between = ctx.post_for(&bob, "そうなの？", Some(&above), &all(FRIENDS)).await;
+    let note = ctx.post_for(&alice, &format!("{}どう？", bot.at), Some(&between), &all(FRIENDS)).await;
+    let read = ctx.question(&note).await.unwrap();
+    assert_eq!(read.above.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["ともだちだけのはなし"]);
+
+    // While the AI service is at it, Bob takes back what stands between them; the bot then asks whether it is still
+    // waited for, as it does before it hands the answer over.
+    ctx.delete_note(&bob, &between).await;
+    assert!(ctx.question(&note).await.unwrap().above.is_empty());
+    assert!(ctx.answered(&note, said("ともだちだけのはなし")).await);
+    ctx.delete_note(&alice, &above).await;
+    ctx.asks_anew(&alice, &note, 2).await;
+}
