@@ -990,9 +990,11 @@ pub(crate) fn postable<'a>(
     if !ctx.active || !ctx.privacy.share_posts_on_map {
         return Err(PostedPlace::POSTED_PLACE_OFF);
     }
-    state
-        .filter(|state| !state.mocked && visibility::is_live(&state.pin, now))
-        .ok_or(PostedPlace::POSTED_PLACE_NO_POSITION)
+    match state.filter(|state| visibility::is_live(&state.pin, now)) {
+        None => Err(PostedPlace::POSTED_PLACE_NO_POSITION),
+        Some(state) if state.mocked => Err(PostedPlace::POSTED_PLACE_MOCKED),
+        Some(state) => Ok(state),
+    }
 }
 
 #[async_trait]
