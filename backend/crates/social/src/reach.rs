@@ -24,6 +24,7 @@
 //! through.
 use std::collections::{HashMap, HashSet};
 
+use buffa::Enumeration as _;
 use tokuly_core::prelude::*;
 use tokuly_identity::{settings, users};
 use tokuly_proto::identity::{Audience, PrivacySettings};
@@ -268,6 +269,40 @@ pub async fn may(core: &Core, actor: Option<Uuid>, target: Uuid, action: Action)
 pub async fn setting_admits_strangers(core: &Core, target: Uuid, action: Action) -> AppResult<bool> {
     let privacy = settings::privacy_of(core, target).await?;
     Ok(admits(verdict(action, Relationship::Stranger), Relationship::Stranger, &privacy))
+}
+
+/// SQL for "a stranger may see the footprints of the account whose
+/// `users.privacy` is `privacy`": [`verdict`] for [`Action::SeeFootprints`],
+/// spelled out over every value the setting takes. For a query that ranks
+/// everybody, who cannot be asked for one by one. Account state and blocks are
+/// the caller's.
+pub fn footprints_open_to_strangers_sql(privacy: &str) -> String {
+    let open = |audience: Audience| {
+        let privacy = PrivacySettings { footprints_visible_to: audience.into(), ..Default::default() };
+        admits(verdict(Action::SeeFootprints, Relationship::Stranger), Relationship::Stranger, &privacy)
+    };
+    let named: Vec<String> = [
+        Audience::AUDIENCE_EVERYONE,
+        Audience::AUDIENCE_FRIENDS_OF_FRIENDS,
+        Audience::AUDIENCE_FRIENDS,
+        Audience::AUDIENCE_NOBODY,
+    ]
+    .into_iter()
+    .filter(|audience| open(*audience))
+    .map(|audience| format!("'{}'", audience.proto_name()))
+    .collect();
+    let mut any = vec!["false".to_owned()];
+    if !named.is_empty() {
+        any.push(format!("{privacy}->>'footprintsVisibleTo' IN ({})", named.join(", ")));
+    }
+    // Never customized, and stored without this setting (`settings::privacy_from_json`).
+    if open(audience_of(&settings::default_privacy(), Setting::Footprints)) {
+        any.push(format!("{privacy} = '{{}}'"));
+    }
+    if open(Audience::AUDIENCE_UNSPECIFIED) {
+        any.push(format!("({privacy} <> '{{}}' AND NOT {privacy} ? 'footprintsVisibleTo')"));
+    }
+    format!("({})", any.join(" OR "))
 }
 
 /// [`may`], with the two known to have met in person (the caller holds the

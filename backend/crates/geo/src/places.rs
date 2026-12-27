@@ -22,6 +22,7 @@ use crate::{
     Geo,
     ctx::OwnerCtx,
     geocode::Gazetteer,
+    ghost::hides_from_nobody_sql,
     math::{self, Point},
     state::StayPlace,
 };
@@ -487,12 +488,11 @@ impl Geo {
              FROM (SELECT p.id AS place, count(v.id) AS visits
                    FROM geo_places p
                    LEFT JOIN geo_visits v ON v.place_id = p.id
-                    AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r
-                                    WHERE r.owner_id = v.user_id AND r.mode <> 1
-                                      AND (r.until IS NULL OR r.until > now() OR r.by_default))
+                    AND {}
                    WHERE p.id = ANY($1) GROUP BY p.id) counted
              WHERE id = counted.place AND visit_count <> counted.visits
-             RETURNING {PLACE_COLUMNS}"
+             RETURNING {PLACE_COLUMNS}",
+            hides_from_nobody_sql("v.user_id")
         )))
         .bind(ids)
         .fetch_all(&mut *tx)
