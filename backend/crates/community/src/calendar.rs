@@ -372,7 +372,7 @@ impl Community {
         .bind(capacity)
         .fetch_one(&mut *tx)
         .await?;
-        event.link = text_links::posted(&mut tx, EVENT_TEXTS.table, event.id, &event.description).await?;
+        event.link = text_links::posted(&mut tx, &EVENT_TEXTS, event.id, &event.description).await?;
         sqlx::query("INSERT INTO community_event_attendees (event_id, user_id, status) VALUES ($1, $2, $3)")
             .bind(event.id)
             .bind(organizer)
@@ -488,7 +488,7 @@ impl Community {
         .bind(&place_id)
         .fetch_one(&mut *tx)
         .await?;
-        text_links::edited(&mut tx, EVENT_TEXTS.table, event.id, &updated.description).await?;
+        text_links::edited(&mut tx, &EVENT_TEXTS, event.id, &updated.description).await?;
         if let Some((new_id, _)) = &cover {
             assets::replace(&mut tx, &cover_holder(event.id), new_id.as_slice(), shown).await?;
         }

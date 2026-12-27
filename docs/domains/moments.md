@@ -50,8 +50,8 @@ western edge), the prompt time uniform inside the part of the configured local
 window that the whole band shares; the first draw of a date stays. The prompt
 goes out once, through the job `moments.prompt`:
 
-1. **Announce**, under the day's row lock: the region's current day moves to it
-   and `moments.prompt.sent` is emitted in one transaction. A day well past its
+1. **Announce**, under the day's row lock: the region's current day moves to it,
+   in one transaction. A day well past its
    time (workers were down) or overtaken by a later date is skipped and never
    starts.
 2. **Tell**, in batches in ID order: each account of the region (not bots)
@@ -171,8 +171,6 @@ transaction of the change. None carries a picture, caption or location.
 
 Emitted:
 
-- `moments.prompt.sent` — a region's day began; once per region and date;
-  actor is the admin who sent it now, otherwise none.
 - `moments.moment.posted` — a moment was posted (`late_seconds`, `audience`);
   actor the owner.
 - `moments.moment.deleted` — `reason`: `owner`, `moderation` (actor the

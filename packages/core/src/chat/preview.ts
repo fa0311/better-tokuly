@@ -1,5 +1,6 @@
 import { chat, type common, media, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { byteSize } from "../format/bytes";
 import { type NamedLink, textInLine } from "../link-cards";
 import type { WhyNotWrite } from "./model";
 import { personId, type Shown, type Who } from "./person";
@@ -165,6 +166,22 @@ export function chatSentences(i18n: I18n) {
   }
 
   /**
+   * What a report of a secret talk's message says of it: only the devices can read it, so the report
+   * brings its words, and of a file or a stamp what it is.
+   */
+  function reportedText(message: Pick<chat.Message, "text" | "stamp" | "attachments">): string {
+    if (message.stamp) return `[${message.stamp.name}]`;
+    const files = message.attachments.map((attachment) =>
+      [
+        attachmentsText([attachment]),
+        attachment.contentType,
+        byteSize(attachment.sizeBytes, i18n.language),
+      ].join(", "),
+    );
+    return [...files.map((file) => `[${file}]`), message.text].filter(Boolean).join(" ");
+  }
+
+  /**
    * The content of a message in one line, without saying who sent it. `link`:
    * the link to one of this instance's things in its text (`namedLink`), which
    * the line shows by its name in place of the address.
@@ -290,6 +307,7 @@ export function chatSentences(i18n: I18n) {
     systemText,
     callText,
     attachmentsText,
+    reportedText,
     contentText,
     previewText,
     replyText,

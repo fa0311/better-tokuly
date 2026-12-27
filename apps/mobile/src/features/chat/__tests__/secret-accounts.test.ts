@@ -216,6 +216,13 @@ it("a start removes the talks of a session the phone no longer holds", async () 
   expect(useSessionStore.getState().state.status).toBe("signedIn");
 });
 
+it("a start removes the decrypted files an earlier run left, the one handed to another app too", async () => {
+  const left = ["cache/secret-files/1/plan.txt", "cache/fetched/Tokuly-1.jpg"];
+  for (const path of left) files.set(path, "in the clear");
+  await startSession();
+  await waitFor(() => expect(left.filter((path) => files.has(path))).toEqual([]));
+});
+
 it("a start the server does not answer removes nothing until it does", async () => {
   await writeJson(VAULT.parked, {});
   reachable = false;

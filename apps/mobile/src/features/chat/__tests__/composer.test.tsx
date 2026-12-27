@@ -26,7 +26,12 @@ let mockAssist: boolean | "unknown" = false;
 jest.mock("../data", () => ({
   useWho: () => jest.requireActual("@tokuly/core/chat").whoIs(),
   editMessage: jest.fn(async () => {}),
-  useCapabilities: () => ({ maxTextLength: 12, maxAttachments: 4 }),
+  useCapabilities: () => ({
+    maxTextLength: 12,
+    maxAttachments: 4,
+    maxSecretFiles: 2,
+    maxSecretFileBytes: 2047,
+  }),
   useFeature: () => ({ has: mockAssist, reading: false }),
   // A group of three: the viewer, Mio and Riku.
   conversationClient: () => ({
@@ -351,6 +356,19 @@ describe("Composer", () => {
       "c1",
       expect.objectContaining({ files: [expect.objectContaining({ kind: "image" })] }),
     );
+  });
+
+  it("offers files only in a secret talk, and says at once that one is too large for it", async () => {
+    jest
+      .mocked(DocumentPicker.getDocumentAsync)
+      .mockResolvedValueOnce(picked("しおり.pdf", "application/pdf"));
+    await openComposer({ secret: true });
+    await fireEvent.press(screen.getByTestId("composer-photo"));
+    expect(screen.queryByTestId("sheet-place")).toBeNull();
+    expect(screen.queryByTestId("sheet-miniApp")).toBeNull();
+    await fireEvent.press(screen.getByTestId("sheet-file"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining("2.05 kB")));
+    expect(screen.queryByTestId("composer-files")).toBeNull();
   });
 
   it("sends the place under the pin, with the name given", async () => {

@@ -20,6 +20,7 @@ import { type Account, currentAccount, isActive } from "#/features/session/accou
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { relationChanged } from "#/seams/relation-changed";
 
 const accountService = (from: Api) => from.service(identity.AccountService);
 
@@ -69,6 +70,7 @@ export async function unblockUser(query: QueryClient, userId: string): Promise<b
         }
       : data,
   );
+  relationChanged(query);
   await query.invalidateQueries({ queryKey: ["social"] });
   return true;
 }

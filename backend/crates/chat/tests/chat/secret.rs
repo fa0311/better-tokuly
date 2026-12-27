@@ -4,7 +4,10 @@
 use chrono::Duration;
 use tokuly_chat::ChatConfig;
 use tokuly_core::prelude::*;
-use tokuly_proto::chat::{chat_event::Event as Push, *};
+use tokuly_proto::{
+    chat::{chat_event::Event as Push, *},
+    media::{AssetKind, AssetPurpose},
+};
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
@@ -166,6 +169,17 @@ impl Ctx {
         epoch: i64,
         control: bool,
     ) -> Result<Message, String> {
+        self.send_encrypted_with(user, conversation_id, device_id, (epoch, control), &[]).await
+    }
+
+    async fn send_encrypted_with(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_id: &str,
+        (epoch, control): (i64, bool),
+        attachments: &[String],
+    ) -> Result<Message, String> {
         self.call::<_, SendEncryptedResponse>(
             "SecretTalk",
             "SendEncrypted",
@@ -177,12 +191,31 @@ impl Ctx {
                 epoch,
                 ciphertext: b"opaque ciphertext".to_vec(),
                 control,
+                attachment_asset_ids: attachments.to_vec(),
                 ..Default::default()
             },
         )
         .await
         .map(|response| response.message.as_option().expect("message").clone())
         .map_err(|error| error.reason)
+    }
+
+    /// An upload as a secret talk's device makes it: bytes the server cannot read.
+    async fn secret_file(&self, owner: &TestUser) -> String {
+        self.upload(owner, AssetPurpose::ASSET_PURPOSE_CHAT_SECRET, AssetKind::ASSET_KIND_FILE).await
+    }
+
+    /// The uploads of a message as `user` is told where they are.
+    async fn addresses(&self, user: &TestUser, message_id: &str) -> Result<Vec<EncryptedAttachment>, String> {
+        let request = GetEncryptedAttachmentsRequest { message_id: message_id.to_owned(), ..Default::default() };
+        self.call::<_, GetEncryptedAttachmentsResponse>("SecretTalk", "GetEncryptedAttachments", user, &request)
+            .await
+            .map(|response| response.attachments)
+            .map_err(|error| error.reason)
+    }
+
+    async fn is_held(&self, asset_id: &str) -> bool {
+        tokuly_media::assets::is_attached(&self.app.core, asset_id.parse().unwrap()).await.unwrap()
     }
 }
 
@@ -767,4 +800,134 @@ async fn a_block_makes_the_secret_talk_read_only() {
     // A new one cannot be started either.
     let request = StartSecretTalkRequest { user_id: b.id.to_string(), ..Default::default() };
     assert_eq!(ctx.reason("SecretTalk", "StartSecretTalk", &a, &request).await, "USER_NOT_FOUND");
+}
+
+fn ids(attachments: &[EncryptedAttachment]) -> Vec<&str> {
+    attachments.iter().map(|attachment| attachment.asset_id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn only_the_two_people_are_told_where_an_encrypted_upload_is() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let stranger = ctx.app.user("stranger").await;
+    let device = ctx.device(&a).await;
+    let files = [ctx.secret_file(&a).await, ctx.secret_file(&a).await];
+    let mut b_events = ctx.listen(&b).await;
+    let message = ctx.send_encrypted_with(&a, &conversation_id, &device, (0, false), &files).await.unwrap();
+
+    for person in [&a, &b] {
+        let found = ctx.addresses(person, &message.id).await.unwrap();
+        assert_eq!(ids(&found), files, "in the order they were sent in");
+        assert!(found.iter().all(|file| file.url.contains("X-Amz-Signature") && file.size_bytes > 0));
+    }
+    assert_eq!(ctx.addresses(&stranger, &message.id).await, Err("MESSAGE_NOT_FOUND".into()));
+    let request = GetEncryptedAttachmentsRequest { message_id: message.id.clone(), ..Default::default() };
+    assert_eq!(ctx.anonymous_reason("SecretTalk", "GetEncryptedAttachments", &request).await, "SIGN_IN_REQUIRED");
+
+    // Nobody finds them by another way: not in the message, what is pushed of it, or the media of the talk.
+    assert!(message.attachments.is_empty());
+    let events = ctx.events(&mut b_events).await;
+    let pushed = created_messages(&events);
+    assert!(pushed.len() == 1 && pushed[0].attachments.is_empty());
+    let request = ListSharedMediaRequest { conversation_id: conversation_id.clone(), ..Default::default() };
+    let media: ListSharedMediaResponse = ctx.call("Message", "ListSharedMedia", &b, &request).await.unwrap();
+    assert!(media.items.is_empty());
+
+    // A message of an ordinary conversation is none of a secret talk's.
+    let direct = ctx.direct(&a, &b).await;
+    let plain = ctx.text(&a, &direct.id, "やっほー").await;
+    assert_eq!(ctx.addresses(&b, &plain.id).await, Err("NOT_A_SECRET_TALK".into()));
+
+    // A block makes the talk read-only, as it does a direct conversation: what was sent stays, nothing is added.
+    ctx.block(&b, &a).await;
+    assert_eq!(ids(&ctx.addresses(&a, &message.id).await.unwrap()), files);
+    let file = ctx.secret_file(&a).await;
+    assert_eq!(
+        ctx.send_encrypted_with(&a, &conversation_id, &device, (0, false), std::slice::from_ref(&file)).await.err(),
+        Some("CONVERSATION_READ_ONLY".into())
+    );
+    assert!(!ctx.is_held(&file).await);
+}
+
+#[tokio::test]
+async fn a_secret_message_takes_only_its_senders_encrypted_uploads() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    let send = async |files: &[String], control: bool| {
+        ctx.send_encrypted_with(&a, &conversation_id, &device, (0, control), files).await.err()
+    };
+    let readable =
+        [ctx.photo(&a).await, ctx.upload(&a, AssetPurpose::ASSET_PURPOSE_CHAT_FILE, AssetKind::ASSET_KIND_FILE).await];
+    for file in readable {
+        assert_eq!(send(&[file], false).await, Some("ASSET_WRONG_PURPOSE".into()), "nothing the server can read");
+    }
+    assert_eq!(send(&[ctx.secret_file(&b).await], false).await, Some("ASSET_NOT_FOUND".into()));
+    assert_eq!(send(&[ctx.secret_file(&a).await], true).await, Some("ATTACHMENTS_NOT_ALLOWED".into()));
+    let mut many = Vec::new();
+    for _ in 0..11 {
+        many.push(ctx.secret_file(&a).await);
+    }
+    assert_eq!(send(&many, false).await, Some("TOO_MANY_ATTACHMENTS".into()));
+
+    // And an encrypted upload goes nowhere else.
+    let direct = ctx.direct(&a, &b).await;
+    let elsewhere = SendMessageRequest {
+        conversation_id: direct.id.clone(),
+        client_id: client_id(),
+        attachment_asset_ids: many[..1].to_vec(),
+        ..Default::default()
+    };
+    let refused = ctx.send(&a, &elsewhere).await.unwrap_err();
+    assert_eq!(refused.reason, "ASSET_WRONG_PURPOSE");
+
+    // A send that failed for the epoch keeps the upload free for the next try.
+    ctx.mls_commit(&a, &conversation_id, &device, 0, vec![]).await.unwrap();
+    assert_eq!(send(&many[..1], false).await, Some("STALE_EPOCH".into()));
+    assert!(!ctx.is_held(&many[0]).await);
+    ctx.send_encrypted_with(&a, &conversation_id, &device, (1, false), &many[..1]).await.unwrap();
+    assert!(ctx.is_held(&many[0]).await);
+
+    let capabilities: GetCapabilitiesResponse =
+        ctx.call("Conversation", "GetCapabilities", &a, &GetCapabilitiesRequest::default()).await.unwrap();
+    assert_eq!(capabilities.capabilities.max_secret_attachment_bytes, 32 * 1024 * 1024);
+}
+
+#[tokio::test]
+async fn encrypted_uploads_go_with_the_message_and_with_the_talk() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    let (unsent, kept) = (ctx.secret_file(&a).await, ctx.secret_file(&a).await);
+    let first = ctx
+        .send_encrypted_with(&a, &conversation_id, &device, (0, false), std::slice::from_ref(&unsent))
+        .await
+        .unwrap();
+    ctx.send_encrypted_with(&a, &conversation_id, &device, (0, false), std::slice::from_ref(&kept)).await.unwrap();
+
+    let request = DeleteMessageRequest { message_id: first.id.clone(), ..Default::default() };
+    let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &a, &request).await.unwrap();
+    assert!(!ctx.is_held(&unsent).await, "media's sweep deletes what nothing holds");
+    for person in [&a, &b] {
+        assert_eq!(ctx.addresses(person, &first.id).await, Err("MESSAGE_NOT_FOUND".into()));
+    }
+
+    // One account erased: the other person still reads the talk. Both: nothing is left.
+    for (user, held) in [(&a, true), (&b, false)] {
+        sqlx::query("UPDATE users SET deleted_at = now(), display_name = '' WHERE id = $1")
+            .bind(user.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let erased = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: now(),
+            data: serde_json::json!({ "user_id": user.id }),
+        };
+        ctx.chat.handle_event(&erased).await.unwrap();
+        assert_eq!(ctx.is_held(&kept).await, held);
+    }
 }

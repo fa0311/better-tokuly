@@ -297,7 +297,7 @@ impl Engagement {
         .bind(draft.hold_reason)
         .fetch_one(&mut *tx)
         .await?;
-        row.link = text_links::posted(&mut tx, TEXTS.table, row.id, &row.text).await?;
+        row.link = text_links::posted(&mut tx, &TEXTS, row.id, &row.text).await?;
         save_mentions(&mut tx, row.id, &draft.mentioned).await?;
         if let Some(asset_id) = draft.image_asset_id {
             assets::attach(&mut *tx, asset_id, &image_holder(row.id), shown).await?;
@@ -380,7 +380,7 @@ impl Engagement {
         .bind(&text)
         .fetch_one(&mut *tx)
         .await?;
-        row.link = text_links::edited(&mut tx, TEXTS.table, row.id, &text).await?;
+        row.link = text_links::edited(&mut tx, &TEXTS, row.id, &text).await?;
         row.text = text;
         row.edited_at = Some(edited_at);
         sqlx::query("DELETE FROM comment_mentions WHERE comment_id = $1").bind(row.id).execute(&mut *tx).await?;

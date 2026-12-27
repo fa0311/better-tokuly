@@ -959,10 +959,6 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
         "about two seconds were cut, got {}",
         playback.duration_seconds
     );
-    assert_eq!(
-        ctx.app.events("live.clip.ready").await.iter().filter(|e| e.data["clip_id"] == clip_id.to_string()).count(),
-        1
-    );
 
     // The stream ends, and its archive is queued with that; the job makes it.
     let ended = ctx.end(&alice, &stream).await;
@@ -993,25 +989,13 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
     // The segments are gone, the clip now also belongs to the video, and the job is safe to run again.
     assert!(!dir.exists());
     assert_eq!(tokuly_live::clips::find_by_id(&ctx.app.core, clip_id).await.unwrap().unwrap().video_id, Some(video.id));
-    assert_eq!(
-        ctx.app
-            .events("live.stream.archived")
-            .await
-            .iter()
-            .filter(|e| e.data["stream_id"] == row.id.to_string())
-            .count(),
-        1
-    );
     ctx.live.archive(ArchiveJob { stream_id: row.id }).await.unwrap();
-    assert_eq!(
-        ctx.app
-            .events("live.stream.archived")
-            .await
-            .iter()
-            .filter(|e| e.data["stream_id"] == row.id.to_string())
-            .count(),
-        1
-    );
+    let made: i64 = sqlx::query_scalar("SELECT count(*) FROM videos WHERE origin_id = $1")
+        .bind(row.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(made, 1, "one archive, however often the job runs");
     // The archive's chat replays by video (for its owner already while the video is being processed).
     let replay: ListChatReplayResponse = ctx
         .call(

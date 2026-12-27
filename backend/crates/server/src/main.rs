@@ -50,6 +50,8 @@ mod cards_in_texts;
 #[cfg(test)]
 mod copied_addresses;
 #[cfg(test)]
+mod event_keys;
+#[cfg(test)]
 mod every_age;
 #[cfg(test)]
 mod for_adults;

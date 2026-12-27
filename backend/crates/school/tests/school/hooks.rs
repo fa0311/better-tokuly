@@ -390,7 +390,6 @@ async fn a_room_taken_down_by_moderation_closes() {
     let heard_in_room = heard(&mut topic).await;
     let Some(Push::RoomClosed(closed)) = heard_in_room.first() else { panic!("{:?}", kinds(&heard_in_room)) };
     assert_eq!(closed.reason, RoomCloseReason::ROOM_CLOSE_REASON_REMOVED);
-    assert_eq!(ctx.app.events_by("school.room.closed", host.id).await[0].data["reason"].as_i64(), Some(3));
     assert_eq!(ctx.reason(ROOMS, "LeaveStudyRoom", &guest, &LeaveStudyRoomRequest::default()).await, "NOT_IN_ROOM");
     // Delivered again: nothing left to do.
     ctx.deliver_event("admin.content.removed", removed(SubjectType::SUBJECT_TYPE_STUDY_ROOM, &room.id)).await;

@@ -17,10 +17,14 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{comment_counts::CommentsApart, prelude::*};
-use tokuly_media::assets::{self, image_from_json};
+use tokuly_media::{
+    assets::{self, image_from_json},
+    text_links,
+};
 use tokuly_proto::{
     ask::{Answer, AnswerAudience, InboxCounts, Question, QuestionFolder, SentState},
     common::{PageInfo, StampRef, SubjectType, UserSummary},
+    media::LinkPreview,
 };
 use tokuly_social::graph;
 
@@ -67,7 +71,7 @@ macro_rules! question_columns {
          q.image, q.folder, q.read_at, q.created_at, \
          (q.removed_at IS NULL) AS live, \
          q.answer_text, q.answer_image, q.answer_image_asset_id, q.answer_stamp_id, q.answer_audience, q.answered_at, \
-         q.answer_edited_at, \
+         q.answer_edited_at, q.link_url, q.link_preview, q.link_checked_at, \
          q.like_count, q.comment_count, COALESCE(q.sender_id = $1, false) AS sent_by_viewer"
     };
 }
@@ -119,6 +123,9 @@ pub(crate) struct QuestionRow {
     pub answer_audience: i16,
     pub answered_at: Option<DateTime<Utc>>,
     pub answer_edited_at: Option<DateTime<Utc>>,
+    /// The first link of the answer. A question has none: whoever wrote it would see when its page is asked for.
+    #[sqlx(flatten)]
+    pub link: text_links::Link,
     pub like_count: i32,
     pub comment_count: i32,
     /// Whether the viewer the query was made for sent this question.
@@ -158,6 +165,8 @@ pub(crate) struct Renderer {
     viewer: Option<Uuid>,
     users: HashMap<Uuid, UserSummary>,
     stamps: HashMap<Uuid, StampRef>,
+    /// The cards of the links in the answers, by question.
+    previews: HashMap<Uuid, LinkPreview>,
     /// Everyone in a block with the viewer: their names are not shown.
     hidden: Vec<Uuid>,
     /// How far their numbers of comments are from the stored ones.
@@ -169,6 +178,9 @@ impl Renderer {
         let is_owner = self.viewer == Some(row.owner_id);
         let is_sender = row.sent_by_viewer && !is_owner;
         let mut answer = row.answer();
+        if let Some(answer) = answer.as_mut() {
+            answer.link_preview = self.previews.get(&row.id).cloned().into();
+        }
         if let (Some(answer), Some(stamp_id)) = (answer.as_mut(), row.answer_stamp_id) {
             answer.stamp = self.stamps.get(&stamp_id).cloned().into();
         }
@@ -230,6 +242,7 @@ impl Ask {
             viewer,
             users: tokuly_identity::summaries(&self.core, &user_ids).await?,
             stamps: tokuly_stamp::stamp_refs(&self.core, viewer.as_slice(), &stamp_ids).await?,
+            previews: rows.iter().filter_map(|row| Some((row.id, row.link.shown(&self.core)?))).collect(),
             hidden,
             comments,
         })
@@ -546,6 +559,7 @@ mod tests {
             answer_audience: 0,
             answered_at: None,
             answer_edited_at: None,
+            link: Default::default(),
             like_count: 0,
             comment_count: 0,
             sent_by_viewer: false,
@@ -557,6 +571,7 @@ mod tests {
             viewer,
             users: HashMap::new(),
             stamps: HashMap::new(),
+            previews: HashMap::new(),
             hidden: Vec::new(),
             comments: CommentsApart::default(),
         }

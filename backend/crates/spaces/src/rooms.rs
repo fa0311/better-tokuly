@@ -16,7 +16,7 @@ use tokuly_social::graph;
 
 use crate::{
     Spaces,
-    events::{ROOM_ENDED, ROOM_STARTED, RoomEnded, RoomStarted},
+    events::{ROOM_STARTED, RoomStarted},
     invites::Invited,
     limits::Limit,
     model::{PARTICIPANT, ParticipantRow, SPACE, SpaceRow, Venue, audience, end, leave, role, state},
@@ -705,9 +705,8 @@ impl Spaces {
     }
 
     /// Ends a live room inside the transaction that holds its lock:
-    /// everyone leaves, the room is marked ended, `spaces.room.ended` is
-    /// emitted and a public room leaves the search index. Follow the commit
-    /// with [`Self::after_finish`].
+    /// everyone leaves, the room is marked ended and a public room leaves the
+    /// search index. Follow the commit with [`Self::after_finish`].
     pub(crate) async fn finish(&self, tx: &mut Tx<'_>, space: &SpaceRow, reason: i16) -> AppResult<Finished> {
         let departed = depart(tx, space.id, None, leave::ENDED).await?;
         sqlx::query("UPDATE spaces SET state = $2, end_reason = $3, ended_at = now() WHERE id = $1")
@@ -717,16 +716,6 @@ impl Spaces {
             .execute(&mut **tx)
             .await?;
         let ended = recount(tx, space.id).await?;
-        let event = RoomEnded {
-            space_id: ended.id,
-            host_id: ended.host_id,
-            audience: i32::from(ended.audience),
-            reason: i32::from(reason),
-            minutes: ended.minutes(),
-            peak_listeners: ended.peak_listeners,
-            total_listeners: ended.total_listeners,
-        };
-        events::emit(&mut **tx, ROOM_ENDED, Key::of("space", ended.id), Some(ended.host_id), &event).await?;
         if ended.is_public() {
             outbound::unindex(&mut **tx, notices::SEARCH_KIND, ended.id).await?;
         }

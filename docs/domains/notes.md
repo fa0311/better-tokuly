@@ -209,6 +209,8 @@ the reader muted count.
   when it is private.
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
+- After the reader's own block or follow, or the end of one, the clients read the numbers of every note they hold again
+  (`recountNotes`, `packages/core`), and change nothing else of it.
 - Other servers are told none of these numbers: a note goes out without totals.
 - **Locks.** A transaction that takes several of these rows takes notes first, the newest first, then channels, then the
   counts per audience, then hashtags.

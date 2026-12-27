@@ -24,6 +24,7 @@ import {
 } from "#/components/profile";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { TextLinkCard } from "#/features/engagement/link-card";
 import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -92,7 +93,14 @@ function Header({
             {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
           </Text>
         }
-        bio={c.description !== "" ? <ProfileBio>{c.description}</ProfileBio> : undefined}
+        bio={
+          c.description !== "" ? (
+            <View className="gap-2">
+              <ProfileBio>{c.description}</ProfileBio>
+              <TextLinkCard text={c.description} preview={c.linkPreview} />
+            </View>
+          ) : undefined
+        }
         counts={
           <ProfileCounts>
             <ProfileCount

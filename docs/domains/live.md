@@ -1,6 +1,6 @@
 # live — streaming
 
-Crate `tokuly-live`, migration `0900_live.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
+Crate `tokuly-live`, migrations `0900_live.sql` to `0911_live_streams_link_pending_index.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
 `LivePollService`, `LiveGiftService`, `ClipService`, `OverlayService`, `LiveAnalyticsService`; realtime `LiveEvent`).
 Depends on `identity`, `social`, `media`, `stamp`, `wallet` and `video`. The media server is MediaMTX
 (`infra/mediamtx/mediamtx.yml`, pinned in `compose.yaml`).
@@ -247,7 +247,6 @@ Emitted:
   unlocked their account. Carries `visibility` as now in effect, `visible_to` (who besides the owner may still watch;
   `null` everyone; capped by `tokuly_core::events::MAX_VISIBLE_TO`, a longer list is narrowed to nobody, which
   withdraws too much, never too little) and `changed_at`. Never forward to outside parties.
-- `live.stream.archived` — the recording became a video.
 - `live.stream.viewed` — a signed-in non-streamer viewer joined a verified streamer's stream, once per viewer and
   stream (a Valkey marker). Only while impression earnings are on (`core.view_events`); guest and streamer
   heartbeats have no event, and a failed emit never fails the heartbeat.
@@ -255,7 +254,7 @@ Emitted:
   this transaction, with what was made from them (as `video.owner.suspended`).
 - `live.gift.sent` — a gift was paid and given (once per gift). Actor: the sender. The domain consumes it itself: the
   alert and coin goals of the overlays.
-- `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
+- `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
   moderator removed the clip, or the video, stream or channel it was cut from, media included: the short posted from
   the clip goes with it and releases the media).
   Actor: who deleted the clip, or its video, stream or channel; none for a takedown or an erased account.
@@ -270,8 +269,7 @@ what it names is gone:
 
 - `live.stream.started` (own) — queues the announcement.
   `live.gift.sent` (own) — plays the alert of the gift (once, while its stream is on air) and updates coin goals.
-- `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
-  FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose
+- `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (search document) or FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose
   upload vanished before its video existed is FAILED.
 - `subject.restricted` — a stream was marked for adults: everybody else watching it is cut off.
 - `video.channel.subscribed` — counted in `new_subscribers` and announced by alert boxes once per person and stream;

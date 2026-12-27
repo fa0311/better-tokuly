@@ -323,7 +323,7 @@ impl Community {
             .bind(thread_id)
             .fetch_one(&mut *tx)
             .await?;
-            thread.link = text_links::posted(&mut tx, THREAD_TEXTS.table, thread.id, &thread.body).await?;
+            thread.link = text_links::posted(&mut tx, &THREAD_TEXTS, thread.id, &thread.body).await?;
             for asset_id in &images.asset_ids {
                 assets::attach(&mut *tx, *asset_id, &thread_holder(thread.id), shown).await?;
             }
@@ -556,7 +556,7 @@ impl Community {
                 thread_not_found()
             }
         })?;
-        updated.link = text_links::edited(&mut tx, THREAD_TEXTS.table, updated.id, &updated.body).await?;
+        updated.link = text_links::edited(&mut tx, &THREAD_TEXTS, updated.id, &updated.body).await?;
         if reworded {
             record_revision(&mut tx, revised::THREAD, thread.id, &thread.title, &thread.body).await?;
         }

@@ -1129,7 +1129,8 @@ message LinkTarget {
   tokuly.common.v1.UserSummary owner = 3;
   // Set for things that happen at a time (a stream, a plan, a community's
   // event, an audio room, a study room, a watch party), as it is when the
-  // answer is made. A plan without a date has none.
+  // answer is made. A plan without a date has none. A hangout is on air for its
+  // members while somebody is inside, and has none otherwise.
   SubjectState state = 4;
 }
 

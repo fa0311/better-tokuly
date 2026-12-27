@@ -33,6 +33,7 @@ export {
   withReactionChange,
   withViewerReaction,
 } from "./model";
+export { recountEngagement } from "./relation";
 export {
   embedCode,
   LINK_SURFACES,

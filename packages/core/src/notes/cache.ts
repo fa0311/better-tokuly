@@ -47,8 +47,17 @@ export function patchNote(
   noteId: string,
   update: (note: notes.Note) => notes.Note,
 ): void {
-  const apply = (note: notes.Note) => (note.id === noteId ? update(note) : note);
-  pushTo<notes.Note>(queryClient, notesKeys.noteChanges(noteId), apply);
+  patchNotes(queryClient, new Map([[noteId, update]]));
+}
+
+/** `patchNote` for many notes, in one walk over what is cached. */
+export function patchNotes(
+  queryClient: QueryClient,
+  updates: ReadonlyMap<string, (note: notes.Note) => notes.Note>,
+): void {
+  const apply = (note: notes.Note) => updates.get(note.id)?.(note) ?? note;
+  for (const noteId of updates.keys())
+    pushTo<notes.Note>(queryClient, notesKeys.noteChanges(noteId), apply);
   pushToAll<unknown>(queryClient, notesKeys.all, (data) => mapNotes(data, apply));
 }
 
@@ -68,6 +77,11 @@ export function findCachedNote(queryClient: QueryClient, noteId: string): notes.
 /** The note with the counters of an answer, which are the viewer's own. */
 export function withCounters(note: notes.Note, counters: notes.NoteCounters): notes.Note {
   return { ...note, counters };
+}
+
+/** The note with the viewer's own numbers as `fresh`, a newer read of it, has them. */
+export function withNumbersOf(note: notes.Note, fresh: notes.Note): notes.Note {
+  return { ...note, counters: fresh.counters, countersApart: fresh.countersApart };
 }
 
 export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount" | "clipCount";

@@ -114,20 +114,20 @@ pub fn first_url(text: &str) -> Option<String> {
 
 /// Writes down the link of a text that was just stored in `table`, on the
 /// transaction that stores it, and has it looked up. Most texts have none: that costs nothing.
-pub async fn posted(tx: &mut Transaction<'_, Postgres>, table: &'static str, id: Uuid, text: &str) -> AppResult<Link> {
+pub async fn posted(tx: &mut Transaction<'_, Postgres>, table: &TextTable, id: Uuid, text: &str) -> AppResult<Link> {
     if first_url(text).is_none() { Ok(Link::default()) } else { edited(tx, table, id, text).await }
 }
 
 /// [`posted`] for a text that may have had another link before. A link that stayed keeps its card.
-pub async fn edited(tx: &mut Transaction<'_, Postgres>, table: &'static str, id: Uuid, text: &str) -> AppResult<Link> {
-    // `table` is a domain's constant, never input.
+pub async fn edited(tx: &mut Transaction<'_, Postgres>, table: &TextTable, id: Uuid, text: &str) -> AppResult<Link> {
+    let TextTable { table, key, .. } = table;
     let link: Link = sqlx::query_as(AssertSqlSafe(format!(
         "UPDATE {table} x SET
              link_url = $2,
              link_preview = CASE WHEN x.link_url IS NOT DISTINCT FROM $2 THEN x.link_preview END,
              link_checked_at = CASE WHEN x.link_url IS NOT DISTINCT FROM $2 THEN x.link_checked_at END,
              link_set_at = CASE WHEN x.link_url IS NOT DISTINCT FROM $2 THEN x.link_set_at ELSE now() END
-         WHERE x.id = $1
+         WHERE x.{key} = $1
          RETURNING x.link_url, x.link_preview, x.link_checked_at"
     )))
     .bind(id)
@@ -187,12 +187,12 @@ async fn asked(core: &Core, previews: &Previews, url: &str) -> AppResult<Looked>
 /// the start, so nothing moves.
 pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult<()> {
     let LookUpJob { table: name, id, before } = job;
-    let Some(TextTable { table, rows, author, live, changed, .. }) = core.text_tables.get(&name) else {
+    let Some(TextTable { table, key, rows, author, live, changed, .. }) = core.text_tables.get(&name) else {
         return Err(AppError::internal(anyhow::anyhow!("no table of texts is called {name}")));
     };
     let pending: Option<(String, Option<Uuid>)> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT link_url, {author} FROM {rows}
-         WHERE id = $1 AND link_url IS NOT NULL AND ($2 OR (link_checked_at IS NULL AND link_preview IS NULL)) AND {live}"
+         WHERE {key} = $1 AND link_url IS NOT NULL AND ($2 OR (link_checked_at IS NULL AND link_preview IS NULL)) AND {live}"
     )))
     .bind(id)
     .bind(!before.is_first())
@@ -218,7 +218,7 @@ pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult
     // Only if the link is still the one that was looked up: the text may have been edited meanwhile, and the
     // lookup of its new link waits under the same key.
     let current: Option<i32> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT 1 FROM {table} WHERE id = $1 AND link_url = $2 AND {live} FOR NO KEY UPDATE"
+        "SELECT 1 FROM {table} WHERE {key} = $1 AND link_url = $2 AND {live} FOR NO KEY UPDATE"
     )))
     .bind(id)
     .bind(&url)
@@ -229,7 +229,7 @@ pub async fn look(core: &Core, previews: &Previews, job: LookUpJob) -> AppResult
     }
     let stored = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {table} SET link_preview = $2, link_checked_at = now()
-         WHERE id = $1
+         WHERE {key} = $1
            AND ((link_checked_at IS NULL AND link_preview IS NULL) OR ($3 AND link_preview IS DISTINCT FROM $2))"
     )))
     .bind(id)
@@ -260,7 +260,7 @@ pub async fn sweep(core: &Core) -> AppResult<usize> {
 }
 
 async fn sweep_table(core: &Core, table: &TextTable) -> AppResult<usize> {
-    let TextTable { table, rows, live, .. } = table;
+    let TextTable { table, key, rows, live, .. } = table;
     sqlx::query(AssertSqlSafe(format!(
         "UPDATE {table} SET link_checked_at = now()
          WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '1 day'"
@@ -268,7 +268,7 @@ async fn sweep_table(core: &Core, table: &TextTable) -> AppResult<usize> {
     .execute(&core.db)
     .await?;
     let pending: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT id FROM {rows}
+        "SELECT {key} FROM {rows}
          WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND link_preview IS NULL AND link_set_at <= now() - interval '2 minutes' AND {live}
          ORDER BY link_set_at LIMIT $1"
     )))
@@ -312,7 +312,7 @@ pub async fn walk(core: &Core, previews: &Previews) -> AppResult<usize> {
 }
 
 async fn walk_table(core: &Core, previews: &Previews, table: &TextTable, left: &mut Left) -> AppResult<()> {
-    let TextTable { table: name, rows, text, live, .. } = table;
+    let TextTable { table: name, key, rows, text, live, .. } = table;
     let seen: Option<(Uuid, bool)> =
         sqlx::query_as("SELECT last_id, done_at IS NOT NULL FROM media_text_walks WHERE table_name = $1")
             .bind(name)
@@ -325,8 +325,8 @@ async fn walk_table(core: &Core, previews: &Previews, table: &TextTable, left: &
     while left.texts > 0 && left.links > 0 {
         let size = WALK_PAGE.min(left.texts);
         let page: Vec<(Uuid, Option<String>)> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT id, CASE WHEN link_url IS NULL AND link_checked_at IS NULL AND {text} LIKE '%://%' AND {live} THEN {text} END
-             FROM {rows} WHERE id > $1 ORDER BY id LIMIT $2"
+            "SELECT {key}, CASE WHEN link_url IS NULL AND link_checked_at IS NULL AND {text} LIKE '%://%' AND {live} THEN {text} END
+             FROM {rows} WHERE {key} > $1 ORDER BY {key} LIMIT $2"
         )))
         .bind(last)
         .bind(size as i64)
@@ -383,14 +383,14 @@ async fn has_room(core: &Core, url: &Url) -> bool {
 /// Looks up the link of a text written earlier. Its card is stored with the
 /// link: until it is there, the text shows as it always did.
 async fn look_at_earlier(core: &Core, previews: &Previews, table: &TextTable, earlier: Earlier) -> AppResult<()> {
-    let TextTable { table: name, text, .. } = table;
+    let TextTable { table: name, key, text, .. } = table;
     let looked = asked(core, previews, earlier.url.as_str()).await?;
     let again = looked.again(Looks::default());
     let mut tx = core.db.begin().await?;
     // Only if nobody wrote the text anew meanwhile.
     let stored = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {name} SET link_url = $2, link_preview = $3, link_checked_at = now(), link_set_at = now()
-         WHERE id = $1 AND {text} = $4 AND link_url IS NULL AND link_checked_at IS NULL"
+         WHERE {key} = $1 AND {text} = $4 AND link_url IS NULL AND link_checked_at IS NULL"
     )))
     .bind(earlier.id)
     .bind(earlier.url.as_str())

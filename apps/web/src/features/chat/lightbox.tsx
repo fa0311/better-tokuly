@@ -1,5 +1,5 @@
 import type { media } from "@tokuly/api";
-import { Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 
 /** One picture or video shown full screen. */
@@ -14,6 +14,8 @@ export interface LightboxItem {
   messageId?: string;
   /** It is seen this one time: nothing offers to keep it, and the caption stands at the top. */
   once?: boolean;
+  /** Stands in its place until it has an address (a secret talk's, opened on this device). */
+  waiting?: ReactNode;
   /** A video has its first picture on the screen. */
   onPlaying?(): void;
 }
