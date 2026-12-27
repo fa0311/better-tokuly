@@ -312,7 +312,8 @@ asking anybody. So:
   `media.screening` if that failed; until then the route finds them in the public bucket. A move copies, then deletes,
   and only then writes down that it is done: one that is cut off is begun again, and no file is ever in neither place.
   Something else that shows the asset without an end brings its objects back. Whoever hands out their public addresses
-  then calls `settle_files`, which waits for that move, five seconds at most and three at a time in a process.
+  then calls `settle_files`, which waits for that move, five seconds at most and three at a time in a process, and says
+  whether the files are in place, still moving, or could not be moved (a worker finishes the last two).
 - What shows it hands out addresses that carry the end, `…/media/until/{end}/{signature}/{key}`
   (`crates/media/src/timed.rs`), instead of the stored URLs: `refresh_attachments_until` for attachments,
   `address_until` for a single picture. The route asks the database each time whether the end is ahead and something
