@@ -102,6 +102,17 @@ existed. What does not come back with content that does: clips cut from a video,
 pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
 deleted.
 
+**What is taken down by itself comes back by itself.** Of all takedowns exactly one keeps the rows of a thing and of what
+hangs on it: its own while that stands, otherwise the one that took what it hangs on. A comment that was taken down
+before its video, or while that is down, stays away when the video comes back, and its replies with it; reversed while
+the video is still down, it goes over to the takedown of the video and comes back with that. Its uploads go the same
+way. `takedown::reverse` says which of the two happened (`Reversal`), and only what is given back is announced with
+`admin.content.restored`, naming what waited for it (`with`). Whose appeal was granted while the content is down is told
+that theirs comes back if that does. Whose a thing is that is taken down while what it hangs on is
+down is read from the row kept with that (`takedown::owner_kept`), so they are told and may appeal as ever; one whose
+owner has no account any more goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
+mark of its own on each row, which does the same.
+
 **Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
 `media.asset.flagged`) that matched the hash list, or that its owner shows, or tried to show, to people they did not
 choose; there is none about any other upload. It is `automatic`, has no report, and its category is what the
@@ -425,7 +436,10 @@ takedown is not verified when the moderator cannot see the content), and do not 
 
 For content that can come back, the domain registers its tables once (`core.takedowns.register(&[Kept::content(…)])`)
 and, at `admin.content.restored`, calls `takedown::put_back` in its transaction, then does what publishing does without
-telling anyone again (counters, search). Media shows the uploads of registered `holders` again by itself; a domain that only
+telling anyone again (counters, search). It commits that also where nothing came back: the rows may have gone to the
+takedown of what they hang on, which is on its way back too. A removal that is only handled after its reversal
+(`takedown::was_restored_after`) deletes nothing that came back since, and what is deleted late keeps its uploads
+(`takedown::on_their_way_back`). Media shows the uploads of registered `holders` again by itself; a domain that only
 marks its rows (`marked`) calls `tokuly_media::assets::show_again` for those that are really back. It takes both events with one durable consumer, so they arrive in order.
 
 ## Events
@@ -436,8 +450,8 @@ Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
-- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
-  what they had. Actor: the moderator who answered.
+- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`, and `with`: the IDs of
+  what had a takedown of its own, reversed meanwhile, and comes back with it; the domains put back what they had. Actor: the moderator who answered.
 - `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether

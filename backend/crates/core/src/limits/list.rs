@@ -401,6 +401,7 @@ limits! {
         refuses {}
         lets_through {
             NOTES_ANTENNA_CHANGE = "notes:antenna-change",
+            NOTES_ASK_AGAIN = "notes:ask-again",
             NOTES_CHANNEL_CREATE = "notes:channel-create",
             NOTES_CHANNEL_FOLLOW = "notes:channel-follow",
             NOTES_CHANNEL_MODERATORS = "notes:channel-moderators",

@@ -42,15 +42,19 @@ pub const UNCOUNTED: &str = "LIMIT_UNCOUNTED";
 const PATIENCE: Duration = Duration::from_millis(500);
 
 /// Counts `ARGV[2]` hits in the window of `KEYS[1]` (`ARGV[1]` seconds) and
-/// returns the count. One step on the server: a counter can never be left
-/// without an expiry (a process stopped between an `INCR` and its `EXPIRE`
-/// would leave one that only grows, and whoever it counts locked out for
-/// good). A counter found without an expiry is given one, which heals those
-/// left by releases that counted in two steps.
+/// returns the count; hits over the limit (`ARGV[3]`) are taken back. One step
+/// on the server: a counter can never be left without an expiry (a process
+/// stopped between an `INCR` and its `EXPIRE` would leave one that only grows,
+/// and whoever it counts locked out for good). A counter found without an
+/// expiry is given one, which heals those left by releases that counted in two
+/// steps.
 const COUNT_IN_WINDOW: &str = r"
 local count = redis.call('INCRBY', KEYS[1], ARGV[2])
 if redis.call('TTL', KEYS[1]) < 0 then
     redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+if count > tonumber(ARGV[3]) then
+    redis.call('DECRBY', KEYS[1], ARGV[2])
 end
 return {count, redis.call('PTTL', KEYS[1])}
 ";
@@ -143,7 +147,7 @@ impl Cache {
         self.rate_limit_by(limit, who, 1, max, window).await
     }
 
-    /// [`Self::rate_limit`] for something that counts for `hits`.
+    /// [`Self::rate_limit`] for something that counts for `hits`. Refused, it takes nothing of what is left.
     pub async fn rate_limit_by(
         &self,
         limit: Limit,
@@ -220,6 +224,7 @@ impl Cache {
                     .key(&key)
                     .arg(window.as_secs().max(1))
                     .arg(hits)
+                    .arg(max)
                     .invoke_async(&mut self.conn())
                     .await
             })

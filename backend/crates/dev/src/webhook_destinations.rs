@@ -25,11 +25,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
-use tokuly_core::{
-    host::Host,
-    limits::{self, Limit},
-    prelude::*,
-};
+use tokuly_core::{host::Host, prelude::*};
 use tokuly_proto::dev::{AppWebhookHost, WebhookChallengeResult};
 
 use crate::{

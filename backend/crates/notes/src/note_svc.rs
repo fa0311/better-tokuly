@@ -163,6 +163,19 @@ impl NoteService for Notes {
         .await
     }
 
+    async fn ask_bot_again(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, AskBotAgainRequest>,
+    ) -> ServiceResult<AskBotAgainResponse> {
+        handle(async {
+            let (viewer, user_id) = self.signed_in(&ctx).await?;
+            let note = self.ask_again(user_id, parse_id(request.note_id)?).await?;
+            ok(AskBotAgainResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
     async fn pin_note(
         &self,
         ctx: RequestContext,
