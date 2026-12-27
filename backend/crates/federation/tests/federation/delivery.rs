@@ -65,8 +65,8 @@ async fn edits_follow_and_withdrawals_delete() {
 
     // Narrowed to friends: withdrawn, and the URL says gone.
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_FRIENDS" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);
     let delete = remote.activities().last().unwrap().clone();
     assert_eq!((delete["type"].as_str(), delete["object"]["type"].as_str()), (Some("Delete"), Some("Tombstone")));
@@ -75,18 +75,22 @@ async fn edits_follow_and_withdrawals_delete() {
 
     // Public again: published again, as a new Create.
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_PUBLIC" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
     let creates: Vec<_> = remote.activities().into_iter().filter(|a| a["type"] == "Create").collect();
     assert_eq!(creates.len(), 2);
     assert_ne!(creates[0]["id"], creates[1]["id"]);
+    assert_ne!(creates[0]["object"]["id"], creates[1]["object"]["id"]);
+    assert_eq!(creates[0]["object"]["url"], creates[1]["object"]["url"]);
 
     // Deleted for good.
     ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
     ctx.fed.note_deleted(note, yui.id).await.unwrap();
     ctx.fed.note_deleted(note, yui.id).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);
-    assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status, 410);
+    for address in [format!("/ap/notes/{note}"), format!("/ap/notes/{note}/2")] {
+        assert_eq!(ctx.get(&address).await.status, 410);
+    }
     // What it said is gone from the delivery log too.
     assert_eq!(logged_text(&ctx, note).await, "");
 }
@@ -105,7 +109,9 @@ async fn a_note_for_adults_is_on_no_other_server() {
     let subject = SubjectType::SUBJECT_TYPE_NOTE;
     let marks = ctx.app.core.subjects.marks(subject).expect("notes can be marked");
     let mut heard = Vec::new();
-    for (marked, sent) in [(true, "delete"), (false, "create"), (true, "delete")] {
+    let first = format!("/ap/notes/{note}");
+    let second = format!("{first}/2");
+    for (marked, sent, address) in [(true, "delete", &first), (false, "create", &second), (true, "delete", &second)] {
         let mut tx = ctx.app.core.db.begin().await.unwrap();
         assert!(adults_only::mark_by_staff(&mut tx, marks, subject, note, marked).await.unwrap());
         tx.commit().await.unwrap();
@@ -119,7 +125,7 @@ async fn a_note_for_adults_is_on_no_other_server() {
             }
         }
         assert_eq!(ctx.deliver_all(&yui).await, [sent], "marked: {marked}");
-        assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status == 410, marked);
+        assert_eq!(ctx.get(address).await.status == 410, marked);
     }
 }
 
@@ -170,7 +176,7 @@ async fn a_narrowed_note_leaves_the_log_at_once() {
     ctx.deliver_all(&yui).await;
     assert!(logged_text(&ctx, note).await.contains("やっぱり内緒"));
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": "VISIBILITY_FRIENDS" })).await;
-    ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
     assert_eq!(logged_text(&ctx, note).await, "");
 }
 

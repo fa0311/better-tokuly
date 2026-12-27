@@ -1,13 +1,12 @@
 import zlib from "node:zlib";
 import type { APIRequestContext } from "@playwright/test";
 import { type TestFile, uploadPicture } from "./pictures";
-import { type Account, adminAccount, createAccount, expect, rpc } from "./support";
+import { type Account, adminAccount, createAccount, rpc } from "./support";
 
 // Stamp packs arranged through the API, and coins to buy them with: the stamp spec and the screenshot world.
 
 const STUDIO = "tokuly.stamp.v1.StampStudioService";
 const REVIEW = "tokuly.stamp.v1.StampReviewService";
-const WALLET = "tokuly.wallet.v1.WalletService";
 
 export type Rgba = [number, number, number, number];
 export const WHITE: Rgba = [255, 255, 255, 255];
@@ -139,17 +138,4 @@ export async function publishedPack(
 /** Takes a pack a test left waiting out of the shared review queue. */
 export async function withdraw(request: APIRequestContext, pack: PackInfo): Promise<void> {
   await rpc(request, `${STUDIO}/UnpublishPack`, { packId: pack.id }, pack.creator).catch(() => {});
-}
-
-/** Buys the 100-coin package with the development payment provider. */
-export async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
-  const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    `${WALLET}/ListCoinPackages`,
-    {},
-    to,
-  );
-  const hundred = shop.packages.find((candidate) => candidate.sku === "coins_100");
-  expect(hundred, "the seeded coins_100 package").toBeTruthy();
-  await rpc(request, `${WALLET}/StartPurchase`, { packageId: hundred?.id }, to);
 }

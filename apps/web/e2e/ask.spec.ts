@@ -2,6 +2,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { ask as askApi } from "@tokuly/api";
+import { buyCoins } from "./coins";
 import { keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
 import {
@@ -107,15 +108,7 @@ async function circleOf(
 
 /** Buys the 100-coin package with the development payment provider. */
 async function grantCoins(request: APIRequestContext, to: Account): Promise<void> {
-  const shop = await rpc<{ packages: { id: string; sku: string }[] }>(
-    request,
-    `${WALLET}/ListCoinPackages`,
-    {},
-    to,
-  );
-  const hundred = shop.packages.find((candidate) => candidate.sku === "coins_100");
-  expect(hundred, "the seeded coins_100 package").toBeTruthy();
-  await rpc(request, `${WALLET}/StartPurchase`, { packageId: hundred?.id }, to);
+  await buyCoins(request, to, "coins_100");
   await expect
     .poll(
       async () => (await movementsOf(request, to, "purchase")).map((entry) => entry.coinsDelta),

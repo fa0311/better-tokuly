@@ -35,12 +35,8 @@ async fn start(
     provider: &str,
 ) -> Result<Purchase, tokuly_testkit::RpcError> {
     let package = package(app, sku).await;
-    let request = StartPurchaseRequest {
-        package_id: package.id,
-        provider: provider.to_owned(),
-        idempotency_key: key("buy"),
-        ..Default::default()
-    };
+    let request =
+        StartPurchaseRequest { provider: provider.to_owned(), idempotency_key: key("buy"), ..buying(&package) };
     let response: StartPurchaseResponse = app.call(&format!("{WALLET}/StartPurchase"), Some(user), &request).await?;
     Ok(response.purchase.into_option().unwrap())
 }
@@ -211,7 +207,7 @@ async fn a_retried_start_and_a_retried_gift_are_answered_as_retries() {
     let (app, _) = app().await;
     let (fan, creator) = (minor(&app, "fan").await, app.user("creator").await);
     let package = package(&app, "coins_5000").await;
-    let request = StartPurchaseRequest { package_id: package.id, idempotency_key: key("buy"), ..Default::default() };
+    let request = StartPurchaseRequest { idempotency_key: key("buy"), ..buying(&package) };
     let first: StartPurchaseResponse =
         app.call(&format!("{WALLET}/StartPurchase"), Some(&fan), &request).await.unwrap();
     let again: StartPurchaseResponse =
@@ -350,12 +346,12 @@ async fn charges_at_once_cannot_both_pass_the_check() {
     fund(&app, &fan, 30_000).await;
     let package = package(&app, "coins_3000").await;
     let attempts = (0..6).map(|n| {
-        let (app, fan, creator, package_id) = (&app, &fan, &creator, package.id.clone());
+        let (app, fan, creator, package) = (&app, &fan, &creator, &package);
         async move {
             if n % 2 == 0 {
                 gift(app, fan, creator, 3000).await.map(|_| ()).map_err(|e| e.reason.to_string())
             } else {
-                let request = StartPurchaseRequest { package_id, idempotency_key: key("buy"), ..Default::default() };
+                let request = StartPurchaseRequest { idempotency_key: key("buy"), ..buying(package) };
                 app.call::<_, StartPurchaseResponse>(&format!("{WALLET}/StartPurchase"), Some(fan), &request)
                     .await
                     .map(|_| ())

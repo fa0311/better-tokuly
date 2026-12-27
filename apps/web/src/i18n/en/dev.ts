@@ -366,6 +366,8 @@ export default {
         2: "This server was checked too often in the last hour, by everybody here together. Nothing was sent. You can check again from {{at}}.",
       },
       how: "When a request has the header webhook-challenge, answer it like this with the Standard Webhooks library.",
+      ownWebhook:
+        "If you have a webhook here that this app made for you, the check uses it. If not, it uses one of somebody else who uses the app, and your server may not know its signing secret. In that case allow the app yourself, make a webhook to this server with it, and check again.",
     },
     delivery: {
       title: "Delivery",
@@ -444,6 +446,7 @@ export default {
       "This method keeps streaming its answer. Call it with a client library that speaks the Connect protocol. The example below only shows the shape.",
     access: {
       anyToken: "Any token",
+      anyScope: "Any one of these",
       sessionOnly: "No tokens",
       sessionOnlyBody:
         "Tokens cannot call this method (it is for the signed-in app only). A token gets `SESSION_REQUIRED`.",

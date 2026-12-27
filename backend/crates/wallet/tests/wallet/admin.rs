@@ -25,34 +25,6 @@ async fn adjust(
     app.call(&format!("{ADMIN}/AdjustBalance"), Some(admin), request).await
 }
 
-async fn save_package(app: &TestApp, admin: &TestUser, package: CoinPackage) -> Result<CoinPackage, RpcError> {
-    let response: SaveCoinPackageResponse = app
-        .call(
-            &format!("{ADMIN}/SaveCoinPackage"),
-            Some(admin),
-            &SaveCoinPackageRequest { package: package.into(), ..Default::default() },
-        )
-        .await?;
-    Ok(response.package.into_option().unwrap())
-}
-
-fn new_package(sku: &str) -> CoinPackage {
-    CoinPackage {
-        sku: sku.to_owned(),
-        coins: 250,
-        bonus_coins: 5,
-        price_minor: 250,
-        currency: "JPY".into(),
-        sort_order: 15,
-        active: true,
-        ..Default::default()
-    }
-}
-
-fn unique_sku(tag: &str) -> String {
-    format!("{tag}_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase())
-}
-
 #[tokio::test]
 async fn adjustments_move_coins_and_are_logged() {
     let (app, _) = app().await;
@@ -218,19 +190,12 @@ async fn support_can_look_into_a_wallet() {
     let (moderator, creator) = (app.user_with_roles("mod", &["moderator"]).await, app.user("creator").await);
     let (fan, _) = earn(&app, &creator, 3000, "live.gift").await;
     let coins_1000 = package(&app, "coins_1000").await;
-    let _: StartPurchaseResponse = app
-        .call(
-            &format!("{WALLET}/StartPurchase"),
-            Some(&creator),
-            &StartPurchaseRequest { package_id: coins_1000.id, ..Default::default() },
-        )
-        .await
-        .unwrap();
+    let _: StartPurchaseResponse =
+        app.call(&format!("{WALLET}/StartPurchase"), Some(&creator), &buying(&coins_1000)).await.unwrap();
     let payout = RequestPayoutRequest {
-        coins: 1000,
         method: PayoutMethod::PAYOUT_METHOD_PAYPAL.into(),
         destination: "creator@example.com".into(),
-        ..Default::default()
+        ..paying_out(1000)
     };
     let _: RequestPayoutResponse =
         app.call(&format!("{EARNINGS}/RequestPayout"), Some(&creator), &payout).await.unwrap();
@@ -308,17 +273,11 @@ async fn admins_manage_the_coin_shop() {
             app.call(&format!("{WALLET}/ListCoinPackages"), None, &ListCoinPackagesRequest::default()).await.unwrap();
         listed.packages
     };
-    let buy = |package_id: String| {
+    let buy = |package: &CoinPackage| {
+        let request = buying(package);
         let app = &app;
         let buyer = &buyer;
-        async move {
-            app.call::<_, StartPurchaseResponse>(
-                &format!("{WALLET}/StartPurchase"),
-                Some(buyer),
-                &StartPurchaseRequest { package_id, ..Default::default() },
-            )
-            .await
-        }
+        async move { app.call::<_, StartPurchaseResponse>(&format!("{WALLET}/StartPurchase"), Some(buyer), &request).await }
     };
 
     // Create: on sale at once, at its place in the shop order.
@@ -330,7 +289,7 @@ async fn admins_manage_the_coin_shop() {
         (sku.as_str(), 250, 5, 250)
     );
     assert!(on_sale().await.iter().any(|package| package.id == created.id));
-    assert_eq!(buy(created.id.clone()).await.unwrap().balance.as_option().unwrap().coins, 255);
+    assert_eq!(buy(&created).await.unwrap().balance.as_option().unwrap().coins, 255);
 
     // Update: every field is replaced; the purchase already made keeps its snapshot.
     let repriced = CoinPackage {
@@ -356,7 +315,7 @@ async fn admins_manage_the_coin_shop() {
         .await
         .unwrap();
     assert!(all.packages.iter().any(|package| package.id == created.id && !package.active));
-    assert_eq!(buy(created.id.clone()).await.unwrap_err().reason, "PACKAGE_NOT_FOUND");
+    assert_eq!(buy(&updated).await.unwrap_err().reason, "PACKAGE_NOT_FOUND");
 
     // Limited-time packages are on sale only inside their window.
     let now = chrono::Utc::now();
@@ -380,7 +339,7 @@ async fn admins_manage_the_coin_shop() {
     );
     let listed: Vec<String> = on_sale().await.into_iter().map(|package| package.id).collect();
     assert!(listed.contains(&running.id) && !listed.contains(&over.id) && !listed.contains(&upcoming.id));
-    assert_eq!(buy(upcoming.id.clone()).await.unwrap_err().reason, "PACKAGE_NOT_FOUND");
+    assert_eq!(buy(&upcoming).await.unwrap_err().reason, "PACKAGE_NOT_FOUND");
     // Clean up so the other tests' shop stays as seeded.
     for package in [running, over, upcoming] {
         save_package(&app, &admin, CoinPackage { active: false, ..package }).await.unwrap();

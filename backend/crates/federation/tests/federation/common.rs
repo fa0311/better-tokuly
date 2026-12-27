@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
-    Federation, FederationConfig, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost,
-    RemoteTimeline, RemoteVote, Taken, TallyChange,
+    Federation, FederationConfig, Opening, People, Polled, PublicMedia, PublicNote, PublicNotes, RemoteAuthor,
+    RemotePost, RemoteTimeline, RemoteVote, Taken, TallyChange,
     html::Inline,
     keys::SigningKey,
     signatures::{self, SignedRequest},
@@ -1201,4 +1201,9 @@ async fn every_remote_has_a_host_of_its_own() {
     let address = |remote: &Remote| remote.host().rsplit_once(':').unwrap().0.to_owned();
     let (first, second) = (Remote::start().await, Remote::start().await);
     assert_ne!(address(&first), address(&second));
+}
+
+/// The author changed something about the note itself just now.
+pub fn changed() -> Opening {
+    Opening::Changed { at: chrono::Utc::now() }
 }

@@ -185,10 +185,7 @@ impl Stamp {
             // if an earlier attempt is still paying it. An earlier order at
             // another price only finishes if it was paid already.
             let open = match find_order(&core.db, user_id, pack.id).await? {
-                Some(order) => {
-                    let pay = order.price == expected_price;
-                    Some((order, pay))
-                }
+                Some(order) => Some(order),
                 None => {
                     // No order: either there never was one, or another settler (the worker, a
                     // second tap) just finished it. In the second case the pack is ours now and
@@ -197,10 +194,11 @@ impl Stamp {
                     if holding.owned {
                         continue;
                     }
-                    self.place_order(user_id, pack, expected_price).await?.map(|order| (order, true))
+                    self.place_order(user_id, pack, expected_price).await?
                 }
             };
-            if let Some((order, pay)) = open {
+            if let Some(order) = open {
+                let pay = order.price == expected_price;
                 // To its end, also when the buyer hangs up: the lease would keep
                 // them from the order they come back for.
                 let (stamp, pack_now) = (self.clone(), pack.clone());
@@ -227,8 +225,9 @@ impl Stamp {
     }
 
     /// Writes a new order at today's price, after the checks a new purchase
-    /// needs. When a concurrent call placed one first, that one is returned; `None`
-    /// when it was settled, and with that is gone, before it could be read.
+    /// needs. When a concurrent call placed one first, that one is returned, which
+    /// may be at another price; `None` when it was settled, and with that is
+    /// gone, before it could be read.
     async fn place_order(&self, user_id: Uuid, pack: &PackRow, expected_price: i32) -> AppResult<Option<Order>> {
         ensure!(
             pack.is_published() && pack.price > 0,

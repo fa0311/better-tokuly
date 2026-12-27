@@ -13,10 +13,9 @@ const STUCK: i32 = 210;
 
 async fn start(app: &TestApp, buyer: &TestUser) -> Uuid {
     let request = StartPurchaseRequest {
-        package_id: package(app, "coins_1000").await.id,
         provider: FakePay::NAME.to_owned(),
         idempotency_key: key("buy"),
-        ..Default::default()
+        ..buying(&package(app, "coins_1000").await)
     };
     let response: StartPurchaseResponse =
         app.call(&format!("{WALLET}/StartPurchase"), Some(buyer), &request).await.unwrap();

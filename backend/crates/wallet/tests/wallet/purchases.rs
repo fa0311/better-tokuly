@@ -14,15 +14,14 @@ const PENDING: Option<PurchaseStatus> = Some(PurchaseStatus::PURCHASE_STATUS_PEN
 async fn start(
     app: &TestApp,
     user: &TestUser,
-    package_id: &str,
+    package: &CoinPackage,
     provider: &str,
     idempotency_key: &str,
 ) -> Result<StartPurchaseResponse, tokuly_testkit::RpcError> {
     let request = StartPurchaseRequest {
-        package_id: package_id.to_owned(),
         provider: provider.to_owned(),
         idempotency_key: idempotency_key.to_owned(),
-        ..Default::default()
+        ..buying(package)
     };
     app.call(&format!("{WALLET}/StartPurchase"), Some(user), &request).await
 }
@@ -69,7 +68,7 @@ async fn development_purchase_completes_on_the_spot() {
     let package = package(&app, "coins_1000").await;
     let mut frames = app.listen_user(buyer.id).await;
 
-    let response = start(&app, &buyer, &package.id, "", "").await.unwrap();
+    let response = start(&app, &buyer, &package, "", "").await.unwrap();
     let purchase = response.purchase.into_option().unwrap();
     assert_eq!(purchase.status.as_known(), COMPLETED);
     assert_eq!(
@@ -114,19 +113,19 @@ async fn starting_again_with_the_same_key_returns_the_same_purchase() {
     let (small, large) = (package(&app, "coins_100").await, package(&app, "coins_500").await);
     let retry_key = key("buy");
 
-    let first = start(&app, &buyer, &small.id, "", &retry_key).await.unwrap();
-    let second = start(&app, &buyer, &small.id, "", &retry_key).await.unwrap();
+    let first = start(&app, &buyer, &small, "", &retry_key).await.unwrap();
+    let second = start(&app, &buyer, &small, "", &retry_key).await.unwrap();
     assert_eq!(first.purchase.as_option().unwrap().id, second.purchase.as_option().unwrap().id);
     assert_eq!(balance(&app, &buyer).await.coins, 100, "the coins were granted once");
 
-    let err = start(&app, &buyer, &large.id, "", &retry_key).await.unwrap_err();
+    let err = start(&app, &buyer, &large, "", &retry_key).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("already_exists", "IDEMPOTENCY_KEY_REUSED"));
 
     // Without a key every start is a new purchase; keys are per user.
-    start(&app, &buyer, &small.id, "", "").await.unwrap();
+    start(&app, &buyer, &small, "", "").await.unwrap();
     assert_eq!(balance(&app, &buyer).await.coins, 200);
     let other = app.user("other").await;
-    let theirs = start(&app, &other, &small.id, "", &retry_key).await.unwrap();
+    let theirs = start(&app, &other, &small, "", &retry_key).await.unwrap();
     assert_ne!(theirs.purchase.as_option().unwrap().id, first.purchase.as_option().unwrap().id);
 }
 
@@ -143,10 +142,11 @@ async fn start_purchase_validates_its_input() {
         ("IDEMPOTENCY_KEY_INVALID", package.id.clone(), "", "k".repeat(201)),
     ];
     for (reason, package_id, provider, idempotency_key) in cases {
-        let err = start(&app, &buyer, &package_id, provider, &idempotency_key).await.unwrap_err();
+        let asked = CoinPackage { id: package_id, ..package.clone() };
+        let err = start(&app, &buyer, &asked, provider, &idempotency_key).await.unwrap_err();
         assert_eq!(err.reason, reason, "{err}");
     }
-    let request = StartPurchaseRequest { package_id: package.id.clone(), ..Default::default() };
+    let request = buying(&package);
     let err =
         app.call::<_, StartPurchaseResponse>(&format!("{WALLET}/StartPurchase"), None, &request).await.unwrap_err();
     assert_eq!(err.reason, "SIGN_IN_REQUIRED");
@@ -164,7 +164,7 @@ async fn hosted_checkout_completes_when_the_provider_confirms() {
         app.call(&format!("{WALLET}/ListCoinPackages"), None, &ListCoinPackagesRequest::default()).await.unwrap();
     assert_eq!(listed.providers, vec!["development", "fakepay"], "the default provider comes first");
 
-    let started = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap();
+    let started = start(&app, &buyer, &package, "fakepay", "").await.unwrap();
     let purchase = started.purchase.into_option().unwrap();
     assert_eq!(purchase.status.as_known(), PENDING);
     assert!(purchase.checkout_url.starts_with("https://pay.example/checkout/fp_"));
@@ -217,7 +217,7 @@ async fn declined_and_cancelled_purchases_grant_nothing_unless_paid_after_all() 
     };
 
     // Declined by the provider.
-    let declined = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let declined = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
     fakepay.set(&provider_ref(&app, &declined.id).await, PaymentState::Failed { reason: "card_declined".into() });
     let failed = confirm(&app, &buyer, &declined.id).await.unwrap().purchase.into_option().unwrap();
     assert_eq!(
@@ -227,7 +227,7 @@ async fn declined_and_cancelled_purchases_grant_nothing_unless_paid_after_all() 
     assert_eq!(cancel(declined.id.clone(), buyer.clone()).await.unwrap_err().reason, "PURCHASE_NOT_PENDING");
 
     // Cancelled by the buyer; only they can, and only once.
-    let abandoned = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let abandoned = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
     let stranger = app.user("stranger").await;
     assert_eq!(cancel(abandoned.id.clone(), stranger).await.unwrap_err().reason, "PURCHASE_NOT_FOUND");
     let cancelled = cancel(abandoned.id.clone(), buyer.clone()).await.unwrap().purchase.into_option().unwrap();
@@ -254,7 +254,7 @@ async fn provider_webhooks_settle_purchases() {
     let _fakepay = with_fakepay(&wallet);
     let buyer = app.user("webhook").await;
     let package = package(&app, "coins_500").await;
-    let purchase = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let purchase = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
     let reference = provider_ref(&app, &purchase.id).await;
 
     wallet.settle_purchase("fakepay", &reference, None, PaymentState::Pending).await.unwrap();
@@ -297,10 +297,10 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
         }
     };
 
-    let unpaid = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
-    let paid_silently = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
-    let unreachable = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
-    let in_time = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let unpaid = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let paid_silently = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let unreachable = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
+    let in_time = start(&app, &buyer, &package, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
     fakepay.set(&provider_ref(&app, &paid_silently.id).await, PaymentState::Paid);
     overdue(unpaid.id.clone()).await;
     overdue(paid_silently.id.clone()).await;
@@ -344,9 +344,8 @@ async fn without_a_provider_coins_cannot_be_bought() {
         app.call(&format!("{WALLET}/ListCoinPackages"), None, &ListCoinPackagesRequest::default()).await.unwrap();
     assert!(listed.providers.is_empty());
     assert!(!listed.packages.is_empty(), "prices are still shown");
-    let package_id = listed.packages[0].id.clone();
     for provider in ["", "development"] {
-        let err = start(&app, &buyer, &package_id, provider, "").await.unwrap_err();
+        let err = start(&app, &buyer, &listed.packages[0], provider, "").await.unwrap_err();
         assert_eq!((err.code.as_str(), err.reason.as_str()), ("unimplemented", "PURCHASES_UNAVAILABLE"));
     }
 }
@@ -419,8 +418,8 @@ async fn a_retry_during_checkout_leaves_one_payable_checkout() {
     let retry_key = key("buy");
 
     let (first, second) = tokio::join!(
-        start(&app, &buyer, &coins_500.id, "slowpay", &retry_key),
-        start(&app, &buyer, &coins_500.id, "slowpay", &retry_key)
+        start(&app, &buyer, &coins_500, "slowpay", &retry_key),
+        start(&app, &buyer, &coins_500, "slowpay", &retry_key)
     );
     let (first, second) =
         (first.unwrap().purchase.into_option().unwrap(), second.unwrap().purchase.into_option().unwrap());

@@ -153,7 +153,7 @@ test("the card of an audio room follows it from its announcement to its end, in 
   const SPACES = "tokuly.spaces.v1.SpaceService";
   const { space } = await rpc<{ space: { id: string } }>(
     request,
-    `${SPACES}/CreateSpace`,
+    `${SPACES}/ScheduleSpace`,
     {
       title: "よるの作業部屋",
       audience: "SPACE_AUDIENCE_FRIENDS",

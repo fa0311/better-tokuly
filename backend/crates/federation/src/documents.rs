@@ -121,8 +121,12 @@ impl Urls {
         format!("{}/ap/flags/{token}", self.base)
     }
 
-    pub fn note(&self, note_id: Uuid) -> String {
-        format!("{}/ap/notes/{note_id}", self.base)
+    /// The object a publication of a note is.
+    pub fn note(&self, Published { note_id, generation }: Published) -> String {
+        match generation {
+            1 => format!("{}/ap/notes/{note_id}", self.base),
+            _ => format!("{}/ap/notes/{note_id}/{generation}", self.base),
+        }
     }
 
     /// An activity of the account's (`kind-<suffix>`), e.g. a Create.
@@ -173,12 +177,55 @@ impl Urls {
         (!handle.is_empty()).then(|| handle.to_owned())
     }
 
-    /// The note a URL of this server names: its object (`/ap/notes/<id>`)
+    /// The note a URL of this server names: one publication of it ([`Self::note`])
     /// or its page (`/notes/<id>`), as other servers may quote either.
-    pub fn note_id(&self, url: &str) -> Option<Uuid> {
+    pub fn named_note(&self, url: &str) -> Option<NamedNote> {
         let path = url.strip_prefix(&self.base)?;
-        path.strip_prefix("/ap/notes/").or_else(|| path.strip_prefix("/notes/"))?.parse().ok()
+        if let Some(note_id) = path.strip_prefix("/notes/") {
+            return Some(NamedNote { note_id: note_id.parse().ok()?, generation: None });
+        }
+        let named = Published::parse(path.strip_prefix("/ap/notes/")?)?;
+        Some(NamedNote { note_id: named.note_id, generation: Some(named.generation) })
     }
+}
+
+/// One publication of a note, which is one object to other servers. A `Delete` is final for its object: Mastodon refuses
+/// the ID from then on. So a note that is everyone's again after it was withdrawn is published as another object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Published {
+    pub note_id: Uuid,
+    /// Which publication, from 1.
+    pub generation: i32,
+}
+
+impl Published {
+    /// The first publication: what a note that was never sent is known by, too.
+    pub fn first(note_id: Uuid) -> Self {
+        Self { note_id, generation: 1 }
+    }
+
+    /// `<note>`, or `<note>/<generation>` of a later one, as [`Urls::note`] writes it and in no other way.
+    pub fn parse(path: &str) -> Option<Self> {
+        let Some((note_id, generation)) = path.split_once('/') else { return Some(Self::first(path.parse().ok()?)) };
+        let named = Self { note_id: note_id.parse().ok()?, generation: generation.parse().ok()? };
+        (named.generation > 1 && named.generation.to_string() == generation).then_some(named)
+    }
+
+    /// What the IDs of the activities about it are made of.
+    fn name(self) -> String {
+        match self.generation {
+            1 => self.note_id.to_string(),
+            generation => format!("{}.{generation}", self.note_id),
+        }
+    }
+}
+
+/// A note of ours as another server names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NamedNote {
+    pub note_id: Uuid,
+    /// The publication. `None`: the note's page, which is of whichever there is.
+    pub generation: Option<i32>,
 }
 
 /// An account here, as its actor shows it.
@@ -386,9 +433,11 @@ pub(crate) fn rfc3339(time: Time) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-/// The accounts a note names that other servers know, by how its text names them.
+/// What a note names that other servers know: accounts, by how its text names them, and the note it answers.
 #[derive(Debug, Clone, Default)]
 pub struct Mentioned {
+    /// The publication of the note it answers. `None`: that one was never sent, or it answers none.
+    pub answers: Option<Published>,
     /// Accounts here that federate, by their account ID.
     pub local: HashMap<Uuid, Named>,
     /// Accounts elsewhere, by their address as [`address_key`] writes it.
@@ -406,9 +455,15 @@ pub struct Named {
     pub address: String,
 }
 
-/// A note of `actor`'s as other servers store it. Always public, cc the
-/// followers and everyone it names.
-pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
+/// A note of `actor`'s as other servers store it, in its `generation`-th publication. Always public, cc the
+/// followers and everyone it names. `url` is the note's one page, whichever publication it is.
+pub(crate) fn note_object(
+    urls: &Urls,
+    actor: Uuid,
+    note: &PublicNote,
+    mentioned: &Mentioned,
+    generation: i32,
+) -> Value {
     let page = urls.note_page(note.id);
     let mut written = rich_text::html(urls, &note.body, mentioned);
     let attachments: Vec<Value> = note
@@ -451,7 +506,7 @@ pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned
     }
     let html = written.html;
     let mut object = json!({
-        "id": urls.note(note.id),
+        "id": urls.note(Published { note_id: note.id, generation }),
         "type": "Note",
         "attributedTo": urls.actor(actor),
         "content": html,
@@ -461,7 +516,7 @@ pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned
         "cc": cc,
         "sensitive": note.content_warning.is_some() || note.media.iter().any(|item| item.sensitive),
         "summary": note.content_warning.as_deref().filter(|line| !line.is_empty()),
-        "inReplyTo": note.reply_to_id.map(|id| urls.note(id)),
+        "inReplyTo": note.reply_to_id.map(|id| urls.note(mentioned.answers.unwrap_or(Published::first(id)))),
         "attachment": attachments,
         "tag": tags,
     });
@@ -478,8 +533,8 @@ pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned
 }
 
 /// The document at a note's own address.
-pub fn note(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
-    let mut document = note_object(urls, actor, note, mentioned);
+pub fn note(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned, generation: i32) -> Value {
+    let mut document = note_object(urls, actor, note, mentioned, generation);
     document["@context"] = note_context();
     document
 }
@@ -509,44 +564,46 @@ fn activity(urls: &Urls, id: String, kind: &str, actor: Uuid, object: Value) -> 
 pub fn create(urls: &Urls, actor: Uuid, public: &PublicNote, mentioned: &Mentioned, generation: i32) -> Value {
     let mut create = note_activity(
         urls,
-        urls.activity(actor, &format!("create-{}", public.id), generation),
+        urls.activity(actor, "create", Published { note_id: public.id, generation }.name()),
         "Create",
         actor,
-        note_object(urls, actor, public, mentioned),
+        note_object(urls, actor, public, mentioned, generation),
     );
     create["published"] = json!(rfc3339(public.created_at));
     create
 }
 
-/// `Update(Note)` after an edit (`stamp` tells edits apart).
+/// `Update(Note)` of the `generation`-th publication after an edit (`stamp` tells edits apart).
 pub fn update(
     urls: &Urls,
     actor: Uuid,
     public: &PublicNote,
     mentioned: &Mentioned,
+    generation: i32,
     stamp: impl std::fmt::Display,
 ) -> Value {
     note_activity(
         urls,
-        urls.activity(actor, &format!("update-{}", public.id), stamp),
+        urls.activity(actor, &format!("update-{}", Published { note_id: public.id, generation }.name()), stamp),
         "Update",
         actor,
-        note_object(urls, actor, public, mentioned),
+        note_object(urls, actor, public, mentioned, generation),
     )
 }
 
-pub fn tombstone(urls: &Urls, note_id: Uuid) -> Value {
-    json!({ "@context": ACTIVITY_STREAMS, "id": urls.note(note_id), "type": "Tombstone" })
+pub fn tombstone(urls: &Urls, gone: Published) -> Value {
+    json!({ "@context": ACTIVITY_STREAMS, "id": urls.note(gone), "type": "Tombstone" })
 }
 
-/// `Delete(Tombstone)`, withdrawing the `generation`-th publication.
-pub fn delete(urls: &Urls, actor: Uuid, note_id: Uuid, generation: i32) -> Value {
+/// `Delete(Tombstone)`, withdrawing a publication of a note. Each is its own activity (`suffix`): one that a server did not
+/// take is followed by another.
+pub fn delete(urls: &Urls, actor: Uuid, gone: Published, suffix: Uuid) -> Value {
     activity(
         urls,
-        urls.activity(actor, &format!("delete-{note_id}"), generation),
+        urls.activity(actor, &format!("delete-{}", gone.name()), suffix),
         "Delete",
         actor,
-        json!({ "id": urls.note(note_id), "type": "Tombstone" }),
+        json!({ "id": urls.note(gone), "type": "Tombstone" }),
     )
 }
 
@@ -715,9 +772,16 @@ mod tests {
         assert_eq!(urls.address("yui"), "@yui@tokuly.example");
         assert_eq!(urls.actor_id(&urls.actor(id)), Some(id));
         assert_eq!(urls.actor_id("https://elsewhere.example/ap/users/00000000-0000-0000-0000-000000000000"), None);
-        assert_eq!(urls.note_id(&urls.note(id)), Some(id));
-        assert_eq!(urls.note_id(&urls.note_page(id)), Some(id));
-        assert_eq!(urls.note_id("https://elsewhere.example/ap/notes/00000000-0000-0000-0000-000000000000"), None);
+        let first = "https://tokuly.example/ap/notes/00000000-0000-0000-0000-000000000000";
+        for (generation, address) in [(1, first.to_owned()), (2, format!("{first}/2")), (31, format!("{first}/31"))] {
+            assert_eq!(urls.note(Published { note_id: id, generation }), address);
+            assert_eq!(urls.named_note(&address), Some(NamedNote { note_id: id, generation: Some(generation) }));
+        }
+        assert_eq!(urls.named_note(&urls.note_page(id)), Some(NamedNote { note_id: id, generation: None }));
+        for other in ["/1", "/0", "/-2", "/02", "/+2", "/2/", "/", "/2/3", "/99999999999"] {
+            assert_eq!(urls.named_note(&format!("{first}{other}")), None, "{other}");
+        }
+        assert_eq!(urls.named_note("https://elsewhere.example/ap/notes/00000000-0000-0000-0000-000000000000"), None);
         assert_eq!(Urls::new("http://localhost:8080").address("yui"), "@yui@localhost:8080");
         assert!(urls.is_host("Tokuly.example") && urls.is_host("tokuly.example:443"));
         assert!(!urls.is_host("elsewhere.example") && !urls.is_host("tokuly.example:8443"));
@@ -774,21 +838,27 @@ mod tests {
         let create = create(&urls, Uuid::nil(), &public, &nobody, 1);
         assert_eq!(create["type"], "Create");
         assert_eq!(create["to"][0], PUBLIC);
-        assert_eq!(create["object"]["id"], urls.note(public.id));
-        assert_eq!(create["object"]["inReplyTo"], urls.note(parent));
+        assert_eq!(create["object"]["id"], urls.note(Published::first(public.id)));
+        assert_eq!(create["object"]["inReplyTo"], urls.note(Published::first(parent)));
         assert_eq!(create["object"]["summary"], "ネタバレ");
         assert_eq!(create["object"]["sensitive"], true);
         assert_eq!(create["object"]["contentMap"]["ja"], "<p>こんにちは</p>");
-        // Every publication has an ID of its own.
-        assert_ne!(create["id"], super::create(&urls, Uuid::nil(), &public, &nobody, 2)["id"]);
+        // Every publication is an object of its own, with activities of its own, and all have the one page.
+        let answers = Published { note_id: parent, generation: 3 };
+        let back =
+            super::create(&urls, Uuid::nil(), &public, &Mentioned { answers: Some(answers), ..nobody.clone() }, 2);
+        assert_ne!(create["id"], back["id"]);
+        assert_eq!(back["object"]["id"], format!("{}/2", create["object"]["id"].as_str().unwrap()));
+        assert_eq!(back["object"]["inReplyTo"], urls.note(answers));
+        assert_eq!((&back["object"]["url"], &back["published"]), (&create["object"]["url"], &create["published"]));
         // The context is said once, on the document.
         assert!(create["object"].get("@context").is_none());
-        let served = note(&urls, Uuid::nil(), &public, &nobody);
+        let served = note(&urls, Uuid::nil(), &public, &nobody, 1);
         assert_eq!(served["@context"], create["@context"]);
         // What we send passes what we ask of others (`as2`).
-        let edit = update(&urls, Uuid::nil(), &public, &nobody, 2);
-        let deleted = delete(&urls, Uuid::nil(), public.id, 1);
-        let gone = tombstone(&urls, public.id);
+        let edit = update(&urls, Uuid::nil(), &public, &nobody, 1, 2);
+        let deleted = delete(&urls, Uuid::nil(), Published::first(public.id), Uuid::now_v7());
+        let gone = tombstone(&urls, Published::first(public.id));
         let page_id = "https://tokuly.example/ap/users/x/outbox?page=true";
         let page = outbox_page(&urls, Uuid::nil(), page_id, &[(public, nobody, 1)], None);
         for document in [&create, &served, &edit, &deleted, &page, &outbox(&urls, Uuid::nil(), 1), &gone] {
