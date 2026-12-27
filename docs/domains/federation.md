@@ -93,6 +93,45 @@ arrive last. It never replaces a newer one:
 These times are the other server's own, at most as far ahead of ours as a signature's may be (`signatures::MAX_SKEW`);
 one further ahead counts as now.
 
+## What was taken back
+
+An `Undo` or a `Delete` can arrive before what it takes back, and what was taken back can arrive again when the answer
+to it was lost. ActivityPub (6.4, 6.10, 7.4, 7.12) says nothing of either; Mastodon remembers the ID for six hours, and that of a post
+for good; Misskey remembers nothing. Here the ID is remembered and refused for four days (`taken_back.rs`),
+longer than either server tries to deliver, as a digest that does not tell what it was, and only for the account that signed:
+
+| What is taken back | What arrives after it |
+|---|---|
+| `Like`, `Announce` of our notes | nothing |
+| A post: its `Delete`, or an `Update` that narrows it | nothing: neither in timelines nor as a reply or mention. A `Delete` is final for its ID; a post that comes back is another object |
+| `Follow` | `Reject`, for ten minutes (below) |
+| `Block` | the follows end, as they did there; the block does not stay |
+| `Accept` of our follow, after its `Reject` | nothing: the follow it answers is gone |
+| A vote | counts: a vote is final ([Polls](#polls)) |
+| The account (`Delete(Person)`) | refused (401): its key can no longer be read |
+
+**A follow** is remembered by who and whom, not by its ID, because the ID its `Undo` names is not always that of a `Follow`:
+
+| Server | `Follow` | Its `Undo` names |
+|---|---|---|
+| Mastodon, Misskey from 2026.12 | an ID of its own | the same |
+| Misskey up to 13.11.2 | one ID for every follow of the two | the same |
+| Misskey 13.11.3 to 2026.11, Sharkey | an ID of its own | one ID for every follow of the two, which no `Follow` has |
+
+- Only an `Undo` that found no follow and no request is remembered: the `Follow` may still be on its way. One that ended a follow
+  is done, and whoever follows again a moment later is taken.
+- For ten minutes, in which two activities sent together can change places, every `Follow` of the two is answered with
+  `Reject`. None is dropped in silence: its server would show a request for ever. Mastodon and Misskey end whatever follow
+  of the two there is at a `Reject`, so both sides agree, and the person there can follow again after it.
+- A `Block` ends the follow and Misskey sends the `Undo` of it too, in either order. While the block stands every `Follow` is
+  answered with `Reject`; an `Undo` that finds none meanwhile is not remembered, so a follow after the block is taken.
+- The same `Undo` again (told by `published`) does nothing: it would end the next follow.
+
+An `Undo` that names only an ID, or an object without saying of what, is looked up among the follows, blocks, likes and boosts of
+its account, and the ID remembered if it is no follow that stands; a `Follow` with that ID gets its `Reject` for the same ten minutes.
+At most 1,000 are remembered for one account a day and 20,000 for one server: beyond that what is taken back
+still goes, but is taken if it arrives later. `Undo` of an `Accept` is not taken.
+
 ## Polls
 
 A poll is a `Question` of ActivityStreams ([Vocabulary](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question)):
@@ -658,7 +697,7 @@ hidden.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
 - Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought and of moves that ended untold, tells servers [what they missed](#what-could-not-be-sent), and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
-  after nothing is left to deliver, and remote actors that nobody here follows,
+  after nothing is left to deliver, what was [taken back](#what-was-taken-back) four days ago, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).
 
