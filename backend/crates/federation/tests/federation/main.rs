@@ -24,4 +24,5 @@ mod own_polls;
 mod polls;
 mod publishing;
 mod settings;
+mod succession;
 mod suspension;

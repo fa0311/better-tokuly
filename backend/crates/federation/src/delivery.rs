@@ -14,11 +14,11 @@
 //! Every attempt asks again whether it may still go: a note's Create or
 //! Update only while that publication of the note stands (an Update only while there is no newer one, which it would
 //! undo), its Delete only while the note is withdrawn, a Follow only
-//! while that follow stands, a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
+//! while that follow stands, an Undo or a Reject of one only while no later one took its place (it would end that one), a vote only while the poll runs and still asks what was answered and neither of the two blocked the other, a Move only while the account has moved there and the new one confirms it, an account's activities only while it
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
-//! ends ([`crate::standing`]). What is said of a note goes to a server one after the other, and a Move after the
-//! account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
+//! ends ([`crate::standing`]). What is said of a note, or of who follows whom, goes to a server one after the other, and
+//! a Move after the account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
 //! server may not have been done with the note ([`until_done_with`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
@@ -30,7 +30,7 @@
 //! Which servers hold a note is kept with it (`federation_note_inboxes`): an
 //! inbox is written down just before a Create or Update is sent there, because one whose
 //! answer never came may have it too, and forgotten once the Delete of the note
-//! or of its author was taken there, or given up on.
+//! or of its author was taken there, or given up on (of a note that may be published again: only once it was taken).
 use std::time::Duration;
 
 use axum::http::Method;
@@ -109,6 +109,8 @@ pub(crate) enum Audience {
     Note(Uuid),
     /// An edit of a note: like the note, and the servers that hold it.
     NoteEdited(Uuid),
+    /// A note that was withdrawn and is published again, for whoever may have it from before: the servers that hold it.
+    NoteHeld(Uuid),
     /// A note is gone: the servers that hold it, and the followers and everyone it
     /// named, moved or in a block too.
     NoteGone(Uuid),
@@ -144,6 +146,7 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
         Audience::Profile => ("", ACTIVE, "", None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
         Audience::NoteEdited(note_id) => (NAMED_UNBLOCKED, ACTIVE, HOLDING, Some(note_id)),
+        Audience::NoteHeld(note_id) => ("", "WHERE false", HOLDING, Some(note_id)),
         Audience::NoteGone(note_id) => (NAMED, "", HOLDING, Some(note_id)),
     };
     let mut inboxes: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -255,13 +258,20 @@ async fn store(
 }
 
 /// The Delete of a note, or of an account with its notes, is settled: its inbox
-/// no longer counts as holding what is still withdrawn.
-async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResult<()> {
+/// no longer counts as holding what is still withdrawn. `taken`: not given up on. A server that never took the Delete of
+/// a note that may be published again goes on holding what it said before, and is told what it says then.
+async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow, taken: bool) -> AppResult<()> {
     let (sql, of) = match delivery.kind.as_str() {
         // The lock: a note published again now is sent there only after this.
-        "delete" => (
+        "delete" if taken => (
             "WITH withdrawn AS (
                  SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'withdrawn' FOR SHARE)
+             DELETE FROM federation_note_inboxes i USING withdrawn w WHERE i.note_id = w.note_id AND i.inbox = $2",
+            delivery.note_id,
+        ),
+        "delete" => (
+            "WITH withdrawn AS (
+                 SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'withdrawn' AND deleted FOR SHARE)
              DELETE FROM federation_note_inboxes i USING withdrawn w WHERE i.note_id = w.note_id AND i.inbox = $2",
             delivery.note_id,
         ),
@@ -308,6 +318,36 @@ pub(crate) struct DeliveryRow {
     pub attempt_count: i32,
     /// A Delete that was taken, and goes a second time.
     pub once_more: bool,
+}
+
+/// Why an `Undo` or a `Reject` of a follow is not sent.
+const FOLLOWED_ANEW: &str = "there is a later follow";
+
+/// The follow that a `Follow`, its `Undo`, an `Accept` or a `Reject` is about.
+struct FollowSaid<'a> {
+    id: &'a str,
+    follower: &'a str,
+    followed: &'a str,
+    /// Which of the two is not an account of this server.
+    elsewhere: &'a str,
+    /// The kind of delivery that says the opposite.
+    other_kind: &'static str,
+}
+
+impl<'a> FollowSaid<'a> {
+    fn of(delivery: &'a DeliveryRow) -> Option<Self> {
+        let (follow, other_kind) = match delivery.kind.as_str() {
+            "follow" => (&delivery.activity, "undo_follow"),
+            "undo_follow" => (&delivery.activity["object"], "follow"),
+            "accept" => (&delivery.activity["object"], "reject"),
+            "reject" => (&delivery.activity["object"], "accept"),
+            _ => return None,
+        };
+        let (follower, followed) = (follow["actor"].as_str()?, follow["object"].as_str()?);
+        let ours = matches!(other_kind, "follow" | "undo_follow");
+        let elsewhere = if ours { followed } else { follower };
+        Some(Self { id: follow["id"].as_str()?, follower, followed, elsewhere, other_kind })
+    }
 }
 
 /// How long after what comes first was taken, or after the next attempt at it, the activity that waits for it goes or
@@ -429,7 +469,7 @@ impl Federation {
                 .await?;
                 return Ok(Wanted::unless(again, "the note is published again"));
             }
-            "undo_follow" => return Ok(Wanted::Yes),
+            "undo_follow" => return Ok(Wanted::unless(self.followed_anew(user_id, delivery).await?, FOLLOWED_ANEW)),
             _ => {}
         }
         if !self.cfg.enabled {
@@ -462,6 +502,9 @@ impl Federation {
             let target = delivery.activity["target"].as_str().unwrap_or_default();
             let stands = self.move_still_stands(&account, target).await?;
             return Ok(Wanted::unless(!stands, "the move no longer stands"));
+        }
+        if delivery.kind == "reject" && self.followed_anew(user_id, delivery).await? {
+            return Ok(Wanted::No(FOLLOWED_ANEW));
         }
         if delivery.kind == "accept" {
             // It may have been held for long: they may have unfollowed since.
@@ -512,6 +555,28 @@ impl Federation {
             }
         }
         Ok(Wanted::Yes)
+    }
+
+    /// Whether the two accounts whose follow the `Undo` or `Reject` ends have a later one, asked for or standing. Mastodon
+    /// and Misskey end whatever follow there is between them, not the one that is named: the new one would go. It goes
+    /// out itself, or came from there, and they take it whether they have the old one or not.
+    async fn followed_anew(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<bool> {
+        let Some(follow) = FollowSaid::of(delivery) else { return Ok(false) };
+        let sql = match delivery.kind.as_str() {
+            "undo_follow" => {
+                "SELECT EXISTS (SELECT 1 FROM federation_following WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)"
+            }
+            _ => {
+                "SELECT EXISTS (SELECT 1 FROM federation_followers WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)
+                     OR EXISTS (SELECT 1 FROM federation_follow_requests WHERE user_id = $1 AND actor_uri = $2 AND follow_id <> $3)"
+            }
+        };
+        Ok(sqlx::query_scalar(sql)
+            .bind(user_id)
+            .bind(follow.elsewhere)
+            .bind(follow.id)
+            .fetch_one(&self.core.db)
+            .await?)
     }
 
     /// Signs and sends one attempt.
@@ -567,8 +632,32 @@ impl Federation {
     /// - A `Move` waits for every `Update` of the account, which says first that it moved. No longer: Mastodon and
     ///   Misskey do not need the one to be done with the other.
     ///
+    /// - A `Follow` and its `Undo`, and an `Accept` and a `Reject`, wait for the other of the pair about the same two
+    ///   accounts while it is being sent or may just have been taken: whichever is done last there is what stands.
+    ///
     /// Only for older ones, so that no two wait for each other.
     async fn after_what_comes_first(&self, user_id: Uuid, delivery: &DeliveryRow) -> AppResult<Option<DateTime<Utc>>> {
+        if let Some(follow) = FollowSaid::of(delivery) {
+            return Ok(sqlx::query_scalar(
+                "SELECT max(CASE WHEN claimed_at > now() - interval '5 minutes' THEN now() + $4 ELSE sent_at + $3 END)
+                 FROM federation_deliveries
+                 WHERE user_id = $1 AND inbox = $2 AND note_id IS NULL AND id < $5 AND kind = $6
+                   AND CASE kind WHEN 'follow' THEN activity ELSE activity -> 'object' END
+                       @> jsonb_build_object('actor', $7::text, 'object', $8::text)
+                   AND (sent_at > now() - $3
+                     OR (status IN ('pending', 'retrying') AND claimed_at > now() - interval '5 minutes'))",
+            )
+            .bind(user_id)
+            .bind(&delivery.inbox)
+            .bind(AFTER_THE_FIRST)
+            .bind(WHILE_ONE_IS_SENT)
+            .bind(delivery.id)
+            .bind(follow.other_kind)
+            .bind(follow.follower)
+            .bind(follow.followed)
+            .fetch_one(&self.core.db)
+            .await?);
+        }
         let waits = match (delivery.kind.as_str(), delivery.note_id) {
             ("move", _) => sqlx::query_scalar(
                 "SELECT max(GREATEST(retry_at, now())) + $3 FROM federation_deliveries
@@ -749,9 +838,9 @@ impl Federation {
         .bind(again.is_some())
         .execute(&mut *tx)
         .await?;
-        // Taken back there, or it never will be. Not sent, the server still holds it.
+        // Taken back there, or it never will be. Cancelled, the server still holds it.
         if next.is_none() && !matches!(outcome, Outcome::Cancelled(_)) {
-            forget_inbox(&mut tx, delivery).await?;
+            forget_inbox(&mut tx, delivery, *outcome == Outcome::Delivered).await?;
         }
         if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
         {

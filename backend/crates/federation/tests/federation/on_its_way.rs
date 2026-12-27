@@ -366,6 +366,9 @@ async fn a_note_that_comes_back_waits_for_its_last_deletion() {
     ctx.all_is_worked_through(&yui).await;
     attempt(&ctx, &yui).await;
     assert_eq!(told(&remote), ["Create", "Delete", "Delete", "Create"]);
+    // It was not known to be gone there when the note came back.
+    ctx.time_passes(&yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["update"]);
     assert!(ctx.pending(&yui).await.is_empty());
     assert_eq!(held(&ctx, note).await, 1);
     let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = $1")

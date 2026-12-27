@@ -171,7 +171,7 @@ async fn a_note_that_is_everyones_again_is_not_deleted_by_the_withdrawal_before(
     // Its Delete has not gone out yet when everyone may see it again.
     show("VISIBILITY_PUBLIC").await;
     assert_eq!(ctx.fed.deliver(delete).await.unwrap(), Some(Outcome::Cancelled("the note is published again")));
-    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
+    assert_eq!(ctx.deliver_all(&yui).await, ["create", "update"]);
     assert_eq!(held_at(&ctx, note).await, [shared_inbox(&remote)], "it still has it");
 }
 

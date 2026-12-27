@@ -39,7 +39,7 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   author has unfollowed, moved, or been removed or blocked. Those are the servers it was sent to and
   those of the accounts that liked, boosted or answered it. The first are kept per note
   (`federation_note_inboxes`), each written before the first attempt, because an inbox whose answer never came
-  may have taken the note, and forgotten once the deletion was taken there or given up on. An edit goes to a
+  may have taken the note, and forgotten once the deletion was taken there (or given up on, of a note that was deleted for good). An edit goes to a
   blocked account's server too: it replaces words that are public and already there. The account's farewell,
   and a new key before it, go to the servers of all its notes together, to its followers and to whom its notes
   named. A server that fetched a note by itself and shows no sign of it is not known, and not told.
@@ -194,7 +194,18 @@ back goes a minute after the last `Delete`, the second one included.
 One thing it does wait for: a server that is still to be told of [a new key](#a-replaced-key) would refuse the `Delete` signed with
 it, so there it goes with everything else, ten minutes after that server took the `Update`.
 
-A note that comes back is not seen again on Mastodon: it keeps a `Tombstone` of the address and refuses every later `Create`.
+**A note that comes back** where its `Delete` did not arrive is still there as it was, and a `Create` of a note a server has
+changes nothing on it. Everyone the note goes to gets the `Create`, since it may never have arrived, and every server that may
+hold it from before an `Update` after that, with what the note says now (`Audience::NoteHeld`). A `Delete` that was given up on
+leaves the server among those (`federation_note_inboxes`), unless the note was deleted for good. Misskey takes no edit of a note, so there the
+text stays as it was, as after any edit. A note that was withdrawn with its account, and whose server did not get the
+farewell because the account was turned on again, gets its own `Delete` there when it is deleted.
+
+**Who follows whom** goes one after the other too: a `Follow` and its `Undo`, an `Accept` and a `Reject`. Both servers end whatever
+follow there is between the two accounts, whichever the `Undo` or the `Reject` names, so one that is still on its way when the same two
+have a new follow, or a new request, is not sent any more.
+
+A note whose `Delete` arrived is not seen again on Mastodon when it comes back: it keeps a `Tombstone` of the address and refuses every later `Create`.
 
 | | Mastodon 5.0.4 | Misskey 2026.12.0 |
 |---|---|---|

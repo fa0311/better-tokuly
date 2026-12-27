@@ -5,7 +5,8 @@
 //! federates and everyone may see it; edited publications are sent again
 //! (`Update`); one that is deleted, or that nobody outside its audience may
 //! see any more (narrowed, the account locked), is withdrawn (`Delete`),
-//! and published again if it becomes everyone's once more. Notes older than
+//! and published again if it becomes everyone's once more: with a `Create`, and an `Update` for the servers that
+//! did not take the `Delete` before, which have it as it was. Notes older than
 //! the opt-in are never sent, only listed in the outbox.
 //!
 //! The new counts of its poll go out as an `Update` too ([`crate::polls`] says when). Of several `Update`s on their way
@@ -341,6 +342,27 @@ impl Federation {
         let inboxes = delivery::inboxes(&mut tx, author_id, audience).await?;
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;
+        if kind == "create" {
+            // Whoever may have it from before it was withdrawn takes no `Create` of it: that the note says something
+            // else now is told with an `Update`, which goes after it. The edit's own event finds it sent.
+            let holding = delivery::inboxes(&mut tx, author_id, Audience::NoteHeld(note_id)).await?;
+            if !holding.is_empty() {
+                let stamp = format!("{generation}.{}", note.version);
+                let update = documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp);
+                sqlx::query("UPDATE federation_notes SET newest_update = $2 WHERE note_id = $1")
+                    .bind(note_id)
+                    .bind(update["id"].as_str().unwrap_or_default())
+                    .execute(&mut *tx)
+                    .await?;
+                let out = Outgoing {
+                    user_id: author_id,
+                    kind: "update",
+                    activity: &update,
+                    note: Some((note_id, generation)),
+                };
+                delivery::queue(&mut tx, &out, &holding).await?;
+            }
+        }
         tx.commit().await?;
         // The note was read before, and other servers may have been asked since.
         self.look_once_more(note_id, author_id, actor.actor_id).await
@@ -415,7 +437,8 @@ impl Federation {
     }
 
     /// Sends a Delete for the note if it is published (`deleted`: it never
-    /// comes back). Goes out whatever the account's standing, while it federates.
+    /// comes back). Goes out whatever the account's standing, while it federates. One that is withdrawn already may still
+    /// be held somewhere (the account was turned off and on again before a server took its farewell): there it goes too.
     async fn withdraw_note(&self, note_id: Uuid, author_id: Uuid, deleted: bool) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let withdrawn: Option<(bool, i32)> = sqlx::query_as(
@@ -429,14 +452,9 @@ impl Federation {
         .bind(deleted)
         .fetch_optional(&mut *tx)
         .await?;
-        if withdrawn.is_some() {
-            // What the note said leaves the delivery log at once.
-            delivery::forget_notes(&mut tx, author_id, Some(note_id)).await?;
-        }
-        let Some((true, generation)) = withdrawn else {
-            tx.commit().await?;
-            return Ok(());
-        };
+        let Some((stood, generation)) = withdrawn else { return Ok(()) };
+        // What the note said leaves the delivery log at once.
+        delivery::forget_notes(&mut tx, author_id, Some(note_id)).await?;
         let account: Option<(bool, Uuid)> =
             sqlx::query_as("SELECT enabled, actor_id FROM federation_accounts WHERE user_id = $1")
                 .bind(author_id)
@@ -444,7 +462,8 @@ impl Federation {
                 .await?;
         if let Some((true, actor_id)) = account {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
-            let inboxes = delivery::inboxes(&mut tx, author_id, Audience::NoteGone(note_id)).await?;
+            let audience = if stood { Audience::NoteGone(note_id) } else { Audience::NoteHeld(note_id) };
+            let inboxes = delivery::inboxes(&mut tx, author_id, audience).await?;
             let note = Some((note_id, generation));
             let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note };
             delivery::queue(&mut tx, &out, &inboxes).await?;
