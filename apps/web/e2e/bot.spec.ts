@@ -360,7 +360,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 6 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 7 },
       me,
     );
     await rpc(
@@ -554,7 +554,7 @@ test("with the person's leave, Tokuly Bot says where friends are who let AI serv
         friend,
       );
     }
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, ren);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 6 }, ren);
 
     await page.goto("/settings/chat-ai");
     const section = page.getByTestId("bot-settings");
@@ -604,7 +604,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 6 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 7 },
       me,
     );
     const info = page.getByRole("button", { name: "軽音部のトーク情報" });
@@ -638,7 +638,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await page.screenshot({ path: testInfo.outputPath("instructions-answered.png") });
 
     // Aoi saved first: theirs is shown, and what the person wrote stays.
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, aoi);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 6 }, aoi);
     await rpc(
       request,
       `${ASSIST}/SetBotInstructions`,
@@ -762,7 +762,7 @@ test("what was missed in a group is summed up for the reader alone, and can be s
         { name: "放課後メンバー", memberIds: [aoi.userId, ren.userId] },
         me,
       );
-      await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 5 }, aoi);
+      await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 6 }, aoi);
       const say = (text: string, who: Account) =>
         rpc(
           request,

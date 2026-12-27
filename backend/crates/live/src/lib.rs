@@ -22,6 +22,7 @@
 //! |---|---|
 //! | [`access`] | who may see a stream, as code and as SQL predicates; chat standing |
 //! | [`streams`] | stream rows, lookups, create / update / delete, stream keys |
+//! | [`stream_keys`] | the keys of a stream, one per access, and who publishes with which |
 //! | [`lifecycle`] | going on air, ending, following the media server, viewer samples, the media timeline |
 //! | [`media_server`], [`hooks`] | MediaMTX: URLs handed to clients, its control API, the auth hook it calls |
 //! | [`ladder`], `hls` | the lower qualities of a stream on air, and the HLS playback that offers them |
@@ -64,6 +65,7 @@ pub mod polls;
 pub mod raids;
 pub mod recordings;
 pub mod search;
+pub mod stream_keys;
 pub mod streams;
 pub mod subjects;
 pub mod tiers;
@@ -81,7 +83,7 @@ mod stream_svc;
 pub use config::LiveConfig;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
-pub const SEALED: &[tokuly_core::rekey::Sealed] = &[streams::SEALED, overlays::SEALED];
+pub const SEALED: &[tokuly_core::rekey::Sealed] = &[stream_keys::SEALED, overlays::SEALED];
 
 pub struct LiveInner {
     pub core: Core,
@@ -128,6 +130,7 @@ impl Live {
             Copied::json("live_clips", "live:clip:", &["thumbnail"]),
         ]);
         overlays::register_guards(&core);
+        core.api_tokens.when_access_ends(Arc::new(stream_keys::AccessKeys));
         if !cfg.media_server_configured() {
             tracing::info!(
                 "no media server configured (TOKULY_MEDIAMTX_API_URL): streams can be managed but not go on air"

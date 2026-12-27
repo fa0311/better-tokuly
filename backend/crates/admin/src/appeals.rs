@@ -23,7 +23,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
-    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
+    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC},
     text::clean,
 };
 use tokuly_identity::session_source::AccountChanged;
@@ -36,7 +36,7 @@ use crate::{
     Admin,
     actions::{ActionRow, action_columns},
     audit::Audit,
-    notices,
+    notices::{self, Content},
     resolution::{Resolution, action_name},
     sanctions::{Sanction, Target},
     staff::{self, Staff, suspension_duration},
@@ -94,8 +94,8 @@ pub(crate) struct Answer<'a> {
     pub outcome: AppealOutcome,
     pub answer: &'a str,
     pub note: &'a str,
-    /// Reversed, but the content cannot come back.
-    pub content_lost: bool,
+    /// What becomes of the content, where a removal is reversed.
+    pub content: Content,
     /// What takes the decision's place.
     pub replacement: Option<&'a ActionRow>,
 }
@@ -107,7 +107,7 @@ pub(crate) struct AnsweredAppeal {
     decided: ModerationActionKind,
     outcome: AppealOutcome,
     answer: String,
-    content_lost: bool,
+    content: Content,
 }
 
 /// A moderator's answer, validated.
@@ -522,7 +522,7 @@ impl Admin {
             outcome: verdict.outcome,
             answer: &verdict.answer,
             note: &verdict.note,
-            content_lost: done.content_lost,
+            content: done.content,
             replacement: done.replacement.as_ref(),
         };
         let answered = self.record_answer(&mut tx, staff, &decision, answer).await?;
@@ -584,7 +584,7 @@ impl Admin {
             ..Sanction::direct(&verdict.answer, &verdict.note, self.cfg.moderation_appeal_days)
         };
         if decision.is(REMOVE_CONTENT) {
-            done.content_lost = !self.give_back(conn, staff, decision).await?;
+            done.content = self.give_back(conn, staff, decision).await?;
         }
         if decision.is(MARK_ADULTS_ONLY)
             && let Some((subject_type, subject_id)) = decision.subject()
@@ -614,21 +614,26 @@ impl Admin {
         Ok(done)
     }
 
-    /// Gives back what a removal took. `false` when it was not kept.
-    async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<bool> {
-        let Some((subject_type, subject_id)) = decision.subject() else { return Ok(false) };
-        if !takedown::reverse(conn, decision.id).await? {
-            return Ok(false);
+    /// Gives back what a removal took, or has it wait for what it hangs on, where
+    /// that is down itself.
+    async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<Content> {
+        let Some((subject_type, subject_id)) = decision.subject() else { return Ok(Content::Lost) };
+        let reversal = takedown::reverse(&self.core.takedowns, &mut *conn, decision.id).await?;
+        let waits_for = reversal.handed_over.as_ref().map(|handed| handed.to);
+        if let Some(handed) = &reversal.handed_over {
+            self.hand_uploads_over(&mut *conn, handed).await?;
+        } else if let Some(restored) = &reversal.given_back {
+            core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", subject_id), Some(staff.id), restored)
+                .await?;
+        } else {
+            return Ok(Content::Lost);
         }
-        let restored = Restored { action_id: decision.id, subject_type, subject_id };
-        core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", subject_id), Some(staff.id), &restored)
-            .await?;
         Audit::by(staff, "content.restored")
             .subject(subject_type, subject_id, decision.target_user_id, decision.target_hidden)
-            .after(serde_json::json!({ "action_id": decision.id }))
+            .after(serde_json::json!({ "action_id": decision.id, "waits_for": waits_for }))
             .record(conn)
             .await?;
-        Ok(true)
+        Ok(if waits_for.is_some() { Content::Waits } else { Content::Back })
     }
 
     /// Writes the answer to the open appeal against `decision` and tells the
@@ -651,19 +656,13 @@ impl Admin {
         .bind(answer.outcome as i32)
         .bind(answer.answer)
         .bind(answer.note)
-        .bind(answer.content_lost)
+        .bind(answer.content == Content::Lost)
         .fetch_optional(&mut *conn)
         .await?;
         let Some((appeal_id, appellant_id)) = answered else { return Ok(None) };
         let decided = kind_of(decision);
-        let notice = notices::appeal_answered(
-            appellant_id,
-            decision.id,
-            decided,
-            answer.outcome,
-            answer.answer,
-            answer.content_lost,
-        );
+        let notice =
+            notices::appeal_answered(appellant_id, decision.id, decided, answer.outcome, answer.answer, answer.content);
         outbound::notify(&mut *conn, &notice).await?;
         Audit::by(staff, "appeal.answered")
             .appeal(appeal_id, decision)
@@ -672,7 +671,7 @@ impl Admin {
             .after(serde_json::json!({
                 "outcome": outcome_name(answer.outcome),
                 "replaced_by": answer.replacement.map(|action| action.id),
-                "content_lost": answer.content_lost,
+                "content_lost": answer.content == Content::Lost,
                 "note": answer.note,
             }))
             .record(&mut *conn)
@@ -682,7 +681,7 @@ impl Admin {
             decided,
             outcome: answer.outcome,
             answer: answer.answer.to_owned(),
-            content_lost: answer.content_lost,
+            content: answer.content,
         }))
     }
 
@@ -720,7 +719,7 @@ impl Admin {
             answered.decided,
             answered.outcome,
             &answered.answer,
-            answered.content_lost,
+            answered.content,
             standing,
         );
         self.queue_mail(tx, &target, mail).await
@@ -789,7 +788,7 @@ struct Done {
     replacement: Option<ActionRow>,
     /// To announce after the commit.
     changed: Option<AccountChanged>,
-    content_lost: bool,
+    content: Content,
 }
 
 pub(crate) fn kind_of(action: &ActionRow) -> ModerationActionKind {

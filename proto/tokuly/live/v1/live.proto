@@ -101,12 +101,17 @@ service LiveStreamService {
   // first, then the scheduled ones.
   rpc ListFriendStreams(ListFriendStreamsRequest) returns (ListFriendStreamsResponse);
   // Where and with which key the encoder of a stream of the caller
-  // publishes.
+  // publishes. The key is the caller's own: the person has one, and every
+  // API token or authorized application with the scope `live:broadcast`
+  // another, which ends at once when its access does (revoked, withdrawn,
+  // expired, or the scope no longer asked for). While somebody publishes, the
+  // media server refuses every other key. When a key ended on air without the
+  // person's doing, they get a notification of the kind `live.stream_key`.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED, MEDIA_SERVER_NOT_CONFIGURED
   // (unavailable).
   rpc GetIngestInfo(GetIngestInfoRequest) returns (GetIngestInfoResponse);
-  // Replaces the stream key; an encoder publishing with the old one is
-  // disconnected.
+  // Replaces the caller's stream key; an encoder publishing with the old one
+  // is disconnected. Other keys of the stream stay.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED.
   rpc RotateStreamKey(RotateStreamKeyRequest) returns (RotateStreamKeyResponse);
   // Puts a stream on air whose encoder is connected (needed with
