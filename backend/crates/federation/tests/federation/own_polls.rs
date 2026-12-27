@@ -21,7 +21,7 @@ use tower::ServiceExt;
 
 use crate::common::*;
 
-const ALWAYS: &str = "POLL_RESULTS_VISIBILITY_ALWAYS";
+pub const ALWAYS: &str = "POLL_RESULTS_VISIBILITY_ALWAYS";
 const AFTER_VOTING: &str = "POLL_RESULTS_VISIBILITY_AFTER_VOTING";
 const AFTER_END: &str = "POLL_RESULTS_VISIBILITY_AFTER_END";
 
@@ -43,7 +43,7 @@ async fn asked(ctx: &Ctx, user: &TestUser, multiple: bool, results: &str) -> Uui
 }
 
 /// Yui, whom bob of the server follows.
-async fn asking(ctx: &Ctx) -> (TestUser, Remote) {
+pub async fn asking(ctx: &Ctx) -> (TestUser, Remote) {
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
     follower(ctx, &yui, &remote, "bob").await;
@@ -71,7 +71,7 @@ async fn mastodon_vote(ctx: &Ctx, remote: &Remote, name: &str, author: &TestUser
     })
 }
 
-async fn voted(ctx: &Ctx, remote: &Remote, name: &str, author: &TestUser, note: Uuid, choice: &str) -> u16 {
+pub async fn voted(ctx: &Ctx, remote: &Remote, name: &str, author: &TestUser, note: Uuid, choice: &str) -> u16 {
     let vote = mastodon_vote(ctx, remote, name, author, note, choice).await;
     ctx.send(remote.signed(name, "/ap/inbox", &vote)).await.status.as_u16()
 }
@@ -95,7 +95,7 @@ async fn voters(ctx: &Ctx, note: Uuid) -> i64 {
 }
 
 /// The job that tells the counts, if one waits: taken and done, whenever it is due. When it was due.
-async fn tell_counts(ctx: &Ctx, user: &TestUser, note: Uuid) -> Option<Time> {
+pub async fn tell_counts(ctx: &Ctx, user: &TestUser, note: Uuid) -> Option<Time> {
     let job: Option<(Time, Value)> =
         sqlx::query_as("DELETE FROM graphile_worker._private_jobs WHERE key = $1 RETURNING run_at, payload::jsonb")
             .bind(format!("{}:{note}", JobKind::worker("federation.tell_counts").name()))
@@ -116,7 +116,7 @@ async fn end(ctx: &Ctx, note: Uuid) {
 }
 
 /// The poll's end comes. Another test may be the one that closes it.
-async fn close(ctx: &Ctx, note: Uuid) {
+pub async fn close(ctx: &Ctx, note: Uuid) {
     end(ctx, note).await;
     ctx.notes_domain.close_polls().await.unwrap();
     for _ in 0..100 {
@@ -134,7 +134,7 @@ async fn close(ctx: &Ctx, note: Uuid) {
 }
 
 /// What a document says of the votes: `None` for a choice without a number.
-fn counts(question: &Value) -> Vec<Option<i64>> {
+pub fn counts(question: &Value) -> Vec<Option<i64>> {
     let options = question["oneOf"].as_array().or_else(|| question["anyOf"].as_array()).unwrap();
     options.iter().map(|option| option["replies"]["totalItems"].as_i64()).collect()
 }
@@ -491,11 +491,25 @@ async fn a_picture_with_a_title_is_a_post() {
 }
 
 /// The notes domain, whose next answer about a note is kept back until it is let on.
-struct SlowOnce {
+pub struct SlowOnce {
     notes: tokuly_notes::Notes,
     slow: AtomicBool,
-    read: Notify,
-    go_on: Notify,
+    pub read: Notify,
+    pub go_on: Notify,
+}
+
+impl SlowOnce {
+    /// In the place of `ctx`'s notes domain from now on.
+    pub fn of(ctx: &Ctx) -> Arc<Self> {
+        let slow = Arc::new(Self {
+            notes: ctx.notes_domain.clone(),
+            slow: AtomicBool::new(true),
+            read: Notify::new(),
+            go_on: Notify::new(),
+        });
+        ctx.fed.set_public_notes(slow.clone());
+        slow
+    }
 }
 
 #[async_trait::async_trait]
@@ -533,13 +547,7 @@ async fn an_edit_while_the_counts_are_told_is_not_undone() {
     let (yui, remote) = asking(&ctx).await;
     let note = asked(&ctx, &yui, false, ALWAYS).await;
     voted(&ctx, &remote, "bob", &yui, note, "海").await;
-    let slow = Arc::new(SlowOnce {
-        notes: ctx.notes_domain.clone(),
-        slow: AtomicBool::new(true),
-        read: Notify::new(),
-        go_on: Notify::new(),
-    });
-    ctx.fed.set_public_notes(slow.clone());
+    let slow = SlowOnce::of(&ctx);
     let editing = async {
         slow.read.notified().await;
         ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
