@@ -481,7 +481,7 @@ const START: readonly Action<"start">[] = [
   // `QuestionService`, `PromptService`
   { id: "askBox" },
   { id: "prompt" },
-  // `SpaceService/CreateSpace`, now or for later
+  // `SpaceService/CreateSpace` now, `SpaceService/ScheduleSpace` for later
   { id: "space" },
   { id: "spaceLater" },
   // `SchoolService`

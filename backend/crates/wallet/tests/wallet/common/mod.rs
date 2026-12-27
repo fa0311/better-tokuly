@@ -8,7 +8,7 @@ use std::{
 
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_proto::wallet::*;
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{RpcError, TestApp, TestUser};
 use tokuly_wallet::{Checkout, PaymentProvider, PaymentState, PurchaseOrder, Wallet, WalletConfig, ledger};
 
 pub const MIGRATIONS: &[&str] = &["0001", "0100", "0400", "1400"];
@@ -222,4 +222,55 @@ pub async fn package(app: &TestApp, sku: &str) -> CoinPackage {
         .into_iter()
         .find(|package| package.sku == sku)
         .unwrap_or_else(|| panic!("package {sku} is on sale"))
+}
+
+/// Starting to buy `package` as a screen that shows it does.
+pub fn buying(package: &CoinPackage) -> StartPurchaseRequest {
+    StartPurchaseRequest {
+        package_id: package.id.clone(),
+        expected_price: package.price_minor,
+        expected_currency: package.currency.clone(),
+        expected_coins: package.coins + package.bonus_coins,
+        ..Default::default()
+    }
+}
+
+/// Asking for a payout of `coins` where the money for them is as many yen (the default rate).
+pub fn paying_out(coins: i64) -> RequestPayoutRequest {
+    RequestPayoutRequest {
+        coins,
+        expected_price: coins,
+        expected_currency: "JPY".into(),
+        method: PayoutMethod::PAYOUT_METHOD_BANK_TRANSFER.into(),
+        destination: "銀行 1234567".into(),
+        ..Default::default()
+    }
+}
+
+pub async fn save_package(app: &TestApp, admin: &TestUser, package: CoinPackage) -> Result<CoinPackage, RpcError> {
+    let response: SaveCoinPackageResponse = app
+        .call(
+            &format!("{ADMIN}/SaveCoinPackage"),
+            Some(admin),
+            &SaveCoinPackageRequest { package: package.into(), ..Default::default() },
+        )
+        .await?;
+    Ok(response.package.into_option().unwrap())
+}
+
+pub fn new_package(sku: &str) -> CoinPackage {
+    CoinPackage {
+        sku: sku.to_owned(),
+        coins: 250,
+        bonus_coins: 5,
+        price_minor: 250,
+        currency: "JPY".into(),
+        sort_order: 15,
+        active: true,
+        ..Default::default()
+    }
+}
+
+pub fn unique_sku(tag: &str) -> String {
+    format!("{tag}_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase())
 }

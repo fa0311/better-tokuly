@@ -7,8 +7,8 @@ function call(method, body) {
   });
   if (!response.ok) throw new Error(`${method}: ${response.status} ${response.body}`);
 }
-call("tokuly.wallet.v1.WalletService/StartPurchase", {
-  packageId: output.hundred,
-  idempotencyKey: `maestro-more-${output.me}`,
-});
+call(
+  "tokuly.wallet.v1.WalletService/StartPurchase",
+  Object.assign({ idempotencyKey: `maestro-more-${output.me}` }, JSON.parse(output.hundred)),
+);
 call("tokuly.wallet.v1.WalletService/SetSpendingLimit", { limitYen: "0" });

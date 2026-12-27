@@ -259,15 +259,14 @@ impl Ctx {
 
     /// Schedules a room an hour from now.
     pub async fn schedule(&self, host: &TestUser, title: &str, audience: SpaceAudience) -> Space {
-        let request = CreateSpaceRequest {
+        let request = ScheduleSpaceRequest {
             title: title.to_owned(),
             audience: audience.into(),
             scheduled_at: tokuly_core::time::ts(chrono::Utc::now() + chrono::Duration::hours(1)),
             ..Default::default()
         };
-        let response: CreateSpaceResponse =
-            self.call("Space", "CreateSpace", host, &request).await.expect("schedule room");
-        assert!(response.credentials.is_unset(), "nobody enters a room that has not started");
+        let response: ScheduleSpaceResponse =
+            self.call("Space", "ScheduleSpace", host, &request).await.expect("schedule room");
         space_of(&response.space)
     }
 

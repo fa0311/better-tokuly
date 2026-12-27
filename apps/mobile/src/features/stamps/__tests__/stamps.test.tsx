@@ -54,13 +54,13 @@ const freePack = (installed: boolean) =>
     stamps: [item("s1", "にゃー")],
   });
 
-const paidPack = (owned: boolean) =>
+const paidPack = (owned: boolean, price = 100) =>
   create(stamp.PackSchema, {
     summary: {
       id: "p1",
       shortId: "neko",
       name: "ねこスタンプ",
-      price: 100,
+      price,
       stampCount: 1,
       status: stamp.PackStatus.PUBLISHED,
       viewer: { installed: owned, owned, usable: owned },
@@ -70,9 +70,10 @@ const paidPack = (owned: boolean) =>
 
 /**
  * The stamp services of one account; `switchOnInstall` lets the person switch before the answer,
- * `price` makes the pack a paid one and `coins` is the balance.
+ * `price` makes the pack a paid one and `coins` is the balance; `newPrice`, when given, is
+ * what it costs by the time somebody buys it.
  */
-function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
+function server({ switchOnInstall = false, price = 0, newPrice = 0, coins = 0n } = {}) {
   let switched = false;
   let installed = false;
   let favorites = ["s1"];
@@ -80,7 +81,7 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
   const calls: string[] = [];
   const client = {
     service: () => ({
-      getPack: async () => ({ pack: price ? paidPack(installed) : freePack(installed) }),
+      getPack: async () => ({ pack: price ? paidPack(installed, price) : freePack(installed) }),
       getBalance: async () => ({ balance: { coins } }),
       listCreatorPacks: async ({ userId }: { userId: string }) => {
         if (userId !== "u2") throw new ConnectError("", Code.NotFound);
@@ -109,6 +110,11 @@ function server({ switchOnInstall = false, price = 0, coins = 0n } = {}) {
       },
       purchasePack: async (request: { packId: string; expectedPrice: number }) => {
         calls.push(`buy ${request.packId} at ${request.expectedPrice}`);
+        price = newPrice || price;
+        if (request.expectedPrice !== price)
+          throw new ConnectError("now another", Code.FailedPrecondition, {
+            "x-tokuly-error": "PRICE_CHANGED",
+          });
         installed = true;
         return { pack: paidPack(true).summary };
       },
@@ -232,6 +238,24 @@ describe("PackScreen, a paid pack", () => {
     await waitFor(() => expect(calls).toEqual(["buy p1 at 100"]));
     expect(await screen.findByTestId("pack-uninstall")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("「ねこスタンプ」をゲット！🎉");
+  });
+
+  it("shows a price that changed in the open confirmation, and is bought once it is agreed to", async () => {
+    const calls = server({ price: 100, newPrice: 120, coins: 250n });
+    await show(<PackScreen packId="neko" />);
+    await fireEvent.press(await screen.findByTestId("pack-buy"));
+    expect(await screen.findByText("🪙 150")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("purchase-ok"));
+    await waitFor(() =>
+      expect(screen.getByTestId("purchase-wrong")).toHaveTextContent(/価格が変わったよ/),
+    );
+    expect(screen.getByTestId("purchase-price")).toHaveTextContent("🪙 120");
+    expect(screen.getByTestId("purchase-after")).toHaveTextContent("🪙 130");
+    expect(said).not.toHaveBeenCalled();
+    expect(calls).toEqual(["buy p1 at 100"]);
+    await fireEvent.press(screen.getByTestId("purchase-ok"));
+    await waitFor(() => expect(calls).toEqual(["buy p1 at 100", "buy p1 at 120"]));
+    expect(await screen.findByTestId("pack-uninstall")).toBeOnTheScreen();
   });
 
   it("sends someone short of coins to the coin shop", async () => {

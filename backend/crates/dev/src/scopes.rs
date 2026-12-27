@@ -242,6 +242,28 @@ const SCOPES: &[Scope] = &[
             "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
         ),
     },
+    // Announces a room, to everybody if it is public: `spaces:write` speaks of changing rooms, not of new ones.
+    Scope {
+        domain: "spaces",
+        power: "schedule",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたの名前でスペースを予定する、そのスペースに人を招待する",
+            "Plan audio rooms in your name and invite people to them",
+        ),
+    },
+    // Hears everybody inside and speaks as the person: `spaces:write` says that it cannot.
+    Scope {
+        domain: "spaces",
+        power: "join",
+        sensitive: true,
+        bots: Bots::Yes,
+        words: (
+            "あなたとしてスペースとたまり場に出入りして、中の人の声を聞く、あなたが話せるところで話す。その場でスペースを開いて人を招待すること、予定したスペースを始めること、ステージへの招待に答えることも含まれるよ",
+            "Enter and leave audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes opening a room on the spot and inviting people to it, starting the rooms you planned and answering invitations to the stage",
+        ),
+    },
     // Who watches which stream, and who is in whose chat.
     Scope {
         domain: "live",
@@ -787,14 +809,14 @@ mod tests {
     fn the_catalogue_and_the_access_table_agree() {
         let needed: std::collections::BTreeSet<String> = tokuly_core::api_access::classified()
             .filter_map(|(_, access)| match access {
-                Access::Scopes(scopes) | Access::OwnToken(scopes) => Some(scopes),
+                Access::Scopes(scopes) | Access::AnyScope(scopes) | Access::OwnToken(scopes) => Some(scopes),
                 _ => None,
             })
             .flatten()
             .collect();
         let offered: std::collections::BTreeSet<String> = catalogue().into_iter().map(|scope| scope.scope).collect();
         assert_eq!(offered, needed);
-        for gone in ["live:admin", "admin:read", "spaces:join"] {
+        for gone in ["live:admin", "admin:read"] {
             assert!(find(gone).is_none(), "{gone}");
         }
     }
@@ -819,6 +841,15 @@ mod tests {
         for said in ["Go on air", "raid", "a stream key of its own", "stops working at once when its access ends"] {
             assert!(en("live:broadcast").contains(said), "{said}");
         }
+        // A consent to change rooms was never one to announce them.
+        assert!(en("spaces:write").starts_with("Change, end and moderate your rooms"));
+        assert!(en("spaces:write").contains("cannot enter a room to listen or talk"));
+        for said in
+            ["Enter and leave", "hear everybody inside and speak", "opening a room on the spot and inviting people"]
+        {
+            assert!(en("spaces:join").contains(said), "{said}");
+        }
+        assert!(en("spaces:schedule").contains("Plan audio rooms in your name and invite people"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
@@ -844,6 +875,8 @@ mod tests {
             "stamp:write",
             "live:write",
             "live:broadcast",
+            "spaces:schedule",
+            "spaces:join",
         ] {
             assert!(allowed_for_bots(scope, false), "{scope}");
         }
