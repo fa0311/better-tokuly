@@ -122,16 +122,6 @@ pub struct LiveConfig {
     )]
     pub hls_url: String,
 
-    /// The media server's playback server (rewinding a stream on air).
-    #[arg(
-        id = "live_playback_url",
-        long = "live-playback-url",
-        env = "TOKULY_LIVE_PLAYBACK_URL",
-        value_parser = tokuly_core::host::setting,
-        default_value = "http://localhost:9996"
-    )]
-    pub playback_url: String,
-
     /// Where this server reaches the media server's RTMP and HLS itself, to
     /// make and pass on lower qualities, e.g. `rtmp://mediamtx:1935` and
     /// `http://mediamtx:8888`. Empty: where encoders and players do.
@@ -277,7 +267,6 @@ impl Default for LiveConfig {
             whip_url: "http://localhost:8889".to_owned(),
             whep_url: "http://localhost:8889".to_owned(),
             hls_url: "http://localhost:8888".to_owned(),
-            playback_url: "http://localhost:9996".to_owned(),
             mediamtx_rtmp_url: String::new(),
             mediamtx_hls_url: String::new(),
             ladder: DEFAULT_LADDER.split(',').map(str::to_owned).collect(),
@@ -351,7 +340,6 @@ impl LiveConfig {
             ("TOKULY_LIVE_WHIP_URL", &self.whip_url, &["http://", "https://"][..]),
             ("TOKULY_LIVE_WHEP_URL", &self.whep_url, &["http://", "https://"][..]),
             ("TOKULY_LIVE_HLS_URL", &self.hls_url, &["http://", "https://"][..]),
-            ("TOKULY_LIVE_PLAYBACK_URL", &self.playback_url, &["http://", "https://"][..]),
             ("TOKULY_MEDIAMTX_RTMP_URL", &self.internal_rtmp_url().to_owned(), &["rtmp://", "rtmps://"][..]),
             ("TOKULY_MEDIAMTX_HLS_URL", &self.internal_hls_url().to_owned(), &["http://", "https://"][..]),
         ] {

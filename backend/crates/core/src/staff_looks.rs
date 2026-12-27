@@ -12,7 +12,7 @@
 //! ```
 //!
 //! **Forgetting it does not go unnoticed.** Every RPC of staff is
-//! [`Caller::Staff`] or [`Caller::StaffLook`] in [`crate::api_access`];
+//! [`Caller::Staff`], [`Caller::StaffLook`] or [`Caller::StaffChange`] in [`crate::api_access`];
 //! `require_role` fails in any other. The interceptor every RPC passes
 //! ([`crate::validation::RequestChecks`]) hands a `StaffLook` call a mark,
 //! which recording sets, and refuses to give out an answer whose mark is not

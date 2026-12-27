@@ -55,7 +55,7 @@ const CALLS_PER_MINUTE: u32 = 120;
 const MAX_URL_LENGTH: usize = 2048;
 
 /// The kinds whose owner is public by the thing's nature: a profile is the
-/// person, and a note, a story and a moment carry their author's byline.
+/// person, and a note, a story, a moment and a drop carry their author's byline.
 /// Everything else may be written as a channel or anonymously, and a card
 /// must not say who is behind it.
 fn names_its_owner(kind: SubjectType) -> bool {
@@ -66,6 +66,7 @@ fn names_its_owner(kind: SubjectType) -> bool {
             | SubjectType::SUBJECT_TYPE_STORY
             | SubjectType::SUBJECT_TYPE_MOMENT
             | SubjectType::SUBJECT_TYPE_VLOG
+            | SubjectType::SUBJECT_TYPE_DROP
     )
 }
 
@@ -80,8 +81,7 @@ pub fn subject_of(input: &str, public_url: &str) -> Option<(SubjectType, String)
     if !Site::of_address(public_url).is_some_and(|own| own.has(&url)) {
         return None;
     }
-    let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
-    pages::named(&segments)
+    pages::named(&url)
 }
 
 fn state_of(state: State) -> SubjectState {
@@ -331,6 +331,9 @@ mod tests {
             ("/join/group/Ab12Cd34Ef56Gh78", SUBJECT_TYPE_GROUP_INVITE, "Ab12Cd34Ef56Gh78"),
             ("/moments/abc", SUBJECT_TYPE_MOMENT, "abc"),
             ("/vlog/abc", SUBJECT_TYPE_VLOG, "abc"),
+            ("/map?drop=abc", SUBJECT_TYPE_DROP, "abc"),
+            ("/map?place=abc", SUBJECT_TYPE_PLACE, "abc"),
+            ("/map?friend=abc", SUBJECT_TYPE_USER, "abc"),
             ("/g/neko", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/manage/roles", SUBJECT_TYPE_COMMUNITY, "neko"),
             ("/g/neko/t/bXou6FpLkfK", SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK"),
@@ -344,16 +347,20 @@ mod tests {
     fn what_a_domain_publishes_is_resolved_to_its_kind() {
         for thing in pages::PUBLISHED {
             let path = thing.path("aB3-x_9");
-            assert_eq!(named(&path), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
+            assert_eq!(named(path.as_str()), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
         }
+        assert_eq!(named(pages::map_place("abc").as_str()), Some((SubjectType::SUBJECT_TYPE_PLACE, "abc".to_owned())));
         use pages::community;
-        assert_eq!(named(&community::home("neko")), Some((SubjectType::SUBJECT_TYPE_COMMUNITY, "neko".to_owned())));
         assert_eq!(
-            named(&community::reply("neko", "bXou6FpLkfK", "0190a1b2")),
+            named(community::home("neko").as_str()),
+            Some((SubjectType::SUBJECT_TYPE_COMMUNITY, "neko".to_owned()))
+        );
+        assert_eq!(
+            named(community::reply("neko", "bXou6FpLkfK", "0190a1b2").as_str()),
             Some((SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK".to_owned()))
         );
         assert_eq!(
-            named(&community::event("neko", "abc")),
+            named(community::event("neko", "abc").as_str()),
             Some((SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
         );
     }
@@ -372,6 +379,10 @@ mod tests {
             "/live/clips/new",
             "/stamps/browse",
             "/places/new",
+            "/map",
+            "/map?panel=safety",
+            "/map?gathering=abc",
+            "/map/abc?drop=abc",
             "/plans/polls/abc",
             "/plans/calendar",
             "/news/sources",

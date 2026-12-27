@@ -14,7 +14,7 @@
 //! Everything else is the wallet's own product surface: three RPC services
 //! (`WalletService`, `EarningsService`, `WalletAdminService`) and the
 //! workers behind them.
-use std::{ops::Deref, sync::Arc};
+use std::{ops::Deref, sync::Arc, time::Duration};
 
 use anyhow::Context as _;
 use chrono_tz::Tz;
@@ -50,6 +50,7 @@ mod wallet_svc;
 mod workers;
 
 pub use config::WalletConfig;
+use providers::Provider;
 pub use providers::{Checkout, DevelopmentProvider, PaymentProvider, PaymentState, PurchaseOrder};
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
@@ -64,7 +65,7 @@ pub struct WalletInner {
     /// The daily bonus ladder parsed from the configuration; empty = disabled.
     daily_cycle: Vec<i64>,
     /// Enabled payment providers. The first one is the default.
-    providers: RwLock<Vec<Arc<dyn PaymentProvider>>>,
+    providers: RwLock<Vec<Provider>>,
 }
 
 /// The wallet domain. Cheap to clone.
@@ -94,12 +95,13 @@ impl Wallet {
             .decide_by_age(DecidedByAge::Payouts, cfg.payout_min_age)
             .context("TOKULY_WALLET_PAYOUT_MIN_AGE")?;
         let daily_cycle = cfg.daily_bonus_cycle()?;
-        let mut providers: Vec<Arc<dyn PaymentProvider>> = Vec::new();
+        let limit = Duration::from_secs(cfg.payment_provider_timeout_seconds);
+        let mut providers = Vec::new();
         if cfg.dev_provider_enabled(core.cfg.is_production()) {
             if core.cfg.is_production() {
                 tracing::warn!("the development payment provider is enabled in production: coins can be had for free");
             }
-            providers.push(Arc::new(DevelopmentProvider));
+            providers.push(Provider::new(Arc::new(DevelopmentProvider), limit));
         }
         core.content_tables.register(&[("wallet_entries", "wallet_entries")]);
         // The exporter lives inside `core`, so it must not hold a `Core` (or
@@ -162,7 +164,7 @@ impl Wallet {
     pub fn add_payment_provider(&self, provider: Arc<dyn PaymentProvider>) {
         let mut providers = self.providers.write();
         providers.retain(|existing| existing.name() != provider.name());
-        providers.push(provider);
+        providers.push(Provider::new(provider, Duration::from_secs(self.cfg.payment_provider_timeout_seconds)));
     }
 
     /// Names of the enabled payment providers, the default first.
@@ -170,12 +172,12 @@ impl Wallet {
         self.providers.read().iter().map(|provider| provider.name()).collect()
     }
 
-    pub(crate) fn provider(&self, name: &str) -> Option<Arc<dyn PaymentProvider>> {
+    pub(crate) fn provider(&self, name: &str) -> Option<Provider> {
         self.providers.read().iter().find(|provider| provider.name() == name).cloned()
     }
 
     /// The provider a purchase request asked for (empty name = the default).
-    pub(crate) fn resolve_provider(&self, name: &str) -> AppResult<Arc<dyn PaymentProvider>> {
+    pub(crate) fn resolve_provider(&self, name: &str) -> AppResult<Provider> {
         if name.is_empty() {
             let default = self.providers.read().first().cloned();
             return default.ok_or_else(|| {

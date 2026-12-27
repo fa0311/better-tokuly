@@ -893,8 +893,11 @@ async fn nobody_else_is_told_of_what_is_for_adults() {
     let minor = app.user_aged("minor", Some(17)).await;
     for person in [&adult, &minor] {
         sqlx::query(
-            "INSERT INTO dev_webhooks (account_id, url, description, event_types, secret_sealed, secret_hint)
-             VALUES ($1, 'https://hooks.example/tokuly', '', ARRAY['notification.created'], '', '')",
+            "WITH holder AS (INSERT INTO dev_webhook_holders (account_id) VALUES ($1) RETURNING id),
+                  destination AS (INSERT INTO dev_webhook_destinations (account_id, host) VALUES ($1, 'hooks.example') RETURNING id)
+             INSERT INTO dev_webhooks (holder_id, destination_id, url, description, event_types, secret_sealed, secret_hint)
+             SELECT holder.id, destination.id, 'https://hooks.example/tokuly', '', ARRAY['notification.created'], '', ''
+             FROM holder, destination",
         )
         .bind(person.id)
         .execute(&app.core.db)
@@ -912,7 +915,7 @@ async fn nobody_else_is_told_of_what_is_for_adults() {
                 "video.published",
                 Localized::same(title.clone()),
                 Localized::same("body"),
-                "/watch/1",
+                tokuly_core::pages::VIDEO.path("1"),
             )
             .actor(author.id)
             .subject(thing.kind, Uuid::parse_str(&thing.id).unwrap());

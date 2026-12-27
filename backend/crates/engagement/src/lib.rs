@@ -17,8 +17,8 @@
 //!   `"reaction_count"` (emoji, Unicode and custom), `"bookmark_count"`, `"share_count"` and the
 //!   delta. `comment_count` counts the comments in public view.
 //! - **Follow what users do** through the events in [`events`]
-//!   (`engagement.reaction.changed`, `engagement.bookmark.changed`,
-//!   `engagement.share.recorded`, `engagement.comment.published`, ...).
+//!   (`engagement.reaction.changed`, `engagement.share.recorded`,
+//!   `engagement.comment.published`, ...).
 //! - **Channel identities**: comments can be written as a channel. The video
 //!   domain owns channels and this crate may not depend on it, so the server
 //!   hands in a [`ChannelDirectory`] with [`Engagement::set_channel_directory`].
@@ -154,6 +154,7 @@ impl Engagement {
             Self(Arc::new(EngagementInner { core, identity, cfg, multi_reaction_types, channels: RwLock::new(None) }));
         subjects::register(&engagement);
         engagement.core.link_names.register(Arc::new(engagement.clone()));
+        engagement.core.comment_counts.plug_in(Arc::new(engagement.clone()));
         engagement.core.content_tables.register(&[
             ("comments", "comments"),
             ("reactions", "reactions"),

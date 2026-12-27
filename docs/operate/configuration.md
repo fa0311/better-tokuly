@@ -52,8 +52,8 @@ Do it on a schedule, or when the secret may have leaked. Nobody is signed out an
 **If the secret leaked**, do not wait: while the old key is accepted, a thief can mint anyone's access token.
 `docker compose stop api realtime worker media models`, do steps 1 and 3, drop `TOKULY_SECRET_PREVIOUS`, and run
 `docker compose run --rm api sessions revoke-all` before `docker compose up -d`. It revokes every session and every
-API and OAuth token (everyone signs in again, developers recreate tokens, apps ask for consent again); it also works
-on a running stack, and every server rejects the old tokens at once. It works without Valkey; when it says so, run it
+API and OAuth token (everyone signs in again, developers recreate tokens, apps ask for consent again) and deletes the webhooks applications
+and tokens had made; it also works on a running stack, and every server rejects the old tokens at once. It works without Valkey; when it says so, run it
 again once Valkey answers.
 
 **If a copy of the database leaked too**, every stored secret opens with the old key and sealing again changes
@@ -78,7 +78,8 @@ the one they know. It stays in the database (`federation_former_keys`, sealed wi
 knew it has the new one: minutes as a rule, and as long as a delivery is tried when a server is down, about 47 hours with the
 default `TOKULY_FEDERATION_MAX_ATTEMPTS` and `TOKULY_FEDERATION_RETRY_SECONDS`. Tokuly signs only that news and the
 account's farewell with it. The same holds for a deleted account: its replaced key stays until the servers that know no newer one
-were told that the account is gone. Backups made meanwhile contain it.
+were told that the account is gone, which a suspended server is at once. The news of a new key waits until such a server is
+let back, and the replaced key it knows stays that long. Backups made meanwhile contain it.
 
 To delete it now, once the owner has replaced the key:
 
@@ -136,7 +137,18 @@ issuer from those used with third parties). These settings of `[dev]` bear on it
 |---|---|
 | `app_payments` (on) | Whether such payments are taken at all |
 | `max_app_payment` (10,000) | The most coins one payment may be |
-| `app_payment_fee_percent` (30) | The part of a payment the platform keeps |
+| `app_payment_fee_percent` (30) | The part of a payment the platform keeps, rounded up. A payment is at least as many coins as leave one for the developer |
+
+## Drops on the map
+
+What people leave at places for their friends ([geo](../domains/geo.md#drops)). In `[geo]`, or in the console:
+
+| Setting | What it is for |
+|---|---|
+| `drop_days` (30, at most 31) | A drop ends by itself after so many days |
+| `drops_at_once` (20) | The most one person may have out at a time |
+| `drops_per_day` (10) | The most one person may leave within 24 hours |
+| `drop_evidence_days` (30) | How long one that ended is still kept, shown to nobody, so that who opened it can report it |
 
 ## Other servers (federation)
 

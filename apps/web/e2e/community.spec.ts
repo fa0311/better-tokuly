@@ -439,6 +439,41 @@ test("someone I block on another device leaves the thread open here, without a r
   await expect(theirs).toHaveCount(0);
 });
 
+test("people in a block each see the number of the replies they are shown, also as more arrive", async ({
+  page,
+  me,
+  request,
+}) => {
+  const community = await createCommunity(request, me);
+  const [blocked, other] = await Promise.all([
+    createAccount(request, "blocked"),
+    createAccount(request, "other"),
+  ]);
+  for (const account of [blocked, other]) await join(request, community, me, account);
+  const channelId = await firstChannelId(request, community, me);
+  const thread = await createThread(request, channelId, other, "かずがあうスレッド");
+  const reply = (body: string, as: Account) =>
+    rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body }, as);
+  await reply("みえないへんじ", blocked);
+  await reply("みえるへんじ", other);
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: blocked.userId }, me);
+
+  const connected = await pushes(page);
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  const replies = page.getByTestId("community-reply");
+  const count = (n: number) => page.getByRole("heading", { name: `返信 ${n}`, exact: true });
+  await expect(replies).toHaveCount(1);
+  await expect(count(1)).toBeVisible();
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+
+  // One of theirs changes nothing here; the next one of somebody else counts one more.
+  await reply("これもみえない", blocked);
+  await reply("もうひとつのへんじ", other);
+  await expect(replies.filter({ hasText: "もうひとつのへんじ" })).toBeVisible();
+  await expect(replies).toHaveCount(2);
+  await expect(count(2)).toBeVisible();
+});
+
 test("a moderator pins and locks a thread; a locked thread takes no replies", async ({
   page,
   me,
@@ -507,8 +542,8 @@ test("an event fills up, the next person is waitlisted and moves up when a place
   await page.goto(`/g/${community.handle}?tab=events`);
   await page.getByRole("link", { name: /テスト前の勉強会/ }).click();
   await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
-  await expect(page.getByText("2/2人")).toBeVisible();
-  await expect(page.getByText("満員")).toBeVisible();
+  await expect(page.getByText("2人が参加", { exact: true })).toBeVisible();
+  await expect(page.getByText("満員", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "キャンセル待ちする" }).click();
   await expect(page.getByText("キャンセル待ち 1番目")).toBeVisible();
   await expect(page.getByRole("button", { name: "キャンセル待ち中" })).toHaveAttribute(
@@ -546,7 +581,8 @@ test("an organiser creates an event from the calendar tab", async ({ page, me, r
   await page.goto(`/g/${community.handle}?tab=events`);
   const card = page.getByRole("link", { name: /ねこカフェオフ会/ });
   await expect(card.getByText("駅前のねこカフェ")).toBeVisible();
-  await expect(card.getByText("1/5人")).toBeVisible();
+  await expect(card.getByText("1人が参加", { exact: true })).toBeVisible();
+  await expect(card.getByText("のこり4人", { exact: true })).toBeVisible();
   // Tomorrow 18:00 on the account's clock, whatever the device's zone.
   await expect(card.getByText("18:00")).toBeVisible();
 });

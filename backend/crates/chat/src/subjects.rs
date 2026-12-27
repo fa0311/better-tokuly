@@ -18,7 +18,7 @@ use crate::{
     Chat, access,
     assist::{consent::message_use_answers, instructions, memory},
     disappearing, invites,
-    model::{MessageRow, removed, request},
+    model::{MessageRow, msg, removed, request},
     moderated, notices, render,
 };
 
@@ -211,7 +211,7 @@ impl MessageSubjects {
             id: row.id,
             owner_id: row.sender_id.filter(|_| owner_told).unwrap_or(NO_OWNER),
             title,
-            path: format!("{}?message={}", notices::conversation_path(row.conversation_id), row.id),
+            path: tokuly_core::pages::chat_message(row.conversation_id, row.id),
             image_url: render::thumbnail_of(&self.core, &row, &Default::default()),
             interactions_enabled: false,
             own_replies: false,
@@ -250,6 +250,12 @@ impl SubjectResolver for MessageSubjects {
             .await?;
         moderated::keep_message(conn, id).await?;
         Ok(there.is_some())
+    }
+
+    async fn is_sealed(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
+        let kind: Option<i16> =
+            sqlx::query_scalar("SELECT kind FROM chat_messages WHERE id = $1").bind(id).fetch_optional(conn).await?;
+        Ok(kind == Some(msg::ENCRYPTED))
     }
 
     async fn chat_instructions(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ChatInstructions>> {

@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1615_admin_hidden_looks_apart.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1622_admin_cases_end_with_account.sql`, API `tokuly.admin.v1` (`ModerationService`, `DecisionService`, `AppealService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -24,6 +24,23 @@ Every reporter is told the outcome. Everything a resolution does commits in one 
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
 notifications, so suspension and lift go by mail, in the account's
 locale: a [job](../develop/backend/jobs.md#mail) queued in the transaction of the decision.
+
+**An account's erasure ends the cases about it** (`Admin::end_cases_about_account`), open or decided, in the transaction
+in which this domain forgets the account.
+
+- The case and the decisions in it no longer hold the account's ID, title or path. The rest stays: the categories, the
+  reports, the times, who decided and how. The console shows "deleted user" where the account was.
+- An open one is closed with the reason "account deleted", without a resolution and by nobody. It is no dismissal. Who
+  reported the account is told once that it is deleted, and hears no verdict.
+- Cases about accounts that were erased before this was so are ended at the upgrade (migration 1622), which tells only
+  who reported in the last 90 days: a notice about something from years ago helps nobody. 90 is the default of
+  `TOKULY_MODERATION_EVIDENCE_DAYS`; a migration cannot read the setting. Everybody else finds "account deleted" at the
+  report in their list.
+- No such case is opened again (`CASE_ACCOUNT_DELETED`), from the moment the account is erased. A report that arrives
+  later is filed in a case that ends at once.
+- The ID is not kept in case the person comes back: an erased account does not, and a new account is a new account.
+
+A case about *content* of an erased account goes on knowing which content it was, and can be reopened; it is about nobody.
 
 **Decisions and appeals** (`appeals.rs`, `appeals_svc.rs`). An entry of the moderation log against a person (a removal, a
 warning, a suspension, a ban, a mark for adults only, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of
@@ -85,6 +102,17 @@ existed. What does not come back with content that does: clips cut from a video,
 pin, a story's place in a highlight that was left empty, comment texts kept for moderators, and the copies other servers
 deleted.
 
+**What is taken down by itself comes back by itself.** Of all takedowns exactly one keeps the rows of a thing and of what
+hangs on it: its own while that stands, otherwise the one that took what it hangs on. A comment that was taken down
+before its video, or while that is down, stays away when the video comes back, and its replies with it; reversed while
+the video is still down, it goes over to the takedown of the video and comes back with that. Its uploads go the same
+way. `takedown::reverse` says which of the two happened (`Reversal`), and only what is given back is announced with
+`admin.content.restored`, naming what waited for it (`with`). Whose appeal was granted while the content is down is told
+that theirs comes back if that does. Whose a thing is that is taken down while what it hangs on is
+down is read from the row kept with that (`takedown::owner_kept`), so they are told and may appeal as ever; one whose
+owner has no account any more goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
+mark of its own on each row, which does the same.
+
 **Cases nobody reported.** [Screening](media.md#screening) asks for a case about an upload (`SUBJECT_TYPE_UPLOAD`,
 `media.asset.flagged`) that matched the hash list, or that its owner shows, or tried to show, to people they did not
 choose; there is none about any other upload. It is `automatic`, has no report, and its category is what the
@@ -104,17 +132,19 @@ it has not kept up (`screening_stalled_since`). An upload shown without its auth
 **Content without an owner.** A post in an anonymous community channel and a message in an anonymous group of
 [chat](chat.md#anonymous-groups) resolve with nobody as their owner, and so does a
 [stamp somebody made themselves](stamp.md#registrations). The case
-asks the owner from the bridged `HiddenOwners` lookup and marks it (`moderation_cases.owner_hidden`); without a
-lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is handled as the community does
+asks the bridged `HiddenOwners` lookup two questions apart (`tokuly_core::subject::Authorship`, read in `owners.rs` only):
+whether the content hides its author, which the content says (`moderation_cases.owner_hidden`), and who that is, which is
+nobody once the account is erased. Who is kept out goes by the first alone, so a case about an erased author keeps out
+whoever is involved like any other; it has no owner and cannot sanction anyone. Without a lookup nothing is known of
+either. A hidden owner is handled as the community does
 (see [community](community.md)). Where an upload or a stamp was shown without a name is written down when it is sent, by
 the domain that showed it, so its case knows who is involved also when the message or post was gone before the case was
 opened:
 
 - The owner of an open case and whether the case hides them are one: a later report of the same subject gives the case
-  both when it knew nobody, and never puts one person in the place of another where either is hidden. Who answers a
-  reported question on their page does not get the case about who asked it, and who takes a reported answer back does not
-  turn the case about it to who asked. The report counts and is kept all the same. By name, a subject that was handed on
-  is its new owner's.
+  both when it knew nobody by name, and never puts one person in the place of another where either is hidden. A case
+  that hides somebody goes on doing so when the account is erased. The report counts
+  and is kept all the same. By name, a subject that was handed on is its new owner's.
 - Lists and the answers to changes never name a hidden owner (`owner_withheld`, `target_withheld`);
   `ListCases` by `owner_id` leaves such cases out.
 - `GetCase` by a moderator who is **not involved** names the owner and their moderation record and writes
@@ -122,7 +152,7 @@ opened:
   `HiddenOwners::is_party` says so (in the community: wrote in the thread, is mentioned or answered there, reported
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
   where its owner sent a stamp of their own making;
-  for a question or a response to a prompt without a name: sent it or got it). An involved moderator gets `owner_withheld` and
+  for a [received question](ask.md#behaviour) or response to a prompt: sent it or got it). An involved moderator gets `owner_withheld` and
   `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
   notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
@@ -222,6 +252,13 @@ has passed after resolution (a reopened case keeps them). Which uploads a subjec
 (`crates/media/src/shown.rs`), reached through the bridged `ReportEvidence`; what was deleted for good before the report
 cannot be held. Once the content is deleted the case is the only way to its files: they leave their public addresses
 ([withdrawn](media.md#withdrawn-assets)). A takedown withholds them, case or not, and deletes them once it is final.
+**Files of a secret talk** cannot be taken hold of, being ciphertext, which a case does not list. The reporter's device
+may bring them decrypted (`CreateReportRequest.evidence_asset_ids`, for such a message only): held by the same holders for the
+same time, and nobody's but the case's from the report on, the reporter's neither. In the console they are marked as sent
+by the reporter (`CaseUpload.from_reporter`), with a line that the server could not check them against what was sent. One that is on the
+list of known hashes makes the report's own case urgent, so that any decision but a dismissal removes the message too
+(`REMOVAL_REQUIRED`); it opens none about the reporter, whose upload it is.
+A moderator opens every kind of upload of a case: pictures and videos are shown, recordings played, and a file can be saved.
 A chat message that [disappears](chat.md#behaviour) is no exception. **Reported** while it is there, or within ten
 minutes after its end, staff see all of its text with every kept version, who sent it, and its uploads, for as long as
 the case keeps its evidence, while it leaves everybody's conversation in its time; not the messages around it. A report
@@ -234,7 +271,9 @@ still withholds the uploads, and deletes them once it is final. `ReportCreated.r
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller). A report about a chat message brings what the members [ask of Tokuly Bot there](chat.md#behaviour) as well
 (`ReportCreated.chat_instructions`): the case keeps the text, who changed it last and when, from the latest report that
-carried it, for as long as `reported_content`, and `GetCase` shows it to the same people.
+carried it, for as long as `reported_content`, and `GetCase` shows it to the same people. A report about a post of
+another server brings the post's address there (`ReportCreated.original_url`, kept and shown alike): the case's path is
+the author's page here, and the console links to the original beside it.
 
 **Reported content its owner hid** (a video made private, a comment hidden after the report) appears in `GetCase` as
 `ModerationCase.current_subject` (title and path, never an owner), resolved the way its reporters still see it. Not
@@ -242,8 +281,9 @@ shown in a case about the caller, to a moderator involved in a hidden author's p
 reporters.
 
 **Takedown by short ID** works for subject types whose domain registered a `SubjectResolver`, asked with the moderator
-as viewer; otherwise (or for content the moderator cannot see) the UUID is required. `SUBJECT_TYPE_USER` is never
-removed: accounts are suspended.
+as viewer; otherwise (or for content the moderator cannot see) the UUID is required. Of a type that
+staff see all of (`SubjectResolver::open_to_staff`), what is not found is not there (`SUBJECT_NOT_FOUND`).
+`SUBJECT_TYPE_USER` is never removed: accounts are suspended.
 
 **Admin bootstrap.** The account whose verified address is `TOKULY_ADMIN_USER` gets `admin` once per deployment and
 address (at startup or the moment the address is verified); a later holder of the address or a demoted bootstrap
@@ -251,14 +291,22 @@ admin is not promoted, and a handle promotes nobody. The `admin.bootstrapped` au
 account admin later: `docker compose exec api tokuly promote-admin <email or handle>` (audit entry without actor; fails
 when there is no such account or it already is an admin). To let the address bootstrap again, delete that audit row.
 
-**Audit log.** Every state change through this API writes one `admin_audit_log` row in the same transaction (identity
-changes right after identity committed). Nothing in the API edits or deletes a row; the target of an [access block](#behaviour) is
+**Audit log.** Every change staff make, here and in every other domain, writes its `admin_audit_log` row in the
+same transaction (identity changes right after identity committed): who did it, from which address, to what, and
+the state before and after where there is one. Another domain records through `tokuly_core::staff_changes`
+([changes of staff](../develop/backend/domain.md#changes-of-staff)), and the table of its actions is `kinds!`
+there. What a domain keeps besides for its own pages (the reviews of a stamp pack, the adjustments of a wallet, the
+policies of other servers) is that domain's data and replaces no row here. A call that found everything as it was
+asked to be, or only asked for a confirmation, writes none; one about several things (`BulkUpdateEmoji`) writes one
+for each it changed. A row never holds a secret: of an API key it says that one was set, cleared or kept.
+
+Nothing in the API edits or deletes a row; the target of an [access block](#behaviour) is
 taken out 30 days after the block ended, and erasing an account nulls only its
 references as the affected account, never as the actor. `SystemService.ListAuditLog` filters by an exact action or a
 prefix ending in a dot (`user.`). Role changes need the caller to still be an admin at that moment, so two admins
 demoting each other leave one of them. Redriving dead letters is recorded too (`dead_letters.redriven`, with how
 many were sent, could not be and are left; see
-[dead letters](../develop/backend/cross-domain.md#dead-letters)).
+[dead letters](../develop/backend/cross-domain.md#dead-letters)). A badge given or taken is recorded before it moves.
 
 **Looks of staff.** A call of a staff member that shows what one person keeps to themselves, or what is for the members
 of a community, is in the audit log before it is answered: who looked, at whom or which community, at what kind of thing,
@@ -298,14 +346,17 @@ about no person ([emoji](emoji.md)). A stamp pack in the review queue is there f
 - **One look is one entry that counts.** The calls of one staff member for the same kind and target, from the same
   address and in the same hour of the clock, are one entry: it says when the first and the last were and how many there
   were (`times`, `last_at`). The next page and the screen loading again are calls too. A look at somebody hidden is never
-  one with a look at the same thing that names whose it is: a question read on its recipient's page, and again after they
-  took it back, is two.
+  one with a look at the same thing that names whose it is: an answer, and the question as it was
+  received, are two.
 - **A list is no look and shows nothing that would be one.** `SearchUsers` leaves out the mail address, birthdate, language
   and devices, `ListPayoutQueue` the destination and what was written; opening a row is the look. A search by mail address
   says whose it is, so everyone it finds has an entry.
 - **One way for every domain**: `core.staff_looks.record(&ctx, Look::…)` in an RPC for staff, and the caller's `SiteRole`
   in every other ([writing a domain](../develop/backend/domain.md#reads-of-staff)). The entry is committed before
   anything is read for the answer, and an answer whose look is not on record is not given out.
+- **An erased account is not named again.** Who opens the page of one, or lists what is about it, is on record as having
+  opened an erased account's: the entry has no ID (`target_id`), as the erasure leaves the older ones, and each call is an
+  entry of its own. No entry of any kind takes back an ID the erasure took out.
 - **A look at a community names no person**: its target is the community, shown by the name it has now, hidden and closed
   ones too (`target_name`).
 - **What runs for a moderator without their asking has no role**: subject resolvers behind links, reactions and
@@ -385,7 +436,10 @@ takedown is not verified when the moderator cannot see the content), and do not 
 
 For content that can come back, the domain registers its tables once (`core.takedowns.register(&[Kept::content(…)])`)
 and, at `admin.content.restored`, calls `takedown::put_back` in its transaction, then does what publishing does without
-telling anyone again (counters, search). Media shows the uploads of registered `holders` again by itself; a domain that only
+telling anyone again (counters, search). It commits that also where nothing came back: the rows may have gone to the
+takedown of what they hang on, which is on its way back too. A removal that is only handled after its reversal
+(`takedown::was_restored_after`) deletes nothing that came back since, and what is deleted late keeps its uploads
+(`takedown::on_their_way_back`). Media shows the uploads of registered `holders` again by itself; a domain that only
 marks its rows (`marked`) calls `tokuly_media::assets::show_again` for those that are really back. It takes both events with one durable consumer, so they arrive in order.
 
 ## Events
@@ -396,14 +450,12 @@ Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
-- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
-  what they had. Actor: the moderator who answered.
+- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`, and `with`: the IDs of
+  what had a takedown of its own, reversed meanwhile, and comes back with it; the domains put back what they had. Actor: the moderator who answered.
 - `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether
   an action was taken (false for a dismissal). Engagement uses it to show reporters the outcome.
-- `admin.server_setting.changed` — an admin saved or removed a server setting; never carries the value. Processes
-  reload settings from the `sys.settings.changed` broadcast instead.
 
 Account locks are announced by identity: `identity.user.banned` / `identity.user.unbanned` follow every suspension,
 ban, lift and expiry (see [identity](identity.md#events)).
@@ -412,11 +464,13 @@ Consumed (durable consumer `admin`, `Admin::handle_event`):
 
 - `engagement.report.created` — files the report into the open case, opening one if needed; idempotent on
   `report_id`. An unknown `category` is stored as `OTHER`; reporter or owner IDs matching no live account are stored
-  as unknown. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
-  is erased. `chat_instructions` likewise.
+  as unknown: content reported after its author was erased has a case about nobody, which can take the content down and
+  sanctions no one. One about an account that was erased meanwhile ends at once.
+  `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account is erased. `chat_instructions` likewise.
 - `media.asset.flagged` — opens the case about an upload; idempotent on the event.
 - `identity.user.created`, `identity.user.email_verified` — runs the admin bootstrap.
-- `identity.user.deleted` — reports they filed lose reporter and text; cases about them lose owner, title, path and
+- `identity.user.deleted` — reports they filed lose reporter and text; the cases about the account
+  [end](#behaviour); cases about what they made lose owner, title, path and
   chat instructions, as do cases whose chat instructions they had a part in,
   and open ones close ("account deleted"); the moderation log keeps its rows with the user reference nulled; the
   audit log nulls them as the affected account but keeps them as the actor; their suspension rows and feature-flag
@@ -434,7 +488,7 @@ Through `outbound::notify`, no actor, Japanese and English.
 | `system.content_held` | the upload's owner | inbox + push | screening withheld it (path `/decisions/<id>`), or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
 | `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
 | `system.appeal_answered` | who appealed | inbox + push, mail when suspended | an appeal was answered; path `/decisions/<id>` |
-| `system.report_resolved` | each distinct reporter | inbox only | a case was resolved; collapse `report-resolved:<case>` |
+| `system.report_resolved` | each distinct reporter | inbox only | a case was resolved, or ended with the account it was about; collapse `report-resolved:<case>` |
 | `system.security_release` | every active admin | inbox + push | a security release newer than the running version was found, once per release; path `/admin` |
 | `announcement.published` | every active account | inbox + push | an announcement published with `notify_users`; path `/news/<id>`; notify's user-switchable `feed` category |
 

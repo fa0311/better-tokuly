@@ -86,6 +86,10 @@ So that Tokuly opens with what was last seen, before the server answers and with
   while an account is kept, at the map, the chats, the notes and the notifications; any other
   address gets the offline page.
 
+- **A sign-out the server has not heard of** (`src/lib/owed-sign-out.ts`): what was to end, no token
+  and no account. No tab goes on with the refresh cookie while it is there, and the server is asked
+  again at the next start and before the next request, a sign-in included.
+
 Pictures and videos (`/media/`) and the map's tiles are not kept: without a connection there are
 names, words and pins with their age, on a ground without streets. Nothing is sent later. The
 browser may throw all of it away; the next visit with a connection keeps it anew. A person removes it
@@ -139,6 +143,7 @@ type. Two features can be built side by side without touching the same file.
 | `channel-tab.tsx` | `ChannelTab` | a tab on every channel page (`features/video`), a `ProfileTab` like the profile's |
 | `forget-user.ts` | `ForgetUser` | a friendship ended or a block: that person's content leaves the area's cached queries |
 | `forget-blocked-user.ts` | `ForgetBlockedUser` | the viewer blocked someone: what only a block hides leaves the cache |
+| `relation-changed.ts` | `RelationChanged` | whom the viewer sees changed by their own doing: the area's numbers are read again in place |
 | `sign-out.ts` | `SignOutCleanup` | the account's in-memory state, forgotten when its session ends |
 
 - A new area is reachable once `@tokuly/core/navigation` lists it: as a sub-page of a section
@@ -148,6 +153,8 @@ type. Two features can be built side by side without touching the same file.
 - Unfriending and blocking call `forgetUser(queryClient, userId)` (`#/seams/forget-user`); a
   feature that caches other people's content takes theirs out in its `forget-user.ts`, or drops
   its lists. A block also runs every `forget-blocked-user.ts`.
+- A follow, its end, an unblock and a new friend call `relationChanged(queryClient)` (`#/seams/relation-changed`),
+  which `forgetUser` runs too.
 - When a session ends every `tokuly` storage entry goes except those in `KEPT_STORAGE`
   (`#/seams/sign-out`); what a feature keeps of the account in memory (stores, timers) goes in
   its `sign-out.ts`.

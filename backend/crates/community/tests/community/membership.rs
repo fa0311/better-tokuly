@@ -50,11 +50,15 @@ async fn anyone_joins_and_leaves_a_public_community() {
             .iter()
             .any(|push| matches!(push, Pushed::CommunityChanged(change) if change.member_count == 2))
     );
-    assert_eq!(ctx.app.events_by("community.member.joined", user.id).await.len(), 1);
+    let joined = async || {
+        let recorded = ctx.app.events_by("activity.recorded", user.id).await;
+        recorded.iter().filter(|event| event.data["kind"] == "community.joined").count()
+    };
+    assert_eq!(joined().await, 1);
 
     // Joining again changes nothing.
     assert_eq!(ctx.try_join(&user, &community.handle, "").await.unwrap().community.member_count, 2);
-    assert_eq!(ctx.app.events_by("community.member.joined", user.id).await.len(), 1);
+    assert_eq!(joined().await, 1);
 
     let leave = LeaveCommunityRequest { community_id: of(&community), ..Default::default() };
     let _: LeaveCommunityResponse = ctx.call(SVC, "LeaveCommunity", Some(&user), &leave).await.unwrap();

@@ -84,6 +84,7 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
         onGone={onGone}
         onPost={onPost}
         onFlag={none}
+        onDrop={none}
         onRecap={none}
         onReel={none}
       />
@@ -97,9 +98,19 @@ test("a trip's recap says how far it was, lists what was posted, and goes when i
   await fireEvent.press(screen.getByTestId("happening-post"));
   expect(onPost).toHaveBeenCalled();
 
-  await act(async () => applyFeedEvent(queryClient, { case: "goneWhereId", value: "w1" }));
+  await act(async () =>
+    applyFeedEvent(queryClient, {
+      event: { case: "goneWhereId", value: "w1" },
+      goneReadNumber: 0n,
+    }),
+  );
   await waitFor(() => expect(screen.queryByText("橋をわたった")).toBeNull());
   expect(onGone).not.toHaveBeenCalled();
-  await act(async () => applyFeedEvent(queryClient, { case: "goneWhereId", value: "way" }));
+  await act(async () =>
+    applyFeedEvent(queryClient, {
+      event: { case: "goneWhereId", value: "way" },
+      goneReadNumber: 0n,
+    }),
+  );
   await waitFor(() => expect(onGone).toHaveBeenCalled());
 });

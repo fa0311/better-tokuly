@@ -1,6 +1,6 @@
 # video — 動画
 
-Crate `tokuly-video`, migrations `0800_video.sql` to `0811_video_draft_uploads.sql`, API `tokuly.video.v1`
+Crate `tokuly-video`, migrations `0800_video.sql` to `0819_videos_link_pending_index.sql`, API `tokuly.video.v1`
 (`ChannelService`, `VideoService`, `PlaybackService`, `PlaylistService`,
 `VideoFeedService`, `WatchPartyService`, `StudioAnalyticsService`, realtime
 `VideoEvent`). Depends on `identity`, `social` and `media`.
@@ -159,14 +159,12 @@ transaction of the change they describe.
 
 Emitted:
 
-- `video.channel.created` / `.updated` / `.deleted` — a channel was created,
-  edited or deleted with its content; actor is the owner, none for takedowns
-  and account deletion. `.deleted` carries `taken_down` when a moderator
-  removed the channel.
+- `video.channel.deleted` — a channel was deleted with its content; actor is the
+  owner, none for takedowns and account deletion. Carries `taken_down` when a
+  moderator removed the channel.
 - `video.channel.subscribed` / `.unsubscribed` — a subscription began or ended
   (also when a block ends it); not for a level change nor for subscriptions
   that vanish with a deleted channel or account.
-- `video.video.created` — a draft was created.
 - `video.video.published` — a video went live or became visible to an
   audience for the first time. `first_publication` is true exactly once per
   video: when it is first both published and public or friends.
@@ -284,7 +282,7 @@ Search: `channel` (owner not suspended), `video` (published, public, owner
 neither suspended nor locked), `playlist` (custom, public, owner neither
 suspended nor locked). A playlist's document says nothing of the videos in it,
 which are anyone's: its picture and their number are asked for the searcher when a
-hit is shown (`PlaylistSubjects::shown_now`).
+hit is shown (`PlaylistSubjects::pictures_now`, `numbers_now`).
 
 ## Subtitles in the playlist
 

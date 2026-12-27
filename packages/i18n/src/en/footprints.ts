@@ -38,6 +38,7 @@ export default {
     admin1: "Prefectures",
     country: "Countries",
     cells: "{{count}} cells · {{km2}} km²",
+    broughtInBy: "Brought in by {{name}}",
     progressLabel: "{{region}}: to the next level",
     next: "Next: {{percent}}",
     complete: "Complete!",

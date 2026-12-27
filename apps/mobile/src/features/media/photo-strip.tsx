@@ -11,22 +11,24 @@ import { VideoStill } from "./video-still";
 /**
  * The photos (or the one video) of a post being written, in a row: how far each upload is, why one failed, taking one out.
  * `below` draws what is set for each photo under it (a note's alt text and sensitivity); the tiles are
- * then wider, so it fits.
+ * then wider, so it fits. `after` stands at the end of the row, which is then there without a photo too.
  */
 export function PhotoStrip({
   photos,
   onRemove,
   everyone,
   below,
+  after,
 }: {
   photos: PendingPhoto[];
   onRemove(key: string): void;
   /** Set while the post is for everyone: a photo that cannot be says so. */
   everyone?: ForEveryone;
   below?(photo: PendingPhoto, index: number): ReactNode;
+  after?: ReactNode;
 }) {
   const { t } = useTranslation("notes");
-  if (photos.length === 0) return null;
+  if (photos.length === 0 && !after) return null;
   return (
     <ScrollView horizontal contentContainerClassName="gap-2" testID="photo-strip">
       {photos.map((photo, index) => (
@@ -64,6 +66,7 @@ export function PhotoStrip({
           {below?.(photo, index)}
         </View>
       ))}
+      {after}
     </ScrollView>
   );
 }

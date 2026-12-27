@@ -25,6 +25,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    wheres::ReadNumber,
 };
 use tokuly_proto::geo::{Gathering, GatheringMember, geo_event::Event};
 use tokuly_social::{InteractionKind, graph};
@@ -59,6 +60,66 @@ const PLACE_ALLOWANCE_M: f64 = 20.0;
 const LOCK_RESOLUTION: Resolution = Resolution::Five;
 /// How long the record of who was shown a gathering is kept without news.
 const SHOWN_TTL_SECONDS: i64 = 7 * 24 * 3600;
+
+/// Reads the record of who was shown a gathering ([`shown_key`]): a hash with,
+/// by viewer, the number of the reading ([`ReadNumber`]) and the view it gave,
+/// and under `*` the number of the last reading that looked at everyone: whoever
+/// has no entry was not to see the gathering then. So a reading that is overtaken
+/// tells nobody anything. (An entry without a number was written by a version
+/// that had none: 0.)
+macro_rules! shown_script {
+    ($body:literal) => {
+        concat!(
+            "local function entry(field)
+                 local held = redis.call('HGET', KEYS[1], field)
+                 if not held then return nil end
+                 local read, view = string.match(held, '^(%d+) (.*)$')
+                 return tonumber(read or 0), view or held
+             end
+             local function everyone(read)
+                 if (entry('*') or 0) < tonumber(read) then redis.call('HSET', KEYS[1], '*', read .. ' ') end
+             end
+            ",
+            $body
+        )
+    };
+}
+
+/// A reading gives `ARGV[1]` (a viewer) the view `ARGV[3]`. Returns 1 if that
+/// is news to them, 0 if they have it or a later reading was here first.
+const SHOW: &str = shown_script!(
+    "local read, view = entry(ARGV[1])
+     if (read or entry('*') or 0) > tonumber(ARGV[2]) then return 0 end
+     redis.call('HSET', KEYS[1], ARGV[1], ARGV[2] .. ' ' .. ARGV[3])
+     redis.call('EXPIRE', KEYS[1], ARGV[4])
+     return view == ARGV[3] and 0 or 1"
+);
+
+/// A reading found that `ARGV[1]` does not see it. Returns 1 if they had been
+/// shown it, and not by a later reading.
+const HIDE: &str = shown_script!(
+    "local read = entry(ARGV[1])
+     if not read or read > tonumber(ARGV[2]) then return 0 end
+     return redis.call('HDEL', KEYS[1], ARGV[1])"
+);
+
+/// A reading has looked at everyone. Returns who has been shown the gathering.
+const LOOKED: &str = shown_script!(
+    "everyone(ARGV[1])
+     redis.call('EXPIRE', KEYS[1], ARGV[2])
+     return redis.call('HKEYS', KEYS[1])"
+);
+
+/// The gathering is over: as [`LOOKED`], and nobody is shown it any more.
+const OVER: &str = shown_script!(
+    "local shown = redis.call('HKEYS', KEYS[1])
+     everyone(ARGV[1])
+     for _, field in ipairs(shown) do
+         if field ~= '*' then redis.call('HDEL', KEYS[1], field) end
+     end
+     redis.call('EXPIRE', KEYS[1], ARGV[2])
+     return shown"
+);
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct GatheringRow {
@@ -561,19 +622,21 @@ impl Geo {
         for (row, members) in &changes.ended {
             self.credit_gathering(row, members, now, true).await?;
             // Only the people who were shown it are told that it is over.
-            let shown = self.take_shown(row.id).await?;
-            self.push_many(shown, Event::GatheringEndedId(row.id.to_string())).await;
+            let read = self.read_number().await?;
+            let shown = self.shown_to(row.id, OVER, read).await?;
+            self.push_gathering_gone(shown, row.id, read).await;
         }
         let mut current = changes.updated.clone();
         current.extend(changes.formed.filter(|formed| !changes.updated.contains(formed)));
         for gathering_id in current {
+            let read = self.read_number().await?;
             let Some((row, members)) = self.gathering(gathering_id).await? else { continue };
             let row = self.describe_gathering(row, &members).await?;
             let scene = self.scene(&row, &members).await?;
             if changes.formed == Some(row.id) && !row.at_private_place {
                 self.announce_gathering(row.id, &members).await?;
             }
-            self.push_scene(&scene, now).await?;
+            self.push_scene(&scene, read, now).await?;
         }
         Ok(())
     }
@@ -703,8 +766,8 @@ impl Geo {
         Scene { id: row.id, members, places, radius_m: self.cfg.gathering_radius_meters }
     }
 
-    /// A viewer's view as the API message.
-    async fn gathering_message(&self, gathering_id: Uuid, view: &SceneView) -> AppResult<Gathering> {
+    /// A viewer's view as the API message; `read` is the reading it comes from.
+    async fn gathering_message(&self, gathering_id: Uuid, view: &SceneView, read: ReadNumber) -> AppResult<Gathering> {
         let ids: Vec<Uuid> = view.members.iter().map(|(id, _)| *id).collect();
         let users = tokuly_identity::summaries(&self.core, &ids).await?;
         Ok(Gathering {
@@ -722,69 +785,75 @@ impl Geo {
             place_name: view.place_name.clone(),
             started_at: ts(view.started_at),
             at_private_place: view.at_private_place,
+            read_number: read.0,
             ..Default::default()
         })
     }
 
-    /// Remembers what `viewer` was shown of a gathering. Returns whether
-    /// that is news to them (they had not been shown it, or not like this).
-    async fn mark_shown(&self, gathering_id: Uuid, viewer: Uuid, view: &SceneView) -> AppResult<bool> {
-        let key = shown_key(gathering_id);
-        let shown = serde_json::to_string(view).unwrap_or_default();
-        let mut conn = self.core.cache.conn();
-        let before: Option<String> =
-            redis::cmd("HGET").arg(&key).arg(viewer.simple().to_string()).query_async(&mut conn).await?;
-        if before.as_deref() == Some(shown.as_str()) {
-            return Ok(false);
-        }
-        redis::cmd("HSET").arg(&key).arg(viewer.simple().to_string()).arg(shown).query_async::<()>(&mut conn).await?;
-        redis::cmd("EXPIRE").arg(&key).arg(SHOWN_TTL_SECONDS).query_async::<()>(&mut conn).await?;
-        Ok(true)
-    }
-
-    /// Forgets that `viewer` was shown a gathering. Returns whether they had been.
-    async fn unmark_shown(&self, gathering_id: Uuid, viewer: Uuid) -> AppResult<bool> {
-        let removed: i64 = redis::cmd("HDEL")
-            .arg(shown_key(gathering_id))
+    /// Remembers that the reading `read` shows `viewer` a gathering like this.
+    /// Returns whether that is news to them (they had not been shown it, or not
+    /// like this, and no later reading told them otherwise).
+    async fn mark_shown(
+        &self,
+        gathering_id: Uuid,
+        viewer: Uuid,
+        view: &SceneView,
+        read: ReadNumber,
+    ) -> AppResult<bool> {
+        Ok(redis::Script::new(SHOW)
+            .key(shown_key(gathering_id))
             .arg(viewer.simple().to_string())
-            .query_async(&mut self.core.cache.conn())
-            .await?;
-        Ok(removed > 0)
+            .arg(read.0)
+            .arg(serde_json::to_string(view).unwrap_or_default())
+            .arg(SHOWN_TTL_SECONDS)
+            .invoke_async(&mut self.core.cache.conn())
+            .await?)
     }
 
-    /// Everyone who was shown a gathering; the record is dropped.
-    async fn take_shown(&self, gathering_id: Uuid) -> AppResult<Vec<Uuid>> {
-        let key = shown_key(gathering_id);
-        let mut conn = self.core.cache.conn();
-        let members: Vec<String> = redis::cmd("HKEYS").arg(&key).query_async(&mut conn).await?;
-        redis::cmd("DEL").arg(&key).query_async::<()>(&mut conn).await?;
-        Ok(members.iter().filter_map(|member| Uuid::parse_str(member).ok()).collect())
+    /// Forgets that `viewer` was shown a gathering, which the reading `read`
+    /// says they do not see. Returns whether that is news to them.
+    async fn unmark_shown(&self, gathering_id: Uuid, viewer: Uuid, read: ReadNumber) -> AppResult<bool> {
+        Ok(redis::Script::new(HIDE)
+            .key(shown_key(gathering_id))
+            .arg(viewer.simple().to_string())
+            .arg(read.0)
+            .invoke_async(&mut self.core.cache.conn())
+            .await?)
+    }
+
+    /// Everyone who was shown a gathering, once the reading `read` has looked at
+    /// everyone; `script` is [`LOOKED`] or [`OVER`].
+    async fn shown_to(&self, gathering_id: Uuid, script: &str, read: ReadNumber) -> AppResult<Vec<Uuid>> {
+        let fields: Vec<String> = redis::Script::new(script)
+            .key(shown_key(gathering_id))
+            .arg(read.0)
+            .arg(SHOWN_TTL_SECONDS)
+            .invoke_async(&mut self.core.cache.conn())
+            .await?;
+        Ok(fields.iter().filter_map(|field| Uuid::parse_str(field).ok()).collect())
     }
 
     /// Shows a gathering to everyone who can see it, each in their own view,
     /// and tells those who were shown it and no longer see it that it ended
-    /// (for them).
-    async fn push_scene(&self, scene: &Scene, now: DateTime<Utc>) -> AppResult<()> {
-        let mut viewers: HashSet<Uuid> = scene.candidates().into_iter().collect();
-        // People who were shown it and are no longer anyone's friend here.
-        let shown: Vec<String> =
-            redis::cmd("HKEYS").arg(shown_key(scene.id)).query_async(&mut self.core.cache.conn()).await?;
-        viewers.extend(shown.iter().filter_map(|member| Uuid::parse_str(member).ok()));
-        for viewer in viewers {
-            match scene.view(viewer, now) {
-                Some(view) => {
-                    // Only if what they see changed: a member they do not see
-                    // coming or going must not even cause a repeat.
-                    if self.mark_shown(scene.id, viewer, &view).await? {
-                        let message = self.gathering_message(scene.id, &view).await?;
-                        self.push(viewer, Event::GatheringUpdated(Box::new(message))).await;
-                    }
-                }
-                None => {
-                    if self.unmark_shown(scene.id, viewer).await? {
-                        self.push(viewer, Event::GatheringEndedId(scene.id.to_string())).await;
-                    }
-                }
+    /// (for them). `given` was drawn before `scene` was read; what is gone gets
+    /// a number of its own now that it has been (see [`ReadNumber`]).
+    async fn push_scene(&self, scene: &Scene, given: ReadNumber, now: DateTime<Utc>) -> AppResult<()> {
+        let gone = self.read_number().await?;
+        let mut seeing = HashSet::new();
+        for viewer in scene.candidates() {
+            let Some(view) = scene.view(viewer, now) else { continue };
+            seeing.insert(viewer);
+            // Only if what they see changed: a member they do not see coming
+            // or going must not even cause a repeat.
+            if self.mark_shown(scene.id, viewer, &view, given).await? {
+                let message = self.gathering_message(scene.id, &view, given).await?;
+                self.push(viewer, Event::GatheringUpdated(Box::new(message))).await;
+            }
+        }
+        // Whoever else was shown it, people who are no longer anyone's friend here too.
+        for viewer in self.shown_to(scene.id, LOOKED, gone).await? {
+            if !seeing.contains(&viewer) && self.unmark_shown(scene.id, viewer, gone).await? {
+                self.push_gathering_gone([viewer], scene.id, gone).await;
             }
         }
         Ok(())
@@ -799,9 +868,10 @@ impl Geo {
                 .fetch_optional(&self.core.db)
                 .await?;
         let Some(gathering_id) = gathering_id else { return Ok(()) };
+        let read = self.read_number().await?;
         let Some((row, members)) = self.gathering(gathering_id).await? else { return Ok(()) };
         let scene = self.scene(&row, &members).await?;
-        self.push_scene(&scene, Utc::now()).await
+        self.push_scene(&scene, read, Utc::now()).await
     }
 
     /// Notifies friends that two (or more) of their friends are together —
@@ -866,7 +936,7 @@ impl Geo {
                 "geo.gathering",
                 title,
                 body,
-                format!("/map?gathering={}", scene.id),
+                tokuly_core::pages::map_gathering(scene.id),
             )
             .actor(ids[0])
             .collapse(format!("geo.gathering:{}", scene.id))
@@ -1009,6 +1079,7 @@ impl Geo {
     /// The gatherings `viewer` can see: their own and their friends', each
     /// as the viewer sees it.
     pub(crate) async fn list_gatherings(&self, viewer: Uuid) -> AppResult<Vec<Gathering>> {
+        let read = self.read_number().await?;
         let mut people = self.precise_friends(viewer).await?;
         people.push(viewer);
         let rows: Vec<GatheringRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -1032,8 +1103,8 @@ impl Geo {
                     .await?;
             let scene = self.scene(&row, &members).await?;
             if let Some(view) = scene.view(viewer, now) {
-                self.mark_shown(row.id, viewer, &view).await?;
-                out.push(self.gathering_message(row.id, &view).await?);
+                self.mark_shown(row.id, viewer, &view, read).await?;
+                out.push(self.gathering_message(row.id, &view, read).await?);
             }
         }
         Ok(out)

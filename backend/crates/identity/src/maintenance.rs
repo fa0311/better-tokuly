@@ -3,11 +3,9 @@
 //! Events emitted (see `docs/develop/backend/cross-domain.md`):
 //! - `identity.user.created` — [`UserCreated`]
 //! - `identity.user.birthdate_given` — [`BirthdateGiven`]
-//! - `identity.profile.updated` — [`crate::extras::ProfileUpdated`]
 //! - `identity.user.updated`, `identity.user.status_changed`,
-//!   `identity.user.privacy_changed`, `identity.user.deletion_requested`,
-//!   `identity.user.email_verified`, `identity.user.deleted`,
-//!   `identity.user.recovery_codes_revoked`,
+//!   `identity.user.privacy_changed`, `identity.user.email_verified`,
+//!   `identity.user.deleted`, `identity.user.recovery_codes_revoked`,
 //!   `identity.user.password_changed` — [`UserRef`]
 use std::time::Duration;
 
@@ -363,14 +361,6 @@ impl Identity {
                     .bind(size)
                     .execute(&mut *tx)
                     .await?;
-                events::emit(
-                    &mut *tx,
-                    "identity.export.ready",
-                    Key::of("export", job.export_id),
-                    Some(job.user_id),
-                    &serde_json::json!({ "user_id": job.user_id, "export_id": job.export_id }),
-                )
-                .await?;
                 tx.commit().await?;
                 Ok(())
             }

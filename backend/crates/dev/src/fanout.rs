@@ -3,14 +3,15 @@
 //! One durable consumer hears the topics the catalogue draws on. For each
 //! event it works out which webhook event types it is and for which
 //! accounts, and stores a delivery for every active webhook of those
-//! accounts that subscribed to the type.
+//! accounts that subscribed to the type and may hear it
+//! ([`Dev::hears`]).
 //!
 //! Almost all events concern nobody with a webhook, so the common case is
 //! made free: the set of event types that *any* active webhook subscribes
 //! to is kept in memory, and an event of no subscribed type is dropped
 //! without touching the database.
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, hash_map::Entry},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -18,7 +19,6 @@ use std::{
 use parking_lot::RwLock;
 use tokuly_core::{
     events::Event,
-    host::Host,
     outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
     prelude::*,
 };
@@ -26,6 +26,7 @@ use tokuly_core::{
 use crate::{
     Dev,
     delivery::envelope,
+    webhook_holders::{Hears, Holder},
     webhooks::{EVENT_TYPES, EventType, Source},
 };
 
@@ -131,34 +132,6 @@ fn notification_data(request: &NotificationRequest) -> serde_json::Value {
 }
 
 impl Dev {
-    /// Whether one more delivery may go to the host of `url` on behalf of
-    /// `owner` this minute. All webhooks of one person — their bots'
-    /// included — share the budget per host, so that subscribing many of
-    /// them to a busy event cannot turn Tokuly into a flood aimed at
-    /// somebody's server. Events over the budget are dropped, not queued.
-    async fn within_delivery_budget(&self, owner: Uuid, url: &str) -> AppResult<bool> {
-        if self.cfg.webhook_rate_per_minute == 0 {
-            return Ok(true);
-        }
-        // The host alone: another port of it is the same machine.
-        let host = url::Url::parse(url).ok().and_then(|url| Host::of(&url)).map(|host| host.to_string());
-        let host = host.unwrap_or_default();
-        match self
-            .core
-            .cache
-            .rate_limit(
-                &format!("dev-webhook-out:{owner}:{host}"),
-                self.cfg.webhook_rate_per_minute,
-                Duration::from_secs(60),
-            )
-            .await
-        {
-            Ok(()) => Ok(true),
-            Err(e) if e.code == connectrpc::ErrorCode::ResourceExhausted => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
-
     /// The event types somebody subscribes to, from memory when recent.
     async fn subscribed_types(&self) -> AppResult<Arc<HashSet<String>>> {
         if let Some(types) = self.subscribed.fresh() {
@@ -185,6 +158,7 @@ impl Dev {
         }
         let subscribed = self.subscribed_types().await?;
         let mut stored = 0;
+        let mut heard: HashMap<Holder, Hears> = HashMap::new();
         for event_type in candidates.into_iter().filter(|event_type| subscribed.contains(event_type.name)) {
             let (accounts, data) = match event_type.source {
                 Source::Topic { accounts, .. } => (accounts_in(&event.data, accounts), event.data.clone()),
@@ -203,34 +177,32 @@ impl Dev {
             if accounts.is_empty() {
                 continue;
             }
-            // Suspended and deleted accounts, and bots that are switched off
-            // or whose owner is suspended, stay silent; so do accounts under
-            // the minimum age or held until they confirm their address, and
-            // their bots.
-            let webhooks: Vec<(Uuid, String, Uuid, Option<chrono::NaiveDate>, String, bool)> = sqlx::query_as(
-                "SELECT w.id, w.url, COALESCE(u.bot_owner_id, w.account_id), COALESCE(o.birthdate, u.birthdate), COALESCE(o.time_zone, u.time_zone),
-                        CASE WHEN o.id IS NULL THEN u.email_verified_at ELSE o.email_verified_at END IS NOT NULL
-                 FROM dev_webhooks w
-                 JOIN users u ON u.id = w.account_id
-                 LEFT JOIN dev_bots b ON b.user_id = w.account_id
-                 LEFT JOIN users o ON o.id = u.bot_owner_id
-                 WHERE w.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]
-                   AND u.banned_at IS NULL AND u.deleted_at IS NULL AND b.disabled_at IS NULL AND o.banned_at IS NULL",
+            #[derive(sqlx::FromRow)]
+            struct Subscription {
+                id: Uuid,
+                #[sqlx(flatten)]
+                holder: Holder,
+            }
+            let subscriptions: Vec<Subscription> = sqlx::query_as(
+                "SELECT w.id, h.account_id, h.consent_id, h.token_id
+                 FROM dev_webhook_holders h
+                 JOIN dev_webhooks w ON w.holder_id = h.id
+                 WHERE h.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]",
             )
             .bind(&accounts)
             .bind(event_type.name)
             .fetch_all(&self.core.db)
             .await?;
             let payload = envelope(event.id, event_type.name, event.occurred_at, data);
-            for (webhook_id, url, owner, birthdate, time_zone, confirmed) in webhooks {
-                if self.identity.too_young(birthdate, &time_zone) || self.identity.held_for_email(confirmed) {
+            for Subscription { id, holder } in subscriptions {
+                let hears = match heard.entry(holder) {
+                    Entry::Occupied(known) => known.into_mut(),
+                    Entry::Vacant(new) => new.insert(self.hears(&holder).await?),
+                };
+                if !hears.allows(event_type) {
                     continue;
                 }
-                if !self.within_delivery_budget(owner, &url).await? {
-                    tracing::debug!(%webhook_id, "webhook delivery dropped: too many events for this host in a minute");
-                    continue;
-                }
-                if self.queue_delivery(webhook_id, event.id, event_type.name, &payload, None).await?.is_some() {
+                if self.queue_delivery(id, event.id, event_type.name, &payload, None).await?.is_some() {
                     stored += 1;
                 }
             }
@@ -282,7 +254,15 @@ mod tests {
     fn a_webhook_is_not_told_who_the_text_does_not_name() {
         let (recipient, actor) = (Uuid::now_v7(), Uuid::now_v7());
         let words = || Localized { ja: "だれかが".into(), en: "Somebody".into() };
-        let request = || NotificationRequest::new(recipient, "chat.message", words(), words(), "/chat/x");
+        let request = || {
+            NotificationRequest::new(
+                recipient,
+                "chat.message",
+                words(),
+                words(),
+                tokuly_core::pages::chat_conversation("x"),
+            )
+        };
         assert_eq!(notification_data(&request().actor(actor))["actor_id"], serde_json::json!(actor));
         let unnamed = notification_data(&request().unnamed_actor(actor));
         assert!(!unnamed.to_string().contains(&actor.to_string()), "{unnamed}");
@@ -305,7 +285,7 @@ mod tests {
             "chat.message",
             Localized::new("太郎", "Taro"),
             Localized::new("やあ", "Hi"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
         .actor(Uuid::now_v7());
         let data = notification_data(&request);
@@ -321,12 +301,12 @@ mod tests {
             "geo.checkin",
             Localized::same("Aoi checked in at Mocha"),
             Localized::same("the Mocha by the station"),
-            "/map?place=mocha",
+            tokuly_core::pages::map_place("mocha"),
         )
         .telling_where(TellsWhere {
             where_id: Uuid::now_v7(),
             title: Localized::same("Aoi checked in"),
-            path: "/map?friend=aoi".into(),
+            path: tokuly_core::pages::map_friend("aoi"),
         });
         let data = notification_data(&request);
         assert_eq!(

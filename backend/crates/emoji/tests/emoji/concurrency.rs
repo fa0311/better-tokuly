@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use common::{pack::*, *};
 use futures::future::join_all;
+use tokuly_core::staff_changes::ChangeKind;
 use tokuly_emoji::{EmojiConfig, catalog};
 use tokuly_proto::emoji::*;
 use tokuly_testkit::TestUser;
@@ -129,7 +130,6 @@ async fn a_decision_taken_many_times_at_once_happens_once() {
     .await;
     assert_eq!(tally(&results), outcomes(&[("ok", 1), ("EMOJI_NOT_REVIEWABLE", 7)]));
     assert_eq!(ctx.notification_kinds(&author).await, ["emoji.approved"], "the author is told once");
-    assert_eq!(ctx.emoji_events("emoji.emoji.added", &id).await.len(), 1);
     assert_eq!(ctx.app.events_by("activity.recorded", author.id).await.len(), 1);
     assert_eq!(ctx.catalog().await.emojis.iter().filter(|listed| listed.id == id).count(), 1);
 
@@ -153,7 +153,9 @@ async fn a_decision_taken_many_times_at_once_happens_once() {
     .await;
     assert_eq!(tally(&results), outcomes(&[("ok", 6)]));
     assert_eq!(ctx.notification_kinds(&author).await.iter().filter(|kind| *kind == "emoji.trusted").count(), 1);
-    assert_eq!(ctx.app.events_by("emoji.submitter.trust_changed", moderator.id).await.len(), 1);
+    let recorded = ctx.app.changes_of(&moderator);
+    let trusts = recorded.iter().filter(|change| change.kind == ChangeKind::EmojiSubmitterTrust);
+    assert_eq!(trusts.count(), 1, "and one entry for the audit log");
 }
 
 #[tokio::test]

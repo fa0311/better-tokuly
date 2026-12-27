@@ -260,7 +260,13 @@ impl Notify {
                 let deleted: UserDeleted = event.data()?;
                 self.purge_user(deleted.user_id).await
             }
-            RESTORED_TOPIC => self.forget_withdrawn(event.data::<Restored>()?.subject_id).await,
+            RESTORED_TOPIC => {
+                let restored: Restored = event.data()?;
+                for id in restored.with.into_iter().chain([restored.subject_id]) {
+                    self.forget_withdrawn(id).await?;
+                }
+                Ok(())
+            }
             _ => match withdraw::withdrawal_of(&event)? {
                 Some(withdrawal) => self.withdraw(&withdrawal).await,
                 None => Ok(()),
@@ -476,7 +482,7 @@ mod tests {
             "chat.message",
             Localized::new("ありす", "Alice"),
             Localized::new("やっほー", "Hi"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
     }
 

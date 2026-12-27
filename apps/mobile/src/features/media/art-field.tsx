@@ -5,11 +5,11 @@ import { Text, View } from "react-native";
 import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
+import { uploadPicked } from "#/features/media/upload";
 import { type Account, isActive } from "#/features/session/account";
 import { fitToFrame, type ProfileFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useAddMedia } from "./add-media";
 import type { LocalMedia } from "./posts";
 import { useUploadState } from "./upload-stage";
@@ -52,11 +52,7 @@ export function ArtField({
     onChange({ uri: image.uri, uploading: true });
     try {
       const file = await fitToFrame(image, frame);
-      const asset = await uploadAndProcess(file, {
-        purpose,
-        api: account.api,
-        ...report,
-      });
+      const asset = await uploadPicked(account, purpose, file, report);
       onChange({ uri: file.uri, assetId: asset.id });
     } catch (error) {
       onChange(draft);

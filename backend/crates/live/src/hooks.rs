@@ -1,28 +1,23 @@
 //! The HTTP hook the media server calls: `POST /hooks/live/auth`.
 //!
-//! MediaMTX (`authMethod: http`) asks before it lets anyone publish, read,
-//! use the playback server or its control API. It sends
+//! MediaMTX (`authMethod: http`) asks before it lets anyone publish, read
+//! or use its control API. It sends
 //! `{ user, password, token, ip, action, path, protocol, id, query, userAgent }`
 //! and takes any 2xx answer as "yes". The decision:
 //!
 //! | `action` | Allowed when |
 //! |---|---|
-//! | `publish` | the path is a stream that is not over or suspended, and the credential is its stream key |
+//! | `publish` | the path is a stream that is not over or suspended, the credential is one of its stream keys and belongs to an access that stands, and nobody publishes with another ([`crate::stream_keys`]) |
 //! | `publish` of `ladder/<short_id>/<height>p` | the credential is that of the run that makes the stream's lower qualities ([`crate::ladder`]) |
 //! | `read` | the stream is on air and open to everyone with the link, or the request carries a valid playback token |
 //! | `read` with the credential of that run | the stream is not over or suspended |
-//! | `playback` | as `read`; the stream is on air with DVR on, and the requested start lies after the stream went on air and inside the DVR window |
 //! | `api`, `metrics`, `pprof` | the caller presents the control API secret (the worker does) |
 //!
 //! Credentials arrive differently per protocol: RTMP puts `?token=` into
 //! `token`, SRT its stream ID password into `password` (and `token`), WHIP
 //! its bearer token into `token`; playback tokens come as the `t` query
-//! parameter (HLS, WHEP and the playback server pass the query along) or as
-//! a bearer token.
-//!
-//! Everything the encoder sends is recorded, also what it sends before the
-//! stream goes on air (the owner's preview). Rewinding therefore never
-//! reaches before `started_at`: the preview is not part of the broadcast.
+//! parameter (HLS and WHEP pass the query along) or as a bearer token. A player may name itself beside them with `player`
+//! ([`crate::place`]), which opens nothing and says whose place it fills.
 //!
 //! A playback token says who it was made for, and that is checked again
 //! every time the media server asks: a token whose viewer may no longer
@@ -37,7 +32,10 @@
 //! are served on the session's own ID without asking again), so a session
 //! that is already open has to be cut on the media server. Every session
 //! the hook lets in is remembered with its viewer (`live:sessions:<stream>`
-//! in Valkey, anonymous ones included) for [`Live::enforce_access`].
+//! in Valkey, anonymous ones included) for [`Live::enforce_access`]. An
+//! encoder is asked about once too: with which key it was let in is written
+//! down, and no other key opens the stream while it is there
+//! ([`crate::stream_keys`]).
 //!
 //! # Who may call the hook
 //!
@@ -59,7 +57,6 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::post,
 };
-use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use serde::Deserialize;
 use tokuly_core::{keys::secure_eq, prelude::*};
 
@@ -67,12 +64,10 @@ use crate::{
     Live,
     access::{self, Viewer},
     media_server::API_USER,
+    place::Place,
     streams::{self, StreamRow},
 };
 
-/// A start this much before the DVR window is still served (clock skew,
-/// a player that asks a moment late).
-const DVR_SLACK_SECONDS: i64 = 30;
 /// Wrong secrets one address may present per minute before it is refused outright.
 const MAX_FAILURES_PER_MINUTE: i64 = 10;
 
@@ -84,7 +79,7 @@ pub struct AuthRequest {
     pub password: String,
     pub token: String,
     pub ip: String,
-    /// `publish`, `read`, `playback`, `api`, `metrics` or `pprof`.
+    /// `publish`, `read`, `api`, `metrics` or `pprof`.
     pub action: String,
     /// `live/<short_id>` for stream actions.
     pub path: String,
@@ -102,28 +97,26 @@ pub enum Refusal {
     UnknownStream,
     StreamOver,
     WrongKey,
+    /// The key is of a credential that has no access for now.
+    NoAccess,
+    /// Somebody publishes with another key of the stream.
+    SomebodyPublishes,
     NotOnAir,
     NoToken,
-    DvrOff,
-    OutsideDvrWindow,
     NotTheWorker,
     UnknownAction,
 }
 
 /// How long a "yes, this viewer may watch" is reused.
 const ACCESS_CACHE_SECONDS: i64 = 10;
-/// What a session without a viewer is remembered as.
-const ANONYMOUS: &str = "-";
 /// What the session of the run that makes a stream's lower qualities is remembered as.
 const SERVER: &str = "server";
 
 /// Whose a media session is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Holder {
-    /// The viewer whose token opened it.
-    Viewer(Uuid),
-    /// Nobody's: the stream was open to everyone then.
-    Anyone,
+    /// A player's.
+    Player(Place),
     /// This server's own ([`crate::ladder`]).
     Server,
 }
@@ -131,8 +124,7 @@ pub(crate) enum Holder {
 impl std::fmt::Display for Holder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Viewer(viewer) => viewer.fmt(f),
-            Self::Anyone => f.write_str(ANONYMOUS),
+            Self::Player(place) => place.fmt(f),
             Self::Server => f.write_str(SERVER),
         }
     }
@@ -140,11 +132,7 @@ impl std::fmt::Display for Holder {
 
 impl From<&str> for Holder {
     fn from(text: &str) -> Self {
-        match text.parse() {
-            Ok(viewer) => Self::Viewer(viewer),
-            Err(_) if text == SERVER => Self::Server,
-            Err(_) => Self::Anyone,
-        }
+        if text == SERVER { Self::Server } else { Self::Player(Place::from(text)) }
     }
 }
 
@@ -185,8 +173,7 @@ impl Live {
     pub async fn authorize_media(&self, request: &AuthRequest) -> AppResult<Result<(), Refusal>> {
         match request.action.as_str() {
             "publish" => self.authorize_publish(request).await,
-            "read" => self.authorize_read(request, false).await,
-            "playback" => self.authorize_read(request, true).await,
+            "read" => self.authorize_read(request).await,
             "api" | "metrics" | "pprof" => {
                 let secret = &self.cfg.mediamtx_api_secret;
                 let ours = request.user == API_USER
@@ -215,13 +202,13 @@ impl Live {
         }
         let key = if request.token.is_empty() { &request.password } else { &request.token };
         if quality_of.is_some() {
-            // The stream key opens the stream, not what is made from it.
+            // A stream key opens the stream, not what is made from it.
             return Ok(if self.makes_ladder(stream.id, key).await? { Ok(()) } else { Err(Refusal::WrongKey) });
         }
-        Ok(if streams::key_matches(&self.core, &stream, key) { Ok(()) } else { Err(Refusal::WrongKey) })
+        self.open_to_publisher(&stream, key, request).await
     }
 
-    async fn authorize_read(&self, request: &AuthRequest, dvr: bool) -> AppResult<Result<(), Refusal>> {
+    async fn authorize_read(&self, request: &AuthRequest) -> AppResult<Result<(), Refusal>> {
         let stream = match self.stream_of_path(&request.path).await? {
             Ok(stream) => stream,
             Err(refusal) => return Ok(Err(refusal)),
@@ -229,7 +216,7 @@ impl Live {
         if stream.is_ended() {
             return Ok(Err(Refusal::StreamOver));
         }
-        if !dvr && self.makes_ladder(stream.id, &request.token).await? {
+        if self.makes_ladder(stream.id, &request.token).await? {
             self.remember_session(&stream, request, Holder::Server).await?;
             return Ok(Ok(()));
         }
@@ -242,31 +229,9 @@ impl Live {
             Ok(viewer) => viewer,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        if dvr {
-            if !stream.dvr_enabled {
-                return Ok(Err(Refusal::DvrOff));
-            }
-            // Only the broadcast can be rewound: not the preview before it
-            // (which is recorded too), and never further than the window.
-            let Some(started_at) = stream.started_at.filter(|_| stream.is_live()) else {
-                return Ok(Err(Refusal::NotOnAir));
-            };
-            if let Some(start) = param("start") {
-                // Clients name times in milliseconds, so the first moment they can ask for is
-                // `started_at` without its microseconds.
-                let earliest = started_at
-                    .trunc_subsecs(3)
-                    .max(now() - Duration::seconds(self.cfg.dvr_window_seconds + DVR_SLACK_SECONDS));
-                match DateTime::parse_from_rfc3339(start) {
-                    Ok(start) if start.with_timezone(&Utc) >= earliest => {}
-                    _ => return Ok(Err(Refusal::OutsideDvrWindow)),
-                }
-            }
-        }
         // Remember whose session this is (or that it is nobody's), so it can be cut later.
-        if !dvr {
-            self.remember_session(&stream, request, viewer.map_or(Holder::Anyone, Holder::Viewer)).await?;
-        }
+        let place = Place::of(&self.core, viewer, param("player"));
+        self.remember_session(&stream, request, Holder::Player(place)).await?;
         Ok(Ok(()))
     }
 
@@ -435,7 +400,11 @@ mod tests {
 
     #[test]
     fn whose_a_session_is_reads_back() {
-        for holder in [Holder::Viewer(Uuid::now_v7()), Holder::Anyone, Holder::Server] {
+        for holder in [
+            Holder::Player(Place { viewer: Some(Uuid::now_v7()), player: None }),
+            Holder::Player(Place::default()),
+            Holder::Server,
+        ] {
             assert_eq!(Holder::from(holder.to_string().as_str()), holder);
         }
     }

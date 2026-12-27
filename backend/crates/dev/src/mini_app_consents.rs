@@ -222,7 +222,12 @@ impl Dev {
     /// The scopes a token of a consent of `kind` may carry for the mini app of
     /// `app_id`: what its approved copy asks for, or its draft while its owner
     /// is in developer mode.
-    pub(crate) async fn mini_app_token_scopes(&self, app_id: Uuid, kind: ConsentKind) -> AppResult<Vec<String>> {
+    pub(crate) async fn mini_app_token_scopes(
+        &self,
+        db: &mut sqlx::PgConnection,
+        app_id: Uuid,
+        kind: ConsentKind,
+    ) -> AppResult<Vec<String>> {
         let asked: Option<Vec<String>> = sqlx::query_scalar(
             "SELECT CASE WHEN NOT $2 THEN COALESCE(m.live_scopes, '{}') WHEN d.user_id IS NULL THEN '{}' ELSE m.scopes END
              FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
@@ -231,7 +236,7 @@ impl Dev {
         )
         .bind(app_id)
         .bind(kind == ConsentKind::MiniAppDraft)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(db)
         .await?;
         Ok(token_scopes(&asked.unwrap_or_default()))
     }
@@ -253,8 +258,9 @@ impl Dev {
     /// for `asked` from now on, on the caller's transaction. Another origin is
     /// another party: what people allowed the one before ends. A scope it no
     /// longer asks for is taken out of what they allowed, and the tokens that
-    /// carry it end; a scope it did not ask for before is asked of them when it
-    /// is needed. The result as for [`Self::end_mini_app_consents`].
+    /// carry it end, with what they were given by it (webhooks, a stream key); a
+    /// scope it did not ask for before is asked of them when it is needed. `by`:
+    /// who changed it (`AccessEnd::by`). The result as for [`Self::end_mini_app_consents`].
     pub(crate) async fn mini_app_changed(
         &self,
         tx: &mut sqlx::PgConnection,
@@ -262,6 +268,7 @@ impl Dev {
         kind: ConsentKind,
         launch_url: &str,
         asked: &[String],
+        by: Option<Uuid>,
     ) -> AppResult<Vec<String>> {
         let client_id = app_id.to_string();
         let which = MiniAppConsents {
@@ -269,13 +276,14 @@ impl Dev {
             kinds: &[kind],
             not_for_origin: Some(&origin_of(launch_url)),
             not_adults_but: None,
+            by,
         };
         let mut ended = self.end_mini_app_consents(tx, which).await?;
         let allowed = scopes::with_implied(asked);
         let carried = token_scopes(&allowed);
         let narrowed = self
             .oauth_store()
-            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, self.revocation_window())
+            .narrow_mini_app_consents(tx, &client_id, kind, &allowed, &carried, self.revocation_window(), by)
             .await
             .map_err(storage)?;
         ended.extend(narrowed.access_tokens);

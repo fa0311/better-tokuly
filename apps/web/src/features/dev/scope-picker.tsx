@@ -3,6 +3,7 @@ import { MapPin } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Skeleton } from "#/components/ui/page";
+import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
@@ -16,13 +17,14 @@ import {
   type ScopeGroup,
   type ScopeLevel,
   withLevel,
+  withScope,
   writesWithoutSpending,
 } from "./scopes";
 
 /**
  * Choosing what a token or an application may do: one row per domain of the
- * scope catalogue (nothing, read, or read and write), location first and on
- * its own. The wording comes from the catalogue.
+ * scope catalogue (nothing, read, or read and write) with a switch for each
+ * power that is in neither, location first and on its own. The wording comes from the catalogue.
  */
 export function ScopePicker({
   value,
@@ -63,6 +65,14 @@ export function ScopePicker({
         {others.map((group) => (
           <li key={group.domain} className="px-3">
             <ScopeRow group={group} level={levelOf(value, group.domain)} onChange={set} />
+            {group.powers.map((power) => (
+              <PowerRow
+                key={power.scope}
+                power={power}
+                chosen={value.includes(power.scope)}
+                onChange={(chosen) => onChange(withScope(value, power.scope, chosen))}
+              />
+            ))}
           </li>
         ))}
       </ul>
@@ -136,6 +146,38 @@ function ScopeRow({
   );
 }
 
+/** A power that is in neither level of its domain: on or off. */
+function PowerRow({
+  power,
+  chosen,
+  onChange,
+}: {
+  power: dev.ScopeInfo;
+  chosen: boolean;
+  onChange(chosen: boolean): void;
+}) {
+  const { t } = useTranslation("dev");
+  return (
+    <div className="-mx-3 pb-1">
+      <SwitchRow
+        label={
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-sm">{power.scope}</span>
+            {power.sensitive && (
+              <Chip className="bg-sun text-[#17122b]">{t("scopes.sensitive")}</Chip>
+            )}
+          </span>
+        }
+        hint={
+          <span className="mt-1 block text-xs leading-relaxed">{localized(power.description)}</span>
+        }
+        checked={chosen}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 /** What granted scopes mean, in the catalogue's words: sensitive ones set apart. */
 export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
   const { t } = useTranslation("dev");
@@ -152,7 +194,9 @@ export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
           <p className="text-[15px] font-bold leading-relaxed">{localized(scope.description)}</p>
           <p className="mt-1 flex flex-wrap items-center gap-1.5">
             <Chip className="bg-surface font-mono">{scope.scope}</Chip>
-            {scope.write && <Chip className="bg-surface">{t("scopes.includesRead")}</Chip>}
+            {scope.includes.length > 0 && (
+              <Chip className="bg-surface">{t("scopes.includesRead")}</Chip>
+            )}
             {scope.sensitive && (
               <Chip className="bg-sun text-[#17122b]">{t("scopes.sensitive")}</Chip>
             )}

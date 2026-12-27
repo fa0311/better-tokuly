@@ -56,8 +56,14 @@ service AuthService {
   // Errors: REFRESH_INVALID, SESSION_EXPIRED, REFRESH_TOKEN_REUSE,
   // SWITCH_REQUIRED, ACCOUNT_BANNED.
   rpc RefreshToken(RefreshTokenRequest) returns (AuthResponse);
-  // Ends the session of the token it is called with, optionally every other
-  // session and every account on the device.
+  // Ends the session of the access token it is called with, or without a valid
+  // one that of the refresh token (body or cookie), so that a client signs out
+  // however long ago its access token ran out. Optionally every other session
+  // and every account on the device.
+  // As in RFC 7009, a refresh token that names no live session is answered like
+  // one whose session ended just now, and the one before the current one ends
+  // the session too: a sign-out is never taken for the use of a stolen token.
+  // Without an answer the session is to be taken for alive and the call made again.
   rpc SignOut(SignOutRequest) returns (SignOutResponse);
 
   // The challenge this server puts in front of SignUp, RequestPasswordReset
@@ -298,6 +304,10 @@ message SignOutRequest {
   // Native clients with `all_accounts_on_device`: the parked accounts'
   // refresh tokens they hold.
   repeated string parked_refresh_tokens = 3;
+  // Native clients: the refresh token of the session that ends, which names it
+  // when the call has no valid access token. Empty for web clients (cookie is
+  // used).
+  string refresh_token = 4;
 }
 
 message SignOutResponse {}
@@ -1837,6 +1847,10 @@ message ProfileExtras {
   repeated ProfileQaCard qa_cards = 11;
   // The owner's own view (Me, UpdateProfileExtras) only: who sees each field.
   ProfileFieldVisibility visibility = 12;
+  // Preview of the first link in `long_bio`. While its state is PENDING, a
+  // client that shows it asks MediaService.GetLinkPreview for the rest: nothing
+  // is pushed.
+  tokuly.media.v1.LinkPreview link_preview = 13;
 }
 
 // Who sees each field of the プロフ帳: VISIBILITY_PUBLIC, VISIBILITY_FOLLOWERS,

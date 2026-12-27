@@ -7,8 +7,6 @@
 //!   decided without removing it, so media shows it again.
 //! - [`REPORT_RESOLVED`] — [`ReportResolved`]: the reports of a case were
 //!   decided, so the domain that took them can show their outcome.
-//! - [`SERVER_SETTING_CHANGED`] — [`ServerSettingChanged`]: an admin saved
-//!   or removed a server setting in the console (never with its value).
 //!
 //! Consumed:
 //! - [`REPORT_CREATED`] — [`ReportCreated`], from the engagement domain.
@@ -30,7 +28,6 @@ pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const CONTENT_RELEASED: &str = "admin.content.released";
 pub const ASSET_FLAGGED: &str = "media.asset.flagged";
 pub const REPORT_RESOLVED: &str = "admin.report.resolved";
-pub const SERVER_SETTING_CHANGED: &str = "admin.server_setting.changed";
 pub const REPORT_CREATED: &str = "engagement.report.created";
 pub const USER_CREATED: &str = "identity.user.created";
 pub const USER_EMAIL_VERIFIED: &str = "identity.user.email_verified";
@@ -69,6 +66,10 @@ pub struct AssetFlagged {
     /// the chosen people who see it.
     #[serde(default)]
     pub refused: bool,
+    /// A file that came with a report: about the case that keeps it, not one
+    /// of its own.
+    #[serde(default)]
+    pub evidence: bool,
     pub sexual: Option<f32>,
     pub violence: Option<f32>,
 }
@@ -81,19 +82,6 @@ pub struct ReportResolved {
     /// False for a dismissal; true when content was removed or the owner was
     /// warned, suspended or banned.
     pub action_taken: bool,
-}
-
-/// An admin changed a server setting in the console (「サーバー設定」). The
-/// value is not in the event: secrets must not reach the event stream, and
-/// whoever needs a value reads it from `tokuly_core::settings`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerSettingChanged {
-    /// `[section]` and key in `tokuly.toml`.
-    pub section: String,
-    pub key: String,
-    pub secret: bool,
-    /// The change applies without a restart.
-    pub live: bool,
 }
 
 /// A user reported a subject (our view of engagement's payload).
@@ -123,6 +111,9 @@ pub struct ReportCreated {
     /// `subject_title` is what the reporter could still see.
     #[serde(default)]
     pub reported_content: String,
+    /// Content of another server: its address there.
+    #[serde(default)]
+    pub original_url: Option<String>,
     /// What the members of the reported message's chat ask of the AI account there.
     #[serde(default)]
     pub chat_instructions: Option<ChatInstructions>,

@@ -26,9 +26,9 @@ use crate::{
     Federation,
     as2::{self, time_of},
     delivery::{self, Wanted},
-    documents,
+    documents, known_to,
     notes::{Polled, PublicNote, RemoteChoice, RemoteEmoji, RemotePoll, RemoteVote, TallyChange},
-    publishing::Publication,
+    publishing::{self, Lock, Publication},
     remote::{self, RemoteActor},
 };
 
@@ -78,6 +78,25 @@ pub(crate) enum Voted {
 fn ends_at(poll: &Poll) -> Option<Time> {
     poll.ends_at.as_option().map(from_ts)
 }
+
+fn is_queued(due: Option<Time>) -> bool {
+    due.is_some_and(|due| due > now() - COUNTS_LOST)
+}
+
+/// Queues the job that tells the counts, and notes when it is due unless it is the last.
+async fn queue_counts(tx: &mut Transaction<'_, Postgres>, job: TellCountsJob, run_at: Option<Time>) -> AppResult<()> {
+    if let Some(run_at) = run_at.filter(|_| !job.ended) {
+        sqlx::query("UPDATE federation_notes SET counts_due_at = $2 WHERE note_id = $1")
+            .bind(job.note_id)
+            .bind(run_at)
+            .execute(&mut **tx)
+            .await?;
+    }
+    jobs::enqueue(tx, TellCounts, &job, EnqueueOptions { run_at }).await
+}
+
+/// The parts of a `Question` its poll says ([`describe`]): what a vote or the end changes.
+pub(crate) const POLL_PARTS: [&str; 5] = ["oneOf", "anyOf", "votersCount", "closed", "endTime"];
 
 /// The note was read while its poll ran, and that has ended since: what was read is not to be sent.
 pub(crate) fn ended_since(note: &PublicNote) -> bool {
@@ -221,6 +240,9 @@ impl Federation {
         if !self.cfg.enabled || (change.voter.is_none() && !change.public) {
             return Ok(());
         }
+        // A note going out just now is not published yet: that waits for this vote and looks at the counts again, or
+        // this finds it published.
+        publishing::lock(tx, change.note_id, Lock::Change).await?;
         // The lock: a job that takes the counts now waits for this vote, or this finds that the job took them.
         let published: Option<(Uuid, Option<Time>)> = sqlx::query_as(
             "SELECT author_id, counts_due_at FROM federation_notes WHERE note_id = $1 AND state = 'published' FOR UPDATE",
@@ -240,21 +262,36 @@ impl Federation {
             .bind(voter)
             .execute(&mut **tx)
             .await?;
+            // And it read the author's actor for that.
+            known_to::heard_from_uri(tx, author_id, voter).await?;
         }
-        let queued = due.is_some_and(|due| due > now() - COUNTS_LOST);
-        if !change.public || (queued && !change.ended) {
+        if !change.public || (is_queued(due) && !change.ended) {
             return Ok(());
         }
         let run_at = (!change.ended).then(|| now() + COUNTS_EVERY);
-        if let Some(run_at) = run_at {
-            sqlx::query("UPDATE federation_notes SET counts_due_at = $2 WHERE note_id = $1")
-                .bind(change.note_id)
-                .bind(run_at)
-                .execute(&mut **tx)
-                .await?;
+        queue_counts(tx, TellCountsJob { note_id: change.note_id, author_id, ended: change.ended }, run_at).await
+    }
+
+    /// The counts changed, or the poll ended, while its note was going out, which nobody was told: it is, as after a
+    /// vote.
+    pub(crate) async fn counts_went_out_old(&self, note: &PublicNote) -> AppResult<()> {
+        let Some(poll) = note.poll.as_ref().filter(|poll| poll.results_visible) else { return Ok(()) };
+        let mut tx = self.core.db.begin().await?;
+        let published: Option<Option<Time>> = sqlx::query_scalar(
+            "SELECT counts_due_at FROM federation_notes WHERE note_id = $1 AND state = 'published' FOR UPDATE",
+        )
+        .bind(note.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(due) = published else { return Ok(()) };
+        if is_queued(due) && !poll.closed {
+            return Ok(());
         }
-        let job = TellCountsJob { note_id: change.note_id, author_id, ended: change.ended };
-        jobs::enqueue(tx, TellCounts, &job, EnqueueOptions { run_at }).await
+        // Later for the end too: a vote from just before it may not be counted yet.
+        let job = TellCountsJob { note_id: note.id, author_id: note.author_id, ended: poll.closed };
+        queue_counts(&mut tx, job, Some(now() + COUNTS_EVERY)).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The body of the `federation.tell_counts` job.

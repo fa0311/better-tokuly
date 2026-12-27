@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Pick the newest item in the system photo picker
+name: Pick the newest item in the system photo picker (the newest two with TWO)
 ---
 # Android's photo picker. A permission prompt for the library first, when the OS asks.
 - runFlow:
@@ -14,6 +14,11 @@ name: Pick the newest item in the system photo picker
           visible: { id: "com.google.android.providers.media.module:id/icon_thumbnail" }
           timeout: 20000
       - tapOn: { id: "com.google.android.providers.media.module:id/icon_thumbnail", index: 0 }
+      - runFlow:
+          when:
+            true: ${typeof TWO !== 'undefined' && TWO == 'yes'}
+          commands:
+            - tapOn: { id: "com.google.android.providers.media.module:id/icon_thumbnail", index: 1 }
       # Several may be picked at once: then the choice is confirmed.
       - runFlow:
           when:
@@ -29,6 +34,11 @@ name: Pick the newest item in the system photo picker
           visible: "(Photo|Video|写真|ビデオ), .*"
           timeout: 20000
       - tapOn: { text: "(Photo|Video|写真|ビデオ), .*", index: 0 }
+      - runFlow:
+          when:
+            true: ${typeof TWO !== 'undefined' && TWO == 'yes'}
+          commands:
+            - tapOn: { text: "(Photo|Video|写真|ビデオ), .*", index: 1 }
       - runFlow:
           when:
             visible: "(Add|追加)"

@@ -351,7 +351,7 @@ pub fn note(user: &TestUser) -> ActivityEntry {
     let note_id = Uuid::now_v7();
     entry(user, "note.posted", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
-        .path(format!("/notes/{note_id}"))
+        .path(tokuly_core::pages::NOTE.path(note_id))
 }
 
 /// Places of entries that are not recorded yet.
@@ -380,7 +380,7 @@ pub fn bump(user: &TestUser, partner: &TestUser, lat: f64, lng: f64) -> Activity
     entry(user, "social.bumped", ActivityAudience::Friends)
         .subject(SubjectType::SUBJECT_TYPE_USER, partner.id)
         .with([partner.id])
-        .path(format!("/u/{}", partner.handle))
+        .path(tokuly_core::pages::USER.path(&partner.handle))
         .at(lat, lng)
         .data(serde_json::json!({ "bump_id": Uuid::now_v7() }))
 }

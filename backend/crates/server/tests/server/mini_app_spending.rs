@@ -481,7 +481,10 @@ async fn a_payment_and_its_refund_make_and_lose_no_coin() {
     let w = World::start().await;
     let (dana, eve) = (w.app.user("dana").await, w.app.user("eve").await);
     let (app, shop) = w.shop(&dana, &eve, 20_000).await;
-    for (amount, net) in [(1, 1), (2, 2), (3, 3), (4, 3), (10_000, 7_000)] {
+    // Of one coin the fee is the whole: it is not asked for. Cut into the smallest that is, a price pays more fee, not less.
+    let one = json!({ "appId": app, "amount": 1, "title": "Lives", "idempotencyKey": "amount-1" });
+    assert_eq!(w.refusal(&shop, REQUEST, one).await, "AMOUNT_INVALID");
+    for (amount, net) in [(2, 1), (3, 2), (4, 2), (15, 10), (10_000, 7_000)] {
         let it = json!({ "id": w.asked(&shop, "", amount, &format!("amount-{amount}")).await });
         w.call(&eve, CONFIRM, it.clone()).await;
         assert_eq!((w.coins(&eve).await, w.earnings(&dana).await), (20_000 - amount, net), "{amount}");
@@ -667,7 +670,11 @@ async fn a_webhook_that_may_read_the_wallet_is_told_of_a_payment_but_not_who_pai
     let hook = |types: &[&str]| json!({ "url": url, "eventTypes": types });
     let payments = &["app_payment.paid", "app_payment.refunded"];
     // The payer's own webhook and the owner's for other events hear nothing of it.
-    let created = w.call(&dana, CREATE, hook(payments)).await;
+    let (blind, reads) =
+        (w.personal(&dana, &["dev:write"]).await, w.personal(&dana, &["dev:write", "wallet:read"]).await);
+    // With a token only what the wallet's scope covers can be had, and read.
+    assert_eq!(w.refusal(&blind, CREATE, hook(payments)).await, "INSUFFICIENT_SCOPE");
+    let created = w.call(&reads, CREATE, hook(payments)).await;
     w.call(&dana, CREATE, hook(&["friend.added"])).await;
     w.call(&eve, CREATE, hook(payments)).await;
 
@@ -680,21 +687,18 @@ async fn a_webhook_that_may_read_the_wallet_is_told_of_a_payment_but_not_who_pai
         assert_eq!((w.dev.fan_out(event).await.unwrap(), event.actor_id), (1, None));
     }
     let deliveries: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT d.id, d.webhook_id FROM dev_webhook_deliveries d JOIN dev_webhooks w ON w.id = d.webhook_id WHERE w.account_id = ANY($1) ORDER BY d.id",
+        "SELECT d.id, d.webhook_id FROM dev_webhook_deliveries d JOIN dev_webhooks w ON w.id = d.webhook_id JOIN dev_webhook_holders h ON h.id = w.holder_id WHERE h.account_id = ANY($1) ORDER BY d.id",
     )
     .bind([dana.id, eve.id])
     .fetch_all(&w.app.core.db)
     .await
     .unwrap();
     assert_eq!(deliveries.len(), 2);
-    // A token reads what was posted only with the wallet's scope.
-    let (blind, reads) =
-        (w.personal(&dana, &["dev:read"]).await, w.personal(&dana, &["dev:read", "wallet:read"]).await);
     for (delivery, webhook) in deliveries {
         assert_eq!(json!(webhook), created["webhook"]["id"]);
         w.dev.deliver(delivery).await.unwrap();
         let asked = json!({ "deliveryId": delivery });
-        assert_eq!(w.refusal(&blind, "dev.v1.WebhookService/GetDelivery", asked.clone()).await, "INSUFFICIENT_SCOPE");
+        assert_eq!(w.refusal(&blind, "dev.v1.WebhookService/GetDelivery", asked.clone()).await, "DELIVERY_NOT_FOUND");
         w.call(&reads, "dev.v1.WebhookService/GetDelivery", asked).await;
     }
     let posted = posted.lock().unwrap().clone();

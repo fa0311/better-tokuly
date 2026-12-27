@@ -32,6 +32,13 @@ without asking. A production server lists the studio's origins (`tauri://localho
 ([`docs/operate/configuration.md`](../../docs/operate/configuration.md)); development servers allow
 them already.
 
+**The macOS bundle** is signed ad hoc (`signingIdentity` `-` in `tauri.conf.json`): no Apple account is
+needed, and the bundle is sealed with its entitlements. Without that line Tauri leaves the bundle
+unsealed, its signature does not verify and it carries no entitlement for the camera. macOS warns about it (the release notes
+say how to open it), and takes each version for another app: after an update it asks for the login
+password before the keychain gives the sign-in back. The command line tools are enough to build it;
+Xcode is not needed.
+
 ## Signing in
 
 Device login (`StartDeviceLogin`): the studio shows a code and opens the person's browser on the
@@ -41,10 +48,33 @@ studio and no token travels through a URL.
 
 The refresh token goes to the OS keychain (Keychain, Credential Manager, the Secret Service) through
 the shell's own commands (`src-tauri/src/keychain.rs`), one entry per server; the access token lives
-in memory. Without a keychain the person stays signed in until the app closes. Nothing is written to a
-file or to the webview's storage, except a mark when signing out could not delete the token (the
-keychain was out of reach): the next start deletes it before reading anything, and so does not sign
-back in.
+in memory. The commands run beside the main thread, since the keychain may wait for the person, and
+the store asks for one at a time. When it takes longer than a moment (`KEYCHAIN_MOMENT_MS`), the
+window says what the system is asking and why, and signing in again works meanwhile: a sign-in from
+before an update is kept for whoever would rather type the password than approve a code. Without a
+keychain the person stays signed in until the app closes. Nothing is written to a file or to the
+webview's storage, except the mark below.
+
+**The studio starts only with the session it last had.** The keychain can hold another one: the
+person signed out while it or the server was out of reach, signed in as somebody else before it answered, or a
+renewed token could not be kept. A mark says so, and the next start asks for a sign-in. It is a yes
+per server, and nothing about whose the session is. It goes with the webview's storage, and the
+choice of the server with it: whoever empties that chooses the server again, and goes on with what
+the keychain holds.
+
+- Signing out names the session by its refresh token, so it ends however long ago the access token
+  ran out. The entry goes once the server said that it is over; until then it is a session that was
+  left, like the others here.
+- Leaving an account ends its session, as signing out does. As soon as the keychain gives the old
+  token out (in the same run, at the next start at the latest) its session is ended on the server
+  (`src/lib/end-session.ts`), and then the entry is deleted.
+- If the server does not answer, the entry stays, unused, and is tried again when the next token is
+  to be kept and at the next start. Until then a new sign-in is not remembered: there is one entry.
+- What the person does not let the keychain give out cannot be ended from here: the entry is deleted
+  unread, which macOS does without asking (`keychain.rs`). The session is in that account's list of
+  sessions, where its owner can end it, and it runs out by itself (`session_days` after its last
+  use). The same goes for a token that was renewed more than once since it was kept: signing out
+  knows a session by its last two.
 
 ## The chat's own window
 

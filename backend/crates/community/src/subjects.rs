@@ -14,12 +14,12 @@
 //! block with its owner and purges it when its owner's account is erased —
 //! and any of that would move with the author's account and so say who
 //! wrote the post. Site moderation gets the author another way:
-//! [`Community::author_for_moderation`], and `RevealAuthor`, which is logged.
+//! [`Community::authorship_for_moderation`], and `RevealAuthor`, which is logged.
 //!
 //! **Removed content keeps resolving** for whoever could read it, for as
 //! long as it is retained (see `retention`), with interactions off and a
 //! neutral title: a post can still be reported after its author deleted it.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -28,7 +28,7 @@ use tokuly_core::{
     prelude::*,
     realtime::TopicGuard,
     staff_looks::SiteRole,
-    subject::{Seen, SubjectInfo, SubjectResolver, SubjectState, seen_one_by_one},
+    subject::{Numbers, Seen, SubjectInfo, SubjectResolver, SubjectState, seen_one_by_one},
     text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
@@ -138,7 +138,7 @@ impl Community {
     /// A removed subject (or one of a closed community) for someone who
     /// could read it while it was there: still reportable, nothing else.
     async fn removed_subject(&self, kind: SubjectType, caller: &Caller, id: &str) -> AppResult<Option<SubjectInfo>> {
-        let removed = |id: Uuid, owner_id: Uuid, title: &str, path: String| SubjectInfo {
+        let removed = |id: Uuid, owner_id: Uuid, title: &str, path: tokuly_core::pages::PagePath| SubjectInfo {
             id,
             owner_id,
             title: title.to_owned(),
@@ -337,6 +337,14 @@ impl SubjectResolver for Resolver {
             }
             _ => seen_one_by_one(self, ids, viewer).await,
         }
+    }
+
+    /// How many replies a thread has for the viewer, as the thread itself says.
+    async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        if self.kind != SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD {
+            return Ok(HashMap::new());
+        }
+        self.community.reply_counts(&Caller::viewer(viewer), ids).await
     }
 
     /// An event is announced, on or over; the rest is there or removed.

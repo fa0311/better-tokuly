@@ -32,7 +32,7 @@ use tokuly_social::{InteractionKind, graph, lock_copies::Hold, reach};
 use tokuly_stamp::SendContext;
 
 use crate::{
-    Notes, authors, channels, content, copy,
+    Notes, answers, authors, channels, content, copy,
     events::{
         NOTE_CREATED, NOTE_DELETED, NOTE_VISIBILITY_CHANGED, NoteCreated, NoteDeleted, NoteVisibilityChanged,
         RemovalReason,
@@ -310,7 +310,7 @@ pub(crate) fn search_doc(note: &NoteRow, author: &UserSummary) -> SearchDoc {
         owner_id: Some(note.author_id),
         public: note.is_listed(),
         image_url: note.image_url().filter(|_| !note.content_warning),
-        path: note_path(note.id),
+        path: Some(note_path(note.id)),
         created_at: note.created_at.timestamp(),
         score: (note.like_count + 2 * note.renote_count + note.reply_count + note.quote_count) as f64,
         extra: serde_json::json!({
@@ -625,6 +625,7 @@ impl Notes {
         let parsed = &said.facts;
         let mentioned = self.resolve_mentions(&viewer, &parsed.handles).await?;
         let mentions: Vec<Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
+        let asked = self.asked_bot(author, &mentioned).await?;
         let link_url = parsed
             .first_url
             .as_deref()
@@ -732,6 +733,9 @@ impl Notes {
             assets::attach(&mut *tx, *asset_id, &note_holder(note.id), shown).await?;
         }
         save_mentions(&mut tx, note.id, &mentioned).await?;
+        if let Some(bot) = asked {
+            answers::ask(&mut tx, &note, bot).await?;
+        }
         hashtags::link(&mut tx, note.id, &note.hashtags, note.is_listed(), note.adults_only).await?;
         if let Some(channel_id) = channel_id {
             channels::admit_new_note(&mut tx, channel_id).await?;

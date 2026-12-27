@@ -34,10 +34,7 @@ use tokuly_proto::{
 use crate::{
     Emoji,
     catalog::{self, Pending},
-    events::{
-        AddedVia, EMOJI_ADDED, EMOJI_REJECTED, EMOJI_REMOVED, EMOJI_SUBMITTED, EMOJI_UPDATED, EmojiAdded,
-        EmojiDecision, EmojiRef, EmojiRemoved, EmojiUpdated, RemovedBecause,
-    },
+    events::{EMOJI_REMOVED, EmojiRemoved, RemovedBecause},
     model::{EmojiRow, Picture, Viewer, action, emoji_columns, holder, shortcode, state},
     validate,
 };
@@ -346,7 +343,7 @@ fn search_doc(emoji: &EmojiRow) -> SearchDoc {
         owner_id: None,
         public: emoji.is_approved(),
         image_url: Some(emoji.image().url).filter(|url| !url.is_empty()),
-        path: emoji.path(),
+        path: Some(emoji.path()),
         created_at: emoji.approved_at.unwrap_or(emoji.created_at).timestamp(),
         score: 0.0,
         extra: serde_json::json!({
@@ -367,7 +364,7 @@ async fn notify_author(
     kind: &str,
     title: Localized,
     body: Localized,
-    path: String,
+    path: tokuly_core::pages::PagePath,
 ) -> AppResult<()> {
     let Some(author_id) = emoji.author_id else { return Ok(()) };
     // One notice per emoji: a later decision replaces the earlier one.
@@ -382,17 +379,24 @@ async fn notify_author(
     outbound::notify(&mut **tx, &notice).await
 }
 
+/// How an emoji got into the catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddedVia {
+    /// A moderator approved a submission.
+    Review,
+    /// Submitted by a trusted submitter or a moderator: no review.
+    Trusted,
+    /// A moderator added it directly.
+    Staff,
+    /// It came in with an imported pack.
+    Import,
+    /// A moderator enabled a disabled emoji again.
+    Enabled,
+}
+
 /// The emoji is in the catalogue from now on.
-async fn joined_catalog(
-    tx: &mut Tx<'_>,
-    fx: &mut Effects,
-    emoji: &EmojiRow,
-    via: AddedVia,
-    actor_id: Option<Uuid>,
-) -> AppResult<()> {
+async fn joined_catalog(tx: &mut Tx<'_>, fx: &mut Effects, emoji: &EmojiRow, via: AddedVia) -> AppResult<()> {
     fx.catalog.upsert(emoji.id);
-    let added = EmojiAdded { emoji_id: emoji.id, name: emoji.name.clone(), author_id: emoji.author_id, via };
-    events::emit(&mut **tx, EMOJI_ADDED, Key::of("emoji", emoji.id), actor_id, &added).await?;
     outbound::index(&mut **tx, search_doc(emoji)).await?;
     // Friends hear that someone made an emoji when that person submitted it
     // and it becomes usable. A credit a moderator gave (or an emoji switched
@@ -518,8 +522,6 @@ pub async fn create(
     match admission {
         Admission::Review => {
             record(tx, emoji.id, actor_id, action::SUBMITTED, "").await?;
-            let submitted = EmojiRef { emoji_id: emoji.id, name: emoji.name.clone(), author_id: emoji.author_id };
-            events::emit(&mut **tx, EMOJI_SUBMITTED, Key::of("emoji", emoji.id), actor_id, &submitted).await?;
         }
         Admission::Catalog(via) => {
             let entered = match via {
@@ -532,7 +534,7 @@ pub async fn create(
                 // Approved by the rule, not by a person.
                 record(tx, emoji.id, None, action::APPROVED, "").await?;
             }
-            joined_catalog(tx, fx, &emoji, via, actor_id).await?;
+            joined_catalog(tx, fx, &emoji, via).await?;
         }
     }
     Ok(Some(emoji))
@@ -550,7 +552,7 @@ pub async fn approve(tx: &mut Tx<'_>, fx: &mut Effects, emoji: &EmojiRow, modera
     );
     let approved = set_state(tx, emoji.id, state::APPROVED, "", true).await?;
     record(tx, approved.id, Some(moderator_id), action::APPROVED, "").await?;
-    joined_catalog(tx, fx, &approved, AddedVia::Review, Some(moderator_id)).await?;
+    joined_catalog(tx, fx, &approved, AddedVia::Review).await?;
     notify_author(
         tx,
         &approved,
@@ -584,14 +586,6 @@ pub async fn reject(
     );
     let rejected = set_state(tx, emoji.id, state::REJECTED, reason, true).await?;
     record(tx, rejected.id, Some(moderator_id), action::REJECTED, reason).await?;
-    let decision = EmojiDecision {
-        emoji_id: rejected.id,
-        name: rejected.name.clone(),
-        author_id: rejected.author_id,
-        moderator_id,
-        reason: reason.to_owned(),
-    };
-    events::emit(&mut **tx, EMOJI_REJECTED, Key::of("emoji", rejected.id), Some(moderator_id), &decision).await?;
     notify_author(
         tx,
         &rejected,
@@ -601,7 +595,7 @@ pub async fn reject(
             format!("{} は承認されなかったよ。理由: {reason}", rejected.shortcode()),
             format!("{} was declined. Reason: {reason}", rejected.shortcode()),
         ),
-        "/emoji/submissions".to_owned(),
+        tokuly_core::pages::EMOJI_SUBMISSIONS,
     )
     .await?;
     fx.author_updates.push(rejected.id);
@@ -640,7 +634,7 @@ pub async fn disable(
                 format!("{} はカタログから外されたよ。理由: {reason}", disabled.shortcode()),
                 format!("{} was taken out of the catalogue. Reason: {reason}", disabled.shortcode()),
             ),
-            "/emoji/submissions".to_owned(),
+            tokuly_core::pages::EMOJI_SUBMISSIONS,
         )
         .await?;
     }
@@ -653,7 +647,7 @@ pub async fn enable(tx: &mut Tx<'_>, fx: &mut Effects, emoji: &EmojiRow, moderat
     ensure!(emoji.state == state::DISABLED, precondition, "EMOJI_NOT_DISABLED", "the emoji is not disabled");
     let enabled = set_state(tx, emoji.id, state::APPROVED, "", true).await?;
     record(tx, enabled.id, Some(moderator_id), action::ENABLED, "").await?;
-    joined_catalog(tx, fx, &enabled, AddedVia::Enabled, Some(moderator_id)).await?;
+    joined_catalog(tx, fx, &enabled, AddedVia::Enabled).await?;
     fx.author_updates.push(enabled.id);
     Ok(enabled)
 }
@@ -671,12 +665,10 @@ pub async fn resubmit(
     if trusted {
         let approved = set_state(tx, emoji.id, state::APPROVED, "", false).await?;
         record(tx, approved.id, None, action::APPROVED, "").await?;
-        joined_catalog(tx, fx, &approved, AddedVia::Trusted, Some(author_id)).await?;
+        joined_catalog(tx, fx, &approved, AddedVia::Trusted).await?;
         return Ok(approved);
     }
     let pending = set_state(tx, emoji.id, state::PENDING, "", false).await?;
-    let submitted = EmojiRef { emoji_id: pending.id, name: pending.name.clone(), author_id: pending.author_id };
-    events::emit(&mut **tx, EMOJI_SUBMITTED, Key::of("emoji", pending.id), Some(author_id), &submitted).await?;
     Ok(pending)
 }
 
@@ -790,12 +782,6 @@ pub async fn edit(
     if updated.is_approved() {
         fx.catalog.upsert(updated.id);
         outbound::index(&mut **tx, search_doc(&updated)).await?;
-        let change = EmojiUpdated {
-            emoji_id: updated.id,
-            name: updated.name.clone(),
-            previous_name: renamed.then(|| emoji.name.clone()),
-        };
-        events::emit(&mut **tx, EMOJI_UPDATED, Key::of("emoji", updated.id), None, &change).await?;
     }
     Ok((updated, changed))
 }

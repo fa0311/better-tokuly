@@ -16,9 +16,13 @@
 //! realtime push to his devices, every notification addressed to him, every
 //! activity entry of Aoi's that friends may see — and must be the same in both
 //! worlds.
+//!
+//! Drops lie in both worlds: Ren's at every place Aoi may go to, one of Aoi's
+//! and one of Kai's. She walks over his and opens none (from elsewhere she tries
+//! to, and is refused): he learns of that no more than of the rest.
 use crate::common;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 use chrono::{DateTime, Duration, Timelike as _, Utc};
 use common::*;
@@ -78,8 +82,11 @@ struct World {
     /// Aoi roams (true) or stays where her frozen pin is.
     roams: bool,
     seen_notifications: usize,
+    count_began: OnceLock<i64>,
     /// What Aoi posted.
     posts: Vec<Uuid>,
+    /// Ren's drops, then Aoi's, then Kai's.
+    drops: Vec<String>,
 }
 
 /// What Aoi does in the roaming world, drawn from the seed.
@@ -173,8 +180,29 @@ impl World {
         } else {
             ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
         }
+        let mut drops = Vec::new();
+        let rens = (0..5).map(|index| (&ren, spots.candidate(index)));
+        for (author, spot) in rens.chain([(&aoi, spots.ren), (&kai, spots.abroad)]) {
+            let request =
+                json!({ "position": point_json(spot), "text": "見つけた？", "audience": "DROP_AUDIENCE_FRIENDS" });
+            let left = rpc(ctx, author, "geo.v1.DropService/CreateDrop", request).await;
+            drops.push(left["drop"]["id"].as_str().expect("a drop").to_owned());
+        }
         let rens_devices = ctx.open_app(&ren).await;
-        World { aoi, ren, kai, rens_devices, trap_id, roams, seen_notifications: 0, posts: Vec::new() }
+        // As an app does when it opens; his count of what he is sent begins here.
+        ctx.friend_locations(&ren).await;
+        World {
+            aoi,
+            ren,
+            kai,
+            rens_devices,
+            trap_id,
+            roams,
+            seen_notifications: 0,
+            count_began: OnceLock::new(),
+            posts: Vec::new(),
+            drops,
+        }
     }
 
     /// One step of the script at sample time `at`.
@@ -202,6 +230,11 @@ impl World {
         self.posts.push(ctx.act(&self.aoi, kind, subject_type, audience, false).await);
         if !self.roams {
             return;
+        }
+        if step == 5 {
+            let elsewhere = &self.drops[(plan.aoi_goes + 1) % 5];
+            let opened = rpc(ctx, &self.aoi, "geo.v1.DropService/OpenDrop", json!({ "dropId": elsewhere })).await;
+            assert_eq!(opened["error"], "DROP_NOT_HERE");
         }
         if step == plan.trip_at {
             let destination = match plan.trip_to {
@@ -294,8 +327,12 @@ impl World {
             ("feed.v1.MapStoryService/GetMapStoryTray", json!({})),
             ("feed.v1.MapStoryService/MarkMapStorySeen", json!({ "activityIds": self.entries(ctx).await })),
         ];
+        let calls = calls.into_iter().chain(self.drops.iter().flat_map(|id| {
+            ["geo.v1.DropService/GetDrop", "geo.v1.DropService/ListDropOpenings"]
+                .map(|path| (path, json!({ "dropId": id })))
+        }));
         let mut seen = Vec::new();
-        for (index, (path, request)) in calls.into_iter().enumerate() {
+        for (index, (path, request)) in calls.enumerate() {
             seen.push((format!("{path}#{index}"), rpc(ctx, &ren, path, request).await));
         }
         // Realtime: whatever reached his devices since the last look.
@@ -364,18 +401,35 @@ impl World {
             "joinedAt",
             "lastSeenAt",
             "occurredAt",
+            "placedAt",
+            "endsAt",
+            "ends_at",
             "nextCursor",
+            // The moment of the reading (`Geo::read_number`).
+            "readNumber",
         ];
         match value {
             Value::Object(fields) => {
                 // A trip carries the moment it was started and ended (server time).
                 let trip = fields.contains_key("distanceRemainingMeters");
+                // A drop's place is dated by when it was left.
+                let left = fields.get("source").is_some_and(|source| source == "WHERE_SOURCE_NAMED_PLACE");
                 Value::Object(
                     fields
                         .iter()
                         .filter(|(key, _)| !SERVER_CLOCK.contains(&key.as_str()))
+                        .filter(|(key, _)| !(left && *key == "at"))
                         .filter(|(key, _)| !(trip && matches!(key.as_str(), "startedAt" | "endedAt")))
-                        .map(|(key, value)| (key.clone(), self.normalize(value, ids)))
+                        .map(|(key, value)| {
+                            // Ren's count of what he was sent begins at the server's clock: compared from there.
+                            if matches!(key.as_str(), "removalSequence" | "locationReadSequence") {
+                                let count: i64 = value.as_str().and_then(|text| text.parse().ok()).expect("a count");
+                                return (key.clone(), json!(count - self.count_began.get_or_init(|| count)));
+                            }
+                            let inside = value.as_str().filter(|_| key == "dataJson");
+                            let inside = inside.and_then(|text| serde_json::from_str::<Value>(text).ok());
+                            (key.clone(), self.normalize(inside.as_ref().unwrap_or(value), ids))
+                        })
                         .collect(),
                 )
             }

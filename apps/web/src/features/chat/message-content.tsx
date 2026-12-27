@@ -18,6 +18,7 @@ import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 
 import { useNamedLink } from "./named-link";
 import { replyText } from "./preview";
+import { SecretFile, SecretTile, SecretVoice } from "./secret/files";
 import { tokenize, tokenizeMessage } from "./text";
 
 // The map library is big: it loads with the first location a conversation shows.
@@ -161,6 +162,18 @@ export function PostedAsGroupLabel() {
   );
 }
 
+/** A secret talk's file, which only this browser can open; one on its way there shows the local one. */
+const isSealed = (message: chat.Message, attachment: media.Attachment) =>
+  message.encrypted !== undefined && !attachment.url;
+
+function Tile({ message, ...tile }: Parameters<typeof SecretTile>[0]) {
+  return isSealed(message, tile.attachment) ? (
+    <SecretTile message={message} {...tile} />
+  ) : (
+    <VisualTile {...tile} />
+  );
+}
+
 /** The pictures and videos of a message as one block: a single one large, several as a grid. */
 export function VisualGrid({
   message,
@@ -192,7 +205,8 @@ export function VisualGrid({
     const width = ratio >= 1 ? 260 : Math.round(300 * ratio);
     return (
       <div style={{ width, aspectRatio: String(ratio) }} className="max-w-full">
-        <VisualTile
+        <Tile
+          message={message}
           attachment={only}
           pixels={300}
           label={label(only)}
@@ -211,8 +225,9 @@ export function VisualGrid({
       )}
     >
       {attachments.map((attachment) => (
-        <VisualTile
+        <Tile
           key={attachment.assetId || attachment.url}
+          message={message}
           attachment={attachment}
           pixels={140}
           label={label(attachment)}
@@ -237,16 +252,34 @@ export function MediaContent({ message, tone }: { message: chat.Message; tone: T
   return (
     <>
       {visuals.length > 0 && <VisualGrid message={message} attachments={visuals} />}
-      {voices.map((attachment) => (
-        <VoicePlayer
-          key={attachment.assetId || attachment.url}
-          attachment={attachment}
-          tone={tone}
-        />
-      ))}
-      {files.map((attachment) => (
-        <FileRow key={attachment.assetId || attachment.url} attachment={attachment} tone={tone} />
-      ))}
+      {voices.map((attachment) =>
+        isSealed(message, attachment) ? (
+          <SecretVoice
+            key={attachment.assetId}
+            message={message}
+            attachment={attachment}
+            tone={tone}
+          />
+        ) : (
+          <VoicePlayer
+            key={attachment.assetId || attachment.url}
+            attachment={attachment}
+            tone={tone}
+          />
+        ),
+      )}
+      {files.map((attachment) =>
+        isSealed(message, attachment) ? (
+          <SecretFile
+            key={attachment.assetId}
+            message={message}
+            attachment={attachment}
+            tone={tone}
+          />
+        ) : (
+          <FileRow key={attachment.assetId || attachment.url} attachment={attachment} tone={tone} />
+        ),
+      )}
     </>
   );
 }

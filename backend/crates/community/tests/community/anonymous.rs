@@ -4,6 +4,7 @@ use crate::common;
 
 use common::*;
 use serde::Serialize;
+use tokuly_core::subject::Authorship;
 use tokuly_proto::{
     common::SubjectType,
     community::{community_event::Event as Pushed, *},
@@ -224,18 +225,6 @@ async fn no_member_facing_response_names_the_author() {
     let mention = ctx.notifications(s.reader.id, "community.mention").await.remove(0);
     assert!(mention["title"]["ja"].as_str().unwrap().contains(&thread.pseudonym.name.ja));
 
-    // The bus: no author, no actor — nothing for feeds or webhooks to show.
-    for topic in ["community.thread.created", "community.reply.created"] {
-        let events: Vec<_> = ctx
-            .community_events(topic, &s.community.id)
-            .await
-            .into_iter()
-            .filter(|event| event.data["anonymous"] == true)
-            .collect();
-        assert!(!events.is_empty());
-        assert_unnamed(topic, &events, &s.author);
-    }
-    assert!(ctx.app.events_by("community.thread.created", s.author.id).await.is_empty());
     // Search: found by its words, owned by nobody.
     let doc = ctx.search_changes("thread", &thread.id).await.remove(0);
     assert!(doc["doc"]["owner_id"].is_null());
@@ -411,24 +400,25 @@ async fn reports_name_nobody_and_site_moderation_asks_for_the_author() {
         let as_reply = subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, viewer).await.unwrap();
         assert!(as_reply.owner_id.is_nil());
         // What is shown of the subject (title, path) says nothing about them either.
-        assert!(!as_thread.title.contains("Zebediah") && !as_thread.path.contains(&s.author.handle));
-        assert!(!as_reply.title.contains("Zebediah") && !as_reply.path.contains(&s.author.handle));
+        assert!(!as_thread.title.contains("Zebediah") && !as_thread.path.as_str().contains(&s.author.handle));
+        assert!(!as_reply.title.contains("Zebediah") && !as_reply.path.as_str().contains(&s.author.handle));
     }
     // Site moderation, working on a report, asks this domain who wrote it.
     let asked = |kind: SubjectType, id: &str| {
         let (ctx, id) = (&ctx, id.parse::<uuid::Uuid>().unwrap());
-        async move { ctx.community.author_for_moderation(kind, id).await.unwrap() }
+        async move { ctx.community.authorship_for_moderation(kind, id).await.unwrap() }
     };
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await, Some(s.author.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id).await, Some(s.author.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY, &s.community.id).await, Some(s.owner.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &uuid::Uuid::now_v7().to_string()).await, None);
-    assert_eq!(asked(SUBJECT_TYPE_NOTE, &thread.id).await, None);
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await, Authorship::hidden(Some(s.author.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id).await, Authorship::hidden(Some(s.author.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY, &s.community.id).await, Authorship::named(Some(s.owner.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &uuid::Uuid::now_v7().to_string()).await, Authorship::default());
+    assert_eq!(asked(SUBJECT_TYPE_NOTE, &thread.id).await, Authorship::default());
     // A post that names its author is its author's, as everywhere else.
     let general = ctx.general(&s.owner, &s.community).await;
     let named = ctx.thread(&s.author, &general, "名前つき", "x").await;
     let as_named = subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &named.id, Some(s.reader.id)).await.unwrap();
     assert_eq!(as_named.owner_id, s.author.id);
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &named.id).await, Authorship::named(Some(s.author.id)));
 }
 
 #[tokio::test]

@@ -3,22 +3,26 @@
  * and how far its keys are. The cryptography (`runtime.ts`) loads only when a secret talk is opened
  * or changes, never with the first page.
  */
-import { SecretClient } from "@tokuly/secret-talk/client";
-import { deleteSecretDatabases } from "@tokuly/secret-talk/idb";
+import type { chat } from "@tokuly/api";
+import { isSecret } from "@tokuly/core/chat";
+import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
+import { deleteSecretDatabases, IdbStore } from "@tokuly/secret-talk/idb";
+import { namesIn } from "@tokuly/secret-talk/name";
 import {
   noSecrets,
   type Plain,
-  type SecretState,
   type TalkDevices,
   type TalkStatus,
 } from "@tokuly/secret-talk/state";
-import { create } from "zustand";
+import { arriving, HELD_BACK_MS } from "@tokuly/secret-talk/view";
+import { useEffect, useRef, useState } from "react";
 import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
+import { useSecret } from "./held";
 
-export { payloadOf } from "@tokuly/secret-talk/client";
+export { payloadOf, peopleOf, uploadsOf } from "@tokuly/secret-talk/client";
 
-export const useSecret = create<SecretState>(noSecrets);
+export { useSecret };
 
 const NONE: Record<string, Plain> = {};
 
@@ -32,10 +36,49 @@ export const useTalkStatus = (conversationId: string): TalkStatus | undefined =>
 export const useTalkDevices = (conversationId: string): TalkDevices | undefined =>
   useSecret((state) => state.devices[conversationId]);
 
+/**
+ * Up to which message of an open talk was waited for long enough while it was read (`arriving`): what
+ * came until then shows, read or not.
+ */
+export function useWaitedFor(
+  messages: readonly chat.Message[],
+  talk: Parameters<typeof arriving>[1],
+): bigint {
+  const [waitedFor, setWaitedFor] = useState(-1n);
+  const waiting = arriving(messages, talk).filter((message) => message.seq > waitedFor);
+  const oldest = waiting[0]?.id;
+  const newest = useRef(waitedFor);
+  useEffect(() => {
+    newest.current = waiting.at(-1)?.seq ?? waitedFor;
+  });
+  useEffect(() => {
+    if (!oldest) return;
+    const timer = setTimeout(() => setWaitedFor(newest.current), HELD_BACK_MS);
+    return () => clearTimeout(timer);
+  }, [oldest]);
+  return waitedFor;
+}
+
 export const secretTalks = new SecretClient({
   open: async (userId) => (await loadNow(() => import("./runtime"))).openTalks(userId),
+  names: async (userId) => {
+    const store = new IdbStore(userId);
+    try {
+      return await namesIn(store);
+    } finally {
+      await store.close();
+    }
+  },
   change: (update) => useSecret.setState(update),
 });
+
+/**
+ * This browser took somebody in or out: if the talk is a secret one, it changes who reads it now, before
+ * the other devices take their turn.
+ */
+export function afterMembersChanged(conversation: chat.Conversation, myId: string): void {
+  if (isSecret(conversation)) secretTalks.sync(conversation.id, peopleOf(conversation), myId);
+}
 
 /** The signed-in account's id, outside React. */
 export function currentUserId(): string | undefined {

@@ -204,7 +204,7 @@ async fn what_was_to_go_out_meanwhile_goes_out_after() {
     ctx.fed.note_deleted(gone, yui.id).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
     assert_eq!(count(&remote, "Create"), 1);
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
 
     lift(&ctx, &yui).await;
     // First that it is back, then the rest.
@@ -291,14 +291,21 @@ async fn what_is_withdrawn_for_another_reason_meanwhile_is_withdrawn_at_once() {
     let (marked, _) = published(&ctx, &yui).await;
     let (removed, _) = published(&ctx, &yui).await;
     suspend(&ctx, &yui).await;
-    ctx.deliver_all(&yui).await;
+    for (update, ..) in ctx.pending(&yui).await {
+        ctx.fed.deliver(update).await.unwrap();
+    }
     let mark = |on: bool| {
         sqlx::query("UPDATE notes SET adults_only = $2 WHERE id = $1").bind(marked).bind(on).execute(&ctx.app.core.db)
     };
     mark(true).await.unwrap();
     ctx.fed.note_mark_changed(marked).await.unwrap();
     ctx.fed.note_deleted(removed, yui.id).await.unwrap();
-    assert_eq!(ctx.deliver_all(&yui).await, ["delete", "delete"]);
+    // The server took the second one just now: it is withdrawn at once all the same, and once more later.
+    for (delete, kind, _) in ctx.pending(&yui).await {
+        assert_eq!((kind.as_str(), ctx.fed.deliver(delete).await.unwrap()), ("delete", Some(Outcome::Delivered)));
+    }
+    ctx.time_passes(&yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete"]);
     assert_eq!(ctx.get(&format!("/ap/notes/{marked}")).await.status, 410);
     // The mark goes again: the note goes out anew, after the suspension.
     mark(false).await.unwrap();
@@ -716,14 +723,14 @@ async fn what_waits_for_a_suspension_without_an_end_does_not_pile_up() {
     ctx.send(remote.signed("dave", "/ap/inbox", &undo)).await;
     let waiting = async || (held_deliveries(&ctx, &yui).await, held_notes(&ctx, &yui).await);
     assert_eq!(waiting().await, (3, 1));
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(waiting().await, (2, 1), "the answer to who left");
     for table in ["federation_deliveries WHERE user_id", "federation_held_notes WHERE author_id"] {
         let (table, column) = table.split_once(" WHERE ").unwrap();
         let sql = format!("UPDATE {table} SET created_at = now() - interval '31 days' WHERE {column} = $1");
         sqlx::query(sqlx::AssertSqlSafe(sql)).bind(yui.id).execute(&ctx.app.core.db).await.unwrap();
     }
-    ctx.fed.purge().await.unwrap();
+    ctx.purge().await;
     assert_eq!(waiting().await, (1, 0), "the answer to who still follows");
     lift(&ctx, &yui).await;
     a_while_later(&ctx, &yui).await;

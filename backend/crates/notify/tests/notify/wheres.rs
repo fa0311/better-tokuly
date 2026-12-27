@@ -11,7 +11,7 @@ use tokuly_core::{
     AppResult,
     outbound::{Localized, NotificationRequest, TellsWhere},
     time::Time,
-    wheres::{NamedPlace, Source, Spot, SubjectKey, Where, Whereabouts},
+    wheres::{NamedPlace, ReadNumber, Source, Spot, SubjectKey, Where, Whereabouts},
 };
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -24,6 +24,9 @@ struct Sight(Arc<Mutex<HashSet<(Uuid, Uuid)>>>);
 
 #[async_trait]
 impl Whereabouts for Sight {
+    async fn read_number(&self) -> AppResult<ReadNumber> {
+        unreachable!()
+    }
     async fn here(&self, _: Uuid, _: Time) -> AppResult<Option<Spot>> {
         unreachable!()
     }
@@ -75,14 +78,14 @@ fn checked_in(to: &TestUser, from: &TestUser, where_id: Uuid) -> NotificationReq
         "geo.checkin",
         Localized::same("Aoi checked in at Mocha"),
         Localized::same("hello from the mocha"),
-        "/map?place=mocha",
+        tokuly_core::pages::map_place("mocha"),
     )
     .actor(from.id)
     .collapse(format!("geo.checkin:{}", from.id))
     .telling_where(TellsWhere {
         where_id,
         title: Localized::same("Aoi checked in"),
-        path: "/map?friend=aoi".into(),
+        path: tokuly_core::pages::map_friend("aoi"),
     })
 }
 

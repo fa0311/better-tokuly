@@ -256,7 +256,7 @@ impl Monetization {
             .await
             {
                 Ok((entry_id, _)) => granted_entry = Some(entry_id),
-                Err(e) if e.reason == "ACCOUNT_CLOSED" || e.reason == ledger::NOT_FOR_BOTS => {}
+                Err(e) if ledger::has_no_wallet(&e) => {}
                 Err(e) => return Err(e),
             }
         }

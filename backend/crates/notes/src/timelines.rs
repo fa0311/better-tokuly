@@ -415,6 +415,32 @@ impl Notes {
         Ok((self.hydrate(viewer, &rows).await?, info))
     }
 
+    /// `nearest` and what it answers, up to `most` notes, the start of the
+    /// conversation first. The chain stops at the first note that is gone or
+    /// hidden from the viewer.
+    pub(crate) async fn above(&self, viewer: &Viewer, nearest: Uuid, most: i32) -> AppResult<Vec<NoteRow>> {
+        let visible = sees_note("n");
+        let sql = format!(
+            "WITH RECURSIVE chain AS (
+                 SELECT n.id, n.reply_to_id, 1 AS depth FROM notes n WHERE n.id = $7 AND {visible}
+                 UNION ALL
+                 SELECT n.id, n.reply_to_id, chain.depth + 1
+                 FROM chain JOIN notes n ON n.id = chain.reply_to_id
+                 WHERE chain.depth < $8 AND {visible}
+             )
+             SELECT {NOTE_COLUMNS} FROM chain JOIN notes n ON n.id = chain.id ORDER BY chain.depth"
+        );
+        let mut chain: Vec<NoteRow> = viewer.query_as(sql).bind(nearest).bind(most).fetch_all(&self.core.db).await?;
+        // It stops at a newly locked author too.
+        let locked = viewer.newly_locked(&self.core, chain.iter().map(|row| (row.author_id, row.listed))).await?;
+        let hidden = |row: &NoteRow| row.listed && locked.contains(&row.author_id) && !viewer.is_tied_to(row.author_id);
+        if let Some(end) = chain.iter().position(hidden) {
+            chain.truncate(end);
+        }
+        chain.reverse();
+        Ok(chain)
+    }
+
     /// A note in its conversation: the notes it answers (the start of the
     /// conversation first; only on the first page), the note, and a page of
     /// its direct replies, oldest first.
@@ -428,21 +454,8 @@ impl Notes {
         let cursor: Option<Uuid> = page.decode()?;
         let visible = sees_note("n");
 
-        let ancestors: Vec<NoteRow> = match note.reply_to_id.filter(|_| cursor.is_none()) {
-            Some(parent) => {
-                // The chain stops at the first note that is gone or hidden.
-                let sql = format!(
-                    "WITH RECURSIVE chain AS (
-                         SELECT n.id, n.reply_to_id, 1 AS depth FROM notes n WHERE n.id = $7 AND {visible}
-                         UNION ALL
-                         SELECT n.id, n.reply_to_id, chain.depth + 1
-                         FROM chain JOIN notes n ON n.id = chain.reply_to_id
-                         WHERE chain.depth < {MAX_ANCESTORS} AND {visible}
-                     )
-                     SELECT {NOTE_COLUMNS} FROM chain JOIN notes n ON n.id = chain.id ORDER BY chain.depth DESC"
-                );
-                viewer.query_as(sql).bind(parent).fetch_all(&self.core.db).await?
-            }
+        let ancestors = match note.reply_to_id.filter(|_| cursor.is_none()) {
+            Some(parent) => self.above(viewer, parent, MAX_ANCESTORS).await?,
             None => Vec::new(),
         };
         let sql = format!(
@@ -454,18 +467,6 @@ impl Notes {
             viewer.query_as(sql).bind(note.id).bind(cursor).bind(page.fetch()).fetch_all(&self.core.db).await?;
         let info = page.finish(&mut replies, |row| row.id);
         viewer.drop_newly_locked(&self.core, &mut replies, |row| row).await?;
-        // The chain above the note stops at a newly locked author too.
-        let mut kept = Vec::with_capacity(ancestors.len());
-        let locked = viewer.newly_locked(&self.core, ancestors.iter().map(|row| (row.author_id, row.listed))).await?;
-        for row in ancestors.into_iter().rev() {
-            if row.listed && locked.contains(&row.author_id) && !viewer.is_tied_to(row.author_id) {
-                break;
-            }
-            kept.push(row);
-        }
-        kept.reverse();
-        let ancestors = kept;
-
         // One hydration for the whole thread: its notes share authors.
         let mut all = ancestors;
         let ancestor_count = all.len();

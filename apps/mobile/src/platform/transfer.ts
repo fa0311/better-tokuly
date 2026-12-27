@@ -1,6 +1,7 @@
 import { LocalFileError, NetworkError, TransferError } from "@tokuly/core/errors";
 import { listOf, parseJson } from "@tokuly/core/stored";
-import { Directory, File, Paths } from "expo-file-system";
+import { randomUUID } from "expo-crypto";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type * as v from "valibot";
 
 /**
@@ -99,21 +100,56 @@ export function writeQueue<T>(posts: T[]): void {
   new File(ROOT, QUEUE).writeSync(JSON.stringify(posts));
 }
 
+/** Copied at once: a part is as large as the server says, and Android gives the app as little as 192 MB. */
+const COPIED_BYTES = 1024 * 1024;
+
 /** Writes bytes `[offset, offset + length)` of a file to a file of their own, for one part of a multipart upload. */
 export async function slicePart(uri: string, offset: number, length: number): Promise<string> {
   const source = new File(uri);
-  const part = new File(Paths.cache, `part-${source.name}-${offset}`);
-  const handle = source.open();
+  // Files of the same name may go up at the same time.
+  const part = new File(Paths.cache, `part-${randomUUID()}`);
+  const from = source.open(FileMode.ReadOnly);
   try {
-    handle.offset = offset;
-    const bytes = await handle.readBytes(length);
-    if (part.exists) part.delete();
+    from.offset = offset;
     part.create();
-    await part.write(bytes);
+    const to = part.open(FileMode.WriteOnly);
+    try {
+      for (let left = length; left > 0; ) {
+        const bytes = await from.readBytes(Math.min(COPIED_BYTES, left));
+        if (!bytes.length) throw new LocalFileError(`${uri} ended early`);
+        await to.writeBytes(bytes);
+        left -= bytes.length;
+      }
+    } finally {
+      to.close();
+    }
+  } catch (error) {
+    if (part.exists) part.delete();
+    throw error;
   } finally {
-    handle.close();
+    from.close();
   }
   return part.uri;
+}
+
+/** The size of a file on the phone, in bytes. */
+export const sizeOf = (uri: string): number => new File(uri).size;
+
+/** What an upload has to say of a file on the phone; a `LocalFileError` when it is not there. */
+export function lookAt(uri: string): { size: number; type: string } {
+  let file: File;
+  try {
+    file = new File(uri);
+    if (file.exists) return { size: file.size, type: file.type };
+  } catch (cause) {
+    throw new LocalFileError(`cannot read ${uri}`, { cause });
+  }
+  throw new LocalFileError(`${uri} is gone`);
+}
+
+/** Deletes a picked or recorded file, where it is a copy in the app's own cache; never the person's own. */
+export function forgetPicked(uri: string): void {
+  if (uri.startsWith(Paths.cache.uri)) deleteFile(uri);
 }
 
 export function deleteFile(uri: string): void {

@@ -71,6 +71,8 @@ mod tokens;
 mod transfers;
 mod usage;
 mod verify;
+mod webhook_destinations;
+mod webhook_holders;
 pub mod webhooks;
 mod workers;
 
@@ -145,6 +147,7 @@ impl Dev {
             anyhow::bail!("the OAuth server is set up once");
         }
         dev.core.api_tokens.register(Arc::new(verify::Verifier(dev.clone())));
+        dev.core.api_tokens.when_access_ends(Arc::new(webhook_holders::HeldWebhooks));
         dev.core
             .subjects
             .register(tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP, Arc::new(cleanup::AppSubjects(dev.clone())));
@@ -245,8 +248,10 @@ impl Dev {
 
     /// `tokuly sessions revoke-all`, for a leaked secret: every API token
     /// and OAuth token that existed at `made_before` stops working at once,
-    /// on every server. Developers make new tokens, applications ask their
-    /// users again; what is made meanwhile is left alone.
+    /// on every server, and the webhooks made with them go. Developers make
+    /// new tokens, applications ask their users again; tokens made meanwhile
+    /// are left alone, an application's webhooks are not: which token made one
+    /// is not known.
     pub async fn revoke_every_token(&self, made_before: Time) -> AppResult<RevokedTokens> {
         Ok(RevokedTokens {
             api_tokens: self.revoke_every_api_token(made_before).await?,

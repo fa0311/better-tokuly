@@ -4,26 +4,41 @@
  * its own storage, and only when a secret talk is opened or changes: this file brings the
  * cryptography with it.
  */
-import { ConnectError, type chat, errorReason, fromDate } from "@tokuly/api";
+import { type chat, errorReason, fromDate } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import type { ClientSource } from "@tokuly/core/query";
+import { uploadsOf } from "./client";
 import {
   type Claimed,
   type MessagePage,
+  type People,
   type Plain,
   type SafetyComparison,
   type SecretApi,
   SecretApiError,
   SecretEngine,
   type TalkDevices,
+  type When,
   type WireMessage,
 } from "./engine";
-import type { Payload } from "./payload";
+import type { DecryptedFile } from "./evidence";
+import {
+  type FileDesk,
+  type PreparedFile,
+  type SealedFile,
+  type StoredBytes,
+  sealFile,
+  UnreadableFile,
+} from "./files";
+import { namesIn } from "./name";
+import type { ExternalPart, Payload } from "./payload";
+import { Refusal } from "./refusal";
 import type { SafetyNumber } from "./safety";
+import { type FileRef, ShownFiles } from "./shown-files";
 import type { SecretState, TalkStatus } from "./state";
 import type { DeviceStore } from "./store";
 
-export interface TalksOptions {
+export interface TalksOptions<Stored extends StoredBytes = StoredBytes> {
   /** The signed-in account. */
   userId: string;
   talks: ClientSource<typeof chat.SecretTalkService>;
@@ -33,8 +48,17 @@ export interface TalksOptions {
   lock?: <T>(work: () => Promise<T>) => Promise<T>;
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
-  /** What a person is told who sends before the keys are there. */
-  notReady(): string;
+  files: {
+    desk: FileDesk<Stored>;
+    /** The bytes at an address; rejects with an `UnreadableFile` when there are none. */
+    download(url: string): Promise<StoredBytes>;
+    /**
+     * Puts a decrypted file where the screens can read it, until it is let go. The stream fails when
+     * the file is not what its message says, also at its end: then nothing of it stays.
+     */
+    address(content: ReadableStream<Uint8Array>, part: ExternalPart): Promise<string>;
+    release(address: string): void;
+  };
 }
 
 /** How often a device that stays open looks after its KeyPackages. */
@@ -50,6 +74,10 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+/** An error of the engine as the screens read refusals. */
+const refusal = (error: unknown) =>
+  error instanceof SecretApiError ? new Refusal(error.reason, error.message) : error;
 
 function wire(message: chat.Message): WireMessage {
   return {
@@ -69,7 +97,7 @@ function wire(message: chat.Message): WireMessage {
 
 /** The server as the engine sees it; `sent` gets each stored message as the server answered. */
 function serverApi(
-  { talks, messages }: Pick<TalksOptions, "talks" | "messages">,
+  { talks, messages, files }: Pick<TalksOptions, "talks" | "messages" | "files">,
   sent: Map<string, chat.Message>,
 ): SecretApi {
   return {
@@ -96,6 +124,7 @@ function serverApi(
         return {
           epoch: Number(group.epoch),
           open: group.open,
+          nameDigest: group.nameDigest,
           devices: group.devices.map((d) => ({
             deviceId: d.deviceId,
             userId: d.userId,
@@ -122,18 +151,11 @@ function serverApi(
           }),
         ),
       ),
-    commit: (conversationId, deviceId, epoch, commit, welcomes) =>
+    commit: (conversationId, deviceId, { epoch, ...commit }) =>
       call(async () =>
         Number(
-          (
-            await talks().commit({
-              conversationId,
-              deviceId,
-              epoch: BigInt(epoch),
-              commit,
-              welcomes,
-            })
-          ).epoch,
+          (await talks().commit({ conversationId, deviceId, epoch: BigInt(epoch), ...commit }))
+            .epoch,
         ),
       ),
     reportEpoch: (conversationId, deviceId, epoch) =>
@@ -146,6 +168,10 @@ function serverApi(
           (c) => ({
             epoch: Number(c.epoch),
             commit: c.commit,
+            restart: c.restart,
+            deviceId: c.deviceId,
+            deviceIds: c.deviceIds,
+            nameDigest: c.nameDigest,
           }),
         ),
       ),
@@ -162,7 +188,7 @@ function serverApi(
       call(async () => {
         await talks().deleteWelcome({ deviceId, conversationId });
       }),
-    sendEncrypted: (conversationId, clientId, deviceId, epoch, ciphertext, control) =>
+    sendEncrypted: (conversationId, clientId, deviceId, epoch, ciphertext, control, assetIds) =>
       call(async () => {
         const { message } = await talks().sendEncrypted({
           conversationId,
@@ -171,11 +197,21 @@ function serverApi(
           epoch: BigInt(epoch),
           ciphertext,
           control,
+          attachmentAssetIds: assetIds,
         });
         if (!message) throw new Error("no message in the answer");
         sent.set(message.id, message);
         return wire(message);
       }),
+    locateFiles: (messageId) =>
+      call(async () =>
+        (await talks().getEncryptedAttachments({ messageId })).attachments.map((found) => ({
+          assetId: found.assetId,
+          url: found.url,
+          size: Number(found.sizeBytes),
+        })),
+      ),
+    download: files.download,
     listUnsent: (conversationId, after) =>
       call(async () => {
         const page = await talks().listUnsent({ conversationId, after: BigInt(after) });
@@ -204,31 +240,45 @@ function serverApi(
   };
 }
 
-export class SecretTalks {
+export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
   private open:
     | { engine: Promise<SecretEngine>; store: DeviceStore; preparedAt: number }
     | undefined;
   private closed = false;
   /** The messages the engine sent, as the server answered, for the timeline. */
   private readonly sent = new Map<string, chat.Message>();
-  /** Talks synced here with their two people, so events can sync them again. */
-  private readonly members = new Map<string, string[]>();
+  /** Talks synced here with whose they are, so events can sync them again. */
+  private readonly people = new Map<string, People>();
   /** Talks whose kept messages the screens were given. */
   private readonly shown = new Set<string>();
-  /** Syncs running, and whether another was asked for meanwhile. */
-  private readonly running = new Map<string, { again: boolean }>();
+  /** Syncs running, and which other was asked for meanwhile. */
+  private readonly running = new Map<string, { again?: When }>();
+  /** Talks this device changes the group of when its turn comes, if nobody has by then. */
+  private readonly turns = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
 
-  constructor(private readonly options: TalksOptions) {}
+  private readonly files: ShownFiles;
+
+  constructor(private readonly options: TalksOptions<Stored>) {
+    this.files = new ShownFiles({
+      open: async ({ conversationId, messageId, assetId }) =>
+        (await this.engine()).file(conversationId, messageId, assetId),
+      address: options.files.address,
+      release: options.files.release,
+      change: (update) => this.change(update),
+    });
+  }
 
   /** Brings a talk up to date; how far it is stands in the state. */
-  async sync(conversationId: string, members: string[]): Promise<void> {
-    this.members.set(conversationId, members);
+  async sync(conversationId: string, people: People, when: When = "now"): Promise<void> {
+    this.people.set(conversationId, people);
+    // A sync in turn leaves the turn already waited for: in a busy talk it would never come.
+    if (when === "now") this.endTurn(conversationId);
     const busy = this.running.get(conversationId);
     if (busy) {
-      busy.again = true;
+      if (busy.again !== "now") busy.again = when;
       return;
     }
-    const state = { again: false };
+    const state: { again?: When } = { again: when };
     this.running.set(conversationId, state);
     try {
       const engine = await this.device();
@@ -243,12 +293,14 @@ export class SecretTalks {
         this.publish(conversationId, [...read.entries()], []);
         this.shown.add(conversationId);
       }
-      do {
-        state.again = false;
-        this.setStatus(conversationId, await engine.sync(conversationId, members));
-      } while (state.again);
+      while (state.again) {
+        const next = state.again;
+        state.again = undefined;
+        this.setStatus(conversationId, await engine.sync(conversationId, people, next));
+      }
     } catch (error) {
-      if (this.closed) return;
+      // Closed, or left meanwhile.
+      if (this.closed || !this.people.has(conversationId)) return;
       console.error("secret talk: sync failed", error);
       this.setStatus(conversationId, "failed");
     } finally {
@@ -257,9 +309,16 @@ export class SecretTalks {
   }
 
   /** Something changed on the server: syncs a talk that was synced here before. */
-  syncAgain(conversationId: string): void {
-    const members = this.members.get(conversationId);
-    if (members) void this.sync(conversationId, members);
+  syncAgain(conversationId: string, when: When = "inTurn"): void {
+    if (this.people.has(conversationId))
+      void this.sync(conversationId, this.people.get(conversationId), when);
+  }
+
+  /** The person is in the talk no more: this device can read nothing of what is said from now on. */
+  async left(conversationId: string): Promise<void> {
+    this.people.delete(conversationId);
+    this.endTurn(conversationId);
+    await (await this.engine()).left(conversationId);
   }
 
   /**
@@ -267,7 +326,24 @@ export class SecretTalks {
    * synced here before is brought up to date.
    */
   resynchronize(): void {
-    for (const conversationId of this.members.keys()) this.syncAgain(conversationId);
+    for (const conversationId of this.people.keys()) this.syncAgain(conversationId);
+    this.files.retryAll();
+  }
+
+  /** Gives a group a name; rejects with a `Refusal`. */
+  async rename(conversationId: string, name: string): Promise<void> {
+    this.people.set(conversationId, undefined);
+    try {
+      await (await this.device()).rename(conversationId, name);
+    } catch (error) {
+      throw refusal(error);
+    }
+  }
+
+  /** What the groups are called, as this device keeps it. */
+  async names(): Promise<Record<string, string>> {
+    await this.engine();
+    return this.open ? namesIn(this.open.store) : {};
   }
 
   /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
@@ -275,47 +351,103 @@ export class SecretTalks {
     await (await this.engine()).forget(conversationId, messageIds);
   }
 
-  /** The talk's safety number on this device; `undefined` while there is none. */
-  async safety(conversationId: string): Promise<SafetyNumber | undefined> {
-    return (await this.engine()).safety(conversationId);
+  /** The safety number with another person of the talk on this device; `undefined` while there is none. */
+  async safety(conversationId: string, person: string): Promise<SafetyNumber | undefined> {
+    return (await this.engine()).safety(conversationId, person);
   }
 
-  /** Compares the other phone's code with this one's; the same is noted in the talk's devices. */
+  /** Compares another phone's code with this one's; the same is noted in the talk's devices. */
   async compare(conversationId: string, scanned: string): Promise<SafetyComparison> {
     return (await this.engine()).compare(conversationId, scanned);
   }
 
-  /** Encrypts and sends; resolves with the message as the server stored it. */
+  /** A file of a message is on the screen until `hideFile`; how far it is stands in the state. */
+  showFile(ref: FileRef): Promise<string | undefined> {
+    return this.closed ? Promise.resolve(undefined) : this.files.show(ref);
+  }
+
+  hideFile(ref: FileRef): void {
+    this.files.hide(ref);
+  }
+
+  /** Lets go of the decrypted files nothing shows; the encrypted store still has them. */
+  dropHiddenFiles(): void {
+    this.files.dropHidden();
+  }
+
+  retryFile(ref: FileRef): Promise<string | undefined> {
+    return this.closed ? Promise.resolve(undefined) : this.files.retry(ref);
+  }
+
+  /**
+   * A file of a message, decrypted to where the platform keeps files, for whoever asked: it is not put
+   * on the screen, and whoever asked discards it. None when there is none to have, which may only
+   * show at its last byte; another failure may pass.
+   */
+  async readFile({
+    conversationId,
+    messageId,
+    assetId,
+  }: FileRef): Promise<DecryptedFile<Stored> | undefined> {
+    const engine = await this.engine();
+    try {
+      const { content, part } = await engine.file(conversationId, messageId, assetId);
+      return { content: await this.options.files.desk.store(content), part };
+    } catch (error) {
+      if (error instanceof UnreadableFile) return undefined;
+      throw error;
+    }
+  }
+
+  /** Encrypts a file and its preview, to be uploaded. */
+  sealFile(file: PreparedFile, limit: number): Promise<SealedFile<Stored>> {
+    return sealFile(file, this.options.files.desk, limit);
+  }
+
+  /**
+   * Encrypts and sends; resolves with the message as the server stored it. `files` are those the
+   * payload names, as they were uploaded.
+   */
   async send(
     conversationId: string,
-    members: string[],
+    people: People,
     clientId: string,
     payload: Payload,
+    files: readonly SealedFile[] = [],
   ): Promise<chat.Message> {
-    this.members.set(conversationId, members);
+    this.people.set(conversationId, people);
     const engine = await this.device();
     try {
-      const message = await engine.send(conversationId, members, clientId, payload);
+      const uploads = files.flatMap(uploadsOf);
+      const message = await engine.send(
+        conversationId,
+        people,
+        clientId,
+        payload,
+        uploads.map(({ assetId = "", bytes }) => [assetId, bytes]),
+      );
+      // The pictures its message shows at once are there with it.
+      for (const { preview } of files)
+        if (preview?.assetId && !this.closed)
+          await this.files.remember({
+            conversationId,
+            messageId: message.id,
+            assetId: preview.assetId,
+          });
       const stored = this.sent.get(message.id);
       this.sent.delete(message.id);
       if (!stored) throw new Error("the sent message went missing");
       return stored;
     } catch (error) {
-      if (error instanceof SecretApiError && error.reason === "SECRET_TALK_NOT_READY")
-        throw new Error(this.options.notReady());
-      if (error instanceof SecretApiError)
-        throw new ConnectError(
-          error.message,
-          undefined,
-          new Headers({ "x-tokuly-error": error.reason }),
-        );
-      throw error;
+      throw refusal(error);
     }
   }
 
   /** Lets go of the store, so it can be deleted. Nothing is shown or kept from here on. */
   async close(): Promise<void> {
+    this.files.close();
     this.closed = true;
+    for (const conversationId of this.turns.keys()) this.endTurn(conversationId);
     const held = this.open;
     this.open = undefined;
     await held?.store.close();
@@ -329,10 +461,13 @@ export class SecretTalks {
     const engine = SecretEngine.create({
       api: serverApi(this.options, this.sent),
       store,
+      desk: this.options.files.desk,
       userId: this.options.userId,
       lock: this.options.lock,
       onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),
+      onName: (conversationId, name) => this.publishName(conversationId, name),
       onDevices: (conversationId, devices) => this.publishDevices(conversationId, devices),
+      onTurn: (conversationId, inMs) => this.waitTurn(conversationId, inMs),
     });
     this.open = { engine, store, preparedAt: 0 };
     // An engine that could not start is made anew on the next try.
@@ -358,16 +493,38 @@ export class SecretTalks {
     return engine;
   }
 
+  private waitTurn(conversationId: string, inMs: number): void {
+    if (this.closed) return;
+    const at = Date.now() + inMs;
+    if ((this.turns.get(conversationId)?.at ?? Number.POSITIVE_INFINITY) <= at) return;
+    this.endTurn(conversationId);
+    const timer = setTimeout(() => this.syncAgain(conversationId, "now"), inMs);
+    this.turns.set(conversationId, { at, timer });
+  }
+
+  private endTurn(conversationId: string): void {
+    clearTimeout(this.turns.get(conversationId)?.timer);
+    this.turns.delete(conversationId);
+  }
+
   private change(update: (state: SecretState) => Partial<SecretState>): void {
     if (!this.closed) this.options.change(update);
   }
 
   private publish(conversationId: string, puts: Array<[string, Plain]>, removed: string[]): void {
+    this.files.forget(removed);
     this.change((state) => {
       const next = { ...(state.plain[conversationId] ?? {}) };
       for (const [id, plain] of puts) next[id] = plain;
       for (const id of removed) delete next[id];
       return { plain: { ...state.plain, [conversationId]: next } };
+    });
+  }
+
+  private publishName(conversationId: string, name: string | undefined): void {
+    this.change((state) => {
+      const { [conversationId]: _before, ...names } = state.names;
+      return { names: name === undefined ? names : { ...names, [conversationId]: name } };
     });
   }
 

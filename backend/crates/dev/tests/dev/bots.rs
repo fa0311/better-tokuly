@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> Bot {
+pub(crate) async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> Bot {
     let handle = format!("{}_{}", name.to_lowercase(), tokuly_core::ids::random_base62(6).to_lowercase());
     let request =
         CreateBotRequest { handle, display_name: name.into(), bio: "I am a bot".into(), ..Default::default() };
@@ -14,11 +14,16 @@ async fn create_bot(ctx: &Ctx, owner: &tokuly_testkit::TestUser, name: &str) -> 
     created.bot.into_option().expect("bot")
 }
 
-fn bot_id(bot: &Bot) -> String {
+pub(crate) fn bot_id(bot: &Bot) -> String {
     bot.user.as_option().expect("a bot has an account").id.clone()
 }
 
-async fn bot_token(ctx: &Ctx, owner: &tokuly_testkit::TestUser, bot: &Bot, scopes: &[&str]) -> (AccessToken, String) {
+pub(crate) async fn bot_token(
+    ctx: &Ctx,
+    owner: &tokuly_testkit::TestUser,
+    bot: &Bot,
+    scopes: &[&str],
+) -> (AccessToken, String) {
     let request = CreateBotTokenRequest {
         bot_id: bot_id(bot),
         name: "runner".into(),
@@ -69,7 +74,6 @@ async fn a_bot_is_a_real_account_owned_by_its_creator() {
     assert_eq!(profile.profile.as_option().unwrap().user.as_option().unwrap().handle, account.handle);
     // It is announced as a bot, not as a person who signed up.
     assert!(ctx.app.events("identity.user.created").await.iter().all(|e| e.data["user_id"] != id));
-    assert_eq!(ctx.app.events_by("dev.bot.created", owen.id).await.len(), 1);
 
     // Its owner finds it; nobody else does.
     let get = GetBotRequest { bot_id: id.clone(), ..Default::default() };
@@ -268,9 +272,6 @@ async fn the_owner_renames_a_bot_and_changes_its_avatar() {
     );
     assert_eq!(account.avatar.as_option().unwrap().url, format!("https://media.test/{avatar}.webp"));
     assert_eq!(ctx.images.held_by(&format!("dev:bot-avatar:{id}")), Some(avatar));
-    // The rest of the app hears of it the way it hears of any profile change.
-    let updates = ctx.app.events_by("dev.bot.updated", owen.id).await;
-    assert_eq!((updates.len(), updates[0].data["bot_id"].as_str()), (1, Some(id.as_str())));
 
     // Unset fields stay; an empty avatar is removed.
     let partial = UpdateBotRequest { bot_id: id.clone(), avatar_asset_id: Some(String::new()), ..Default::default() };
@@ -368,7 +369,7 @@ async fn deleting_a_bot_deletes_its_account() {
         ctx.app.call(&format!("{BOT_SERVICE}/ListBots"), Some(&owen), &ListBotsRequest::default()).await.unwrap();
     assert!(listed.bots.is_empty());
     let left: (i64, i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM dev_bots WHERE user_id = $1 AND deleted_at IS NULL), (SELECT count(*) FROM dev_tokens WHERE user_id = $1), (SELECT count(*) FROM dev_webhooks WHERE account_id = $1)",
+        "SELECT (SELECT count(*) FROM dev_bots WHERE user_id = $1 AND deleted_at IS NULL), (SELECT count(*) FROM dev_tokens WHERE user_id = $1), (SELECT count(*) FROM dev_webhook_holders WHERE account_id = $1)",
     )
     .bind(account_id)
     .fetch_one(&ctx.app.core.db)
@@ -383,7 +384,6 @@ async fn deleting_a_bot_deletes_its_account() {
     let user = tokuly_identity::users::get(&ctx.app.core, account_id).await.unwrap();
     assert!(user.deleted_at.is_some() && user.display_name.is_empty());
     assert_eq!(ctx.app.events_by("identity.user.deleted", account_id).await.len(), 1);
-    assert_eq!(ctx.app.events_by("dev.bot.deleted", owen.id).await.len(), 1);
     assert_eq!(
         ctx.app
             .call::<_, DeleteBotResponse>(&format!("{BOT_SERVICE}/DeleteBot"), Some(&owen), &delete)
@@ -542,8 +542,6 @@ async fn a_removed_picture_leaves_the_bot_and_the_mini_app() {
     ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
     assert_eq!(shown().await, (false, false));
     ctx.dev.on_account_event(&deleted(picture)).await.unwrap();
-    let removed = ctx.app.events("dev.bot.updated").await;
-    assert_eq!(removed.iter().filter(|e| e.actor_id.is_none() && e.data["bot_id"] == id.as_str()).count(), 1);
 }
 
 /// Why the event alone is not enough: creating a token reads its creator's

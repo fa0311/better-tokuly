@@ -32,9 +32,12 @@ fn tokens(database: &Arc<Database>) -> Tokens {
     tokens
 }
 
+/// The store that counts, in one minute that does not end.
 async fn valkey() -> Cache {
     let url = std::env::var("TOKULY_VALKEY_URL").unwrap_or_else(|_| "redis://localhost:6379".to_owned());
-    Cache::connect(&url).await.expect("Valkey is reachable")
+    let cache = Cache::connect(&url).await.expect("Valkey is reachable");
+    cache.hold_minute();
+    cache
 }
 
 fn app(tokens: Tokens, limits: RequestLimits, cache: Cache) -> axum::Router {
@@ -84,20 +87,21 @@ async fn call(app: &axum::Router, path: &str, caller: &Caller<'_>) -> (u16, Stri
     )
 }
 
-/// An address nobody else uses in this run (documentation ranges, random host part).
+/// An IPv4 address nobody else uses: 240.0.0.0/4 is reserved, and its 28 bits are picked at random.
 fn fresh_v4() -> IpAddr {
-    let n = Uuid::now_v7().as_u128();
-    IpAddr::from([198, 18 + (n % 2) as u8, (n >> 8) as u8, (n >> 16) as u8])
+    let n = Uuid::now_v7().as_u128() as u32;
+    IpAddr::V4((0xf000_0000 | (n & 0x0fff_ffff)).into())
 }
 
+/// A /64 nobody else uses: 56 random bits below fd00::/8 (RFC 4193). Thousands are
+/// taken in a minute, by every run on the machine, so fewer bits do meet.
 fn fresh_v6_network() -> u128 {
-    // 2001:db8:<random 32 bits>::/64
-    (0x2001_0db8u128 << 96) | (((Uuid::now_v7().as_u128() >> 32) as u32 as u128) << 64)
+    (0xfdu128 << 120) | ((Uuid::now_v7().as_u128() & 0x00ff_ffff_ffff_ffff) << 64)
 }
 
-/// A /48 nobody else uses in this run: 3fff:<random 28 bits>::/48 (RFC 9637).
+/// A /48 nobody else uses, of the same range.
 fn fresh_v6_site() -> u128 {
-    (0x3fffu128 << 112) | (((Uuid::now_v7().as_u128() >> 32) & 0x0fff_ffff) << 80)
+    fresh_v6_network() & (u128::MAX << 80)
 }
 
 fn v6(network: u128, host: u64) -> IpAddr {

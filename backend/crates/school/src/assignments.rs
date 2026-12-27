@@ -421,7 +421,7 @@ impl School {
                 KIND_ASSIGNMENT_DUE,
                 Localized::new("課題のしめきり", "Assignment due"),
                 body,
-                "/school/assignments",
+                tokuly_core::pages::SCHOOL_ASSIGNMENTS,
             )
             .collapse(format!("{KIND_ASSIGNMENT_DUE}:{}", row.id))
             .data(serde_json::json!({ "assignment_id": row.id, "due_at": row.due_at, "reminder": when }));

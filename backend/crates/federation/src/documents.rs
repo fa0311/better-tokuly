@@ -205,6 +205,13 @@ pub struct LocalActor {
     pub also_known_as: Vec<String>,
 }
 
+impl LocalActor {
+    /// The actor it moved to.
+    pub(crate) fn moved_to(&self) -> Option<&str> {
+        self.moved.as_ref().map(|moved| moved.uri.as_str())
+    }
+}
+
 /// The actor an account moved to, and since when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovedTo {
@@ -401,7 +408,7 @@ pub struct Named {
 
 /// A note of `actor`'s as other servers store it. Always public, cc the
 /// followers and everyone it names.
-fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
+pub(crate) fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentioned) -> Value {
     let page = urls.note_page(note.id);
     let mut written = rich_text::html(urls, &note.body, mentioned);
     let attachments: Vec<Value> = note
@@ -750,6 +757,7 @@ mod tests {
             has_more: false,
             created_at: chrono::Utc::now(),
             edited_at: None,
+            version: 0,
         }
     }
 

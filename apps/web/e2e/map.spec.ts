@@ -4,6 +4,7 @@ import { postMoment } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
   type Account,
+  adminAccount,
   befriend,
   createAccount,
   createSharingAccount,
@@ -44,7 +45,7 @@ function sample(lat: number, lng: number, minutesAgo = 0, extra: Record<string, 
 async function report(
   request: APIRequestContext,
   who: Account,
-  ...samples: ReturnType<typeof sample>[]
+  ...samples: (ReturnType<typeof sample> & { mocked?: boolean })[]
 ) {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, who);
 }
@@ -244,6 +245,39 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
+test("the layer rests on a map left open, and moves again when something comes", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.002, -0.002);
+  promptReached([me, aoi]);
+  await postMoment(request, aoi, { onMap: true });
+  await postMoment(request, me, { color: [40, 160, 220] });
+  await openMap(page);
+  await expect(happeningOf(page, aoi)).toBeVisible({ timeout: 20_000 });
+  /** How many frames the layer draws in two seconds. */
+  const frames = () =>
+    page.getByTestId("happenings").evaluate(async (canvas) => {
+      const { tokulyHappenings } = canvas as HTMLCanvasElement & {
+        tokulyHappenings: { frames: number };
+      };
+      const before = tokulyHappenings.frames;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      return tokulyHappenings.frames - before;
+    });
+  // Nothing happens: a frame now and then for a pin that moved, never one after the other.
+  await expect.poll(frames, { timeout: 30_000 }).toBeLessThan(5);
+
+  await postNote(request, aoi, "カフェなう");
+  await page.waitForTimeout(1_100);
+  // The phone in their pocket goes on reporting: what they did shows from then on.
+  await report(request, aoi, sample(HERE.lat + 0.002, HERE.lng - 0.002));
+  await expect.poll(frames, { timeout: 20_000, intervals: [0] }).toBeGreaterThan(5);
+  await expect.poll(frames, { timeout: 30_000 }).toBeLessThan(5);
+});
+
 test("a friend's new note pops where they posted it and opens, also while they hide their position", async ({
   page,
   me,
@@ -396,6 +430,12 @@ test("a composer says why a post would not be on the map, and lets it be once it
   await expect(page.getByText("いまの場所がとどいてないよ")).toBeVisible();
   await expect(onTheMap).toBeDisabled();
   await expect(onTheMap).not.toBeChecked();
+
+  // One that another app made up.
+  await report(request, me, { ...sample(HERE.lat, HERE.lng), mocked: true });
+  await compose();
+  await expect(page.getByText("ほかのアプリが場所を決めてるみたい")).toBeVisible();
+  await expect(onTheMap).toBeDisabled();
 
   await report(request, me, sample(HERE.lat, HERE.lng));
   await compose();
@@ -1493,6 +1533,39 @@ test("a live share link shows my moving pin to someone signed out, until it is r
   });
 
   // The link stays dead on a fresh visit.
+  await visitor.reload();
+  await expect(visitor.getByTestId("share-ended")).toBeVisible();
+  await outside.close();
+});
+
+test("an open live share page is over at once when its owner is suspended", async ({
+  browser,
+  request,
+}) => {
+  const owner = await createAccount(request, "shared");
+  await report(request, owner, sample(HERE.lat, HERE.lng));
+  const { share } = await rpc<{ share: { url: string } }>(
+    request,
+    "tokuly.geo.v1.LocationService/CreateLiveShare",
+    { durationSeconds: 3600 },
+    owner,
+  );
+  // Someone without an account has the page open.
+  const outside = await browser.newContext({ locale: "ja-JP" });
+  const visitor = await outside.newPage();
+  await visitor.goto(share.url);
+  await expect(visitor.getByTestId("share-pin")).toBeVisible({ timeout: 30_000 });
+
+  await rpc(
+    request,
+    "tokuly.admin.v1.UserAdminService/SuspendUser",
+    { userId: owner.userId, reason: "e2e", permanent: true },
+    await adminAccount(request),
+  );
+  await expect(visitor.getByTestId("share-ended")).toContainText("この共有はおわったよ", {
+    timeout: 20_000,
+  });
+  await expect(visitor.getByTestId("share-pin")).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByTestId("share-ended")).toBeVisible();
   await outside.close();

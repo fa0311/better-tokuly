@@ -1,6 +1,6 @@
 //! Reactions to what happens in other domains: accounts are deleted, users
 //! block and befriend each other, uploads finish processing or disappear,
-//! moderation takes a message down. Every reaction is idempotent (events
+//! moderation takes a message down, a note asks Tokuly Bot. Every reaction is idempotent (events
 //! are delivered at least once).
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_identity::maintenance::UserRef;
@@ -17,11 +17,11 @@ use tokuly_social::{
 
 use crate::{
     Chat, access,
-    assist::instructions,
+    assist::{instructions, notes::NoteGone},
     conversations::delete_conversation,
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, AssetRef, CONTENT_REMOVED, ContentRemoved,
-        FRIEND_ACCEPTED, USER_BLOCKED, USER_DELETED, USER_UNBLOCKED,
+        FRIEND_ACCEPTED, NOTE_ASKED, NOTE_DELETED, USER_BLOCKED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
     moderated, shown,
@@ -46,6 +46,8 @@ impl Chat {
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetRef>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            NOTE_ASKED => self.on_note_asked(event.data()?).await,
+            NOTE_DELETED => self.on_note_deleted(event.data::<NoteGone>()?.note_id).await,
             _ => Ok(()),
         }
     }
@@ -146,7 +148,7 @@ impl Chat {
         .fetch_all(&core.db)
         .await?;
         for (conversation_id, conversation_kind) in memberships {
-            if matches!(conversation_kind, kind::GROUP | kind::ANONYMOUS) {
+            if matches!(conversation_kind, kind::GROUP | kind::ANONYMOUS | kind::SECRET_GROUP) {
                 let mut tx = core.db.begin().await?;
                 let Some(mut conv) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
                     continue;

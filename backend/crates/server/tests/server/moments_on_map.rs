@@ -246,6 +246,7 @@ impl ApiTokenVerifier for TokensOf {
         Ok(ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: self.0,
             app_id: None,
             scopes: Scopes::new(scopes.split(',')),
@@ -474,7 +475,11 @@ async fn a_vlog_is_listed_to_friends_for_24_hours() {
     for viewer in [&world.author, &world.friend, &world.close, &world.far] {
         assert!(world.sees(viewer, &vlog).await, "also to whom the author's position is hidden from");
         let on_map = world.app.core.wheres.on_map(viewer.id, &[(VLOG as i32, id_of(&vlog))]).await.unwrap();
-        assert_eq!(on_map.into_values().next(), world.place(&vlog).await, "the vlog itself says so too");
+        assert_eq!(
+            on_map.into_values().next().map(|(id, _)| id),
+            world.place(&vlog).await,
+            "the vlog itself says so too"
+        );
     }
     assert!(!world.sees(&world.stranger, &vlog).await, "no friend");
     let on_map = world.app.core.wheres.on_map(world.stranger.id, &[(VLOG as i32, id_of(&vlog))]).await.unwrap();

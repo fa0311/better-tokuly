@@ -109,7 +109,7 @@ pub struct DevConfig {
         id = "dev_webhook_timeout_seconds",
         long = "dev-webhook-timeout-seconds",
         env = "TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS",
-        default_value_t = 10
+        default_value_t = 15
     )]
     pub webhook_timeout_seconds: u64,
 
@@ -123,7 +123,7 @@ pub struct DevConfig {
     pub webhook_max_attempts: i32,
 
     /// Pause before the first retry, in seconds; each further one waits four
-    /// times longer, up to a day.
+    /// times longer, up to a day, and each up to a tenth more, by chance.
     #[arg(
         id = "dev_webhook_retry_seconds",
         long = "dev-webhook-retry-seconds",
@@ -150,10 +150,10 @@ pub struct DevConfig {
     )]
     pub webhook_disable_after_hours: i64,
 
-    /// Deliveries per minute that one person's webhooks (their bots'
-    /// included) may send to one host; events beyond that are dropped.
-    /// Bounds what a webhook can be made to throw at somebody else's
-    /// server. 0 = unlimited.
+    /// Requests per minute that one person's webhooks (their bots' and
+    /// those of the applications they use included) may send to one host,
+    /// all names under a registered one together. What is beyond is sent
+    /// later. 0 = unlimited.
     #[arg(
         id = "dev_webhook_rate_per_minute",
         long = "dev-webhook-rate-per-minute",
@@ -161,6 +161,19 @@ pub struct DevConfig {
         default_value_t = 120
     )]
     pub webhook_rate_per_minute: u32,
+
+    /// Deliveries per minute that all webhooks of this server together may send
+    /// to one host that has not proved that it wants them, all names under a
+    /// registered one together. Bounds what webhooks can be made to throw at
+    /// somebody else's server. What is beyond is sent later. The requests by
+    /// which a host proves itself have limits of their own. 0 = unlimited.
+    #[arg(
+        id = "dev_webhook_host_rate_per_minute",
+        long = "dev-webhook-host-rate-per-minute",
+        env = "TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE",
+        default_value_t = 120
+    )]
+    pub webhook_host_rate_per_minute: u32,
 
     /// Days the record of who owned a deleted bot is kept, counted from
     /// the deletion.
@@ -265,12 +278,13 @@ impl Default for DevConfig {
             device_code_seconds: 900,
             device_poll_seconds: 5,
             secret_overlap_hours: 24,
-            webhook_timeout_seconds: 10,
+            webhook_timeout_seconds: 15,
             webhook_max_attempts: 8,
             webhook_retry_seconds: 60,
             webhook_disable_after_failures: 20,
             webhook_disable_after_hours: 48,
             webhook_rate_per_minute: 120,
+            webhook_host_rate_per_minute: 120,
             bot_record_days: 180,
             webhook_log_days: 30,
             app_payments: true,
@@ -303,8 +317,12 @@ impl DevConfig {
         anyhow::ensure!(self.auth_code_seconds >= 10, "TOKULY_DEV_AUTH_CODE_SECONDS must be at least 10");
         anyhow::ensure!(self.webhook_max_attempts >= 1, "TOKULY_DEV_WEBHOOK_MAX_ATTEMPTS must be at least 1");
         anyhow::ensure!(self.webhook_timeout_seconds >= 1, "TOKULY_DEV_WEBHOOK_TIMEOUT_SECONDS must be at least 1");
-        anyhow::ensure!(self.max_app_payment >= 1, "TOKULY_DEV_MAX_APP_PAYMENT must be at least 1");
         anyhow::ensure!(self.app_payment_fee_percent <= 100, "TOKULY_DEV_APP_PAYMENT_FEE_PERCENT must be 0-100");
+        let least = tokuly_wallet::ledger_tx::least_with_fee(self.app_payment_fee_percent);
+        anyhow::ensure!(
+            self.max_app_payment >= least,
+            "TOKULY_DEV_MAX_APP_PAYMENT must be at least {least}, the least a payment may be at this fee"
+        );
         Ok(())
     }
 
@@ -338,8 +356,17 @@ impl DevConfig {
         Duration::from_secs(self.webhook_timeout_seconds)
     }
 
-    /// How long to wait after the `attempt`-th failed attempt (1-based).
-    pub(crate) fn retry_delay(&self, attempt: i32) -> chrono::Duration {
+    /// How long to wait after the `attempt`-th failed attempt (1-based): the
+    /// pause of [`Self::retry_delay`] and a little more by chance, so that what
+    /// failed together does not come back together; longer when the endpoint
+    /// `asked` for that (`Retry-After`), up to a day.
+    pub(crate) fn retry_wait(&self, attempt: i32, asked: Option<Duration>) -> chrono::Duration {
+        let pause = self.retry_delay(attempt).num_seconds();
+        let asked = asked.map_or(0, |wait| wait.as_secs().min(24 * 3600) as i64);
+        chrono::Duration::seconds((pause + rand::random_range(0..=pause / 10)).max(asked))
+    }
+
+    fn retry_delay(&self, attempt: i32) -> chrono::Duration {
         let factor = 4i64.saturating_pow((attempt - 1).clamp(0, 12) as u32);
         chrono::Duration::seconds(self.webhook_retry_seconds.max(1).saturating_mul(factor).min(24 * 3600))
     }
@@ -371,6 +398,7 @@ impl DevConfig {
         "webhook_disable_after_failures",
         "webhook_disable_after_hours",
         "webhook_rate_per_minute",
+        "webhook_host_rate_per_minute",
         "bot_record_days",
         "webhook_log_days",
     ];
@@ -437,6 +465,17 @@ mod tests {
         let cfg = DevConfig::default();
         let seconds: Vec<i64> = (1..=8).map(|attempt| cfg.retry_delay(attempt).num_seconds()).collect();
         assert_eq!(seconds, [60, 240, 960, 3840, 15360, 61440, 86400, 86400]);
+    }
+
+    #[test]
+    fn an_endpoint_that_asks_for_time_gets_it_up_to_a_day() {
+        let cfg = DevConfig::default();
+        let wait = |asked: Option<u64>| cfg.retry_wait(1, asked.map(Duration::from_secs)).num_seconds();
+        for _ in 0..50 {
+            assert!((60..=66).contains(&wait(None)) && (60..=66).contains(&wait(Some(5))), "never sooner than ours");
+        }
+        assert_eq!(wait(Some(3600)), 3600);
+        assert_eq!(wait(Some(u64::MAX)), 86400);
     }
 
     #[test]

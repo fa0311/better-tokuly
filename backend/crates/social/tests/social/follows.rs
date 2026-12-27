@@ -700,11 +700,6 @@ async fn followers_mute_and_choose_notifications_privately() {
     // The follower's own following list carries the preferences.
     let mine = follow_list(&ctx, &fan, fan.id, FollowList::FOLLOW_LIST_FOLLOWING).await.unwrap();
     assert!(mine.entries[0].prefs.as_option().is_some());
-    assert_eq!(
-        ctx.app.events_by("social.follow.prefs_changed", fan.id).await.len()
-            + ctx.app.events_by("social.follow.prefs_changed", quiet.id).await.len(),
-        3
-    );
 }
 
 #[tokio::test]

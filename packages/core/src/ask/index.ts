@@ -16,7 +16,7 @@ export {
   refreshInbox,
   rememberCounts,
 } from "./cache";
-export { flameQueries, hintShortfall, rememberFlame } from "./flames";
+export { flameQueries, hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
 export { askKeys } from "./keys";
 export {
   ANSWER_AUDIENCES,
@@ -33,6 +33,7 @@ export {
   parseMutedWords,
   QUESTION_MAX,
   questionSubject,
+  receivedSubject,
 } from "./model";
 export {
   complimentQueries,

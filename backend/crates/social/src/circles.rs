@@ -27,10 +27,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     Social,
-    events::{
-        CIRCLE_CREATED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CIRCLE_UPDATED, CircleChanged, CircleDeleted,
-        CircleMembersChanged,
-    },
+    events::{CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CircleDeleted, CircleMembersChanged},
     graph, idcache,
 };
 
@@ -324,14 +321,6 @@ impl Social {
             .bind(last.unwrap_or(0) + 1)
             .fetch_one(&mut *tx)
             .await?;
-        events::emit(
-            &mut *tx,
-            CIRCLE_CREATED,
-            Key::of("circle", id),
-            Some(owner),
-            &CircleChanged { circle_id: id, owner_id: owner, kind: i32::from(CUSTOM) },
-        )
-        .await?;
         tx.commit().await?;
         self.get_circle(owner, id).await
     }
@@ -369,14 +358,6 @@ impl Social {
         .execute(&mut *tx)
         .await?;
         ensure!(updated.rows_affected() > 0, not_found, "CIRCLE_NOT_FOUND", "circle not found");
-        events::emit(
-            &mut *tx,
-            CIRCLE_UPDATED,
-            Key::of("circle", circle_id),
-            Some(owner),
-            &CircleChanged { circle_id, owner_id: owner, kind: i32::from(current.kind) },
-        )
-        .await?;
         tx.commit().await?;
         self.get_circle(owner, circle_id).await
     }

@@ -119,9 +119,12 @@ impl ActionRow {
         let person = |id: Option<Uuid>| id.and_then(|id| people.get(&id).cloned());
         let untold = shown == Shown::WithoutPerson;
         let subject = match (self.subject_type, self.subject_id) {
-            (Some(subject_type), Some(id)) if !untold => {
-                Some(SubjectRef { r#type: subject_type.into(), id: id.to_string(), ..Default::default() })
-            }
+            // Without an ID: an account that is erased.
+            (Some(subject_type), id) if !untold => Some(SubjectRef {
+                r#type: subject_type.into(),
+                id: id.map(|id| id.to_string()).unwrap_or_default(),
+                ..Default::default()
+            }),
             _ => None,
         };
         let opaque = shown == Shown::WithoutTarget;
@@ -223,8 +226,9 @@ impl<'a> NewAction<'a> {
         self
     }
 
-    pub fn subject(mut self, subject_type: i32, subject_id: Uuid, title: &'a str) -> Self {
-        self.subject = Some((subject_type, subject_id));
+    /// `(SubjectType as i32, id)` of what the action is about.
+    pub fn subject(mut self, subject: Option<(i32, Uuid)>, title: &'a str) -> Self {
+        self.subject = subject;
         self.subject_title = title;
         self
     }
@@ -245,11 +249,15 @@ impl<'a> NewAction<'a> {
         self
     }
 
-    /// Appends the entry to the moderation log.
+    /// Appends the entry to the moderation log. A target that was erased
+    /// meanwhile is not named, nor is it as the subject (1, an account), and
+    /// the title goes with it: their erasure finds the entry by its target.
     pub async fn insert(self, conn: &mut PgConnection) -> AppResult<ActionRow> {
         Ok(sqlx::query_as(concat!(
             "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden, replaces, appeal_days, untimed)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ",
+             SELECT $1, $2, person.id, $4, CASE WHEN $4 = 1 THEN existing_account($5) ELSE $5 END,
+                    CASE WHEN $3 IS NULL OR person.id IS NOT NULL THEN $6 ELSE '' END, $7, $8, $9, $10, $11, $12, $13, $14
+             FROM (SELECT existing_account($3) AS id) person RETURNING ",
             action_columns!()
         ))
         .bind(self.kind as i32)

@@ -35,7 +35,7 @@ use tokuly_core::{
     link_names::NamedLinks,
     outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
     prelude::*,
-    wheres::Where,
+    wheres::{ReadNumber, Where},
 };
 use tokuly_geo::wheres::Sighted;
 use tokuly_identity::maintenance::UserCreated;
@@ -247,7 +247,7 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         subject: entry.subject.filter(|(subject_type, id)| *subject_type > 0 && !id.is_nil()),
         with_user_ids,
         summary: Localized::new(ja, en),
-        path: clean_path(&entry.path),
+        path: entry.path.as_ref().map(|path| clean_path(path.as_str())).unwrap_or_default(),
         image_url: entry.image_url.as_deref().and_then(clean_image_url),
         where_id: entry.where_id,
         needs_where,
@@ -381,6 +381,9 @@ pub(crate) struct Reader {
     /// as far as these scopes open it: an API token's own. `None`: all of it,
     /// as the reader's own session has it.
     pub beyond_log: Option<Scopes>,
+    /// The reading this reader was made for: begun before anything of the
+    /// reader was read, so a reader is made anew for each.
+    pub read: ReadNumber,
 }
 
 impl Reader {
@@ -491,6 +494,7 @@ impl Feed {
                     hidden: Vec::new(),
                     withheld: Vec::new(),
                     beyond_log: None,
+                    read: ReadNumber::default(),
                 })
             }
         }
@@ -498,6 +502,7 @@ impl Feed {
 
     /// The reader context of a signed-in user.
     pub(crate) async fn reader_for(&self, user_id: Uuid) -> AppResult<Reader> {
+        let read = self.geo.read_number().await?;
         let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(&self.core.db)
@@ -509,6 +514,7 @@ impl Feed {
             hidden,
             withheld: Vec::new(),
             beyond_log: None,
+            read,
         })
     }
 
@@ -654,7 +660,7 @@ pub(crate) fn to_activity(
         summary: context.links.in_line(row.summary().pick(&reader.locale), &reader.locale),
         path: row.path.clone(),
         image_url: row.image_url.clone().filter(|_| context.warning_over(row).is_none()).unwrap_or_default(),
-        r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(Where::to_proto).into(),
+        r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(|place| place.to_proto(reader.read)).into(),
         data_json: if row.data.is_null() { String::new() } else { context.data(row, reader).to_string() },
         occurred_at: ts(row.occurred_at),
         hidden_from_others: own_hidden_kinds
@@ -699,7 +705,7 @@ mod tests {
         let original = entry("note.posted")
             .subject(SubjectType::SUBJECT_TYPE_NOTE, subject)
             .with([friend])
-            .path("/notes/abc")
+            .path(tokuly_core::pages::NOTE.path("abc"))
             .image("https://cdn.example/a.webp")
             .happened_at(Some(place))
             .data(serde_json::json!({ "likes": 3 }));
@@ -764,6 +770,13 @@ mod tests {
         assert!(stored.summary.en.ends_with('…'));
     }
 
+    /// An entry with a path as an event brings it.
+    fn as_sent(path: &str) -> ActivityEntry {
+        let mut sent = serde_json::to_value(entry("video.published")).unwrap();
+        sent["path"] = path.into();
+        serde_json::from_value(sent).unwrap()
+    }
+
     #[test]
     fn only_in_app_paths_and_loadable_images_are_kept() {
         for (path, kept) in [
@@ -774,7 +787,7 @@ mod tests {
             ("/a b", ""),
             ("", ""),
         ] {
-            assert_eq!(clean(entry("video.published").path(path)).path, kept, "{path:?}");
+            assert_eq!(clean(as_sent(path)).path, kept, "{path:?}");
         }
         for (url, kept) in [
             ("https://cdn.example/a.png", true),
@@ -834,8 +847,8 @@ mod tests {
         assert_eq!(entry.kind, kinds::ACCOUNT_JOINED);
         assert_eq!(entry.audience, EntryAudience::Public);
         assert_eq!(entry.summary.ja, "Tokulyに参加したよ！");
-        assert_eq!(entry.path, "/u/sakura");
-        assert_eq!(joined_entry(user, "").path, "");
+        assert_eq!(entry.path, Some(tokuly_core::pages::USER.path("sakura")));
+        assert_eq!(joined_entry(user, "").path, None);
     }
 
     fn row(kind: &str) -> ActivityRow {
@@ -865,6 +878,7 @@ mod tests {
             hidden,
             withheld: Vec::new(),
             beyond_log: None,
+            read: ReadNumber(7),
         }
     }
 
@@ -907,6 +921,7 @@ mod tests {
         assert_eq!(ja.with_users.len(), 1);
         assert_eq!(ja.subject.as_option().unwrap().id, partner.to_string());
         assert_eq!(ja.r#where.as_option().unwrap().point.as_option().unwrap().lat, 35.0);
+        assert_eq!(ja.r#where.as_option().unwrap().read_number, 7);
         assert_eq!(ja.data_json, r#"{"bump_id":"b1"}"#);
         assert_eq!(ja.audience, ActivityAudience::ACTIVITY_AUDIENCE_FRIENDS);
         assert!(!ja.hidden_from_others);

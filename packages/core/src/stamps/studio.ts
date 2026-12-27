@@ -138,11 +138,11 @@ export function stampTextChanges(
 }
 
 /**
- * What a creator keeps of one sale: the ledger rounds the platform's share down to whole coins
- * (`ledger::transfer`), so the odd coin is the creator's.
+ * What a creator keeps of one sale: the ledger rounds the platform's fee up to whole coins
+ * (`ledger_tx::fee_of`).
  */
 export function netEarnings(price: number, feePercent: number): number {
-  return price - Math.floor((price * feePercent) / 100);
+  return price - Math.ceil((price * feePercent) / 100);
 }
 
 const STAMP_FILE = /\.(png|apng|webp|gif|jpe?g|lottie)$/i;

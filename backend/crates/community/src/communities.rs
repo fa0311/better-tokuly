@@ -7,7 +7,7 @@ use tokuly_core::{
     outbound::{self, SearchDoc},
     prelude::*,
 };
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     community::{self as pb, CommunityCategory, ModerationAction, Permission},
     media::AssetPurpose,
@@ -17,7 +17,7 @@ use crate::{
     Community,
     access::{Access, permission_denied},
     events::{self, CommunityChanged},
-    model::{CommunityRow, community_columns, to_json},
+    model::{COMMUNITY_TEXTS, CommunityRow, community_columns, to_json},
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
     permissions::Role,
@@ -82,7 +82,7 @@ pub fn search_doc(community: &CommunityRow) -> SearchDoc {
         owner_id: Some(community.owner_id),
         public: !community.is_hidden() && community.deleted_at.is_none(),
         image_url: community.icon_url(),
-        path: community.path(),
+        path: Some(community.path()),
         created_at: community.created_at.timestamp(),
         score: f64::from(community.member_count),
         extra: serde_json::json!({
@@ -206,7 +206,7 @@ impl Community {
             self.cfg.max_owned
         );
         self.ensure_can_join_more(&mut tx, user_id).await?;
-        let community: CommunityRow = sqlx::query_as(concat!(
+        let mut community: CommunityRow = sqlx::query_as(concat!(
             "INSERT INTO communities AS c
                  (handle, name, description, icon, icon_asset_id, banner, banner_asset_id, rules, tags, category,
                   language, visibility, school_name, join_questions, members_can_invite, members_can_create_events,
@@ -235,6 +235,7 @@ impl Community {
         .fetch_one(&mut *tx)
         .await
         .map_err(handle_taken)?;
+        community.link = text_links::posted(&mut tx, &COMMUNITY_TEXTS, community.id, &community.description).await?;
         sqlx::query("INSERT INTO community_members (community_id, user_id, role) VALUES ($1, $2, $3)")
             .bind(community.id)
             .bind(user_id)
@@ -260,27 +261,6 @@ impl Community {
         if let Some(id) = banner_id {
             assets::attach(&mut *tx, id, &banner_holder(community.id), shown).await?;
         }
-        core_events::emit(
-            &mut *tx,
-            events::COMMUNITY_CREATED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &changed(&community),
-        )
-        .await?;
-        core_events::emit(
-            &mut *tx,
-            events::MEMBER_JOINED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &events::MemberChanged {
-                community_id: community.id,
-                user_id,
-                public: community.is_public(),
-                cause: String::new(),
-            },
-        )
-        .await?;
         outbound::index(&mut *tx, search_doc(&community)).await?;
         outbound::activity(&mut *tx, &notices::joined_activity(user_id, &community, true, false)).await?;
         tx.commit().await?;
@@ -351,7 +331,7 @@ impl Community {
         let art: Vec<Uuid> = [&icon, &banner].into_iter().flatten().filter_map(|(id, _)| *id).collect();
         let shown = assets::admit(core, &art, assets::Audience::OPEN).await?;
         let mut tx = core.db.begin().await?;
-        let updated: CommunityRow = sqlx::query_as(concat!(
+        let mut updated: CommunityRow = sqlx::query_as(concat!(
             "UPDATE communities AS c SET
                  name = coalesce($2, name),
                  handle = coalesce($3::citext, handle),
@@ -399,6 +379,9 @@ impl Community {
         .await
         .map_err(handle_taken)?
         .ok_or_else(crate::access::community_not_found)?;
+        if edit.description.is_some() {
+            updated.link = text_links::edited(&mut tx, &COMMUNITY_TEXTS, updated.id, &updated.description).await?;
+        }
         if updated.owner_id != current.owner_id {
             // Not applied (above), so the log does not tell it.
             changes.retain(|field| *field != "visibility");

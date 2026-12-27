@@ -5,22 +5,79 @@
 //! every reference to the person is cut and the text they wrote is removed,
 //! except the actor of audit entries: a staff member's actions stay theirs.
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     events::{self as core_events, Event},
     export::DataExporter,
+    outbound,
     prelude::*,
     takedown::{self, EXPUNGED_TOPIC},
 };
 use tokuly_proto::common::SubjectType;
 
-use crate::{Admin, appeals::outcome_name, chat_instructions, events::UserRef};
+use crate::{Admin, appeals::outcome_name, chat_instructions, events::UserRef, notices};
 
 impl Admin {
+    /// An account's erasure ends the cases about it, open or decided: nobody
+    /// is left to decide about. They no longer say which account it was, and
+    /// cannot be opened again (`CASE_ACCOUNT_DELETED`). Whoever reported it
+    /// in a case that was open is told so, as nobody's decision.
+    ///
+    /// The cases are locked first: a moderator who is deciding one is waited
+    /// for, and what they wrote is found here.
+    pub(crate) async fn end_cases_about_account(&self, conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+        let account = SubjectType::SUBJECT_TYPE_USER as i32;
+        let ended: Vec<(Uuid, bool)> = sqlx::query_as(
+            "UPDATE moderation_cases
+             SET subject_id = NULL, subject_owner_id = NULL, subject_title = '', subject_path = '',
+                 reported_content = '', original_url = '', status = 'resolved',
+                 resolved_at = COALESCE(resolved_at, now()),
+                 resolution_reason = CASE WHEN status = 'open' THEN 'account deleted' ELSE resolution_reason END
+             WHERE subject_type = $2 AND subject_id = $1
+             RETURNING id, old.status = 'open'",
+        )
+        .bind(user_id)
+        .bind(account)
+        .fetch_all(&mut *conn)
+        .await?;
+        // A decision about an account is always one of a case about it.
+        let (cases, _): (Vec<Uuid>, Vec<bool>) = ended.iter().copied().unzip();
+        sqlx::query(
+            "UPDATE moderation_actions SET subject_id = NULL, subject_title = '' WHERE case_id = ANY($1) AND subject_type = $2",
+        )
+        .bind(&cases)
+        .bind(account)
+        .execute(&mut *conn)
+        .await?;
+        let undecided: Vec<Uuid> = ended.into_iter().filter_map(|(id, was_open)| was_open.then_some(id)).collect();
+        let reporters: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT r.case_id, reporter
+             FROM moderation_reports r CROSS JOIN LATERAL existing_account(r.reporter_id) AS reporter
+             WHERE r.case_id = ANY($1) AND reporter IS NOT NULL",
+        )
+        .bind(&undecided)
+        .fetch_all(&mut *conn)
+        .await?;
+        for (case_id, reporter_id) in reporters {
+            outbound::notify(&mut *conn, &notices::reported_account_deleted(reporter_id, case_id)).await?;
+        }
+        Ok(())
+    }
+
     /// Removes a deleted account's personal data from the admin tables.
     /// Idempotent: handling the event twice changes nothing more.
     pub(crate) async fn on_user_deleted(&self, event: &Event) -> AppResult<()> {
         let UserRef { user_id } = event.data()?;
         let mut tx = self.core.db.begin().await?;
+
+        // In the order a decision and the answer to an appeal take them: cases, appeals, then what was decided.
+        for held in [
+            "SELECT 1 FROM moderation_cases WHERE subject_owner_id = $1 OR (subject_type = 1 AND subject_id = $1)
+             ORDER BY id FOR NO KEY UPDATE",
+            "SELECT 1 FROM moderation_appeals WHERE appellant_id = $1 ORDER BY id FOR UPDATE",
+        ] {
+            sqlx::query(held).bind(user_id).execute(&mut *tx).await?;
+        }
 
         // Reports the user filed: keep the count, drop who and what they wrote.
         sqlx::query("UPDATE moderation_reports SET reporter_id = NULL, text = '' WHERE reporter_id = $1")
@@ -31,18 +88,19 @@ impl Admin {
         // What a chat asked of the AI account goes with the content of the case, and with each of its authors.
         chat_instructions::forget_user(&mut tx, user_id).await?;
 
-        // Cases about the user's content or the account itself. The owning
-        // domains delete the content, so open cases have nothing left to act on.
+        self.end_cases_about_account(&mut tx, user_id).await?;
+
+        // Cases about the user's content. The owning domains delete it, so
+        // open cases have nothing left to act on.
         sqlx::query(
             "UPDATE moderation_cases
-             SET subject_owner_id = NULL, subject_title = '', subject_path = '', reported_content = '',
+             SET subject_owner_id = NULL, subject_title = '', subject_path = '', reported_content = '', original_url = '',
                  status = 'resolved',
                  resolved_at = COALESCE(resolved_at, now()),
                  resolution_reason = CASE WHEN status = 'open' THEN 'account deleted' ELSE resolution_reason END
-             WHERE subject_owner_id = $1 OR (subject_type = $2 AND subject_id = $1)",
+             WHERE subject_owner_id = $1",
         )
         .bind(user_id)
-        .bind(SubjectType::SUBJECT_TYPE_USER as i32)
         .execute(&mut *tx)
         .await?;
         sqlx::query("UPDATE moderation_cases SET assignee_id = NULL, assigned_at = NULL WHERE assignee_id = $1")

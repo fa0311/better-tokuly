@@ -82,6 +82,11 @@ message Where {
   string trip_id = 7;
   // When the person was there.
   google.protobuf.Timestamp at = 8;
+  // Which reading of the map's things gave the caller this: a later reading has a
+  // higher number. A moment and no count: nothing but which is higher is to be read
+  // out of it. What tokuly.feed.v1.FeedEvent says is gone is held against it.
+  // 0 for a visitor.
+  int64 read_number = 9;
 }
 
 // The way someone went, simplified: 2 to 200 points, in order. The points
@@ -236,7 +241,10 @@ enum SubjectType {
   SUBJECT_TYPE_PLACE = 15;
   SUBJECT_TYPE_NEWS_ARTICLE = 16;
   SUBJECT_TYPE_CUSTOM_EMOJI = 17;
-  // A question in someone's question box, together with its answer.
+  // What the owner of a question box or a prompt wrote or shows
+  // (tokuly.ask.v1): an answer with its question, a prompt, or a response on
+  // the prompt's page. It is theirs. A question without an answer is none; as
+  // its recipient got it, it is SUBJECT_TYPE_RECEIVED_QUESTION with the same ID.
   SUBJECT_TYPE_QUESTION = 18;
   SUBJECT_TYPE_PLAN = 19;
   // An audio room.
@@ -272,6 +280,14 @@ enum SubjectType {
   // (tokuly.admin.v1.ModerationService). Nobody reports one, and it resolves
   // for nobody.
   SUBJECT_TYPE_BIRTHDATE_REQUEST = 34;
+  // A question, or a response to a prompt, as its recipient got it
+  // (tokuly.ask.v1): the words of whoever sent it. Its recipient reports it,
+  // whatever became of it since. It names no owner, not even to staff, and
+  // takes no comments or reactions.
+  SUBJECT_TYPE_RECEIVED_QUESTION = 35;
+  // Something left at a place for friends (tokuly.geo.v1.DropService):
+  // reportable by who opened it. It takes no comments or reactions.
+  SUBJECT_TYPE_DROP = 36;
 }
 
 // Polymorphic reference to a subject.

@@ -14,6 +14,7 @@ use tokuly_core::{
     egress::{self, HostAllowance, Policy},
     host::Host,
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
 };
 use tokuly_proto::chat::{self as pb, AiProvider};
 use url::Url;
@@ -43,6 +44,18 @@ const OPENAI_HOST: &str = "api.openai.com";
 
 pub(crate) fn provider_number(provider: AiProvider) -> i16 {
     provider as i16
+}
+
+/// How the audit log names a provider, and what it is.
+const AI_PROVIDER: &str = "ai_provider";
+
+fn provider_name(provider: AiProvider) -> &'static str {
+    match provider {
+        AiProvider::AI_PROVIDER_ANTHROPIC => "anthropic",
+        AiProvider::AI_PROVIDER_OPENAI => "openai",
+        AiProvider::AI_PROVIDER_OPENAI_COMPATIBLE => "openai_compatible",
+        AiProvider::AI_PROVIDER_UNSPECIFIED => "none",
+    }
 }
 
 pub(crate) fn provider_from(number: i16) -> Option<AiProvider> {
@@ -260,8 +273,9 @@ impl Route {
 /// `BOT_AGREEMENT_WORDING`, `packages/core/src/chat/bot.ts`). Raised when the bot comes to
 /// send something the question did not name: whoever agreed to an older one is asked again. 3 came
 /// to name the distances from the person, which can tell about where they are; 4 the pictures the person shows it; 5 what
-/// the bot remembers about them; 6 what was said in a group since they last read there, when they have it summed up.
-const BOT_AGREEMENT_WORDING: i16 = 6;
+/// the bot remembers about them; 6 what was said in a group since they last read there, when they have it summed up; 7 the notes
+/// they ask it in, with those above.
+const BOT_AGREEMENT_WORDING: i16 = 7;
 
 fn not_agreed() -> AppError {
     AppError::precondition(
@@ -443,7 +457,7 @@ impl Chat {
     }
 
     /// Saves one provider's operator settings and records who did it.
-    pub(crate) async fn save_ai_provider(&self, admin_id: Uuid, update: ProviderUpdate) -> AppResult<()> {
+    pub(crate) async fn save_ai_provider(&self, admin: &Changer, update: ProviderUpdate) -> AppResult<()> {
         let environment = from_environment(&self.cfg, update.provider);
         let keep = matches!(update.key, KeyChange::Keep);
         // The key a new row starts with: the new one, none, or (kept) the
@@ -460,7 +474,18 @@ impl Chat {
         } else {
             None
         };
+        let key_change = match &update.key {
+            KeyChange::Set(_) => "set",
+            KeyChange::Clear => "cleared",
+            KeyChange::Keep => "kept",
+        };
         let mut tx = self.core.db.begin().await?;
+        let before: Option<(bool, String, String, bool)> = sqlx::query_as(
+            "SELECT enabled, model, base_url, allow_private_host FROM chat_ai_providers WHERE provider = $1 FOR UPDATE",
+        )
+        .bind(provider_number(update.provider))
+        .fetch_optional(&mut *tx)
+        .await?;
         sqlx::query(
             "INSERT INTO chat_ai_providers (provider, enabled, model, base_url, api_key_sealed, api_key_last4, allow_private_host, updated_by)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -477,36 +502,27 @@ impl Chat {
         .bind(sealed)
         .bind(last4)
         .bind(update.allow_private_host)
-        .bind(admin_id)
+        .bind(admin.id)
         .bind(keep)
         .execute(&mut *tx)
         .await?;
-        let event = crate::events::AssistProviderUpdated {
-            provider: update.provider as i32,
-            enabled: update.enabled,
-            model: update.model.clone(),
-            base_url: update.base_url.clone(),
-            api_key: update.key.name().to_owned(),
-            allow_private_host: update.allow_private_host,
-            private_host: private_host.clone(),
-        };
-        tokuly_core::events::emit(
-            &mut *tx,
-            crate::events::ASSIST_PROVIDER_UPDATED,
-            Key::none(),
-            Some(admin_id),
-            &event,
-        )
-        .await?;
+        let state = |enabled: bool, model: &str, base_url: &str, private: bool| serde_json::json!({ "enabled": enabled, "model": model, "base_url": base_url, "allow_private_host": private });
+        let mut after = state(update.enabled, &update.model, &update.base_url, update.allow_private_host);
+        // Never the key, nor a part of it.
+        after["api_key"] = key_change.into();
+        let mut change =
+            Change::to(ChangeKind::AssistProviderUpdated, AI_PROVIDER, provider_name(update.provider)).after(after);
+        change.before = before.map(|(enabled, model, base_url, private)| state(enabled, &model, &base_url, private));
+        admin.record(&mut tx, change).await?;
         tx.commit().await?;
-        tracing::info!(provider = ?update.provider, enabled = update.enabled, model = %update.model, base_url = %update.base_url, api_key = update.key.name(), %admin_id, "AI provider settings saved");
+        tracing::info!(provider = ?update.provider, enabled = update.enabled, model = %update.model, base_url = %update.base_url, api_key = update.key.name(), admin_id = %admin.id, "AI provider settings saved");
         if let Some(host) = private_host {
-            tracing::warn!(%host, %admin_id, "AI provider host allowed past the outbound guard's private-address rule");
+            tracing::warn!(%host, admin_id = %admin.id, "AI provider host allowed past the outbound guard's private-address rule");
         }
         Ok(())
     }
 
-    pub(crate) async fn save_ai_default(&self, admin_id: Uuid, provider: Option<AiProvider>) -> AppResult<()> {
+    pub(crate) async fn save_ai_default(&self, admin: &Changer, provider: Option<AiProvider>) -> AppResult<()> {
         let number = provider.map(provider_number).unwrap_or(0);
         let mut tx = self.core.db.begin().await?;
         sqlx::query(
@@ -515,12 +531,11 @@ impl Chat {
                 updated_by = EXCLUDED.updated_by, updated_at = now()",
         )
         .bind(number)
-        .bind(admin_id)
+        .bind(admin.id)
         .execute(&mut *tx)
         .await?;
-        let event = crate::events::AssistDefaultChanged { provider: i32::from(number) };
-        tokuly_core::events::emit(&mut *tx, crate::events::ASSIST_DEFAULT_CHANGED, Key::none(), Some(admin_id), &event)
-            .await?;
+        let target = provider.map_or("none", provider_name);
+        admin.record(&mut tx, Change::to(ChangeKind::AssistDefaultChanged, AI_PROVIDER, target)).await?;
         tx.commit().await?;
         Ok(())
     }

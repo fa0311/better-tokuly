@@ -387,6 +387,7 @@ test("an import being read shows how far it is, and can be stopped", async ({ pa
                 bytesRead: 50n,
                 bytesTotal: 100n,
                 pointsRead: 1234n,
+                broughtInBy: { name: "Atlas" },
               },
             ],
           }),
@@ -411,6 +412,7 @@ test("an import being read shows how far it is, and can be stopped", async ({ pa
     "50",
   );
   await expect(card).toContainText("1234 地点を読んだ");
+  await expect(card).toContainText("「Atlas」がとりこみ");
   // One import at a time: no second file meanwhile.
   await expect(page.getByRole("button", { name: "ファイルをえらぶ" })).toBeDisabled();
 

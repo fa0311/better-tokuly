@@ -5,6 +5,8 @@ import {
   ATTACHMENT_PURPOSE,
   type AttachmentKind,
   afterPosting,
+  capabilitiesOf,
+  capabilitiesQuery,
   isSecret,
   type OutgoingMessage,
   type OutgoingPlace,
@@ -21,18 +23,22 @@ import {
   storeCreated,
   storeUpdated,
 } from "@tokuly/core/chat";
+import { AssetFailedError } from "@tokuly/core/errors";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
-import { payloadOf } from "@tokuly/secret-talk/client";
+import { payloadOf, SEALED_TYPE, type SealedFile, uploadsOf } from "@tokuly/secret-talk/client";
 import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { create as createStore } from "zustand";
+import { type LocalFile, newUpload, type UploadState, uploadFile } from "#/features/media/upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
-import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
+
+import { forgetPicked } from "#/platform/transfer";
 import { chatSync, fetchConversation } from "./data";
+import type { DiskFile } from "./secret/disk-file";
 import { secretTalks } from "./secret/talk";
 
 /** A picture, a video, a voice message or a file waiting to go out with a message. */
@@ -45,8 +51,12 @@ export interface OutgoingFile extends LocalFile {
   waveform?: Uint8Array;
   /** Bytes, when the chooser said. */
   size?: number;
-  /** Set once the bytes are on the server, so a retry does not send them again. */
+  /** How far its upload came: a retry goes on from there. */
+  upload?: UploadState;
+  /** Set once the server has it. */
   assetId?: string;
+  /** In a secret talk instead: the file encrypted, on the disk, and how far its upload came. */
+  sealed?: SealedFile<DiskFile>;
 }
 
 /**
@@ -93,6 +103,9 @@ function patch(conversationId: string, clientId: string, change: Partial<Outgoin
 
 /** Drops an outgoing message once the stored one is known (the event can beat the response). */
 export function settle(conversationId: string, clientId: string): void {
+  const item = find(conversationId, clientId);
+  // What the pickers and the recorder left in the app's cache of a secret talk's files does not stay.
+  if (item?.secret) for (const { uri } of item.files) forgetPicked(uri);
   edit(conversationId, (items) => items.filter((item) => item.clientId !== clientId));
 }
 
@@ -135,39 +148,123 @@ export function previewMessage(
 
 const queue = new SendQueue();
 
-async function upload(item: Outgoing): Promise<string[]> {
+/** Keeps what became of an upload with its file, so that a retry does not send the bytes again. */
+function keep(item: Outgoing, index: number, done: Partial<OutgoingFile>): void {
+  const current = find(item.conversationId, item.clientId);
+  if (current)
+    patch(item.conversationId, item.clientId, {
+      files: current.files.map((held, at) => (at === index ? { ...held, ...done } : held)),
+    });
+}
+
+/** Tells how far a message's files are. */
+function progressOf(item: Outgoing): (index: number, fraction: number) => void {
   const loaded = new Array<number>(item.files.length).fill(0);
-  const report = () =>
+  return (index, fraction) => {
+    loaded[index] = fraction;
     patch(item.conversationId, item.clientId, {
       progress: loaded.reduce((sum, part) => sum + part, 0) / Math.max(1, loaded.length),
     });
+  };
+}
+
+async function upload(item: Outgoing): Promise<string[]> {
+  const report = progressOf(item);
   return Promise.all(
     item.files.map(async (file, index) => {
       if (file.assetId) return file.assetId;
-      const options = {
-        api: item.account.api,
-        purpose: ATTACHMENT_PURPOSE[file.kind],
-        onProgress: (fraction: number) => {
-          loaded[index] = fraction;
-          report();
+      const asset = await uploadFile(
+        item.account,
+        ATTACHMENT_PURPOSE[file.kind],
+        file.upload ?? newUpload(file),
+        {
+          // A video may be sent while it is still being transcoded; everything else must be ready.
+          until: file.kind === "video" ? "stored" : "ready",
+          save: (upload) => keep(item, index, { upload }),
+          onProgress: (fraction) => report(index, fraction),
+          signal: new AbortController().signal,
         },
-      };
-      // A video may be sent while it is still being transcoded; everything else must be ready.
-      const asset =
-        file.kind === "video"
-          ? await uploadFile(file, options)
-          : await uploadAndProcess(file, options);
-      const current = find(item.conversationId, item.clientId);
-      if (current)
-        patch(item.conversationId, item.clientId, {
-          files: current.files.map((held, at) =>
-            at === index ? { ...held, assetId: asset.id } : held,
-          ),
-        });
+      ).catch((error: unknown) => {
+        // The server could not use what it got: a retry sends it anew.
+        if (error instanceof AssetFailedError) keep(item, index, { upload: undefined });
+        throw error;
+      });
+      keep(item, index, { assetId: asset.id });
       return asset.id;
     }),
   );
 }
+
+/**
+ * The files of a secret talk's message, one after the other: each is cleaned, encrypted and uploaded,
+ * so the server never has what opens it. A retry goes on from what is there: an encrypted file is not
+ * encrypted again, and its upload continues where it broke off. `done` gets each once it is encrypted.
+ */
+async function uploadSealed(
+  queryClient: QueryClient,
+  item: Outgoing,
+  done: SealedFile<DiskFile>[],
+): Promise<void> {
+  if (item.files.length === 0) return;
+  const { api, userId } = item.account;
+  const [{ prepareFile }, capabilities] = await Promise.all([
+    import("./secret/prepare"),
+    queryClient.fetchQuery(capabilitiesQuery(() => api.service(chat.ConversationService))),
+  ]);
+  const report = progressOf(item);
+  for (const [index, file] of item.files.entries()) {
+    // Discarded, or the account left, meanwhile.
+    if (!find(item.conversationId, item.clientId) || !isActive(item.account)) break;
+    let { sealed } = file;
+    if (!sealed) {
+      const prepared = await prepareFile(file);
+      try {
+        sealed = await secretTalks.sealFile(
+          userId,
+          prepared,
+          capabilitiesOf(capabilities).maxSecretFileBytes,
+        );
+      } finally {
+        prepared.content.discard?.();
+      }
+      keep(item, index, { sealed });
+    }
+    done.push(sealed);
+    for (const upload of uploadsOf(sealed)) {
+      if (upload.assetId) continue;
+      const { bytes } = upload;
+      const start = { uri: bytes.uri, name: "file", contentType: SEALED_TYPE, size: bytes.size };
+      const asset = await uploadFile(
+        item.account,
+        media.AssetPurpose.CHAT_SECRET,
+        bytes.upload ?? start,
+        {
+          until: "ready",
+          save: (state) => {
+            bytes.upload = state;
+          },
+          // The preview goes first and is small: the bar is the file's.
+          onProgress: (fraction) => upload === sealed.file && report(index, fraction),
+          signal: new AbortController().signal,
+        },
+      ).catch((error: unknown) => {
+        // The server could not use what it got: a retry sends it anew.
+        if (error instanceof AssetFailedError) bytes.upload = undefined;
+        throw error;
+      });
+      upload.assetId = asset.id;
+    }
+    report(index, 1);
+  }
+}
+
+/** The encrypted files on this phone go with the message they were made for. */
+function dropSealed(files: readonly SealedFile<DiskFile>[]): void {
+  for (const { bytes } of files.flatMap(uploadsOf)) bytes.discard();
+}
+
+const sealedOf = (item: Outgoing | undefined) =>
+  item?.files.flatMap(({ sealed }) => (sealed ? [sealed] : [])) ?? [];
 
 function deliver(
   queryClient: QueryClient,
@@ -179,12 +276,22 @@ function deliver(
     if (!item) return; // Discarded while it waited.
     // The queue is emptied when its account leaves; whatever outlived that is nobody's to send.
     if (!isActive(item.account)) return settle(conversationId, clientId);
+    const sealed: SealedFile<DiskFile>[] = [];
     try {
       if (item.secret) {
         const conversation = readConversation(queryClient, conversationId);
         if (!conversation) throw new Error("the conversation is not loaded");
         const { userId } = item.account;
-        const message = await secretTalks.send(conversation, userId, clientId, payloadOf(item));
+        await uploadSealed(queryClient, item, sealed);
+        if (!find(conversationId, clientId)) return; // Discarded while its files went up.
+        if (!isActive(item.account)) return settle(conversationId, clientId);
+        const message = await secretTalks.send(
+          conversation,
+          userId,
+          clientId,
+          payloadOf(item, sealed),
+          sealed,
+        );
         if (!isActive(item.account)) return;
         storeCreated(queryClient, message);
         settle(conversationId, clientId);
@@ -226,6 +333,7 @@ function deliver(
     } catch (error) {
       const held = find(conversationId, clientId);
       if (!held) return; // Discarded, or the account left, while it was on its way.
+      if (!isActive(item.account)) return settle(conversationId, clientId);
       // Nothing answered: it goes out again by itself, when the network is back or a little
       // later. Offline tries are not counted: the phone may stay in a tunnel for long.
       const online = onlineManager.isOnline();
@@ -241,6 +349,9 @@ function deliver(
         status: "failed",
         error: errorMessage(error, { namespace: "chat" }),
       });
+    } finally {
+      // Sent (what this phone keeps of them was moved away), discarded, or the account left.
+      if (!find(conversationId, clientId)) dropSealed(sealed);
     }
   });
 }
@@ -300,6 +411,7 @@ export function retry(queryClient: QueryClient, item: Outgoing): void {
 }
 
 export function discard(item: Outgoing): void {
+  dropSealed(sealedOf(find(item.conversationId, item.clientId)));
   settle(item.conversationId, item.clientId);
 }
 
@@ -414,8 +526,10 @@ export function useOutboxResend(): void {
 export function clearOutbox(): void {
   // First: an outbox emptied for the next account is not what the device keeps of this one.
   keptFor = null;
+  const left = Object.values(useOutbox.getState().items).flat();
   useOutbox.setState({ items: {} });
   queue.clear();
   if (later) clearTimeout(later);
   later = undefined;
+  dropSealed(left.flatMap(sealedOf));
 }

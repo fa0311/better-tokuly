@@ -142,7 +142,7 @@ async fn a_collapse_key_groups_events_into_one_entry() {
             "chat.message",
             Localized::same(from.handle.clone()),
             Localized::same(text),
-            "/chat/42",
+            tokuly_core::pages::chat_conversation("42"),
         )
         .actor(from.id)
         .collapse("chat:42")
@@ -188,9 +188,15 @@ async fn an_older_event_does_not_overwrite_a_newer_one() {
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     ctx.register_browser(&alice).await;
     let message = |text: &str| {
-        NotificationRequest::new(alice.id, "chat.message", Localized::same("bob"), Localized::same(text), "/chat/7")
-            .actor(bob.id)
-            .collapse("chat:7")
+        NotificationRequest::new(
+            alice.id,
+            "chat.message",
+            Localized::same("bob"),
+            Localized::same(text),
+            tokuly_core::pages::chat_conversation("7"),
+        )
+        .actor(bob.id)
+        .collapse("chat:7")
     };
     let now = Utc::now();
 
@@ -219,10 +225,15 @@ async fn of_two_crossing_requests_the_one_that_committed_last_holds() {
         let subscription = Subscription::new(&format!("{}/push", stub.url));
         ctx.register(&alice, &subscription.request()).await;
         let request = |text: &str| {
-            let request =
-                NotificationRequest::new(alice.id, "geo.sos", Localized::same("SOS"), Localized::same(text), "/map")
-                    .actor(bob.id)
-                    .collapse("geo.sos:7");
+            let request = NotificationRequest::new(
+                alice.id,
+                "geo.sos",
+                Localized::same("SOS"),
+                Localized::same(text),
+                tokuly_core::pages::MAP,
+            )
+            .actor(bob.id)
+            .collapse("geo.sos:7");
             (NOTIFY_TOPIC, serde_json::to_value(request).unwrap())
         };
         let key = tokuly_core::events::Key::of("user", alice.id);
@@ -263,7 +274,7 @@ async fn the_producer_chooses_inbox_only_or_push_only() {
         "social.buzz",
         Localized::new("ブルブル！", "Buzz!"),
         Localized::same("bob"),
-        "/map",
+        tokuly_core::pages::MAP,
     )
     .actor(bob.id)
     .push_only()
@@ -286,7 +297,7 @@ async fn the_producer_chooses_inbox_only_or_push_only() {
         "feed.digest",
         Localized::same("今週のまとめ"),
         Localized::same("…"),
-        "/feed",
+        tokuly_core::pages::NOTES,
     )
     .inbox_only();
     let outcome = ctx.deliver(&low).await;
@@ -364,7 +375,8 @@ async fn unsafe_parts_of_a_request_are_neutralized() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let mut request = chat_message(&alice, &bob);
-    request.path = "https://evil.example/phish".into();
+    // As an event brings it.
+    request.path = serde_json::from_value("https://evil.example/phish".into()).unwrap();
     request.image_url = Some("javascript:alert(1)".into());
     request.title = Localized::new("", "Only English");
     request.kind = "mystery.thing".into();

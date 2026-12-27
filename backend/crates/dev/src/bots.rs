@@ -26,17 +26,19 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{
+    api_tokens::{AccessEnd, Left},
+    prelude::*,
+};
 use tokuly_identity::{bots::BotProfileChange, users};
 use tokuly_proto::dev::*;
 
 use crate::{
     Dev,
-    events::BotEvent,
     images::{ImageChange, bot_avatar_holder},
     lock_limit,
     secrets::SecretKind,
-    tokens::{NewToken, TokenRow},
+    tokens::NewToken,
 };
 
 /// Locks the `dev_bots` row of a bot that must still be `owner`'s (and not
@@ -159,17 +161,18 @@ impl Dev {
     /// owner, for `TOKULY_DEV_BOT_RECORD_DAYS` counted from now: what the bot sent
     /// stays with its recipients, who can still report it, and a report must
     /// lead to the person behind it ([`Dev::bot_owner`]).
-    pub(crate) async fn delete_bot(&self, bot_id: Uuid, owner_id: Uuid, actor: Option<Uuid>) -> AppResult<()> {
+    pub(crate) async fn delete_bot(&self, bot_id: Uuid, owner_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         // Still theirs: a hand-over accepted in the meantime is not undone by
         // the previous owner, whose request then touches nothing, not even the
         // new owner's tokens.
         lock_owned_bot(&mut tx, bot_id, owner_id).await?;
-        let revoked = Self::revoke_tokens_in(&mut tx, "user_id = $1", bot_id, "bot_deleted", None, None).await?;
+        let revoked =
+            self.revoke_tokens_in(&mut tx, "user_id = $1", bot_id, "bot_deleted", None, Some(owner_id)).await?;
         if let Ok(images) = self.images() {
             images.release(&mut tx, &bot_avatar_holder(bot_id)).await?;
         }
-        sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM dev_webhook_holders WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM dev_tokens WHERE user_id = $1").bind(bot_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM dev_bot_transfers WHERE bot_id = $1 AND accepted_at IS NULL")
             .bind(bot_id)
@@ -180,8 +183,6 @@ impl Dev {
             .execute(&mut *tx)
             .await?;
         tokuly_identity::bots::delete_bot_account(&mut tx, bot_id).await?;
-        events::emit(&mut *tx, "dev.bot.deleted", Key::of("bot", bot_id), actor, &BotEvent { bot_id, owner_id })
-            .await?;
         tx.commit().await?;
         let hashes: Vec<String> = revoked.into_iter().map(|(hash, _)| hash).collect();
         self.forget_tokens(&hashes).await;
@@ -236,14 +237,6 @@ impl BotService for Dev {
             let bot_id =
                 tokuly_identity::bots::create_bot_account(&mut tx, owner, &handle, &display_name, &bio).await?;
             sqlx::query("INSERT INTO dev_bots (user_id) VALUES ($1)").bind(bot_id).execute(&mut *tx).await?;
-            events::emit(
-                &mut *tx,
-                "dev.bot.created",
-                Key::of("bot", bot_id),
-                Some(owner),
-                &BotEvent { bot_id, owner_id: owner },
-            )
-            .await?;
             tx.commit().await?;
             // The owner's blocks are the bot's from now on.
             self.bot_owner_changed(bot_id, &[owner]).await;
@@ -314,14 +307,6 @@ impl BotService for Dev {
             let avatar = avatar.apply(self, &mut tx, &bot_avatar_holder(bot.user_id)).await?;
             let change = BotProfileChange { display_name, handle, bio, avatar };
             tokuly_identity::bots::change_bot_profile(&mut tx, bot.user_id, change).await?;
-            events::emit(
-                &mut *tx,
-                "dev.bot.updated",
-                Key::of("bot", bot.user_id),
-                Some(owner),
-                &BotEvent { bot_id: bot.user_id, owner_id: owner },
-            )
-            .await?;
             tx.commit().await?;
             ok(UpdateBotResponse { bot: self.bot_proto(bot.user_id, owner).await?.into(), ..Default::default() })
         })
@@ -344,6 +329,16 @@ impl BotService for Dev {
                 .bind(request.disabled)
                 .execute(&mut *tx)
                 .await?;
+            if request.disabled {
+                let tokens: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM dev_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id FOR UPDATE",
+                )
+                .bind(bot.user_id)
+                .fetch_all(&mut *tx)
+                .await?;
+                let end = AccessEnd { ids: &tokens, left: Left::Suspended, by: Some(owner) };
+                self.core.api_tokens.end_access(&mut tx, &end).await?;
+            }
             tx.commit().await?;
             // Its tokens are judged afresh on their next request.
             self.forget_account_tokens(bot.user_id).await?;
@@ -363,7 +358,7 @@ impl BotService for Dev {
             // A suspension is not something its subject can delete away, and
             // a suspended bot keeps its place in the owner's allowance.
             ensure!(!bot.suspended, precondition, "BOT_SUSPENDED", "a suspended bot cannot be deleted");
-            self.delete_bot(bot.user_id, owner, Some(owner)).await?;
+            self.delete_bot(bot.user_id, owner).await?;
             ok(DeleteBotResponse::default())
         })
         .await
@@ -401,7 +396,7 @@ impl BotService for Dev {
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
             // A bot has a handful of tokens at most: one page holds them all.
             let rows = self.list_tokens(bot.user_id, "bot", &Page { limit: 200, cursor: None }).await?;
-            ok(ListBotTokensResponse { tokens: rows.iter().map(TokenRow::to_proto).collect(), ..Default::default() })
+            ok(ListBotTokensResponse { tokens: self.listed_tokens(&rows).await?, ..Default::default() })
         })
         .await
     }

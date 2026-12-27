@@ -413,7 +413,6 @@ async fn muted_words_hold_a_post_for_review() {
     assert_eq!(ctx.thread_titles(Some(&author), &community).await, vec!["おまえﾊﾞｶだろ"]);
     assert_eq!(ctx.get_thread(Some(&moderator), &held.id).await.unwrap().state, PostState::POST_STATE_HIDDEN);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 0);
-    assert!(ctx.community_events("community.thread.created", &community.id).await.is_empty());
     assert!(ctx.search_changes("thread", &held.id).await.is_empty());
     assert!(!pushes(&mut topic).await.iter().any(|push| matches!(push, Pushed::ThreadCreated(_))));
     // The author is told it waits; the staff is told there is something to look at.
@@ -503,7 +502,6 @@ async fn muted_words_hold_a_post_for_review() {
     review(&ctx, &moderator, thread_post(&held), ReviewDecision::REVIEW_DECISION_RESTORE, "").await.unwrap();
     assert_eq!(ctx.get_thread(Some(&reader), &held.id).await.unwrap().state, PostState::POST_STATE_VISIBLE);
     assert_eq!(ctx.get(None, &community.id).await.unwrap().thread_count, 2);
-    assert_eq!(ctx.app.events_by("community.thread.created", author.id).await.len(), 1);
     assert_eq!(ctx.search_changes("thread", &held.id).await.last().unwrap()["doc"]["title"], "おまえﾊﾞｶだろ");
     assert!(
         pushes(&mut topic)
@@ -620,11 +618,6 @@ async fn enough_reports_hide_a_post_until_the_staff_looked() {
     // Restored by the staff, the same crowd cannot hide it again.
     review(&ctx, &moderator, thread_post(&thread), ReviewDecision::REVIEW_DECISION_RESTORE, "").await.unwrap();
     assert!(visible(&reporters[3]).await);
-    assert_eq!(
-        ctx.app.events_by("community.thread.created", author.id).await.len(),
-        1,
-        "it was announced once, when it was written"
-    );
     for reporter in &reporters {
         ctx.report(reporter, kind, &thread.id).await;
     }
@@ -639,6 +632,34 @@ async fn enough_reports_hide_a_post_until_the_staff_looked() {
     // Reports about things this domain does not know are ignored.
     ctx.report(&reporters[0], kind, &uuid::Uuid::now_v7().to_string()).await;
     ctx.report(&reporters[0], SubjectType::SUBJECT_TYPE_NOTE, &thread.id).await;
+}
+
+/// A report is counted while its reporter is being erased: the erasure is over, and this domain has not heard of it yet,
+/// so they are still a member. It is not written down who they were, and nothing the erasure comes to later is missed.
+#[tokio::test]
+async fn a_report_counted_during_the_erasure_of_its_reporter_does_not_name_them() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let author = ctx.member(&owner, &community, "Author").await;
+    let (gone, stays) = (ctx.member(&owner, &community, "Gone").await, ctx.member(&owner, &community, "Stays").await);
+    let general = ctx.general(&owner, &community).await;
+    let thread = ctx.thread(&author, &general, "あやしい書き込み", "x").await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(gone.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for reporter in [&gone, &stays] {
+        ctx.report(reporter, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await;
+    }
+    let counted: Vec<uuid::Uuid> =
+        sqlx::query_scalar("SELECT reporter_id FROM community_reports WHERE subject_id = $1::uuid")
+            .bind(&thread.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(counted, [stays.id]);
 }
 
 #[tokio::test]

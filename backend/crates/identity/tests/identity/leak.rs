@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use tokuly_core::{
-    auth::{AuthState, ClientMeta},
+    auth::{AuthState, ClientMeta, SESSION_UNVERIFIABLE},
     events::Event,
 };
 use tokuly_identity::{maintenance::RECOVERY_CODES_REVOKED, sessions::Issued, users};
@@ -34,11 +34,31 @@ async fn refresh(app: &TestApp, refresh_token: &str) -> Result<Issued, String> {
         .map_err(|e| e.to_string())
 }
 
+/// What `ask` says of a session, by its reason. It asks again while the session cannot be checked: that lets nobody in
+/// either, but it says nothing about the session. On a busy machine the database may take longer than the two seconds a
+/// request waits for it.
+async fn checked(ask: impl AsyncFn() -> Option<String>) -> Option<String> {
+    let answer = async {
+        loop {
+            match ask().await {
+                Some(reason) if reason == SESSION_UNVERIFIABLE => tokio::time::sleep(Duration::from_millis(100)).await,
+                answer => return answer,
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), answer).await.expect("the session cannot be checked at all")
+}
+
 async fn accepted(server: &TestApp, access_token: &str) -> bool {
-    match server.core.tokens.authenticate(access_token).await {
-        AuthState::Authenticated(_) => true,
-        AuthState::Invalid("SESSION_REVOKED") => false,
+    let refused = checked(async || match server.core.tokens.authenticate(access_token).await {
+        AuthState::Authenticated(_) => None,
+        AuthState::Invalid(reason) => Some(reason.to_owned()),
         state => panic!("{state:?}"),
+    });
+    match refused.await.as_deref() {
+        None => true,
+        Some("SESSION_REVOKED") => false,
+        reason => panic!("{reason:?}"),
     }
 }
 
@@ -126,14 +146,14 @@ async fn everyone_signs_in_again_and_every_server_refuses_the_old_tokens_at_once
     let thief = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(!accepted(&elsewhere, &mallory.token).await, "refused from the start, not from its batch");
-        let approved = serving
-            .call::<_, ApproveDeviceLoginResponse>(
-                "tokuly.identity.v1.AuthService/ApproveDeviceLogin",
-                Some(&mallory),
-                &ApproveDeviceLoginRequest { user_code: device.user_code.clone(), approve: true, ..Default::default() },
-            )
-            .await;
-        assert_eq!(approved.unwrap_err().reason, "SESSION_REVOKED");
+        let approve =
+            ApproveDeviceLoginRequest { user_code: device.user_code.clone(), approve: true, ..Default::default() };
+        let refused = checked(async || {
+            let method = "tokuly.identity.v1.AuthService/ApproveDeviceLogin";
+            let approved = serving.call::<_, ApproveDeviceLoginResponse>(method, Some(&mallory), &approve).await;
+            approved.err().map(|error| error.reason)
+        });
+        assert_eq!(refused.await.as_deref(), Some("SESSION_REVOKED"));
         held.commit().await.unwrap();
     };
     let (revoked, issued, ()) =

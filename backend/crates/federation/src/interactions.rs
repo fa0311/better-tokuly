@@ -30,6 +30,7 @@ use crate::{
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
     inbox::Answer,
     instances::covering_hosts,
+    known_to,
     notes::RemoteEmoji,
     remote::RemoteActor,
 };
@@ -88,7 +89,8 @@ pub(crate) struct Quoted<'a> {
     pub text: &'a str,
     pub warning: Option<&'a str>,
     pub emojis: &'a [RemoteEmoji],
-    pub edited_at: Option<Time>,
+    /// Which version it is: later than the one before.
+    pub edited_at: Time,
 }
 
 impl Federation {
@@ -163,6 +165,7 @@ impl Federation {
             self.dropped(&signer.uri, cap);
             return Ok((StatusCode::ACCEPTED, "dropped"));
         }
+        known_to::heard_from(&mut tx, user_id, signer).await?;
         if let Some(note_id) = incoming.note_id {
             self.recount(&mut tx, &[note_id]).await?;
         }
@@ -232,10 +235,14 @@ impl Federation {
         .await?;
         let body = preview(post.text, post.warning);
         let emojis = named_emojis(self.served_emojis(post.emojis), &[&body]);
-        let edited_at = post.edited_at.unwrap_or_else(now);
         for (interaction_id, user_id) in told {
-            let payload =
-                InteractionEdited { interaction_id, user_id, body: body.clone(), emojis: emojis.clone(), edited_at };
+            let payload = InteractionEdited {
+                interaction_id,
+                user_id,
+                body: body.clone(),
+                emojis: emojis.clone(),
+                edited_at: post.edited_at,
+            };
             tokuly_core::events::emit(
                 &mut *tx,
                 INTERACTION_EDITED,
@@ -249,12 +256,17 @@ impl Federation {
         Ok(())
     }
 
-    /// Hands the notes domain this domain's counts of `note_ids` as they are now.
+    /// Hands the notes domain this domain's counts of `note_ids` as they are now. Two that change one note's at once count
+    /// one after the other, so the last to hand them over has seen both.
     pub(crate) async fn recount(&self, tx: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
         let mut note_ids = note_ids.to_vec();
         note_ids.sort_unstable();
         note_ids.dedup();
         for note_id in note_ids {
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('federation-counts:' || $1::text, 0))")
+                .bind(note_id)
+                .execute(&mut *tx)
+                .await?;
             let (likes, boosts, replies): (i64, i64, i64) = sqlx::query_as(
                 "SELECT count(*) FILTER (WHERE kind = 'like'), count(*) FILTER (WHERE kind = 'announce'),
                         count(*) FILTER (WHERE kind = 'reply')
@@ -355,7 +367,7 @@ fn notice(
     // it, where they can be blocked or their server hidden.
     let path = match (incoming.kind, incoming.note_id) {
         (Kind::Like | Kind::Announce, Some(note_id)) => tokuly_core::pages::NOTE.path(note_id),
-        _ => format!("/fediverse/{address}"),
+        _ => tokuly_core::pages::fediverse(&address),
     };
     let mut data = serde_json::json!({ "actor_url": actor.uri, "address": address, "url": incoming.url });
     // A reply or mention names the interaction and the version of the post

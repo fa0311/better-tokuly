@@ -155,6 +155,21 @@ enum AssetPurpose {
   // A picture or a video of another server, which this server fetches by itself
   // to show it. Nobody can upload for it.
   ASSET_PURPOSE_REMOTE = 29;
+  // What a secret talk carries (tokuly.chat.v1.SecretTalkService): a file, or
+  // the small picture of one, that the sender's device encrypted. Declared as
+  // `application/octet-stream` and as large as the encrypted bytes, at most
+  // `Capabilities.max_secret_attachment_bytes`; a file name is not kept.
+  // `sha256` is that of the encrypted bytes. Stored untouched as
+  // ASSET_KIND_FILE: never looked into, never public.
+  ASSET_PURPOSE_CHAT_SECRET = 30;
+  // A picture in a drop (tokuly.geo.v1.DropService): a still image.
+  ASSET_PURPOSE_DROP = 31;
+  // A file of a secret talk that the device of whoever reports its message
+  // decrypted, for the report (`CreateReportRequest.evidence_asset_ids`): any
+  // type, at most as large as a file of a secret talk. Kept as it is. Nobody is
+  // given an address of it, its uploader included; from the report on it is
+  // there for the moderation team only.
+  ASSET_PURPOSE_REPORT_EVIDENCE = 32;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).

@@ -25,6 +25,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
@@ -52,16 +53,19 @@ export function StreaksScreen() {
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   const now = useNow(30_000);
   const coins = useCoins();
-  const [restoring, setRestoring] = useState<quest.Streak | null>(null);
+  // With the price the confirmation shows, whatever the list says since.
+  const [restoring, setRestoring] = useState<{ streak: quest.Streak; cost: number } | null>(null);
   const query = useInfiniteQuery(questQueries.streaks(streakClient));
 
   const restore = useMutation({
     // The coins are the account's that asked; another that took over meanwhile hears nothing of it.
-    mutationFn: (streak: quest.Streak) =>
+    mutationFn: ({ streak, cost }: { streak: quest.Streak; cost: number }) =>
       asAccount((account) =>
-        account.api.service(quest.StreakService).restoreStreak({ userId: streak.friend?.id ?? "" }),
+        account.api
+          .service(quest.StreakService)
+          .restoreStreak({ userId: streak.friend?.id ?? "", expectedPrice: cost }),
       ),
-    onSuccess: (answer, streak) => {
+    onSuccess: (answer, { streak }) => {
       setRestoring(null);
       if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
@@ -74,7 +78,17 @@ export function StreaksScreen() {
         }),
       );
     },
-    onError: (error) => {
+    onError: async (error, { streak }) => {
+      if (errorReason(error) === "PRICE_CHANGED") {
+        // The new price takes the old one's place in the open confirmation, and is agreed to anew.
+        // One closed meanwhile stays closed, and one opened for another friend stays theirs.
+        const now = (await query.refetch()).data?.pages[0]?.restore;
+        if (now)
+          setRestoring((open) =>
+            open?.streak === streak ? { streak, cost: now.costCoins } : open,
+          );
+        return;
+      }
       setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
@@ -135,7 +149,10 @@ export function StreaksScreen() {
                     now={now}
                     cost={cost}
                     available={Boolean(offer?.available)}
-                    onRestore={() => setRestoring(streak)}
+                    onRestore={() => {
+                      restore.reset();
+                      setRestoring({ streak, cost });
+                    }}
                   />
                 ))}
               </View>
@@ -167,8 +184,9 @@ export function StreaksScreen() {
       >
         {restoring && (
           <RestoreConfirm
-            streak={restoring}
-            cost={cost}
+            streak={restoring.streak}
+            cost={restoring.cost}
+            repriced={errorReason(restore.error) === "PRICE_CHANGED"}
             coins={coins.data}
             available={Boolean(offer?.available)}
             now={now}
@@ -185,6 +203,7 @@ export function StreaksScreen() {
 function RestoreConfirm({
   streak,
   cost,
+  repriced,
   coins,
   available,
   now,
@@ -193,6 +212,8 @@ function RestoreConfirm({
 }: {
   streak: quest.Streak;
   cost: number;
+  /** The price is another than the one first shown. */
+  repriced: boolean;
   coins: bigint | undefined;
   available: boolean;
   now: number;
@@ -231,29 +252,33 @@ function RestoreConfirm({
           </Text>
         </View>
       </View>
-      {state === "short" && (
-        <View className="gap-2">
-          <Text className="text-sm font-bold text-danger">{t("streaks.restoreConfirm.short")}</Text>
-          <Button variant="secondary" onPress={() => router.push("/wallet")}>
-            {t("streaks.buyCoins")}
-          </Button>
-        </View>
+      <FormError testID="streak-restore-wrong">
+        {state === "short"
+          ? t("streaks.restoreConfirm.short")
+          : state === "used"
+            ? t("errors:RESTORE_ALREADY_USED")
+            : state === "over"
+              ? t("errors:RESTORE_WINDOW_OVER")
+              : repriced
+                ? t("errors:PRICE_CHANGED")
+                : undefined}
+      </FormError>
+      {state === "short" ? (
+        <Button testID="streak-restore-wallet" block onPress={() => router.push("/wallet")}>
+          {t("streaks.buyCoins")}
+        </Button>
+      ) : (
+        <Button
+          testID="streak-restore-confirm"
+          block
+          variant="lime"
+          loading={busy}
+          disabled={state !== "ready"}
+          onPress={onConfirm}
+        >
+          {t("streaks.restoreConfirm.action")}
+        </Button>
       )}
-      {(state === "used" || state === "over") && (
-        <Text className="text-sm font-bold text-danger">
-          {t(state === "used" ? "errors:RESTORE_ALREADY_USED" : "errors:RESTORE_WINDOW_OVER")}
-        </Text>
-      )}
-      <Button
-        testID="streak-restore-confirm"
-        block
-        variant="lime"
-        loading={busy}
-        disabled={state !== "ready"}
-        onPress={onConfirm}
-      >
-        {t("streaks.restoreConfirm.action", { coins: cost })}
-      </Button>
     </View>
   );
 }

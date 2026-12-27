@@ -31,7 +31,7 @@ use tokuly_proto::{
     quest::{self as pb, StreakChange, StreakState, StreakTurn, quest_event::Event as Push},
 };
 use tokuly_social::graph;
-use tokuly_wallet::ledger_tx;
+use tokuly_wallet::{ledger, ledger_tx};
 
 use crate::{
     Quest,
@@ -231,6 +231,11 @@ async fn save(tx: &mut PgConnection, row: &StreakRow, days: &Days, zones: Zones)
     .execute(&mut *tx)
     .await?;
     Ok(())
+}
+
+/// Whether the wallet refused a charge because the player cannot pay: too few coins, or no wallet at all.
+fn cannot_be_paid(refused: &AppError) -> bool {
+    refused.reason == "INSUFFICIENT_COINS" || ledger::has_no_wallet(refused)
 }
 
 /// Takes back an order that was not carried out; the player's restore of that month is free again.
@@ -505,7 +510,8 @@ impl Quest {
     }
 
     /// Brings back the streak `user_id` lost with `friend`, for coins.
-    /// Returns the streak and the coins this call took.
+    /// Returns the streak and the coins this call took. A new restore is
+    /// ordered at `expected_price`, what the player was shown, or not at all.
     ///
     /// A restore is an order (`quest_streak_restores`): it is placed, with
     /// the loss it is for, before any coins move, and then settled
@@ -516,6 +522,7 @@ impl Quest {
         &self,
         user_id: Uuid,
         friend: Uuid,
+        expected_price: i32,
         today: NaiveDate,
     ) -> AppResult<(pb::Streak, i64)> {
         ensure!(
@@ -568,6 +575,13 @@ impl Quest {
                         bail!(precondition, "STREAK_NOT_LOST", "there is no lost streak to restore");
                     }
                 };
+                let cost = self.cfg.streak_restore_coins;
+                ensure!(
+                    i64::from(expected_price) == cost,
+                    precondition,
+                    "PRICE_CHANGED",
+                    "the price changed to {cost} coins; confirm the new price"
+                );
                 // The loss is stored with the streak, so the order names something that is on record.
                 if let Some(row) = &row {
                     save(&mut tx, row, &days, zones).await?;
@@ -579,7 +593,7 @@ impl Quest {
                 .bind(user_id)
                 .bind(month)
                 .bind(friend)
-                .bind(self.cfg.streak_restore_coins)
+                .bind(cost)
                 .bind(lost_at)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -671,7 +685,7 @@ impl Quest {
         let entry = match charge {
             Ok(entry) => entry,
             // It cannot be paid for: the order is withdrawn, and the month's restore is free again.
-            Err(e) if e.reason == "INSUFFICIENT_COINS" => {
+            Err(e) if cannot_be_paid(&e) => {
                 withdraw(&mut tx, order.id).await?;
                 tx.commit().await?;
                 return Err(e);
@@ -713,7 +727,7 @@ impl Quest {
                 format!("🔥 {restored}日連続に戻ったよ。今日もつなごう！"),
                 format!("🔥 Back to {restored} days. Keep it going today!"),
             ),
-            "/quest/streaks",
+            tokuly_core::pages::QUEST_STREAKS,
         )
         .actor(order.user_id)
         .collapse(format!("quest.streak:{lo}:{hi}"))
@@ -749,7 +763,7 @@ impl Quest {
         for order in pending {
             match self.settle_restore(&order).await {
                 // Withdrawn: there is nothing to finish.
-                Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
+                Err(e) if cannot_be_paid(&e) => {}
                 went => {
                     if let Some(Settled::Restored { paid: now_paid }) = turns.took(order.id, went) {
                         paid += now_paid;
@@ -780,7 +794,7 @@ impl Quest {
         let mut turns = Turns::new("settling a streak restore");
         for order in &pending {
             match self.settle_restore(order).await {
-                Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
+                Err(e) if cannot_be_paid(&e) => {}
                 went => drop(turns.took(order.id, went)),
             }
         }
@@ -905,7 +919,7 @@ impl Quest {
                         format!("🔥 {}日連続。今日のうちにメッセージやスタンプを送ろう！", days.count),
                         format!("🔥 {} days in a row. Send a message or a stamp before the day is over!", days.count),
                     ),
-                    "/quest/streaks",
+                    tokuly_core::pages::QUEST_STREAKS,
                 )
                 .actor(friend)
                 .collapse(format!("quest.streak:{}:{}", row.user_lo, row.user_hi))

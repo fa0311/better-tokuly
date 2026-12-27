@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 use sqlx::Connection as _;
 use tokuly_core::events::Event;
 use tokuly_media::testing::ready_asset;
-use tokuly_proto::media::{AssetKind, AssetPurpose};
+use tokuly_proto::{
+    common::SubjectType,
+    media::{AssetKind, AssetPurpose},
+};
 use tokuly_testkit::{TestApp, TestUser};
 use uuid::Uuid;
 
@@ -99,6 +102,14 @@ impl Scene {
         });
         let own = ask(&self.app, &self.author, "engagement.v1.ReportService/CreateReport", report.clone()).await;
         assert_eq!(own.unwrap_err(), "CANNOT_REPORT_OWN");
+        self.report_by_reporter().await;
+    }
+
+    async fn report_by_reporter(&self) {
+        let report = json!({
+            "subject": { "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": self.message },
+            "category": "REPORT_CATEGORY_HARASSMENT",
+        });
         done(&self.app, &self.reporter, "engagement.v1.ReportService/CreateReport", report).await;
     }
 
@@ -852,6 +863,10 @@ async fn a_picture_of_a_question_that_is_gone_names_its_sender_to_nobody_who_got
     assert_eq!(people, [[asked.id], [asked.id]]);
 }
 
+/// What an item is to a report or a takedown: as its recipient got it, and what they answered or show.
+const RECEIVED: SubjectType = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
+const SHOWN: SubjectType = SubjectType::SUBJECT_TYPE_QUESTION;
+
 /// Somebody asked a member of the staff a question without their name: the three ways of site moderation to it.
 struct Asked {
     app: TestApp,
@@ -928,15 +943,50 @@ impl Asked {
         flame.to_string()
     }
 
-    /// `by` reports the item, and admin hears of it: its case.
-    async fn reported(&self, by: &TestUser, item: &str) -> String {
-        let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": item });
+    /// `by` reports the item, and admin hears of it: its open case.
+    async fn reported(&self, by: &TestUser, kind: SubjectType, item: &str) -> String {
+        let subject = json!({ "type": kind as i32, "id": item });
         let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
         done(&self.app, by, "engagement.v1.ReportService/CreateReport", report).await;
         for event in self.app.events("engagement.report.created").await {
             self.domains.admin.handle_event(event).await.unwrap();
         }
-        case_of(&self.app, item.parse().unwrap()).await
+        let case: Uuid = sqlx::query_scalar(
+            "SELECT id FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2::uuid AND status = 'open'",
+        )
+        .bind(kind as i32)
+        .bind(item)
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap();
+        case.to_string()
+    }
+
+    async fn take_down(&self, by: &TestUser, kind: SubjectType, item: &str) -> Result<Value, String> {
+        let takedown = json!({ "subject": { "type": kind as i32, "id": item }, "reason": "いやがらせ" });
+        ask(&self.app, by, &format!("{MODERATION}/TakedownContent"), takedown).await
+    }
+
+    /// Whom the decisions about the item are about, and whether that is hidden, in order.
+    async fn decided(&self, item: &str) -> Vec<(Option<Uuid>, bool)> {
+        sqlx::query_as(
+            "SELECT target_user_id, target_hidden FROM moderation_actions
+             WHERE subject_id = $1::uuid ORDER BY target_hidden, target_user_id",
+        )
+        .bind(item)
+        .fetch_all(&self.app.core.db)
+        .await
+        .unwrap()
+    }
+
+    async fn answer(&self, question: &str, audience: &str) {
+        let answer = json!({ "questionId": question, "text": "ばか", "audience": audience });
+        done(&self.app, &self.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+    }
+
+    async fn publish(&self, response: &str) {
+        let publish = json!({ "responseId": response, "published": true });
+        done(&self.app, &self.asked, "ask.v1.PromptService/SetResponsePublished", publish).await;
     }
 
     /// What the audit log and the moderation log tell who was asked of what the colleague did (all of it: the tests
@@ -969,7 +1019,7 @@ impl Asked {
         assert_eq!(hidden.len(), actions.len(), "{hidden:?}");
         let question: Uuid = question.parse().unwrap();
         for entry in &hidden {
-            assert_eq!((entry.1, entry.2, entry.3), (true, Some(18), Some(question)), "{entry:?}");
+            assert_eq!((entry.1, entry.2, entry.3), (true, Some(RECEIVED as i32), Some(question)), "{entry:?}");
         }
         let of_outside = log["entries"].as_array().unwrap();
         for entry in of_outside {
@@ -997,7 +1047,7 @@ async fn befriend(app: &TestApp, one: &TestUser, other: &TestUser) {
 async fn a_case_about_a_question_names_its_sender_to_nobody_who_was_asked() {
     let scene = asked().await;
     let question = scene.question().await;
-    let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": question });
+    let subject = json!({ "type": RECEIVED as i32, "id": question });
     let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
     done(&scene.app, &scene.asked, "engagement.v1.ReportService/CreateReport", report).await;
     for event in scene.app.events("engagement.report.created").await {
@@ -1053,7 +1103,7 @@ async fn a_case_about_a_question_names_its_sender_to_nobody_who_was_asked() {
 async fn a_question_taken_down_without_a_case_names_its_sender_to_nobody_who_was_asked() {
     let scene = asked().await;
     let question = scene.question().await;
-    let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": question });
+    let subject = json!({ "type": RECEIVED as i32, "id": question });
     let takedown = json!({ "subject": subject, "reason": "いやがらせ" });
     let refused = ask(&scene.app, &scene.asked, &format!("{MODERATION}/TakedownContent"), takedown.clone()).await;
     assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
@@ -1105,14 +1155,14 @@ async fn a_moderator_who_asked_without_their_name_does_not_handle_their_question
         .unwrap();
     let asker = scene.app.sign_in(scene.asker.id).await;
     let question = scene.question().await;
-    let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": question });
+    let subject = json!({ "type": RECEIVED as i32, "id": question });
     let takedown = json!({ "subject": subject, "reason": "なし" });
     let refused = ask(&scene.app, &asker, &format!("{MODERATION}/TakedownContent"), takedown).await;
     assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
     let look = json!({ "questionId": question });
     let refused = ask(&scene.app, &asker, "ask.v1.AskModerationService/InspectQuestion", look).await;
     assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
-    let case = scene.reported(&scene.asked, &question).await;
+    let case = scene.reported(&scene.asked, RECEIVED, &question).await;
     let opened = done(&scene.app, &asker, &format!("{MODERATION}/GetCase"), json!({ "caseId": case })).await;
     assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{opened}");
     assert!(!opened.to_string().contains(&scene.asked.id.to_string()), "nor who reported it: {opened}");
@@ -1121,60 +1171,76 @@ async fn a_moderator_who_asked_without_their_name_does_not_handle_their_question
     assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
 }
 
-/// What stood on the page of who was asked was theirs when it was taken down. Taking it down once more is about nobody:
-/// not about the asker, on whose record it would be and who would be told.
+/// What stood on the page of who was asked was theirs when it was taken down. There is nothing left to take down a
+/// second time: it is about nobody, and does not become the asker's.
 #[tokio::test]
 async fn what_was_taken_down_from_a_page_does_not_become_its_senders() {
     let scene = asked().await;
-    let question = scene.question().await;
-    let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-    let response = scene.response().await;
-    let publish = json!({ "responseId": response, "published": true });
-    done(&scene.app, &scene.asked, "ask.v1.PromptService/SetResponsePublished", publish).await;
+    let (question, response) = (scene.question().await, scene.response().await);
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.publish(&response).await;
     for item in [&question, &response] {
-        for _ in 0..2 {
-            let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": item });
-            let takedown = json!({ "subject": subject, "reason": "いやがらせ" });
-            done(&scene.app, &scene.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
-            for event in scene.app.events("admin.content.removed").await {
-                scene.domains.ask.handle_event(event).await.unwrap();
-            }
+        scene.take_down(&scene.outside, SHOWN, item).await.unwrap();
+        for event in scene.app.events("admin.content.removed").await {
+            scene.domains.ask.handle_event(event).await.unwrap();
         }
-        let about: Vec<Option<Uuid>> =
-            sqlx::query_scalar("SELECT target_user_id FROM moderation_actions WHERE subject_id = $1::uuid ORDER BY id")
-                .bind(item)
-                .fetch_all(&scene.app.core.db)
-                .await
-                .unwrap();
-        assert_eq!(about, [Some(scene.asked.id), None]);
+        assert_eq!(scene.take_down(&scene.outside, SHOWN, item).await.unwrap_err(), "SUBJECT_NOT_FOUND");
+        assert_eq!(scene.decided(item).await, [(Some(scene.asked.id), false)]);
     }
 }
 
-/// Somebody reported an answer; who wrote it takes it back and reports the question: the case stays about the answer.
+/// A private answer has two authors as every other: taken down as the answer it is of who answered, by name, whoever
+/// of the staff does it, and as the question of who asked, whom it hides.
 #[tokio::test]
-async fn a_case_about_an_answer_does_not_turn_to_who_asked() {
+async fn whose_a_private_answer_is_does_not_depend_on_who_takes_it_down() {
     let scene = asked().await;
+    sqlx::query("UPDATE users SET roles = '{moderator}' WHERE id = $1")
+        .bind(scene.asker.id)
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
+    let asker = scene.app.sign_in(scene.asker.id).await;
+    for by in [&scene.outside, &asker] {
+        let question = scene.question().await;
+        scene.answer(&question, "ANSWER_AUDIENCE_PRIVATE").await;
+        scene.take_down(by, SHOWN, &question).await.unwrap();
+        assert_eq!(scene.decided(&question).await, [(Some(scene.asked.id), false)], "{}", by.handle);
+    }
     let question = scene.question().await;
-    let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-    let case = scene.reported(&scene.bystander, &question).await;
-    let back = json!({ "questionId": question });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/DeleteAnswer", back).await;
-    assert_eq!(scene.reported(&scene.asked, &question).await, case);
-    let about: (Option<Uuid>, bool, i32) =
-        sqlx::query_as("SELECT subject_owner_id, owner_hidden, report_count FROM moderation_cases WHERE id = $1::uuid")
-            .bind(&case)
-            .fetch_one(&scene.app.core.db)
-            .await
-            .unwrap();
-    assert_eq!(about, (Some(scene.asked.id), false, 2));
+    scene.answer(&question, "ANSWER_AUDIENCE_PRIVATE").await;
+    for party in [&asker, &scene.asked] {
+        assert_eq!(scene.take_down(party, RECEIVED, &question).await.unwrap_err(), "CONFLICT_OF_INTEREST");
+    }
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    assert_eq!(scene.decided(&question).await, [(Some(scene.asker.id), true)]);
 }
 
-/// The other way round: who was asked reports what they got, then puts it on their page, where somebody else reports
-/// it. The case stays about who sent it, and tells neither of the two who the other is or who reported it.
+/// Without an answer there is none to take down: a decision would be about nobody, and the question would go.
 #[tokio::test]
-async fn a_case_about_who_asked_does_not_turn_to_who_answered() {
+async fn an_answer_that_is_not_there_is_not_taken_down() {
+    let scene = asked().await;
+    let (question, response) = (scene.question().await, scene.response().await);
+    for item in [&question, &response, &Uuid::now_v7().to_string()] {
+        for by in [&scene.outside, &scene.asked] {
+            assert_eq!(scene.take_down(by, SHOWN, item).await.unwrap_err(), "SUBJECT_NOT_FOUND", "{}", by.handle);
+        }
+        assert_eq!(scene.decided(item).await, []);
+    }
+    // Nor is a prompt anything its owner was sent.
+    let prompt: Uuid = sqlx::query_scalar("SELECT prompt_id FROM ask_prompt_responses WHERE id = $1::uuid")
+        .bind(&response)
+        .fetch_one(&scene.app.core.db)
+        .await
+        .unwrap();
+    let refused = scene.take_down(&scene.outside, RECEIVED, &prompt.to_string()).await;
+    assert_eq!(refused.unwrap_err(), "SUBJECT_NOT_FOUND");
+}
+
+/// Who was asked reports what they got, and somebody else what they made of it, before or after: two cases. The one
+/// about who sent it tells neither of the two who the other is or that somebody reported the answer, and a decision
+/// about the one is none about the other.
+#[tokio::test]
+async fn what_was_asked_and_what_was_answered_are_two_cases() {
     let scene = asked().await;
     sqlx::query("UPDATE users SET roles = '{moderator}' WHERE id = $1")
         .bind(scene.asker.id)
@@ -1185,47 +1251,51 @@ async fn a_case_about_who_asked_does_not_turn_to_who_answered() {
     let friend = scene.app.user("friend").await;
     let (question, response) = (scene.question().await, scene.response().await);
     befriend(&scene.app, &friend, &scene.asked).await;
-    let cases = [scene.reported(&scene.asked, &question).await, scene.reported(&scene.asked, &response).await];
-    let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-    let publish = json!({ "responseId": response, "published": true });
-    done(&scene.app, &scene.asked, "ask.v1.PromptService/SetResponsePublished", publish).await;
+    // The response is reported while it waits, the question once it is on the page.
+    let of_response = scene.reported(&scene.asked, RECEIVED, &response).await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    scene.publish(&response).await;
+    let of_answer = scene.reported(&friend, SHOWN, &question).await;
+    let of_question = scene.reported(&scene.asked, RECEIVED, &question).await;
+    let on_page = scene.reported(&friend, SHOWN, &response).await;
 
-    for (item, case) in [&question, &response].into_iter().zip(&cases) {
-        assert_eq!(&scene.reported(&friend, item).await, case);
-        let about: (Option<Uuid>, bool, i32, i64) = sqlx::query_as(
-            "SELECT subject_owner_id, owner_hidden, report_count,
-                    (SELECT count(*) FROM moderation_reports r WHERE r.case_id = c.id)
-             FROM moderation_cases c WHERE id = $1::uuid",
-        )
-        .bind(case)
-        .fetch_one(&scene.app.core.db)
-        .await
-        .unwrap();
-        assert_eq!(about, (Some(asker.id), true, 2, 2));
-        assert_author_shown(&scene.app, case, &scene.asker, &scene.outside, &[&scene.asked]).await;
-        let of_case = json!({ "caseId": case });
+    for (item, hidden, named) in [(&question, &of_question, &of_answer), (&response, &of_response, &on_page)] {
+        let about = async |case: &str| -> (Option<Uuid>, bool, i32, String) {
+            sqlx::query_as(
+                "SELECT subject_owner_id, owner_hidden, report_count, status FROM moderation_cases WHERE id = $1::uuid",
+            )
+            .bind(case)
+            .fetch_one(&scene.app.core.db)
+            .await
+            .unwrap()
+        };
+        assert_eq!(about(hidden).await, (Some(asker.id), true, 1, "open".into()));
+        assert_eq!(about(named).await, (Some(scene.asked.id), false, 1, "open".into()));
+        assert_author_shown(&scene.app, hidden, &scene.asker, &scene.outside, &[&scene.asked]).await;
+        let of_case = json!({ "caseId": hidden });
         for (party, other) in [(&scene.asked, &asker), (&asker, &scene.asked)] {
             let opened = done(&scene.app, party, &format!("{MODERATION}/GetCase"), of_case.clone()).await;
             assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{opened}");
             for id in [other.id, friend.id] {
                 assert!(!opened.to_string().contains(&id.to_string()), "{opened}");
             }
-            let reports = ask(&scene.app, party, &format!("{MODERATION}/ListCaseReports"), of_case.clone()).await;
-            if party.id == asker.id {
-                assert_eq!(reports.unwrap_err(), "CONFLICT_OF_INTEREST");
-            } else {
-                // Their own report, and that somebody else sent one is not said.
-                let reports = reports.unwrap();
-                let by: Vec<_> = reports["reports"].as_array().unwrap().iter().map(|r| &r["reporter"]["id"]).collect();
-                assert_eq!(by, [&json!(scene.asked.id)], "{reports}");
-            }
-            let decide = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+            let decide = json!({ "caseId": hidden, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
             let refused = ask(&scene.app, party, &format!("{MODERATION}/ResolveCase"), decide).await;
             assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
         }
-        let reports = done(&scene.app, &scene.outside, &format!("{MODERATION}/ListCaseReports"), of_case).await;
-        assert_eq!(reports["reports"].as_array().map(Vec::len), Some(2), "{reports}");
+
+        // Taken down by its ID, what is on the page resolves the case about that alone.
+        let taken = scene.take_down(&scene.outside, SHOWN, item).await.unwrap();
+        assert_eq!(taken["resolvedCase"]["id"], json!(named), "{taken}");
+        assert_eq!(scene.decided(item).await, [(Some(scene.asked.id), false)]);
+        assert_eq!(about(hidden).await.3, "open");
+        for event in scene.app.events("admin.content.removed").await {
+            scene.domains.ask.handle_event(event).await.unwrap();
+        }
+        // The other is decided on its own, though the item is gone.
+        let taken = scene.take_down(&scene.outside, RECEIVED, item).await.unwrap();
+        assert_eq!(taken["resolvedCase"]["id"], json!(hidden), "{taken}");
+        assert_eq!(scene.decided(item).await, [(Some(scene.asked.id), false), (Some(asker.id), true)]);
     }
 }
 
@@ -1237,11 +1307,13 @@ async fn a_look_at_a_question_is_not_counted_with_one_at_its_answer() {
     let question = scene.question().await;
     let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_FRIENDS" });
     done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-    let read = json!({ "subject": { "type": "SUBJECT_TYPE_QUESTION", "id": question } });
-    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read.clone()).await;
+    let read = |kind: SubjectType| json!({ "subject": { "type": kind as i32, "id": question } });
+    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read(SHOWN)).await;
     let back = json!({ "questionId": question });
     done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/DeleteAnswer", back).await;
-    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read).await;
+    let gone = ask(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read(SHOWN)).await;
+    assert_eq!(gone.unwrap_err(), "SUBJECT_NOT_FOUND");
+    done(&scene.app, &scene.outside, "engagement.v1.CommentService/ListComments", read(RECEIVED)).await;
 
     let (log, _) = scene.logs_of_outside().await;
     let looks = log["entries"].as_array().unwrap();
@@ -1311,30 +1383,29 @@ async fn an_account_erased_during_a_look_is_not_written_down() {
             data: json!({ "user_id": gone.id }),
         };
         let erasure = async { scene.domains.ask.handle_event(erased).await.unwrap() };
-        let moment = || tokio::time::sleep(std::time::Duration::from_millis(500));
-        let release = async {
-            moment().await;
-            moment().await;
-            sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
-        };
+        // The first waits for `other`, the second for the first; then `other` lets go.
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut other).await.unwrap();
+        let (app, all) = (&scene.app, items.len());
         if look_first {
-            tokio::join!(
-                looks,
-                async {
-                    moment().await;
-                    erasure.await
-                },
-                release
-            );
+            let then = async {
+                let looking = app.once_blocked(&[holder], all).await;
+                let release = async {
+                    app.once_blocked(&looking, 1).await;
+                    sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
+                };
+                tokio::join!(erasure, release)
+            };
+            tokio::join!(looks, then);
         } else {
-            tokio::join!(
-                erasure,
-                async {
-                    moment().await;
-                    looks.await
-                },
-                release
-            );
+            let then = async {
+                let erasing = app.once_blocked(&[holder], 1).await;
+                let release = async {
+                    app.once_blocked(&erasing, all).await;
+                    sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
+                };
+                tokio::join!(looks, release)
+            };
+            tokio::join!(erasure, then);
         }
         let people = written_down(&scene.app, &items).await;
         // The other of the two is, where there was something to look at.
@@ -1346,35 +1417,23 @@ async fn an_account_erased_during_a_look_is_not_written_down() {
     assert!(wrong.is_empty(), "sender goes, look first, who is written down: {wrong:?}");
 }
 
-/// A response to a prompt: as a question, until who asked for it puts it on the prompt's page.
+/// A response to a prompt: as a question. On the prompt's page it is also of who put it there.
 #[tokio::test]
 async fn a_response_to_a_prompt_names_its_sender_to_nobody_who_got_it() {
     let scene = asked().await;
     let (reported, taken, published) = (scene.response().await, scene.response().await, scene.response().await);
-    let case = scene.reported(&scene.asked, &reported).await;
+    let case = scene.reported(&scene.asked, RECEIVED, &reported).await;
     assert_author_shown(&scene.app, &case, &scene.asker, &scene.outside, &[&scene.asked]).await;
-    let takedown =
-        |id: &str| json!({ "subject": { "type": "SUBJECT_TYPE_QUESTION", "id": id }, "reason": "いやがらせ" });
-    let refused = ask(&scene.app, &scene.asked, &format!("{MODERATION}/TakedownContent"), takedown(&taken)).await;
-    assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST");
-    done(&scene.app, &scene.outside, &format!("{MODERATION}/TakedownContent"), takedown(&taken)).await;
+    assert_eq!(scene.take_down(&scene.asked, RECEIVED, &taken).await.unwrap_err(), "CONFLICT_OF_INTEREST");
+    scene.take_down(&scene.outside, RECEIVED, &taken).await.unwrap();
     let look = json!({ "responseId": taken });
     done(&scene.app, &scene.outside, "ask.v1.AskModerationService/InspectPromptResponse", look).await;
-
-    let decided = async |id: &str| -> (Option<Uuid>, bool) {
-        sqlx::query_as("SELECT target_user_id, target_hidden FROM moderation_actions WHERE subject_id = $1::uuid")
-            .bind(id)
-            .fetch_one(&scene.app.core.db)
-            .await
-            .unwrap()
-    };
-    assert_eq!(decided(&taken).await, (Some(scene.asker.id), true));
+    assert_eq!(scene.decided(&taken).await, [(Some(scene.asker.id), true)]);
     scene.assert_logs_tell_nothing(&taken, &["ask.sender_revealed"]).await;
 
-    let publish = json!({ "responseId": published, "published": true });
-    done(&scene.app, &scene.asked, "ask.v1.PromptService/SetResponsePublished", publish).await;
-    done(&scene.app, &scene.outside, &format!("{MODERATION}/TakedownContent"), takedown(&published)).await;
-    assert_eq!(decided(&published).await, (Some(scene.asked.id), false), "it was on their page");
+    scene.publish(&published).await;
+    scene.take_down(&scene.outside, SHOWN, &published).await.unwrap();
+    assert_eq!(scene.decided(&published).await, [(Some(scene.asked.id), false)], "it was on their page");
 }
 
 /// No case is about a 🔥, and a look at who gave it is on no day for who got it.
@@ -1395,7 +1454,7 @@ async fn two_moderators_at_one_question_at_once_hide_who_sent_it() {
     let scene = asked().await;
     let other = scene.app.user_with_roles("other", &["moderator"]).await;
     let question = scene.question().await;
-    let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": question });
+    let subject = json!({ "type": RECEIVED as i32, "id": question });
     let takedown = json!({ "subject": subject, "reason": "いやがらせ" });
     let look = json!({ "questionId": question });
     let takedowns = format!("{MODERATION}/TakedownContent");
@@ -1405,145 +1464,37 @@ async fn two_moderators_at_one_question_at_once_hide_who_sent_it() {
         done(&scene.app, &scene.outside, "ask.v1.AskModerationService/InspectQuestion", look.clone()),
         done(&scene.app, &other, "ask.v1.AskModerationService/InspectQuestion", look),
     );
-    let decided: Vec<(Option<Uuid>, bool)> =
-        sqlx::query_as("SELECT target_user_id, target_hidden FROM moderation_actions WHERE subject_id = $1::uuid")
-            .bind(&question)
-            .fetch_all(&scene.app.core.db)
-            .await
-            .unwrap();
-    assert_eq!(decided, [(Some(scene.asker.id), true); 2]);
-    let kept: (Option<Uuid>, Option<Uuid>, bool) =
-        sqlx::query_as("SELECT sender_id, recipient_id, asked FROM ask_moderated WHERE item_id = $1::uuid")
+    assert_eq!(scene.decided(&question).await, [(Some(scene.asker.id), true); 2]);
+    let kept: (Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT sender_id, recipient_id FROM ask_moderated WHERE item_id = $1::uuid")
             .bind(&question)
             .fetch_one(&scene.app.core.db)
             .await
             .unwrap();
-    assert_eq!(kept, (Some(scene.asker.id), Some(scene.asked.id), true));
+    assert_eq!(kept, (Some(scene.asker.id), Some(scene.asked.id)));
 }
 
-/// Cases, decisions and looks from before the sender of a question was a hidden owner: the migration writes what is
-/// written from now on.
+/// One takes down the answer while the other takes down the question: each decision is about its author.
 #[tokio::test]
-async fn questions_asked_about_before_are_carried_over() {
-    let _alone = CARRYING_OVER.lock().await;
+async fn an_answer_and_its_question_taken_down_at_once_are_two_decisions() {
     let scene = asked().await;
-    let (reported, taken, looked) = (scene.question().await, scene.question().await, scene.question().await);
-    let subject = json!({ "type": "SUBJECT_TYPE_QUESTION", "id": reported });
-    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
-    done(&scene.app, &scene.asked, "engagement.v1.ReportService/CreateReport", report).await;
-    for event in scene.app.events("engagement.report.created").await {
-        scene.domains.admin.handle_event(event).await.unwrap();
+    let other = scene.app.user_with_roles("other", &["moderator"]).await;
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    let (shown, received) =
+        tokio::join!(scene.take_down(&scene.outside, SHOWN, &question), scene.take_down(&other, RECEIVED, &question),);
+    shown.and(received).unwrap();
+    assert_eq!(scene.decided(&question).await, [(Some(scene.asked.id), false), (Some(scene.asker.id), true)]);
+    // Both events are done with, in whichever order.
+    for event in scene.app.events("admin.content.removed").await {
+        scene.domains.ask.handle_event(event).await.unwrap();
     }
-    let case = case_of(&scene.app, reported.parse().unwrap()).await;
-    let takedown = json!({ "subject": { "type": "SUBJECT_TYPE_QUESTION", "id": taken }, "reason": "いやがらせ" });
-    done(&scene.app, &scene.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
-    let look = json!({ "questionId": looked });
-    done(&scene.app, &scene.outside, "ask.v1.AskModerationService/InspectQuestion", look).await;
-
-    // As it was: a case of a report by who was asked had no owner, and a takedown named the sender.
-    let asker = scene.asker.id;
-    let as_before = format!(
-        "UPDATE moderation_cases SET owner_hidden = false, subject_owner_id = NULL WHERE id = '{case}';
-         UPDATE moderation_actions SET target_hidden = false WHERE target_user_id = '{asker}';
-         UPDATE admin_audit_log SET target_hidden = (action = 'ask.sender_revealed'), subject_type = NULL, subject_id = NULL
-            WHERE target_user_id = '{asker}' OR target_id IN ('{case}', '18:{taken}', '{looked}', '{taken}');
-         DELETE FROM ask_moderated WHERE item_id IN ('{reported}', '{taken}', '{looked}');"
-    );
-    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&scene.app.core.db).await.unwrap();
-    let carry_over = carried(include_str!("../../../migrations/1808_ask_moderated.sql"), "DO $$").replacen(
-        "GROUP BY i.id, i.sender_id, i.recipient_id, i.vote;",
-        "GROUP BY i.id, i.sender_id, i.recipient_id, i.vote ON CONFLICT DO NOTHING;",
-        1,
-    );
-    sqlx::raw_sql(sqlx::AssertSqlSafe(carry_over)).execute(&scene.app.core.db).await.unwrap();
-
-    assert_author_shown(&scene.app, &case, &scene.asker, &scene.outside, &[&scene.asked]).await;
-    let kept: Vec<(bool,)> =
-        sqlx::query_as("SELECT asked FROM ask_moderated WHERE item_id = ANY($1::uuid[]) ORDER BY item_id")
-            .bind(vec![reported.clone(), taken.clone(), looked.clone()])
-            .fetch_all(&scene.app.core.db)
-            .await
-            .unwrap();
-    assert_eq!(kept, [(true,), (true,), (false,)]);
-    let named: i64 = sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM moderation_actions WHERE target_user_id = $1 AND NOT target_hidden)
-              + (SELECT count(*) FROM admin_audit_log WHERE target_user_id = $1 AND (NOT target_hidden OR subject_id IS NULL))",
-    )
-    .bind(asker)
-    .fetch_one(&scene.app.core.db)
-    .await
-    .unwrap();
-    assert_eq!(named, 0, "nor do the decision and the log");
-}
-
-/// Open cases that turned from who sent something to who got it, and accounts that were erased during a look: the
-/// migration puts them right, and leaves alone one that was decided, one that never turned, and what is about the
-/// recipient by name, also when the item was asked about as its sender's since.
-#[tokio::test]
-async fn cases_that_turned_to_the_recipient_are_put_right() {
-    let _alone = CARRYING_OVER.lock().await;
-    let scene = asked().await;
-    let db = &scene.app.core.db;
-    let (turned, decided) = (scene.question().await, scene.question().await);
-    let (on_page, unknown) = (scene.question().await, scene.question().await);
-    let (taken_back, right, response) = (scene.question().await, scene.question().await, scene.response().await);
-    for question in [&on_page, &taken_back] {
-        let answer = json!({ "questionId": question, "text": "ばか", "audience": "ANSWER_AUDIENCE_PUBLIC" });
-        done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
-    }
-    let by_name = scene.reported(&scene.bystander, &taken_back).await;
-    let back = json!({ "questionId": taken_back });
-    done(&scene.app, &scene.asked, "ask.v1.QuestionBoxService/DeleteAnswer", back).await;
-    assert_eq!(scene.reported(&scene.asked, &taken_back).await, by_name);
-    let asked_about: bool = sqlx::query_scalar("SELECT asked FROM ask_moderated WHERE item_id = $1::uuid")
-        .bind(&taken_back)
-        .fetch_one(db)
+    let gone: bool = sqlx::query_scalar("SELECT removed_at IS NOT NULL FROM ask_questions WHERE id = $1::uuid")
+        .bind(&question)
+        .fetch_one(&scene.app.core.db)
         .await
         .unwrap();
-    assert!(asked_about, "only the case's own mark says that it is the recipient's");
-    let cases = [
-        scene.reported(&scene.asked, &turned).await,
-        scene.reported(&scene.asked, &decided).await,
-        scene.reported(&scene.bystander, &on_page).await,
-        scene.reported(&scene.asked, &unknown).await,
-        by_name,
-        scene.reported(&scene.asked, &right).await,
-        scene.reported(&scene.asked, &response).await,
-    ];
-    let gone = scene.app.user("gone").await;
-    let as_before = format!(
-        "UPDATE moderation_cases SET subject_owner_id = '{asked}' WHERE id IN ('{}', '{}', '{}', '{}');
-         UPDATE moderation_cases SET status = 'resolved', resolved_at = now() WHERE id = '{}';
-         UPDATE users SET deleted_at = now() WHERE id = '{gone}';
-         UPDATE ask_moderated SET sender_id = '{gone}' WHERE item_id = '{unknown}';",
-        cases[0],
-        cases[1],
-        cases[3],
-        cases[6],
-        cases[1],
-        asked = scene.asked.id,
-        gone = gone.id,
-    );
-    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(db).await.unwrap();
-    for _ in 0..2 {
-        sqlx::raw_sql(include_str!("../../../migrations/1809_ask_moderated_put_right.sql")).execute(db).await.unwrap();
-        let mut about: Vec<(Option<Uuid>, bool)> = Vec::new();
-        for case in &cases {
-            let row = sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE id = $1::uuid");
-            about.push(row.bind(case).fetch_one(db).await.unwrap());
-        }
-        let (asker, asked) = (Some(scene.asker.id), Some(scene.asked.id));
-        let decided_and_named = [(asked, true), (asked, false), (None, true), (asked, false)];
-        assert_eq!(about[1..5], decided_and_named);
-        assert_eq!([about[0], about[5], about[6]], [(asker, true); 3]);
-        let kept: (Option<Uuid>, Option<Uuid>) =
-            sqlx::query_as("SELECT sender_id, recipient_id FROM ask_moderated WHERE item_id = $1::uuid")
-                .bind(&unknown)
-                .fetch_one(db)
-                .await
-                .unwrap();
-        assert_eq!(kept, (None, asked));
-    }
+    assert!(gone);
 }
 
 /// What a migration does to the rows that were there, from its first statement of the kind on.
@@ -1632,4 +1583,1243 @@ async fn what_was_sent_before_is_carried_over() {
         sqlx::raw_sql(sqlx::AssertSqlSafe(again)).execute(&app.core.db).await.unwrap();
     }
     assert_eq!(written().await, when_sent);
+}
+
+/// The account is erased, and every domain that keeps moderation records has heard of it.
+async fn erase(app: &TestApp, domains: &Domains, user: &TestUser) {
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
+    let erased = || Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "user_id": user.id }),
+    };
+    domains.chat.handle_event(&erased()).await.unwrap();
+    domains.community.handle_event(erased()).await.unwrap();
+    domains.ask.handle_event(erased()).await.unwrap();
+    domains.engagement.handle_event(erased()).await.unwrap();
+    domains.admin.handle_event(erased()).await.unwrap();
+}
+
+/// The records of moderation that name the account, in whatever column.
+async fn named_in(app: &TestApp, user: &TestUser) -> Vec<&'static str> {
+    let mut named = Vec::new();
+    for records in [
+        "chat_moderated",
+        "chat_moderated_asked",
+        "community_moderated",
+        // An entry about an anonymous post keeps the key of its pseudonym, as the post does.
+        "(SELECT * FROM community_moderation_log WHERE NOT target_anonymous)",
+        "ask_moderated",
+        "reports",
+        "moderation_cases",
+        "moderation_reports",
+        "moderation_actions",
+        "admin_audit_log",
+        "content_takedowns",
+    ] {
+        let there = format!("SELECT EXISTS (SELECT 1 FROM {records} k WHERE to_jsonb(k)::text LIKE '%{}%')", user.id);
+        if sqlx::query_scalar(sqlx::AssertSqlSafe(there)).fetch_one(&app.core.db).await.unwrap() {
+            named.push(records);
+        }
+    }
+    named
+}
+
+const NOWHERE: [&str; 0] = [];
+
+/// A message outlives the accounts of its group. Reported after its author and a member were erased, it has a case,
+/// about nobody, that names neither, whatever is decided and whatever becomes of the group.
+#[tokio::test]
+async fn a_message_reported_after_its_author_was_erased_names_nobody() {
+    let scene = scene().await;
+    let (app, member) = (&scene.app, &scene.inside[0]);
+    for user in [&scene.author, member] {
+        erase(app, &scene.domains, user).await;
+    }
+    scene.report_by_reporter().await;
+    let case = scene.case().await;
+    let case_is: (Option<Uuid>, bool) =
+        sqlx::query_as("SELECT subject_owner_id, status = 'open' FROM moderation_cases WHERE id = $1::uuid")
+            .bind(&case)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(case_is, (None, true), "it is there to be decided");
+    for user in [&scene.author, member] {
+        assert_eq!(named_in(app, user).await, NOWHERE, "opened");
+    }
+
+    let resolve = format!("{MODERATION}/ResolveCase");
+    let warn = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_WARN", "reason": "いやがらせ" });
+    assert_eq!(ask(app, &scene.outside, &resolve, warn).await.unwrap_err(), "ACTION_NOT_APPLICABLE");
+    let remove = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_REMOVE_CONTENT", "reason": "いやがらせ" });
+    done(app, &scene.outside, &resolve, remove).await;
+    for event in app.events("admin.content.removed").await {
+        scene.domains.chat.handle_event(&event).await.unwrap();
+    }
+    let of_group = json!({ "conversationId": scene.group });
+    done(app, &scene.reporter, "chat.v1.ConversationService/LeaveConversation", of_group).await;
+    let there: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(there) FROM chat_moderated WHERE subject_id = $1::uuid")
+        .bind(&scene.message)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert!(there.contains(&scene.inside[1].id), "the others are kept out all the same: {there:?}");
+    for user in [&scene.author, member] {
+        assert_eq!(named_in(app, user).await, NOWHERE, "decided, and the group is gone");
+    }
+}
+
+/// `case` is about nobody and hides them all the same: none of `involved` learns who else reported it.
+async fn assert_not_told(app: &TestApp, case: &str, reporter: &TestUser, involved: &[&TestUser]) {
+    let hides: (Option<Uuid>, bool) =
+        sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE id = $1::uuid")
+            .bind(case)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(hides, (None, true));
+    for moderator in involved {
+        let who = &moderator.handle;
+        let of_case = json!({ "caseId": case });
+        let opened = done(app, moderator, &format!("{MODERATION}/GetCase"), of_case.clone()).await;
+        let reports = done(app, moderator, &format!("{MODERATION}/ListCaseReports"), of_case).await;
+        for answer in [&opened, &reports] {
+            assert!(!answer.to_string().contains(&reporter.id.to_string()), "{who} is shown who reported: {answer}");
+        }
+        assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{who}");
+    }
+}
+
+/// The same of an open case, and none of `involved` decides it.
+async fn assert_kept_out(app: &TestApp, case: &str, reporter: &TestUser, involved: &[&TestUser]) {
+    assert_not_told(app, case, reporter, involved).await;
+    for moderator in involved {
+        let decide = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        let refused = ask(app, moderator, &format!("{MODERATION}/ResolveCase"), decide).await;
+        assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST", "{}", moderator.handle);
+    }
+}
+
+/// Whoever is in an anonymous group is kept out of the case about it, also when the author was erased before the report:
+/// who reported it is in the group too.
+#[tokio::test]
+async fn a_moderator_of_the_group_is_kept_out_of_a_case_reported_after_its_author_was_erased() {
+    let scene = scene().await;
+    erase(&scene.app, &scene.domains, &scene.author).await;
+    scene.report_by_reporter().await;
+    let case = scene.case().await;
+    assert_kept_out(&scene.app, &case, &scene.reporter, &scene.inside.each_ref()).await;
+    // Another moderator is shown who reported it, and that nobody answers for it.
+    let of_case = json!({ "caseId": case });
+    let handled = done(&scene.app, &scene.outside, &format!("{MODERATION}/GetCase"), of_case).await;
+    assert_eq!(handled["reports"][0]["reporter"]["id"], json!(scene.reporter.id.to_string()));
+    assert_eq!(handled["moderationCase"]["subjectOwner"], Value::Null);
+}
+
+/// Reported, its author erased, and reported again: the second case hides them as the first does.
+#[tokio::test]
+async fn a_second_case_about_a_message_whose_author_was_erased_hides_them_too() {
+    let scene = scene().await;
+    let app = &scene.app;
+    scene.report().await;
+    scene.case().await;
+    erase(app, &scene.domains, &scene.author).await;
+    // The erasure closed the first.
+    let again = json!({
+        "subject": { "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": scene.message }, "category": "REPORT_CATEGORY_HATE",
+    });
+    done(app, &scene.inside[0], "engagement.v1.ReportService/CreateReport", again).await;
+    scene.case_events().await;
+    let cases: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM moderation_cases WHERE subject_id = $1::uuid ORDER BY status = 'open'")
+            .bind(&scene.message)
+            .fetch_all(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(cases.len(), 2);
+    let hide: Vec<(Option<Uuid>, bool)> =
+        sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE id = ANY($1)")
+            .bind(&cases)
+            .fetch_all(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(hide, [(None, true), (None, true)]);
+    assert_kept_out(app, &cases[1].to_string(), &scene.inside[0], &[&scene.inside[1], &scene.inside[2]]).await;
+}
+
+/// Taken down without a case, a message, a post and a question each: whoever is involved cannot, and the decision
+/// says that it hides somebody.
+#[tokio::test]
+async fn what_an_erased_account_wrote_is_not_taken_down_by_whoever_is_involved() {
+    let (scene, board, asked) = (scene().await, board().await, asked().await);
+    let question = asked.question().await;
+    erase(&scene.app, &scene.domains, &scene.author).await;
+    erase(&board.app, &board.domains, &board.author).await;
+    erase(&asked.app, &asked.domains, &asked.asker).await;
+    let (thread, reply) = (board.thread.to_string(), board.reply.to_string());
+    for (app, kind, id, involved, outside) in [
+        (&scene.app, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, &scene.message, &scene.inside[0], &scene.outside),
+        (&board.app, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &reply, &board.involved[0], &board.outside),
+        (&board.app, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread, &board.involved[1], &board.outside),
+        (&asked.app, RECEIVED, &question, &asked.asked, &asked.outside),
+    ] {
+        let takedown = json!({ "subject": { "type": kind as i32, "id": id }, "reason": "いやがらせ" });
+        let takedown_content = format!("{MODERATION}/TakedownContent");
+        let refused = ask(app, involved, &takedown_content, takedown.clone()).await;
+        assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST", "{kind:?}");
+        done(app, outside, &takedown_content, takedown).await;
+        let decided: Vec<(Option<Uuid>, bool)> =
+            sqlx::query_as("SELECT target_user_id, target_hidden FROM moderation_actions WHERE subject_id = $1::uuid")
+                .bind(id)
+                .fetch_all(&app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(decided, [(None, true)], "{kind:?}");
+    }
+}
+
+/// Screening asks about a picture of an anonymous group, and about one of an anonymous post, whose owners were erased.
+#[tokio::test]
+async fn a_picture_screening_asks_about_after_its_owner_was_erased_hides_them() {
+    let (scene, board) = (scene().await, board().await);
+    erase(&scene.app, &scene.domains, &scene.author).await;
+    erase(&board.app, &board.domains, &board.author).await;
+    let case = flag(&scene.app, &scene.domains, scene.photo).await;
+    assert_kept_out(&scene.app, &case, &scene.reporter, &scene.inside.each_ref()).await;
+    let case = flag(&board.app, &board.domains, board.pictures[0]).await;
+    assert_kept_out(&board.app, &case, &board.author, &board.involved.each_ref()).await;
+}
+
+/// A question and a response whose sender was erased, reported by who got them: they do not decide about it, and it is
+/// known that somebody is hidden. What they answered is theirs by name.
+#[tokio::test]
+async fn what_an_erased_account_sent_is_a_case_for_nobody_who_got_it() {
+    let scene = asked().await;
+    let (question, response) = (scene.question().await, scene.response().await);
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    erase(&scene.app, &scene.domains, &scene.asker).await;
+    for item in [&question, &response] {
+        let case = scene.reported(&scene.asked, RECEIVED, item).await;
+        assert_kept_out(&scene.app, &case, &scene.asker, &[&scene.asked]).await;
+    }
+    scene.reported(&scene.bystander, SHOWN, &question).await;
+    let shown: (Option<Uuid>, bool) = sqlx::query_as(
+        "SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2::uuid",
+    )
+    .bind(SHOWN as i32)
+    .bind(&question)
+    .fetch_one(&scene.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(shown, (Some(scene.asked.id), false));
+}
+
+/// The case is there first, and its author is erased then, which closes it: about a message, a post, a reply and a
+/// question, whoever is involved is told no more than before.
+#[tokio::test]
+async fn a_case_goes_on_keeping_out_whoever_is_involved_when_its_author_is_erased() {
+    let (scene, board, asked) = (scene().await, board().await, asked().await);
+    scene.report().await;
+    let about_message = scene.case().await;
+    let reporter = board.app.user("reporter").await;
+    let mut about_posts = Vec::new();
+    for (kind, id) in [("SUBJECT_TYPE_COMMUNITY_THREAD", board.thread), ("SUBJECT_TYPE_COMMUNITY_REPLY", board.reply)] {
+        let report = json!({ "subject": { "type": kind, "id": id }, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(&board.app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+        for event in board.app.events("engagement.report.created").await {
+            board.domains.admin.handle_event(event).await.unwrap();
+        }
+        about_posts.push(case_of(&board.app, id).await);
+    }
+    let about_question = asked.reported(&asked.asked, RECEIVED, &asked.question().await).await;
+    erase(&scene.app, &scene.domains, &scene.author).await;
+    erase(&board.app, &board.domains, &board.author).await;
+    erase(&asked.app, &asked.domains, &asked.asker).await;
+    assert_not_told(&scene.app, &about_message, &scene.reporter, &scene.inside.each_ref()).await;
+    for case in &about_posts {
+        assert_not_told(&board.app, case, &reporter, &board.involved.each_ref()).await;
+    }
+    assert_not_told(&asked.app, &about_question, &asked.asker, &[&asked.asked]).await;
+}
+
+/// Screening asks about the picture of a question whose sender was erased: who got it is kept out.
+#[tokio::test]
+async fn a_picture_of_a_question_keeps_out_who_got_it_after_its_sender_was_erased() {
+    let scene = asked().await;
+    let app = &scene.app;
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(app, &scene.asked, "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let photo = picture(app, &scene.asker, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": scene.asked.id, "text": "これなに", "imageAssetId": photo });
+    done(app, &scene.asker, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    erase(app, &scene.domains, &scene.asker).await;
+    let case = flag(app, &scene.domains, photo).await;
+    assert_kept_out(app, &case, &scene.asker, &[&scene.asked]).await;
+}
+
+/// A post that named its author hides nobody once they are erased: a moderator who answered it handles it as before,
+/// with its case and without one.
+#[tokio::test]
+async fn whoever_answered_a_post_with_a_name_handles_it_after_its_author_was_erased() {
+    let board = board().await;
+    let (app, wrote) = (&board.app, &board.involved[0]);
+    let channel = json!({ "communityId": board.community, "name": "名前つき" });
+    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let mut threads = Vec::new();
+    for title in ["ひとつめ", "ふたつめ"] {
+        let thread = json!({ "channelId": channel["channel"]["id"], "title": title, "body": "きいて" });
+        let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+        let thread = thread["thread"]["id"].as_str().unwrap().to_owned();
+        let answer = json!({ "threadId": thread, "body": "うん" });
+        done(app, wrote, "community.v1.CommunityBoardService/CreateReply", answer).await;
+        threads.push(thread);
+    }
+    erase(app, &board.domains, &board.author).await;
+    let reporter = app.user("reporter").await;
+    let subject = |id: &str| json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": id });
+    let report = json!({ "subject": subject(&threads[0]), "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    for event in app.events("engagement.report.created").await {
+        board.domains.admin.handle_event(event).await.unwrap();
+    }
+    let case = case_of(app, threads[0].parse().unwrap()).await;
+    let opened = done(app, wrote, &format!("{MODERATION}/GetCase"), json!({ "caseId": case })).await;
+    assert_eq!(opened["reports"][0]["reporter"]["id"], json!(reporter.id.to_string()), "{opened}");
+    assert_ne!(opened["moderationCase"]["ownerWithheld"], json!(true), "{opened}");
+    let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+    done(app, wrote, &format!("{MODERATION}/ResolveCase"), dismiss).await;
+    let takedown = json!({ "subject": subject(&threads[1]), "reason": "なし" });
+    done(app, wrote, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    let decided: Vec<(Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT target_user_id, target_hidden FROM moderation_actions WHERE subject_id = ANY($1::uuid[])",
+    )
+    .bind(&threads)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(decided, [(None, false), (None, false)]);
+}
+
+/// A moderator the author mentioned in the thread, and did nothing in it themselves: who that was is read from the
+/// post, which goes with the purge, after the author's account did.
+#[tokio::test]
+async fn who_was_mentioned_by_an_erased_account_is_kept_out_after_the_purge() {
+    let board = board().await;
+    let app = &board.app;
+    let mentioned = app.user_with_roles("mentioned", &["moderator"]).await;
+    let join = json!({ "communityId": board.community });
+    done(app, &mentioned, "community.v1.CommunityService/JoinCommunity", join).await;
+    let words = json!({ "threadId": board.thread, "body": format!("@{} だよ", mentioned.handle) });
+    done(app, &board.author, "community.v1.CommunityBoardService/CreateReply", words).await;
+    let reporter = app.user("reporter").await;
+    let report = json!({
+        "subject": { "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": board.thread },
+        "category": "REPORT_CATEGORY_HARASSMENT",
+    });
+    erase(app, &board.domains, &board.author).await;
+    done(app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    for event in app.events("engagement.report.created").await {
+        board.domains.admin.handle_event(event).await.unwrap();
+    }
+    let case = case_of(app, board.thread).await;
+    let involved = [&mentioned, &board.involved[0], &board.involved[1]];
+    assert_kept_out(app, &case, &reporter, &involved).await;
+    let close = json!({ "communityId": board.community });
+    done(app, &board.owner, "community.v1.CommunityService/DeleteCommunity", close).await;
+    board.purge().await;
+    board.purge().await;
+    let left: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM community_threads WHERE id = $1)")
+        .bind(board.thread)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert!(!left, "the thread is gone");
+    assert_kept_out(app, &case, &reporter, &involved).await;
+}
+
+/// The same for posts, anonymous and named: reported, taken down without a case, removed by the community's staff, and
+/// purged.
+#[tokio::test]
+async fn a_post_reported_after_its_author_was_erased_names_nobody() {
+    let board = board().await;
+    let (app, wrote) = (&board.app, &board.involved[0]);
+    let channel = json!({ "communityId": board.community, "name": "名前つき" });
+    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let mut named = Vec::new();
+    for title in ["ひとつめ", "ふたつめ"] {
+        let thread = json!({ "channelId": channel["channel"]["id"], "title": title, "body": "きいて" });
+        let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+        named.push(thread["thread"]["id"].as_str().unwrap().parse::<Uuid>().unwrap());
+    }
+    for user in [&board.author, wrote] {
+        erase(app, &board.domains, user).await;
+    }
+
+    let reporter = app.user("reporter").await;
+    for (kind, id) in [
+        ("SUBJECT_TYPE_COMMUNITY_THREAD", board.thread),
+        ("SUBJECT_TYPE_COMMUNITY_REPLY", board.reply),
+        ("SUBJECT_TYPE_COMMUNITY_THREAD", named[0]),
+    ] {
+        let report = json!({ "subject": { "type": kind, "id": id }, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+        for event in app.events("engagement.report.created").await {
+            board.domains.admin.handle_event(event).await.unwrap();
+        }
+        let about: (Option<Uuid>, bool) =
+            sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE subject_id = $1")
+                .bind(id)
+                .fetch_one(&app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(about, (None, id != named[0]), "a post that named its author hides nobody");
+    }
+    let delete = json!({ "threadId": named[0], "reason": "なし" });
+    done(app, &board.owner, "community.v1.CommunityBoardService/DeleteThread", delete).await;
+    let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": named[1] });
+    let takedown = json!({ "subject": subject, "reason": "なし" });
+    done(app, &board.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    for event in app.events("admin.content.removed").await {
+        board.domains.community.handle_event(event).await.unwrap();
+    }
+    let close = json!({ "communityId": board.community });
+    done(app, &board.owner, "community.v1.CommunityService/DeleteCommunity", close).await;
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM community_moderation_log WHERE thread_id = ANY($1)")
+        .bind(&named)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(logged, 2, "the entries are there");
+    board.purge().await;
+    let there: Vec<Uuid> = sqlx::query_scalar("SELECT unnest(there) FROM community_moderated WHERE thread_id = $1")
+        .bind(board.thread)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert!(there.contains(&board.involved[1].id), "the others are kept out all the same: {there:?}");
+    for user in [&board.author, wrote] {
+        assert_eq!(named_in(app, user).await, NOWHERE);
+    }
+}
+
+/// What was written about erased accounts before: the migrations take it out, and nobody else with it.
+#[tokio::test]
+async fn erased_accounts_written_down_before_are_taken_out() {
+    let _alone = CARRYING_OVER.lock().await;
+    let scene = scene().await;
+    let board = board().await;
+    let app = &scene.app;
+    let (gone, stays) = (app.user("gone").await, &scene.inside[1]);
+    let both = format!("'{}', '{}'", gone.id, stays.id);
+    let as_before = format!(
+        "INSERT INTO chat_moderated (subject_type, subject_id, conversation_id, author_id, there)
+             SELECT 1, uuidv7(), '{group}', author, ARRAY[{both}]::uuid[] FROM unnest(ARRAY[{both}]::uuid[]) AS author;
+         INSERT INTO community_moderated (subject_type, subject_id, post_id, thread_id, author_id, there, asked)
+             SELECT 22, uuidv7(), uuidv7(), '{thread}', author, ARRAY[{both}]::uuid[], true
+             FROM unnest(ARRAY[{both}]::uuid[]) AS author;
+         INSERT INTO community_moderation_log (community_id, action, target_user_id, target_anonymous)
+             SELECT '{community}', 1, target, false FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         INSERT INTO reports (reporter_id, subject_type, subject_id, subject_owner_id, category)
+             SELECT '{reporter}', 1, uuidv7(), owner, 1 FROM unnest(ARRAY[{both}]::uuid[]) AS owner;
+         INSERT INTO moderation_cases (subject_type, subject_id, subject_owner_id, last_reported_at)
+             SELECT 1, uuidv7(), owner, now() FROM unnest(ARRAY[{both}]::uuid[]) AS owner;
+         INSERT INTO moderation_actions (kind, target_user_id) SELECT 1, target FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         INSERT INTO admin_audit_log (action, target_type, target_id, target_user_id)
+             SELECT 'user.suspended', 'user', target::text, target FROM unnest(ARRAY[{both}]::uuid[]) AS target;
+         UPDATE users SET deleted_at = now() WHERE id = '{gone}';",
+        group = scene.group,
+        thread = board.thread,
+        community = board.community,
+        reporter = scene.reporter.id,
+        gone = gone.id,
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
+    let everywhere = named_in(app, stays).await;
+    assert_eq!(named_in(app, &gone).await, everywhere);
+    assert_eq!(everywhere.len(), 7);
+    for migration in [
+        include_str!("../../../migrations/0647_chat_moderated_without_erased.sql"),
+        include_str!("../../../migrations/1106_engagement_reports_without_erased.sql"),
+        include_str!("../../../migrations/1620_admin_without_erased.sql"),
+        include_str!("../../../migrations/2316_community_moderated_without_erased.sql"),
+    ] {
+        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+    }
+    assert_eq!(named_in(app, &gone).await, NOWHERE);
+    assert_eq!(named_in(app, stays).await, everywhere);
+}
+
+/// A case about somebody erased that was opened as if it hid nobody, with what was decided and looked at: carried over,
+/// it hides them.
+#[tokio::test]
+async fn cases_about_erased_accounts_that_hid_nobody_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let (scene, asked) = (scene().await, asked().await);
+    let app = &scene.app;
+    let question = asked.question().await;
+    erase(app, &scene.domains, &scene.author).await;
+    erase(&asked.app, &asked.domains, &asked.asker).await;
+    scene.report_by_reporter().await;
+    let cases = [scene.case().await, asked.reported(&asked.asked, RECEIVED, &question).await];
+    for (scene_app, outside, case) in [(app, &scene.outside, &cases[0]), (&asked.app, &asked.outside, &cases[1])] {
+        done(scene_app, outside, &format!("{MODERATION}/GetCase"), json!({ "caseId": case })).await;
+        let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        done(scene_app, outside, &format!("{MODERATION}/ResolveCase"), dismiss).await;
+    }
+    let hiding = async || -> Vec<(String, bool)> {
+        sqlx::query_as(
+            "SELECT 'case ' || id, owner_hidden FROM moderation_cases WHERE id = ANY($1::uuid[])
+             UNION ALL SELECT 'action ' || case_id, target_hidden FROM moderation_actions WHERE case_id = ANY($1::uuid[])
+             UNION ALL SELECT action || ' ' || target_id, target_hidden AND subject_id IS NOT NULL FROM admin_audit_log
+                       WHERE target_type = 'case' AND target_id = ANY($1::text[])
+             ORDER BY 1",
+        )
+        .bind(&cases[..])
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap()
+    };
+    let now = hiding().await;
+    assert!(now.len() >= 8 && now.iter().all(|(_, hidden)| *hidden), "{now:?}");
+    let as_before = format!(
+        "UPDATE moderation_cases SET owner_hidden = false WHERE id IN ('{0}', '{1}');
+         UPDATE moderation_actions SET target_hidden = false WHERE case_id IN ('{0}', '{1}');
+         UPDATE admin_audit_log SET target_hidden = false, subject_type = NULL, subject_id = NULL
+         WHERE target_id IN ('{0}', '{1}');",
+        cases[0], cases[1],
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
+    assert!(hiding().await.iter().all(|(_, hidden)| !hidden));
+    for migration in [
+        include_str!("../../../migrations/1620_admin_without_erased.sql"),
+        include_str!("../../../migrations/1815_ask_erased_senders_hidden.sql"),
+    ] {
+        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+    }
+    assert_eq!(hiding().await, now);
+}
+
+/// Until #2886 a post that names its author, taken down without a case after they were erased, was put on record as one
+/// that hides them. Carried over, the decision and the log's entry about it hide nobody, as new ones do.
+#[tokio::test]
+async fn takedowns_of_named_posts_that_were_stored_as_hiding_somebody_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let channel = json!({ "communityId": board.community, "name": "名前つき" });
+    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let thread = json!({ "channelId": channel["channel"]["id"], "title": "ひとつめ", "body": "きいて" });
+    let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+    let thread = thread["thread"]["id"].as_str().unwrap().to_owned();
+    erase(app, &board.domains, &board.author).await;
+    for id in [&thread, &board.thread.to_string()] {
+        let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": id });
+        let takedown = json!({ "subject": subject, "reason": "なし" });
+        done(app, &board.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    }
+    let as_before = format!(
+        "UPDATE moderation_actions SET target_hidden = true WHERE subject_id = '{thread}';
+         UPDATE admin_audit_log SET target_hidden = true, subject_type = 22, subject_id = '{thread}'
+         WHERE target_id = '22:{thread}';"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(as_before)).execute(&app.core.db).await.unwrap();
+    for migration in [
+        include_str!("../../../migrations/1620_admin_without_erased.sql"),
+        include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql"),
+    ] {
+        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+    }
+    let hides = async |id: &str| -> Vec<bool> {
+        sqlx::query_scalar(
+            "SELECT target_hidden FROM moderation_actions WHERE subject_id = $1::uuid
+             UNION ALL SELECT target_hidden FROM admin_audit_log WHERE target_id = '22:' || $1",
+        )
+        .bind(id)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(hides(&board.thread.to_string()).await, [true, true], "an anonymous one still does");
+    assert_eq!(hides(&thread).await, [false, false]);
+}
+
+/// Somebody who was reported by their profile, with a moderator of site moderation.
+struct Reported {
+    app: TestApp,
+    domains: Domains,
+    person: TestUser,
+    staff: TestUser,
+}
+
+impl Reported {
+    async fn new() -> Self {
+        let (app, domains) = every_domain().await;
+        let person = app.user("person").await;
+        let staff = app.user_with_roles("staff", &["moderator"]).await;
+        Self { app, domains, person, staff }
+    }
+
+    async fn report_by(&self, reporter: &TestUser) {
+        let subject = json!({ "type": "SUBJECT_TYPE_USER", "id": self.person.id });
+        let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(&self.app, reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    }
+
+    async fn file_reports(&self) {
+        for event in self.app.events("engagement.report.created").await {
+            self.domains.admin.handle_event(event).await.unwrap();
+        }
+    }
+
+    async fn open_case(&self) -> String {
+        let open = "SELECT id FROM moderation_cases WHERE subject_id = $1 AND status = 'open'";
+        let id: Uuid = sqlx::query_scalar(open).bind(self.person.id).fetch_one(&self.app.core.db).await.unwrap();
+        id.to_string()
+    }
+
+    async fn dismiss(&self, case: &str) -> Result<Value, String> {
+        let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        ask(&self.app, &self.staff, &format!("{MODERATION}/ResolveCase"), dismiss).await
+    }
+
+    async fn reopen(&self, case: &str) -> Result<Value, String> {
+        ask(&self.app, &self.staff, &format!("{MODERATION}/ReopenCase"), json!({ "caseId": case, "note": "" })).await
+    }
+
+    /// What `reporter` was told about their report: whether it was that the account is deleted.
+    async fn told(&self, reporter: &TestUser) -> Vec<bool> {
+        let notices = self.app.events("notify.requested").await.into_iter().map(|event| event.data);
+        notices
+            .filter(|notice| notice["user_id"] == json!(reporter.id) && notice["kind"] == "system.report_resolved")
+            .map(|notice| notice["data"]["account_deleted"] == json!(true))
+            .collect()
+    }
+
+    /// The one report of `reporter`, as they see it.
+    async fn report_of(&self, reporter: &TestUser) -> Value {
+        for event in self.app.events("admin.report.resolved").await {
+            self.domains.engagement.handle_event(event).await.unwrap();
+        }
+        let mine = done(&self.app, reporter, "engagement.v1.ReportService/ListMyReports", json!({})).await;
+        let [report] = mine["reports"].as_array().unwrap().as_slice() else { panic!("{mine}") };
+        report.clone()
+    }
+}
+
+/// An account's erasure ends the cases about it: none says any more which account it was, none is opened again, and
+/// what was decided before stays decided. Who reported it hears once, and of no verdict.
+#[tokio::test]
+async fn an_erasure_ends_the_cases_about_the_account() {
+    let of = Reported::new().await;
+    let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+    of.report_by(&early).await;
+    of.file_reports().await;
+    let decided = of.open_case().await;
+    of.dismiss(&decided).await.unwrap();
+    of.report_by(&late).await;
+    of.file_reports().await;
+    let waiting = of.open_case().await;
+
+    for _ in 0..2 {
+        erase(&of.app, &of.domains, &of.person).await;
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE);
+    for (case, resolution) in [(&decided, json!("MODERATION_ACTION_KIND_DISMISS")), (&waiting, Value::Null)] {
+        assert_eq!(of.reopen(case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+        assert_eq!(of.dismiss(case).await.unwrap_err(), "CASE_ALREADY_RESOLVED");
+        let request = json!({ "caseId": case });
+        let profile = ask(&of.app, &of.staff, &format!("{MODERATION}/GetReportedProfile"), request.clone()).await;
+        assert_eq!(profile.unwrap_err(), "CASE_ACCOUNT_DELETED");
+        let shown = done(&of.app, &of.staff, &format!("{MODERATION}/GetCase"), request).await;
+        let shown = &shown["moderationCase"];
+        assert_eq!(shown["subject"], json!({ "type": "SUBJECT_TYPE_USER" }));
+        assert_eq!(shown["status"], "CASE_STATUS_RESOLVED");
+        assert_eq!(shown["resolution"], resolution);
+        assert_eq!(shown["resolvedBy"].is_null(), resolution.is_null(), "nobody decided about the open one");
+        assert_eq!(shown["categories"], json!(["REPORT_CATEGORY_HARASSMENT"]));
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE, "looked at");
+    assert_eq!((of.told(&early).await, of.told(&late).await), (vec![false], vec![true]));
+    for (reporter, status) in [(&early, "REPORT_STATUS_NO_ACTION"), (&late, "REPORT_STATUS_ACCOUNT_DELETED")] {
+        let report = of.report_of(reporter).await;
+        assert_eq!(report["status"], status);
+        assert_eq!(report["subject"], json!({ "type": "SUBJECT_TYPE_USER" }));
+        assert!(report["subjectTitle"].is_null() && report["subjectPath"].is_null());
+    }
+}
+
+/// The erasure has begun and has not come to moderation yet: the case is not opened again either. A report that was on
+/// its way meanwhile comes to a case that has ended, once.
+#[tokio::test]
+async fn a_case_does_not_go_on_while_the_account_is_being_erased() {
+    let of = Reported::new().await;
+    let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+    of.report_by(&early).await;
+    of.file_reports().await;
+    let decided = of.open_case().await;
+    of.dismiss(&decided).await.unwrap();
+    of.report_by(&late).await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+        .bind(of.person.id)
+        .execute(&of.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(of.reopen(&decided).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+
+    erase(&of.app, &of.domains, &of.person).await;
+    for _ in 0..2 {
+        of.file_reports().await;
+    }
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE);
+    assert_eq!((of.told(&early).await, of.told(&late).await), (vec![false], vec![true]));
+    let case: Uuid = sqlx::query_scalar("SELECT case_id FROM moderation_reports WHERE reporter_id = $1")
+        .bind(late.id)
+        .fetch_one(&of.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(of.reopen(&case.to_string()).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+}
+
+/// Waits until `count` sessions queue behind the one with this process ID.
+async fn queued(app: &TestApp, behind: i32, count: i64) {
+    for _ in 0..500 {
+        let waiting: i64 = sqlx::query_scalar(
+            "WITH RECURSIVE queue AS (
+                 SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+                 UNION SELECT a.pid FROM pg_stat_activity a JOIN queue q ON q.pid = ANY(pg_blocking_pids(a.pid)))
+             SELECT count(*) FROM queue",
+        )
+        .bind(behind)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+        if waiting >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("{count} did not come to wait");
+}
+
+/// A moderator decides about the case while the erasure comes to it: whichever is first, the case ends once, the
+/// reporter hears once, and the account is named nowhere.
+#[tokio::test]
+async fn a_decision_and_an_erasure_at_once_end_the_case_once() {
+    for moderator_first in [true, false] {
+        let of = Reported::new().await;
+        let reporter = of.app.user("reporter").await;
+        of.report_by(&reporter).await;
+        of.file_reports().await;
+        let case = of.open_case().await;
+
+        let mut held = of.app.core.db.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM moderation_cases WHERE id = $1::uuid FOR UPDATE OF moderation_cases",
+        )
+        .bind(&case)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+        let (decide_after, erase_after) = if moderator_first { (0, 1) } else { (1, 0) };
+        let (decision, (), ()) = tokio::join!(
+            async {
+                queued(&of.app, holder, decide_after).await;
+                of.dismiss(&case).await
+            },
+            async {
+                queued(&of.app, holder, erase_after).await;
+                erase(&of.app, &of.domains, &of.person).await;
+            },
+            async {
+                queued(&of.app, holder, 2).await;
+                held.commit().await.unwrap();
+            },
+        );
+        assert_eq!(named_in(&of.app, &of.person).await, NOWHERE, "moderator first: {moderator_first}");
+        assert_eq!(of.told(&reporter).await, [!moderator_first]);
+        let status = of.report_of(&reporter).await["status"].clone();
+        if moderator_first {
+            decision.unwrap();
+            assert_eq!(status, "REPORT_STATUS_NO_ACTION");
+        } else {
+            assert_eq!(decision.unwrap_err(), "CASE_ALREADY_RESOLVED");
+            assert_eq!(status, "REPORT_STATUS_ACCOUNT_DELETED");
+        }
+        assert_eq!(of.reopen(&case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+    }
+}
+
+/// The cases and reports there are about erased accounts end as well, and those about everybody else stay as they are.
+#[tokio::test]
+async fn cases_about_accounts_erased_before_are_ended() {
+    let _alone = CARRYING_OVER.lock().await;
+    let (gone, stays) = (Reported::new().await, Reported::new().await);
+    let mut reporters = Vec::new();
+    let mut cases = Vec::new();
+    for of in [&gone, &stays] {
+        let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+        of.report_by(&early).await;
+        of.file_reports().await;
+        cases.push(of.open_case().await);
+        of.dismiss(cases.last().unwrap()).await.unwrap();
+        of.report_by(&late).await;
+        of.file_reports().await;
+        cases.push(of.open_case().await);
+        reporters.push((early, late));
+    }
+    let db = &gone.app.core.db;
+    // One who reported it in the same case, more than 90 days ago.
+    let long_ago = gone.app.user("long_ago").await;
+    gone.report_by(&long_ago).await;
+    gone.file_reports().await;
+    let aged = "UPDATE moderation_reports SET created_at = now() - interval '91 days' WHERE reporter_id = $1";
+    assert_eq!(sqlx::query(aged).bind(long_ago.id).execute(db).await.unwrap().rows_affected(), 1);
+    let aged = "UPDATE moderation_reports SET created_at = now() - interval '89 days' WHERE reporter_id = $1";
+    sqlx::query(aged).bind(reporters[0].1.id).execute(db).await.unwrap();
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(gone.person.id).execute(db).await.unwrap();
+    let everywhere = named_in(&stays.app, &stays.person).await;
+    assert_eq!(everywhere, ["reports", "moderation_cases", "moderation_actions", "admin_audit_log"]);
+    assert_eq!(named_in(&gone.app, &gone.person).await, everywhere);
+    for (before, migration) in [
+        ("", include_str!("../../../migrations/1620_admin_without_erased.sql")),
+        (
+            "ALTER TABLE reports DROP CONSTRAINT reports_subject_known;",
+            include_str!("../../../migrations/1107_engagement_reports_end_with_account.sql"),
+        ),
+        (
+            "ALTER TABLE moderation_cases DROP CONSTRAINT moderation_cases_subject_known;",
+            include_str!("../../../migrations/1622_admin_cases_end_with_account.sql"),
+        ),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("{before} {migration}"))).execute(db).await.unwrap();
+    }
+    assert_eq!(named_in(&gone.app, &gone.person).await, NOWHERE);
+    assert_eq!(named_in(&stays.app, &stays.person).await, everywhere);
+    for case in &cases[..2] {
+        assert_eq!(gone.reopen(case).await.unwrap_err(), "CASE_ACCOUNT_DELETED");
+    }
+    assert_eq!(stays.open_case().await, cases[3]);
+    let (early, late) = &reporters[0];
+    assert_eq!((gone.told(early).await, gone.told(late).await), (vec![false], vec![true]));
+    assert_eq!(gone.report_of(late).await["status"], "REPORT_STATUS_ACCOUNT_DELETED");
+    assert_eq!(gone.told(&long_ago).await, Vec::<bool>::new(), "a notice about it would come too late");
+    assert_eq!(gone.report_of(&long_ago).await["status"], "REPORT_STATUS_ACCOUNT_DELETED");
+    let (early, late) = &reporters[1];
+    assert_eq!((stays.told(early).await, stays.told(late).await), (vec![false], vec![]));
+    assert_eq!(stays.report_of(late).await["status"], "REPORT_STATUS_SUBMITTED");
+}
+
+/// Asked for is not erased: while the person can still come back, the cases about them go on, and stay as they were when
+/// they do.
+#[tokio::test]
+async fn a_deletion_that_is_called_off_ends_no_case() {
+    let of = Reported::new().await;
+    let (early, late) = (of.app.user("early").await, of.app.user("late").await);
+    of.report_by(&early).await;
+    of.file_reports().await;
+    let first = of.open_case().await;
+    let db = &of.app.core.db;
+    let ends = "UPDATE users SET deletion_scheduled_at = now() + interval '1 day' WHERE id = $1";
+    sqlx::query(ends).bind(of.person.id).execute(db).await.unwrap();
+    of.app.identity.purge_deleted_accounts().await.unwrap();
+    assert_eq!(of.open_case().await, first);
+    of.dismiss(&first).await.unwrap();
+    of.reopen(&first).await.unwrap();
+    of.report_by(&late).await;
+    of.file_reports().await;
+    let stays = "UPDATE users SET deletion_scheduled_at = NULL WHERE id = $1";
+    sqlx::query(stays).bind(of.person.id).execute(db).await.unwrap();
+    assert_eq!(of.open_case().await, first);
+    assert_eq!((of.told(&early).await, of.told(&late).await), (vec![false], vec![]));
+    assert_eq!(of.report_of(&late).await["status"], "REPORT_STATUS_SUBMITTED");
+}
+
+/// Somebody reports an account at the moment it is erased: the report waits for the erasure and is refused.
+#[tokio::test]
+async fn an_account_is_not_reported_once_its_erasure_has_begun() {
+    let of = Reported::new().await;
+    let reporter = of.app.user("reporter").await;
+    let mut erasing = of.app.core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM users WHERE id = $1 FOR UPDATE")
+        .bind(of.person.id)
+        .fetch_one(&mut *erasing)
+        .await
+        .unwrap();
+    let subject = json!({ "type": "SUBJECT_TYPE_USER", "id": of.person.id });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    let (reported, ()) =
+        tokio::join!(ask(&of.app, &reporter, "engagement.v1.ReportService/CreateReport", report), async {
+            queued(&of.app, holder, 1).await;
+            let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
+            sqlx::query(erased).bind(of.person.id).execute(&mut *erasing).await.unwrap();
+            erasing.commit().await.unwrap();
+        },);
+    assert_eq!(reported.unwrap_err(), "SUBJECT_NOT_FOUND");
+    assert_eq!(named_in(&of.app, &of.person).await, NOWHERE);
+}
+
+/// Two people who reported each other are erased at once: both cases end, neither waits for the other for good, and
+/// neither is named or told anything.
+#[tokio::test]
+async fn two_who_reported_each_other_are_erased_at_once() {
+    for _ in 0..5 {
+        let of = Reported::new().await;
+        let other = of.app.user("other").await;
+        of.report_by(&other).await;
+        let back = json!({ "type": "SUBJECT_TYPE_USER", "id": other.id });
+        let back = json!({ "subject": back, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(&of.app, &of.person, "engagement.v1.ReportService/CreateReport", back).await;
+        of.file_reports().await;
+        for user in [&of.person, &other] {
+            let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
+            sqlx::query(erased).bind(user.id).execute(&of.app.core.db).await.unwrap();
+        }
+        tokio::join!(erase(&of.app, &of.domains, &of.person), erase(&of.app, &of.domains, &other));
+        for user in [&of.person, &other] {
+            assert_eq!(named_in(&of.app, user).await, NOWHERE);
+            assert_eq!(of.told(user).await, Vec::<bool>::new());
+        }
+    }
+}
+
+/// An appeal is answered while the account that sent it is erased, in the transaction of a moderator who had read the
+/// decision before: the milder decision written in its place names nobody, by ID or by the name in its title.
+#[tokio::test]
+async fn an_appeal_answered_during_the_erasure_names_nobody() {
+    let of = Reported::new().await;
+    let (app, reporter) = (&of.app, of.app.user("reporter").await);
+    let colleague = app.user_with_roles("colleague", &["moderator"]).await;
+    let name = format!("Zz {}", &Uuid::new_v4().simple().to_string()[..12]);
+    let named = "UPDATE users SET display_name = $2 WHERE id = $1";
+    sqlx::query(named).bind(of.person.id).bind(&name).execute(&app.core.db).await.unwrap();
+    of.report_by(&reporter).await;
+    of.file_reports().await;
+    let case = of.open_case().await;
+    let suspend = json!({
+        "caseId": case, "action": "MODERATION_ACTION_KIND_SUSPEND", "reason": "いやがらせ", "suspensionSeconds": "864000",
+    });
+    done(app, &of.staff, &format!("{MODERATION}/ResolveCase"), suspend).await;
+    let decision: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE target_user_id = $1")
+        .bind(of.person.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let appeal: Uuid = sqlx::query_scalar(
+        "INSERT INTO moderation_appeals (action_id, appellant_id, text) VALUES ($1, $2, 'ちがうよ') RETURNING id",
+    )
+    .bind(decision)
+    .bind(of.person.id)
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+
+    // The answer waits for the appeal, having read all it needs; the erasure begins, and comes to the cases after it.
+    let mut held = app.core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM moderation_appeals WHERE id = $1 FOR UPDATE")
+        .bind(appeal)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let answer = json!({
+        "appealId": appeal, "outcome": "APPEAL_OUTCOME_CHANGED", "answer": "警告にするね",
+        "changeTo": "MODERATION_ACTION_KIND_WARN",
+    });
+    let (answered, (), ()) = tokio::join!(
+        ask(app, &colleague, "admin.v1.AppealService/AnswerAppeal", answer),
+        async {
+            queued(app, holder, 1).await;
+            erase(app, &of.domains, &of.person).await;
+        },
+        async {
+            queued(app, holder, 2).await;
+            held.commit().await.unwrap();
+        },
+    );
+    println!("the answer: {answered:?}");
+    assert_eq!(named_in(app, &of.person).await, NOWHERE);
+    let titled: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM moderation_actions a WHERE to_jsonb(a)::text LIKE '%' || $1 || '%')
+              + (SELECT count(*) FROM moderation_cases c WHERE to_jsonb(c)::text LIKE '%' || $1 || '%')",
+    )
+    .bind(&name)
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(titled, 0, "no title says who it was");
+}
+
+impl Board {
+    async fn named_channel(&self) -> String {
+        let channel = json!({ "communityId": self.community, "name": "名前つき" });
+        let made = done(&self.app, &self.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+        made["channel"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn thread_in(&self, channel: &str) -> Uuid {
+        let thread = json!({ "channelId": channel, "title": "ひとつめ", "body": "きいて" });
+        let made = done(&self.app, &self.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+        made["thread"]["id"].as_str().unwrap().parse().unwrap()
+    }
+
+    /// Taken down without a case by the moderator who is involved in nothing.
+    async fn take_down(&self, kind: &str, id: Uuid) {
+        let subject = json!({ "type": format!("SUBJECT_TYPE_{kind}"), "id": id });
+        let takedown = json!({ "subject": subject, "reason": "なし" });
+        done(&self.app, &self.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    }
+
+    /// Everything the two logs say about `subject`, with what was decided and answered about its takedown.
+    async fn on_record(&self, subject: Uuid) -> Vec<Value> {
+        let rows = format!(
+            "SELECT jsonb_build_object('kind', kind, 'who', target_user_id, 'hidden', target_hidden, 'untimed', untimed,
+                                       'at', shown_at = created_at, 'about', subject_id)
+             FROM moderation_actions WHERE subject_id = $1
+             UNION ALL
+             SELECT jsonb_build_object('action', action, 'who', target_user_id, 'hidden', target_hidden,
+                                       'untimed', untimed, 'at', shown_at = created_at, 'about', subject_id)
+             FROM admin_audit_log l WHERE {ENTRIES_ABOUT} ORDER BY 1"
+        );
+        let rows = sqlx::query_scalar(sqlx::AssertSqlSafe(rows)).bind(subject);
+        rows.fetch_all(&self.app.core.db).await.unwrap()
+    }
+
+    /// Writes all of that down as it was until #2886, when `subject` was taken for something that hides its owner.
+    async fn hide_as_before(&self, kind: i32, subject: Uuid) {
+        let entries = format!(
+            "UPDATE admin_audit_log l SET target_hidden = true, subject_type = $2, subject_id = $1 WHERE {ENTRIES_ABOUT}"
+        );
+        for query in
+            ["UPDATE moderation_actions SET target_hidden = true WHERE subject_id = $1 AND subject_type = $2", &entries]
+        {
+            let query = sqlx::query(sqlx::AssertSqlSafe(query)).bind(subject).bind(kind);
+            query.execute(&self.app.core.db).await.unwrap();
+        }
+    }
+
+    async fn carry_over(&self) {
+        let migration = include_str!("../../../migrations/1621_admin_named_posts_hide_nobody.sql");
+        sqlx::raw_sql(migration).execute(&self.app.core.db).await.unwrap();
+    }
+}
+
+/// The entries of the audit log about the thing `$1`: its takedown, appeals against that, and what came of them.
+const ENTRIES_ABOUT: &str = "(l.target_type = 'subject' AND l.target_id LIKE '%:' || $1::text
+    OR l.target_type = 'appeal' AND l.target_id IN (
+        SELECT p.id::text FROM moderation_appeals p JOIN moderation_actions d ON d.id = p.action_id WHERE d.subject_id = $1)
+    OR l.target_type = 'user' AND l.after ->> 'replaces' IN (
+        SELECT id::text FROM moderation_actions WHERE subject_id = $1))";
+
+fn hides(record: &[Value]) -> bool {
+    assert!(record.len() >= 2, "{record:?}");
+    let hidden = record.iter().filter(|entry| entry["hidden"] == json!(true)).count();
+    assert!(hidden == 0 || hidden == record.len(), "all or none: {record:?}");
+    hidden > 0
+}
+
+/// Until #2886 a named post was put on record as hiding its author also while they had their account, where the moderator
+/// who took it down does not find it by themselves: between the two there is a block. That is as wrong as the others.
+#[tokio::test]
+async fn a_takedown_of_a_named_post_by_a_moderator_its_author_blocked_is_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let thread = board.thread_in(&board.named_channel().await).await;
+    let block = json!({ "userId": board.outside.id });
+    done(&board.app, &board.author, "social.v1.FriendService/BlockUser", block).await;
+    board.take_down("COMMUNITY_THREAD", thread).await;
+    let named = board.on_record(thread).await;
+    assert!(!hides(&named) && named.iter().all(|entry| entry["who"] == json!(board.author.id)), "{named:?}");
+    board.hide_as_before(22, thread).await;
+    assert!(hides(&board.on_record(thread).await));
+    board.carry_over().await;
+    assert_eq!(board.on_record(thread).await, named);
+    // Named from then on, and taken out like everybody else when the account is erased.
+    erase(&board.app, &board.domains, &board.author).await;
+    assert_eq!(named_in(&board.app, &board.author).await, NOWHERE);
+}
+
+/// What was answered to an appeal against such a takedown, given back and decided instead said the same as the takedown,
+/// and so did the looks at it. All of it is carried over.
+#[tokio::test]
+async fn an_appeal_against_a_takedown_of_a_named_post_is_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let colleague = app.user_with_roles("colleague", &["moderator"]).await;
+    let thread = board.thread_in(&board.named_channel().await).await;
+    board.take_down("COMMUNITY_THREAD", thread).await;
+    let decision: Uuid = sqlx::query_scalar("SELECT id FROM moderation_actions WHERE subject_id = $1")
+        .bind(thread)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let appeal = json!({ "decisionId": decision, "text": "ちがうよ" });
+    done(app, &board.author, "admin.v1.DecisionService/AppealDecision", appeal).await;
+    let appeal: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1")
+        .bind(decision)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    done(app, &colleague, "admin.v1.AppealService/GetAppeal", json!({ "appealId": appeal })).await;
+    let answer = json!({
+        "appealId": appeal, "outcome": "APPEAL_OUTCOME_CHANGED", "answer": "警告にするね",
+        "changeTo": "MODERATION_ACTION_KIND_WARN",
+    });
+    done(app, &colleague, "admin.v1.AppealService/AnswerAppeal", answer).await;
+    let named = board.on_record(thread).await;
+    for action in ["content.removed", "content.restored", "appeal.answered", "user.warned"] {
+        assert!(named.iter().any(|entry| entry["action"] == action), "{action}: {named:?}");
+    }
+    assert!(!hides(&named));
+    board.hide_as_before(22, thread).await;
+    assert!(hides(&board.on_record(thread).await));
+    board.carry_over().await;
+    assert_eq!(board.on_record(thread).await, named);
+}
+
+/// An upload was always taken for one that hides its owner, and an event and a community when theirs was erased. They
+/// are carried over as posts are. What hides somebody, by itself or in a case, goes on doing so.
+#[tokio::test]
+async fn takedowns_of_named_uploads_events_and_communities_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let channel = board.named_channel().await;
+    let starts = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
+    let event = json!({
+        "communityId": board.community, "title": "あつまり", "startsAt": starts, "online": true,
+        "onlineUrl": "https://meet.example/1",
+    });
+    let event = done(app, &board.owner, "community.v1.CommunityEventService/CreateEvent", event).await;
+    let event: Uuid = event["event"]["id"].as_str().unwrap().parse().unwrap();
+    let upload = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let in_a_case = board.thread_in(&channel).await;
+    let community: Uuid = board.community.parse().unwrap();
+    let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
+    sqlx::query(erased).bind(board.owner.id).execute(&app.core.db).await.unwrap();
+    let named = [("UPLOAD", 31, upload), ("COMMUNITY_EVENT", 24, event), ("COMMUNITY", 21, community)];
+    // Whose it is would say who reported.
+    let handed_in = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE).await;
+    let hiding = [
+        ("UPLOAD", 31, board.pictures[0]),
+        ("UPLOAD", 31, handed_in),
+        ("COMMUNITY_THREAD", 22, board.thread),
+        ("COMMUNITY_THREAD", 22, in_a_case),
+    ];
+    let case =
+        "INSERT INTO moderation_cases (subject_type, subject_id, owner_hidden, status, resolved_at, last_reported_at)
+                VALUES (22, $1, true, 'resolved', now(), now())";
+    let mut before = Vec::new();
+    for (kind, number, id) in hiding.into_iter().chain(named) {
+        board.take_down(kind, id).await;
+        if id == in_a_case {
+            sqlx::query(case).bind(id).execute(&app.core.db).await.unwrap();
+            board.hide_as_before(number, id).await;
+        }
+        before.push(board.on_record(id).await);
+    }
+    let now: Vec<bool> = before.iter().map(|record| hides(record)).collect();
+    assert_eq!(now, [true, true, true, true, false, false, false]);
+    for (_, number, id) in named {
+        board.hide_as_before(number, id).await;
+        assert!(hides(&board.on_record(id).await));
+    }
+    board.carry_over().await;
+    for ((kind, _, id), before) in hiding.into_iter().chain(named).zip(before) {
+        assert_eq!(board.on_record(id).await, before, "{kind}");
+    }
+}
+
+/// Uploads from before screening that an anonymous post or question showed: a database that got 0424 together with what
+/// marks their holders did not mark the uploads. They hide their owner all the same, and the takedowns of them stay as
+/// they are.
+#[tokio::test]
+async fn uploads_from_before_screening_go_on_hiding_their_owner() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(app, &board.owner, "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let photo = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": board.owner.id, "text": "これなに", "imageAssetId": photo });
+    done(app, &board.author, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    let named = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let uploads = [board.pictures[0], board.pictures[1], photo, named];
+    let mut before = Vec::new();
+    for upload in uploads {
+        board.take_down("UPLOAD", upload).await;
+        before.push(board.on_record(upload).await);
+    }
+    let hidden: Vec<bool> = before.iter().map(|record| hides(record)).collect();
+    assert_eq!(hidden, [true, true, true, false]);
+    board.hide_as_before(31, named).await;
+    // Of the first one only the holder knows it, of the others only the lists of their domains.
+    for (sql, of) in [
+        ("DELETE FROM community_moderated WHERE subject_id = ANY($1)", &uploads[..1]),
+        ("DELETE FROM media_asset_holders WHERE asset_id = ANY($1)", &uploads[1..]),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(of).execute(&app.core.db).await.unwrap();
+    }
+    let unmark = "UPDATE media_assets SET shown_unnamed = false WHERE id = ANY($1)";
+    let marked = "SELECT id FROM media_assets WHERE id = ANY($1) AND shown_unnamed";
+    for (migrations, expected) in [
+        (vec![include_str!("../../../migrations/0426_media_refused_unnamed.sql")], &uploads[..3]),
+        (
+            vec![
+                include_str!("../../../migrations/1815_ask_erased_senders_hidden.sql"),
+                include_str!("../../../migrations/2316_community_moderated_without_erased.sql"),
+            ],
+            &uploads[1..3],
+        ),
+    ] {
+        sqlx::query(unmark).bind(&uploads[..]).execute(&app.core.db).await.unwrap();
+        for migration in migrations {
+            sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+        }
+        let mut now: Vec<Uuid> = sqlx::query_scalar(marked).bind(&uploads[..]).fetch_all(&app.core.db).await.unwrap();
+        now.sort();
+        let mut expected = expected.to_vec();
+        expected.sort();
+        assert_eq!(now, expected);
+        if expected.len() == 3 {
+            board.carry_over().await;
+            for (upload, before) in uploads.iter().zip(&before) {
+                assert_eq!(&board.on_record(*upload).await, before);
+            }
+        }
+    }
+}
+
+/// A moderator decides about what somebody wrote when their account is erased and moderation has not heard of it yet: the
+/// decision names nobody, and what they had written does not stay in its title.
+#[tokio::test]
+async fn a_decision_before_moderation_hears_of_the_erasure_keeps_no_words() {
+    let board = board().await;
+    let app = &board.app;
+    let channel = json!({ "communityId": board.community, "name": "名前つき" });
+    let channel = done(app, &board.owner, "community.v1.CommunityBoardService/CreateChannel", channel).await;
+    let words = format!("Zz {}", &Uuid::new_v4().simple().to_string()[..12]);
+    let thread = json!({ "channelId": channel["channel"]["id"], "title": words, "body": "きいて" });
+    let thread = done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+    let thread: Uuid = thread["thread"]["id"].as_str().unwrap().parse().unwrap();
+    let reporter = app.user("reporter").await;
+    let subject = json!({ "type": "SUBJECT_TYPE_COMMUNITY_THREAD", "id": thread });
+    let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+    done(app, &reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    for event in app.events("engagement.report.created").await {
+        board.domains.admin.handle_event(event).await.unwrap();
+    }
+    let erased = "UPDATE users SET deleted_at = now() WHERE id = $1";
+    sqlx::query(erased).bind(board.author.id).execute(&app.core.db).await.unwrap();
+    let dismiss = json!({ "caseId": case_of(app, thread).await, "action": "MODERATION_ACTION_KIND_DISMISS" });
+    done(app, &board.outside, &format!("{MODERATION}/ResolveCase"), dismiss).await;
+    erase(app, &board.domains, &board.author).await;
+    let titles: Vec<String> = sqlx::query_scalar("SELECT subject_title FROM moderation_actions WHERE subject_id = $1")
+        .bind(thread)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(titles, [""]);
 }

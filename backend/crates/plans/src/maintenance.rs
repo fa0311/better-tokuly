@@ -25,8 +25,7 @@ use tokuly_social::{
 use crate::{
     Plans,
     anniversaries::anniversary_ended,
-    copy,
-    events::{PLAN_ATTENDED, PlanAttended},
+    copy, outing,
     plan::{PlanRow, plan_changed, plan_columns, plan_path},
     polls::poll_deleted,
 };
@@ -203,8 +202,8 @@ impl Plans {
         Ok(!sent_already)
     }
 
-    /// For plans whose time has passed: emits `plans.plan.attended` and
-    /// records an activity entry for everyone who was going. Once per plan:
+    /// For plans whose time has passed: records an
+    /// activity entry for everyone who was going. Once per plan:
     /// a plan that is moved to another day afterwards is not counted again.
     /// Returns how many plans were handled.
     async fn announce_attendance(&self) -> AppResult<u64> {
@@ -246,13 +245,6 @@ impl Plans {
             Vec::new()
         };
         for user_id in &attendees {
-            let attended = PlanAttended {
-                plan_id: plan.id,
-                user_id: *user_id,
-                host_id: plan.host_id,
-                attendee_ids: attendees.clone(),
-            };
-            bus::emit(&mut *tx, PLAN_ATTENDED, Key::of("plan", plan.id), Some(*user_id), &attended).await?;
             // One entry per person, in their own log, naming the others:
             // together the entries are visible to the participants and nobody else.
             let where_id = self.record_place(&mut tx, &plan, *user_id, false).await?;
@@ -386,6 +378,7 @@ impl Plans {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+            outing::people_changed(&mut tx, plan.id).await?;
             // Their place, if they had one, goes to the waitlist.
             if plan.is_active() {
                 self.promote_waitlisted(&mut tx, plan).await?;
@@ -496,6 +489,9 @@ impl Plans {
                 .bind(hi)
                 .fetch_all(&mut *tx)
                 .await?;
+        for (plan_id, _) in &uninvited {
+            outing::people_changed(&mut tx, *plan_id).await?;
+        }
         tx.commit().await?;
 
         for (plan_id, user_id) in uninvited {
@@ -512,12 +508,17 @@ impl Plans {
 
     /// A moderator removed a plan: it disappears for everyone in it.
     async fn take_down_plan(&self, plan_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
         let taken_down = sqlx::query("UPDATE plans SET removed_at = now(), day_before_due_at = NULL, before_due_at = NULL, attended_due_at = NULL WHERE id = $1 AND removed_at IS NULL")
             .bind(plan_id)
-            .execute(&self.core.db)
+            .execute(&mut *tx)
             .await?
             .rows_affected()
             > 0;
+        if taken_down {
+            outing::people_changed(&mut tx, plan_id).await?;
+        }
+        tx.commit().await?;
         if taken_down {
             let everyone: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM plan_participants WHERE plan_id = $1")
                 .bind(plan_id)

@@ -22,6 +22,9 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
 - A multi-step change runs in one transaction (`core.db.begin()`), with its events emitted on the same
   transaction ([events](cross-domain.md#events)). Inside a transaction, read on the transaction, not the
   pool: holding one connection while waiting for another starves the pool under load.
+- A Valkey command waits up to 10 seconds for its answer (`core/src/cache.rs`), as a query does for a connection.
+  A call that can go on without the answer does not wait that long: it reads through `ReadThrough`, or puts a
+  `tokio::time::timeout` of its own around the command and says what it does then.
 - Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under locks while a transaction commits,
   and a second deferred check could deadlock with them ([keys and order](cross-domain.md#keys-and-order)).
 
@@ -43,6 +46,15 @@ arrange and inspect what they like. Open to every domain are:
   | `live_sessions` | the sessions that are signed in, for what is stored per session (push registrations, devices of secret talks). Asked separately it is one more round trip in every push delivery, and the sweeps of ended sessions would send every session ID |
 
   Nobody else adds indexes, functions or triggers on them.
+
+**An ID that was stored before may be an erased person's.** Messages, posts and personas outlive the account behind
+them and go on holding its ID. What is written anew from one of them and is about the person (a moderation case, a
+report, a log entry, who is involved) writes `existing_account(id)` or `existing_accounts(ids)`: SQL functions of
+identity (`tokuly_identity::existing` for code that needs the answer) that leave out accounts that are erased. Call them
+in the statement that writes: an erasure waits for its transaction, and `identity.user.deleted`, on which every domain
+takes the account out of what it keeps, comes after it. A check of its own before the statement misses an erasure in
+between. `tools/ci/domain-boundaries.py` looks at tables only and does not see which SQL functions a domain calls: that
+is for whoever reads the change.
 
 A further relation is published only for a join that a call cannot replace, with the measurement here and its name in
 the script's `PUBLISHED`. Prefer a view that says what a row means over the table behind it.

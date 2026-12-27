@@ -50,9 +50,8 @@ use crate::{
     circles::{self, CircleExits},
     copy,
     events::{
-        FOLLOW_CREATED, FOLLOW_PREFS_CHANGED, FOLLOW_REMOVED, FOLLOW_REQUEST_WITHDRAWN, FOLLOW_REQUESTED,
-        FOLLOW_SETTINGS_CHANGED, FollowCreated, FollowEndReason, FollowPrefsChanged, FollowRemoved,
-        FollowRequestWithdrawn, FollowRequested, FollowSettingsChanged,
+        FOLLOW_CREATED, FOLLOW_REMOVED, FOLLOW_REQUEST_WITHDRAWN, FOLLOW_SETTINGS_CHANGED, FollowCreated,
+        FollowEndReason, FollowRemoved, FollowRequestWithdrawn, FollowSettingsChanged,
     },
     follow_counts, graph, idcache, people, reach,
 };
@@ -308,14 +307,6 @@ impl Social {
             .bind(follower)
             .bind(followee)
             .fetch_one(&mut *tx)
-            .await?;
-            events::emit(
-                &mut *tx,
-                FOLLOW_REQUESTED,
-                Key::pair(follower, followee),
-                Some(follower),
-                &FollowRequested { request_id: request.id, follower_id: follower, followee_id: followee },
-            )
             .await?;
             let notice = admission::request_notice(followee, &name, follower, request.id)
                 .actor(follower)
@@ -913,18 +904,6 @@ impl Social {
             .bind(next.notify_level)
             .execute(&mut *tx)
             .await?;
-        if (next.muted, next.muted_until, next.notify_level)
-            != (current.muted, current.muted_until, current.notify_level)
-        {
-            let event = FollowPrefsChanged {
-                follower_id: follower,
-                followee_id: followee,
-                muted: next.muted,
-                muted_until: next.muted_until,
-                notify_level: i32::from(next.notify_level),
-            };
-            events::emit(&mut *tx, FOLLOW_PREFS_CHANGED, Key::pair(follower, followee), Some(follower), &event).await?;
-        }
         tx.commit().await?;
         Ok(next.to_proto(now))
     }

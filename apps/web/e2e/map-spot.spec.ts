@@ -154,6 +154,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
     .or(sheet.getByTestId("action-tiles").getByRole("link"));
   await expect(tiles).toHaveText([
     "チェックイン",
+    "ドロップを置く",
     /ノート/,
     /予定/,
     "向かう",
@@ -161,7 +162,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
     "シェアする",
   ]);
   for (const tile of await tiles.all()) await expect(tile).toBeInViewport({ ratio: 1 });
-  await expect(tiles.nth(4)).toHaveAttribute("aria-pressed", "true");
+  await expect(tiles.nth(5)).toHaveAttribute("aria-pressed", "true");
 
   const happened = sheet.getByTestId("happened-here");
   await expect(happened.getByTestId("happening-row")).toHaveCount(1);

@@ -1,9 +1,10 @@
 //! Webhook subscriptions (`dev_webhooks`), the catalogue of event types
 //! and `WebhookService`.
 //!
-//! A webhook belongs to an account — a person or a bot — and receives that
-//! account's events. `fanout.rs` turns domain events into deliveries and
-//! `delivery.rs` sends them.
+//! A webhook belongs to an account (a person or a bot) or to a credential
+//! that acts as one (`webhook_holders.rs`), and receives the events of that
+//! account. `fanout.rs` turns domain events into deliveries and `delivery.rs`
+//! sends them.
 use std::time::Duration;
 
 use chrono::Utc;
@@ -12,10 +13,12 @@ use tokuly_core::{auth::AuthContext, prelude::*};
 use tokuly_proto::{common::LocalizedText, dev::*};
 
 use crate::{
-    Dev, clean_text,
-    delivery::{self, DeliveryRow},
+    Dev,
+    bots::lock_owned_bot,
+    clean_text,
+    delivery::{self, DeliveryRow, SigningSecret},
     lock_limit,
-    secrets::{self, SecretKind},
+    webhook_holders::Holder,
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -217,7 +220,7 @@ fn readable_event_types(auth: &AuthContext) -> Option<Vec<String>> {
 }
 
 impl EventType {
-    fn to_proto(self) -> WebhookEventType {
+    pub(crate) fn to_proto(self) -> WebhookEventType {
         WebhookEventType {
             r#type: self.name.to_owned(),
             description: LocalizedText { ja: self.ja.to_owned(), en: self.en.to_owned(), ..Default::default() }.into(),
@@ -234,7 +237,14 @@ impl EventType {
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct WebhookRow {
     pub id: Uuid,
-    pub account_id: Uuid,
+    #[sqlx(flatten)]
+    pub holder: Holder,
+    /// The person whose events they are: the account, or a bot's owner.
+    pub person_id: Uuid,
+    pub destination_id: Uuid,
+    /// Where it goes, in ASCII.
+    pub host: String,
+    pub host_proved_at: Option<Time>,
     pub url: String,
     pub description: String,
     pub event_types: Vec<String>,
@@ -251,8 +261,37 @@ pub(crate) struct WebhookRow {
     pub updated_at: Time,
 }
 
-pub(crate) const WEBHOOK_COLUMNS: &str = "id, account_id, url, description, event_types, secret_sealed, secret_hint, previous_secret_sealed, \
-     previous_secret_expires_at, status, disabled_reason, consecutive_failures, last_success_at, last_failure_at, created_at, updated_at";
+/// Reads [`WebhookRow`]s, `w`, with their holders, `h`, and destinations, `d`, from `webhooks`: the
+/// table, or what a statement before it (`WITH`) returned of it.
+pub(crate) fn select_webhooks(webhooks: &str) -> String {
+    format!(
+        "SELECT w.id, h.account_id, h.consent_id, h.token_id, COALESCE(u.bot_owner_id, u.id) AS person_id,
+                d.id AS destination_id, d.host, d.proved_at AS host_proved_at, w.url, w.description, w.event_types, w.secret_sealed, w.secret_hint,
+                w.previous_secret_sealed, w.previous_secret_expires_at, w.status, w.disabled_reason, w.consecutive_failures,
+                w.last_success_at, w.last_failure_at, w.created_at, w.updated_at
+         FROM {webhooks} w
+         JOIN dev_webhook_holders h ON h.id = w.holder_id
+         JOIN users u ON u.id = h.account_id
+         JOIN dev_webhook_destinations d ON d.id = w.destination_id"
+    )
+}
+
+/// A change of webhooks (without its `RETURNING`) that gives back the rows it changed.
+fn changed_webhooks(change: &str) -> String {
+    format!("WITH changed AS ({change} RETURNING *) {}", select_webhooks("changed"))
+}
+
+pub(crate) fn status_of(status: &str) -> WebhookStatus {
+    match status {
+        "active" => WebhookStatus::WEBHOOK_STATUS_ACTIVE,
+        "paused" => WebhookStatus::WEBHOOK_STATUS_PAUSED,
+        _ => WebhookStatus::WEBHOOK_STATUS_DISABLED,
+    }
+}
+
+pub(crate) fn webhook_not_found() -> AppError {
+    AppError::not_found("WEBHOOK_NOT_FOUND", "webhook not found")
+}
 
 /// Label under which signing secrets are encrypted at rest.
 const SEAL_LABEL: &str = "dev/webhook-secret";
@@ -267,33 +306,27 @@ impl WebhookRow {
         self.status == "active"
     }
 
-    /// The secrets deliveries are signed with right now: the current one
-    /// and, shortly after a rotation, the one it replaced.
-    pub(crate) fn signing_secrets(&self, dev: &Dev) -> Vec<String> {
-        let open =
-            |sealed: &[u8]| dev.core.keys.open(SEAL_LABEL, sealed).and_then(|bytes| String::from_utf8(bytes).ok());
-        let mut secrets: Vec<String> = open(&self.secret_sealed).into_iter().collect();
+    /// The keys deliveries are signed with right now: the current one and,
+    /// shortly after a rotation, the one it replaced.
+    pub(crate) fn signing_keys(&self, dev: &Dev) -> Vec<Vec<u8>> {
+        let open = |sealed: &[u8]| dev.core.keys.open(SEAL_LABEL, sealed);
+        let mut keys: Vec<Vec<u8>> = open(&self.secret_sealed).into_iter().collect();
         if let (Some(previous), true) =
             (&self.previous_secret_sealed, self.previous_secret_expires_at.is_some_and(|at| at > Utc::now()))
         {
-            secrets.extend(open(previous));
+            keys.extend(open(previous));
         }
-        secrets
+        keys
     }
 
     pub(crate) fn to_proto(&self) -> Webhook {
-        let status = match self.status.as_str() {
-            "active" => WebhookStatus::WEBHOOK_STATUS_ACTIVE,
-            "paused" => WebhookStatus::WEBHOOK_STATUS_PAUSED,
-            _ => WebhookStatus::WEBHOOK_STATUS_DISABLED,
-        };
         Webhook {
             id: self.id.to_string(),
-            account_id: self.account_id.to_string(),
+            account_id: self.holder.account_id.to_string(),
             url: self.url.clone(),
             description: self.description.clone(),
             event_types: self.event_types.clone(),
-            status: status.into(),
+            status: status_of(&self.status).into(),
             disabled_reason: self.disabled_reason.clone(),
             secret_hint: self.secret_hint.clone(),
             created_at: ts(self.created_at),
@@ -301,6 +334,7 @@ impl WebhookRow {
             last_success_at: opt_ts(self.last_success_at),
             last_failure_at: opt_ts(self.last_failure_at),
             consecutive_failures: self.consecutive_failures,
+            host_proved_at: opt_ts(self.host_proved_at),
             previous_secret_expires_at: opt_ts(self.previous_secret_expires_at.filter(|at| *at > Utc::now())),
             ..Default::default()
         }
@@ -332,41 +366,47 @@ impl Dev {
         Ok(WebhookFields { url: url.to_owned(), description, event_types: names })
     }
 
-    /// The account a webhook request is about: the caller, or — signed in
-    /// with a session — one of the caller's bots.
-    async fn webhook_account(&self, ctx: &RequestContext, bot_id: &str) -> AppResult<Uuid> {
-        if bot_id.is_empty() {
-            return ctx.user_id();
+    /// A token can have sent on only what it can read: every scope of every
+    /// one of these event types. A session chooses among all.
+    fn check_may_hear(auth: &AuthContext, event_types: &[String]) -> AppResult<()> {
+        match event_types.iter().find(|name| !may_read(auth, name)) {
+            Some(name) => Err(lacks_scopes(name)),
+            None => Ok(()),
         }
-        let owner = ctx.require_session()?.user_id;
-        Ok(self.owned_bot(parse_id(bot_id)?, owner).await?.user_id)
     }
 
-    /// A webhook the caller may manage: their own, or one of a bot they own.
+    /// A webhook the caller may manage: with a session their own or one of a
+    /// bot they own, with a token one made with the same credential.
     pub(crate) async fn owned_webhook(&self, ctx: &RequestContext, webhook_id: &str) -> AppResult<WebhookRow> {
-        let auth = ctx.auth()?;
+        let holder = self.calling_holder(ctx, "").await?;
         let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks w
-             WHERE w.id = $1 AND (w.account_id = $2 OR ($3 AND EXISTS(SELECT 1 FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE b.user_id = w.account_id AND u.bot_owner_id = $2 AND b.deleted_at IS NULL)))"
+            "{} WHERE w.id = $1 AND h.consent_id IS NOT DISTINCT FROM $3 AND h.token_id IS NOT DISTINCT FROM $4
+                AND (h.account_id = $2 OR ($5 AND EXISTS(SELECT 1 FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE b.user_id = h.account_id AND u.bot_owner_id = $2 AND b.deleted_at IS NULL)))",
+            select_webhooks("dev_webhooks")
         )))
         .bind(parse_id(webhook_id)?)
-        .bind(auth.user_id)
-        .bind(auth.is_session())
+        .bind(holder.account_id)
+        .bind(holder.consent_id)
+        .bind(holder.token_id)
+        .bind(ctx.auth()?.is_session())
         .fetch_optional(&self.core.db)
         .await?;
-        row.or_not_found("WEBHOOK_NOT_FOUND", "webhook not found")
+        row.ok_or_else(webhook_not_found)
     }
 
-    async fn webhook(&self, id: Uuid) -> AppResult<WebhookRow> {
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks WHERE id = $1")))
-            .bind(id)
-            .fetch_one(&self.core.db)
-            .await?)
+    fn seal_key(&self, key: &[u8]) -> Vec<u8> {
+        self.core.keys.seal(SEAL_LABEL, key)
     }
+}
 
-    fn seal_secret(&self, secret: &str) -> Vec<u8> {
-        self.core.keys.seal(SEAL_LABEL, secret.as_bytes())
-    }
+fn lacks_scopes(event_type: &str) -> AppError {
+    AppError::denied("INSUFFICIENT_SCOPE", format!("this token lacks the scopes of {event_type} events"))
+}
+
+/// Who a budget of webhook requests is kept for: the credential, or the person.
+fn budget_of(ctx: &RequestContext) -> AppResult<Uuid> {
+    let auth = ctx.auth()?;
+    Ok(auth.api_token.as_ref().map_or(auth.user_id, |token| token.id))
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -391,32 +431,39 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, CreateWebhookRequest>,
     ) -> ServiceResult<CreateWebhookResponse> {
         handle(async {
-            // Where a person's events go is decided by the person, at a screen.
-            let auth = ctx.require_session()?;
+            let auth = ctx.auth()?;
             let req = request.to_owned_message();
-            let account_id = self.webhook_account(&ctx, &req.bot_id).await?;
+            let holder = self.calling_holder(&ctx, &req.bot_id).await?;
             let fields = self.check_webhook(&req.url, &req.description, &req.event_types)?;
-            self.core.cache.rate_limit(&format!("dev-webhook-create:{}", auth.user_id), 30, Duration::from_secs(3600)).await?;
-            let secret = secrets::generate(SecretKind::Webhook);
+            Self::check_may_hear(auth, &fields.event_types)?;
+            self.core.cache.rate_limit(&format!("dev-webhook-create:{}", budget_of(&ctx)?), 30, Duration::from_secs(3600)).await?;
+            let secret = SigningSecret::generate();
             let mut tx = self.core.db.begin().await?;
-            // One at a time per account, so the limit cannot be raced past.
-            lock_limit(&mut tx, "dev-webhooks", account_id).await?;
-            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE account_id = $1").bind(account_id).fetch_one(&mut *tx).await?;
-            ensure!(count < self.cfg.max_webhooks, precondition, "TOO_MANY_WEBHOOKS", "at most {} webhooks per account", self.cfg.max_webhooks);
-            let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "INSERT INTO dev_webhooks (account_id, url, description, event_types, secret_sealed, secret_hint) VALUES ($1, $2, $3, $4, $5, $6) RETURNING {WEBHOOK_COLUMNS}"
+            if !req.bot_id.is_empty() {
+                // Still theirs: a bot handed over meanwhile lost the webhooks of its previous owner.
+                lock_owned_bot(&mut tx, holder.account_id, auth.user_id).await?;
+            }
+            let holder_id = self.hold_webhooks(&mut tx, &ctx, holder).await?;
+            // One at a time per holder, so the limit cannot be raced past.
+            lock_limit(&mut tx, "dev-webhooks", holder_id).await?;
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE holder_id = $1").bind(holder_id).fetch_one(&mut *tx).await?;
+            ensure!(count < self.cfg.max_webhooks, precondition, "TOO_MANY_WEBHOOKS", "at most {} webhooks", self.cfg.max_webhooks);
+            let destination_id = Self::aim(&mut tx, &holder, &fields.url).await?.ok_or_else(webhook_not_found)?;
+            let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
+                "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint, destination_id) VALUES ($1, $2, $3, $4, $5, $6, $7)"
             )))
-            .bind(account_id)
+            .bind(holder_id)
             .bind(&fields.url)
             .bind(&fields.description)
             .bind(&fields.event_types)
-            .bind(self.seal_secret(&secret))
-            .bind(secrets::hint(&secret))
+            .bind(self.seal_key(secret.key()))
+            .bind(secret.hint())
+            .bind(destination_id)
             .fetch_one(&mut *tx)
             .await?;
             tx.commit().await?;
             self.subscribed.invalidate();
-            ok(CreateWebhookResponse { webhook: row.to_proto().into(), secret, ..Default::default() })
+            ok(CreateWebhookResponse { webhook: row.to_proto().into(), secret: secret.shown(), ..Default::default() })
         })
         .await
     }
@@ -427,19 +474,22 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, UpdateWebhookRequest>,
     ) -> ServiceResult<UpdateWebhookResponse> {
         handle(async {
-            let auth = ctx.require_session()?;
             let req = request.to_owned_message();
             let webhook = self.owned_webhook(&ctx, &req.webhook_id).await?;
             let fields = self.check_webhook(&req.url, &req.description, &req.event_types)?;
-            self.core.cache.rate_limit(&format!("dev-webhook-update:{}", auth.user_id), 120, Duration::from_secs(3600)).await?;
+            Self::check_may_hear(ctx.auth()?, &fields.event_types)?;
+            self.core.cache.rate_limit(&format!("dev-webhook-update:{}", budget_of(&ctx)?), 120, Duration::from_secs(3600)).await?;
             // Resuming — from a pause or from being disabled — starts with a clean record.
             let resumed = !req.paused && !webhook.is_active();
-            let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let mut tx = self.core.db.begin().await?;
+            let destination_id = Self::aim(&mut tx, &webhook.holder, &fields.url).await?.ok_or_else(webhook_not_found)?;
+            let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
                 "UPDATE dev_webhooks SET url = $2, description = $3, event_types = $4, status = CASE WHEN $5 THEN 'paused' ELSE 'active' END,
                         disabled_reason = CASE WHEN $5 THEN disabled_reason ELSE '' END,
                         consecutive_failures = CASE WHEN $6 THEN 0 ELSE consecutive_failures END,
-                        failing_since = CASE WHEN $6 THEN NULL ELSE failing_since END
-                 WHERE id = $1 RETURNING {WEBHOOK_COLUMNS}"
+                        failing_since = CASE WHEN $6 THEN NULL ELSE failing_since END,
+                        destination_id = $7
+                 WHERE id = $1",
             )))
             .bind(webhook.id)
             .bind(&fields.url)
@@ -447,8 +497,11 @@ impl WebhookService for Dev {
             .bind(&fields.event_types)
             .bind(req.paused)
             .bind(resumed)
-            .fetch_one(&self.core.db)
+            .bind(destination_id)
+            .fetch_optional(&mut *tx)
             .await?;
+            let row = row.ok_or_else(webhook_not_found)?;
+            tx.commit().await?;
             self.subscribed.invalidate();
             ok(UpdateWebhookResponse { webhook: row.to_proto().into(), ..Default::default() })
         })
@@ -475,11 +528,14 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, ListWebhooksRequest>,
     ) -> ServiceResult<ListWebhooksResponse> {
         handle(async {
-            let account_id = self.webhook_account(&ctx, request.bot_id).await?;
+            let holder = self.calling_holder(&ctx, request.bot_id).await?;
             let rows: Vec<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT {WEBHOOK_COLUMNS} FROM dev_webhooks WHERE account_id = $1 ORDER BY id"
+                "{} WHERE h.account_id = $1 AND h.consent_id IS NOT DISTINCT FROM $2 AND h.token_id IS NOT DISTINCT FROM $3 ORDER BY w.id",
+                select_webhooks("dev_webhooks")
             )))
-            .bind(account_id)
+            .bind(holder.account_id)
+            .bind(holder.consent_id)
+            .bind(holder.token_id)
             .fetch_all(&self.core.db)
             .await?;
             ok(ListWebhooksResponse { webhooks: rows.iter().map(WebhookRow::to_proto).collect(), ..Default::default() })
@@ -493,7 +549,6 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, DeleteWebhookRequest>,
     ) -> ServiceResult<DeleteWebhookResponse> {
         handle(async {
-            ctx.require_session()?;
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
             // The delivery log goes with it.
             sqlx::query("DELETE FROM dev_webhooks WHERE id = $1").bind(webhook.id).execute(&self.core.db).await?;
@@ -509,21 +564,21 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, RotateWebhookSecretRequest>,
     ) -> ServiceResult<RotateWebhookSecretResponse> {
         handle(async {
-            ctx.require_session()?;
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
             self.core.cache.rate_limit(&format!("dev-webhook-rotate:{}", webhook.id), 10, Duration::from_secs(3600)).await?;
-            let secret = secrets::generate(SecretKind::Webhook);
-            let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let secret = SigningSecret::generate();
+            let row: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
                 "UPDATE dev_webhooks SET previous_secret_sealed = secret_sealed, previous_secret_expires_at = $4, secret_sealed = $2, secret_hint = $3
-                 WHERE id = $1 RETURNING {WEBHOOK_COLUMNS}"
+                 WHERE id = $1",
             )))
             .bind(webhook.id)
-            .bind(self.seal_secret(&secret))
-            .bind(secrets::hint(&secret))
+            .bind(self.seal_key(secret.key()))
+            .bind(secret.hint())
             .bind(Utc::now() + self.cfg.secret_overlap())
-            .fetch_one(&self.core.db)
+            .fetch_optional(&self.core.db)
             .await?;
-            ok(RotateWebhookSecretResponse { webhook: row.to_proto().into(), secret, ..Default::default() })
+            let row = row.ok_or_else(webhook_not_found)?;
+            ok(RotateWebhookSecretResponse { webhook: row.to_proto().into(), secret: secret.shown(), ..Default::default() })
         })
         .await
     }
@@ -534,14 +589,13 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, PingWebhookRequest>,
     ) -> ServiceResult<PingWebhookResponse> {
         handle(async {
-            ctx.require_session()?;
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
             // Per caller, not per webhook: each ping is a request to somebody's server.
             self.core
                 .cache
-                .rate_limit(&format!("dev-webhook-ping:{}", ctx.user_id()?), 20, Duration::from_secs(60))
+                .rate_limit(&format!("dev-webhook-ping:{}", budget_of(&ctx)?), 20, Duration::from_secs(60))
                 .await?;
-            let delivery = self.ping(&webhook).await?;
+            let delivery = self.ping(&webhook).await?.ok_or_else(webhook_not_found)?;
             ok(PingWebhookResponse { delivery: delivery.to_proto(true).into(), ..Default::default() })
         })
         .await
@@ -593,16 +647,30 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, GetDeliveryRequest>,
     ) -> ServiceResult<GetDeliveryResponse> {
         handle(async {
-            let delivery = self.owned_delivery(&ctx, request.delivery_id).await?;
+            let (delivery, _) = self.owned_delivery(&ctx, request.delivery_id).await?;
             // The payload is what the event type's scopes protect elsewhere.
-            ensure!(
-                may_read(ctx.auth()?, &delivery.event_type),
-                denied,
-                "INSUFFICIENT_SCOPE",
-                "this token lacks the scopes of {} events",
-                delivery.event_type
-            );
+            ensure_readable(ctx.auth()?, &delivery)?;
             ok(GetDeliveryResponse { delivery: delivery.to_proto(true).into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn prove_webhook_host(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ProveWebhookHostRequest>,
+    ) -> ServiceResult<ProveWebhookHostResponse> {
+        handle(async {
+            ctx.require_own_credential()?;
+            let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
+            let challenged = self.challenge(&webhook, webhook.person_id).await?;
+            ok(ProveWebhookHostResponse {
+                result: challenged.result.into(),
+                attempt: challenged.attempt.to_proto().into(),
+                webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto().into(),
+                retry_at: opt_ts(challenged.retry_at()),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -613,9 +681,8 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, ReplayDeliveryRequest>,
     ) -> ServiceResult<ReplayDeliveryResponse> {
         handle(async {
-            ctx.require_session()?;
-            let original = self.owned_delivery(&ctx, request.delivery_id).await?;
-            let webhook = self.webhook(original.webhook_id).await?;
+            let (original, webhook) = self.owned_delivery(&ctx, request.delivery_id).await?;
+            ensure_readable(ctx.auth()?, &original)?;
             ensure!(
                 webhook.is_active(),
                 precondition,
@@ -624,9 +691,9 @@ impl WebhookService for Dev {
             );
             self.core
                 .cache
-                .rate_limit(&format!("dev-webhook-replay:{}", ctx.user_id()?), 60, Duration::from_secs(3600))
+                .rate_limit(&format!("dev-webhook-replay:{}", budget_of(&ctx)?), 60, Duration::from_secs(3600))
                 .await?;
-            let delivery = self.replay(&original).await?;
+            let delivery = self.replay(&original).await?.ok_or_else(webhook_not_found)?;
             ok(ReplayDeliveryResponse { delivery: delivery.to_proto(false).into(), ..Default::default() })
         })
         .await
@@ -634,8 +701,8 @@ impl WebhookService for Dev {
 }
 
 impl Dev {
-    /// A delivery of a webhook the caller may manage.
-    async fn owned_delivery(&self, ctx: &RequestContext, delivery_id: &str) -> AppResult<DeliveryRow> {
+    /// A delivery of a webhook the caller may manage, with the webhook.
+    async fn owned_delivery(&self, ctx: &RequestContext, delivery_id: &str) -> AppResult<(DeliveryRow, WebhookRow)> {
         let not_found = || AppError::not_found("DELIVERY_NOT_FOUND", "delivery not found");
         let row: DeliveryRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM dev_webhook_deliveries WHERE id = $1",
@@ -646,9 +713,13 @@ impl Dev {
         .await?
         .ok_or_else(not_found)?;
         // Somebody else's delivery does not exist as far as the caller is told.
-        self.owned_webhook(ctx, &row.webhook_id.to_string()).await.map_err(|_| not_found())?;
-        Ok(row)
+        let webhook = self.owned_webhook(ctx, &row.webhook_id.to_string()).await.map_err(|_| not_found())?;
+        Ok((row, webhook))
     }
+}
+
+fn ensure_readable(auth: &AuthContext, delivery: &DeliveryRow) -> AppResult<()> {
+    if may_read(auth, &delivery.event_type) { Ok(()) } else { Err(lacks_scopes(&delivery.event_type)) }
 }
 
 #[cfg(test)]

@@ -3,13 +3,13 @@
 use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events as core_events, jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
+use tokuly_core::{jobs::Turns, keys::Keys, outbound, prelude::*, wheres::NamedPlace};
 use tokuly_media::{
     assets::{self, image_from_json},
     text_links,
 };
 use tokuly_proto::{
-    common::{LatLng, PageInfo},
+    common::{LatLng, PageInfo, SubjectType},
     community::{self as pb, ModerationAction, Permission, RsvpAnswer},
     media::AssetPurpose,
 };
@@ -17,7 +17,6 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, Caller, Entry, permission_denied},
-    events::{self, EventAttended, EventChanged},
     model::{
         ATTENDEE_COLUMNS, AttendeeRow, CommunityRow, EVENT_TEXTS, EventRow, MAX_EDITS, attendance, community_columns,
         event_columns, level, revised,
@@ -216,9 +215,12 @@ impl Community {
         let core = &self.core;
         let organizers: Vec<Uuid> = rows.iter().map(|row| row.organizer_id).collect();
         let users = tokuly_identity::summaries(core, &organizers).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let attendees = self.attendees_apart(&self.blocked(access.user_id).await?, &ids).await?;
+        let comments =
+            core.comment_counts.apart(access.user_id, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &ids).await?;
         let mut mine: HashMap<Uuid, (AttendeeRow, i64)> = HashMap::new();
         if let Some(user_id) = access.user_id {
-            let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
             // The position on a waitlist counts who queued before the viewer.
             let answers: Vec<(Uuid, i32, Time, Option<Time>, Option<Time>, i64)> = sqlx::query_as(
                 "SELECT a.event_id, a.status, a.responded_at, a.queued_at, a.checked_in_at,
@@ -243,6 +245,7 @@ impl Community {
             .iter()
             .map(|row| {
                 let answer = mine.get(&row.id);
+                let apart = attendees.get(&row.id).copied().unwrap_or_default();
                 let can_manage = Self::manages_event(access, row);
                 let going = answer.is_some_and(|(answer, _)| answer.status == attendance::GOING);
                 let viewer = access.user_id.map(|_| pb::CalendarEventViewer {
@@ -278,16 +281,17 @@ impl Community {
                     online_url: if going || can_manage { row.online_url.clone() } else { String::new() },
                     cover: image_from_json(row.cover.as_ref()).into(),
                     capacity: row.capacity,
-                    going_count: row.going_count,
-                    waitlist_count: row.waitlist_count,
-                    interested_count: row.interested_count,
-                    attended_count: row.attended_count,
+                    places_left: (row.capacity > 0).then(|| (row.capacity - row.going_count).max(0)),
+                    going_count: (row.going_count + apart.going).max(0),
+                    waitlist_count: (row.waitlist_count + apart.waitlisted).max(0),
+                    interested_count: (row.interested_count + apart.interested).max(0),
+                    attended_count: (row.attended_count + apart.attended).max(0),
                     cancelled: row.is_cancelled(),
                     cancel_reason: row.cancel_reason.clone(),
                     like_count: row.like_count,
-                    comment_count: row.comment_count,
+                    comment_count: comments.of(row.id, row.comment_count),
                     created_at: ts(row.created_at),
-                    path: row.path(community),
+                    path: row.path(community).into(),
                     viewer: viewer.into(),
                     ..Default::default()
                 }
@@ -301,19 +305,12 @@ impl Community {
     }
 
     /// Tells the community's topic that an event changed (or went away).
-    /// The event travels as an outsider sees it: no viewer, no link.
+    /// Whoever shows it fetches it: who may, and its numbers for them, is
+    /// answered there.
     pub(crate) async fn push_event_changed(&self, community: &CommunityRow, event_id: Uuid) {
-        let outsider = Access::outsider(community.clone());
-        // Only a public community's events travel on the topic (see
-        // `pushable`); elsewhere followers fetch the event by its ID.
-        let event = match self.event_by_id(event_id).await {
-            Ok(Some(row)) if community.is_public() => self.render_event(&outsider, &row).await.ok(),
-            _ => None,
-        };
         let push = pb::CalendarEventChanged {
             community_id: community.id.to_string(),
             event_id: event_id.to_string(),
-            event: event.into(),
             ..Default::default()
         };
         self.push_topic(community.id, push).await;
@@ -375,7 +372,7 @@ impl Community {
         .bind(capacity)
         .fetch_one(&mut *tx)
         .await?;
-        event.link = text_links::posted(&mut tx, EVENT_TEXTS.table, event.id, &event.description).await?;
+        event.link = text_links::posted(&mut tx, &EVENT_TEXTS, event.id, &event.description).await?;
         sqlx::query("INSERT INTO community_event_attendees (event_id, user_id, status) VALUES ($1, $2, $3)")
             .bind(event.id)
             .bind(organizer)
@@ -385,19 +382,6 @@ impl Community {
         if let Some(id) = cover_id {
             assets::attach(&mut *tx, id, &cover_holder(event.id), shown).await?;
         }
-        core_events::emit(
-            &mut *tx,
-            events::EVENT_CREATED,
-            Key::of("community_event", event.id),
-            Some(organizer),
-            &EventChanged {
-                community_id: community.id,
-                event_id: event.id,
-                organizer_id: organizer,
-                public: community.is_public(),
-            },
-        )
-        .await?;
         tx.commit().await?;
         self.push_event_changed(community, event.id).await;
         Ok(event)
@@ -504,7 +488,7 @@ impl Community {
         .bind(&place_id)
         .fetch_one(&mut *tx)
         .await?;
-        text_links::edited(&mut tx, EVENT_TEXTS.table, event.id, &updated.description).await?;
+        text_links::edited(&mut tx, &EVENT_TEXTS, event.id, &updated.description).await?;
         if let Some((new_id, _)) = &cover {
             assets::replace(&mut tx, &cover_holder(event.id), new_id.as_slice(), shown).await?;
         }
@@ -925,14 +909,6 @@ impl Community {
             .bind(event.id)
             .execute(&mut **tx)
             .await?;
-        core_events::emit(
-            &mut **tx,
-            events::EVENT_ATTENDED,
-            Key::of("community_event", event.id),
-            Some(user_id),
-            &EventAttended { community_id: community.id, event_id: event.id, user_id, public: community.is_public() },
-        )
-        .await?;
         // The event's place, which its organiser named: not a position of the member.
         let spot = event.place_lat.zip(event.place_lng).and_then(|(lat, lng)| {
             self.core.wheres.named(NamedPlace {

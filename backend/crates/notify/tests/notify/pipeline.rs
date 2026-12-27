@@ -106,8 +106,14 @@ async fn fan_out_throughput() {
         let mut tx = core.db.begin().await.unwrap();
         for n in 0..REQUESTS {
             let text = Localized::same("Live");
-            let request = NotificationRequest::new(followers[n % 64], "live.started", text.clone(), text, "/live")
-                .subject(SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream);
+            let request = NotificationRequest::new(
+                followers[n % 64],
+                "live.started",
+                text.clone(),
+                text,
+                tokuly_core::pages::LIVE_STREAM.path(stream),
+            )
+            .subject(SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream);
             outbound::notify(&mut *tx, &request).await.unwrap();
         }
         if by_subject {

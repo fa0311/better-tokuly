@@ -27,18 +27,19 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike as _, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use tokuly_core::{
     db, events,
     jobs::{self, EnqueueOptions},
     prelude::*,
+    text_tables::TextTable,
 };
-use tokuly_media::assets;
+use tokuly_media::{assets, text_links};
 use tokuly_proto::{
     common::{AudienceRef, LocalizedText, Visibility},
     identity::*,
     media::AssetPurpose,
+    media::LinkPreview,
 };
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -127,16 +128,6 @@ pub fn reaches(visibility: i32, circle: Option<Uuid>, viewer: &Viewer) -> bool {
         Some(Visibility::VISIBILITY_CIRCLE) => tied && circle.is_some_and(|c| tie.circles.contains(&c)),
         _ => false,
     }
-}
-
-/// `identity.profile.updated`: what changed, so search and feeds can react
-/// to the parts they show.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProfileUpdated {
-    pub user_id: Uuid,
-    /// Groups that changed: `mbti`, `blood_type`, `pronouns`, `long_bio`,
-    /// `theme`, `visibility`, `oshi`, `tags`, `links`, `qa_cards`, `pinned_song`.
-    pub changed: Vec<String>,
 }
 
 // ───────────────────────────── prompts ─────────────────────────────
@@ -402,7 +393,22 @@ pub(crate) struct ExtrasRow {
     links_visibility: i32,
     long_bio_visibility: i32,
     pinned_song_visibility: i32,
+    /// Of the long bio.
+    #[sqlx(flatten)]
+    link: text_links::Link,
 }
+
+/// The long bios among the tables whose texts have cards.
+pub(crate) const TEXTS: TextTable = TextTable {
+    table: "profile_extras",
+    key: "user_id",
+    rows: "profile_extras",
+    text: "long_bio",
+    author: "user_id",
+    live: "true",
+    walked: true,
+    changed: None,
+};
 
 impl Default for ExtrasRow {
     /// What an account that never filled the プロフ帳 has: nothing, with the
@@ -425,13 +431,14 @@ impl Default for ExtrasRow {
             links_visibility: public,
             long_bio_visibility: public,
             pinned_song_visibility: public,
+            link: Default::default(),
         }
     }
 }
 
 const EXTRAS_COLUMNS: &str = "mbti, blood_type, pronouns, long_bio, theme, pinned_song, mbti_visibility, blood_type_visibility, \
     pronouns_visibility, zodiac_visibility, oshi_visibility, tags_visibility, links_visibility, long_bio_visibility, \
-    pinned_song_visibility";
+    pinned_song_visibility, link_url, link_preview, link_checked_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct OshiRow {
@@ -476,6 +483,8 @@ pub(crate) fn oshi_asset_holder(oshi_id: Uuid) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Extras {
     row: ExtrasRow,
+    /// The card of the first link in the long bio.
+    long_bio_link: Option<LinkPreview>,
     oshi: Vec<OshiRow>,
     tags: Vec<TagRow>,
     links: Vec<LinkRow>,
@@ -518,7 +527,7 @@ impl Extras {
         .bind(user_id)
         .fetch_all(&core.db)
         .await?;
-        Ok(Self { row, oshi, tags, links, cards, birthdate })
+        Ok(Self { long_bio_link: row.link.shown(core), row, oshi, tags, links, cards, birthdate })
     }
 
     /// The プロフ帳 as `viewer` sees it. The owner and moderators get every
@@ -591,6 +600,7 @@ impl Extras {
         }
         if shows(r.long_bio_visibility) {
             extras.long_bio = r.long_bio.clone();
+            extras.link_preview = self.long_bio_link.clone().into();
         }
         if shows(r.pinned_song_visibility) {
             extras.pinned_song = r.pinned_song.as_ref().and_then(|v| serde_json::from_value(v.clone()).ok()).into();
@@ -906,6 +916,9 @@ impl Identity {
         .bind(visibility)
         .execute(&mut *tx)
         .await?;
+        if let Some(long_bio) = &long_bio {
+            text_links::edited(&mut tx, &TEXTS, user_id, long_bio).await?;
+        }
         if let Some(oshi) = &oshi {
             replace_oshi(&mut tx, user_id, oshi, shown).await?;
         }
@@ -930,7 +943,7 @@ impl Identity {
             replace_cards(&mut tx, user_id, cards).await?;
         }
         if !changed.is_empty() {
-            emit_profile_updated(&mut tx, user_id, &changed).await?;
+            emit_user_updated(&mut tx, user_id).await?;
         }
         if links_to_check {
             jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id, again: false }, EnqueueOptions::default())
@@ -956,7 +969,7 @@ impl Identity {
             .bind(json)
             .execute(&mut *tx)
             .await?;
-        emit_profile_updated(&mut tx, user_id, &["pinned_song"]).await?;
+        emit_user_updated(&mut tx, user_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -973,13 +986,9 @@ async fn lock_extras(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-async fn emit_profile_updated(tx: &mut PgConnection, user_id: Uuid, changed: &[&str]) -> AppResult<()> {
-    let payload = ProfileUpdated { user_id, changed: changed.iter().map(|c| (*c).to_owned()).collect() };
-    events::emit(&mut *tx, "identity.profile.updated", Key::of("user", user_id), Some(user_id), &payload).await?;
-    // The account's public face changed: search rebuilds its document on this.
-    events::emit(&mut *tx, "identity.user.updated", Key::of("user", user_id), Some(user_id), &UserRef { user_id })
-        .await?;
-    Ok(())
+/// The account's public face changed: search rebuilds its document on this.
+async fn emit_user_updated(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    events::emit(&mut *tx, "identity.user.updated", Key::of("user", user_id), Some(user_id), &UserRef { user_id }).await
 }
 
 async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan], shown: assets::Shown) -> AppResult<()> {

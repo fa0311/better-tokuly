@@ -310,7 +310,6 @@ async fn people_grant_only_what_the_approved_copy_asks_for() {
     // A token is not a person consenting.
     let (_, secret) = personal_token(&ctx, &eve, &["identity:read"]).await;
     let token = with_token(&eve, &secret);
-    assert_eq!(open(&ctx, &token, &app_id).await.unwrap_err().reason, "SESSION_REQUIRED");
     assert_eq!(grant(&ctx, &token, &app_id, &["friends"]).await.unwrap_err().reason, "SESSION_REQUIRED");
 }
 
@@ -1072,7 +1071,7 @@ pub(crate) async fn mark(ctx: &Ctx, by: &TestUser, app_id: &str, adults_only: bo
 /// Where the application as a subject (a report's) is for `viewer`.
 async fn subject_path(ctx: &Ctx, viewer: Option<&TestUser>, app_id: &str) -> String {
     let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP;
-    ctx.app.core.subjects.resolve(kind, app_id, viewer.map(|person| person.id)).await.unwrap().path
+    ctx.app.core.subjects.resolve(kind, app_id, viewer.map(|person| person.id)).await.unwrap().path.into()
 }
 
 async fn in_store(ctx: &Ctx, person: &TestUser, app_id: &str) -> bool {
@@ -1130,6 +1129,138 @@ async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() 
         assert_eq!(subject_path(&ctx, Some(person), &app_id).await, page);
     }
     assert_eq!(mine(&ctx, &adult).await, [app_id]);
+}
+
+#[tokio::test]
+async fn every_token_is_told_the_same_of_the_store() {
+    let ctx = start().await;
+    let (dana, mod_) =
+        (ctx.app.user_aged("dana", Some(30)).await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let (adult, unsaid) = (ctx.app.user_aged("adult", Some(18)).await, ctx.app.user_aged("unsaid", None).await);
+    let blocker = ctx.app.user_aged("blocker", Some(18)).await;
+    let word = format!("w{}", &Uuid::now_v7().simple().to_string()[24..]);
+    let open_to_all = approved_named(&ctx, &dana, &mod_, &format!("{word} 割り勘")).await;
+    let for_adults = approved_named(&ctx, &dana, &mod_, &format!("{word} 飲み会")).await;
+    mark(&ctx, &mod_, &for_adults, true).await.unwrap();
+    // The adult uses both, the owner has a draft, and somebody blocked the developer.
+    for app_id in [&open_to_all, &for_adults] {
+        use_it(&ctx, &adult, app_id).await.unwrap();
+    }
+    let asking = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    use_it(&ctx, &adult, &asking).await.unwrap();
+    grant(&ctx, &adult, &asking, &["profile"]).await.unwrap();
+    developer_mode(&ctx, &dana, true).await;
+    block(&ctx, &blocker, &dana).await;
+
+    let mut told = Vec::new();
+    for person in [&adult, &unsaid, &dana, &blocker] {
+        // A scope of another domain: none is needed.
+        let token = with_token(person, &personal_token(&ctx, person, &["emoji:read"]).await.1);
+        let listed = store(&ctx, &token, &word, 0, "").await.unwrap();
+        assert_eq!(ids(&listed), [open_to_all.as_str()]);
+        let one = open(&ctx, &token, &asking).await.unwrap();
+        assert!(one.granted_scopes.is_empty() && !one.mine, "nothing of the person: {one:?}");
+        assert_eq!(one.mini_app.as_option().unwrap().app_id, asking);
+
+        // For adults only, a draft and one that never was: one answer.
+        let missing = open(&ctx, &token, &Uuid::now_v7().to_string()).await.unwrap_err();
+        assert_eq!(missing.reason, "MINI_APP_NOT_FOUND");
+        for refused in [open(&ctx, &token, &for_adults).await, open_draft(&ctx, &token, &asking).await] {
+            let refused = refused.unwrap_err();
+            assert_eq!((&refused.code, &refused.reason), (&missing.code, &missing.reason));
+            assert_eq!(refused.message, missing.message);
+        }
+        for method in ["ListMyMiniApps", "OpenMiniApp", "GrantMiniApp", "AuthorizeMiniApp", "RemoveMiniApp"] {
+            let request = serde_json::json!({});
+            let refused = call::<_, serde_json::Value>(&ctx, method, &token, &request).await.unwrap_err();
+            assert_eq!(refused.reason, "SESSION_REQUIRED", "{method}");
+        }
+        told.push((listed, one));
+    }
+    assert!(told.windows(2).all(|pair| pair[0] == pair[1]), "{told:?}");
+
+    // Their sessions see what they saw before.
+    assert_eq!(ids(&store(&ctx, &adult, &word, 0, "").await.unwrap()), [for_adults.as_str(), open_to_all.as_str()]);
+    assert_eq!(ids(&store(&ctx, &unsaid, &word, 0, "").await.unwrap()), [open_to_all.as_str()]);
+    assert_eq!(open(&ctx, &unsaid, &for_adults).await.unwrap_err().reason, "ADULTS_ONLY");
+    assert!(store(&ctx, &blocker, &word, 0, "").await.unwrap().mini_apps.is_empty());
+    let own = open(&ctx, &adult, &asking).await.unwrap();
+    assert_eq!((own.granted_scopes, own.mine), (vec!["profile".to_owned()], true));
+    open_draft(&ctx, &dana, &asking).await.expect("the owner's draft");
+}
+
+/// Page by page, and by the address of each: what is not in the store leaves no trace in any token's answers, a
+/// bot's and the developer's own included.
+#[tokio::test]
+async fn no_token_learns_of_what_is_not_in_the_store() {
+    let ctx = start().await;
+    let (dana, mod_) =
+        (ctx.app.user_aged("dana", Some(30)).await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let (adult, unsaid) = (ctx.app.user_aged("adult", Some(18)).await, ctx.app.user_aged("unsaid", None).await);
+    let word = format!("w{}", &Uuid::now_v7().simple().to_string()[24..]);
+    let named = async |name: &str| approved_named(&ctx, &dana, &mod_, &format!("{word} {name}")).await;
+    let older = named("割り勘").await;
+    let for_adults = named("飲み会").await;
+    mark(&ctx, &mod_, &for_adults, true).await.unwrap();
+    let taken = named("にせもの").await;
+    take_down(&ctx, &mod_, &taken, "spam").await.unwrap();
+    let newer = named("日程調整").await;
+    let waiting = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await.id;
+    set(
+        &ctx,
+        &dana,
+        &SetMiniAppManifestRequest { name: format!("{word} 審査中"), ..manifest(&waiting, LAUNCH_URL, &[]) },
+    )
+    .await;
+    submit(&ctx, &dana, &waiting).await.unwrap();
+
+    let bot = crate::bots::create_bot(&ctx, &dana, "Helper").await;
+    let mut tokens = vec![with_token(&dana, &crate::bots::bot_token(&ctx, &dana, &bot, &["emoji:read"]).await.1)];
+    for person in [&dana, &adult, &unsaid] {
+        tokens.push(with_token(person, &personal_token(&ctx, person, &["emoji:read"]).await.1));
+    }
+    let mut told = Vec::new();
+    for token in &tokens {
+        let first = store(&ctx, token, &word, 1, "").await.unwrap();
+        let next = first.page.as_option().unwrap().next_cursor.clone();
+        let second = store(&ctx, token, &word, 1, &next).await.unwrap();
+        assert_eq!((ids(&first), ids(&second)), (vec![newer.as_str()], vec![older.as_str()]), "no gap between them");
+        assert!(!second.page.as_option().unwrap().has_more, "and none after them");
+        let missing = open(&ctx, token, &Uuid::now_v7().to_string()).await.unwrap_err();
+        assert_eq!(missing.reason, "MINI_APP_NOT_FOUND");
+        for app_id in [&for_adults, &taken, &waiting] {
+            let refused = open(&ctx, token, app_id).await.unwrap_err();
+            assert_eq!(
+                (&refused.code, &refused.reason, &refused.message),
+                (&missing.code, &missing.reason, &missing.message)
+            );
+        }
+        told.push((first, second));
+    }
+    assert!(told.windows(2).all(|pair| pair[0] == pair[1]), "{told:?}");
+
+    // A suspended person's token reads nothing, the store included.
+    ctx.app.identity.set_banned(adult.id, Some("spam")).await.unwrap();
+    ctx.dev.on_account_event(&event("identity.user.banned", serde_json::json!({ "user_id": adult.id }))).await.unwrap();
+    assert_eq!(store(&ctx, &tokens[2], &word, 0, "").await.unwrap_err().reason, "TOKEN_REVOKED");
+    assert_eq!(open(&ctx, &tokens[2], &older).await.unwrap_err().reason, "TOKEN_REVOKED");
+}
+
+#[tokio::test]
+async fn a_token_that_used_up_the_store_leaves_the_others_and_the_person_theirs() {
+    let ctx = start().await;
+    let eve = ctx.app.user("eve").await;
+    let (busy, other) = (
+        with_token(&eve, &personal_token(&ctx, &eve, &["emoji:read"]).await.1),
+        with_token(&eve, &personal_token(&ctx, &eve, &["emoji:read"]).await.1),
+    );
+    let word = Uuid::now_v7().simple().to_string();
+    for _ in 0..120 {
+        store(&ctx, &busy, &word, 0, "").await.unwrap();
+    }
+    assert_eq!(store(&ctx, &busy, &word, 0, "").await.unwrap_err().reason, "RATE_LIMITED");
+    store(&ctx, &other, &word, 0, "").await.expect("another credential of the same person");
+    store(&ctx, &eve, &word, 0, "").await.expect("the person");
 }
 
 #[tokio::test]

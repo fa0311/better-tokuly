@@ -15,7 +15,7 @@ async fn app() -> TestApp {
 async fn empty(app: &TestApp) {
     sqlx::query(
         "TRUNCATE dev_oauth_clients, dev_oauth_consents, dev_oauth_device_grants, dev_oauth_codes, dev_oauth_access_tokens,
-                  dev_oauth_refresh_tokens, dev_oauth_revocation_barriers",
+                  dev_oauth_refresh_tokens, dev_oauth_revocation_barriers CASCADE",
     )
     .execute(&app.core.db)
     .await
@@ -34,7 +34,7 @@ async fn the_store_meets_the_storage_contract() {
         let (app, db, keys) = (&app, db.clone(), keys.clone());
         async move {
             empty(app).await;
-            OAuthStore::new(db, keys)
+            OAuthStore::new(db, keys, Default::default())
         }
     })
     // Spawned tasks: the atomicity checks race.

@@ -16,15 +16,46 @@ export interface MediaSession {
 
 export class MediaSessionError extends Error {
   constructor(
-    /** HTTP status of the handshake; 0 when the request never got an answer. */
+    /** HTTP status of the handshake; 0 when nothing answered or no connection came up. */
     readonly status: number,
   ) {
-    super(`media handshake failed (${status})`);
+    super(`media session failed (${status})`);
   }
 }
 
 /** How long to collect ICE candidates before sending the offer as it stands. */
 const GATHER_TIMEOUT_MS = 1500;
+
+/** How long a watched stream may take to connect before the caller plays it another way. */
+const CONNECT_TIMEOUT_MS = 10_000;
+
+/**
+ * Settles once media can flow. The handshake says only that both sides want to: on a network
+ * without a way for WebRTC, or while the system waits for the person to allow the local network
+ * (macOS), the connection stays unconnected without an error.
+ */
+function connected(connection: RTCPeerConnection, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (error?: Error) => {
+      clearTimeout(timer);
+      connection.removeEventListener("connectionstatechange", check);
+      signal.removeEventListener("abort", give);
+      if (error) reject(error);
+      else resolve();
+    };
+    const give = () => settle(new MediaSessionError(0));
+    const check = () => {
+      const state = connection.connectionState;
+      if (state === "connected") settle();
+      else if (state === "failed" || state === "closed") give();
+    };
+    const timer = setTimeout(give, CONNECT_TIMEOUT_MS);
+    connection.addEventListener("connectionstatechange", check);
+    signal.addEventListener("abort", give);
+    if (signal.aborted) give();
+    else check();
+  });
+}
 
 function gathered(connection: RTCPeerConnection): Promise<void> {
   if (connection.iceGatheringState === "complete") return Promise.resolve();
@@ -89,7 +120,8 @@ async function handshake(
 
 /**
  * Starts watching over WHEP. The returned session's tracks arrive on
- * `onTrack` as the connection comes up.
+ * `onTrack` as the connection comes up; the session itself comes once it is
+ * up, and fails with status 0 when it does not come up.
  */
 export async function watchOverWhep(
   whepUrl: string,
@@ -107,7 +139,19 @@ export async function watchOverWhep(
   });
   try {
     // The token is already part of the address the API hands out; the header covers servers that want it there.
-    return await handshake(connection, whepUrl, whepUrl.includes("?") ? "" : token, signal);
+    const session = await handshake(
+      connection,
+      whepUrl,
+      whepUrl.includes("?") ? "" : token,
+      signal,
+    );
+    try {
+      await connected(connection, signal);
+    } catch (error) {
+      session.close();
+      throw error;
+    }
+    return session;
   } catch (error) {
     connection.close();
     throw error;
@@ -128,7 +172,56 @@ function preferH264(transceiver: RTCRtpTransceiver): void {
   }
 }
 
-/** Publishes a camera or screen capture over WHIP with the stream key as bearer token. */
+/**
+ * How long the sound waits for the first picture: a camera that gives none must not make a silent
+ * stream. An encoder in hardware can take seconds for its first one, and the media server waits ten
+ * for every track.
+ */
+const PICTURE_TIMEOUT_MS = 8000;
+const PICTURE_CHECK_MS = 100;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether a picture has gone out. */
+async function pictureSent(connection: RTCPeerConnection): Promise<boolean> {
+  let sent = false;
+  (await connection.getStats()).forEach((stats) => {
+    if (stats.type === "outbound-rtp" && stats.kind === "video" && stats.framesSent > 0)
+      sent = true;
+  });
+  return sent;
+}
+
+/**
+ * Lets the sound out once the first picture is, or has not come in time. The media server holds back
+ * what comes before every track has begun and lines them up as if they had begun together: sound sent
+ * first is behind the picture in the recording from then on, or the picture is dropped
+ * (docs/domains/live.md, bluenviron/mediamtx issue 6701).
+ */
+async function soundAfterPicture(
+  connection: RTCPeerConnection,
+  sound: readonly { sender: RTCRtpSender; track: MediaStreamTrack }[],
+): Promise<void> {
+  const over = () =>
+    connection.connectionState === "closed" || connection.connectionState === "failed";
+  let deadline = Number.POSITIVE_INFINITY;
+  while (!over() && Date.now() < deadline) {
+    if (connection.connectionState === "connected") {
+      if (await pictureSent(connection)) break;
+      deadline = Math.min(deadline, Date.now() + PICTURE_TIMEOUT_MS);
+    }
+    await wait(PICTURE_CHECK_MS);
+  }
+  if (over()) return;
+  if (Date.now() >= deadline)
+    console.warn("No picture went out in time; the sound goes without it, and may be out of step.");
+  for (const { sender, track } of sound) await sender.replaceTrack(track);
+}
+
+/**
+ * Publishes a camera or screen capture over WHIP with the stream key as bearer token. Where there is
+ * a picture, the sound follows the first of it.
+ */
 export async function publishOverWhip(
   whipUrl: string,
   bearer: string,
@@ -136,15 +229,23 @@ export async function publishOverWhip(
   signal: AbortSignal,
 ): Promise<MediaSession> {
   const connection = new RTCPeerConnection();
-  for (const track of media.getTracks()) {
-    const transceiver = connection.addTransceiver(track, {
-      direction: "sendonly",
-      streams: [media],
-    });
-    if (track.kind === "video") preferH264(transceiver);
+  const init: RTCRtpTransceiverInit = { direction: "sendonly", streams: [media] };
+  const pictures = media.getVideoTracks();
+  const sound: { sender: RTCRtpSender; track: MediaStreamTrack }[] = [];
+  for (const track of pictures) preferH264(connection.addTransceiver(track, init));
+  for (const track of media.getAudioTracks()) {
+    if (pictures.length === 0) connection.addTransceiver(track, init);
+    else sound.push({ sender: connection.addTransceiver("audio", init).sender, track });
   }
   try {
-    return await handshake(connection, whipUrl, bearer, signal);
+    const session = await handshake(connection, whipUrl, bearer, signal);
+    if (sound.length > 0)
+      soundAfterPicture(connection, sound).catch((error: unknown) => {
+        // Closed meanwhile: there is nothing left to send.
+        if (connection.connectionState !== "closed")
+          console.warn("The sound of the broadcast could not be sent.", error);
+      });
+    return session;
   } catch (error) {
     connection.close();
     throw error;

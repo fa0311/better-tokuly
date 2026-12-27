@@ -35,9 +35,6 @@ pub const COMMENT_HIDDEN: &str = "engagement.comment.hidden";
 /// subject that takes several emoji per person, adding one says nothing
 /// about the others (`previous_kind` 0).
 pub const REACTION_CHANGED: &str = "engagement.reaction.changed";
-/// A user saved a subject or removed it from everything they saved.
-/// Payload: [`BookmarkChanged`].
-pub const BOOKMARK_CHANGED: &str = "engagement.bookmark.changed";
 /// A subject was shared. Payload: [`ShareRecorded`].
 pub const SHARE_RECORDED: &str = "engagement.share.recorded";
 
@@ -61,13 +58,16 @@ pub struct ReportCreated {
     /// label (「コメント」, 「メッセージ」, …) when it was withdrawn or is
     /// hidden from them.
     pub subject_title: String,
-    pub subject_path: String,
+    pub subject_path: tokuly_core::pages::PagePath,
     /// What the reporter received, as the owning domain kept it for
     /// moderation: for content edited or withdrawn since, every version
     /// (`[2版] before → after`). For the moderation team only; it is never
     /// shown to the reporter, and how long it is kept is the admin
     /// domain's decision.
     pub reported_content: String,
+    /// For content of another server: its address there. For the moderation team only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_url: Option<String>,
     /// For a message: what the members of its chat ask of the AI account there. For the moderation
     /// team only, like `reported_content`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,15 +163,6 @@ pub struct ReactionChanged {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BookmarkChanged {
-    pub user_id: Uuid,
-    pub subject_type: i32,
-    pub subject_id: Uuid,
-    /// Whether the user has the subject saved now.
-    pub saved: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShareRecorded {
     /// `None` for guests.
     pub user_id: Option<Uuid>,
@@ -196,6 +187,7 @@ pub const CONTENT_REMOVED: &str = "admin.content.removed";
 /// The owning domain deleted a subject for good. Payload:
 /// `tokuly_core::outbound::SubjectDeleted`.
 pub const SUBJECT_DELETED: &str = tokuly_core::outbound::SUBJECT_DELETED_TOPIC;
+pub const SUBJECT_EMPTIED: &str = tokuly_core::outbound::SUBJECT_EMPTIED_TOPIC;
 /// A moderator resolved the case the reports were filed into. Payload:
 /// [`ReportResolved`].
 pub const REPORT_RESOLVED: &str = "admin.report.resolved";
@@ -251,8 +243,9 @@ mod tests {
             category: "SPAM".into(),
             text: "宣伝です".into(),
             subject_title: "今日のランチ".into(),
-            subject_path: "/notes/abc".into(),
+            subject_path: tokuly_core::pages::NOTE.path("abc"),
             reported_content: "[2版] 今日のランチ → 昨日のランチ".into(),
+            original_url: None,
             chat_instructions: None,
             forward_to_remote: false,
         };

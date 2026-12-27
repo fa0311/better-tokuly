@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2630_federation_poll_results.sql`, API `tokuly.federation.v1`
+`2639_federation_actor_said_at.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -76,6 +76,22 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
   are notified. Staff silence, limit or suspend whole servers; anyone can hide a
   server for themselves.
 
+## Which version stands
+
+Servers send what changed (`Update`), several at once and again later when a delivery failed, so an older version can
+arrive last. It never replaces a newer one:
+
+| What | What tells the order |
+|---|---|
+| A post, with its poll | `updated` of the post; then `published` of the activity (Misskey sets it on each); a post without `updated` is older than an edited one, as Mastodon takes it. Of two edits nothing orders, the last to arrive stands |
+| Counts of a poll nothing above orders (Mastodon says no time) | the greater total: neither Mastodon nor Misskey takes a vote back. A poll that is over does not open again |
+| What a notification quotes of a reply or mention | `updated`, else `published`; an `Update` with neither tells of no edit |
+| An account | `published` of the activity, and a document its server was asked for before the kept one was asked for or told is not taken. Mastodon says no time: the last to arrive stands until the account is read again |
+| Likes, boosts and replies of our notes | nothing is said: they are counted here, one change of a note after the other |
+
+These times are the other server's own, at most as far ahead of ours as a signature's may be (`signatures::MAX_SKEW`);
+one further ahead counts as now.
+
 ## Polls
 
 A poll is a `Question` of ActivityStreams ([Vocabulary](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-question)):
@@ -134,10 +150,8 @@ the votes until then are in it, so a poll sends at most one every three minutes,
 No vote makes a delivery of its own. They go where an edit of the note goes, and to the servers of those who voted. `updated` is
 only there if the note was edited: Mastodon takes a newer one for an edit. An older `Update` of a note still on its way to a
 server that was down is dropped when there is a newer one (`federation_notes.newest_update`), so old counts never
-arrive after the results. An `Update` of a note waits while its `Create` is still to reach the same inbox, and looks again a
-minute after the next attempt at that; once the `Create` was taken or given up on it goes
-(`after_what_comes_first` in `delivery.rs`). Misskey answers 202 to the `Update` of a poll it does not have, drops it,
-and would show the counts of the later `Create`, none, for good.
+arrive after the results. A vote cast while the poll itself goes out is told like any other (see
+[what is said of a note](#what-is-said-of-a-note-and-when)).
 
 **Who sees the results when** holds on other servers as far as they can keep to it:
 
@@ -158,6 +172,40 @@ stays counted, as one of an erased account of this server does: a count that mov
 account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
 somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
 
+## What is said of a note, and when
+
+**Nothing before it is published.** Until then a vote, an edit or a withdrawal finds nothing that other servers have. The note
+is looked at once more when it is published (`look_once_more` in `publishing.rs`): one that is no longer everyone's is withdrawn, a
+newer text goes out as an `Update`, and newer counts, or the end, with the next `Update` of the poll, three minutes later. A vote is counted in
+the transaction that asks whether the note is published, so the two take turns (`publishing::lock`).
+
+**One after the other.** Other servers answer before they are done with what they took, and work on several at once. To each
+inbox, a `Create` or `Update` of a note therefore goes a minute after what was said of it before may have been taken
+(`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; an `Update` also waits while the `Create` has only
+failed so far, until that is taken or given up on. Other notes and other inboxes are not held up.
+
+**But a withdrawal does not wait for what was said before.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
+its author's lock goes at once, and what of the note was not sent yet never is. Where the note, or an edit of it, may have been taken in
+the three minutes before, or is being sent, the same `Delete` goes once more when those are over (`until_done_with`,
+`federation_deliveries.once_more`): a server that was not done with the note may have forgotten the first. "May have been
+taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood. A note that comes
+back goes a minute after the last `Delete`, the second one included.
+
+One thing it does wait for: a server that is still to be told of [a new key](#a-replaced-key) would refuse the `Delete` signed with
+it, so there it goes with everything else, ten minutes after that server took the `Update`.
+
+A note that comes back is not seen again on Mastodon: it keeps a `Tombstone` of the address and refuses every later `Create`.
+
+| | Mastodon 5.0.4 | Misskey 2026.12.0 |
+|---|---|---|
+| An `Update` before the `Create` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
+| A `Delete` before the `Create` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
+| A `Create` that failed there for a passing reason | | again after 60 to 72 seconds |
+| A second `Delete` | finds no note | finds no note |
+
+The farewell of a whole account (`Delete` of the actor) goes once. Misskey takes nothing signed by an account it was told is
+gone, so a `Create` it tries again after that is refused, and so would a second farewell be; Mastodon deletes the account.
+
 ## Moving an account
 
 An account moves to another one, here or elsewhere, as [FEP-7628](https://codeberg.org/fediverse/fep/src/branch/main/fep/7628/fep-7628.md)
@@ -173,10 +221,11 @@ the cache, and refused with a reason: it is the account itself (`MOVE_TARGET_IS_
 (`MOVE_TARGET_NOT_LINKED`), moved itself (`MOVE_TARGET_MOVED`), is suspended, or the last move is less than
 `TOKULY_FEDERATION_MOVE_COOLDOWN_DAYS` ago (30 by default, `MOVE_TOO_SOON`). Then:
 
-1. The move is recorded and the actor says `movedTo`; an `Update` goes to the followers' servers.
-2. `federation.send_move` reads the new account again. If it still confirms, the `Move` goes to the same servers. A server that does not answer is
+1. The move is recorded and the actor says `movedTo`; an `Update` goes to every server the account is known to
+   (`Audience::KnownTo`, [below](#a-replaced-key)).
+2. `federation.send_move` reads the new account again. If it still confirms, the `Move` goes to the followers' servers. A server that does not answer is
    asked again every five minutes for a day. If it no longer confirms, or the account was suspended or turned federation off meanwhile, the move
-   is taken back as if it had not been (no waiting either), an `Update` says so and the owner is told.
+   is taken back as if it had not been (no waiting either), an `Update` to the servers of step 1 says so and the owner is told.
 3. `federation.carry_followers` takes the followers here along, a page at a time: each follows the new account by the
    rules of any follow (blocks, a locked account, who may follow) and then no longer the old one. Where those rules refuse it, the old
    follow stays and the person is told where the account went. Who blocked the old account has the new one blocked too.
@@ -193,10 +242,17 @@ that one.
 | The new account there names the old one | by address only; its document says so up to three minutes later if it was read just before, and until then the move is refused here | by address only, at once |
 | Its people move over | at the `Move` | at the `Update` with `movedTo` already, so a move taken back before its `Move` has moved them |
 | Their follow of the old account | ends | stays |
+| Shows the old account as moved | until an `Update` without `movedTo`, or until it reads the actor again; until then nobody there can follow it (403) | until an `Update` without `movedTo`, or until it reads the actor again |
 | Another move of the same account | passed over for 7 days | passed over for 14 days |
 
-**Undone**, which takes the password too, it says `movedTo` no more and an `Update` tells it. Followers who went along do not come back, and the time until the next move counts
+**Undone**, which takes the password too, it says `movedTo` no more and an `Update` tells it to every server the account is known to: one whose people all went along has no
+follower left. Followers who went along do not come back, and the time until the next move counts
 from the last one, undone or not.
+
+Where the account lives changes in one transaction with the `Update` that says so. What the servers were last told is
+`federation_accounts.told_moved_to`. A move that ended while nobody could be told (the account was suspended, or the server's switch
+was off) is told by the hourly housekeeping, or when the suspension ends. An ordinary change of the profile (name, picture, words, the
+other accounts, the lock) goes to the followers' servers only.
 
 Whether an account moved is one row, read through `tokuly_identity::moves` by everything that publishes for an account or gives it a follower.
 
@@ -230,7 +286,7 @@ Mastodon defined for it, `suspended` (`toot:suspended`) in the actor's document.
 
 | | While suspended | When it ends |
 |---|---|---|
-| Sent | `Update(Person)` with `suspended: true`, to every server that may hold something of the account and to those of the accounts it follows or that asked to follow it (`Audience::KnowsKey`) | `Update(Person)` as the profile is, to the same servers |
+| Sent | `Update(Person)` with `suspended: true`, to every server the account is known to (`Audience::KnownTo`, [below](#a-replaced-key)) | `Update(Person)` as the profile is, to the same servers |
 | The actor | 200: `suspended`, the handle, the key and the inboxes, nothing else of the profile | as before |
 | WebFinger | answers | answers |
 | Outbox, collections, notes | 403, to a visitor and to a signed request alike | as before |
@@ -331,12 +387,12 @@ Emitted:
 - `federation.interaction.edited` — the post of a reply or mention was edited
   there and is still public: `body` is what its notifications quote now, `emojis` the
   custom emoji of its server that the body names (name and picture, served here),
-  `edited_at` the post's `updated` (never later than its arrival).
+  `edited_at` which version that is ([Which version stands](#which-version-stands)).
 
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
 `federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or
 account as it is now, so a repeated or late event changes nothing; withdrawals
-are handled while the server's switch is off too, publications are not):
+and changed profiles are handled while the server's switch is off too, publications are not):
 
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
   author federates and everyone may see it. Once published it is looked at
@@ -355,7 +411,7 @@ are handled while the server's switch is off too, publications are not):
 - `identity.user.deleted` — the account is taken off the fediverse like one
   turned off (`Delete(Person)`); its blocks, hidden servers and interactions go
   now, its key, publications and deliveries once nothing is left to deliver, and a replaced
-  key as [above](#a-replaced-key). Other servers are told for up to about two days.
+  key as [above](#a-replaced-key). Other servers are told for up to about two days, one that is suspended here too.
 - `identity.user.banned`, `identity.user.unbanned` — other servers are told how the
   account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
@@ -376,18 +432,46 @@ signed with the key it knows. So a replaced key is kept until each server has th
 (`LastWords` in `handover.rs`): the `Update` with the account's new key, and the farewell, to a server that never took
 that `Update`. Everything else is signed with the account's own key.
 
-- The `Update` goes to every server that may have checked a signature of the account's (`Audience::KnowsKey`). Whatever
-  else the account sends to a server waits until that server answered it, and ten minutes more: Misskey answers first and stores
-  the key afterwards. A server that is down holds up only what goes to itself.
-  A server that holds no note of the account and has nobody left who follows it, asks to, or whom it follows, is not known any
-  more and not told, although it may have the key from an earlier follow.
+- The `Update` goes to every server the account is known to (`Audience::KnownTo`, `federation_known_to`): each one
+  something of the account was ever queued for, and each one whose account asked to follow it, blocked it, answered,
+  liked or boosted a note of it, or voted in a poll of it. Such a server has read the actor and keeps its key,
+  whatever became of the follow or the note since. It is written down where it happens (`known_to.rs`), in the
+  transaction that queues the delivery or takes what came in, and an inbox is forgotten when it took the account's
+  farewell, which goes to the same inboxes, and when the account's federation is purged (its next actor is another one). A farewell that is taken after the account
+  was turned on again leaves the server known, also when it is off once more by then: that farewell is another one, and answers for itself.
+  What is written down is an address, one row for each inbox the account was reached at or heard from; an inbox
+  of an account stored here is written as the inbox that account says it shares (one delivery stands for the
+  accounts that name the same shared inbox, as ActivityPub has it). A row is told as it is, whatever the account
+  it came from names now and whether that account is still stored. Beside the rows, every account elsewhere that
+  still has to do with the account (it follows, is followed, asked to follow, blocked, liked, boosted, answered,
+  voted, or is named in a note of the account) is told where it is now, at the inbox it shares or else its own:
+  a server that moved its inboxes since is reached, and one whose only stored account was dropped stays known by
+  its row. Neither one inbox nor a host stands for a server: where each account has its own inbox, one may refuse
+  what another takes (the inbox of somebody who blocked the account), and the sites of one network share a host
+  and keep their own accounts. An inbox that is gone ends only its own delivery.
+  A block and what was done to a note stay stored when the account stops federating. They say where it is known
+  only while an address of their server is written down: a server that took the farewell has none and is not told
+  of a later key, and one it never reached is told where it is now.
+  A changed profile goes, besides the followers' servers, to those that do not have the key yet, at every address they
+  are known at (`handover::untold`). Migration 2633 is the
+  index the writing uses (an account by its inbox).
+  Whatever else the account sends to a server waits until that server answered the `Update`, and ten minutes more:
+  Misskey answers first and stores the key afterwards. A server that is down holds up only what goes to itself.
+  Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
+  believes the replaced key for whatever the account sends it later.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
-- `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
+- `federation_key_handovers` has one row a server (its host, no address): the key it took last. What waits for a
+  server looks again after the next attempt at any of its addresses, since it has the key once one of them took it. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
 - A replaced key is deleted when no server needs it: at once if none knew it, with the last answer otherwise, and at the
-  latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From
+  latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes),
+  counted from when the server [can be sent something](#what-could-not-be-sent). From
   then on it signs nothing, and the next hourly pass deletes it. A suspension or a farewell that has to be told in that
   time begins it again, for the servers still not told.
+- Turned off, the account owes those servers the farewell instead of the `Update`; turned on again, the `Update`
+  again. That one goes to every server the account is still known to: whoever did not take the farewell has the account as it was
+  before, and what was still to tell it (a key, the end of a move) was dropped. Each change takes back the one and queues the other in one transaction: the hourly pass lets go of a server
+  nothing is owed to, so there is no moment between the two.
 - Of an erased account, a replaced key stays only while the farewell is owed to a server that knows no newer one, no longer
   than that, and signs only the farewell: without it that server would keep the account and its posts. It goes with the
   last such delivery, or in the erasure itself when none is owed. The row has the key, its name and the day it was
@@ -396,7 +480,7 @@ that `Update`. Everything else is signed with the account's own key.
   ([a leaked key](../operate/configuration.md#a-leaked-federation-key)). A server not told by then does not believe
   the farewell: Misskey keeps the account.
 - A server that answers 401 to the replaced key has read the actor meanwhile, and gets the same again with the new one.
-- An account that moves says `movedTo` with the newest key in one `Update`, which also goes to servers that were not told of the key. The
+- An account that moves says `movedTo` with the newest key in one `Update`, and so does one that came back without `movedTo`. The
   `Move` waits until no `Update` of the account is on its way to that server, as it does without a new key.
 - Each key has an ID of its own: `<actor>#main-key`, after that `<actor>#key-<UUID>`. Misskey keeps a key in memory for
   twelve hours by its ID, whatever an `Update` says, and drops what the new key signs under the old ID.
@@ -407,6 +491,30 @@ What other servers do, seen with Mastodon 5.0.4 and Misskey 2026.12.0:
 |---|---|---|
 | Took the `Update` | believes the new key, and the old one no more | believes the new key at once, and the old one for up to twelve hours, until its memory of it ends |
 | Never got it | refuses the new key (401) while its copy of the account is less than a day old, then reads the actor again; believes the old one until then | never reads the actor again for it: believes the old key only |
+
+## What could not be sent
+
+Nothing goes to a server that staff suspended, and nothing to any while the operator's switch is off, but what takes
+something back, at once: the withdrawal of a note, signed with the account's own key, and the farewell of an account,
+signed [with the key that server knows](#a-replaced-key). An `Update` of an account that meets this is cancelled, and its address marked in the same
+transaction (`federation_known_to.missed_since`, `missed.rs`).
+
+- The hourly housekeeping tells the marked addresses that can be reached again how the account stands then, whatever
+  they missed and however often: one `Update` (the key, the profile, where the account lives, whether it is suspended).
+  It is signed and waited for as [after a new key](#a-replaced-key), so a server that knows only the replaced key
+  believes it, and what else goes there comes after it. An `Update` or a farewell that is queued for the address before
+  that takes the mark away.
+- A profile changed while the switch is off is queued as at any time, and so cancelled and marked. An unlock in that time
+  lets nobody in who waits elsewhere: the owner answers those requests.
+- A server that is let back (from suspended to anything else) is told by every account known there, also by one that
+  missed nothing of this: its people's follows ended with the suspension, and with them the changes of a profile.
+  `SetInstancePolicy` writes the moment down (`federation_instances.let_back_at`), and the housekeeping marks the
+  addresses. A name below it that another decision suspends has its turn when that one ends.
+- 500 addresses a pass, those that wait longest first, whichever accounts and servers they are of.
+- While an address of an account that is on is marked, the replaced key that server knows is kept. The mark of one that is
+  off or erased keeps nothing. `tokuly forget-replaced-keys` deletes replaced keys all the same.
+- What `told_suspended`, `told_moved_to` and `announced` say is what was queued for everyone; the mark is what one address
+  has not got of it.
 
 ## Notifications
 
@@ -473,7 +581,7 @@ hidden.
   a row for each change, waiting for nobody, and this makes one row a server of them again.
 - Timer `federation.reread_followers`, hourly — reads again the accounts of followers elsewhere not read for a
   week, 500 at most, those longest unread first, each by one process: one that moved goes quiet.
-- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought, and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
+- Timer `federation.housekeeping`, hourly — tells other servers of suspensions and their ends that no event brought and of moves that ended untold, tells servers [what they missed](#what-could-not-be-sent), and drops settled deliveries, notes that waited 30 days for the end of a suspension, replaced keys no server needs any more, turned-off accounts (their keys) a day
   after nothing is left to deliver, and remote actors that nobody here follows,
   is followed by or names in a published note.
 - Metric `tokuly.federation.posts_dropped` (attribute `cap`: `minute`, `day`).

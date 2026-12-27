@@ -115,12 +115,12 @@ impl MissionRow {
         // A mission that left the pool keeps working; only its text is generic.
         let def = pool::find(&self.mission_key);
         let (title, description, emoji, path, difficulty) = match def {
-            Some(def) => (def.title.proto(), def.description.proto(), def.emoji, def.path, def.difficulty),
+            Some(def) => (def.title.proto(), def.description.proto(), def.emoji, def.path.clone(), def.difficulty),
             None => (
                 localized_text("ミッション", "Mission"),
                 localized_text("", ""),
                 "🎯",
-                "",
+                None,
                 MissionDifficulty::MISSION_DIFFICULTY_UNSPECIFIED,
             ),
         };
@@ -141,7 +141,7 @@ impl MissionRow {
             completed_at: opt_ts(self.completed_at),
             claimed_at: opt_ts(self.claimed_at),
             rerolled: self.rerolled,
-            path: path.to_owned(),
+            path: path.map(String::from).unwrap_or_default(),
             ..Default::default()
         }
     }
@@ -520,7 +520,7 @@ impl Quest {
     async fn pay_mission(&self, mission: &MissionRow) -> AppResult<()> {
         if mission.reward_coins > 0 {
             let key = format!("quest.mission:{}", mission.id);
-            not_for_bots(
+            settled(
                 ledger::grant(
                     &self.core,
                     mission.user_id,
@@ -550,7 +550,7 @@ impl Quest {
         let Some(coins) = unpaid else { return Ok(()) };
         if coins > 0 {
             let key = format!("quest.daily_bonus:{user_id}:{}", clock::date_text(day));
-            not_for_bots(
+            settled(
                 ledger::grant(
                     &self.core,
                     user_id,
@@ -762,12 +762,12 @@ impl Quest {
     }
 }
 
-/// A grant the wallet refused because the player is a bot is settled as
-/// paid: a bot is owed nothing ([`ledger::NOT_FOR_BOTS`]).
-fn not_for_bots<T>(granted: AppResult<T>) -> AppResult<()> {
+/// A grant the wallet refused because the player has no wallet, a bot or an
+/// account erased meanwhile, is settled as paid: nothing is owed to them.
+fn settled<T>(granted: AppResult<T>) -> AppResult<()> {
     match granted {
         Ok(_) => Ok(()),
-        Err(e) if e.reason == ledger::NOT_FOR_BOTS => Ok(()),
+        Err(e) if ledger::has_no_wallet(&e) => Ok(()),
         Err(e) => Err(e),
     }
 }

@@ -9,13 +9,16 @@ export {
   holdNewest,
   type Versioned,
 } from "./held-once";
+export { pushInTurn, readInTurn } from "./in-turn";
 export {
   journal,
+  lookAtAll,
   pushAfter,
   pushAnswer,
   pushTo,
   pushToAll,
   readBeside,
+  readEachBeside,
   type Update,
 } from "./journal";
 export { changePages, everyPage, without, withoutUser } from "./lists";
@@ -31,6 +34,7 @@ export {
   shouldKeep,
   toKeptText,
 } from "./persist";
+export { goneFor, rememberGone, wasGone } from "./readings";
 export { forgetQueries, reread, rereadOnWelcome, type WelcomingConnection } from "./reread";
 export {
   type ClientSource,

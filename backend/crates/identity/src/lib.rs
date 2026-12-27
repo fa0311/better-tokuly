@@ -48,6 +48,7 @@ pub mod challenge;
 pub mod config;
 mod connections;
 pub mod device_accounts;
+pub mod existing;
 pub mod extras;
 pub mod handoff;
 pub mod link_check;
@@ -234,6 +235,7 @@ impl Identity {
         }));
         identity.register_jobs();
         identity.core.text_tables.register(users::TEXTS);
+        identity.core.text_tables.register(extras::TEXTS);
         identity.core.copies.register(&[
             Copied::json("users", "identity:avatar:", &["avatar"]),
             Copied::json("users", "identity:avatar-video:", &[]).and_text(&["avatar_video_url"]),

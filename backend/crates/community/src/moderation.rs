@@ -5,7 +5,7 @@ use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    events as core_events, outbound,
+    outbound,
     prelude::*,
     staff_looks::{Look, LookKind},
 };
@@ -17,15 +17,15 @@ use tokuly_proto::{
 use crate::{
     Community,
     access::{Access, permission_denied},
-    events,
     model::{
         BanRow, ChannelRow, CommunityRow, MemberRow, ReplyRow, ThreadRow, channel_columns, hidden, member_columns,
         reply_select, state, thread_columns,
     },
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice, PostNotice},
+    push::Left,
     render::View,
-    replies::{self, count_reply},
+    replies::count_reply,
     threads::{self, count_thread},
     validate,
 };
@@ -93,7 +93,7 @@ impl Post {
         }
     }
 
-    fn path(&self, community: &CommunityRow) -> String {
+    fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
         match self {
             Self::Thread(thread) => thread.path(community),
             Self::Reply(reply) => reply.path(community),
@@ -520,7 +520,7 @@ impl Community {
         modlog::record(&mut *tx, &entry).await?;
         tx.commit().await?;
         self.push_channels_changed(channel.community_id).await;
-        Ok(self.channel_proto(access, &updated, false))
+        self.render_channel(access, &updated).await
     }
 
     // ───────────────────────────── review ─────────────────────────────
@@ -715,12 +715,6 @@ impl Community {
         // A post held by the word filter was never public: restoring it is
         // its first appearance. One hidden after reports was announced before.
         let first_appearance = post.hidden_reason() == hidden::MUTED_WORD;
-        // Read before the transaction opens: inside it nothing waits for a
-        // second connection.
-        let reply_thread = match post {
-            Post::Reply(reply) if restore && first_appearance => self.thread_by_id(reply.thread_id).await?,
-            _ => None,
-        };
 
         let mut tx = self.core.db.begin().await?;
         let done = if restore {
@@ -739,17 +733,6 @@ impl Community {
                         count_thread(&mut tx, thread, 1, first_appearance).await?;
                         let visible = ThreadRow { state: state::VISIBLE, ..thread.clone() };
                         outbound::index(&mut *tx, threads::search_doc(community, &visible)).await?;
-                        if first_appearance {
-                            let (event_actor, event) = threads::created_event(community, thread);
-                            core_events::emit(
-                                &mut *tx,
-                                events::THREAD_CREATED,
-                                Key::of("thread", thread.id),
-                                event_actor,
-                                &event,
-                            )
-                            .await?;
-                        }
                     }
                     restored
                 }
@@ -765,17 +748,6 @@ impl Community {
                         > 0;
                     if restored {
                         count_reply(&mut tx, reply.thread_id, 1).await?;
-                        if let Some(thread) = &reply_thread {
-                            let (event_actor, event) = replies::created_event(community, thread, reply);
-                            core_events::emit(
-                                &mut *tx,
-                                events::REPLY_CREATED,
-                                Key::of("thread", thread.id),
-                                event_actor,
-                                &event,
-                            )
-                            .await?;
-                        }
                     }
                     restored
                 }
@@ -838,9 +810,13 @@ impl Community {
                 Post::Reply(reply) => {
                     if let Some(reply) = self.reply_by_id(reply.id).await? {
                         self.push_reply_created(community, &reply).await;
+                        self.push_hidden_replies_changed(&reply).await;
                     }
                 }
             }
+        }
+        if let (false, Post::Reply(reply)) = (restore, post) {
+            self.push_reply_removed(reply, Left::Deleted).await;
         }
         self.push_staff_queues(community.id).await;
         Ok(())

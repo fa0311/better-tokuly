@@ -17,11 +17,12 @@ const MAX_PAGE_SIZE: i64 = 100;
 const CONSENT_WINDOW: Duration = Duration::from_secs(300);
 
 impl Dev {
-    /// Holds one person to a number of consent requests per five minutes.
+    /// Holds one person (or, for what tokens may call, one credential) to a
+    /// number of consent requests per five minutes.
     /// Looking at a consent screen is cheap; approving writes a grant,
     /// announces it and mints a code, so it gets the smaller budget.
-    pub(crate) async fn limit_consent(&self, user_id: Uuid, what: &str, max: u32) -> AppResult<()> {
-        self.core.cache.rate_limit(&format!("dev-consent-{what}:{user_id}"), max, CONSENT_WINDOW).await
+    pub(crate) async fn limit_consent(&self, caller: Uuid, what: &str, max: u32) -> AppResult<()> {
+        self.core.cache.rate_limit(&format!("dev-consent-{what}:{caller}"), max, CONSENT_WINDOW).await
     }
 }
 
@@ -189,6 +190,20 @@ impl AuthorizationService for Dev {
             let info = page.finish(&mut rows, |row| row.0);
             let app_ids: Vec<Uuid> = rows.iter().map(|row| row.1).collect();
             let mut apps = self.public_apps(&app_ids).await?;
+            // One line stands for every consent of the application, and so for the webhooks of each.
+            let consents: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT listed_id, client_id::uuid FROM dev_oauth_consents
+                 WHERE subject = $1::text AND client_id = ANY($2::uuid[]::text[]) ORDER BY listed_id",
+            )
+            .bind(user_id.to_string())
+            .bind(&app_ids)
+            .fetch_all(&self.core.db)
+            .await?;
+            let mut held = self.held_webhooks(&consents.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
+            let mut webhooks_of = |app_id: Uuid| -> Vec<HeldWebhook> {
+                let of_app = consents.iter().filter(|(_, app)| *app == app_id);
+                of_app.filter_map(|(id, _)| held.remove(id)).flatten().collect()
+            };
             let apps = rows
                 .into_iter()
                 .filter_map(|(_, app_id, granted, authorized_at, last_used_at)| {
@@ -197,6 +212,7 @@ impl AuthorizationService for Dev {
                         scopes: scopes::describe(&granted),
                         authorized_at: ts(authorized_at),
                         last_used_at: opt_ts(last_used_at),
+                        webhooks: webhooks_of(app_id),
                         ..Default::default()
                     })
                 })
@@ -214,7 +230,7 @@ impl AuthorizationService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let app_id = parse_id(request.app_id)?;
-            let revoked = self.revoke_authorization(app_id, user_id, "user", Some(user_id)).await?;
+            let revoked = self.revoke_authorization(app_id, user_id, Some(user_id)).await?;
             ensure!(revoked, not_found, "AUTHORIZATION_NOT_FOUND", "this application has no access to your account");
             self.identity
                 .log_security_event(

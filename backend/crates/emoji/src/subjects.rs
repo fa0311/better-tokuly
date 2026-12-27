@@ -156,7 +156,7 @@ impl ProfileExtension for AuthorCard {
             text: Some(LocalizedText { ja: format!("{count}個"), en: format!("{count} emoji"), ..Default::default() })
                 .into(),
             image: serde_json::from_value::<tokuly_proto::common::Image>(image.clone()).ok().into(),
-            path: format!("/emoji?author={owner}"),
+            path: tokuly_core::pages::emoji_by(owner).into(),
             data: [("count".to_owned(), count.to_string()), ("newest".to_owned(), names.join(" "))]
                 .into_iter()
                 .collect(),

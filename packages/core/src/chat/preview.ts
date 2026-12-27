@@ -1,5 +1,6 @@
 import { chat, type common, media, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { byteSize } from "../format/bytes";
 import { type NamedLink, textInLine } from "../link-cards";
 import type { WhyNotWrite } from "./model";
 import { personId, type Shown, type Who } from "./person";
@@ -9,6 +10,23 @@ import { chatTimes, playTime } from "./text";
 export interface Reader {
   myId: string;
   who: Who;
+}
+
+type AttachmentWord = "photo" | "video" | "voice" | "file";
+
+/** What people call an attachment of this kind: a picture that moves is a photo to them too. */
+function wordOf(kind: media.AssetKind): AttachmentWord {
+  switch (kind) {
+    case media.AssetKind.IMAGE:
+    case media.AssetKind.ANIMATION:
+      return "photo";
+    case media.AssetKind.VIDEO:
+      return "video";
+    case media.AssetKind.AUDIO:
+      return "voice";
+    default:
+      return "file";
+  }
 }
 
 /**
@@ -80,7 +98,10 @@ export function chatSentences(i18n: I18n) {
     const targets = namesOf(event.targets, reader);
     switch (event.type) {
       case chat.SystemEventType.GROUP_CREATED:
-        return t("system.groupCreated", { actor, name: event.text });
+        // The server does not know a secret group's name.
+        return event.text
+          ? t("system.groupCreated", { actor, name: event.text })
+          : t("system.secretGroupCreated", { actor });
       case chat.SystemEventType.MEMBERS_ADDED:
         return t("system.membersAdded", { actor, targets });
       case chat.SystemEventType.JOIN_APPROVED:
@@ -92,7 +113,10 @@ export function chatSentences(i18n: I18n) {
       case chat.SystemEventType.MEMBER_REMOVED:
         return t("system.memberRemoved", { actor, targets });
       case chat.SystemEventType.GROUP_RENAMED:
-        return t("system.renamed", { actor, name: event.text });
+        // What a secret group is called only its devices can read.
+        return event.text
+          ? t("system.renamed", { actor, name: event.text })
+          : t("system.secretGroupRenamed", { actor });
       case chat.SystemEventType.ICON_CHANGED:
         return t("system.iconChanged", { actor });
       case chat.SystemEventType.OWNER_CHANGED:
@@ -146,22 +170,46 @@ export function chatSentences(i18n: I18n) {
     }
   }
 
-  /** What a media message holds, in a word ("写真", "動画 2件"). */
+  /** What a media message holds: every kind there is, in the order it was sent ("📷 写真 2枚 🎬 動画"). */
   function attachmentsText(attachments: media.Attachment[]): string {
-    const first = attachments[0];
-    if (!first) return t("preview.media");
-    const count = attachments.length;
-    switch (first.kind) {
-      case media.AssetKind.IMAGE:
-      case media.AssetKind.ANIMATION:
+    const [only] = attachments;
+    if (!only) return t("preview.media");
+    if (attachments.length === 1 && only.fileName && wordOf(only.kind) === "file")
+      return only.fileName;
+    const counts = new Map<AttachmentWord, number>();
+    for (const { kind } of attachments)
+      counts.set(wordOf(kind), (counts.get(wordOf(kind)) ?? 0) + 1);
+    // Each begins with its emoji, which tells where the next one starts.
+    return [...counts].map(([word, count]) => kindText(word, count)).join(" ");
+  }
+
+  function kindText(word: AttachmentWord, count: number): string {
+    switch (word) {
+      case "photo":
         return count > 1 ? t("preview.photos", { count }) : t("preview.photo");
-      case media.AssetKind.VIDEO:
+      case "video":
         return count > 1 ? t("preview.videos", { count }) : t("preview.video");
-      case media.AssetKind.AUDIO:
+      case "voice":
         return t("preview.voice");
-      default:
-        return count > 1 ? t("preview.files", { count }) : first.fileName || t("preview.file");
+      case "file":
+        return count > 1 ? t("preview.files", { count }) : t("preview.file");
     }
+  }
+
+  /**
+   * What a report of a secret talk's message says of it: only the devices can read it, so the report
+   * brings its words, and of a file or a stamp what it is.
+   */
+  function reportedText(message: Pick<chat.Message, "text" | "stamp" | "attachments">): string {
+    if (message.stamp) return `[${message.stamp.name}]`;
+    const files = message.attachments.map((attachment) =>
+      [
+        attachmentsText([attachment]),
+        attachment.contentType,
+        byteSize(attachment.sizeBytes, i18n.language),
+      ].join(", "),
+    );
+    return [...files.map((file) => `[${file}]`), message.text].filter(Boolean).join(" ");
   }
 
   /**
@@ -290,6 +338,7 @@ export function chatSentences(i18n: I18n) {
     systemText,
     callText,
     attachmentsText,
+    reportedText,
     contentText,
     previewText,
     replyText,

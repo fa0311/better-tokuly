@@ -37,7 +37,7 @@ use crate::{
     follow_requests::{self, hold_followers},
     inbox::Answer,
     instances::{Policy, covering_hosts},
-    notes,
+    known_to, notes,
     remote::{ACTOR_COLUMNS, FetchError, RemoteActor, parse_address},
     successor::Successor,
 };
@@ -629,7 +629,8 @@ impl Federation {
         if accepted {
             // Someone who hides the server follows its accounts without reading them.
             if !self.hides(&mut tx, user_id, &signer.host).await? {
-                self.timeline().add_reader(&mut tx, user_id, &signer.author()).await?;
+                let author = self.actor_kept(&mut tx, &signer.uri).await?.author();
+                self.timeline().add_reader(&mut tx, user_id, &author).await?;
             }
         } else {
             self.timeline().remove_reader(&mut tx, user_id, Some(&signer.uri)).await?;
@@ -664,6 +665,8 @@ impl Federation {
             .bind(&signer.uri)
             .execute(&mut *tx)
             .await?;
+            // It read the actor to block it.
+            known_to::heard_from(&mut tx, user_id, signer).await?;
             // They no longer take anything from here; nothing to tell them.
             sqlx::query("DELETE FROM federation_following WHERE user_id = $1 AND actor_uri = $2")
                 .bind(user_id)

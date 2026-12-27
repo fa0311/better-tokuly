@@ -90,24 +90,29 @@ pub fn chat_message(to: &TestUser, from: &TestUser) -> NotificationRequest {
         "chat.message",
         Localized::new("新着メッセージ", "New message"),
         Localized::new("やっほー！", "Hi there!"),
-        "/chat/42",
+        tokuly_core::pages::chat_conversation("42"),
     )
     .actor(from.id)
 }
 
 /// A signal about the call `from` made to `to`; a ring ends after 45 seconds.
 pub fn call(to: &TestUser, from: &TestUser, signal: CallSignal) -> NotificationRequest {
-    let request =
-        NotificationRequest::new(to.id, "chat.call", Localized::same("call"), Localized::same("…"), "/chat/42")
-            .actor(from.id)
-            .collapse(format!("call:{}", from.id))
-            .push_only()
-            .call(signal);
+    let request = NotificationRequest::new(
+        to.id,
+        "chat.call",
+        Localized::same("call"),
+        Localized::same("…"),
+        tokuly_core::pages::chat_conversation("42"),
+    )
+    .actor(from.id)
+    .collapse(format!("call:{}", from.id))
+    .push_only()
+    .call(signal);
     if signal == CallSignal::Ring { request.urgent().ttl(45) } else { request }
 }
 
 pub fn sos(to: &TestUser, from: &TestUser) -> NotificationRequest {
-    NotificationRequest::new(to.id, "geo.sos", Localized::same("SOS"), Localized::same("…"), "/map")
+    NotificationRequest::new(to.id, "geo.sos", Localized::same("SOS"), Localized::same("…"), tokuly_core::pages::MAP)
         .actor(from.id)
         .collapse(format!("geo.sos:{}", from.id))
         .urgent()
@@ -364,7 +369,7 @@ pub const INBOX_CLEAR: &str = "tokuly.notify.v1.InboxService/ClearNotifications"
 
 /// A notification of `kind` for `to`, without an actor.
 pub fn notice(to: &TestUser, kind: &str, title: &str) -> NotificationRequest {
-    NotificationRequest::new(to.id, kind, Localized::same(title), Localized::same("…"), "/somewhere")
+    NotificationRequest::new(to.id, kind, Localized::same(title), Localized::same("…"), tokuly_core::pages::HOME)
 }
 
 /// Fills an inbox with `titles`, oldest first, one second apart, and returns the entry IDs.

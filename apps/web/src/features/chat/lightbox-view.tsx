@@ -142,10 +142,19 @@ export function LightboxView({
         },
         // At the top, clear of a video's controls.
         controls: () =>
-          item?.once && (
+          item?.once ? (
             <p className="pointer-events-none absolute top-4 right-20 left-4 text-sm font-bold text-white">
               {item.caption}
             </p>
+          ) : (
+            item?.note && (
+              <p
+                data-testid="viewer-note"
+                className="pointer-events-none absolute top-0 right-32 left-20 flex h-14 items-center text-xs font-bold text-white"
+              >
+                {item.note}
+              </p>
+            )
           ),
         // A double tap, a pinch or the wheel zooms: the toolbar keeps to saving and closing.
         buttonZoom: () => null,
@@ -161,6 +170,7 @@ export function LightboxView({
         ),
         slide: ({ slide, offset }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
+          if (entry?.waiting) return entry.waiting;
           return entry?.attachment.kind === media.AssetKind.VIDEO ? (
             <LightboxVideo
               key={entry.key}
@@ -201,13 +211,6 @@ export function LightboxVideo({
   onPlaying?(): void;
 }) {
   const element = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const video = element.current;
-    if (!video) return;
-    if (current) void video.play()?.catch(() => {});
-    else video.pause();
-  }, [current]);
   const info = attachment.video;
   // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
   const hlsUrl = info?.hlsUrl || (isStream(attachment.url) ? attachment.url : "");
@@ -218,11 +221,21 @@ export function LightboxVideo({
     if (element.current && source) return attachVideo(element.current, source);
   }, [source]);
 
+  // After the address is set: setting one ends a `play()` from before. A stream gets its own later,
+  // when its player has loaded, and starts by `autoPlay`.
+  useEffect(() => {
+    const video = element.current;
+    if (!video || !source) return;
+    if (current) void video.play()?.catch(() => {});
+    else video.pause();
+  }, [current, source]);
+
   return (
     <video
       ref={element}
       poster={pictureUrl(info?.poster, window.innerWidth) || undefined}
       controls
+      autoPlay={current}
       playsInline
       onLoadedData={onPlaying}
       className="size-full object-contain"

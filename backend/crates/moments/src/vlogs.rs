@@ -27,7 +27,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
     subject::Seen,
-    wheres::Where,
+    wheres::ReadNumber,
 };
 use tokuly_identity::users;
 use tokuly_media::assets;
@@ -72,7 +72,7 @@ pub fn vlog_holder(vlog_id: Uuid) -> String {
 }
 
 /// Where a vlog opens in the apps.
-pub fn vlog_path(vlog_id: Uuid) -> String {
+pub fn vlog_path(vlog_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::VLOG.path(vlog_id)
 }
 
@@ -601,8 +601,8 @@ impl Moments {
     }
 
     /// The vlogs as `viewer` sees them; those of others are recorded as
-    /// shown to them.
-    pub(crate) async fn render_vlogs(&self, viewer: Uuid, rows: &[VlogRow]) -> AppResult<Vec<Vlog>> {
+    /// shown to them. `read`: begun before the rows were read.
+    pub(crate) async fn render_vlogs(&self, viewer: Uuid, rows: &[VlogRow], read: ReadNumber) -> AppResult<Vec<Vlog>> {
         let core = &self.core;
         let people: Vec<Uuid> = rows.iter().map(|vlog| vlog.user_id).collect();
         let names = tokuly_identity::summaries(core, &people).await?;
@@ -623,7 +623,7 @@ impl Moments {
                     posted_at: ts(row.posted_at),
                     date: row.date.to_string(),
                     hour: i32::from(row.hour),
-                    r#where: wheres.get(&row.id).map(Where::to_proto).into(),
+                    r#where: wheres.get(&row.id).map(|place| place.to_proto(read)).into(),
                     mine,
                     adults_only: row.adults_only,
                     audience: if mine { audience_enum(row.audience).into() } else { Default::default() },

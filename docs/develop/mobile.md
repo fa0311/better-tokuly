@@ -47,6 +47,10 @@ is its own duty:
   not answer waits until it said whose session it is), on a sign-out, when the
   server ended the session and when the account is taken off the list, and tells each feature which sessions are left
   (`keepOnly(sessionIds)` of `lifecycle.ts`).
+- **Files go up from the disk**, by `features/media/upload.ts` and nothing else: the system's own transfer sends a file
+  or a part of it. A file read into JavaScript and sent with `fetch` or XMLHttpRequest is in the Java heap more than once,
+  which ends the app at some 60 MB. `uploadPicked` is for what nothing resumes (a profile picture), `uploadFile` for
+  what goes on from its kept `UploadState` (a post, a chat message).
 - **Everything belongs to the account that started it.** An upload, a post in progress, a
   playback or view report is only ever sent as that account, stops when another takes over, and
   is thrown away when the account leaves the device.
@@ -62,7 +66,8 @@ is its own duty:
   token it still holds goes out, and any other is refused (`ACCOUNT_LEFT`). A sign-out waits behind
   a switch on its way and ends the account that was in use when it was asked.
 - A signed-out session's token is kept until the server has ended the session, and with it its push
-  registrations.
+  registrations. That needs no access token: a sign-out long after the last request ends the
+  session as well.
 
 ## Consent
 

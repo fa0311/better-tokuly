@@ -160,9 +160,10 @@ async fn a_takedown_removes_a_question_for_everyone() {
             "QUESTION_NOT_FOUND"
         );
         let (subjects, role) = (&ctx.app.core.subjects, ctx.app.site_role(viewer));
-        let resolved =
-            subjects.resolve_asked_for(SubjectType::SUBJECT_TYPE_QUESTION, &taken.id, Some(viewer.id), &role).await;
-        assert_eq!(resolved.unwrap_err().reason, "SUBJECT_NOT_FOUND");
+        for kind in [SubjectType::SUBJECT_TYPE_QUESTION, SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION] {
+            let resolved = subjects.resolve_asked_for(kind, &taken.id, Some(viewer.id), &role).await;
+            assert_eq!(resolved.unwrap_err().reason, "SUBJECT_NOT_FOUND");
+        }
     }
     let events = ctx.new_events().await;
     assert_eq!(
@@ -258,6 +259,9 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
             .iter()
             .any(|e| e.topic == "ask.answer.deleted" && e.data["question_id"] == serde_json::json!(image_only.id))
     );
+    let emptied: Vec<_> =
+        events.iter().filter(|e| e.topic == "subject.emptied").map(|e| e.data["subject_id"].clone()).collect();
+    assert_eq!(emptied, [serde_json::json!(image_only.id)], "what people gave it went too; the other lost a picture");
     // The second keeps its text.
     let kept: GetQuestionResponse = ctx
         .call(
@@ -362,7 +366,9 @@ async fn the_purge_counts_from_the_day_something_was_removed() {
     assert!(!exists("ask_questions", &question.id).await);
     assert!(!exists("ask_prompt_responses", &response.id).await);
     for gone in [&question.id, &response.id] {
-        assert!(ctx.app.subject_deleted(tokuly_proto::common::SubjectType::SUBJECT_TYPE_QUESTION, gone).await);
+        for kind in [SubjectType::SUBJECT_TYPE_QUESTION, SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION] {
+            assert!(ctx.app.subject_deleted(kind, gone).await, "{kind:?}");
+        }
     }
     assert!(!tokuly_media::assets::is_attached(&ctx.app.core, picture.id).await.unwrap());
 

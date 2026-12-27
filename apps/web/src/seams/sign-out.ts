@@ -34,6 +34,7 @@ export const KEPT_STORAGE: Readonly<Record<string, string>> = {
   "tokuly.theme": "the look of this browser",
   "tokuly.dopa": "the look of this browser",
   "tokuly.signedIn": "the session's own hint, removed by stores/session.ts",
+  "tokuly.signOutOwed": "owed: a sign-out the server has not answered",
   "tokuly.accountChanged": "tabs telling each other of a switch",
   "tokuly.push.registration": "the push subscription, taken back before the sign-out",
   "tokuly.nudge.": "this browser's answers to the offers of push and the app",

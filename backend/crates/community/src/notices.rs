@@ -255,7 +255,7 @@ pub fn join_request(
             format!("{}さんが参加したがっているよ", display_name(requester)),
             format!("{} wants to join", display_name(requester)),
         ),
-        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Requests),
+        tokuly_core::pages::community::requests(&community.handle),
     )
     .actor(requester_id)
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)
@@ -364,7 +364,7 @@ pub fn moderation(
     recipient: Uuid,
     community: &CommunityRow,
     title: &str,
-    path: String,
+    path: tokuly_core::pages::PagePath,
     notice: &PostNotice,
 ) -> NotificationRequest {
     let post = excerpt(title, 40);
@@ -414,7 +414,7 @@ pub fn review(recipient: Uuid, community: &CommunityRow) -> NotificationRequest 
             format!("A post in {} is waiting for review", community.name),
         ),
         Localized::new("非表示になった投稿を確認してね", "Have a look at the hidden post"),
-        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Queue),
+        tokuly_core::pages::community::queue(&community.handle),
     )
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)
     .collapse(format!("community.review:{}", community.id))
@@ -443,7 +443,7 @@ pub fn author_revealed(
             format!("「{}」・理由: {reason}", excerpt(thread_title, 40)),
             format!("\"{}\" · reason: {reason}", excerpt(thread_title, 40)),
         ),
-        tokuly_core::pages::community::staff(&community.handle, tokuly_core::pages::community::Staff::Log),
+        tokuly_core::pages::community::log(&community.handle),
     )
     .actor(actor_id)
     .subject(SubjectType::SUBJECT_TYPE_COMMUNITY, community.id)

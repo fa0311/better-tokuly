@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
 import { Code, ConnectError, type chat, type geo, type social } from "@tokuly/api";
 import { personId } from "../chat/person";
+import { dropQuery } from "../drops/queries";
 import type { FoundPost } from "../happenings/find";
 import { type ClientSource, everyPage, pushAfter } from "../query";
 import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
@@ -24,6 +25,7 @@ export type FoundSubject =
   | { kind: "group"; userIds: string[] }
   | { kind: "place"; place: geo.Place }
   | ({ kind: "post" } & FoundPost)
+  | { kind: "drop"; drop: geo.Drop; point: MapPoint }
   | { kind: "at"; point: MapPoint };
 
 /** The services a subject is asked of. */
@@ -31,6 +33,7 @@ export interface SubjectClients {
   safety(): SosClient;
   locations: ClientSource<typeof geo.LocationService>;
   places: ClientSource<typeof geo.PlaceService>;
+  drops: ClientSource<typeof geo.DropService>;
   friends: ClientSource<typeof social.FriendService>;
   conversations: ClientSource<typeof chat.ConversationService>;
   /** A post where the viewer's map has it (`findPost` of `../happenings`, with the app's own answers). */
@@ -112,6 +115,12 @@ export async function findSubject(
       const post = postOf(id);
       const found = post && (await clients.post(post));
       return found && { kind, ...found };
+    }
+    case "drop": {
+      const query = { ...dropQuery(clients.drops, id), staleTime: 0 };
+      const drop = await ifThere(queryClient.fetchQuery(query));
+      const point = drop?.where?.point;
+      return drop && point ? { kind, drop, point: { lat: point.lat, lng: point.lng } } : null;
     }
     case "at": {
       const point = pointOf(id);

@@ -4,8 +4,11 @@
 //! Every RPC of the API is listed here, one by one, with what it takes:
 //! reading its domain (`Read` → `<domain>:read`), writing it (`Write` →
 //! `<domain>:write`, which includes reading), scopes of other domains as
-//! well (`With`: an RPC whose answer carries location needs the location
-//! scope whatever package it lives in), any valid token (`Any`), or a
+//! well, or a power of its own (`With`: an RPC whose answer carries location
+//! needs the location scope whatever package it lives in, and going on air
+//! takes `live:broadcast`, not `live:write`), writing it with a token the
+//! account's owner made themselves (`Own` → `<domain>:write`, never with that
+//! of an application they allowed), any valid token (`Any`), or a
 //! signed-in session (`Session`: what a leaked token must never do —
 //! obtain or mint credentials, take over or delete the account, move money
 //! out, moderate).
@@ -20,20 +23,20 @@
 //! lets guests look around (`guest_viewing`, off on a closed server); with
 //! it off they are `SignedIn`. `Suspended` RPCs are all a suspended account can
 //! call beyond `Anyone` and `Guest`: they take its appeal token, which is no
-//! credential anywhere else. `Staff` and `StaffLook` RPCs take a moderator or
-//! an admin. A `StaffLook` answers with the private data of one person, or
-//! with something private they wrote, and leaves an entry in the audit log
-//! (`crate::staff_looks`); a `Staff` RPC does not: it changes something
-//! (which is on record as a change), lists many people at once (a queue), or
-//! shows nothing of a person. The handlers check the caller again themselves.
+//! credential anywhere else. `Staff`, `StaffLook` and `StaffChange` RPCs take a
+//! moderator or an admin. A `StaffLook` answers with the private data of one
+//! person, or with something private they wrote, and leaves an entry in the
+//! audit log (`crate::staff_looks`); a `StaffChange` changes something and
+//! leaves one too (`crate::staff_changes`); a `Staff` RPC leaves none: it lists
+//! many people at once (a queue), or shows nothing of a person. The handlers check the caller again themselves.
 //!
 //! The table fails closed: **an RPC that is not listed cannot be called
 //! with a token at all.** Nothing is inferred from a name. Whoever adds an
 //! RPC adds its line, having looked at what it reads and writes; a test in
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
-use Caller::{Anyone, Guest, SignedIn, Staff, StaffLook, Suspended};
-use Rule::{Any, Read, Session, With, Write};
+use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
+use Rule::{Any, Own, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,15 +51,17 @@ pub enum Caller {
     /// A signed-in caller, or a suspended account: that one has no session,
     /// and brings the appeal token of its refused sign-in in the request.
     Suspended,
-    /// Only staff, and no look at one person.
+    /// Only staff: changes nothing, and is no look at one person.
     Staff,
     /// Only staff: shows one person's private data, which goes on record.
     StaffLook,
+    /// Only staff: changes something, which goes on record.
+    StaffChange,
 }
 
 impl Caller {
     pub fn is_staff(self) -> bool {
-        matches!(self, Staff | StaffLook)
+        matches!(self, Staff | StaffLook | StaffChange)
     }
 }
 
@@ -65,6 +70,9 @@ impl Caller {
 pub enum Access {
     /// The token needs every one of these scopes, e.g. `["feed:read", "geo:read"]`.
     Scopes(Vec<String>),
+    /// As `Scopes`, and the token must be one the person made for themselves or
+    /// their bot: an application they allowed cannot do this for them.
+    OwnToken(Vec<String>),
     /// Any valid token may call it, whatever its scopes.
     AnyToken,
     /// No token may call it: it takes an interactive session.
@@ -77,6 +85,8 @@ enum Rule {
     Read,
     /// `<domain>:write`.
     Write,
+    /// `<domain>:write`, and no application's token.
+    Own,
     /// All of the scopes named.
     With(&'static [&'static str]),
     Any,
@@ -94,6 +104,7 @@ pub fn access_for(path: &str) -> Option<Access> {
     Some(match rule {
         Read => Access::Scopes(vec![format!("{domain}:read")]),
         Write => Access::Scopes(vec![format!("{domain}:write")]),
+        Own => Access::OwnToken(vec![format!("{domain}:write")]),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
         Session => Access::SessionOnly,
@@ -138,11 +149,11 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetCaseBirthdate", Session, StaffLook),
         ("ViewCaseUpload", Session, StaffLook),
         ("ListCaseReports", Session, StaffLook),
-        ("AssignCase", Session, Staff),
-        ("AddCaseNote", Session, Staff),
-        ("ResolveCase", Session, Staff),
-        ("ReopenCase", Session, Staff),
-        ("TakedownContent", Session, Staff),
+        ("AssignCase", Session, StaffChange),
+        ("AddCaseNote", Session, StaffChange),
+        ("ResolveCase", Session, StaffChange),
+        ("ReopenCase", Session, StaffChange),
+        ("TakedownContent", Session, StaffChange),
         ("ListModerationActions", Session, StaffLook),
     ]),
     ("tokuly.admin.v1.DecisionService", &[
@@ -153,34 +164,34 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.admin.v1.AppealService", &[
         ("ListAppeals", Session, Staff),
         ("GetAppeal", Session, StaffLook),
-        ("TakeAppeal", Session, Staff),
-        ("AnswerAppeal", Session, Staff),
+        ("TakeAppeal", Session, StaffChange),
+        ("AnswerAppeal", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.UserAdminService", &[
         // By a mail address it says whose that is; else a list of what everybody sees. Opening one is `GetUser`.
         ("SearchUsers", Session, StaffLook),
         ("GetUser", Session, StaffLook),
-        ("WarnUser", Session, Staff),
-        ("SuspendUser", Session, Staff),
-        ("UnsuspendUser", Session, Staff),
-        ("SetUserVerified", Session, Staff),
-        ("SetUserBirthdate", Session, Staff),
+        ("WarnUser", Session, StaffChange),
+        ("SuspendUser", Session, StaffChange),
+        ("UnsuspendUser", Session, StaffChange),
+        ("SetUserVerified", Session, StaffChange),
+        ("SetUserBirthdate", Session, StaffChange),
         ("PreviewUserBirthdate", Session, StaffLook),
-        ("SetUserRoles", Session, Staff),
-        ("RevokeUserSessions", Session, Staff),
+        ("SetUserRoles", Session, StaffChange),
+        ("RevokeUserSessions", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.AccessBlockService", &[
         ("ListAccessBlocks", Session, Staff),
-        ("CreateAccessBlock", Session, Staff),
-        ("LiftAccessBlock", Session, Staff),
+        ("CreateAccessBlock", Session, StaffChange),
+        ("LiftAccessBlock", Session, StaffChange),
         ("ListSuspendedUserAddresses", Session, StaffLook),
-        ("BlockSuspendedUserAddresses", Session, Staff),
+        ("BlockSuspendedUserAddresses", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.FeatureFlagService", &[
         ("ListFlags", Session, Staff),
-        ("CreateFlag", Session, Staff),
-        ("UpdateFlag", Session, Staff),
-        ("DeleteFlag", Session, Staff),
+        ("CreateFlag", Session, StaffChange),
+        ("UpdateFlag", Session, StaffChange),
+        ("DeleteFlag", Session, StaffChange),
         // Which features are on for an account says nothing about the person.
         ("EvaluateFlags", Session, Staff),
     ]),
@@ -193,21 +204,21 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetAnnouncement", Any, Anyone),
         ("ListManagedAnnouncements", Session, Staff),
         ("GetManagedAnnouncement", Session, Staff),
-        ("CreateAnnouncement", Session, Staff),
-        ("UpdateAnnouncement", Session, Staff),
-        ("PublishAnnouncement", Session, Staff),
-        ("UnpublishAnnouncement", Session, Staff),
-        ("DeleteAnnouncement", Session, Staff),
+        ("CreateAnnouncement", Session, StaffChange),
+        ("UpdateAnnouncement", Session, StaffChange),
+        ("PublishAnnouncement", Session, StaffChange),
+        ("UnpublishAnnouncement", Session, StaffChange),
+        ("DeleteAnnouncement", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.SystemService", &[
         ("GetServerStats", Session, Staff),
         ("ListAuditLog", Session, StaffLook),
         ("ListDeadLetters", Session, Staff),
-        ("RedriveDeadLetters", Session, Staff),
+        ("RedriveDeadLetters", Session, StaffChange),
     ]),
     ("tokuly.admin.v1.ServerSettingsService", &[
         ("ListServerSettings", Session, Staff),
-        ("UpdateServerSetting", Session, Staff),
+        ("UpdateServerSetting", Session, StaffChange),
         ("ExportServerSettings", Session, Staff),
         ("ListServerSettingChanges", Session, Staff),
     ]),
@@ -249,7 +260,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.ask.v1.ComplimentService", &[
         ("GetRound", Read, SignedIn),
         // Deliberately without the wallet scope: finishing a round pays its small
-        // reward into the caller's own account, and nothing can be spent here.
+        // reward into the caller's own account, and nothing can be spent here. The
+        // server owes it for the votes, which the scope's words name; no call collects it.
         ("Vote", Write, SignedIn),
         ("SkipPoll", Write, SignedIn),
         ("ShufflePoll", Write, SignedIn),
@@ -264,8 +276,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("InspectPromptResponse", Session, StaffLook),
         ("InspectFlame", Session, StaffLook),
         ("ListPollQuestions", Session, Staff),
-        ("AddPollQuestion", Session, Staff),
-        ("SetPollQuestionEnabled", Session, Staff),
+        ("AddPollQuestion", Session, StaffChange),
+        ("SetPollQuestionEnabled", Session, StaffChange),
     ]),
     ("tokuly.chat.v1.ConversationService", &[
         ("GetCapabilities", Read, SignedIn),
@@ -371,6 +383,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
+        ("StartSecretGroup", Session, SignedIn),
         ("RegisterDevice", Session, SignedIn),
         ("ListDevices", Session, SignedIn),
         ("UploadKeyPackages", Session, SignedIn),
@@ -383,12 +396,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListWelcomes", Session, SignedIn),
         ("DeleteWelcome", Session, SignedIn),
         ("SendEncrypted", Session, SignedIn),
+        ("GetEncryptedAttachments", Session, SignedIn),
         ("ListUnsent", Session, SignedIn),
     ]),
     ("tokuly.chat.v1.AssistAdminService", &[
         ("GetAssistInstance", Session, Staff),
-        ("UpdateAssistProvider", Session, Staff),
-        ("SetDefaultAssistProvider", Session, Staff),
+        ("UpdateAssistProvider", Session, StaffChange),
+        ("SetDefaultAssistProvider", Session, StaffChange),
     ]),
     ("tokuly.dev.v1.TokenService", &[
         ("ListScopes", Any, Anyone),
@@ -405,6 +419,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
+        ("ListAppWebhookHosts", Session, SignedIn),
+        // The developer's act: neither is for whoever allows the application, with its token.
+        ("ProveAppWebhookHost", Own, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
         // The card everybody sees, the application's own included.
@@ -434,18 +451,20 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("AcceptBotTransfer", Session, SignedIn),
         ("CancelBotTransfer", Session, SignedIn),
     ]),
+    // A token's calls reach the webhooks made with it, never the account's own (crates/dev/src/webhook_holders.rs).
     ("tokuly.dev.v1.WebhookService", &[
         ("ListEventTypes", Any, Anyone),
-        ("CreateWebhook", Session, SignedIn),
-        ("UpdateWebhook", Session, SignedIn),
+        ("CreateWebhook", Write, SignedIn),
+        ("UpdateWebhook", Write, SignedIn),
         ("GetWebhook", Read, SignedIn),
         ("ListWebhooks", Read, SignedIn),
-        ("DeleteWebhook", Session, SignedIn),
-        ("RotateWebhookSecret", Session, SignedIn),
-        ("PingWebhook", Session, SignedIn),
+        ("DeleteWebhook", Write, SignedIn),
+        ("RotateWebhookSecret", Write, SignedIn),
+        ("PingWebhook", Write, SignedIn),
+        ("ProveWebhookHost", Own, SignedIn),
         ("ListDeliveries", Read, SignedIn),
         ("GetDelivery", Read, SignedIn),
-        ("ReplayDelivery", Session, SignedIn),
+        ("ReplayDelivery", Write, SignedIn),
     ]),
     // A mini app's manifest, review and grants: a person's consent and a moderator's decision are not for a token.
     ("tokuly.dev.v1.MiniAppService", &[
@@ -456,8 +475,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetMiniAppManifest", Session, SignedIn),
         ("SubmitMiniApp", Session, SignedIn),
         ("DeleteMiniApp", Session, SignedIn),
-        ("GetMiniApp", Session, SignedIn),
-        ("ListMiniApps", Session, SignedIn),
+        // The store, to a token without anything of its person (their grants, their use, their side of 18).
+        ("GetMiniApp", Any, SignedIn),
+        ("ListMiniApps", Any, SignedIn),
         ("OpenMiniApp", Session, SignedIn),
         ("ListMyMiniApps", Session, SignedIn),
         ("RemoveMiniApp", Session, SignedIn),
@@ -468,9 +488,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.dev.v1.MiniAppReviewService", &[
         ("ListMiniAppReviews", Session, Staff),
-        ("ReviewMiniApp", Session, Staff),
-        ("MarkMiniApp", Session, Staff),
-        ("TakeDownMiniApp", Session, Staff),
+        ("ReviewMiniApp", Session, StaffChange),
+        ("MarkMiniApp", Session, StaffChange),
+        ("TakeDownMiniApp", Session, StaffChange),
     ]),
     // Asking is the application's; paying is the person's own, with their session.
     ("tokuly.dev.v1.AppPaymentService", &[
@@ -515,26 +535,26 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.emoji.v1.EmojiAdminService", &[
         ("ListReviewQueue", Session, Staff),
-        ("ApproveEmoji", Session, Staff),
-        ("RejectEmoji", Session, Staff),
+        ("ApproveEmoji", Session, StaffChange),
+        ("RejectEmoji", Session, StaffChange),
         ("ListEmoji", Session, Staff),
-        ("AddEmoji", Session, Staff),
-        ("UpdateEmoji", Session, Staff),
-        ("DisableEmoji", Session, Staff),
-        ("EnableEmoji", Session, Staff),
-        ("DeleteEmoji", Session, Staff),
-        ("BulkUpdateEmoji", Session, Staff),
-        ("BulkDeleteEmoji", Session, Staff),
-        ("SetSubmitterTrusted", Session, Staff),
+        ("AddEmoji", Session, StaffChange),
+        ("UpdateEmoji", Session, StaffChange),
+        ("DisableEmoji", Session, StaffChange),
+        ("EnableEmoji", Session, StaffChange),
+        ("DeleteEmoji", Session, StaffChange),
+        ("BulkUpdateEmoji", Session, StaffChange),
+        ("BulkDeleteEmoji", Session, StaffChange),
+        ("SetSubmitterTrusted", Session, StaffChange),
         ("ListTrustedSubmitters", Session, Staff),
-        ("CreateCategory", Session, Staff),
-        ("RenameCategory", Session, Staff),
-        ("ReorderCategories", Session, Staff),
-        ("DeleteCategory", Session, Staff),
-        ("StartImport", Session, Staff),
+        ("CreateCategory", Session, StaffChange),
+        ("RenameCategory", Session, StaffChange),
+        ("ReorderCategories", Session, StaffChange),
+        ("DeleteCategory", Session, StaffChange),
+        ("StartImport", Session, StaffChange),
         ("GetImport", Session, Staff),
         ("ListImports", Session, Staff),
-        ("StartExport", Session, Staff),
+        ("StartExport", Session, StaffChange),
         ("GetExport", Session, Staff),
         ("ListExports", Session, Staff),
     ]),
@@ -621,7 +641,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // Moderating other servers is staff work: no token does it.
     ("tokuly.federation.v1.FederationAdminService", &[
         ("ListInstances", Session, Staff),
-        ("SetInstancePolicy", Session, Staff),
+        ("SetInstancePolicy", Session, StaffChange),
         ("ListInstanceActions", Session, Staff),
     ]),
     ("tokuly.feed.v1.ActivityService", &[
@@ -660,11 +680,11 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.feed.v1.NewsAdminService", &[
         ("ListManagedNewsSources", Session, Staff),
-        ("CreateNewsSource", Session, Staff),
-        ("UpdateNewsSource", Session, Staff),
-        ("DeleteNewsSource", Session, Staff),
-        ("RefreshNewsSources", Session, Staff),
-        ("RemoveNewsArticle", Session, Staff),
+        ("CreateNewsSource", Session, StaffChange),
+        ("UpdateNewsSource", Session, StaffChange),
+        ("DeleteNewsSource", Session, StaffChange),
+        ("RefreshNewsSources", Session, StaffChange),
+        ("RemoveNewsArticle", Session, StaffChange),
     ]),
     ("tokuly.feed.v1.RecapService", &[
         ("GetRecap", With(&["feed:read", "geo:read"]), SignedIn),
@@ -716,23 +736,34 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetLeaderboard", Read, SignedIn),
         ("GetRecap", Read, SignedIn),
     ]),
-    // Bringing in history from before Tokuly tells an application nothing it
-    // did not have. Who sees it is the person's own decision: sharing takes a
-    // session, in `StartImport` too, and a bot is refused by the handlers.
+    // Location history from before Tokuly: bringing it in is a power of its
+    // own, which the words of `geo:write` do not say. A token finds only what
+    // its own access brought in; who else sees it is the person's decision.
     ("tokuly.geo.v1.ImportService", &[
-        ("StartImport", Write, SignedIn),
-        ("GetImport", Read, SignedIn),
-        ("ListImports", Read, SignedIn),
+        ("StartImport", With(&["geo:import"]), SignedIn),
+        ("GetImport", With(&["geo:import"]), SignedIn),
+        ("ListImports", With(&["geo:import"]), SignedIn),
         ("SetImportShared", Session, SignedIn),
-        ("CancelImport", Write, SignedIn),
-        ("UndoImport", Write, SignedIn),
+        ("CancelImport", With(&["geo:import"]), SignedIn),
+        ("UndoImport", With(&["geo:import"]), SignedIn),
     ]),
     ("tokuly.geo.v1.TripService", &[
         ("StartTrip", Write, SignedIn),
         ("EndTrip", Write, SignedIn),
         ("GetTrip", Read, SignedIn),
         ("ListActiveTrips", Read, SignedIn),
+        ("ListPlanTrips", Read, SignedIn),
         ("GetDirections", Read, SignedIn),
+    ]),
+    // A mini app on the map may show and open its person's drops. Leaving one says
+    // where to go to friends who are then told, and looks like the person's own
+    // act: that takes the person, in the apps themselves, and so does taking one back.
+    ("tokuly.geo.v1.DropService", &[
+        ("CreateDrop", Session, SignedIn),
+        ("DeleteDrop", Session, SignedIn),
+        ("GetDrop", Read, SignedIn),
+        ("OpenDrop", Write, SignedIn),
+        ("ListDropOpenings", Read, SignedIn),
     ]),
     ("tokuly.geo.v1.WhereService", &[("RemoveWhere", Write, SignedIn)]),
     ("tokuly.geo.v1.SafetyService", &[
@@ -835,6 +866,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("CreateNote", Write, SignedIn),
         ("DeleteNote", Write, SignedIn),
         ("SetNoteVisibility", Write, SignedIn),
+        ("AskBotAgain", Write, SignedIn),
         ("PinNote", Write, SignedIn),
         ("UnpinNote", Write, SignedIn),
         ("GetNote", Read, Guest),
@@ -1066,14 +1098,14 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.search.v1.SearchAdminService", &[
         ("GetIndexStats", Session, Staff),
-        ("Reindex", Session, Staff),
-        ("DeleteDocument", Session, Staff),
+        ("Reindex", Session, StaffChange),
+        ("DeleteDocument", Session, StaffChange),
         ("ListBlockedTerms", Session, Staff),
-        ("AddBlockedTerm", Session, Staff),
-        ("RemoveBlockedTerm", Session, Staff),
+        ("AddBlockedTerm", Session, StaffChange),
+        ("RemoveBlockedTerm", Session, StaffChange),
         ("ListSynonymGroups", Session, Staff),
-        ("SaveSynonymGroup", Session, Staff),
-        ("DeleteSynonymGroup", Session, Staff),
+        ("SaveSynonymGroup", Session, StaffChange),
+        ("DeleteSynonymGroup", Session, StaffChange),
     ]),
     ("tokuly.social.v1.FriendService", &[
         ("SendFriendRequest", Write, SignedIn),
@@ -1186,12 +1218,12 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ]),
     ("tokuly.stamp.v1.StampReviewService", &[
         ("ListReviewQueue", Session, Staff),
-        ("ApprovePack", Session, Staff),
-        ("RejectPack", Session, Staff),
-        ("SetCreatorTrusted", Session, Staff),
+        ("ApprovePack", Session, StaffChange),
+        ("RejectPack", Session, StaffChange),
+        ("SetCreatorTrusted", Session, StaffChange),
         // A mark staff gave themselves, one yes or no.
         ("GetCreatorTrusted", Session, Staff),
-        ("SetPackFeatured", Session, Staff),
+        ("SetPackFeatured", Session, StaffChange),
     ]),
     ("tokuly.live.v1.LiveStreamService", &[
         ("CreateStream", Write, SignedIn),
@@ -1206,10 +1238,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Which friends are on air, friends-only streams included.
         ("ListFriendStreams", With(&["live:read", "social:read"]), SignedIn),
         // The stream key and the ingest URLs that carry it.
-        ("GetIngestInfo", Session, SignedIn),
-        ("RotateStreamKey", Session, SignedIn),
+        ("GetIngestInfo", With(&["live:broadcast"]), SignedIn),
+        ("RotateStreamKey", With(&["live:broadcast"]), SignedIn),
         // Going on air.
-        ("StartStream", Session, SignedIn),
+        ("StartStream", With(&["live:broadcast"]), SignedIn),
         ("EndStream", Write, SignedIn),
         ("SetReminder", Write, SignedIn),
         // Puts the account into the audience; the answer carries no playback token.
@@ -1217,7 +1249,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Who is watching.
         ("ListViewers", Read, SignedIn),
         // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
-        ("RaidStream", Session, SignedIn),
+        ("RaidStream", With(&["live:broadcast"]), SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1391,15 +1423,15 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // The queue, without where the money goes; opening one request is `GetPayoutRequest`.
         ("ListPayoutQueue", Session, Staff),
         ("GetPayoutRequest", Session, StaffLook),
-        ("ApprovePayout", Session, Staff),
-        ("RejectPayout", Session, Staff),
-        ("MarkPayoutPaid", Session, Staff),
+        ("ApprovePayout", Session, StaffChange),
+        ("RejectPayout", Session, StaffChange),
+        ("MarkPayoutPaid", Session, StaffChange),
         ("GetUserWallet", Session, StaffLook),
         ("ListUserLedgerEntries", Session, StaffLook),
-        ("AdjustBalance", Session, Staff),
+        ("AdjustBalance", Session, StaffChange),
         ("ListAdjustments", Session, StaffLook),
         ("ListAllCoinPackages", Session, Staff),
-        ("SaveCoinPackage", Session, Staff),
+        ("SaveCoinPackage", Session, StaffChange),
     ]),
     ("tokuly.community.v1.CommunityService", &[
         ("CreateCommunity", Write, SignedIn),
@@ -1568,8 +1600,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.quest.v1.MissionService", &[
         // Draws today's missions and pays claims already made, if needed.
         ("ListMissions", Read, SignedIn),
-        // Puts the reward's coins into the wallet.
-        ("ClaimMission", With(&["quest:write", "wallet:write"]), SignedIn),
+        // Collects coins for the person, which no scope's words name (docs/domains/dev.md).
+        ("ClaimMission", Session, SignedIn),
         ("RerollMission", Write, SignedIn),
     ]),
     ("tokuly.quest.v1.BadgeService", &[
@@ -1592,8 +1624,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListSeasonResults", Read, SignedIn),
     ]),
     ("tokuly.quest.v1.QuestAdminService", &[
-        ("AwardBadge", Session, Staff),
-        ("RevokeBadge", Session, Staff),
+        ("AwardBadge", Session, StaffChange),
+        ("RevokeBadge", Session, StaffChange),
         ("ListBadgeActions", Session, StaffLook),
     ]),
     // Whatever returns audio credentials takes a session: they put a
@@ -1676,7 +1708,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // Staff powers: wakes a whole region.
     ("tokuly.moments.v1.MomentAdminService", &[
         ("ListPromptRegions", Session, Staff),
-        ("SendPromptNow", Session, Staff),
+        ("SendPromptNow", Session, StaffChange),
     ]),
     ("tokuly.spaces.v1.HangoutService", &[
         ("CreateHangout", Write, SignedIn),
@@ -1776,9 +1808,19 @@ mod tests {
     }
 
     #[test]
+    fn a_token_opens_a_drop_and_never_leaves_one() {
+        for method in ["CreateDrop", "DeleteDrop"] {
+            let path = format!("/tokuly.geo.v1.DropService/{method}");
+            assert_eq!(access_for(&path), Some(Access::SessionOnly), "{method}");
+        }
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/GetDrop"), ["geo:read"]);
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/ListDropOpenings"), ["geo:read"]);
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/OpenDrop"), ["geo:write"]);
+    }
+
+    #[test]
     fn quest_spaces_and_shorts_follow_the_same_rules() {
         // Coins move only with the wallet scope.
-        assert_eq!(scopes("/tokuly.quest.v1.MissionService/ClaimMission"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.StreakService/RestoreStreak"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.MissionService/RerollMission"), ["quest:write"]);
         // Staff.
@@ -1805,13 +1847,9 @@ mod tests {
     }
 
     #[test]
-    fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
+    fn live_streams_keep_widget_tokens_and_moderators_to_sessions() {
+        // Widget tokens, appointing moderators.
         for path in [
-            "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
-            "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
-            "/tokuly.live.v1.LiveStreamService/StartStream",
-            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1821,6 +1859,10 @@ mod tests {
             "/tokuly.live.v1.LiveChatService/RemoveModerator",
         ] {
             assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+        }
+        // The stream key, going on air and sending the audience on: what `live:write` says it cannot do.
+        for rpc in ["GetIngestInfo", "RotateStreamKey", "StartStream", "RaidStream"] {
+            assert_eq!(scopes(&format!("/tokuly.live.v1.LiveStreamService/{rpc}")), ["live:broadcast"], "{rpc}");
         }
         // Coins move only with the wallet scope, and what was paid is read with it.
         assert_eq!(scopes("/tokuly.live.v1.LiveGiftService/SendGift"), ["live:write", "wallet:write"]);
@@ -1882,9 +1924,6 @@ mod tests {
             "/tokuly.search.v1.SearchAdminService/Reindex",
             "/tokuly.dev.v1.TokenService/CreateToken",
             "/tokuly.dev.v1.AppService/CreateApp",
-            "/tokuly.dev.v1.WebhookService/CreateWebhook",
-            "/tokuly.dev.v1.WebhookService/RotateWebhookSecret",
-            "/tokuly.dev.v1.WebhookService/ReplayDelivery",
             "/tokuly.identity.v1.AccountService/ListConnections",
             "/tokuly.community.v1.CommunityModerationService/RevealAuthor",
         ] {
@@ -1896,7 +1935,37 @@ mod tests {
         assert_eq!(access_for("/tokuly.admin.v1.AnnouncementService/ListAnnouncements"), Some(Access::AnyToken));
         assert_eq!(access_for("/tokuly.dev.v1.AuthorizationService/GetPublicApp"), Some(Access::AnyToken));
         assert_eq!(scopes("/tokuly.identity.v1.AuthService/CheckHandle"), ["identity:read"]);
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/ListMiniApps"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/GetMiniApp"), Some(Access::AnyToken));
+        assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/ListMyMiniApps"), Some(Access::SessionOnly));
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
+        assert_eq!(scopes("/tokuly.dev.v1.WebhookService/CreateWebhook"), ["dev:write"]);
+    }
+
+    /// Every named power (not `read` or `write`) and exactly the RPCs it opens,
+    /// written out a second time: one moved to another power, or into one, is
+    /// noticed here and not by a person who agreed to something else.
+    #[test]
+    fn every_named_power_opens_exactly_these_rpcs() {
+        let expected = [
+            ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
+            ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+        ];
+        let mut expected: Vec<(String, String)> = expected
+            .iter()
+            .flat_map(|(scope, service, methods)| {
+                methods.split_whitespace().map(move |method| (scope.to_string(), format!("/tokuly.{service}/{method}")))
+            })
+            .collect();
+        let mut opened: Vec<(String, String)> = Vec::new();
+        for (path, access) in classified() {
+            let Access::Scopes(needed) = access else { continue };
+            let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
+            opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
+        }
+        expected.sort();
+        opened.sort();
+        assert_eq!(opened, expected);
     }
 
     /// What stays closed to every token, written out a second time: an RPC is
@@ -1914,12 +1983,16 @@ mod tests {
             ),
             (
                 "chat.v1.SecretTalkService",
-                "StartSecretTalk RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
+                "StartSecretTalk StartSecretGroup RegisterDevice ListDevices UploadKeyPackages GetGroup ListDeviceKeys \
                  ClaimKeyPackages Commit ReportEpoch ListCommits ListWelcomes DeleteWelcome SendEncrypted \
-                 ListUnsent",
+                 GetEncryptedAttachments ListUnsent",
             ),
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
-            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AppService",
+                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers \
+                 ListAppWebhookHosts",
+            ),
             (
                 "dev.v1.AuthorizationService",
                 "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \
@@ -1931,13 +2004,9 @@ mod tests {
                  RevokeBotToken OfferBotTransfer ListBotTransfers AcceptBotTransfer CancelBotTransfer",
             ),
             (
-                "dev.v1.WebhookService",
-                "CreateWebhook UpdateWebhook DeleteWebhook RotateWebhookSecret PingWebhook ReplayDelivery",
-            ),
-            (
                 "dev.v1.MiniAppService",
                 "GetDeveloperMode SetDeveloperMode GetMiniAppReview SetMiniAppManifest SubmitMiniApp \
-                 DeleteMiniApp GetMiniApp ListMiniApps OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
+                 DeleteMiniApp OpenMiniApp ListMyMiniApps RemoveMiniApp AuthorizeMiniApp \
                  GrantMiniApp RevokeMiniAppGrant GetMiniAppPeople",
             ),
             ("dev.v1.AppPaymentService", "ConfirmAppPayment DeclineAppPayment"),
@@ -1947,6 +2016,7 @@ mod tests {
                  CheckMoveTarget MoveAccount UndoAccountMove",
             ),
             ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
+            ("geo.v1.DropService", "CreateDrop DeleteDrop"),
             ("geo.v1.ImportService", "SetImportShared"),
             ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
             (
@@ -1964,11 +2034,11 @@ mod tests {
                  ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
             ),
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
-            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
             ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
+            ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
             ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
             ("spaces.v1.HangoutService", "JoinHangout"),
@@ -1989,6 +2059,20 @@ mod tests {
         let opened: Vec<_> = expected.iter().filter(|path| !closed.contains(path)).collect();
         let added: Vec<_> = closed.iter().filter(|path| !expected.contains(path)).collect();
         assert!(opened.is_empty() && added.is_empty(), "opened to tokens: {opened:?}; closed to them: {added:?}");
+    }
+
+    /// What an application cannot do for the person who allowed it, though their own token can.
+    #[test]
+    fn only_a_persons_own_token_has_a_host_proved() {
+        let own: Vec<_> = classified().filter(|(_, access)| matches!(access, Access::OwnToken(_))).collect();
+        let needs = || Access::OwnToken(vec!["dev:write".into()]);
+        assert_eq!(
+            own,
+            [
+                ("/tokuly.dev.v1.AppService/ProveAppWebhookHost".to_owned(), needs()),
+                ("/tokuly.dev.v1.WebhookService/ProveWebhookHost".to_owned(), needs()),
+            ]
+        );
     }
 
     #[test]

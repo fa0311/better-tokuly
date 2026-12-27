@@ -15,10 +15,10 @@ import { useAddMedia } from "#/features/media/add-media";
 import { CutoutEditor } from "#/features/media/cutout-editor";
 import type { LocalMedia } from "#/features/media/posts";
 import type { MediaRules } from "#/features/media/rules";
+import { uploadPicked } from "#/features/media/upload";
 import { useUploadState } from "#/features/media/upload-stage";
 import type { Account } from "#/features/session/account";
 import { useWrite } from "#/features/session/use-write";
-import { uploadAndProcess } from "#/lib/upload";
 import { NS } from "./data";
 import { EMPTY_META, StampMetaFields } from "./meta-form";
 
@@ -112,9 +112,11 @@ function Maker<Answer>({
       onBusy(true);
       try {
         if (uploaded.current?.uri !== file.uri) {
-          const asset = await uploadAndProcess(
+          const asset = await uploadPicked(
+            account,
+            media.AssetPurpose.STAMP,
             { uri: file.uri, name: "stamp.png", type: file.contentType },
-            { purpose: media.AssetPurpose.STAMP, api: account.api, ...upload.begin() },
+            upload.begin(),
           );
           uploaded.current = { uri: file.uri, assetId: asset.id };
         }

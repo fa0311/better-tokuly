@@ -153,31 +153,17 @@ async fn where_somebody_has_been_earns_nothing_while_they_hide_their_footprints(
 async fn studying_counts_only_as_far_as_the_player_shows_it() {
     let ctx = start().await;
     let (shy, open) = (ctx.app.user("shy").await, ctx.app.user("open").await);
-    let session = |user: &TestUser, manual: bool| {
-        event(
-            "school.study.session_ended",
-            Some(user.id),
-            json!({
-                "user_id": user.id, "session_id": Uuid::now_v7(), "minutes": 50, "seconds": 3000, "subject": "math",
-                "source": if manual { 3 } else { 1 }, "manual": manual, "auto_stopped": false,
-            }),
-        )
+    let studied = |user: &TestUser, audience: &str| {
+        let entry = json!({
+            "user_id": user.id, "kind": "school.studied", "audience": audience,
+            "summary": { "ja": "50分勉強したよ", "en": "Studied for 50 min" },
+            "data": { "session_id": Uuid::now_v7(), "minutes": 50, "subject": "math", "in_room": false },
+        });
+        event("activity.recorded", Some(user.id), entry)
     };
-    // The school domain's own event reaches everybody's consumers, also for
-    // players who hide their studying and for time logged by hand. It is
-    // not what counts.
-    for user in [&shy, &open] {
-        ctx.feed(session(user, false)).await;
-        ctx.feed(session(user, true)).await;
-    }
-    // What counts is the entry school records for a timed session of a
-    // player who shows their studying: only `open` gets one.
-    let shown = json!({
-        "user_id": open.id, "kind": "school.studied", "audience": "friends",
-        "summary": { "ja": "50分勉強したよ", "en": "Studied for 50 min" },
-        "data": { "session_id": Uuid::now_v7(), "minutes": 50, "subject": "math", "in_room": false },
-    });
-    let entry = event("activity.recorded", Some(open.id), shown);
+    // An entry only its player sees counts for nothing.
+    ctx.feed(studied(&shy, "private")).await;
+    let entry = studied(&open, "friends");
     ctx.feed(entry.clone()).await;
     // The same session's entry recorded again (a retry on school's side) is still one session.
     ctx.feed(event("activity.recorded", Some(open.id), entry.data.clone())).await;

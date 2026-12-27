@@ -21,9 +21,9 @@ import { NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAccountTimeZone } from "#/features/history/data";
 import { type PickedFile, pickFile } from "#/features/media/files";
+import { uploadPicked } from "#/features/media/upload";
 import { asAccount, placeClient, useSuggestions } from "#/features/places/data";
 import { errorMessage, reasonText } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { importClient, NS, useImports } from "./data";
 import { Meter } from "./meter";
 
@@ -95,13 +95,11 @@ function NewImport({ running }: { running: boolean }) {
       // The file and the import belong to the account that picked it: both go through its own
       // API, whoever is signed in by the time the upload is done.
       return asAccount(async (account) => {
-        const asset = await uploadAndProcess(
+        const asset = await uploadPicked(
+          account,
+          media.AssetPurpose.LOCATION_IMPORT,
           { uri: file.uri, name: file.name, type: file.contentType ?? "" },
-          {
-            api: account.api,
-            purpose: media.AssetPurpose.LOCATION_IMPORT,
-            onProgress: setProgress,
-          },
+          { onProgress: setProgress },
         );
         setProgress(1);
         return account.api.service(geo.ImportService).startImport({ assetId: asset.id, shared });
@@ -239,6 +237,11 @@ function ImportCard({ item }: { item: geo.Import }) {
               .filter(Boolean)
               .join(" ・ ")}
           </Text>
+          {item.broughtInBy && (
+            <Text className="text-xs text-ink-faint">
+              {t("import.broughtInBy", { name: item.broughtInBy.name })}
+            </Text>
+          )}
         </View>
         <Text className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black text-ink">
           {t(`import.status.${importStatusKey(item.status)}`)}

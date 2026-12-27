@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_proto::{
-    common::{StampRef, UserSummary},
+    common::{StampRef, SubjectType, UserSummary},
     community as pb,
 };
 
@@ -104,10 +104,14 @@ impl Community {
         let stamps =
             tokuly_stamp::stamp_refs(core, view.and_then(|view| view.user_id()).as_slice(), &stamp_ids).await?;
         let polls = self.load_polls(&ids, viewer_id).await?;
-        let viewers = match view {
-            Some(view) => self.thread_viewers(view, rows).await?,
-            None => HashMap::new(),
+        let (viewers, replies) = match view {
+            Some(view) => {
+                let threads: Vec<_> = ids.iter().map(|id| (*id, view.access)).collect();
+                (self.thread_viewers(view, rows).await?, self.replies_apart(viewer_id, view.blocked, &threads).await?)
+            }
+            None => Default::default(),
         };
+        let comments = core.comment_counts.apart(viewer_id, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &ids).await?;
 
         Ok(rows
             .iter()
@@ -115,7 +119,13 @@ impl Community {
                 let author = (!row.anonymous).then(|| tokuly_identity::users::pick(&authors, row.author_id));
                 let stamp = row.stamp_id.and_then(|id| stamps.get(&id).cloned());
                 let poll = polls.get(&row.id).map(|poll| poll.to_proto(viewer_id == Some(row.author_id)));
-                self.thread_proto(community, row, author, stamp, poll, viewers.get(&row.id).cloned())
+                let reply_count_apart = replies.get(&row.id).copied().unwrap_or_default();
+                pb::Thread {
+                    reply_count: (row.reply_count + reply_count_apart).max(0),
+                    reply_count_apart,
+                    comment_count: comments.of(row.id, row.comment_count),
+                    ..self.thread_proto(community, row, author, stamp, poll, viewers.get(&row.id).cloned())
+                }
             })
             .collect())
     }
@@ -181,11 +191,13 @@ impl Community {
                 "SELECT r.thread_id, count(*) FROM community_replies r
                  JOIN unnest($1::uuid[], $2::timestamptz[]) AS f(thread_id, floor) ON f.thread_id = r.thread_id
                  WHERE r.created_at > f.floor AND r.deleted_at IS NULL AND r.state = 1 AND r.author_id <> $3
+                   AND (r.anonymous OR r.author_id <> ALL($4))
                  GROUP BY r.thread_id",
             )
             .bind(&thread_ids)
             .bind(&floors)
             .bind(user_id)
+            .bind(view.blocked)
             .fetch_all(&self.core.db)
             .await?;
             for (thread_id, count) in counts {
@@ -197,6 +209,7 @@ impl Community {
         Ok(out)
     }
 
+    /// A thread without the numbers that are another for each reader.
     fn thread_proto(
         &self,
         community: &CommunityRow,
@@ -227,13 +240,11 @@ impl Community {
             announcement: row.announcement,
             state: row.state.into(),
             hidden_reason: if row.state == state::HIDDEN { row.hidden_reason } else { 0 }.into(),
-            reply_count: row.reply_count,
             like_count: row.like_count,
-            comment_count: row.comment_count,
             created_at: ts(row.created_at),
             edited_at: opt_ts(row.edited_at),
             last_activity_at: ts(row.last_activity_at),
-            path: row.path(community),
+            path: row.path(community).into(),
             viewer: viewer.into(),
             ..Default::default()
         }
@@ -265,6 +276,8 @@ impl Community {
             tokuly_stamp::stamp_refs(core, view.and_then(|view| view.user_id()).as_slice(), &stamp_ids).await?;
 
         let viewer_id = view.and_then(|view| view.user_id());
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let comments = core.comment_counts.apart(viewer_id, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &ids).await?;
         let member = view.is_some_and(|view| view.access.is_member());
         let active = member && view.is_some_and(|view| view.access.timeout().is_none());
         let moderates = view.is_some_and(|view| view.access.moderates());
@@ -322,7 +335,7 @@ impl Community {
                     state: row.state.into(),
                     hidden_reason: if row.state == state::HIDDEN { row.hidden_reason } else { 0 }.into(),
                     like_count: row.like_count,
-                    comment_count: row.comment_count,
+                    comment_count: comments.of(row.id, row.comment_count),
                     number: row.seq,
                     by_thread_author: row.author_id == row.thread_author_id,
                     created_at: ts(row.created_at),
@@ -350,6 +363,7 @@ mod tests {
             handle: "club".into(),
             name: "Club".into(),
             description: String::new(),
+            link: Default::default(),
             icon: None,
             icon_asset_id: None,
             banner: None,

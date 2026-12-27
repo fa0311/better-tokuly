@@ -7,9 +7,11 @@ import {
   isAnonymous,
   isGroup,
   isMuted,
+  isNamedGroup,
   isSecret,
   isSilenced,
   manages,
+  memberLimitOf,
   mentionNameOf,
   peerOf,
   personId,
@@ -89,6 +91,8 @@ import { conversationClient, inviteClient, useCapabilities, useConversation, use
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
+import { useCalled } from "./secret/held";
+import { afterMembersChanged, secretTalks } from "./secret/talk";
 import { useTitleOf } from "./text";
 
 /**
@@ -293,13 +297,15 @@ function PeerIdentity({ conversation, myId }: { conversation: chat.Conversation;
   );
 }
 
-/** A group's icon and name; the owner and admins change both. */
+/** A group's icon and name; the owner and admins change both. A secret one has no icon. */
 function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const canEdit = manages(conversation.viewer?.role);
+  const canName = manages(conversation.viewer?.role);
+  const canEdit = isNamedGroup(conversation) && canName;
+  const { name: calledNow } = useCalled()(conversation, me.id);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
@@ -342,11 +348,16 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
 
   // The name by `@tokuly/core/chat/rules`; a refusal of it lands under the field.
   const rename = useAppForm({
-    defaultValues: { name: conversation.name },
+    defaultValues: { name: calledNow },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const answer = await asAccount(() => update({ name: v.parse(groupNameRule, value.name) }));
-        if (answer) setRenaming(false);
+        const name = v.parse(groupNameRule, value.name);
+        const done = await asAccount(async () => {
+          if (isSecret(conversation)) await secretTalks.rename(conversation.id, me.id, name);
+          else await update({ name });
+          return true;
+        });
+        if (done) setRenaming(false);
       } catch (error) {
         showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "chat");
       }
@@ -421,13 +432,13 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
           >
             {titleOf(conversation, me.id)}
           </Text>
-          {canEdit && (
+          {canName && (
             <IconButton
               testID="group-rename-open"
               label={t("group.rename")}
               icon={<Pencil size={18} color={colors["ink-soft"]} />}
               onPress={() => {
-                rename.reset({ name: conversation.name });
+                rename.reset({ name: calledNow });
                 setRenaming(true);
               }}
             />
@@ -515,7 +526,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
-  const room = capabilities.maxGroupMembers - conversation.memberCount;
+  const room = memberLimitOf(conversation, capabilities) - conversation.memberCount;
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
 
@@ -541,13 +552,12 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       done,
     );
   const remove = (userId: string) =>
-    run(
-      () =>
-        putAnswer(queryClient, conversation.id, () =>
-          conversationClient().removeMember({ conversationId: conversation.id, userId }),
-        ),
-      t("toast.memberRemoved"),
-    );
+    run(async () => {
+      await putAnswer(queryClient, conversation.id, () =>
+        conversationClient().removeMember({ conversationId: conversation.id, userId }),
+      );
+      afterMembersChanged(conversation, me.id);
+    }, t("toast.memberRemoved"));
 
   const silence = (userId: string, silenced: boolean, forMs: number | null = null) =>
     run(
@@ -640,11 +650,14 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         </Text>
         {room > 0 && !isAnonymous(conversation) && (
           <>
-            <InviteBotButton
-              conversationId={conversation.id}
-              memberIds={memberIds}
-              onAdded={() => void refresh()}
-            />
+            {/* It would send what is said to an AI. */}
+            {!isSecret(conversation) && (
+              <InviteBotButton
+                conversationId={conversation.id}
+                memberIds={memberIds}
+                onAdded={() => void refresh()}
+              />
+            )}
             <Button
               testID="members-add"
               size="sm"

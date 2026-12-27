@@ -80,6 +80,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped`. What is remembered of an answer is only what the site said; a site that could not be asked is left alone for a while with `egress::pauses` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
+| How many comments your content has, for the reader | your copy of the number, moved by `core.comment_counts.apart(reader, kind, ids)`, asked once for a page ([below](#content-only-some-may-see)) |
 | Personal data export | a `DataExporter` in `core.exporters` |
 | A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
 | The card of the first link in a text of yours | `core.text_tables.register(…)` and `tokuly_media::text_links` ([media](../../domains/media.md#links-in-texts)) |
@@ -237,7 +238,7 @@ How it is kept (`tokuly_core::events`):
 An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself,
 and never `seq` or `tx`, which are the trigger's.
 
-Every producer of a topic uses the same kind of key; `crates/server/tests/server/event_keys.rs` compares the calls
+Every producer of a topic uses the same kind of key; `crates/server/src/event_keys.rs` compares the calls
 with this table. The last column is what the emitting transaction locks, and so whether the contents of two events
 fit their order; "new" is an entity the transaction creates.
 
@@ -248,83 +249,83 @@ fit their order; "new" is an entity the transaction creates.
 | `activity.recorded` | `subject` or `none` | what the entry is about, by some producers |
 | `admin.content.expunged`, `admin.content.released`, `admin.content.removed`, `admin.content.restored` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
-| `admin.server_setting.changed` | `none` | — |
 | `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |
 | `ask.flame.stored` | `flame` | new |
 | `ask.prompt.opened` | `prompt` | new |
 | `ask.response.stored` | `prompt_response` | new |
 | `ask.round.completed` | `round` | the round |
-| `chat.assist.default_changed`, `chat.assist.provider_updated` | `none` | — |
-| `chat.call.ended`, `chat.call.started` | `call` | the call |
-| `chat.conversation.created`, `chat.member.joined`, `chat.member.left` | `conversation` | the conversation |
+| `chat.call.ended` | `call` | the call |
+| `chat.conversation.created`, `chat.member.left` | `conversation` | the conversation |
 | `chat.message.deleted` | `message` | the message |
-| `community.created`, `community.deleted`, `community.updated`, `community.member.joined`, `community.member.left` | `community` | the community |
-| `community.event.attended`, `community.event.created` | `community_event` | the event |
-| `community.reply.created`, `community.thread.created`, `community.thread.deleted` | `thread` | the thread |
-| `dev.app.created`, `dev.app.deleted`, `dev.app.disabled`, `dev.app.updated` | `app` | the application |
-| `dev.authorization.granted`, `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
-| `dev.bot.created`, `dev.bot.deleted`, `dev.bot.transferred`, `dev.bot.updated` | `bot` | the bot's account |
+| `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
+| `community.thread.deleted` | `thread` | the thread |
+| `dev.bot.transferred` | `bot` | the bot's account |
 | `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
-| `dev.token.created`, `dev.token.revoked` | `token` | the token |
-| `dev.webhook.disabled` | `webhook` | the webhook |
-| `emoji.emoji.added`, `emoji.emoji.rejected`, `emoji.emoji.removed`, `emoji.emoji.submitted`, `emoji.emoji.updated` | `emoji` | the emoji |
-| `emoji.submitter.trust_changed` | `user` | the submitter |
-| `engagement.bookmark.changed` | `user` | the user's default collection |
+| `emoji.emoji.removed` | `emoji` | the emoji |
 | `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
 | `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
+| `geo.drop.opened`, `geo.drop.placed` | `drop` | the drop |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
-| `identity.export.ready` | `export` | the export |
-| `identity.profile.updated` | `user` | the account's `profile_extras` |
-| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
-| `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
+| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
+| `live.clip.deleted` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
-| `live.stream.archived`, `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
+| `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
+| `live.stream_key.ended` | `stream` | the access that ended, then its keys |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
-| `moments.prompt.sent` | `moment_day` | the day |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
 | `moments.vlogs.hidden` | `user` | nothing: a hint to read again |
-| `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
+| `notes.note.created`, `notes.note.asked`, `notes.note.answer_removed`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
-| `plans.anniversary.started` | `anniversary` | the anniversary |
-| `plans.free.set` | `user` | a lock per user |
-| `plans.plan.attended`, `plans.plan.cancelled`, `plans.plan.created`, `plans.plan.rsvp_changed` | `plan` | the plan |
-| `plans.poll.created`, `plans.poll.finalized` | `poll` | the poll |
-| `school.room.closed`, `school.room.opened` | `study_room` | the room |
-| `school.study.goal_reached` | `user` | the session that reached it |
-| `school.study.session_ended` | `study_session` | the session |
+| `plans.plan.created`, `plans.plan.people_changed` | `plan` | the plan |
 | `search.changed` | `subject` | what the document is about; nothing in jobs that rewrite documents from what they read |
 | `search.reindex.requested` | `none` | — |
-| `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
+| `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
 | `shorts.short.viewed` | `none` | — |
-| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.request_withdrawn`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
-| `social.circle.created`, `social.circle.deleted`, `social.circle.members_changed`, `social.circle.updated` | `circle` | the circle; only the memberships when a tie between two people ends |
+| `social.bump.created`, `social.follow.created`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.request_withdrawn`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
+| `social.circle.deleted`, `social.circle.members_changed` | `circle` | the circle; only the memberships when a tie between two people ends |
 | `social.follow.settings_changed` | `user` | the user's follow settings |
 | `social.intro.created` | `user` | new, one per invited user |
-| `spaces.hangout.joined` | `hangout` | the hangout |
-| `spaces.room.ended`, `spaces.room.joined`, `spaces.room.started` | `space` | the room |
-| `stamp.creator.trust_changed` | `user` | the creator |
-| `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
+| `spaces.room.started` | `space` | the room |
+| `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.removed`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
+| `subject.emptied` | `subject` | the subject's row, which stays |
 | `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
-| `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
+| `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
-| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
 
 <!-- event-keys:end -->
 
+**An event has a reader.** It is written, relayed and kept for days, so a topic without a consumer is not emitted "for
+later": it comes with the first thing that reads it. A webhook event type counts, since the webhooks' fan-out consumes
+its topic. Who changed what is written in the audit log or the domain's own tables: the stream forgets. The same test
+starts the workers and compares what their consumers ask for with what is emitted. A topic that stays without a reader
+stands here with its reason:
+
+<!-- unread-events:start -->
+
+| Topics | Why it is emitted |
+|---|---|
+| `community.deleted`, `community.member.left`, `community.updated` | A community closed, hid itself or lost a member: whoever keeps a copy of who is in it, or of what it shows, has to follow this. Nobody keeps one outside the domain; its search documents change in the same transaction |
+| `moments.vlog.deleted` | A vlog is gone before its day is over. What is kept of it elsewhere, its place, goes by `geo.where.withdrawn`; another copy has this to follow |
+| `stamp.pack.removed` | A takedown, as the stamp domain carried it out. Copies follow `admin.content.removed` |
+
+<!-- unread-events:end -->
+
 Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
-and have no keys and no order.
+and have no keys and no order. An analytics event is deleted two years after it happened (the `TTL` of `events` in
+[`0001_events.sql`](../../../backend/clickhouse/0001_events.sql)).
 
 ### Guards
 
@@ -427,6 +428,7 @@ These topics are requests to the generic domains, written through `tokuly_core::
 | `activity.recorded` | `outbound::activity` | feed |
 | `search.changed` | `outbound::index` / `unindex` | search |
 | `subject.deleted` | `outbound::subject_deleted` / `subjects_deleted` | engagement |
+| `subject.emptied` | `outbound::subject_emptied` | engagement |
 | `subject.restricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation, feed, live, video |
 | `subject.unrestricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation |
 
@@ -442,20 +444,45 @@ that the generic domains drop what they attached to it:
   `notes.note.deleted`, `video.video.deleted` and the like.
 - No actor; consumers treat a subject they know nothing about as done.
 
+What takes the place of another thing starts with nothing: no likes, comments, saves, shares, entries or
+notifications of the one before. A new thing gets a new ID, which gives that by itself. Where an ID outlives what
+it named (an answer has the ID of its question, and the question can be answered again), the domain emits
+`subject.emptied` in the transaction that takes the thing away, next to its own deletion event, and sets its own
+copies of the counters to 0. Consumers of these two events drop what was there **until the event was committed**
+(`Event::committed_at`) and nothing later: when they handle it, the next thing may be there already. An edit, a
+replaced file or a new date is the same thing, and keeps what people gave it.
+
 ## Addresses of pages
 
-A notification, an activity, a search document, a share and a subject's preview each carry a path: the page of
-the web app that shows the thing, which the app opens too. The address of a page that is one thing comes from
-`tokuly_core::pages` (`pages::VIDEO.path(id)`, `pages::community::thread(handle, id)`), never from a string
-written in the domain, and a link someone wrote is read back to its thing from the same entries
-(`pages::named`, behind `EngagementService.ResolveLinks`). A test there takes every published address back to
-its kind.
+A notification, an activity, a search document, a share and a subject's preview each carry the address of a
+page of the web app, which the app opens too. The address is a `tokuly_core::pages::PagePath`, and only
+`pages` makes one: the page of a thing from the table of things (`pages::VIDEO.path(id)`), every other page
+from the list (`pages::MAP`, `pages::map_friend(id)`, `pages::community::thread(handle, id)`). A domain never
+writes an address as a string: what publishes one takes the type, so an address that is not listed does not
+compile. A link someone wrote is read back to its thing from the same table (`pages::named`, behind
+`EngagementService.ResolveLinks`), and a test there takes every published address back to its kind.
 
+- An entry of the list is a URI Template (RFC 6570, expanded by `iri-string`): `/developers/apps/{id}`,
+  `/map{?friend}`. What it takes is escaped by the expansion. One whose page is about a thing says which of what it
+  takes is that thing, and its kind (`map_drop(drop) = "/map{?drop}", drop: SUBJECT_TYPE_DROP`): that is all
+  `pages::named` reads a link by, so a page that is published for a thing is also read back to it.
+- The list is written to `packages/core/src/pages/published.json`
+  (`TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::`; the test fails when the file is out of date). A
+  unit test of the web holds every entry against the routes, asking for a whole match, and one of the app
+  against its screens. Entries that only a browser opens (a link in a mail, an address for another program) say
+  so and are not asked of the app.
+- A comment is published at its page's address with `?comment=<id>` (`PagePath::at_comment`). An entry whose page
+  shows comments carries that address too (`atComment`), and both tests hold it: the same page, with the comment.
+- A field that may name no page is an `Option<PagePath>`; where it is kept, the empty string still stands for
+  none (`pages::or_none`).
+- An address read back from where it was kept (an event, a job, a row) is the one value not made from the
+  list: it was when it was written.
 - A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
   under the same address.
 - The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
   the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
-  `activities`, `search_documents`, `reports`, `moderation_cases`).
+  `activities`, `search_documents`, `reports`, `moderation_cases`). Where the old address was a route too, as
+  `/hangouts/<id>` was, the route stays and leads on to the page, and `pages::named` still reads it (`ALSO`).
 
 ## Realtime pushes
 
@@ -471,7 +498,9 @@ core.rt.to_user(user_id, &event).await?;              // the same, but a failure
 ```
 
 The `notify_*` methods log a failed publish instead of returning it: a push is an optimization on top of
-committed state. A domain's first event message is added in three places that tests keep in step: the list
+committed state. Where nobody comes back to a change whose telling failed (what a sweep ends is found once), the
+transaction owes the telling as a [job](jobs.md) that goes by what is on file; `backend/crates/geo/src/owed.rs` is an
+example. A domain's first event message is added in three places that tests keep in step: the list
 at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/`
 (`events.ts`, `schemas.ts`, `schemas.native.ts`).
 

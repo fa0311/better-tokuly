@@ -42,6 +42,10 @@ pub struct MediaConfig {
     /// Largest file attachment in chats.
     #[arg(long, env = "TOKULY_MEDIA_MAX_FILE_MB", default_value_t = 100)]
     pub max_file_mb: i64,
+    /// Largest encrypted file in secret talks, of any kind: as large as a video of an ordinary chat.
+    /// A device has room for it on its disk two or three times while it is sent or opened.
+    #[arg(long, env = "TOKULY_MEDIA_MAX_SECRET_FILE_MB", default_value_t = 1024)]
+    pub max_secret_file_mb: i64,
     /// Largest location history to import (a Takeout ZIP, a Timeline JSON
     /// or a GPX file; geo reads it once and deletes it).
     #[arg(long, env = "TOKULY_MEDIA_MAX_LOCATION_IMPORT_MB", default_value_t = 512)]
@@ -268,6 +272,7 @@ impl Default for MediaConfig {
             max_short_mb: 2048,
             max_audio_mb: 25,
             max_file_mb: 100,
+            max_secret_file_mb: 1024,
             max_location_import_mb: 512,
             multipart_threshold_mb: 16,
             part_size_mb: 16,
@@ -451,6 +456,7 @@ impl MediaConfig {
         "max_short_mb",
         "max_audio_mb",
         "max_file_mb",
+        "max_secret_file_mb",
         "max_location_import_mb",
         "multipart_threshold_mb",
         "part_size_mb",

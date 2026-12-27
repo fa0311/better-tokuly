@@ -474,7 +474,7 @@ export default {
     },
     recordHistory: {
       label: "Record footprints",
-      hint: "Places you go stay on your map and your visits are kept",
+      hint: "Places you go stay on your map and your visits are kept. A location set by another app leaves no footprints",
     },
     locationHistoryDays: {
       label: "Keep location history for",
@@ -683,6 +683,8 @@ export default {
       everywhereTitle: "Sign out of all devices?",
       everywhereBody: "Every device, this one included, has to sign in again.",
       everywhereConfirm: "Sign out everywhere",
+      everywherePending:
+        "The server could not be reached: your other devices are signed out as soon as this browser reaches it.",
     },
   },
 

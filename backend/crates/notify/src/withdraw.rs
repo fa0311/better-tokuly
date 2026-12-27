@@ -66,6 +66,16 @@ const fn request_withdrawn(topic: &'static str) -> Rule {
     Rule { whole: true, ..gone(topic, "request_id") }
 }
 
+/// What is told of an answer, which has the ID of its question.
+const ABOUT_AN_ANSWER: &[&str] = &[
+    "ask.answered",
+    "engagement.like",
+    "engagement.comment",
+    "engagement.reply",
+    "engagement.mention",
+    "engagement.heart",
+];
+
 /// The events that withdraw notifications. Each producer's entries carry the
 /// ID as their subject or as a `*_id` field of their data.
 pub const RULES: &[Rule] = &[
@@ -78,10 +88,10 @@ pub const RULES: &[Rule] = &[
     gone("video.video.deleted", "video_id"),
     gone("shorts.short.deleted", "id"),
     gone("live.stream.deleted", "stream_id"),
-    // The answer went away, the question may stay (unanswered again): only
-    // the asker's "answered" entry quotes the answer. Not remembered, since
-    // the question can be answered again.
-    Rule { kinds: &["ask.answered"], hidden_except: Some("owner_id"), ..gone("ask.answer.deleted", "question_id") },
+    // The answer went away, the question may stay (unanswered again) and with
+    // it what was said of the question: only entries about the answer go. Not
+    // remembered, since the question can be answered again.
+    Rule { kinds: ABOUT_AN_ANSWER, ..gone("ask.answer.deleted", "question_id") },
     // Back to draft: only the owner can see it.
     Rule { hidden_except: Some("owner_id"), ..gone("video.video.unpublished", "video_id") },
     // A reply or mention from another server whose post was deleted there,
@@ -159,6 +169,9 @@ pub struct Withdrawal {
     /// An entry whose newest event is about it goes, whatever it folded in
     /// before: that was the same thing, asked earlier.
     pub whole: bool,
+    /// What happened after this moment stays: the ID may name something else
+    /// since.
+    pub until: Option<Time>,
     /// The content's audience changed: remembered and ordered by its time.
     pub audience: Option<Audience>,
 }
@@ -197,6 +210,7 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
             except_users: Vec::new(),
             remember: true,
             whole: false,
+            until: None,
             audience: None,
         }));
     }
@@ -215,6 +229,7 @@ pub fn withdrawal_of(event: &Event) -> AppResult<Option<Withdrawal>> {
         except_users: rule.hidden_except.and_then(|field| uuid_field(event, field)).into_iter().collect(),
         remember: rule.hidden_except.is_none() && rule.kinds.is_empty(),
         whole: rule.whole,
+        until: (!rule.kinds.is_empty()).then(|| event.committed_at()),
         audience: None,
     }))
 }
@@ -247,6 +262,7 @@ fn audience_change(event: &Event, rule: &AudienceRule) -> Option<Withdrawal> {
         except_users,
         remember: false,
         whole: false,
+        until: Some(changed_at),
         audience: Some(Audience { owner_id, visible_to, changed_at }),
     })
 }
@@ -337,7 +353,6 @@ impl Notify {
     /// recorded in the meantime: from then on, that one decides.
     #[doc(hidden)]
     pub async fn withdraw_batch(&self, withdrawal: &Withdrawal, first: bool) -> AppResult<Batch> {
-        let until = withdrawal.audience.as_ref().map(|audience| audience.changed_at);
         {
             let mut tx = self.core.db.begin().await?;
             locks::lock(&mut tx, locks::key(withdrawal.ref_id)).await?;
@@ -415,7 +430,7 @@ impl Notify {
             .bind(&withdrawal.except_users)
             .bind(withdrawal.kinds)
             .bind(BATCH)
-            .bind(until)
+            .bind(withdrawal.until)
             .bind(withdrawal.whole)
             .execute(&mut *tx)
             .await?
@@ -439,7 +454,7 @@ impl Notify {
             .bind(&withdrawal.except_users)
             .bind(withdrawal.kinds)
             .bind(BATCH)
-            .bind(until)
+            .bind(withdrawal.until)
             .bind(withdrawal.whole)
             .fetch_all(&mut *tx)
             .await?;
@@ -507,7 +522,7 @@ mod tests {
             "engagement.comment",
             Localized::same("t"),
             Localized::same("b"),
-            "/",
+            tokuly_core::pages::HOME,
         )
         .subject(SubjectType::SUBJECT_TYPE_NOTE, subject)
         .data(serde_json::json!({
@@ -585,7 +600,8 @@ mod tests {
             withdrawal_of(&event("ask.answer.deleted", serde_json::json!({ "question_id": id, "owner_id": owner })))
                 .unwrap()
                 .unwrap();
-        assert_eq!((answer.kinds, answer.remember), (&["ask.answered"][..], false));
+        assert_eq!((answer.kinds, answer.remember), (ABOUT_AN_ANSWER, false));
+        assert!(answer.until.is_some(), "the next answer is not this one");
     }
 
     #[test]

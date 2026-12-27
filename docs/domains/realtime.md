@@ -164,6 +164,14 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    cannot bring the thing back. An answer to a mutation that writes the cache,
    and an add that first fetches what it adds, are reads too. Updates must be
    idempotent: add by ID, remove by ID, keep the higher version.
+
+   **Numbers of which a reader has their own** (what a block keeps out is not counted for them) are pushed as
+   everybody's, and a client shows them as far from the reader's as the last read said. A push that such numbers
+   are out of date (`…_outdated`) says that the distance is not right any more, so they are read again
+   (`readInTurn`), and while that read is on its way a push of the totals is **not** applied, neither now nor to
+   the answer: with the old distance it would show the reader a change they are not to hear of. The answer brings
+   the number and its distance from one moment and replaces both. It may have been made before what the push told
+   of, so a push that came meanwhile is one more read after it (`pushInTurn`), one for all of them.
 3. **A removed person leaves every feature.** A `friendRemovedUserId` push runs
    the same forgetters as the viewer's own block or unfriend (`seams/forget-user.ts`
    on both platforms, called from the friends feature); no feature listens for
@@ -173,14 +181,21 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    does the `blockedUserId` push on the blocker's other tabs and devices;
    `friendRemovedUserId` never does: to the blocked person a block looks like
    an unfriend, and only the blocker hears of a block.
-4. **Versions only where order is lost.** Frames on one connection are in
-   order, so rules 1 and 2 need nothing from the server. A version is needed
-   where frames may be dropped or overtake each other, or one value has several
-   writers: the map's `removalSequence` and snapshot tickets (droppable pins),
-   wallet `revision`, chat `seq` / `readSeq` and
-   `ReadState.version`, watch-party `sequence`, the emoji
-   catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the worker that writes it and whoever stops
-   it push from different processes). Where it exists, compare it on pushes and on reads.
+   What the viewer does themselves is not pushed as a change of numbers: after a block, a follow, the end of one, or
+   a new friend, numbers beside lists of anybody's content can be others for them. Every feature that shows such
+   numbers reads them again in `seams/relation-changed.ts`, in place: no row comes, goes or moves. Only the client
+   that acted and those that hear of it (`blockedUserId`, `friendRemovedUserId`, `friendRequestAccepted`,
+   `followRequestApproved`) do; a follow or an unblock made on another device shows with the next read.
+4. **Versions only where order is lost.** Frames on one connection are in order,
+   so rules 1 and 2 need nothing from the server. A version is needed where
+   frames may be dropped or overtake each other, or one value has several
+   writers: the map's `removalSequence`, `locationReadSequence` and snapshot tickets (droppable pins),
+   the `readNumber` of what is on it (happenings, gatherings) and the `goneReadNumber` of what leaves it
+   ([geo](geo.md#what-leaves-a-map-says-so)), the `revision` of a trip and of the wallet, chat `seq` /
+   `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
+   catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the
+   worker that writes it and whoever stops it push from different processes).
+   Where it exists, compare it on pushes and on reads.
 5. **A value that many rows show is held once, by ID, with a version.** The rows
    carry the ID. Answers and pushes bring the values beside the rows, each once,
    for every ID the rows name. Whatever draws a row looks the value up, so a
@@ -223,6 +238,8 @@ The helpers, in `@tokuly/core/query`:
 | `pushAfter(queryClient, key, read)` | a read that is not the query's own and writes it: `read` returns the change |
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
 | `readBeside(queryClient, key, read)` | a read whose answer goes wherever the thing is held (a note in every list): the answer with what was pushed to `key` meanwhile |
+| `readInTurn(queryClient, what, read)` | a push that says only that something is out of date (`…_outdated`): one read at a time, and one more for all that came meanwhile |
+| `pushInTurn(queryClient, what, apply)` | everybody's totals of such a thing: applied, or while `what` is being read one more read after it |
 | `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
 | `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
 | `heldValues(queryClient, key)` | rule 5 for a kind of the whole app: each value watched and let go by itself (accounts and channels: `@tokuly/core/identity/held`) |
@@ -279,8 +296,9 @@ and publishes, for other crates to consume:
 
 The gateway's own frames: `Welcome` (carries the ping interval and location
 cadence hints), `Pong`, `Ack`, `Error`, `PresenceEvent` to a user's friends
-(by social), `TopicStats` (the audience of a topic, counted without the users
-the domain marks uncounted, such as a live stream's streamer) and
+(by social), `TopicStats` (the audience of a topic: an account once on all its
+connections and gateways, a connection without one by itself, and without the
+users the domain marks uncounted, such as a live stream's streamer) and
 `Unsubscribed`.
 
 ## Settings

@@ -66,12 +66,13 @@ coming back on a redelivery.
   gap never tells of hidden ones. `FeedEvent.happened` goes, when the entry is
   stored, to the friends who pass the same rules at that moment, and
   `gone_where_id` / `gone_user_id` to friends who may not have one any more (a map
-  without it ignores the event: [geo](geo.md#what-leaves-a-map-says-so)). A moment and a 2-second vlog are in it without an entry in the log: the domain that
+  without it ignores the event: [geo](geo.md#what-leaves-a-map-says-so)). A moment, a 2-second vlog and a [drop](geo.md#drops) are in it without an entry in the log: the domain that
   has the thing says for each reader what the map gives them of it
   (`SubjectResolver::map_entries`), because who sees them hangs on more than
   an audience ([moments](moments.md#who-sees-what)). Nothing is stored here, and it is in no
   log, feed or map story. An API token gets it only with the scope that domain's own reads take
-  (`SubjectResolver::map_scope`, here `moments:read`).
+  (`SubjectResolver::map_scope`, `moments:read`, `geo:read` for a drop). With `standing` it is what stands until it ends
+  by itself (drops), from as far back as a month.
 - **Whether a post is on somebody's map** is asked with the post:
   `SubjectEngagement.where_id` is set exactly when `ListHappenings` gives the
   caller that note, story, short, video or stream, by the same reading. The
@@ -178,7 +179,7 @@ Emitted, mostly the outbound requests of `tokuly_core::outbound`:
   this domain follows it.
 - `notify.requested` — the monthly recap notice.
 - `search.changed` — a news article was stored, changed, hidden (source off),
-  taken down or pruned: documents of kind `news` (path `/news/articles/<id>`,
+  taken down or pruned: documents of kind `news` (path `/news/<id>`,
   no owner).
 - `subject.deleted` — a news article was deleted (`SUBJECT_TYPE_NEWS_ARTICLE`):
   pruned, or with its source. A takedown keeps the row as a tombstone and is
@@ -201,7 +202,9 @@ Consumed (durable consumer `feed`):
   The open maps of the owner's friends are looked at again
   (`crates/feed/src/gone.rs`); nothing stored changes.
 - `moments.moment.posted`, `moments.vlog.posted` — tell the open maps of those who
-  may have the moment or the vlog; nothing is stored.
+  may have the moment or the vlog; nothing is stored. `geo.drop.placed` does the
+  same for a drop, and `geo.drop.opened` for its author, who opened it and the
+  first two ([geo](geo.md#drops)).
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or
@@ -218,8 +221,8 @@ Consumed (durable consumer `feed`):
   `shorts.short.deleted`, `live.stream.deleted`, `stamp.pack.deleted`,
   `emoji.emoji.removed` (disabled or deleted: one enabled again is not announced
   a second time; `because: taken_down` is left to `admin.content.removed`, which can be reversed);
-  `ask.answer.deleted` for `ask.answered` entries (not remembered: the question
-  can be answered again).
+  `ask.answer.deleted` for `ask.answered` entries of what happened until then (not remembered: the question
+  can be answered again, and the entry of the next answer stays).
 - Content whose audience or state changed, adjusting the owner's entries:
   `notes.note.visibility_changed`, `video.video.published`,
   `video.video.visibility_changed`, `shorts.short.visibility_changed`,

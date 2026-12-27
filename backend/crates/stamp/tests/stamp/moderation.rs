@@ -5,6 +5,7 @@ use crate::common;
 use common::*;
 use tokuly_core::{
     events::Event,
+    staff_changes::ChangeKind,
     staff_looks::{Look, LookKind},
 };
 use tokuly_proto::{common::SubjectType, stamp::*};
@@ -111,7 +112,6 @@ async fn rejected_packs_go_back_to_their_creator_with_a_reason() {
     let notices = ctx.notifications(&creator, "stamp.pack.rejected").await;
     assert_eq!(notices.len(), 1);
     assert!(notices[0]["body"]["en"].as_str().unwrap().contains("2枚目が他の作品に似ています"));
-    assert_eq!(ctx.app.events_by("stamp.pack.rejected", moderator.id).await.len(), 1);
 
     // The creator fixes it and submits again; the next reviewer sees the history.
     ctx.remove_stamp(&creator, &pack.stamps[1].stamp_ref.id).await;
@@ -154,14 +154,6 @@ async fn moderators_flag_trusted_creators() {
     let _: SetCreatorTrustedResponse =
         ctx.call("Review", "SetCreatorTrusted", Some(&moderator), &trust(true)).await.unwrap();
     assert!(is_trusted().await);
-    let changes = ctx
-        .app
-        .events("stamp.creator.trust_changed")
-        .await
-        .into_iter()
-        .filter(|e| e.data["user_id"] == creator.id.to_string())
-        .count();
-    assert_eq!(changes, 1, "setting the same value twice changes nothing");
     assert_eq!(ctx.notifications(&creator, "stamp.creator.trusted").await.len(), 1);
 
     // Losing the flag sends the next submission back to review.
@@ -171,6 +163,13 @@ async fn moderators_flag_trusted_creators() {
         ctx.call("Review", "SetCreatorTrusted", Some(&moderator), &trust(false)).await.unwrap();
     assert!(!is_trusted().await);
     assert_eq!(ctx.submit(&creator, &id).await.summary.status, PackStatus::PACK_STATUS_IN_REVIEW);
+
+    let recorded: Vec<_> =
+        ctx.app.changes_of(&moderator).into_iter().map(|change| (change.kind, change.person, change.after)).collect();
+    let entry = |trusted: bool| {
+        (ChangeKind::StampCreatorTrust, Some(creator.id), Some(serde_json::json!({ "trusted": trusted })))
+    };
+    assert_eq!(recorded, [entry(true), entry(false)], "trusting twice changed nothing the second time");
 }
 
 #[tokio::test]

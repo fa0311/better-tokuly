@@ -30,7 +30,7 @@ use std::{
 };
 
 use tokuly_core::{
-    adults_only, events as core_events,
+    adults_only,
     ids::Ref,
     jobs::{self, EnqueueOptions, Turns},
     prelude::*,
@@ -49,7 +49,7 @@ use tokuly_video::videos::{self, NewVideo};
 
 use crate::{
     Live, LiveConfig, clips,
-    events::{Archive, ArchiveJob, STREAM_ARCHIVED, StreamArchived},
+    events::{Archive, ArchiveJob},
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, ARCHIVE_PROCESSING, ARCHIVE_READY, StreamRow},
 };
 
@@ -489,9 +489,6 @@ impl Live {
         .bind(video_id)
         .execute(&mut *tx)
         .await?;
-        let archived =
-            StreamArchived { stream_id: stream.id, video_id, channel_id: stream.channel_id, owner_id: stream.owner_id };
-        core_events::emit(&mut *tx, STREAM_ARCHIVED, Key::of("stream", stream.id), None, &archived).await?;
         tx.commit().await?;
         Ok(self.finish_archive(stream, video_id).await?)
     }

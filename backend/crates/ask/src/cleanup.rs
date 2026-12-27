@@ -40,6 +40,7 @@ use crate::{
     moderated,
     prompts::response_holder,
     questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
+    subjects::SUBJECT_TYPES,
     unnamed_uploads,
 };
 
@@ -239,10 +240,12 @@ impl Ask {
     }
 
     /// `admin.content.removed`: a moderator took a question, a prompt or a
-    /// prompt response down. It is gone for everyone, its sender included.
+    /// prompt response down. It is gone for everyone, its sender included, and
+    /// whether for what was asked or for what was answered: the page of an
+    /// answer shows both, and neither is left without the other.
     /// An ID we do not know, or one that was taken down before, is done.
     pub(crate) async fn on_content_removed(&self, event: ContentRemoved) -> AppResult<()> {
-        if event.subject_type != SubjectType::SUBJECT_TYPE_QUESTION as i32 {
+        if !SUBJECT_TYPES.iter().any(|kind| *kind as i32 == event.subject_type) {
             return Ok(());
         }
         let mut tx = self.core.db.begin().await?;
@@ -304,7 +307,8 @@ impl Ask {
                 // Nothing is left of the answer: the question is unanswered again.
                 sqlx::query(
                     "UPDATE ask_questions
-                     SET folder = 1, answer_image = NULL, answer_image_asset_id = NULL, answer_audience = 0, answered_at = NULL, answer_edited_at = NULL
+                     SET folder = 1, answer_image = NULL, answer_image_asset_id = NULL, answer_audience = 0, answered_at = NULL, answer_edited_at = NULL,
+                         like_count = 0, comment_count = 0
                      WHERE id = $1",
                 )
                 .bind(answer.id)
@@ -312,6 +316,7 @@ impl Ask {
                 .await?;
                 if answer.is_answered() {
                     self.retract_answer(&mut tx, &answer, None).await?;
+                    outbound::subject_emptied(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, answer.id).await?;
                 }
             } else {
                 let updated: QuestionRow = sqlx::query_as(concat!(
@@ -412,7 +417,9 @@ impl Ask {
         if had_answer_image {
             assets::detach_holder(&mut tx, &answer_holder(id)).await?;
         }
-        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, id).await?;
+        for kind in SUBJECT_TYPES {
+            outbound::subject_deleted(&mut *tx, kind, id).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }
@@ -434,7 +441,9 @@ impl Ask {
         if had_image {
             assets::detach_holder(&mut tx, &response_holder(id)).await?;
         }
-        outbound::subject_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, id).await?;
+        for kind in SUBJECT_TYPES {
+            outbound::subject_deleted(&mut *tx, kind, id).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }

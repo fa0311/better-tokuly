@@ -30,6 +30,7 @@ use crate::{
 };
 
 pub(crate) mod announce;
+pub(crate) mod counts;
 pub(crate) mod kept;
 pub(crate) mod lifecycle;
 pub(crate) mod list;
@@ -101,6 +102,7 @@ pub(crate) use comment_columns;
 /// The comments among the tables whose texts have cards.
 pub(crate) const TEXTS: TextTable = TextTable {
     table: "comments",
+    key: "id",
     rows: "comments",
     text: "text",
     author: "author_id",

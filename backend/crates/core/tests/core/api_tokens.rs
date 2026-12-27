@@ -13,6 +13,8 @@ use tokuly_core::{
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
+use crate::support::{Line, valkey_url};
+
 /// Accepts one token, with the given limit, and remembers the reported calls.
 struct OneToken {
     token: ApiToken,
@@ -35,6 +37,7 @@ fn verifier(per_minute: u32) -> Arc<OneToken> {
         kind: ApiTokenKind::Personal,
         // A fresh ID per test: the counter is keyed by it.
         id: Uuid::now_v7(),
+        name: "test".into(),
         user_id: Uuid::now_v7(),
         app_id: None,
         scopes: Scopes::new(["notes:read"]),
@@ -45,13 +48,16 @@ fn verifier(per_minute: u32) -> Arc<OneToken> {
 }
 
 async fn app(verifier: Arc<OneToken>, enforce: bool) -> axum::Router {
-    let url = std::env::var("TOKULY_VALKEY_URL").unwrap_or_else(|_| "redis://localhost:6379".to_owned());
-    let cache = Cache::connect(&url).await.expect("Valkey is reachable");
+    let cache = Cache::connect(&valkey_url()).await.expect("Valkey is reachable");
+    cache.hold_minute();
+    app_with(verifier, enforce.then_some(cache))
+}
+
+fn app_with(verifier: Arc<OneToken>, limiter: Option<Cache>) -> axum::Router {
     let registry = ApiTokens::default();
     registry.register(verifier);
     let tokens = Tokens::new(&Keys::new("0123456789abcdef0123456789abcdef")).unwrap();
-    let layer =
-        AuthLayer::new(tokens, TrustedProxies::parse(&[]).unwrap()).with_api_tokens(registry, enforce.then_some(cache));
+    let layer = AuthLayer::new(tokens, TrustedProxies::parse(&[]).unwrap()).with_api_tokens(registry, limiter);
     axum::Router::new().fallback(|| async { "ok" }).layer(axum::middleware::from_fn_with_state(layer, auth_middleware))
 }
 
@@ -118,4 +124,17 @@ async fn unlimited_tiers_and_deployments_without_limits_are_not_counted() {
             assert_eq!(limits, [None, None, None, None]);
         }
     }
+}
+
+#[tokio::test]
+async fn a_token_works_uncounted_while_valkey_does_not_answer() {
+    let line = Line::open().await;
+    let app = app_with(verifier(1), Some(Cache::connect(&line.url).await.unwrap()));
+    line.keep_answers_back();
+    let started = std::time::Instant::now();
+    for _ in 0..3 {
+        let (status, _, limits) = call(&app, LIST_NOTES).await;
+        assert_eq!((status, limits), (200, vec![None, None, None, None]));
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "nobody is held up: {:?}", started.elapsed());
 }

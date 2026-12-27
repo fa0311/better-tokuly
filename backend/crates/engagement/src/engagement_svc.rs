@@ -7,7 +7,7 @@ use tokuly_proto::engagement::*;
 use crate::{
     Engagement,
     reactions::{self, Pictures},
-    shares, stats,
+    shares,
     subjects::{Subject, SubjectKey, requested_type},
 };
 
@@ -25,7 +25,7 @@ impl Engagement {
         map_of: Option<Uuid>,
     ) -> AppResult<Vec<SubjectEngagement>> {
         let keys: Vec<SubjectKey> = subjects.iter().map(|(_, subject)| subject.key).collect();
-        let numbers = stats::load(&self.core, &keys, self.cfg.reaction_emoji_per_subject).await?;
+        let numbers = self.stats_for(viewer, &keys).await?;
         let (mut own_reactions, saved) = match viewer {
             Some(viewer) => {
                 (reactions::of_user(&self.core, viewer, &keys).await?, self.saved_among(viewer, &keys).await?)
@@ -58,16 +58,19 @@ impl Engagement {
             .map(|((requested_id, subject), reactions)| {
                 let key = subject.key;
                 let row = numbers.of(key);
+                let place = on_map.get(&(key.kind, key.id));
                 SubjectEngagement {
                     subject: key.to_ref().into(),
                     requested_id,
                     reactions: reactions.into(),
                     comment_count: row.comment_count,
+                    comment_count_apart: row.comment_count_apart,
                     bookmark_count: row.bookmark_count,
                     share_count: row.share_count,
                     bookmarked: saved.contains(&key),
                     interactions_enabled: subject.info.interactions_enabled,
-                    where_id: on_map.get(&(key.kind, key.id)).map(Uuid::to_string).unwrap_or_default(),
+                    where_id: place.map(|(id, _)| id.to_string()).unwrap_or_default(),
+                    where_read_number: place.map(|(_, read)| read.0).unwrap_or_default(),
                     ..Default::default()
                 }
             })
@@ -208,6 +211,7 @@ mod tests {
         let token = ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(["engagement:read", "feed:read", "geo:read"]),

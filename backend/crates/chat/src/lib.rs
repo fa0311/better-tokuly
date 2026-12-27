@@ -88,6 +88,7 @@ mod view_once;
 mod workers;
 
 pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};
+pub use assist::notes::{BotNote, BotNoteJob, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 pub use assist::tools::{BotLookup, Fits, Found, NoArguments, Rest, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
@@ -113,6 +114,8 @@ pub struct ChatInner {
     pub(crate) bot_lookups: std::sync::RwLock<Vec<Arc<dyn assist::tools::AnyLookup>>>,
     /// What hands Tokuly Bot the pictures it is shown (see `Chat::show_bot_pictures`).
     pub(crate) bot_sight: std::sync::OnceLock<tokuly_media::Media>,
+    /// Where Tokuly Bot reads the notes that ask it, and answers them (see `Chat::set_note_questions`).
+    pub(crate) bot_notes: std::sync::OnceLock<Arc<dyn assist::notes::NoteQuestions>>,
 }
 
 /// The chat domain. Cheap to clone.
@@ -155,6 +158,7 @@ impl Chat {
             bot: tokio::sync::OnceCell::new(),
             bot_lookups: std::sync::RwLock::default(),
             bot_sight: std::sync::OnceLock::new(),
+            bot_notes: std::sync::OnceLock::new(),
         }));
         subjects::register_invites(&chat);
         social.set_reach_answers(Arc::new(chat.clone()));

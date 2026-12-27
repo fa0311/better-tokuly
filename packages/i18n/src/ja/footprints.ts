@@ -38,6 +38,7 @@ export default {
     admin1: "都道府県",
     country: "国",
     cells: "{{count}} マス・{{km2}} km²",
+    broughtInBy: "「{{name}}」がとりこみ",
     progressLabel: "{{region}}のつぎのレベルまで",
     next: "つぎは {{percent}}",
     complete: "コンプリート！",

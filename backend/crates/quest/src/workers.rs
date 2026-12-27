@@ -276,14 +276,9 @@ impl Quest {
         .await?;
         let mut turns = Turns::new("granting level-up coins");
         for user_id in &behind {
-            turns.took(user_id, self.reward_straggler(*user_id).await);
+            turns.took(user_id, self.reward_levels(*user_id).await.map(drop));
         }
         turns.end().map(|()| behind.len())
-    }
-
-    async fn reward_straggler(&self, user_id: Uuid) -> AppResult<()> {
-        let profile = self.profile(user_id).await?;
-        self.reward_levels(user_id, profile.rewarded_level, profile.level).await.map(drop)
     }
 
     /// Deletes what nothing reads any more.

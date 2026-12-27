@@ -205,7 +205,7 @@ impl DataExporter for GeoExporter {
             "trips": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'destination', dest_name, 'dest_lat', dest_lat, 'dest_lng', dest_lng,
                      'dest_user_id', dest_user_id, 'mode', mode, 'status', status, 'started_at', started_at, 'ended_at', ended_at,
-                     'shared_with', shared_with) ORDER BY started_at), '[]'::jsonb)
+                     'shared_with', shared_with, 'plan_id', plan_id) ORDER BY started_at), '[]'::jsonb)
                  FROM geo_trips WHERE user_id = $1", user_id).await?,
             "place_alerts_set": self.list(
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'subject_id', subject_id, 'place_name', place_name, 'lat', lat, 'lng', lng,
@@ -228,6 +228,14 @@ impl DataExporter for GeoExporter {
                 "SELECT COALESCE(jsonb_agg(jsonb_build_object('gathering_id', m.gathering_id, 'arrived_at', m.arrived_at, 'left_at', m.left_at,
                      'lat', g.lat, 'lng', g.lng, 'place_name', g.place_name) ORDER BY m.arrived_at), '[]'::jsonb)
                  FROM geo_gathering_members m JOIN geo_gatherings g ON g.id = m.gathering_id WHERE m.user_id = $1", user_id).await?,
+            "drops": self.list(
+                "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'text', text, 'pictures', pictures, 'stamp_id', stamp_id,
+                     'audience', audience, 'circle_id', circle_id, 'people', people, 'placed_at', placed_at, 'ends_at', ends_at,
+                     'ended_at', ended_at) ORDER BY placed_at), '[]'::jsonb)
+                 FROM geo_drops WHERE user_id = $1", user_id).await?,
+            "drops_opened": self.list(
+                "SELECT COALESCE(jsonb_agg(jsonb_build_object('drop_id', drop_id, 'opened_at', opened_at) ORDER BY opened_at), '[]'::jsonb)
+                 FROM geo_drop_openings WHERE user_id = $1", user_id).await?,
             "raw_point_count": point_count,
             "raw_points": points,
         }))

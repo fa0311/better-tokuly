@@ -3921,6 +3921,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hmac-sha256"
+version = "1.1.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85cee263a262c89b17538eb1e14bda909041bd04697952806b2e5511afa42fc6"
+
+[[package]]
 name = "hostname"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4411,6 +4417,16 @@ dependencies = [
  "bitflags 2.13.2",
  "ipnet",
  "pastey",
+ "serde",
+]
+
+[[package]]
+name = "iri-string"
+version = "0.7.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63dd64ed620602c31575791a8799dec37451f7787ac6c191be72d74719caa4b4"
+dependencies = [
+ "memchr",
  "serde",
 ]
 
@@ -8482,6 +8498,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "standardwebhooks"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "438b3776c02ef4529dbee590761d576998854b2dc21b7686ce003d8c83701da8"
+dependencies = [
+ "base64 0.23.1",
+ "ed25519-dalek 3.0.0",
+ "hmac-sha256",
+ "http",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
 name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9186,10 +9216,12 @@ dependencies = [
  "hmac 0.13.0",
  "html-escape",
  "http",
+ "httpdate",
  "icu_locale_core",
  "idna",
  "ipnet",
  "iprfc",
+ "iri-string",
  "jiff 1.1.1",
  "jsonwebtoken 12.0.0",
  "lettre",
@@ -9207,6 +9239,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "percent-encoding",
  "protovalidate-buffa",
+ "psl",
  "rand 0.10.5",
  "redis",
  "reqwest 0.13.5",
@@ -9279,7 +9312,6 @@ dependencies = [
  "crc32fast",
  "futures",
  "hex",
- "hmac 0.13.0",
  "http",
  "http-body-util",
  "oauth-as",
@@ -9292,6 +9324,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
+ "standardwebhooks",
  "tokio",
  "tokuly-core",
  "tokuly-identity",
@@ -9518,6 +9551,7 @@ dependencies = [
  "tokuly-proto",
  "tokuly-realtime",
  "tokuly-social",
+ "tokuly-stamp",
  "tokuly-testkit",
  "tracing",
  "tzf-rs",
@@ -9551,7 +9585,6 @@ dependencies = [
  "ipnet",
  "parking_lot 0.13.0",
  "protovalidate-buffa",
- "psl",
  "rand 0.10.5",
  "redis",
  "reqwest 0.13.5",
@@ -9608,6 +9641,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tokuly-core",
  "tokuly-identity",
  "tokuly-media",
@@ -9647,7 +9681,6 @@ dependencies = [
  "futures",
  "headers",
  "hex",
- "httpdate",
  "image 0.25.10",
  "infer",
  "m3u8-rs",
@@ -9907,6 +9940,7 @@ dependencies = [
  "serde_json",
  "tokuly-proto-codegen",
  "tokuly-proto-common",
+ "tokuly-proto-media",
 ]
 
 [[package]]
@@ -10471,6 +10505,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 
