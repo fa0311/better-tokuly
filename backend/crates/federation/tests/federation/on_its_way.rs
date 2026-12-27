@@ -39,6 +39,32 @@ async fn publish_while(ctx: &Ctx, user: &TestUser, note: Uuid, meanwhile: impl F
     published.unwrap();
 }
 
+async fn delete(ctx: &Ctx, user: &TestUser, note: Uuid) {
+    ctx.notes("DeleteNote", user, json!({ "noteId": note })).await;
+    ctx.fed.note_deleted(note, user.id).await.unwrap();
+}
+
+/// Whether the withdrawal of `note` that was sent goes again in about three minutes; `None`: it does not.
+async fn goes_again(ctx: &Ctx, note: Uuid) -> Option<bool> {
+    sqlx::query_scalar(
+        "SELECT retry_at BETWEEN now() + interval '170 seconds' AND now() + interval '3 minutes' FROM federation_deliveries
+         WHERE note_id = $1 AND kind = 'delete' AND status = 'retrying' AND sent_at IS NOT NULL",
+    )
+    .bind(note)
+    .fetch_optional(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+/// How many inboxes count as holding `note`.
+async fn held(ctx: &Ctx, note: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM federation_note_inboxes WHERE note_id = $1")
+        .bind(note)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
 /// What `remote` was told of notes: the kinds.
 fn told(remote: &Remote) -> Vec<String> {
     let kinds = remote.activities().into_iter().map(|activity| activity["type"].as_str().unwrap().to_owned());
@@ -175,16 +201,81 @@ async fn what_is_said_of_a_note_waits_until_the_server_is_done_with_what_it_took
     attempt(&ctx, &yui).await;
     assert_eq!(told(&remote), ["Create", "Update"]);
 
-    // The same for its deletion, after the counts.
-    ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
-    ctx.fed.note_deleted(note, yui.id).await.unwrap();
-    attempt(&ctx, &yui).await;
-    assert_eq!(told(&remote), ["Create", "Update"]);
-    ctx.time_passes(&yui).await;
-    ctx.all_is_worked_through(&yui).await;
+    // Its deletion waits for nothing. The counts were taken just now, so it goes once more.
+    delete(&ctx, &yui, note).await;
     attempt(&ctx, &yui).await;
     assert_eq!(told(&remote), ["Create", "Update", "Delete"]);
+    assert_eq!(goes_again(&ctx, note).await, Some(true));
+    ctx.time_passes(&yui).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Update", "Delete", "Delete"]);
     assert!(ctx.pending(&yui).await.is_empty());
+}
+
+/// Who posted what they should not have takes it back at once. A server that was not done with the note forgets that,
+/// and hears it a second time when it is.
+#[tokio::test]
+async fn a_note_deleted_right_after_it_was_posted_is_withdrawn_at_once_and_once_more() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let note = ctx.post(&yui, "まちがえた", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    attempt(&ctx, &yui).await;
+    delete(&ctx, &yui, note).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete"]);
+    assert_eq!(goes_again(&ctx, note).await, Some(true), "about three minutes after the note");
+    // The server counts as holding the note until then, and nothing goes before.
+    assert_eq!(held(&ctx, note).await, 1);
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete"]);
+    ctx.time_passes(&yui).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete", "Delete"]);
+    // The same one: a server that keeps the IDs of what it took has nothing new.
+    let ids: Vec<Value> = remote.activities().into_iter().filter(|a| a["type"] == "Delete").collect();
+    assert_eq!(ids[0]["id"], ids[1]["id"]);
+    assert!(ctx.pending(&yui).await.is_empty());
+    assert_eq!(held(&ctx, note).await, 0);
+}
+
+#[tokio::test]
+async fn a_note_that_got_there_long_ago_is_withdrawn_once() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let (note, _) = published(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    delete(&ctx, &yui, note).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete"]);
+    assert_eq!(goes_again(&ctx, note).await, None);
+    assert_eq!(held(&ctx, note).await, 0);
+}
+
+/// No answer, or one that does not say: the server may have the note all the same.
+#[tokio::test]
+async fn a_note_that_may_have_been_taken_is_withdrawn_twice_too() {
+    let ctx = start_with(tokuly_federation::FederationConfig { timeout_seconds: 1, ..config() }).await;
+    let (yui, remote) = asking(&ctx).await;
+    for no_answer in [true, false] {
+        let note = ctx.post(&yui, "まちがえた", "VISIBILITY_PUBLIC").await;
+        ctx.fed.note_posted(note, yui.id).await.unwrap();
+        let (create, ..) = ctx.pending(&yui).await.remove(0);
+        remote.takes(Duration::from_secs(if no_answer { 3 } else { 0 }));
+        remote.away(!no_answer);
+        let outcome = ctx.fed.deliver(create).await.unwrap();
+        assert!(matches!(outcome, Some(Outcome::Unclear(_))), "{outcome:?}");
+        remote.takes(Duration::ZERO);
+        remote.away(false);
+        let before = told(&remote).len();
+        delete(&ctx, &yui, note).await;
+        attempt(&ctx, &yui).await;
+        assert_eq!(goes_again(&ctx, note).await, Some(true));
+        ctx.time_passes(&yui).await;
+        attempt(&ctx, &yui).await;
+        assert_eq!(told(&remote)[before..], ["Delete", "Delete"], "and never the note");
+        assert!(ctx.pending(&yui).await.is_empty());
+    }
 }
 
 /// Other notes and other servers are not held up.
@@ -207,7 +298,7 @@ async fn a_note_waits_for_no_other_note_and_no_other_server() {
 }
 
 #[tokio::test]
-async fn a_deletion_waits_for_the_note_that_is_being_sent() {
+async fn a_deletion_does_not_wait_for_the_note_that_is_being_sent() {
     let ctx = start().await;
     let (yui, remote) = asking(&ctx).await;
     let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
@@ -216,45 +307,105 @@ async fn a_deletion_waits_for_the_note_that_is_being_sent() {
     remote.takes(Duration::from_secs(2));
     let deleting = async {
         tokio::time::sleep(Duration::from_millis(700)).await;
-        ctx.notes("DeleteNote", &yui, json!({ "noteId": note })).await;
-        ctx.fed.note_deleted(note, yui.id).await.unwrap();
+        remote.takes(Duration::ZERO);
+        delete(&ctx, &yui, note).await;
         let (delete, ..) = ctx.pending(&yui).await.into_iter().find(|(_, kind, _)| kind == "delete").unwrap();
         ctx.fed.deliver(delete).await.unwrap()
     };
     let (sent, deleted) = tokio::join!(ctx.fed.deliver(create), deleting);
-    assert_eq!(sent.unwrap(), Some(Outcome::Delivered));
-    // It looks again soon: what is being sent may not be taken.
-    let soon = now() + chrono::Duration::seconds(10);
-    assert!(matches!(deleted, Some(Outcome::Waits(until)) if until < soon), "{deleted:?}");
-    remote.takes(Duration::ZERO);
+    assert_eq!((sent.unwrap(), deleted), (Some(Outcome::Delivered), Some(Outcome::Delivered)));
+    assert_eq!(told(&remote), ["Delete", "Create"], "this server would keep the note");
+    assert_eq!(goes_again(&ctx, note).await, Some(true));
     ctx.time_passes(&yui).await;
-    ctx.deliver_all(&yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete"]);
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Delete", "Create", "Delete"]);
+    assert!(ctx.pending(&yui).await.is_empty());
+}
+
+async fn show(ctx: &Ctx, user: &TestUser, note: Uuid, visibility: &str) {
+    ctx.notes("SetNoteVisibility", user, json!({ "noteId": note, "visibility": visibility })).await;
+    ctx.fed.note_reach_changed(note, user.id).await.unwrap();
 }
 
 /// Everyone's again right after its deletion was taken: it is not to arrive before that is done.
 #[tokio::test]
-async fn a_note_that_comes_back_waits_for_its_deletion() {
+async fn a_note_that_comes_back_waits_for_its_last_deletion() {
     let ctx = start().await;
     let (yui, remote) = asking(&ctx).await;
-    let (note, _) = published(&ctx, &yui).await;
-    for visibility in ["VISIBILITY_FRIENDS", "VISIBILITY_PUBLIC"] {
-        ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
-        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
-        ctx.time_passes(&yui).await;
-        if visibility == "VISIBILITY_FRIENDS" {
-            ctx.all_is_worked_through(&yui).await;
-        }
-        attempt(&ctx, &yui).await;
-    }
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    attempt(&ctx, &yui).await;
+    show(&ctx, &yui, note, "VISIBILITY_FRIENDS").await;
+    attempt(&ctx, &yui).await;
+    // Two minutes later: the first is long done with, the second still to come.
+    sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '2 minutes' WHERE note_id = $1")
+        .bind(note)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    show(&ctx, &yui, note, "VISIBILITY_PUBLIC").await;
+    attempt(&ctx, &yui).await;
     assert_eq!(told(&remote), ["Create", "Delete"]);
+    let after_the_second: bool = sqlx::query_scalar(
+        "SELECT c.retry_at >= d.retry_at + interval '1 minute' FROM federation_deliveries c JOIN federation_deliveries d USING (note_id)
+         WHERE c.note_id = $1 AND c.kind = 'create' AND c.generation = 2 AND d.kind = 'delete'",
+    )
+    .bind(note)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert!(after_the_second);
+    // The second is still sent, though the note is everyone's again, and the note only a minute after it.
     ctx.time_passes(&yui).await;
-    ctx.deliver_all(&yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete", "Create"]);
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete", "Delete"]);
+    ctx.time_passes(&yui).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete", "Delete"]);
+    ctx.time_passes(&yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    attempt(&ctx, &yui).await;
+    assert_eq!(told(&remote), ["Create", "Delete", "Delete", "Create"]);
+    assert!(ctx.pending(&yui).await.is_empty());
+    assert_eq!(held(&ctx, note).await, 1);
     let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = $1")
         .bind(format!("{}:{note}", JobKind::worker("federation.tell_counts").name()))
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap();
     assert_eq!(queued, 0);
+}
+
+/// An edit that names somebody on another server while the note goes out: they get it too.
+#[tokio::test]
+async fn who_is_named_while_the_note_goes_out_is_sent_it() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let other = Remote::start().await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    let naming = async {
+        let text = format!("@carol@{} きてね", other.host());
+        ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": text })).await;
+        ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    };
+    publish_while(&ctx, &yui, note, naming).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(told(&remote), ["Create", "Update"]);
+    assert_eq!(told(&other), ["Update"]);
+}
+
+/// Narrowed and everyone's again while it goes out: it is out, once.
+#[tokio::test]
+async fn a_note_narrowed_and_widened_while_it_goes_out_is_out() {
+    let ctx = start().await;
+    let (yui, remote) = asking(&ctx).await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    let changing = async {
+        for visibility in ["VISIBILITY_FRIENDS", "VISIBILITY_PUBLIC"] {
+            show(&ctx, &yui, note, visibility).await;
+        }
+    };
+    publish_while(&ctx, &yui, note, changing).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!(told(&remote), ["Create"]);
 }

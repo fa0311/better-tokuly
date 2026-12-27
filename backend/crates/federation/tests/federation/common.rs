@@ -567,14 +567,11 @@ impl Ctx {
 
     /// The other servers are done with everything they took.
     pub async fn all_is_worked_through(&self, user: &TestUser) {
-        sqlx::query(
-            "UPDATE federation_deliveries SET completed_at = completed_at - interval '1 minute'
-             WHERE user_id = $1 AND status = 'delivered'",
-        )
-        .bind(user.id)
-        .execute(&self.app.core.db)
-        .await
-        .unwrap();
+        sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '3 minutes' WHERE user_id = $1")
+            .bind(user.id)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
     }
 
     /// Makes every pending delivery of `user`, each when the other servers are done with those before; the kinds.

@@ -164,15 +164,26 @@ newer text goes out as an `Update`, and newer counts, or the end, with the next 
 the transaction that asks whether the note is published, so the two take turns (`publishing::lock`).
 
 **One after the other.** Other servers answer before they are done with what they took, and work on several at once. To each
-inbox, a `Create`, `Update` or `Delete` of a note therefore goes a minute after the one before it was taken
-(`after_what_comes_first` in `delivery.rs`), and waits for one that is being sent; an `Update` also waits while the `Create` has only
-failed so far, until that is taken or given up on. So a note deleted within a minute of being posted is gone elsewhere up to a minute later.
-Other notes and other inboxes are not held up.
+inbox, a `Create` or `Update` of a note therefore goes a minute after what was said of it before may have been taken
+(`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; an `Update` also waits while the `Create` has only
+failed so far, until that is taken or given up on. Other notes and other inboxes are not held up.
 
-| Comes before the `Create` | Mastodon 5.0.4 | Misskey 2026.12.0 |
+**But a withdrawal waits for nothing.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
+its author's lock goes at once, and what of the note was not sent yet never is. Where the note, or an edit of it, may have been taken in
+the three minutes before, or is being sent, the same `Delete` goes once more when those are over (`until_done_with`,
+`federation_deliveries.once_more`): a server that was not done with the note may have forgotten the first. "May have been
+taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood. A note that comes
+back goes a minute after the last `Delete`, the second one included.
+
+| | Mastodon 5.0.4 | Misskey 2026.12.0 |
 |---|---|---|
-| `Update` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
-| `Delete` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
+| An `Update` before the `Create` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
+| A `Delete` before the `Create` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
+| A `Create` that failed there for a passing reason | | again after 60 to 72 seconds |
+| A second `Delete` | finds no note | finds no note |
+
+The farewell of a whole account (`Delete` of the actor) goes once. Misskey takes nothing signed by an account it was told is
+gone, so a `Create` it tries again after that is refused, and so would a second farewell be; Mastodon deletes the account.
 
 ## Moving an account
 

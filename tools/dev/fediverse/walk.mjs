@@ -51,7 +51,7 @@ async function walk(Server) {
       `${JSON.stringify({ server: Server.title, step, direction, what, ok, saw })}\n`,
     );
   };
-  /** Seconds until an edit or the deletion of a note just posted is there: a minute after the note, and some. */
+  /** Seconds until an edit of a note just posted is there: a minute after the note, and some. */
   const AFTER_THE_NOTE = 90;
   const OUT = "->"; // Tokuly acts, the other server shows.
   const IN = "<-"; // The other server acts, Tokuly shows.
@@ -372,13 +372,11 @@ async function walk(Server) {
           await bob.vote(post.id, 1);
           await until(async () => (await yui.poll(own.id)).voterCount === "1");
           await yui.notes("DeleteNote", { noteId: own.id });
-          await until(
-            () =>
-              bob.get(post.id).then(
-                () => false,
-                (error) => /404|NO_SUCH/.test(error.message),
-              ),
-            AFTER_THE_NOTE,
+          await until(() =>
+            bob.get(post.id).then(
+              () => false,
+              (error) => /404|NO_SUCH/.test(error.message),
+            ),
           );
           // The counts the vote queued are nobody's any more.
           await pause(200);
@@ -753,38 +751,44 @@ async function walk(Server) {
         const note = await yui.post(word);
         const there = await arrives(bob, word);
         await yui.notes("DeleteNote", { noteId: note.id });
-        return until(
-          async () =>
-            bob.get(there.id).then(
-              () => false,
-              (error) => /404|NO_SUCH/.test(error.message) && "gone there",
-            ),
-          AFTER_THE_NOTE,
+        return until(async () =>
+          bob.get(there.id).then(
+            () => false,
+            (error) => /404|NO_SUCH/.test(error.message) && "gone there",
+          ),
         );
       });
-      await line("edits", OUT, "yui deletes a note right after posting it", async () => {
+      await line("edits", OUT, "yui deletes a note as soon as it was sent", async () => {
         const word = mark("slip");
         const note = await yui.post(word);
+        const log = (kind) =>
+          sql(
+            `SELECT to_char(sent_at, 'HH24:MI:SS') || ' ' || status FROM federation_deliveries
+             WHERE note_id = '${note.id}' AND kind = '${kind}' AND sent_at IS NOT NULL`,
+          );
+        const left = async () =>
+          (await bob.postsOf(await thereOf(yui))).some((one) => one.html?.includes(word));
+        const create = await until(() => log("create"));
         await yui.notes("DeleteNote", { noteId: note.id });
-        await pause(AFTER_THE_NOTE);
-        const left = (await bob.postsOf(await thereOf(yui))).find((one) =>
-          one.html?.includes(word),
-        );
-        expect(!left, "not there", left);
-        return "not there";
+        const first = await until(() => log("delete"));
+        await pause(5);
+        const between = await left();
+        // Once more when the server is done with the note, three minutes after it.
+        const second = await until(() => /delivered/.test(log("delete")) && log("delete"), 240);
+        await pause(10);
+        expect(!(await left()), "not there", { create, first, second });
+        return { create, first, "there after the first": between, second };
       });
       await line("edits", OUT, "yui narrows a note to friends", async () => {
         const word = mark("narrow");
         const note = await yui.post(word);
         const there = await arrives(bob, word);
         await yui.notes("SetNoteVisibility", { noteId: note.id, visibility: "VISIBILITY_FRIENDS" });
-        return until(
-          async () =>
-            bob.get(there.id).then(
-              () => false,
-              (error) => /404|NO_SUCH/.test(error.message) && "gone there",
-            ),
-          AFTER_THE_NOTE,
+        return until(async () =>
+          bob.get(there.id).then(
+            () => false,
+            (error) => /404|NO_SUCH/.test(error.message) && "gone there",
+          ),
         );
       });
       if (Server.title === "Mastodon")
