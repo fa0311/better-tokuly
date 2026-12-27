@@ -3,7 +3,7 @@ import { chat, common, create, media, toMillis } from "@tokuly/api";
 import { accountOf, accountPerson, personId } from "@tokuly/core/chat";
 import { describe, expect, it } from "vitest";
 import type { Plain, TalkDevices } from "./state";
-import { showSecret } from "./view";
+import { arriving, showSecret } from "./view";
 
 const ME = "me";
 const AOI = "aoi";
@@ -28,7 +28,7 @@ const words = {
 const show = (
   messages: chat.Message[],
   plain: Record<string, Plain>,
-  status: "ready" | "loading" = "ready",
+  status: Parameters<typeof showSecret>[1]["status"] = "ready",
   more: Partial<Parameters<typeof showSecret>[1]> = {},
 ) =>
   showSecret(messages, {
@@ -41,6 +41,7 @@ const show = (
     devices: undefined,
     hasOlder: false,
     hasNewer: false,
+    waitedFor: 100n,
     ...more,
   });
 
@@ -207,6 +208,41 @@ describe("a secret talk's messages on screen", () => {
     );
     expect(shown.map((m) => m.text)).toEqual(["before", "before", "unreadable", "decrypting"]);
     expect(show([message("a", 1, AOI)], {}, "loading")[0]?.text).toBe("decrypting");
+  });
+
+  it("holds back what arrives until it is read, for as long as it is worth waiting", () => {
+    const text = (seq: number, sender = AOI): Plain => ({
+      kind: "message",
+      sender,
+      seq,
+      payload: { t: "text", text: `${seq}` },
+    });
+    const messages = [message("a", 1, AOI), message("b", 2, AOI), message("c", 3, AOI)];
+    const texts = (...[of, plain, status, more]: Parameters<typeof show>) =>
+      show(of, plain, status, { waitedFor: -1n, ...more }).map((m) => m.text);
+    expect(texts(messages, { a: text(1) })).toEqual(["1"]);
+    expect(texts(messages, { a: text(1), b: text(2) })).toEqual(["1", "2"]);
+    expect(texts(messages, { a: text(1) }, "ready", { waitedFor: 2n })).toEqual([
+      "1",
+      "decrypting",
+    ]);
+    // The keys are not there, or reading failed: nothing is on its way that would be worth it.
+    expect(texts(messages, { a: text(1) }, "loading")).toEqual(["1", "decrypting", "decrypting"]);
+    expect(texts(messages, { a: text(1) }, "failed")).toEqual(["1", "unreadable", "unreadable"]);
+    // What this device sent it knows at once: what came just ahead of it is still being read.
+    const own = [message("a", 1, AOI), message("b", 2, AOI), message("mine", 3, ME)];
+    expect(texts(own, { a: text(1), mine: text(3, ME) })).toEqual(["1", "3"]);
+    // A stretch of the history has nothing that arrives.
+    expect(texts(messages, {}, "ready", { hasNewer: true })).toEqual([
+      "before",
+      "before",
+      "before",
+    ]);
+    // A reaction is no message to wait for.
+    const reacted = [message("a", 1, AOI), message("r", 2, AOI, true)];
+    const live = { plain: { a: text(1) }, status: "ready", myId: ME, hasNewer: false } as const;
+    expect(arriving(reacted, live)).toEqual([]);
+    expect(arriving(messages, live).map((m) => m.id)).toEqual(["b", "c"]);
   });
 
   it("says where a device came or went, once the messages around it are loaded", () => {

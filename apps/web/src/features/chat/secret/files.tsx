@@ -194,6 +194,7 @@ export function SecretLightbox({ message, ...box }: { message: chat.Message } & 
         );
         return {
           ...entry,
+          note: t("secret.leaves"),
           attachment: {
             ...withPicture(attachment, attachment.kind === media.AssetKind.VIDEO ? preview : ""),
             url: addressOf(attachment.assetId),
