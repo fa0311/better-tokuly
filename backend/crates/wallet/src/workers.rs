@@ -48,7 +48,7 @@ impl Wallet {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let wallet = self.clone();
-        // Again after success: a purchase is closed once, a voided checkout is marked.
+        // Again after success: a purchase is closed once, and what is known of its checkout is marked.
         self.core.jobs.every(Checkouts, Schedule::EveryMinutes(1, 0), move || {
             let wallet = wallet.clone();
             async move { wallet.close_checkouts().await }
@@ -92,19 +92,14 @@ impl Wallet {
         }
     }
 
-    /// Finds the checkouts the payment provider never answered about, closes the
-    /// purchases nobody paid in time and voids their checkouts. Every one has its turn, whichever fails; the first
-    /// failure is returned at the end.
+    /// Finds the checkouts the payment providers never answered about, closes the
+    /// purchases nobody paid in time and voids their checkouts. Every one has its
+    /// turn, whichever fails; a failure is returned at the end.
     pub async fn close_checkouts(&self) -> AppResult<()> {
-        let mut turns = Turns::new("settling a purchase that waits");
-        let found = self.find_unanswered_checkouts(&mut turns).await;
-        let found = turns.took("looking for unanswered purchases", found).unwrap_or(0);
-        let closed = self.expire_due_purchases(&mut turns).await;
-        let closed = turns.took("looking for overdue purchases", closed).unwrap_or(0);
-        let voided = self.void_closed_checkouts(&mut turns).await;
-        let voided = turns.took("looking for checkouts to void", voided).unwrap_or(0);
-        if found > 0 || closed > 0 || voided > 0 {
-            tracing::info!(found, closed, voided, "settled purchases that waited for the provider");
+        let mut turns = Turns::new("settling the purchases that wait for a payment provider");
+        let settled = self.settle_waiting_purchases(&mut turns).await?;
+        if settled > 0 {
+            tracing::info!(settled, "settled purchases that waited for the provider");
         }
         turns.end()
     }

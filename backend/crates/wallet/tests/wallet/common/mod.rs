@@ -205,6 +205,14 @@ pub async fn provider_ref(app: &TestApp, purchase_id: &str) -> String {
         .unwrap()
 }
 
+/// Lets the time pass after which `wallet.checkouts` comes back to every purchase it learned nothing about.
+pub async fn looked_long_ago(app: &TestApp) {
+    sqlx::query("UPDATE wallet_purchases SET checkout_looked_at = checkout_looked_at - interval '2 hours'")
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+}
+
 /// A coin package from the seeded line-up.
 pub async fn package(app: &TestApp, sku: &str) -> CoinPackage {
     let response: ListCoinPackagesResponse =

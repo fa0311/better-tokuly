@@ -327,6 +327,7 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
     let err = confirm(&app, &buyer, &unreachable.id).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("unavailable", "PAYMENT_PROVIDER_ERROR"));
     *fakepay.down.lock().unwrap() = false;
+    looked_long_ago(&app).await;
     wallet.close_checkouts().await.unwrap();
     assert_eq!(
         get(&app, &buyer, &unreachable.id).await.status.as_known(),

@@ -9,7 +9,6 @@ use std::{
 };
 
 use common::*;
-use sqlx::Connection as _;
 use tokuly_core::prelude::*;
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
@@ -25,6 +24,8 @@ struct SilentPay {
     opens: Mutex<Option<PaymentState>>,
     checkouts: Mutex<HashMap<Uuid, PaymentState>>,
     creates: Mutex<u32>,
+    /// What was looked for, in this order.
+    finds: Mutex<Vec<Uuid>>,
     voided: Mutex<Vec<Uuid>>,
 }
 
@@ -43,6 +44,10 @@ impl SilentPay {
 
     fn creates(&self) -> u32 {
         *self.creates.lock().unwrap()
+    }
+
+    fn finds(&self) -> Vec<Uuid> {
+        self.finds.lock().unwrap().clone()
     }
 
     fn voided(&self) -> Vec<Uuid> {
@@ -80,6 +85,7 @@ impl PaymentProvider for SilentPay {
     }
 
     async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>> {
+        self.finds.lock().unwrap().push(order.purchase_id);
         self.answer("find").await;
         Ok(self.checkout(order.purchase_id))
     }
@@ -105,6 +111,13 @@ static ROUNDS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 async fn impatient_app() -> (TestApp, Wallet, Arc<SilentPay>, tokio::sync::MutexGuard<'static, ()>) {
     let turn = ROUNDS.lock().await;
     let (app, wallet) = app_with(WalletConfig { payment_provider_timeout_seconds: 1, ..Default::default() }).await;
+    // What the tests before left open is not this one's.
+    sqlx::query(
+        "UPDATE wallet_purchases SET status = 'cancelled', checkout_voided_at = now() WHERE status <> 'completed'",
+    )
+    .execute(&app.core.db)
+    .await
+    .unwrap();
     let provider = Arc::new(SilentPay::default());
     wallet.add_payment_provider(provider.clone());
     (app, wallet, provider, turn)
@@ -140,10 +153,11 @@ async fn cancel(app: &TestApp, buyer: &TestUser, purchase: Uuid) -> Purchase {
     response.purchase.into_option().unwrap()
 }
 
-/// Lets the time pass in which a request for a checkout may still be on its way.
+/// Lets the time pass in which a request for a checkout may still be on its way, and after which the job looks again.
 async fn asked_long_ago(app: &TestApp, purchase: Uuid) {
     sqlx::query(
-        "UPDATE wallet_purchases SET checkout_asked_at = checkout_asked_at - interval '2 minutes' WHERE id = $1",
+        "UPDATE wallet_purchases SET checkout_asked_at = checkout_asked_at - interval '2 minutes',
+                checkout_looked_at = checkout_looked_at - interval '2 hours' WHERE id = $1",
     )
     .bind(purchase)
     .execute(&app.core.db)
@@ -160,9 +174,9 @@ async fn expired_for(app: &TestApp, purchase: Uuid, hours: i32) {
         .unwrap();
 }
 
-/// The status of a purchase, and whether its checkout is known to be void.
+/// The status of a purchase, and whether it is known that no checkout of it can be paid.
 async fn state(app: &TestApp, purchase: Uuid) -> (String, bool) {
-    sqlx::query_as("SELECT status, checkout_voided_at IS NOT NULL FROM wallet_purchases WHERE id = $1")
+    sqlx::query_as("SELECT status, checkout_voided_at IS NOT NULL OR checkout_absent_at IS NOT NULL FROM wallet_purchases WHERE id = $1")
         .bind(purchase)
         .fetch_one(&app.core.db)
         .await
@@ -205,6 +219,7 @@ async fn a_provider_that_never_answers_decides_nothing() {
 
     let cancelled = cancel(&app, &buyer, purchase).await;
     assert_eq!(cancelled.status.as_known(), Some(PurchaseStatus::PURCHASE_STATUS_CANCELLED));
+    asked_long_ago(&app, purchase).await;
     wallet.close_checkouts().await.unwrap_err();
     assert_eq!(state(&app, purchase).await, is("cancelled", false));
     assert_eq!(spent(&app, &buyer).await, 100, "it may be paid");
@@ -212,6 +227,7 @@ async fn a_provider_that_never_answers_decides_nothing() {
 
     // It speaks again: the checkout is found and voided.
     provider.silence(&[]);
+    asked_long_ago(&app, purchase).await;
     wallet.close_checkouts().await.unwrap();
     assert_eq!(state(&app, purchase).await, is("cancelled", true));
     assert_eq!((provider.voided(), provider.creates()), (vec![purchase], 1));
@@ -295,16 +311,20 @@ async fn a_charge_nobody_answered_about_for_days_still_becomes_coins() {
     expired_for(&app, purchase, 1).await;
     wallet.close_checkouts().await.unwrap_err();
     assert_eq!(state(&app, purchase).await, is("pending", false));
+    assert_eq!(spent(&app, &buyer).await, 100);
     expired_for(&app, purchase, 25).await;
+    asked_long_ago(&app, purchase).await;
     wallet.close_checkouts().await.unwrap_err();
     assert_eq!(state(&app, purchase).await, is("expired", false));
-    assert_eq!(spent(&app, &buyer).await, 100);
+    assert_eq!(spent(&app, &buyer).await, 0, "waited for long enough");
 
     provider.silence(&[]);
+    asked_long_ago(&app, purchase).await;
     let (one, two) = tokio::join!(wallet.close_checkouts(), wallet.close_checkouts());
     one.unwrap();
     two.unwrap();
     assert_eq!(state(&app, purchase).await.0, "completed");
+    assert_eq!(spent(&app, &buyer).await, 100, "it counts in the month it was paid");
     assert_eq!((balance(&app, &buyer).await.coins, provider.creates()), (100, 1));
 }
 
@@ -319,7 +339,7 @@ async fn a_request_that_got_lost_is_made_again_only_by_the_buyer() {
     let purchase = start_unanswered(&app, &buyer, &retry_key).await;
     asked_long_ago(&app, purchase).await;
     wallet.close_checkouts().await.unwrap();
-    assert_eq!((state(&app, purchase).await, provider.creates()), (is("pending", false), 1));
+    assert_eq!((state(&app, purchase).await, provider.creates()), (is("pending", true), 1));
 
     provider.silence(&[]);
     *provider.lost.lock().unwrap() = false;
@@ -413,31 +433,147 @@ async fn a_refusal_fails_the_purchase_at_once() {
     wallet.close_checkouts().await.unwrap();
 }
 
-/// Before migration 1405 a purchase whose request hung kept no trace of it, and expired (or was cancelled) with neither
-/// a reference nor a reason. It may have been paid like the ones that are marked.
+/// A purchase as the release before left it, whose request hung and which nobody marked: in `status`, `age` old.
+async fn left_behind(app: &TestApp, buyer: &TestUser, status: &str, age: &str) -> Uuid {
+    let purchase = start_unanswered(app, buyer, &key("buy")).await;
+    sqlx::query(
+        "UPDATE wallet_purchases SET status = $2, checkout_asked_at = NULL, created_at = now() - $3::interval,
+                expires_at = now() - $3::interval + interval '1 hour' WHERE id = $1",
+    )
+    .bind(purchase)
+    .bind(status)
+    .bind(age)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    purchase
+}
+
+/// What is not known is told by what is missing, whatever became of the purchase: no migration has to list it, and it
+/// holds for what a process of the release before still writes.
 #[tokio::test]
-#[ignore = "open question of #2893: the migration leaves these rows out, so their payment is never found"]
 async fn a_charge_from_before_the_migration_that_expired_becomes_coins() {
     let (app, wallet, provider, _turn) = impatient_app().await;
     provider.opens(PaymentState::Paid);
     provider.silence(&["create"]);
     let buyer = app.user("before").await;
-    let purchase = start_unanswered(&app, &buyer, &key("buy")).await;
-    // As the binary before left it, and the migration after it.
-    let row = "UPDATE wallet_purchases SET status = 'expired', checkout_asked_at = NULL WHERE id = $1";
-    sqlx::query(row).bind(purchase).execute(&app.core.db).await.unwrap();
-
+    let mut left = Vec::new();
+    for (status, age) in
+        [("pending", "2 minutes"), ("expired", "3 days"), ("cancelled", "80 days"), ("failed", "2 hours")]
+    {
+        left.push(left_behind(&app, &buyer, status, age).await);
+    }
     wallet.close_checkouts().await.unwrap();
+    for purchase in &left {
+        assert_eq!(state(&app, *purchase).await.0, "completed");
+    }
+    assert_eq!((balance(&app, &buyer).await.coins, provider.creates()), (400, 4));
+
+    // "I did pay", before the job came by.
+    let purchase = left_behind(&app, &buyer, "expired", "3 days").await;
     let request = ConfirmPurchaseRequest { purchase_id: purchase.to_string(), ..Default::default() };
     let _: ConfirmPurchaseResponse =
         app.call(&format!("{WALLET}/ConfirmPurchase"), Some(&buyer), &request).await.unwrap();
-    assert_eq!((state(&app, purchase).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 100));
+    assert_eq!((state(&app, purchase).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 500));
+}
+
+/// "None" is asked for once and holds; the job leaves alone what is older than 90 days, the buyer's word does not.
+#[tokio::test]
+async fn a_purchase_the_provider_knows_nothing_of_is_looked_for_once() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    provider.silence(&["create"]);
+    *provider.lost.lock().unwrap() = true;
+    let buyer = app.user("nothing").await;
+    let recent = left_behind(&app, &buyer, "expired", "3 days").await;
+    let old = left_behind(&app, &buyer, "expired", "91 days").await;
+    for _ in 0..3 {
+        wallet.close_checkouts().await.unwrap();
+        looked_long_ago(&app).await;
+    }
+    assert_eq!(provider.finds(), [recent]);
+    assert_eq!((state(&app, recent).await, state(&app, old).await), (is("expired", true), is("expired", false)));
+
+    provider.set(old, PaymentState::Paid);
+    let request = ConfirmPurchaseRequest { purchase_id: old.to_string(), ..Default::default() };
+    let _: ConfirmPurchaseResponse =
+        app.call(&format!("{WALLET}/ConfirmPurchase"), Some(&buyer), &request).await.unwrap();
+    assert_eq!((state(&app, old).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 100));
+}
+
+/// `n` open purchases in the place of `model`, which the provider was asked about long ago. The first was looked at last.
+async fn crowd(app: &TestApp, model: Uuid, n: i32) -> Vec<Uuid> {
+    sqlx::query("UPDATE wallet_purchases SET checkout_voided_at = now() WHERE id = $1")
+        .bind(model)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO wallet_purchases (user_id, package_id, sku, coins, price_minor, currency, provider, expires_at,
+                                       checkout_asked_at, checkout_looked_at)
+         SELECT user_id, package_id, sku, coins, price_minor, currency, provider, expires_at,
+                now() - interval '1 hour', now() - make_interval(mins => i)
+         FROM wallet_purchases, generate_series(1, $2) i WHERE id = $1 ORDER BY i RETURNING id",
+    )
+    .bind(model)
+    .bind(n)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap()
+}
+
+/// Many purchases with a provider that hangs: one with another provider is done meanwhile, the hanging ones are taken in
+/// the order they were looked at, and then left alone for longer each time.
+#[tokio::test]
+async fn a_hanging_provider_keeps_no_other_waiting_and_is_asked_less_and_less() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    let fakepay = with_fakepay(&wallet);
+    provider.silence(ALL);
+    let buyer = app.user("crowd").await;
+    let model = start_unanswered(&app, &buyer, &key("buy")).await;
+    let hanging = crowd(&app, model, 24).await;
+    let paid = start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.unwrap();
+    fakepay.set(&provider_ref(&app, &paid.id).await, PaymentState::Paid);
+    let paid: Uuid = paid.id.parse().unwrap();
+    expired_for(&app, paid, 1).await;
+
+    let round = tokio::spawn({
+        let wallet = wallet.clone();
+        async move { wallet.close_checkouts().await }
+    });
+    while state(&app, paid).await.0 != "completed" {
+        assert!(!round.is_finished(), "it is not kept until the end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!round.is_finished(), "the others still hang");
+    assert_eq!(round.await.unwrap().unwrap_err().reason, "PAYMENT_PROVIDER_TIMEOUT");
+    let asked = provider.finds();
+    assert_eq!(asked.len(), 24);
+    let oldest: HashSet<&Uuid> = hanging.iter().rev().take(8).collect();
+    assert_eq!(asked.iter().take(8).collect::<HashSet<_>>(), oldest, "looked at longest ago");
+
+    // Two minutes of rest, then four.
+    for (minutes, times) in [(1, 1), (2, 2), (3, 2), (2, 3)] {
+        sqlx::query("UPDATE wallet_purchases SET checkout_looked_at = checkout_looked_at - make_interval(mins => $1)")
+            .bind(minutes)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        let _ = wallet.close_checkouts().await;
+        assert_eq!(provider.finds().len(), 24 * times, "after {minutes} more minutes");
+    }
+    // However long it stays silent, once an hour.
+    sqlx::query("UPDATE wallet_purchases SET checkout_silences = 1000, checkout_looked_at = now() - interval '61 minutes' WHERE id = ANY($1)")
+        .bind(&hanging)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    wallet.close_checkouts().await.unwrap_err();
+    assert_eq!(provider.finds().len(), 24 * 4);
 }
 
 /// One tap on "buy" while the provider is away, given up at once: two months later it still fills the month of someone
 /// under 18, who can neither buy elsewhere nor give the coins they have.
 #[tokio::test]
-#[ignore = "open question of #2893: nothing bounds how long a silent provider keeps a buyer at their limit"]
 async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever() {
     let (app, wallet, provider, _turn) = impatient_app().await;
     with_fakepay(&wallet);
@@ -453,6 +589,8 @@ async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever
             .await
             .unwrap();
     cancel(&app, &buyer, purchase).await;
+    let refused = start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.unwrap_err();
+    assert_eq!(refused.reason, "SPENDING_LIMIT_REACHED", "it may be paid yet");
     let long_ago = "UPDATE wallet_purchases SET created_at = created_at - interval '2 months',
                     expires_at = expires_at - interval '2 months', checkout_asked_at = checkout_asked_at - interval '2 months'
                     WHERE id = $1";
@@ -462,29 +600,17 @@ async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever
     start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.expect("another month, another provider");
 }
 
-/// Migration 1405, on a temporary table of the same name: what was taken for failed, or left without an answer, is
-/// asked about.
+/// The same for a checkout that is known and that the provider does not void.
 #[tokio::test]
-async fn stored_purchases_without_an_answer_are_marked() {
-    let app = TestApp::start(&["0001"], |_, _, router| router).await;
-    let mut conn = sqlx::PgConnection::connect(&app.core.cfg.database_url).await.unwrap();
-    sqlx::raw_sql(
-        "CREATE TEMP TABLE wallet_purchases (n int, provider_ref text, status text, failure_reason text, created_at timestamptz DEFAULT now());
-         INSERT INTO wallet_purchases VALUES
-             (1, '', 'pending', ''), (2, '', 'failed', 'checkout_error'),
-             (3, '', 'failed', 'card_declined'), (4, 'r4', 'pending', ''), (5, '', 'expired', ''), (6, 'r6', 'completed', '');",
-    )
-    .execute(&mut conn)
-    .await
-    .unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/1405_wallet_checkouts_asked_for.sql"))
-        .execute(&mut conn)
-        .await
-        .unwrap();
-    let marked: Vec<i32> =
-        sqlx::query_scalar("SELECT n FROM wallet_purchases WHERE checkout_asked_at = created_at ORDER BY n")
-            .fetch_all(&mut conn)
-            .await
-            .unwrap();
-    assert_eq!(marked, [1, 2]);
+async fn a_checkout_that_is_never_voided_counts_for_a_day_after_its_time() {
+    let (app, _wallet, provider, _turn) = impatient_app().await;
+    let buyer = app.user("known").await;
+    let started = start(&app, &buyer, "silentpay", "coins_100", &key("buy")).await.unwrap();
+    let purchase: Uuid = started.id.parse().unwrap();
+    provider.silence(ALL);
+    cancel(&app, &buyer, purchase).await;
+    expired_for(&app, purchase, 23).await;
+    assert_eq!(spent(&app, &buyer).await, 100);
+    expired_for(&app, purchase, 25).await;
+    assert_eq!(spent(&app, &buyer).await, 0);
 }

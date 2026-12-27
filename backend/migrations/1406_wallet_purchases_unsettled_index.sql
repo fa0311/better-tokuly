@@ -1,6 +1,6 @@
 -- no-transaction
--- Closed purchases whose checkout may still be paid: known and not voided, or asked for and not heard of. Takes the
--- place of `wallet_purchases_unvoided`, which has the first kind only.
-CREATE INDEX CONCURRENTLY IF NOT EXISTS wallet_purchases_unsettled ON wallet_purchases (id)
-    WHERE status IN ('failed', 'cancelled', 'expired') AND checkout_voided_at IS NULL
-      AND (provider_ref <> '' OR checkout_asked_at IS NOT NULL);
+-- The purchases `wallet.checkouts` has something to do for, by when it last did. Takes the place of
+-- `wallet_purchases_pending` and `wallet_purchases_unvoided`.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS wallet_purchases_unsettled ON wallet_purchases (checkout_looked_at NULLS FIRST, id)
+    WHERE status <> 'completed' AND checkout_voided_at IS NULL
+      AND (status = 'pending' OR provider_ref <> '' OR checkout_absent_at IS NULL);

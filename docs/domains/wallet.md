@@ -39,9 +39,11 @@ lower limit of their own (a minor's cannot clear the ceiling); it stays when
 they turn 18, and the lower one is in force. Spending is the price of coin
 purchases paid that month or still waiting for payment, plus the `transfer`
 entries paid that month and not refunded; one coin counts as ¥1. A purchase
-that failed, was cancelled or expired counts until the provider has voided its
-checkout, since until then it may still be paid; so does one whose checkout the
-provider was asked for and never answered about. Grants, spends and
+that failed, was cancelled or expired counts while it may be paid all the same:
+until its provider voided its checkout, or said that there is none. No unpaid
+purchase counts for longer than its lifetime and a day, whatever its provider
+leaves unsaid; one that turns out to be paid later counts in the month that is
+found out. Grants, spends and
 everything received are not spending. `StartPurchase` and every transfer check
 the limit under the payer's account row lock; a purchase is checked when it
 starts, never when it completes, so money that was taken always becomes coins.
@@ -157,9 +159,11 @@ results with `Wallet::settle_purchase(provider, reference, state)`.
 - An error and a call that ran out of time both mean **not known**, never failed: the money may have been taken. A
   provider that refuses answers `PaymentState::Failed`.
 - `create_checkout` sends the purchase ID as the provider's idempotency key: asked twice, it charges once.
-- `find_checkout` only looks. A start that got no answer stays pending; whether there is a checkout is asked with it
-  before one may be opened again, by the buyer's next try and by `wallet.checkouts`. It answers "none" only when that
-  is sure, otherwise with an error (a search that lags behind).
+- `find_checkout` only looks. It answers "none" only when that is sure, otherwise with an error (a search that lags
+  behind).
+- A purchase with no reference whose provider never said "none" is one the wallet **does not know about**, in every
+  status but completed, however it got there (also by an earlier release). The provider is asked before a checkout may be
+  opened again: by the buyer's next try, by `ConfirmPurchase` and by `wallet.checkouts`. "None" settles it.
 - A webhook for a checkout the wallet has not heard of yet fails with `PURCHASE_NOT_FOUND`. Answer the provider with an
   error then, so that it sends it again; the job finds the payment on its own as well.
 
@@ -207,13 +211,18 @@ produce no `wallet.received`.
 
 `Wallet::spawn_workers` runs the consumer and two timers.
 
-- `wallet.checkouts`, every minute — purchases whose checkout the provider never answered about: look for it and take
-  it over, paid or not (the job never opens one); then purchases past their expiry: ask the provider one last time,
-  then complete, fail or expire them (an unreachable provider is retried for a
-  day first); then the checkouts of closed purchases that are not known to be void: ask whether they were paid after all,
-  and void them if not, for as long as it takes. Eight are asked about at once, so a provider that hangs holds the round
-  up for an eighth of the time. Every purchase has its turn each round, whichever fails; a round in which the provider failed
-  for one of them ends in an error, so a checkout that can never be voided is seen, and no other waits behind it.
+- `wallet.checkouts`, every minute — takes its turn with every purchase that waits for its provider:
+  - one the wallet does not know about: look for its checkout and take it over, paid or not (the job never opens one).
+    Purchases older than 90 days are left out, since a provider need not know them any more; a buyer's
+    `ConfirmPurchase` still asks about them;
+  - one past its expiry: ask one last time, then complete, fail or expire it. An unreachable provider is waited for for
+    a day; after that the purchase is closed and still asked about;
+  - a closed one whose checkout is not known to be void: ask whether it was paid after all, and void it if not.
+
+  The one looked at longest ago comes first. Each provider has turns of its own, eight at a time, so one that hangs
+  keeps no other waiting. A round begins nothing new after a minute; the next one starts with what was left. A purchase
+  the provider said nothing about is left alone for two minutes, then four, up to an hour. A round in which a provider
+  failed ends in an error, with one line for each provider: how many of its purchases, and the first one's ID.
 - `wallet.housekeeping`, hourly — erase the encrypted destination of payout requests closed long ago;
   prune the notice markers.
 
