@@ -31,14 +31,14 @@ pub(crate) const KIND_SECURITY_RELEASE: &str = "system.security_release";
 pub(crate) const KIND_ANNOUNCEMENT: &str = "announcement.published";
 
 /// Where a notice without a page of its own leads.
-const INBOX_PATH: &str = "/notifications";
+const INBOX_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::NOTIFICATIONS;
 
 /// Longest content title quoted inside a notification.
 const QUOTED_TITLE_CHARS: usize = 40;
 
 /// The page of a decision: what was decided, why, and the appeal against it.
-fn decision_path(action_id: Uuid) -> String {
-    format!("/decisions/{action_id}")
+fn decision_path(action_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::decision(action_id)
 }
 
 /// "You were warned" — inbox and push.
@@ -331,7 +331,7 @@ pub(crate) fn security_release(admin_id: Uuid, version: &str) -> NotificationReq
             format!("Tokuly {version} で安全にかかわる問題が直ったよ。このサーバーを早めに更新してね。"),
             format!("Tokuly {version} fixes a vulnerability. Update this server soon."),
         ),
-        "/admin",
+        tokuly_core::pages::ADMIN,
     )
     .collapse(format!("security-release:{version}"))
 }
@@ -350,7 +350,7 @@ pub(crate) fn announcement(
         KIND_ANNOUNCEMENT,
         title,
         summary,
-        format!("/announcements/{announcement_id}"),
+        tokuly_core::pages::announcement(announcement_id),
     )
     .collapse(format!("announcement:{announcement_id}"))
     .data(serde_json::json!({ "announcement_id": announcement_id }));

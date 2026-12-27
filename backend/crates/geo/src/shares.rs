@@ -79,7 +79,7 @@ impl Geo {
         LiveShare {
             id: row.id.to_string(),
             label: row.label.clone(),
-            url: self.core.web_url(&format!("/share/{token}")),
+            url: self.core.web_url(&tokuly_core::pages::share(token)),
             created_at: ts(row.created_at),
             expires_at: ts(row.expires_at),
             view_count: row.view_count,

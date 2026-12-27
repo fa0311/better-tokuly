@@ -103,9 +103,9 @@ impl Federation {
     }
 
     /// The page of the app that shows it.
-    pub(crate) fn path_of(&self, successor: &Successor) -> String {
+    pub(crate) fn path_of(&self, successor: &Successor) -> tokuly_core::pages::PagePath {
         match successor {
-            Successor::There(actor) => format!("/fediverse/{}", actor.address()),
+            Successor::There(actor) => tokuly_core::pages::fediverse(actor.address()),
             Successor::Here(actor) => tokuly_core::pages::USER.path(&actor.handle),
         }
     }

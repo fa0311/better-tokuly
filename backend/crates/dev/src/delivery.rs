@@ -546,7 +546,7 @@ impl Dev {
                     "Deliveries to {host} kept failing, so the webhook was disabled. Check the endpoint and resume it."
                 ),
             ),
-            format!("/developers/webhooks/{}", webhook.id),
+            tokuly_core::pages::developer_webhook(webhook.id),
         )
         .data(serde_json::json!({ "webhook_id": webhook.id }));
         outbound::notify(&mut *tx, &notice).await

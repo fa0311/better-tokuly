@@ -7,6 +7,12 @@
 # the first one goes without the number (tokuly, emulator.lock, …). Whoever changes something on an
 # emulator holds its lock; machine/emulator-lock, a copy next to adb and maestro, knows the same names.
 # Fits bash 3.2 (macOS).
+#
+# Why this pool is our own and not Simlock (github.com/callstackincubator/simlock, MIT; looked at: 0.12.0, December 2026,
+# in the issue #2518). It leases emulators to agents, queues them, ends a lease with its process and runs without
+# systemd. But every lease is a new copy of a device, deleted at its end, where `android.sh use` gives a running one
+# with the app in it for a minute or two; copies can crash or restart just after the lease (its issues 2687, 2781);
+# and it has no command that holds a lease around another one (2475). Look again when those three are closed.
 EMULATORS_HOME=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 
 emulator_count() {

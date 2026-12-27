@@ -121,7 +121,7 @@ async fn each_device_gets_its_own_language_and_a_collapse_topic_only_when_keyed(
         "video.uploaded",
         Localized::new("新しい動画", "New video"),
         Localized::new("見てみてね", "Have a look"),
-        "/watch/abc",
+        tokuly_core::pages::VIDEO.path("abc"),
     )
     .actor(bob.id);
     let job = ctx.deliver_for_push(&request).await;
@@ -143,7 +143,7 @@ async fn a_link_reads_as_what_it_names_to_the_recipient() {
     let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
     ctx.app.core.link_names.register(std::sync::Arc::new(OneNote { reader: alice.id }));
     let stub = Stub::accepting().await;
-    let link = ctx.app.core.web_url("/notes/1");
+    let link = ctx.app.core.web_url(&tokuly_core::pages::NOTE.path("1"));
     let shares = |to: &TestUser| NotificationRequest { body: Localized::same(link.clone()), ..chat_message(to, &bob) };
 
     let mut shown = Vec::new();
@@ -392,8 +392,14 @@ async fn an_urgent_notification_is_pushed_at_high_urgency_even_while_paused() {
         .unwrap();
     // A category that is otherwise delivered at normal urgency.
     let payout = |title: &str| {
-        NotificationRequest::new(alice.id, "wallet.payout", Localized::same(title), Localized::same("…"), "/wallet")
-            .actor(bob.id)
+        NotificationRequest::new(
+            alice.id,
+            "wallet.payout",
+            Localized::same(title),
+            Localized::same("…"),
+            tokuly_core::pages::WALLET,
+        )
+        .actor(bob.id)
     };
 
     // The ordinary one is held back by the pause; the urgent one goes out.

@@ -135,7 +135,7 @@ impl ClipRow {
     }
 
     /// Path of the clip page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::CLIP.path(&self.short_id)
     }
 

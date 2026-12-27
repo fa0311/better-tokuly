@@ -162,7 +162,8 @@ fn remote_info(post: &RemoteRow) -> SubjectInfo {
         id: post.id,
         owner_id: Uuid::nil(),
         title: post.title(),
-        path: post.url.clone(),
+        // Its author's page here, as the notice of its poll: the post itself is on its server.
+        path: tokuly_core::pages::fediverse(&post.address),
         image_url: None,
         interactions_enabled: false,
         own_replies: false,

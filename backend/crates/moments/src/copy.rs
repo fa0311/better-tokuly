@@ -22,7 +22,7 @@ pub fn prompt(user_id: Uuid, window_minutes: i64) -> NotificationRequest {
             format!("{window_minutes}分以内に、いま見えているものと自分を撮ってシェアしよう！"),
             format!("You have {window_minutes} minutes to share what you see and yourself, right now!"),
         ),
-        "/moments/camera",
+        tokuly_core::pages::MOMENTS_CAMERA,
     )
     .collapse("moments-prompt")
 }

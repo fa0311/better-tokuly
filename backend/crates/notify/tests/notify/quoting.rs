@@ -44,7 +44,7 @@ async fn a_quoted_message_is_in_the_push_and_in_nothing_that_is_kept() {
         "chat.message",
         Localized::same("放課後"),
         Localized::same("There is a message"),
-        "/chat/1",
+        tokuly_core::pages::chat_conversation("1"),
     )
     .actor(aoi.id)
     .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Uuid::now_v7())

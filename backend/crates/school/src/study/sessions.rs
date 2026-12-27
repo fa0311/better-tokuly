@@ -429,7 +429,7 @@ impl School {
                 None => Localized::new(format!("{minutes}分勉強したよ"), format!("Studied for {minutes} min")),
             };
             let entry = ActivityEntry::new(user_id, "school.studied", ActivityAudience::Friends, summary)
-                .path("/school/study")
+                .path(tokuly_core::pages::SCHOOL_STUDY)
                 .data(serde_json::json!({
                     "session_id": session.id,
                     "minutes": minutes,

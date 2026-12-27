@@ -20,6 +20,8 @@ use sqlx::{PgConnection, PgPool};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
+use crate::pages::PagePath;
+
 use crate::{
     adults_only::{self, Marks},
     api_tokens::Scopes,
@@ -40,8 +42,8 @@ pub struct SubjectInfo {
     /// for whoever opens the thing, so its warning names it; only
     /// [`SubjectResolver::resolve_for_report`] answers with the words.
     pub title: String,
-    /// Path of the subject in the web app, e.g. `/watch/dQw4w9WgXcQ`.
-    pub path: String,
+    /// The subject's page in the web app, e.g. `/watch/dQw4w9WgXcQ`.
+    pub path: PagePath,
     pub image_url: Option<String>,
     /// Whether comments/reactions are currently accepted.
     pub interactions_enabled: bool,
@@ -99,7 +101,7 @@ pub struct MapEntry {
     pub kind: &'static str,
     /// Its own words, or a line that says what it is.
     pub summary: Localized,
-    pub path: String,
+    pub path: PagePath,
     pub image_url: Option<String>,
 }
 

@@ -198,7 +198,7 @@ async fn notifications_reach_webhooks_by_kind() {
             kind,
             Localized::new("ボブ", "Bob"),
             Localized::new("やっほー", "Hey"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
         .actor(bob.id);
         event("notify.requested", &request)
@@ -745,7 +745,7 @@ async fn a_token_changes_no_webhook_and_reads_only_what_its_scopes_cover() {
         "chat.message",
         Localized::new("ボブ", "Bob"),
         Localized::new("ひみつ", "a secret"),
-        "/chat/1",
+        tokuly_core::pages::chat_conversation("1"),
     )
     .actor(bob.id);
     ctx.dev.fan_out(&event("notify.requested", &message)).await.unwrap();

@@ -174,7 +174,7 @@ pub(crate) async fn withdraw_requests_tx(
 }
 
 /// The page an invite opens.
-pub(crate) fn path_of(code: &str) -> String {
+pub(crate) fn path_of(code: &str) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::GROUP_INVITE.path(code)
 }
 
