@@ -186,6 +186,15 @@ elsewhere gets a `Reject`; followers it has stay), it follows nobody new elsewhe
 (`ACCOUNT_MOVED`). Edits and deletions of what it published still go out. Its profile leads to the new account with a button to follow
 that one.
 
+**What the others do with it.**
+
+| | Mastodon | Misskey |
+|---|---|---|
+| The new account there names the old one | by address only; its document says so up to three minutes later if it was read just before, and until then the move is refused here | by address only, at once |
+| Its people move over | at the `Move` | at the `Update` with `movedTo` already, so a move taken back before its `Move` has moved them |
+| Their follow of the old account | ends | stays |
+| Another move of the same account | passed over for 7 days | passed over for 14 days |
+
 **Undone**, which takes the password too, it says `movedTo` no more and an `Update` tells it. Followers who went along do not come back, and the time until the next move counts
 from the last one, undone or not.
 

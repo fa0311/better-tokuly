@@ -208,6 +208,27 @@ class Tokuly {
     const { entries = [] } = await this.notes("GetFollowingTimeline");
     return entries.map((entry) => entry.note).filter((note) => note?.remote);
   }
+  /** Says that the account at `address` is this one's owner's too. */
+  names(address) {
+    return this.federation("AddAccountAlias", { account: address });
+  }
+  moveTo(address) {
+    return this.federation("MoveAccount", { account: address, currentPassword: PASSWORD });
+  }
+  undoMove() {
+    return this.federation("UndoAccountMove", { currentPassword: PASSWORD });
+  }
+  /** Follows somebody here. */
+  follow(other) {
+    return this.rpc("social.v1.FollowService/Follow", { userId: other.id });
+  }
+  /** Whether it follows somebody here: `NONE`, `REQUESTED`, `FOLLOWING`. */
+  async follows(other) {
+    const { summary } = await this.rpc("social.v1.FollowService/GetFollowSummary", {
+      userId: other.id,
+    });
+    return (summary.relation?.following ?? "FOLLOW_STATE_NONE").slice("FOLLOW_STATE_".length);
+  }
   async told(kind) {
     const { notifications = [] } = await this.rpc("notify.v1.InboxService/ListNotifications");
     return notifications.filter((entry) => entry.kind === kind);
@@ -271,6 +292,7 @@ class Mastodon {
       suspended: !!account.suspended,
       url: account.url,
       locked: account.locked,
+      movedTo: account.moved?.id,
     };
   }
   async show(id) {
@@ -458,6 +480,47 @@ class Mastodon {
   static rails(script) {
     return compose("exec", "-T", "mastodon", "bin/rails", "runner", script);
   }
+  /** Runs `script`, which leaves what it has to say in `out`; an `error` in it is thrown. */
+  static answer(script) {
+    const printed = Mastodon.rails(`${script}\nputs "OUT=#{out.to_json}"`);
+    const out = JSON.parse(printed.match(/OUT=(.*)/)[1]);
+    if (out?.error) throw new Error(out.error);
+    return out;
+  }
+  /** As its settings page does it: names the account at `address` as its owner's too. What `alsoKnownAs` is then. */
+  names(address) {
+    return Mastodon.answer(`
+      me = Account.find_local('${this.name}')
+      named = me.aliases.build(acct: '${address}')
+      out = named.save ? me.reload.also_known_as : { error: named.errors.full_messages.join(', ') }
+      ActivityPub::UpdateDistributionWorker.perform_async(me.id) if named.persisted?`);
+  }
+  namesNobody() {
+    return Mastodon.answer(`
+      me = Account.find_local('${this.name}')
+      me.aliases.destroy_all
+      ActivityPub::UpdateDistributionWorker.perform_async(me.id)
+      out = me.reload.also_known_as`);
+  }
+  /** As its settings page does it. */
+  moveTo(address) {
+    return Mastodon.answer(`
+      user = Account.find_local('${this.name}').user
+      moving = user.account.migrations.build(acct: '${address}', current_password: '${PASSWORD}')
+      out = if moving.save_with_challenge(user)
+        MoveService.new.call(moving)
+        moving.target_account.acct
+      else
+        { error: moving.errors.full_messages.join(', ') }
+      end`);
+  }
+  /** Its server no longer knows that the account `id` moved, as one that was told nothing. */
+  static forgetMove(id) {
+    Mastodon.rails(`Account.find(${id}).update_column(:moved_to_account_id, nil)`);
+  }
+  static rememberMove(id, target) {
+    Mastodon.rails(`Account.find(${id}).update_column(:moved_to_account_id, ${target.id})`);
+  }
   /** `old` moves to the account here at `address`. */
   static move(old, target) {
     Mastodon.rails(`
@@ -526,6 +589,7 @@ class Misskey {
       suspended: user.isSuspended,
       url: user.url,
       locked: user.isLocked,
+      movedTo: user.movedTo ?? undefined,
     };
   }
   async show(id) {
@@ -705,6 +769,22 @@ class Misskey {
       notesCount,
     } = await this.api("federation/show-instance", { host: name });
     return { softwareName, softwareVersion, title, usersCount, notesCount };
+  }
+  /** Names the account at `address` as its owner's too. What `alsoKnownAs` is then. */
+  async names(address) {
+    await this.api("i/update", { alsoKnownAs: [address] });
+    const headers = { accept: "application/activity+json" };
+    return (await call(`https://${Misskey.host}/users/${this.id}`, { headers })).alsoKnownAs;
+  }
+  namesNobody() {
+    return this.api("i/update", { alsoKnownAs: [] });
+  }
+  async moveTo(address) {
+    return (await this.api("i/move", { moveToAccount: address })).movedTo;
+  }
+  /** What waits for a day is done now: the end of the follows of an account that moved. */
+  static promoteFollows(admin) {
+    return admin.api("admin/queue/promote-jobs", { queue: "relationship" });
   }
   static async move(old, target) {
     await target.api("i/update", { alsoKnownAs: [old.address] });
