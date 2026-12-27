@@ -367,6 +367,28 @@ test.describe("buying coins", () => {
           .getByRole("button", { name: /500で購入する/ }),
       ).toBeVisible();
     });
+
+    test("a purchase that was paid before it could be cancelled shows the coins", async ({
+      page,
+      me: _me,
+    }) => {
+      await page.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
+        route.fulfill(
+          proto(
+            wallet.CancelPurchaseResponseSchema,
+            create(wallet.CancelPurchaseResponseSchema, {
+              purchase: purchase(wallet.PurchaseStatus.COMPLETED),
+            }),
+          ),
+        ),
+      );
+      const dialog = await startPendingPurchase(page);
+
+      await dialog.getByRole("button", { name: "購入をやめる" }).click();
+      await expect(dialog.getByText("コインが届いたよ！")).toBeVisible();
+      // Neither the toast nor the dialog says that it was cancelled.
+      await expect(page.getByText(/キャンセル/)).toHaveCount(0);
+    });
   });
 });
 

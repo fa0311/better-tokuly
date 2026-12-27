@@ -413,6 +413,55 @@ async fn a_refusal_fails_the_purchase_at_once() {
     wallet.close_checkouts().await.unwrap();
 }
 
+/// Before migration 1405 a purchase whose request hung kept no trace of it, and expired (or was cancelled) with neither
+/// a reference nor a reason. It may have been paid like the ones that are marked.
+#[tokio::test]
+#[ignore = "open question of #2893: the migration leaves these rows out, so their payment is never found"]
+async fn a_charge_from_before_the_migration_that_expired_becomes_coins() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    provider.opens(PaymentState::Paid);
+    provider.silence(&["create"]);
+    let buyer = app.user("before").await;
+    let purchase = start_unanswered(&app, &buyer, &key("buy")).await;
+    // As the binary before left it, and the migration after it.
+    let row = "UPDATE wallet_purchases SET status = 'expired', checkout_asked_at = NULL WHERE id = $1";
+    sqlx::query(row).bind(purchase).execute(&app.core.db).await.unwrap();
+
+    wallet.close_checkouts().await.unwrap();
+    let request = ConfirmPurchaseRequest { purchase_id: purchase.to_string(), ..Default::default() };
+    let _: ConfirmPurchaseResponse =
+        app.call(&format!("{WALLET}/ConfirmPurchase"), Some(&buyer), &request).await.unwrap();
+    assert_eq!((state(&app, purchase).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 100));
+}
+
+/// One tap on "buy" while the provider is away, given up at once: two months later it still fills the month of someone
+/// under 18, who can neither buy elsewhere nor give the coins they have.
+#[tokio::test]
+#[ignore = "open question of #2893: nothing bounds how long a silent provider keeps a buyer at their limit"]
+async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    with_fakepay(&wallet);
+    provider.silence(ALL);
+    let buyer = app.user("minor").await;
+    let birthdate = "UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1";
+    sqlx::query(birthdate).bind(buyer.id).execute(&app.core.db).await.unwrap();
+    start(&app, &buyer, "silentpay", "coins_5000", "once").await.unwrap_err();
+    let purchase: Uuid =
+        sqlx::query_scalar("SELECT id FROM wallet_purchases WHERE user_id = $1 AND idempotency_key = 'once'")
+            .bind(buyer.id)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
+    cancel(&app, &buyer, purchase).await;
+    let long_ago = "UPDATE wallet_purchases SET created_at = created_at - interval '2 months',
+                    expires_at = expires_at - interval '2 months', checkout_asked_at = checkout_asked_at - interval '2 months'
+                    WHERE id = $1";
+    sqlx::query(long_ago).bind(purchase).execute(&app.core.db).await.unwrap();
+    wallet.close_checkouts().await.unwrap_err();
+
+    start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.expect("another month, another provider");
+}
+
 /// Migration 1405, on a temporary table of the same name: what was taken for failed, or left without an answer, is
 /// asked about.
 #[tokio::test]

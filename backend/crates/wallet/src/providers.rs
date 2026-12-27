@@ -206,6 +206,8 @@ mod tests {
         let checkout = DevelopmentProvider.create_checkout(&order).await.unwrap();
         assert_eq!(checkout.state, PaymentState::Paid);
         assert!(checkout.reference.starts_with("dev_") && checkout.checkout_url.is_none());
+        let again = DevelopmentProvider.create_checkout(&order).await.unwrap();
+        assert_eq!(again.reference, checkout.reference, "one checkout for each purchase, however often it is asked");
         assert_eq!(DevelopmentProvider.confirm(&order, &checkout.reference, "").await.unwrap(), PaymentState::Paid);
     }
 }

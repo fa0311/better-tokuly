@@ -157,7 +157,8 @@ impl WalletConfig {
             "TOKULY_WALLET_PAYOUT_CURRENCY must be a 3-letter ISO 4217 code"
         );
         anyhow::ensure!(self.purchase_ttl_minutes >= 1, "TOKULY_WALLET_PURCHASE_TTL_MINUTES must be at least 1");
-        // A purchase asks twice at most in one request, which has two minutes.
+        // A start asks twice at most, and its request has two minutes. A checkout that was refused is voided after that;
+        // when the time is up before, `wallet.checkouts` does it.
         anyhow::ensure!(
             (1..=50).contains(&self.payment_provider_timeout_seconds),
             "TOKULY_WALLET_PAYMENT_PROVIDER_TIMEOUT_SECONDS must be 1-50"
