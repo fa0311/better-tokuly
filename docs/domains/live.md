@@ -161,7 +161,8 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   not stopped for them; one that stands still opens again by itself. The apps hand the playlist to the
   player of the system, which reads it once and chooses by the connection. Their gear is the web's: it says that the
   others are not ready, and offers them once they are there. What the viewer chooses there is the most it plays, not
-  the least.
+  the least. On Android a choice opens the stream anew, at the live edge: ExoPlayer changes over by stopping, and then
+  stays as far behind as it is.
 
 ### Gifts and money
 

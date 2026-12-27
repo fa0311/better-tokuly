@@ -264,6 +264,7 @@ export default {
     },
     case: {
       openInApp: "アプリで開く",
+      original: "元の投稿（開くと、見たことが相手のサーバーに伝わるよ）:",
       reportedContent: "通報された内容（編集・取り消し前の版も含む）",
       subjectId: "対象ID",
       ownerRecord: "投稿者の履歴",
