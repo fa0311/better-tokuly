@@ -596,3 +596,63 @@ async fn a_destination_goes_with_its_webhooks_its_application_and_its_person() {
     let _: DeleteAppResponse = ctx.app.call(&format!("{APP_SERVICE}/DeleteApp"), Some(&dana), &delete).await.unwrap();
     assert_eq!(left("app_id", app_id).await, 0);
 }
+
+/// The last tenth of a budget is kept so that a host whose budget others use up can still prove itself.
+/// Challenges are counted per application, and one person has many.
+#[tokio::test]
+#[ignore = "fails: one account with two applications takes the places kept for challenges (review of #2958)"]
+async fn one_person_cannot_keep_a_host_from_proving_itself() {
+    let usual = DevConfig::default();
+    let ctx = start_with(budgets(usual.webhook_rate_per_minute, usual.webhook_host_rate_per_minute)).await;
+    let (alice, mallory) = (ctx.app.user("alice").await, ctx.app.user("mallory").await);
+    let receiver = Receiver::on_its_own_host().await;
+    let (hook, secret) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
+    receiver.knows(&secret);
+    // Mallory's own webhooks to the host of Alice, which take the part that is for messages.
+    let mut waiting = Vec::new();
+    let mut hers = Vec::new();
+    for _ in 0..10 {
+        hers.push(create_webhook(&ctx, &mallory, &receiver.url, FRIENDS).await.0);
+    }
+    for _ in 0..11 {
+        ctx.dev.fan_out(&friend_request(&mallory, &alice)).await.unwrap();
+    }
+    for hook in &hers {
+        waiting.extend(delivery_ids(&ctx, &hook.id).await);
+    }
+    at_once(waiting.len(), |index| ctx.dev.deliver(waiting[index])).await;
+    assert_eq!(receiver.hits().len(), 108);
+    // And two applications of hers, ten challenges a minute each.
+    for _ in 0..2 {
+        let app = create_app(&ctx, &mallory, MAY_HOOK, CONFIDENTIAL).await;
+        let by_app = as_app(&ctx, &mallory, &app).await;
+        let (aimed, _) = create_webhook(&ctx, &by_app, &receiver.url, FRIENDS).await;
+        for _ in 0..10 {
+            prove(&ctx, &by_app, &aimed.id).await.unwrap();
+        }
+    }
+    assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_PASSED);
+}
+
+/// Whoever allows an application holds a token of it, and may ask for challenges with it.
+#[tokio::test]
+#[ignore = "fails: one user of an application uses up the challenges of its owner (review of #2958)"]
+async fn a_user_of_an_application_cannot_keep_its_owner_from_proving_a_host() {
+    let ctx = start_with(budgets(120, 120)).await;
+    let (dana, bob, mallory) = (ctx.app.user("dana").await, ctx.app.user("bob").await, ctx.app.user("mallory").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let receiver = Receiver::on_its_own_host().await;
+    let (_, secret) = create_webhook(&ctx, &as_app(&ctx, &bob, &app).await, &receiver.url, FRIENDS).await;
+    receiver.knows(&secret);
+    // Somewhere else: it takes nothing from the budget of the host.
+    let hers = as_app(&ctx, &mallory, &app).await;
+    let (aimed, _) = create_webhook(&ctx, &hers, &format!("https://{}/", a_name()), FRIENDS).await;
+    for _ in 0..10 {
+        prove(&ctx, &hers, &aimed.id).await.unwrap();
+    }
+    let proved = prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await;
+    assert_eq!(
+        proved.map(|answer| answer.result.as_known()).map_err(|e| e.reason),
+        Ok(Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED))
+    );
+}
