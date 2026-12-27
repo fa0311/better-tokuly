@@ -5,15 +5,19 @@ import { type Account, expect, rpc } from "./support";
 /** Where the application of `shopApplication` gets its people back. */
 export const SHOP_BACK = "https://shop.example/paid?lang=ja";
 
-/** An OAuth application of `owner` that is no mini app and may ask for coins; its ID. */
-export async function shopApplication(request: APIRequestContext, owner: Account): Promise<string> {
+/** An OAuth application of `owner` that is no mini app and may ask for `scopes`; its ID. */
+export async function shopApplication(
+  request: APIRequestContext,
+  owner: Account,
+  scopes = ["wallet:write"],
+): Promise<string> {
   const { app } = await rpc<{ app: { id: string } }>(
     request,
     "tokuly.dev.v1.AppService/CreateApp",
     {
       name: "ねこのおみせ",
       redirectUris: [SHOP_BACK],
-      scopes: ["wallet:write"],
+      scopes,
       clientType: "APP_CLIENT_TYPE_PUBLIC",
     },
     owner,
@@ -21,11 +25,12 @@ export async function shopApplication(request: APIRequestContext, owner: Account
   return app.id;
 }
 
-/** `person` allows the application on the consent screen; its token of them. */
-export async function consentToPay(
+/** `person` allows the application `scopes` on the consent screen; its token of them. */
+export async function consentTo(
   request: APIRequestContext,
   appId: string,
   person: Account,
+  scopes = ["wallet:write"],
 ): Promise<string> {
   const verifier = randomBytes(32).toString("base64url");
   const { redirectUrl } = await rpc<{ redirectUrl: string }>(
@@ -36,7 +41,7 @@ export async function consentToPay(
         clientId: appId,
         redirectUri: SHOP_BACK,
         responseType: "code",
-        scope: "wallet:write",
+        scope: scopes.join(" "),
         codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
         codeChallengeMethod: "S256",
       },

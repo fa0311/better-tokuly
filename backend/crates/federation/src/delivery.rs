@@ -50,7 +50,9 @@ use crate::{
     Federation, documents,
     handover::{self, LastWords, Signer},
     keys::SigningKey,
-    known_to, signatures,
+    known_to,
+    missed::{self, SERVER_SUSPENDED, SWITCHED_OFF},
+    signatures,
 };
 
 /// How much of an inbox's answer is read.
@@ -185,6 +187,9 @@ pub(crate) async fn forget_notes(tx: &mut PgConnection, user_id: Uuid, note_id: 
 /// Stores the deliveries of `out` to `inboxes` with the jobs that make them;
 /// once per activity and inbox, whatever happens twice.
 pub(crate) async fn queue(tx: &mut Transaction<'_, Postgres>, out: &Outgoing<'_>, inboxes: &[String]) -> AppResult<()> {
+    if matches!(out.kind, "update_actor" | "delete_actor") {
+        known_to::telling(tx, out.user_id, inboxes).await?;
+    }
     let to: Vec<(i32, &str)> = inboxes.iter().map(|inbox| (1, inbox.as_str())).collect();
     store(tx, Some(out.user_id), out.kind, out.note, &[out.activity], &to).await
 }
@@ -379,21 +384,26 @@ impl Wanted {
 }
 
 impl Federation {
+    /// Whether staff suspended the server of `inbox`.
+    async fn is_suspended_there(&self, inbox: &str) -> AppResult<bool> {
+        match host_of(inbox) {
+            Some(host) => Ok(self.policy_of(&host).await? == crate::instances::Policy::Suspend),
+            None => Ok(false),
+        }
+    }
+
     /// Whether the delivery may still go. Asked right before it is
     /// sent: a note's inbox counts as holding the note from here on.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Wanted> {
         // Nothing goes to a suspended server but that something it holds is
         // gone: that gives it nothing, and it is the only way to take it back.
         let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
-        if !takes_back
-            && let Some(host) = host_of(&delivery.inbox)
-            && self.policy_of(&host).await? == crate::instances::Policy::Suspend
-        {
-            return Ok(Wanted::No("the server is suspended"));
+        if !takes_back && self.is_suspended_there(&delivery.inbox).await? {
+            return Ok(Wanted::No(SERVER_SUSPENDED));
         }
         // This server's own: wanted while it federates.
         let Some(user_id) = delivery.user_id else {
-            return Ok(Wanted::unless(!self.cfg.enabled, "the server does not federate"));
+            return Ok(Wanted::unless(!self.cfg.enabled, SWITCHED_OFF));
         };
         let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM federation_accounts WHERE user_id = $1")
             .bind(user_id)
@@ -423,7 +433,7 @@ impl Federation {
             _ => {}
         }
         if !self.cfg.enabled {
-            return Ok(Wanted::No("the server does not federate"));
+            return Ok(Wanted::No(SWITCHED_OFF));
         }
         let Some(account) = self.presented(user_id).await? else {
             return Ok(Wanted::No("the account does not federate"));
@@ -524,7 +534,9 @@ impl Federation {
         if let Some(ready_at) = ready_at.filter(|ready_at| *ready_at > Utc::now()) {
             return Ok(Outcome::Waits(ready_at));
         }
-        if let Some(replaced) = replaced {
+        // The withdrawal of a note does not wait for an `Update` that will not go ([`crate::missed`]).
+        let is_told = delivery.kind != "delete" || !self.is_suspended_there(&delivery.inbox).await?;
+        if let Some(replaced) = replaced.filter(|_| is_told) {
             let actor = self.urls.actor(account.actor_id);
             let told_of = account.enabled.then_some(account.public_key_pem.as_str());
             let Some(words) = LastWords::of(&delivery.activity, &actor, told_of) else {
@@ -744,6 +756,11 @@ impl Federation {
         if let (Outcome::Delivered, "delete_actor", Some(user_id)) = (outcome, delivery.kind.as_str(), delivery.user_id)
         {
             known_to::gone_from(&mut tx, user_id, &delivery.inbox, delivery.id).await?;
+        }
+        if let (Outcome::Cancelled(why), Some(user_id)) = (outcome, delivery.user_id)
+            && missed::is_missed(&delivery.kind, why)
+        {
+            known_to::missed(&mut tx, &[(user_id, delivery.inbox.clone())]).await?;
         }
         if delivery.kind == VOTE && next.is_none() && *outcome != Outcome::Delivered {
             self.vote_failed(&mut tx, &delivery.activity).await?;

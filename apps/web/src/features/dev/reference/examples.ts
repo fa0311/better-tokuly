@@ -38,20 +38,12 @@ export function typescriptExample(url: string, body: unknown, authenticated: boo
   ].join("\n");
 }
 
-/** Checking the signature of a webhook delivery (Node.js). */
-export const WEBHOOK_VERIFY_EXAMPLE = `import { createHmac, timingSafeEqual } from "node:crypto";
+/** Checking the signature of a webhook delivery (npm: standardwebhooks). */
+export const WEBHOOK_VERIFY_EXAMPLE = `import { Webhook } from "standardwebhooks";
 
-// Tokuly-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>]
-export function verify(secret: string, header: string, body: string): boolean {
-  const parts = header.split(",").map((part) => part.split("="));
-  const time = parts.find(([key]) => key === "t")?.[1] ?? "";
-  // Refuse deliveries that are more than five minutes old.
-  if (Math.abs(Date.now() / 1000 - Number(time)) > 300) return false;
-  const expected = createHmac("sha256", secret).update(\`\${time}.\${body}\`).digest();
-  return parts
-    .filter(([key]) => key === "v1")
-    .some(([, hex = ""]) => {
-      const given = Buffer.from(hex, "hex");
-      return given.length === expected.length && timingSafeEqual(given, expected);
-    });
+// secret: "whsec_…". headers: those of the request.
+// body: its text exactly as it came, before any JSON.parse.
+export function read(secret: string, headers: Record<string, string>, body: string) {
+  // Throws when the signature is wrong or more than five minutes old.
+  return new Webhook(secret).verify(body, headers);
 }`;

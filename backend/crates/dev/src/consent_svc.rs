@@ -190,6 +190,20 @@ impl AuthorizationService for Dev {
             let info = page.finish(&mut rows, |row| row.0);
             let app_ids: Vec<Uuid> = rows.iter().map(|row| row.1).collect();
             let mut apps = self.public_apps(&app_ids).await?;
+            // One line stands for every consent of the application, and so for the webhooks of each.
+            let consents: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "SELECT listed_id, client_id::uuid FROM dev_oauth_consents
+                 WHERE subject = $1::text AND client_id = ANY($2::uuid[]::text[]) ORDER BY listed_id",
+            )
+            .bind(user_id.to_string())
+            .bind(&app_ids)
+            .fetch_all(&self.core.db)
+            .await?;
+            let mut held = self.held_webhooks(&consents.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
+            let mut webhooks_of = |app_id: Uuid| -> Vec<HeldWebhook> {
+                let of_app = consents.iter().filter(|(_, app)| *app == app_id);
+                of_app.filter_map(|(id, _)| held.remove(id)).flatten().collect()
+            };
             let apps = rows
                 .into_iter()
                 .filter_map(|(_, app_id, granted, authorized_at, last_used_at)| {
@@ -198,6 +212,7 @@ impl AuthorizationService for Dev {
                         scopes: scopes::describe(&granted),
                         authorized_at: ts(authorized_at),
                         last_used_at: opt_ts(last_used_at),
+                        webhooks: webhooks_of(app_id),
                         ..Default::default()
                     })
                 })

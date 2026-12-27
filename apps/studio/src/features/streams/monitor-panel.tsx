@@ -1,5 +1,5 @@
 import type { live } from "@tokuly/api";
-import { type MediaSession, watchOverWhep } from "@tokuly/webrtc";
+import { type MediaSession, MediaSessionError, watchOverWhep } from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -17,8 +17,8 @@ const RETRY_MS = 3000;
  * server's playback URLs (`Stream.playback`, the owner's as soon as the
  * encoder is connected), not from the camera or OBS. A viewer starts on
  * WebRTC (WHEP) when the stream is low latency and on Low-Latency HLS
- * otherwise; the streamer can switch to compare, and sees how far behind
- * the picture is. Silent unless turned up, so it does not echo.
+ * otherwise, or where WebRTC does not connect; the streamer can switch to
+ * compare, and sees how far behind the picture is. Silent unless turned up, so it does not echo.
  */
 export function MonitorPanel({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("studio");
@@ -48,12 +48,8 @@ export function MonitorPanel({ stream }: { stream: live.Stream }) {
       setPlaying(false);
       retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
     };
-    const start = () => {
-      void element.play().then(
-        () => setPlaying(true),
-        () => {},
-      );
-    };
+    // Attaching the media aborts a play asked for before it; whether the picture runs is the element's to say.
+    const start = () => void element.play().catch(() => {});
     setLatency(null);
     setPlaying(false);
 
@@ -76,7 +72,12 @@ export function MonitorPanel({ stream }: { stream: live.Stream }) {
             if (state === "failed" || state === "closed" || state === "disconnected") again();
           });
         })
-        .catch(again);
+        .catch((error: unknown) => {
+          // No WebRTC path to the server: HLS always gets through.
+          const noPath = error instanceof MediaSessionError && error.status === 0;
+          if (noPath && urls.hlsUrl && !abort.signal.aborted) setTransport("hls");
+          else again();
+        });
     } else {
       void import("hls.js").then(({ default: HlsPlayer }) => {
         if (abort.signal.aborted) return;
@@ -139,6 +140,7 @@ export function MonitorPanel({ stream }: { stream: live.Stream }) {
           className="size-full object-contain"
           muted={muted}
           playsInline
+          onPlaying={() => setPlaying(true)}
           aria-label={t("monitor.title")}
           data-testid="monitor-video"
           data-transport={transport}

@@ -75,6 +75,7 @@ pub mod keys;
 mod known_to;
 mod leaving;
 mod mentions;
+mod missed;
 mod moving;
 mod nodeinfo;
 pub mod notes;

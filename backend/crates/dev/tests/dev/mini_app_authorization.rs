@@ -42,7 +42,7 @@ impl World {
     }
 
     /// The whole flow, as the page of a public client runs it.
-    async fn token(&self, person: &TestUser, app: &OAuthApp, scopes: &[&str]) -> String {
+    pub async fn token(&self, person: &TestUser, app: &OAuthApp, scopes: &[&str]) -> String {
         grant(&self.ctx, person, &app.id, scopes).await.expect("allowed");
         let (verifier, challenge) = pkce();
         let code = authorize_it(&self.ctx, person, &app.id, scopes, &challenge).await.expect("authorised").code;
@@ -59,7 +59,7 @@ impl World {
 }
 
 /// A page redeems its code itself: it says which client it is and proves nothing but the verifier.
-async fn redeem_public(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) -> HttpReply {
+pub(crate) async fn redeem_public(ctx: &Ctx, app: &OAuthApp, code: &str, verifier: &str) -> HttpReply {
     let params =
         [("grant_type", "authorization_code"), ("client_id", &*app.id), ("code", code), ("code_verifier", verifier)];
     ctx.form("/oauth/token", None, &params).await

@@ -107,14 +107,14 @@ impl Federation {
     /// The account, if other servers may know it now: it federates, or would but for
     /// its suspension.
     pub(crate) async fn presented(&self, user_id: Uuid) -> AppResult<Option<LocalActor>> {
-        self.actor(user_id, false).await
+        match self.cfg.enabled {
+            true => self.actor(user_id, false).await,
+            false => Ok(None),
+        }
     }
 
-    /// The account as other servers may know it; `once_on`: as they will once it federates, which it does not yet.
+    /// The account as other servers may know it while this one federates; `once_on`: as they will once it federates, which it does not yet.
     async fn actor(&self, user_id: Uuid, once_on: bool) -> AppResult<Option<LocalActor>> {
-        if !self.cfg.enabled {
-            return Ok(None);
-        }
         let Some(account) = self.account(user_id).await?.filter(|account| account.enabled || once_on) else {
             return Ok(None);
         };
@@ -460,13 +460,13 @@ impl Federation {
     /// all that changes meanwhile. An unlock also lets in who waits elsewhere.
     pub async fn on_profile_event(&self, event: &Event) -> AppResult<()> {
         let Ok(ProfileEvent { user_id, locked }) = event.data::<ProfileEvent>() else { return Ok(()) };
-        if !self.cfg.enabled || self.account(user_id).await?.is_none_or(|account| !account.enabled) {
+        if self.account(user_id).await?.is_none_or(|account| !account.enabled) {
             return Ok(());
         }
         let mut tx = self.core.db.begin().await?;
         let soon = EnqueueOptions { run_at: Some(chrono::Utc::now() + ANNOUNCE_AFTER) };
         jobs::enqueue(&mut tx, Announce, &AnnounceJob { user_id }, soon).await?;
-        if locked == Some(false) {
+        if self.cfg.enabled && locked == Some(false) {
             jobs::enqueue(&mut tx, ApproveWaiting, &ApproveWaitingJob { user_id }, EnqueueOptions::default()).await?;
         }
         tx.commit().await?;
@@ -480,10 +480,13 @@ impl Federation {
 
     /// Sends the account's actor to its followers' servers (`Update(Person)`)
     /// if it reads otherwise than when they were last told. Where the account lives is told to every server that knows
-    /// it, in the transaction that changes it ([`crate::leaving`]).
+    /// it, in the transaction that changes it ([`crate::leaving`]). While the server does not federate this queues the
+    /// same: that it could not be sent is written down where it is not ([`crate::missed`]).
     pub async fn announce_profile(&self, user_id: Uuid) -> AppResult<()> {
         let (mut tx, actor, person) = loop {
-            let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
+            let Some(actor) = self.actor(user_id, false).await?.filter(|actor| !actor.suspended) else {
+                return Ok(());
+            };
             let person = self.actor_document(&actor).await?;
             let mut tx = self.core.db.begin().await?;
             let changed = sqlx::query(

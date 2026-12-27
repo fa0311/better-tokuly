@@ -157,7 +157,7 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   quality the viewer chose fails, the picture goes on in another and the player asks for the chosen one again,
   at longer and longer intervals up to half a minute. When the playlist or the pictures of the one its size asks for
   fail, the next larger one plays, and the smaller is asked for again after half a minute (`loadable-cap.ts`). A
-  WebRTC viewer whose picture keeps standing still is moved to HLS; one who saves data or is on mobile data starts
+  WebRTC viewer whose picture keeps standing still, or whose connection is not up within ten seconds, is moved to HLS; one who saves data or is on mobile data starts
   there. A viewer who came before the lower qualities were made has the gear all the same: the entry says they are
   not ready, reads the playlist again while the menu is open and offers them once they are there. A picture that runs is
   not stopped for them; one that stands still opens again by itself. The apps hand the playlist to the
