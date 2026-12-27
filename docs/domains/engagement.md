@@ -1,6 +1,6 @@
 # engagement — コメント・リアクション・通報
 
-Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1104_engagement_comment_link_pending_index.sql`, API `tokuly.engagement.v1` (`CommentService`,
+Crate `tokuly-engagement`, migrations `1100_engagement.sql` to `1105_engagement_comments_apart_index.sql`, API `tokuly.engagement.v1` (`CommentService`,
 `CommentModerationService`, `ReactionService`, `BookmarkService`, `EngagementService`, `ReportService`), realtime
 `EngagementEvent`. Depends on `identity`, `media` (comment images), `stamp` (comment stamps), `social` (blocks) and
 `emoji` (custom emoji reactions).
@@ -66,8 +66,19 @@ the report takes hold of every upload its subject shows (`tokuly_media::assets::
 (`lock_for_report`). The reporter's own copy of a chat message keeps none of its text
 once the message was unsent or disappeared.
 
-**Counters** are exact by construction: they move in the transaction that changes what they count. `comment_count`
-counts published top-level comments plus their published replies (hiding a thread subtracts its replies).
+**Counters** are exact by construction: they move in the transaction that changes what they count. What is stored is
+what is open to everybody; `comment_count` counts published top-level comments plus their published replies (hiding a
+thread subtracts its replies). For a reader, the numbers beside a list are as many as the list has for them
+([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)):
+
+- **Comments and replies** (`comments/counts.rs`): less those by people in a block with the reader, with what is under
+  them, and with the reader's own that nobody else sees (held, or hidden).
+- **Emoji**, and the likes for the subject's owner, who alone has a list of them: less those of people in a block with
+  the reader or muted by them, as in the list. To everybody else a like count is a number without a list, and so are
+  dislikes and the likes of a comment: everybody's. `distinct_emoji` is everybody's too: the cap goes by it.
+- Each is one query for a page of subjects, and none for a visitor. `*_apart` beside a number says how far it is from
+  everybody's.
+- A domain that shows how many comments its content has asks for the same distance (`core.comment_counts`).
 
 **Share tracking.** A repeat by the same user or guest address with the same target within an hour is not
 counted. A guest's key is an HMAC (key derived from `TOKULY_SECRET`) of their address (of the /64 for IPv6); the
@@ -292,11 +303,20 @@ re-check.
 | `comment_updated` | a public comment was edited, hearted or lost its image; a thread's reply count changed |
 | `comment_removed` | a comment left public view (deleted, hidden, held again); `removed_count` includes replies |
 | `comment_pinned` | the subject's pin moved |
-| `counters_changed` | any counter changed: full totals, pushed at once when nothing was pushed in the last second, otherwise once when that second is over |
+| `counters_changed` | any counter changed: everybody's totals, pushed at once when nothing was pushed in the last second, otherwise once when that second is over |
+| `counters_outdated` | how far the reader's numbers are from everybody's may have changed: read them again |
 | `reaction_added` | someone added a like or emoji, for an animation (who is not said); rate-limited per subject, extra ones are only counted |
 
-`comment_added` / `comment_updated` carry the comment without viewer state; when its author has any block in place
-it is left out and clients fetch it with `GetComment`, which refuses the blocked ones. To one user:
+**Nobody hears of anything across a block.** An event about a comment does not go to people in a block with its author
+or with the author of what it answers; who reacted is not told to those for whom the reaction is not there. A push of
+totals does not go to those for whom not all of it changed: they get `counters_outdated`, and so does alone the author
+of a comment that only they see. What a block or its end does to the reader's own numbers, their client reads again
+([client contract](realtime.md#client-contract), rule 3); a mute shows with the next read.
+
+`comment_added` / `comment_updated` carry the comment without viewer state and with everybody's number of replies.
+Without the comment they say that what the receiver gets differs (a name in it is not for them, or they count its
+replies differently): `GetComment` has it. Where more people are apart than a push can leave out, everybody gets the
+event without content, and the read refuses those it is not for. To one user:
 `review_queue_changed { held_count }` to a subject owner whenever the number of comments awaiting review changes.
 
 ## Notifications

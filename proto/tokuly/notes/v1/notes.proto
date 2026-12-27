@@ -293,13 +293,14 @@ message Note {
 }
 
 // What a caller's numbers of a note have more (or, below zero, less) than
-// everybody's: the replies and quotes only some may see and the caller does,
-// without what is by people hidden from them (a block).
+// everybody's: the replies and quotes only some may see and the caller does and
+// their own private clips, without what is by people hidden from them (a block).
 message NoteCountersApart {
   sint64 reply_count = 1;
   sint64 renote_count = 2;
   sint64 quote_count = 3;
   sint64 like_count = 4;
+  sint64 clip_count = 5;
 }
 
 // Where a note from another server comes from.
@@ -584,8 +585,8 @@ message PlaceTag {
 }
 
 // Engagement numbers of a note. In answers they are the caller's: replies and
-// quotes they may see, likes and renotes of people who are not hidden from
-// them. What they muted is counted. Pushed live (NotesEvent.counters_changed)
+// quotes they may see, likes, renotes and public clips of people who are not
+// hidden from them, their own private clips. What they muted is counted. Pushed live (NotesEvent.counters_changed)
 // they are everybody's: what no one is kept from.
 message NoteCounters {
   string note_id = 1;
@@ -594,7 +595,8 @@ message NoteCounters {
   int64 quote_count = 4;
   int64 like_count = 5;
   int64 view_count = 6;
-  // Public clips (ClipService) that hold the note.
+  // The clips that hold the note, as many as ClipService.ListNoteClips has for
+  // the caller. Of everybody's: the public ones.
   int64 clip_count = 7;
   // Of `reply_count`, the replies written on other servers (federation):
   // they are not listed in the thread; the author was told of each.

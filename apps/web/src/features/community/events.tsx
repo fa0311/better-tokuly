@@ -65,6 +65,18 @@ const PickPlaceDialog = onDemand(
 );
 const A = community.AttendanceStatus;
 
+/** How many places an event with a limit has left; nothing for one that takes everybody. */
+export function PlacesChip({ event }: { event: community.CalendarEvent }) {
+  const { t } = useTranslation(NS);
+  const left = placesLeft(event);
+  if (left === undefined) return null;
+  return left > 0 ? (
+    <Chip>{t("event.placesLeft", { count: left })}</Chip>
+  ) : (
+    <Chip className="bg-sun text-[#17122b]">{t("event.full")}</Chip>
+  );
+}
+
 /** "行く" / "キャンセル待ち 2番目" … the viewer's own answer as a chip; nothing when they have not answered. */
 export function MyAnswerChip({ event }: { event: community.CalendarEvent }) {
   const { t } = useTranslation(NS);
@@ -104,7 +116,6 @@ export function EventCard({
   const zone = useAccountTimeZone();
   const startMs = Number(event.startsAt?.seconds ?? 0n) * 1000;
   const start = new Date(startMs);
-  const left = placesLeft(event);
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
       timeZone: zone,
@@ -155,12 +166,8 @@ export function EventCard({
             ) : (
               <>
                 <MyAnswerChip event={event} />
-                <Chip>
-                  {event.capacity > 0
-                    ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-                    : t("event.going", { count: event.goingCount })}
-                </Chip>
-                {left === 0 && <Chip className="bg-sun text-[#17122b]">{t("event.full")}</Chip>}
+                <Chip>{t("event.going", { count: event.goingCount })}</Chip>
+                <PlacesChip event={event} />
               </>
             )}
           </div>

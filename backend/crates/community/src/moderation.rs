@@ -23,6 +23,7 @@ use crate::{
     },
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice, PostNotice},
+    push::Left,
     render::View,
     replies::count_reply,
     threads::{self, count_thread},
@@ -519,7 +520,7 @@ impl Community {
         modlog::record(&mut *tx, &entry).await?;
         tx.commit().await?;
         self.push_channels_changed(channel.community_id).await;
-        Ok(self.channel_proto(access, &updated, false))
+        self.render_channel(access, &updated).await
     }
 
     // ───────────────────────────── review ─────────────────────────────
@@ -809,9 +810,13 @@ impl Community {
                 Post::Reply(reply) => {
                     if let Some(reply) = self.reply_by_id(reply.id).await? {
                         self.push_reply_created(community, &reply).await;
+                        self.push_hidden_replies_changed(&reply).await;
                     }
                 }
             }
+        }
+        if let (false, Post::Reply(reply)) = (restore, post) {
+            self.push_reply_removed(reply, Left::Deleted).await;
         }
         self.push_staff_queues(community.id).await;
         Ok(())

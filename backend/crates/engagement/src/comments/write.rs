@@ -9,7 +9,9 @@ use tokuly_stamp::SendContext;
 use super::{
     CommentRow, TEXTS,
     announce::{self, Concerned, Reason, Sender},
-    comment_columns, comment_not_found, find, image_holder, kept, lifecycle, lock_thread,
+    comment_columns, comment_not_found,
+    counts::Repliers,
+    find, image_holder, kept, lifecycle, lock_thread,
 };
 use crate::{
     Engagement,
@@ -400,7 +402,7 @@ impl Engagement {
                 self.announce_held(&mut tx, &row, &found.subject).await?;
             }
         } else if row.in_public_view(parent.as_ref()) {
-            effects.push(Push::Updated { key: row.key(), comment_id: row.id });
+            effects.push(Push::Updated { key: row.key(), comment_id: row.id, under: Repliers::default() });
             self.announce(&mut tx, &row, &found.subject, &audience, &sender).await?;
         }
         // After `engagement.comment.hidden`, when the edit held the comment:

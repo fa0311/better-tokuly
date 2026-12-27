@@ -10,6 +10,7 @@ import {
   withoutReply,
   withPatched,
   withPinned,
+  withPushedTotal,
   withReply,
   withReplyCountMoved,
   withTotal,
@@ -57,10 +58,10 @@ describe("comment thread cache", () => {
     expect(next.pages.map((page) => page.totalCount)).toEqual([4n, 4n]);
   });
 
-  it("does not count a comment that is held for review", () => {
-    const next = withComment(thread([[comment("a")]], 1n), comment("held"), false);
+  it("does not count what is counted already", () => {
+    const next = withComment(thread([[comment("a")]], 1n), comment("linked"), false);
     expect(next.pages[0]?.totalCount).toBe(1n);
-    expect(ids(next)).toEqual([["held", "a"]]);
+    expect(ids(next)).toEqual([["linked", "a"]]);
   });
 
   it("replaces a comment that is already listed instead of adding it twice", () => {
@@ -117,8 +118,19 @@ describe("comment thread cache", () => {
     expect(cleared.pages.flatMap((page) => page.comments).some((item) => item.pinned)).toBe(false);
   });
 
-  it("sets the count the server reports", () => {
-    expect(withTotal(thread([[comment("a")]], 1n), 9n).pages[0]?.totalCount).toBe(9n);
+  it("shows everybody's count as far from the viewer's as the last read said", () => {
+    const read = withTotal(thread([[comment("a")]], 1n), { totalCount: 7n, totalCountApart: -2n });
+    expect(read.pages[0]?.totalCount).toBe(7n);
+    expect(withPushedTotal(read, 10n).pages[0]?.totalCount).toBe(8n);
+    expect(withPushedTotal(read, 1n).pages[0]?.totalCount).toBe(0n);
+  });
+
+  it("keeps the viewer's own number of replies when a pushed comment has everybody's", () => {
+    const own = comment("a", { viewer, replyCount: 1, replyCountApart: -2 });
+    expect(mergeComment(own, comment("a", { replyCount: 4 }))).toMatchObject({
+      replyCount: 2,
+      replyCountApart: -2,
+    });
   });
 });
 
