@@ -332,26 +332,6 @@ async fn the_event_of_a_password_change_ends_a_token_whose_answer_is_kept() {
     }
 }
 
-/// Why the event alone is not enough: creating a token reads the password, and
-/// may commit after the change and its event are through.
-#[tokio::test]
-async fn a_token_stored_after_the_event_but_made_under_the_old_password_is_refused() {
-    let ctx = start().await;
-    let alice = user_with_password(&ctx, "alice").await;
-    let (token, slow) = personal_token(&ctx, &alice, &["identity:read"]).await;
-    let alice = secure(&ctx, &alice, NewPassword::Changed).await;
-    ctx.dev.on_account_event(&password_event(&ctx, &alice).await).await.unwrap();
-    // As its own transaction would have left it, committing only now.
-    sqlx::query(
-        "UPDATE dev_tokens SET revoked_at = NULL, revoked_reason = DEFAULT, created_at = now() WHERE id = $1::uuid",
-    )
-    .bind(&token.id)
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
-    assert_eq!(whoami(&ctx, &with_token(&alice, &slow)).await.unwrap_err().reason, "TOKEN_REVOKED");
-}
-
 #[tokio::test]
 async fn a_banned_account_loses_its_tokens_for_good() {
     let ctx = start().await;

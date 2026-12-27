@@ -34,10 +34,10 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   everything except reading webhooks, deliveries, usage and the reference. No token is handed a playback token for a
   restricted stream. `live:read` and `spaces:read` show who is inside and are marked sensitive.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
-  revocation, bans and password changes noticed through events, bot switches and application takedowns have it forgotten, so they apply to the
-  next request. While Valkey does not answer, tokens are judged against the database. What an event
-  brings takes effect when it arrives, at the latest when the entry expires, within a minute. A streaming response is cut off when its token is revoked or
-  expires (re-verified periodically).
+  revocation, bans and password changes noticed through events, bot switches and application takedowns have it
+  forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
+  What an event brings takes effect when it arrives, at the latest when the entry expires, within a minute. A streaming
+  response is cut off when its token is revoked or expires (re-verified periodically).
 - **Refusals.** A token is refused while the account it acts as, or the person who made it, is suspended. While the
   application is disabled or its owner is suspended, under the minimum age or held until it confirms its address, an
   OAuth token is refused with `permission_denied` / `APP_SUSPENDED`, whichever it is: nothing is revoked and it works
@@ -256,6 +256,7 @@ Consumed:
     rows, used again or not, and drops the kept answers. Neither does without the other: before the event arrives only
     the check refuses, and it alone catches a token whose creation read the old password and was stored after the event
     was handled; without the event a kept answer lasts up to a minute, and an unused token stays listed as live.
+    What the account granted to applications (OAuth) is not made under a password and outlives a change of it.
   - `identity.user.birthdate_given` — credentials are judged afresh: while the account is under the minimum age
     (`Identity::too_young`) its tokens, its bots' tokens and what it granted to applications are refused
     like revoked ones (an application learns nothing about the age), the applications it owns are suspended, and its
