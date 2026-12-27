@@ -361,11 +361,10 @@ impl Federation {
     /// Whether the delivery may still go. Asked right before it is
     /// sent: a note's inbox counts as holding the note from here on.
     async fn still_wanted(&self, delivery: &DeliveryRow) -> AppResult<Wanted> {
-        // Nothing goes to a suspended server but that a note it holds is
+        // Nothing goes to a suspended server but that something it holds is
         // gone: that gives it nothing, and it is the only way to take it back.
-        // What it is to hear of the account itself, the farewell too, it hears
-        // when it is let back.
-        if delivery.kind != "delete" && self.is_suspended_there(&delivery.inbox).await? {
+        let takes_back = matches!(delivery.kind.as_str(), "delete" | "delete_actor");
+        if !takes_back && self.is_suspended_there(&delivery.inbox).await? {
             return Ok(Wanted::No(SERVER_SUSPENDED));
         }
         // This server's own: wanted while it federates.
@@ -730,7 +729,7 @@ impl Federation {
     }
 
     /// Drops settled deliveries after a week, accounts that were turned off
-    /// once nothing is left to tell the servers that know them, and what was
+    /// once nothing is left to tell their followers' servers, and what was
     /// kept of other servers' accounts that follow nobody here (unless a
     /// moderator suspended them); what waits for the end of a suspension only
     /// as long as it is worth sending. The hourly janitor (`workers`).
@@ -747,7 +746,6 @@ impl Federation {
         let gone: Vec<Uuid> = sqlx::query_scalar(
             "DELETE FROM federation_accounts a WHERE NOT a.enabled AND a.disabled_at < now() - interval '1 day'
              AND NOT EXISTS (SELECT 1 FROM federation_deliveries d WHERE d.user_id = a.user_id AND d.status IN ('pending', 'retrying'))
-             AND NOT EXISTS (SELECT 1 FROM federation_known_to k WHERE k.user_id = a.user_id AND k.missed_since IS NOT NULL)
              RETURNING a.user_id",
         )
         .fetch_all(&mut *tx)

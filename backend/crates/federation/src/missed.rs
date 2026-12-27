@@ -1,17 +1,18 @@
 //! What an account had to say to a server while nothing could be sent there.
 //!
-//! Two things stop everything for a server: staff suspend it ([`crate::instances`]), or the operator's switch for
-//! federation is off. An `Update` of an account's actor or its farewell that meets one of them is cancelled, not kept
-//! waiting, and where it was to go is marked (`federation_known_to.missed_since`) in the transaction that cancels it.
-//! So what was queued counts as told unless this mark says otherwise, and `told_suspended` and `told_moved_to` of the
-//! account need not say it for each server. The mark goes with the next `Update` or farewell queued for the address.
+//! Two things stop everything but what takes something back: staff suspend the server ([`crate::instances`]), or the
+//! operator's switch for federation is off. An `Update` of an account's actor that meets one of them is cancelled, not
+//! kept waiting, and where it was to go is marked (`federation_known_to.missed_since`) in the transaction that cancels
+//! it. So what was queued counts as told unless this mark says otherwise, and `told_suspended`, `told_moved_to` and
+//! `announced` of the account need not say it for each server. The mark goes with the next `Update` or farewell queued
+//! for the address.
 //!
-//! As long as it stands, what telling that server takes is kept: the address, the key it knows
-//! ([`crate::handover`]), and the row of an account that is off ([`Federation::purge`]).
+//! As long as it stands, the key that server knows is kept ([`crate::handover`]). The mark of an account that is off
+//! means nothing: its farewell goes to every server at once, a suspended one too, and turned on again it tells everyone.
 //!
 //! Every hour ([`Federation::tell_missed`]) the marked addresses that can be reached again are told how the account
-//! stands now, whatever it was that they missed: one `Update` of the actor (the key, where the account lives, whether
-//! it is suspended), or the farewell of an account that is off. Staff letting a server back only writes that down
+//! stands now, whatever it was that they missed: one `Update` of the actor (the key, the profile, where the account
+//! lives, whether it is suspended). Staff letting a server back only writes that down
 //! (`federation_instances.let_back_at`); the pass then marks every address of it, because its follows ended with the
 //! suspension and nothing of a changed profile was meant for it since.
 use std::collections::BTreeMap;
@@ -20,7 +21,7 @@ use tokuly_core::{jobs::Turns, prelude::*};
 
 use crate::{
     Federation,
-    delivery::{Outgoing, host_of},
+    delivery::host_of,
     documents, handover,
     instances::{Policy, covering_hosts},
     known_to,
@@ -35,13 +36,16 @@ pub(crate) const SWITCHED_OFF: &str = "the server does not federate";
 
 /// Whether a delivery of `kind` that was cancelled for this reason leaves its server with something to hear.
 pub(crate) fn is_missed(kind: &str, why: &str) -> bool {
-    matches!(kind, "update_actor" | "delete_actor") && matches!(why, SERVER_SUSPENDED | SWITCHED_OFF)
+    kind == "update_actor" && matches!(why, SERVER_SUSPENDED | SWITCHED_OFF)
 }
 
 impl Federation {
     /// Tells servers that can be reached again what they missed, [`TOLD_AT_A_TIME`] addresses at most, those that
     /// wait longest first. Every hour (`workers`); of two passes at once one tells each address.
     pub async fn tell_missed(&self) -> AppResult<()> {
+        if !self.cfg.enabled {
+            return Ok(());
+        }
         self.mark_let_back().await?;
         let marked: Vec<String> =
             sqlx::query_scalar("SELECT DISTINCT inbox FROM federation_known_to WHERE missed_since IS NOT NULL")
@@ -49,14 +53,11 @@ impl Federation {
                 .await?;
         let reachable = self.those_not_suspended(marked).await?;
         let due: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT k.user_id, k.inbox FROM federation_known_to k LEFT JOIN federation_accounts a USING (user_id)
-             WHERE k.missed_since IS NOT NULL AND k.inbox = ANY($1)
-               -- With the switch off a farewell goes out all the same, and nothing else.
-               AND ($2 OR a.enabled IS NOT TRUE)
-             ORDER BY k.missed_since, k.user_id, k.inbox LIMIT $3",
+            "SELECT k.user_id, k.inbox FROM federation_known_to k JOIN federation_accounts a USING (user_id)
+             WHERE k.missed_since IS NOT NULL AND k.inbox = ANY($1) AND a.enabled
+             ORDER BY k.missed_since, k.user_id, k.inbox LIMIT $2",
         )
         .bind(&reachable)
-        .bind(self.cfg.enabled)
         .bind(TOLD_AT_A_TIME)
         .fetch_all(&self.core.db)
         .await?;
@@ -124,36 +125,12 @@ impl Federation {
 
     /// Queues for `inboxes`, as far as they are still marked, how the account stands now.
     async fn tell_how_it_stands(&self, user_id: Uuid, inboxes: &[String]) -> AppResult<()> {
-        if let Some(standing) = self.as_it_stands(user_id).await? {
-            let mut tx = standing.tx;
-            let inboxes = known_to::still_missed(&mut tx, user_id, inboxes).await?;
-            let update = documents::update_actor(&self.urls, standing.account.actor_id, standing.person, new_id());
-            let out = Outgoing { user_id, kind: "update_actor", activity: &update, note: None };
-            handover::tell_again(&mut tx, &out, &inboxes).await?;
-            tx.commit().await?;
-            return Ok(());
-        }
-        let mut tx = self.core.db.begin().await?;
-        let off: Option<(bool, Uuid)> =
-            sqlx::query_as("SELECT enabled, actor_id FROM federation_accounts WHERE user_id = $1 FOR NO KEY UPDATE")
-                .bind(user_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let actor_id = match off {
-            Some((false, actor_id)) => actor_id,
-            // Turned on since it was looked at: the next pass.
-            Some((true, _)) => return Ok(()),
-            // Its key is gone, and nobody would believe a word.
-            None => {
-                known_to::telling(&mut tx, user_id, inboxes).await?;
-                tx.commit().await?;
-                return Ok(());
-            }
-        };
+        // Turned off or erased since it was looked at: its farewell says all.
+        let Some(standing) = self.as_it_stands(user_id).await? else { return Ok(()) };
+        let mut tx = standing.tx;
         let inboxes = known_to::still_missed(&mut tx, user_id, inboxes).await?;
-        let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
-        let out = Outgoing { user_id, kind: "delete_actor", activity: &farewell, note: None };
-        handover::tell_again(&mut tx, &out, &inboxes).await?;
+        let update = documents::update_actor(&self.urls, standing.account.actor_id, standing.person, new_id());
+        handover::tell_again(&mut tx, user_id, &update, &inboxes).await?;
         tx.commit().await?;
         Ok(())
     }

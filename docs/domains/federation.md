@@ -344,7 +344,7 @@ Emitted:
 Consumed (durable consumers `federation-notes`, `federation-accounts`,
 `federation-profiles`, `federation-moderation`, `federation-reports`; every handler reads the note or
 account as it is now, so a repeated or late event changes nothing; withdrawals
-are handled while the server's switch is off too, publications are not):
+and changed profiles are handled while the server's switch is off too, publications are not):
 
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
   author federates and everyone may see it. Once published it is looked at
@@ -363,8 +363,7 @@ are handled while the server's switch is off too, publications are not):
 - `identity.user.deleted` — the account is taken off the fediverse like one
   turned off (`Delete(Person)`); its blocks, hidden servers and interactions go
   now, its key, publications and deliveries once nothing is left to deliver, and a replaced
-  key as [above](#a-replaced-key). Other servers are told for up to about two days, one that is suspended here when it
-  is [let back](#what-could-not-be-sent).
+  key as [above](#a-replaced-key). Other servers are told for up to about two days, one that is suspended here too.
 - `identity.user.banned`, `identity.user.unbanned` — other servers are told how the
   account stands now ([a suspended account](#a-suspended-account)).
 - `identity.user.updated`, `identity.user.privacy_changed`,
@@ -447,24 +446,27 @@ What other servers do, seen with Mastodon 5.0.4 and Misskey 2026.12.0:
 
 ## What could not be sent
 
-Nothing goes to a server that staff suspended but the withdrawal of a note it holds, and nothing but withdrawals and farewells to
-any while the operator's switch is off. An `Update` of an account or its farewell that meets this is cancelled, and
-its address marked in the same transaction (`federation_known_to.missed_since`, `missed.rs`).
+Nothing goes to a server that staff suspended, and nothing to any while the operator's switch is off, but what takes
+something back: the withdrawal of a note and the farewell of an account, at once and signed [with the key that server
+knows](#a-replaced-key). An `Update` of an account that meets this is cancelled, and its address marked in the same
+transaction (`federation_known_to.missed_since`, `missed.rs`).
 
 - The hourly housekeeping tells the marked addresses that can be reached again how the account stands then, whatever
-  they missed and however often: one `Update` (the key, where the account lives, whether it is suspended), or the
-  `Delete` of an account that is off or erased. It is signed and waited for as [after a new key](#a-replaced-key), so
-  a server that knows only the replaced key believes it, and what else goes there comes after it. An `Update` or a farewell that is queued for the address before that
-  takes the mark away.
+  they missed and however often: one `Update` (the key, the profile, where the account lives, whether it is suspended).
+  It is signed and waited for as [after a new key](#a-replaced-key), so a server that knows only the replaced key
+  believes it, and what else goes there comes after it. An `Update` or a farewell that is queued for the address before
+  that takes the mark away.
+- A profile changed while the switch is off is queued as at any time, and so cancelled and marked. An unlock in that time
+  lets nobody in who waits elsewhere: the owner answers those requests.
 - A server that is let back (from suspended to anything else) is told by every account known there, also by one that
   missed nothing of this: its people's follows ended with the suspension, and with them the changes of a profile.
   `SetInstancePolicy` writes the moment down (`federation_instances.let_back_at`), and the housekeeping marks the
   addresses. A name below it that another decision suspends has its turn when that one ends.
 - 500 addresses a pass, those that wait longest first, whichever accounts and servers they are of.
-- While an address is marked, what telling it takes is kept: the address, the replaced key that server knows, and the
-  row of an account that is off or erased, with its key. So an erased account that a suspended server knows keeps
-  these until the server is let back and took the farewell. `tokuly forget-replaced-keys` deletes replaced keys all the same.
-- What `told_suspended` and `told_moved_to` say is what was queued for everyone; the mark is what one address has not got of it.
+- While an address of an account that is on is marked, the replaced key that server knows is kept. The mark of one that is
+  off or erased keeps nothing. `tokuly forget-replaced-keys` deletes replaced keys all the same.
+- What `told_suspended`, `told_moved_to` and `announced` say is what was queued for everyone; the mark is what one address
+  has not got of it.
 
 ## Notifications
 

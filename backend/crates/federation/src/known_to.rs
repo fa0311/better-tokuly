@@ -104,7 +104,7 @@ pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str,
     Ok(())
 }
 
-/// Of each of these accounts an `Update` or the farewell for this inbox was cancelled because nothing could be sent
+/// Of each of these accounts an `Update` for this inbox was cancelled because nothing could be sent
 /// there ([`crate::missed`]).
 pub(crate) async fn missed(tx: &mut PgConnection, cancelled: &[(Uuid, String)]) -> AppResult<()> {
     let (user_ids, inboxes): (Vec<Uuid>, Vec<&str>) = cancelled.iter().map(|(id, inbox)| (*id, inbox.as_str())).unzip();
@@ -163,13 +163,16 @@ pub(crate) async fn still_missed(tx: &mut PgConnection, user_id: Uuid, inboxes: 
     .await?)
 }
 
-/// The servers that have something to hear of the account and were not sent it.
+/// The servers that have something to hear of the account and were not sent it; none of one that is off
+/// ([`crate::missed`]).
 pub(crate) async fn missing(tx: &mut PgConnection, user_id: Uuid) -> AppResult<HashSet<String>> {
-    let inboxes: Vec<String> =
-        sqlx::query_scalar("SELECT inbox FROM federation_known_to WHERE user_id = $1 AND missed_since IS NOT NULL")
-            .bind(user_id)
-            .fetch_all(&mut *tx)
-            .await?;
+    let inboxes: Vec<String> = sqlx::query_scalar(
+        "SELECT k.inbox FROM federation_known_to k JOIN federation_accounts a USING (user_id)
+             WHERE user_id = $1 AND k.missed_since IS NOT NULL AND a.enabled",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
     Ok(inboxes.iter().filter_map(|inbox| host_of(inbox)).collect())
 }
 

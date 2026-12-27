@@ -222,7 +222,7 @@ async fn who_liked_a_note_from_a_server_it_was_not_sent_to_hears_that_it_is_gone
 }
 
 #[tokio::test]
-async fn a_suspended_server_is_told_only_which_notes_are_gone() {
+async fn a_suspended_server_is_told_only_what_is_gone() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
@@ -243,10 +243,9 @@ async fn a_suspended_server_is_told_only_which_notes_are_gone() {
     let received = remote.received().len();
     edited(&ctx, &yui, kept).await;
     assert_eq!(remote.received().len(), received, "no edit");
-    // The farewell waits until the server is let back (`missed.rs`).
     turn_off(&ctx, &yui).await;
     ctx.deliver_all(&yui).await;
-    assert_eq!(remote.received().len(), received);
+    assert_eq!(remote.last_of("Delete")["object"], ctx.actor_url(&yui).await);
 }
 
 #[tokio::test]

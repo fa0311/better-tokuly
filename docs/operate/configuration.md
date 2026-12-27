@@ -78,8 +78,8 @@ the one they know. It stays in the database (`federation_former_keys`, sealed wi
 knew it has the new one: minutes as a rule, and as long as a delivery is tried when a server is down, about 47 hours with the
 default `TOKULY_FEDERATION_MAX_ATTEMPTS` and `TOKULY_FEDERATION_RETRY_SECONDS`. Tokuly signs only that news and the
 account's farewell with it. The same holds for a deleted account: its replaced key stays until the servers that know no newer one
-were told that the account is gone. A server that staff suspended is told nothing until it is let back, and the replaced key
-it knows stays that long. Backups made meanwhile contain it.
+were told that the account is gone, which a suspended server is at once. The news of a new key waits until such a server is
+let back, and the replaced key it knows stays that long. Backups made meanwhile contain it.
 
 To delete it now, once the owner has replaced the key:
 

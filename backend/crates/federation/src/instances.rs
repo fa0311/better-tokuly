@@ -12,7 +12,7 @@
 //!   ours of its accounts refused); follows that exist stay;
 //! - `suspend`: nothing from it is taken (its activities are acknowledged and
 //!   dropped before anything is fetched for them), nothing is fetched from it or
-//!   sent to it but that a note it holds is gone, and what there was of it goes: follows both ways, its posts
+//!   sent to it but that a note or an account it holds is gone, and what there was of it goes: follows both ways, its posts
 //!   in the timelines, its interactions with our notes. Let back, it is told how every account known there stands
 //!   ([`crate::missed`]).
 //!
@@ -401,13 +401,13 @@ impl Federation {
         }
         crate::remote::let_go_of_pictures(tx, &actors).await?;
         self.forget_interactions(tx, &actors).await?;
-        // What was waiting to go there does not, but that a note it holds is gone.
+        // What was waiting to go there does not, but that something it holds is gone.
         let cancelled: Vec<(Option<Uuid>, String, String)> = sqlx::query_as(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2,
                     retry_at = NULL, completed_at = now(),
                     activity = CASE WHEN kind = 'vote'
                                     THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
-             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind <> 'delete'
+             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
                AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)
              RETURNING user_id, inbox, kind",
         )

@@ -1,6 +1,7 @@
 //! What accounts had to say to a server while nothing could be sent there (staff suspended it, or the switch for
 //! federation was off) is told once when it can be.
 use serde_json::{Value, json};
+use tokuly_core::jobs::JobKind;
 use tokuly_federation::{Federation, FederationConfig, delivery::Outcome};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -66,7 +67,7 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     ];
     let everyone = [&rekeyed, &suspended, &left, &moved, &same, &gone];
     let (note, _) = published(&ctx, &rekeyed).await;
-    let gone_actor = ctx.actor_url(&gone).await;
+    let (left_actor, gone_actor) = (ctx.actor_url(&left).await, ctx.actor_url(&gone).await);
     turn(&ctx, &gone, false).await;
     for user in everyone {
         ctx.deliver_all(user).await;
@@ -98,7 +99,13 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     for user in everyone {
         assert!(ctx.pending(user).await.is_empty());
     }
-    assert_eq!(remote.received().len(), before, "nothing while it is suspended");
+    // The farewell alone goes to a suspended server, in words it can check.
+    assert_eq!(remote.received().len(), before + 1, "nothing else while it is suspended");
+    let farewell = heard(&remote, before, &left_actor).remove(0);
+    let said = farewell.activity();
+    assert_eq!((&said["type"], &said["object"]), (&json!("Delete"), &json!(left_actor)));
+    assert!(farewell.signed_by(&olds[1]));
+    assert!(known_to(&ctx, &left).await.is_empty(), "taken, as any farewell");
     // A note that is gone is told all the same, and waits for nothing that will not go.
     assert_eq!(deleted(&ctx, &rekeyed, note).await, ["delete"]);
     assert!(ctx.pending(&rekeyed).await.is_empty());
@@ -121,12 +128,9 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     assert_eq!((&update["type"], &update["object"]["movedTo"]), (&json!("Update"), &json!(new.actor("moved"))));
     let (_, update) = heard_once(&ctx, &remote, before, &same).await;
     assert_eq!(update["type"], "Update");
-    let (sent, farewell) = heard_once(&ctx, &remote, before, &left).await;
-    assert_eq!((&farewell["type"], &farewell["object"]), (&json!("Delete"), &json!(ctx.actor_url(&left).await)));
-    assert!(sent.signed_by(&olds[1]));
-    assert!(heard(&remote, before, &gone_actor).is_empty(), "it took the farewell before");
-
-    assert!(known_to(&ctx, &left).await.is_empty(), "taken, as any farewell");
+    for actor in [&left_actor, &gone_actor] {
+        assert!(heard(&remote, before, actor).is_empty(), "it took the farewell before");
+    }
     for user in [&rekeyed, &left] {
         assert_eq!(kept(&ctx, user).await, 0);
     }
@@ -136,9 +140,10 @@ async fn a_server_that_is_let_back_hears_once_how_every_account_stands() {
     assert!(remote.received().pop().unwrap().signed_by(&key));
 }
 
-/// An erased account is kept for its farewell, with the key the server knows, and goes with it.
+/// Nothing of an erased account is kept for a server because it is suspended: neither its key, nor the replaced one that
+/// server knows, nor the address.
 #[tokio::test]
-async fn an_account_erased_meanwhile_says_farewell_when_the_server_is_let_back() {
+async fn an_erased_account_says_farewell_to_a_suspended_server_at_once_and_is_not_kept_for_it() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
@@ -147,43 +152,138 @@ async fn an_account_erased_meanwhile_says_farewell_when_the_server_is_let_back()
     let old = key_of(&ctx, &yui).await;
     decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
     replace_key(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    let before = remote.received().len();
+    for _ in 0..4 {
+        days_pass(&ctx, &yui).await;
+    }
+    assert_eq!([missed(&ctx, &yui).await, kept(&ctx, &yui).await], [1, 1], "what telling it takes");
     sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
         .bind(yui.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
     ctx.account_event(&yui, "deleted").await;
-    ctx.deliver_all(&yui).await;
-    let before = remote.received().len();
-    for _ in 0..4 {
-        days_pass(&ctx, &yui).await;
-    }
-    decide(&ctx, &staff, &remote.host(), "LIMIT").await;
-    tell_missed(&ctx, &yui).await;
-    ctx.deliver_all(&yui).await;
+    // Suspended once more while it waits: that cancels what waits, but not this.
+    decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor"]);
     let sent = remote.received().split_off(before);
     assert_eq!(sent.len(), 1);
     assert_eq!((&sent[0].activity()["type"], &sent[0].activity()["object"]), (&json!("Delete"), &json!(actor)));
     assert!(sent[0].signed_by(&old));
-    ctx.purge().await;
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_accounts WHERE user_id = $1")
+    days_pass(&ctx, &yui).await;
+    assert_eq!(stored_of(&ctx, &yui).await, [0, 0, 0]);
+}
+
+/// A farewell that a suspended server does not take is given up on like any other.
+#[tokio::test]
+async fn an_erased_account_whose_farewell_a_suspended_server_refused_is_not_kept_either() {
+    let ctx = start().await;
+    let staff = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let host = format!("{}.example", yui.id.simple());
+    known_at(&ctx, &yui, &host, &["/inbox"]).await;
+    decide(&ctx, &staff, &host, "SUSPEND").await;
+    replace_key(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    assert_eq!([missed(&ctx, &yui).await, kept(&ctx, &yui).await], [1, 1]);
+    turn(&ctx, &yui, false).await;
+    sqlx::query(
+        "UPDATE federation_deliveries SET status = 'failed', completed_at = now() WHERE user_id = $1 AND kind = 'delete_actor'",
+    )
+    .bind(yui.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    // An `Update` that was on its way settles last: a mark of an account that is off keeps nothing.
+    sqlx::query("UPDATE federation_known_to SET missed_since = now() WHERE user_id = $1")
         .bind(yui.id)
-        .fetch_one(&ctx.app.core.db)
+        .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert_eq!(left, 0);
+    days_pass(&ctx, &yui).await;
+    assert_eq!(stored_of(&ctx, &yui).await, [0, 0, 0]);
+}
+
+/// The account's row with its key, its replaced keys, and where it is known.
+async fn stored_of(ctx: &Ctx, user: &TestUser) -> [i64; 3] {
+    let (account, former, known) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM federation_accounts WHERE user_id = $1),
+                (SELECT count(*) FROM federation_former_keys WHERE user_id = $1),
+                (SELECT count(*) FROM federation_known_to WHERE user_id = $1)",
+    )
+    .bind(user.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    [account, former, known]
+}
+
+/// This server with the operator's switch off.
+fn switched_off(ctx: &Ctx) -> Federation {
+    let cfg = FederationConfig { enabled: false, allow_loopback: true, ..Default::default() };
+    Federation::new(ctx.app.core.clone(), ctx.app.identity.clone(), cfg).unwrap()
+}
+
+/// A profile changed while the switch is off, however often, is told once as it reads when the switch is on again; one
+/// nobody outside sees change is not.
+#[tokio::test]
+async fn a_profile_changed_while_the_switch_is_off_is_told_when_it_is_on_again() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let off = switched_off(&ctx);
+    let (yui, same) = (followed(&ctx, "yui", &remote).await, followed(&ctx, "same", &remote).await);
+    for user in [&yui, &same] {
+        ctx.fed.announce_profile(user.id).await.unwrap();
+        ctx.deliver_all(user).await;
+    }
+    let before = remote.received().len();
+    let guard = only_pass().await;
+    let changed = async |user: &TestUser| {
+        let event = tokuly_core::events::Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.updated".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": user.id }),
+        };
+        off.on_profile_event(&event).await.unwrap();
+        let waits = ctx.app.job_waits(JobKind::worker("federation.announce_profile"), user.id).await;
+        assert!(waits, "the job is what tells");
+        off.announce_profile(user.id).await.unwrap();
+        for (id, ..) in ctx.pending(user).await {
+            assert_eq!(off.deliver(id).await.unwrap(), Some(Outcome::Cancelled("the server does not federate")));
+        }
+    };
+    for name in ["ゆい", "ゆいゆい"] {
+        let _: Value = ctx
+            .app
+            .call("tokuly.identity.v1.AccountService/UpdateProfile", Some(&yui), &json!({ "displayName": name }))
+            .await
+            .unwrap();
+        changed(&yui).await;
+    }
+    changed(&same).await;
+    off.tell_missed().await.unwrap();
+    assert_eq!([missed(&ctx, &yui).await, missed(&ctx, &same).await], [1, 0]);
+    assert_eq!(remote.received().len(), before);
+    drop(guard);
+    for _ in 0..2 {
+        for user in [&yui, &same] {
+            tell_missed(&ctx, user).await;
+            ctx.deliver_all(user).await;
+        }
+    }
+    let (_, update) = heard_once(&ctx, &remote, before, &yui).await;
+    assert_eq!((&update["type"], &update["object"]["name"]), (&json!("Update"), &json!("ゆいゆい")));
+    assert!(heard(&remote, before, &ctx.actor_url(&same).await).is_empty());
 }
 
 #[tokio::test]
 async fn what_the_switch_cancelled_is_told_once_when_it_is_on_again() {
     let ctx = start().await;
     let (remote, new) = (Remote::start().await, Remote::start().await);
-    let off = Federation::new(
-        ctx.app.core.clone(),
-        ctx.app.identity.clone(),
-        FederationConfig { enabled: false, allow_loopback: true, ..Default::default() },
-    )
-    .unwrap();
+    let off = switched_off(&ctx);
     let [rekeyed, suspended, moved, left] = [
         followed(&ctx, "rekeyed", &remote).await,
         followed(&ctx, "suspended", &remote).await,
