@@ -912,7 +912,7 @@ async fn nobody_else_is_told_of_what_is_for_adults() {
                 "video.published",
                 Localized::same(title.clone()),
                 Localized::same("body"),
-                "/watch/1",
+                tokuly_core::pages::VIDEO.path("1"),
             )
             .actor(author.id)
             .subject(thing.kind, Uuid::parse_str(&thing.id).unwrap());

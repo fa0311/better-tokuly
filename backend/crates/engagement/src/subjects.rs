@@ -108,7 +108,7 @@ impl Subject {
         SubjectPreview {
             subject: self.key.to_ref().into(),
             title: self.info.title.clone(),
-            path: self.info.path.clone(),
+            path: self.info.path.to_string(),
             image_url: self.info.image_url.clone().unwrap_or_default(),
             available: true,
             ..Default::default()
@@ -151,12 +151,6 @@ fn not_found() -> AppError {
 /// subject for this viewer" rather than a failure.
 pub fn is_absent(error: &AppError) -> bool {
     error.is_absent()
-}
-
-/// The path of a comment in the web app: its subject's page, pointing at it.
-pub fn comment_path(subject_path: &str, comment_id: Uuid) -> String {
-    let separator = if subject_path.contains('?') { '&' } else { '?' };
-    format!("{subject_path}{separator}comment={comment_id}")
 }
 
 impl Engagement {
@@ -360,7 +354,7 @@ impl SubjectResolver for CommentSubjects {
             id: comment.id,
             owner_id: comment.author_id,
             title,
-            path: comment_path(&found.subject.info.path, comment.id),
+            path: found.subject.info.path.at_comment(comment.id),
             image_url: None,
             // Only what is in public view can be liked; a hidden comment
             // can still be reported by those who see it.
@@ -474,13 +468,6 @@ mod tests {
     }
 
     #[test]
-    fn comment_paths_extend_the_subject_path() {
-        let id = Uuid::nil();
-        assert_eq!(comment_path("/watch/abc", id), format!("/watch/abc?comment={id}"));
-        assert_eq!(comment_path("/watch/abc?t=10", id), format!("/watch/abc?t=10&comment={id}"));
-    }
-
-    #[test]
     fn ownerless_subjects_have_no_owner() {
         let subject = |owner_id| Subject {
             key: SubjectKey::new(SubjectType::SUBJECT_TYPE_STAMP_PACK, Uuid::now_v7()),
@@ -488,7 +475,7 @@ mod tests {
                 id: Uuid::now_v7(),
                 owner_id,
                 title: "t".into(),
-                path: "/p".into(),
+                path: tokuly_core::pages::STAMPS,
                 image_url: None,
                 interactions_enabled: true,
                 own_replies: false,

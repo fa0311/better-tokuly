@@ -253,7 +253,7 @@ impl VideoRow {
     }
 
     /// Path of the watch page in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::VIDEO.path(&self.short_id)
     }
 
@@ -1204,7 +1204,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         "video.processing_done",
         outbound::Localized::new("動画の準備ができたよ！", "Your video is ready"),
         outbound::Localized::new(ja, en),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))
@@ -1252,7 +1252,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
             format!("{}を処理できなかったよ。別のファイルで試してみてね！", named.ja),
             format!("{} could not be processed. Try uploading another file.", named.en),
         ),
-        format!("/studio/videos/{}", row.short_id),
+        tokuly_core::pages::studio_video(&row.short_id),
     )
     .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.id)
     .collapse(format!("video.processing:{}", row.id))

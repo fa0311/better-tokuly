@@ -20,6 +20,8 @@ use sqlx::{PgConnection, PgPool};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
+use crate::pages::PagePath;
+
 use crate::{
     adults_only::{self, Marks},
     api_tokens::Scopes,
@@ -40,8 +42,8 @@ pub struct SubjectInfo {
     /// for whoever opens the thing, so its warning names it; only
     /// [`SubjectResolver::resolve_for_report`] answers with the words.
     pub title: String,
-    /// Path of the subject in the web app, e.g. `/watch/dQw4w9WgXcQ`.
-    pub path: String,
+    /// The subject's page in the web app, e.g. `/watch/dQw4w9WgXcQ`.
+    pub path: PagePath,
     pub image_url: Option<String>,
     /// Whether comments/reactions are currently accepted.
     pub interactions_enabled: bool,
@@ -99,7 +101,7 @@ pub struct MapEntry {
     pub kind: &'static str,
     /// Its own words, or a line that says what it is.
     pub summary: Localized,
-    pub path: String,
+    pub path: PagePath,
     pub image_url: Option<String>,
 }
 
@@ -140,6 +142,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
         _role: &SiteRole,
     ) -> AppResult<Option<SubjectInfo>> {
         Ok(None)
+    }
+
+    /// Whether [`Self::resolve_for_staff`] finds every subject of this type that
+    /// there is. What it does not find is then not there to be taken down. A
+    /// domain with content that it keeps from the site role leaves this out:
+    /// such content is taken down by its UUID, unseen.
+    fn open_to_staff(&self) -> bool {
+        false
     }
 
     /// Whether the subject is still there, asked on the transaction that files
@@ -376,6 +386,12 @@ impl Subjects {
             }
             answer => answer,
         }
+    }
+
+    /// Whether staff find every subject of this type
+    /// ([`SubjectResolver::open_to_staff`]).
+    pub fn open_to_staff(&self, subject_type: SubjectType) -> bool {
+        self.resolver(subject_type).is_ok_and(|resolver| resolver.open_to_staff())
     }
 
     /// Resolves a subject for filing a report (see

@@ -20,7 +20,7 @@ fn channel_doc(channel: &ChannelRow) -> SearchDoc {
         owner_id: Some(channel.owner_id),
         public: !channel.suspended,
         image_url: channel.icon_url(),
-        path: channel.path(),
+        path: Some(channel.path()),
         created_at: channel.created_at.timestamp(),
         score: channel.subscriber_count as f64,
         extra: serde_json::json!({
@@ -50,7 +50,7 @@ fn video_doc(video: &VideoRow, channel: &ChannelRow) -> SearchDoc {
         owner_id: Some(video.owner_id),
         public: video.is_public(),
         image_url: video.thumbnail_url(),
-        path: video.path(),
+        path: Some(video.path()),
         created_at: video.published_at.unwrap_or(video.created_at).timestamp(),
         score: video.view_count as f64,
         extra: serde_json::json!({
@@ -98,7 +98,7 @@ pub async fn sync_playlist(tx: &mut Tx<'_>, was_public: bool, playlist: &Playlis
         owner_id: Some(playlist.owner_id),
         public: playlist.is_public(),
         image_url: None,
-        path: playlist.path(),
+        path: Some(playlist.path()),
         created_at: playlist.created_at.timestamp(),
         score: playlist.like_count as f64,
         extra: serde_json::json!({

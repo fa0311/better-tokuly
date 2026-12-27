@@ -211,7 +211,7 @@ impl MessageSubjects {
             id: row.id,
             owner_id: row.sender_id.filter(|_| owner_told).unwrap_or(NO_OWNER),
             title,
-            path: format!("{}?message={}", notices::conversation_path(row.conversation_id), row.id),
+            path: tokuly_core::pages::chat_message(row.conversation_id, row.id),
             image_url: render::thumbnail_of(&self.core, &row, &Default::default()),
             interactions_enabled: false,
             own_replies: false,

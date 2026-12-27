@@ -84,7 +84,7 @@ async fn subjects_resolve_for_those_who_may_see_them() {
     }
     let as_reply = subjects.resolve(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id, Some(author.id)).await.unwrap();
     assert_eq!((as_reply.owner_id, as_reply.title.as_str()), (owner.id, "了解です、ありがとう"));
-    assert!(as_reply.path.ends_with(&format!("?reply={}", reply.id)));
+    assert!(as_reply.path.as_str().ends_with(&format!("?reply={}", reply.id)));
     // Site moderation reads everything when it asks (`site_moderation.rs`);
     // whatever else resolves a subject for one of them does not.
     assert!(subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, Some(site_moderator.id)).await.is_err());

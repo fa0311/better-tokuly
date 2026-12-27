@@ -689,7 +689,7 @@ async fn a_link_in_an_entry_reads_as_what_it_names_to_the_reader() {
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let core = &ctx.app.core;
     core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
-    let link = core.web_url("/notes/1");
+    let link = core.web_url(&tokuly_core::pages::NOTE.path("1"));
     for user in [&alice, &bob] {
         let entry = note(user).data(serde_json::json!({ "text": format!("みて {link}"), "link": link }));
         ctx.deliver(&entry, Utc::now()).await;

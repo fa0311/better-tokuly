@@ -27,8 +27,17 @@ export function parseMutedWords(input: string): string[] {
 /** Length as the server counts it: characters, not UTF-16 units (an emoji is one). */
 export const charCount = (text: string): number => Array.from(text).length;
 
-/** A question (with its answer) as the subject of likes, comments and reports. */
+/**
+ * What the owner of a box or a prompt shows, as the subject of likes, comments
+ * and reports: an answer with its question, or a prompt.
+ */
 export const questionSubject = (id: string): Subject => ({ type: common.SubjectType.QUESTION, id });
+
+/** A question or a response to a prompt as its recipient got it: what they report. */
+export const receivedSubject = (id: string): Subject => ({
+  type: common.SubjectType.RECEIVED_QUESTION,
+  id,
+});
 
 /** Whether likes and comments exist for this answer: only on the Q&A page (public or friends). */
 export const hasEngagement = (question: ask.Question): boolean =>

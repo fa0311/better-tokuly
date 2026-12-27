@@ -58,7 +58,7 @@ pub struct ReportCreated {
     /// label (「コメント」, 「メッセージ」, …) when it was withdrawn or is
     /// hidden from them.
     pub subject_title: String,
-    pub subject_path: String,
+    pub subject_path: tokuly_core::pages::PagePath,
     /// What the reporter received, as the owning domain kept it for
     /// moderation: for content edited or withdrawn since, every version
     /// (`[2版] before → after`). For the moderation team only; it is never
@@ -239,7 +239,7 @@ mod tests {
             category: "SPAM".into(),
             text: "宣伝です".into(),
             subject_title: "今日のランチ".into(),
-            subject_path: "/notes/abc".into(),
+            subject_path: tokuly_core::pages::NOTE.path("abc"),
             reported_content: "[2版] 今日のランチ → 昨日のランチ".into(),
             chat_instructions: None,
             forward_to_remote: false,

@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { create, live } from "@tokuly/api";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { LivePlayer } from "../player";
+
+const mockListeners = new Map<string, (event: unknown) => void>();
+const mockPlayer = {
+  addListener: (name: string, listener: (event: unknown) => void) => {
+    mockListeners.set(name, listener);
+    return { remove: () => {} };
+  },
+  replaceAsync: jest.fn(async () => {}),
+  play: jest.fn(),
+  currentOffsetFromLive: null,
+  maxResolution: null,
+};
+jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => mockPlayer }));
+
+const size = (width: number, height: number) => ({ width, height });
+const tell = (name: string, event: unknown) => act(async () => mockListeners.get(name)?.(event));
+const loaded = (...sizes: { width: number; height: number }[]) =>
+  tell("sourceLoad", { availableVideoTracks: sizes.map((one) => ({ size: one })) });
+const playlist = (...sizes: string[]) =>
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async () =>
+        new Response(
+          `#EXTM3U\n${sizes.map((one) => `#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=${one}\n${one}.m3u8\n`).join("")}`,
+        ),
+    );
+
+const watch = (hasLowerQualities = true) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 400, height: 800 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <LivePlayer
+        playback={create(live.PlaybackSchema, {
+          hlsUrl: "https://a.test/index.m3u8",
+          hasLowerQualities,
+        })}
+        lowLatency={false}
+        onSessionLost={() => {}}
+      />
+    </SafeAreaProvider>,
+  );
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockPlayer.replaceAsync.mockClear();
+  mockPlayer.maxResolution = null;
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+test("who came before the lower qualities were made is told, and gets them once they are", async () => {
+  playlist("1280x720");
+  await watch();
+  await loaded(size(1280, 720));
+  await tell("statusChange", { status: "readyToPlay" });
+  await fireEvent.press(screen.getByTestId("live-settings"));
+  expect(screen.getByTestId("sheet-quality")).toBeDisabled();
+  expect(screen.getByTestId("sheet-quality")).toHaveTextContent(/準備中|Not ready/);
+
+  playlist("1280x720", "426x240");
+  await act(async () => jest.advanceTimersByTimeAsync(5_000));
+  await waitFor(() => expect(screen.getByTestId("sheet-quality")).toBeEnabled());
+  // The picture that runs was not stopped for them.
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
+});
+
+test("a picture that stands still in its one quality opens again, one that runs does not", async () => {
+  await watch();
+  await loaded(size(1280, 720));
+  await tell("statusChange", { status: "readyToPlay" });
+  await act(async () => jest.advanceTimersByTimeAsync(20_000));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
+  await tell("statusChange", { status: "loading" });
+  await act(async () => jest.advanceTimersByTimeAsync(7_000));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+});
+
+test("a stream whose server makes no lower qualities has no gear", async () => {
+  await watch(false);
+  await loaded(size(1280, 720));
+  expect(screen.queryByTestId("live-settings")).toBeNull();
+});

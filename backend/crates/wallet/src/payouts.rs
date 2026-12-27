@@ -602,11 +602,16 @@ impl Wallet {
             ),
             _ => return Ok(()),
         };
-        let notice =
-            NotificationRequest::new(user_id, "wallet.payout", title, body, format!("/wallet/payouts/{}", payout.id))
-                // One notification per request: a later status replaces the earlier one.
-                .collapse(format!("wallet.payout:{}", payout.id))
-                .data(serde_json::json!({ "payout_id": payout.id, "status": payout.status }));
+        let notice = NotificationRequest::new(
+            user_id,
+            "wallet.payout",
+            title,
+            body,
+            tokuly_core::pages::wallet_payout(payout.id),
+        )
+        // One notification per request: a later status replaces the earlier one.
+        .collapse(format!("wallet.payout:{}", payout.id))
+        .data(serde_json::json!({ "payout_id": payout.id, "status": payout.status }));
         outbound::notify(&mut **tx, &notice).await
     }
 

@@ -91,7 +91,7 @@ async fn an_instant_room_goes_live_with_the_host_inside() {
     assert_eq!(started.data["title"], "放課後トーク");
     let activity = ctx.activities(&host).await.pop().unwrap();
     assert_eq!(activity.kind, "spaces.started");
-    assert_eq!(activity.path, format!("/spaces/{}", space.id));
+    assert_eq!(activity.path, Some(tokuly_core::pages::SPACE.path(&space.id)));
     let indexed = ctx.search_changes(&space.id).await.pop().unwrap();
     let doc = indexed.doc.expect("a public room is searchable");
     assert_eq!((doc.kind.as_str(), doc.title.as_str(), doc.public), ("space", "放課後トーク", true));

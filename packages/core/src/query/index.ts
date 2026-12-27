@@ -33,6 +33,7 @@ export {
   shouldKeep,
   toKeptText,
 } from "./persist";
+export { goneFor, rememberGone, wasGone } from "./readings";
 export { forgetQueries, reread, rereadOnWelcome, type WelcomingConnection } from "./reread";
 export {
   type ClientSource,
