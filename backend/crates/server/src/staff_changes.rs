@@ -287,7 +287,10 @@ async fn payouts(w: &mut Walk, person: &TestUser) {
     let admin = |method: &str| format!("wallet.v1.WalletAdminService/{method}");
     let earned = json!({ "userId": person.id, "account": "LEDGER_ACCOUNT_EARNINGS", "delta": 9000, "reason": "r" });
     w.step(&admin("AdjustBalance"), earned).await;
-    let ask = json!({ "coins": 1500, "method": "PAYOUT_METHOD_BANK_TRANSFER", "destination": "x 1234567" });
+    let ask = json!({
+        "coins": 1500, "method": "PAYOUT_METHOD_BANK_TRANSFER", "destination": "x 1234567",
+        "expectedPrice": 1500, "expectedCurrency": "JPY",
+    });
     let path = "tokuly.wallet.v1.EarningsService/RequestPayout";
     for (approved, last) in [(false, "RejectPayout"), (true, "MarkPayoutPaid")] {
         let asked: Value = w.app.call(path, Some(person), &ask).await.unwrap();

@@ -36,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Own, Read, Session, With, Write};
+use Rule::{Any, Either, Own, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +70,9 @@ impl Caller {
 pub enum Access {
     /// The token needs every one of these scopes, e.g. `["feed:read", "geo:read"]`.
     Scopes(Vec<String>),
+    /// One of these scopes is enough, e.g. `["spaces:write", "spaces:join"]`.
+    /// The first is the one a token without any of them is told about.
+    AnyScope(Vec<String>),
     /// As `Scopes`, and the token must be one the person made for themselves or
     /// their bot: an application they allowed cannot do this for them.
     OwnToken(Vec<String>),
@@ -89,6 +92,8 @@ enum Rule {
     Own,
     /// All of the scopes named.
     With(&'static [&'static str]),
+    /// One of the scopes named.
+    Either(&'static [&'static str]),
     Any,
     Session,
 }
@@ -106,6 +111,7 @@ pub fn access_for(path: &str) -> Option<Access> {
         Write => Access::Scopes(vec![format!("{domain}:write")]),
         Own => Access::OwnToken(vec![format!("{domain}:write")]),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
+        Either(scopes) => Access::AnyScope(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
         Session => Access::SessionOnly,
     })
@@ -1628,28 +1634,30 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RevokeBadge", Session, StaffChange),
         ("ListBadgeActions", Session, StaffLook),
     ]),
-    // Whatever returns audio credentials takes a session: they put a
-    // listener (or a microphone) into a room of people, and that is a person
-    // at a device, not a script. `spaces:read` shows who is in which room
-    // right now and is offered as a sensitive scope.
+    // Whatever returns audio credentials takes `spaces:join`: they put a
+    // listener (or a microphone) into a room of people, which the words of
+    // `spaces:write` say it cannot. A call's come with `chat:write`.
+    // `spaces:read` shows who is in which room right now and is offered as a
+    // sensitive scope.
     ("tokuly.spaces.v1.SpaceService", &[
         ("GetSpacesConfig", Read, Guest),
-        // Goes live at once with the caller inside.
-        ("CreateSpace", Session, SignedIn),
+        // Goes live at once with the caller inside: planning and starting in one.
+        ("CreateSpace", With(&["spaces:join"]), SignedIn),
         ("ScheduleSpace", With(&["spaces:schedule"]), SignedIn),
         ("UpdateSpace", Write, SignedIn),
-        ("StartSpace", Session, SignedIn),
+        ("StartSpace", With(&["spaces:join"]), SignedIn),
         ("CancelSpace", Write, SignedIn),
         ("EndSpace", Write, SignedIn),
         ("DeleteSpace", Write, SignedIn),
         ("GetSpace", Read, Guest),
-        ("JoinSpace", Session, SignedIn),
-        ("LeaveSpace", Write, SignedIn),
+        ("JoinSpace", With(&["spaces:join"]), SignedIn),
+        // Whoever may enter may leave.
+        ("LeaveSpace", Either(&["spaces:write", "spaces:join"]), SignedIn),
         ("ListParticipants", Read, SignedIn),
         ("SetHandRaised", Write, SignedIn),
         ("InviteToStage", Write, SignedIn),
         // Makes the caller a speaker and returns credentials for it.
-        ("RespondToStageInvite", Session, SignedIn),
+        ("RespondToStageInvite", With(&["spaces:join"]), SignedIn),
         ("MoveToAudience", Write, SignedIn),
         ("SetCohost", Write, SignedIn),
         ("TransferHost", Write, SignedIn),
@@ -1723,8 +1731,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("QuitHangout", Write, SignedIn),
         ("TransferHangout", Write, SignedIn),
         ("SetHangoutMuted", Write, SignedIn),
-        ("JoinHangout", Session, SignedIn),
-        ("LeaveHangout", Write, SignedIn),
+        ("JoinHangout", With(&["spaces:join"]), SignedIn),
+        ("LeaveHangout", Either(&["spaces:write", "spaces:join"]), SignedIn),
     ]),
     ("tokuly.shorts.v1.ShortService", &[
         ("CreateShort", Write, SignedIn),
@@ -1829,7 +1837,7 @@ mod tests {
             let path = format!("/tokuly.quest.v1.QuestAdminService/{method}");
             assert_eq!(access_for(&path), Some(Access::SessionOnly), "{method}");
         }
-        // Audio credentials are not for tokens.
+        // Entering a room, which `spaces:write` says it cannot. A call is entered with what starts one.
         for path in [
             "/tokuly.spaces.v1.SpaceService/CreateSpace",
             "/tokuly.spaces.v1.SpaceService/StartSpace",
@@ -1837,7 +1845,14 @@ mod tests {
             "/tokuly.spaces.v1.SpaceService/RespondToStageInvite",
             "/tokuly.spaces.v1.HangoutService/JoinHangout",
         ] {
-            assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+            assert_eq!(scopes(path), ["spaces:join"], "{path}");
+        }
+        for path in ["/tokuly.spaces.v1.SpaceService/LeaveSpace", "/tokuly.spaces.v1.HangoutService/LeaveHangout"] {
+            let either = Access::AnyScope(vec!["spaces:write".into(), "spaces:join".into()]);
+            assert_eq!(access_for(path), Some(either), "{path}");
+        }
+        for rpc in ["StartCall", "JoinCall"] {
+            assert_eq!(scopes(&format!("/tokuly.chat.v1.CallService/{rpc}")), ["chat:write"], "{rpc}");
         }
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListParticipants"), ["spaces:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListFriendsInRooms"), ["spaces:read", "social:read"]);
@@ -1953,6 +1968,12 @@ mod tests {
             ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
             ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("spaces:schedule", "spaces.v1.SpaceService", "ScheduleSpace"),
+            (
+                "spaces:join",
+                "spaces.v1.SpaceService",
+                "CreateSpace StartSpace JoinSpace LeaveSpace RespondToStageInvite",
+            ),
+            ("spaces:join", "spaces.v1.HangoutService", "JoinHangout LeaveHangout"),
         ];
         let mut expected: Vec<(String, String)> = expected
             .iter()
@@ -1962,7 +1983,7 @@ mod tests {
             .collect();
         let mut opened: Vec<(String, String)> = Vec::new();
         for (path, access) in classified() {
-            let Access::Scopes(needed) = access else { continue };
+            let (Access::Scopes(needed) | Access::AnyScope(needed)) = access else { continue };
             let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
             opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
         }
@@ -2043,8 +2064,6 @@ mod tests {
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
             ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
-            ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
-            ("spaces.v1.HangoutService", "JoinHangout"),
         ];
         let expected: Vec<String> = expected
             .iter()
@@ -2124,7 +2143,7 @@ mod tests {
         paths.dedup();
         assert_eq!(paths.len(), listed, "no RPC is listed twice");
         for (path, access) in classified() {
-            if let Access::Scopes(scopes) = access {
+            if let Access::Scopes(scopes) | Access::AnyScope(scopes) = access {
                 assert!(
                     !scopes.is_empty() && scopes.iter().all(|scope| crate::api_tokens::is_scope(scope)),
                     "{path}: {scopes:?}"
