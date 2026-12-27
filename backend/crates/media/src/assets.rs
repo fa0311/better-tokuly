@@ -335,6 +335,8 @@ impl AssetRow {
             && self.owner_id.is_some()
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
+            // Only the message says it to the two people of the talk.
+            && !crate::recipe::is_opaque(purpose)
             && (self.is_playable() || !crate::screening::waits(purpose))
     }
 

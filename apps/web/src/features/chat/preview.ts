@@ -14,4 +14,5 @@ export const {
   contentText,
   previewText,
   replyText,
+  reportedText,
 } = chatSentences(i18n);

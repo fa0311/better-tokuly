@@ -13,8 +13,11 @@ export function useQualitySetting({
   levels,
   level,
   playingLevel,
+  notReady = false,
   onLevel,
 }: Pick<MediaState, "levels" | "level" | "playingLevel"> & {
+  /** The other qualities are still to come: the entry says so, and offers nothing yet. */
+  notReady?: boolean;
   onLevel(index: number): void;
 }): MenuSetting {
   const { t } = useTranslation("video");
@@ -24,10 +27,12 @@ export function useQualitySetting({
     key: "quality",
     label: t("player.quality"),
     value: level,
-    now:
-      level === -1 && playing
+    now: notReady
+      ? t("player.notReady")
+      : level === -1 && playing
         ? t("player.autoAt", { quality: quality(playing.height) })
         : undefined,
+    disabled: notReady,
     choices: [
       { value: -1, label: t("player.auto") },
       ...[...levels]

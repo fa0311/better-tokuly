@@ -278,6 +278,9 @@ catalogs:
     maplibre-gl:
       specifier: 6.22.0
       version: 6.22.0
+    mediabunny:
+      specifier: 1.66.8
+      version: 1.66.8
     motion:
       specifier: 15.0.3
       version: 15.0.3
@@ -1012,7 +1015,7 @@ importers:
         specifier: 4.19.5
         version: 4.19.5(react@19.3.0)
       mediabunny:
-        specifier: 1.66.8
+        specifier: 'catalog:'
         version: 1.66.8
       motion:
         specifier: 'catalog:'
@@ -1445,9 +1448,18 @@ importers:
       '@tokuly/core':
         specifier: workspace:*
         version: link:../core
+      mediabunny:
+        specifier: 'catalog:'
+        version: 1.66.8
+      picscrub:
+        specifier: 1.2.0
+        version: 1.2.0
       ts-mls:
         specifier: 2.0.0
         version: 2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.5.1)(@noble/hashes@2.5.1)
+      valibot:
+        specifier: 'catalog:'
+        version: 1.6.0(typescript@7.1.2)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -8095,6 +8107,11 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  picscrub@1.2.0:
+    resolution: {integrity: sha512-HfZlWItLNXfahvBIOTUqCBwhKNOpY96mwa3g/DgSnaDi3zxTKFg2p+uWvViISzj916yNmFjCIqesczQapoTmXA==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
 
   pirates@4.0.7:
     resolution: {integrity: sha512-TfySrs/5nm8fQJDcBDuUng3VOUKsd7S+zqvbOTiGXHfxX4wK31ard+hoNuvkicM/2YFzlpDgABOevKSsB4G/FA==}
@@ -17762,6 +17779,8 @@ snapshots:
   picomatch@2.3.2: {}
 
   picomatch@4.0.7: {}
+
+  picscrub@1.2.0: {}
 
   pirates@4.0.7: {}
 

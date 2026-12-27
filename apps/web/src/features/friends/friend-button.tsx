@@ -17,6 +17,7 @@ import { errorMessage } from "#/lib/errors";
 import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
+import { relationChanged } from "#/seams/relation-changed";
 import { useNewFriend } from "./new-friend";
 
 const friendClient = () => api().service(social.FriendService);
@@ -68,6 +69,7 @@ export function FriendButton({
   const settle = (next: identity.Relationship) => {
     setCurrent(next);
     onChange?.(next);
+    if (next === identity.Relationship.FRIENDS) relationChanged(queryClient);
     // Not the suggestions: a card someone just asked stays where it is, now 申請中.
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: friendKeys.requests }),

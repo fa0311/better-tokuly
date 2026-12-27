@@ -17,6 +17,7 @@ import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { forgetUser } from "#/seams/forget-user";
+import { relationChanged } from "#/seams/relation-changed";
 import { useNewFriend } from "./new-friend";
 
 export const friendClient = () => api().service(social.FriendService);
@@ -79,12 +80,15 @@ function useSocialMutation<T, R>(
 }
 
 export function useRespond() {
+  const queryClient = useQueryClient();
   const next = useNewFriend();
   return useSocialMutation(
     ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
     ({ request, accept }, { friend }) => {
-      if (accept) toast.success(t("toast.accepted"), next(request.from, friend?.reach));
+      if (!accept) return;
+      relationChanged(queryClient);
+      toast.success(t("toast.accepted"), next(request.from, friend?.reach));
     },
   );
 }
@@ -96,6 +100,7 @@ export const useCancelRequest = () =>
   );
 
 export function useSendRequest() {
+  const queryClient = useQueryClient();
   const next = useNewFriend();
   return useSocialMutation(
     // `inviteCode`: the person's QR code or invite link, which lets the
@@ -108,9 +113,10 @@ export function useSendRequest() {
       }),
     // A request to someone who had asked first makes friends at once.
     ({ user }, result) => {
-      if (result.relationship === identity.Relationship.FRIENDS)
+      if (result.relationship === identity.Relationship.FRIENDS) {
+        relationChanged(queryClient);
         toast.success(t("toast.accepted"), next(user));
-      else toast(t("toast.sent"));
+      } else toast(t("toast.sent"));
     },
   );
 }
@@ -134,7 +140,9 @@ export function useFriendsSync(): void {
       // person out as an unfriend does (what only a block hides goes once it has one).
       if (event.case === "friendRemovedUserId" || event.case === "blockedUserId")
         forgetUser(queryClient, event.value);
-      else if (FRIEND_PUSHES.has(event.case ?? "")) void reread(queryClient, [friendKeys.all]);
+      if (event.case === "friendRequestAccepted" || event.case === "followRequestApproved")
+        relationChanged(queryClient);
+      if (FRIEND_PUSHES.has(event.case ?? "")) void reread(queryClient, [friendKeys.all]);
       else if (FOLLOW_PUSHES.has(event.case ?? "")) void refreshFollows(queryClient);
     });
     client.start();

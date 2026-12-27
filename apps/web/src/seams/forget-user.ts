@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { relationChanged } from "./relation-changed";
 
 /**
  * Forgetting a person: what a feature does when a friendship ends — the
@@ -46,6 +47,7 @@ const BLOCK_FORGETTERS = Object.values(blockModules).map((module) => module.defa
 export function forgetUser(queryClient: QueryClient, userId: string): void {
   if (!userId) return;
   for (const forget of FORGETTERS) forget(queryClient, userId);
+  relationChanged(queryClient);
 }
 
 /** After the viewer blocked `userId`: what an unfriend forgets, and what only a block hides. */
