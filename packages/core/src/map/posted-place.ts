@@ -39,12 +39,13 @@ export const postingFixQuery = (report: () => Promise<unknown>) => ({
 /**
  * Why it does not, as the key of the words; `undefined` when it does, and while that is not known
  * (no answer, a server that does not say): the server decides all the same. While the first fix is
- * `looking`ed for, there is only none yet.
+ * `looking`ed for, what the server has may be from before.
  */
 export function postedPlaceRefusal(place: geo.PostedPlace | undefined, looking = false) {
-  if (place === geo.PostedPlace.NO_POSITION)
-    return looking ? ("onTheMap.looking" as const) : ("onTheMap.noPosition" as const);
-  return undefined;
+  const { NO_POSITION, MOCKED } = geo.PostedPlace;
+  if (place !== NO_POSITION && place !== MOCKED) return undefined;
+  if (looking) return "onTheMap.looking" as const;
+  return place === MOCKED ? ("onTheMap.mocked" as const) : ("onTheMap.noPosition" as const);
 }
 
 /** Every line the choice may carry under its name (the words' keys): it keeps the room of the longest. */
@@ -53,6 +54,7 @@ export const ON_THE_MAP_HINTS = [
   "onTheMap.hidden",
   "onTheMap.looking",
   "onTheMap.noPosition",
+  "onTheMap.mocked",
   "onTheMap.later",
 ] as const;
 

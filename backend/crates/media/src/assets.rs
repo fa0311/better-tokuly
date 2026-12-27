@@ -682,10 +682,10 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 /// commit that attached without an end what was only shown until one
 /// ([`attach_until`]), before its public addresses are handed out. They are there when
 /// this returns, unless that takes more than a few seconds: the event of the
-/// hold, which does the same in a worker, finishes it then.
-pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) {
+/// hold, which does the same in a worker, finishes it then, and this says `false`.
+pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) -> bool {
     if asset_ids.is_empty() {
-        return;
+        return true;
     }
     let settle = async {
         let _turn = SETTLING.acquire().await;
@@ -695,9 +695,11 @@ pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) {
             }
         }
     };
-    if tokio::time::timeout(SETTLE_LIMIT, settle).await.is_err() {
+    let in_time = tokio::time::timeout(SETTLE_LIMIT, settle).await.is_ok();
+    if !in_time {
         tracing::info!(?asset_ids, "the files of an upload take long to move; a worker finishes it");
     }
+    in_time
 }
 
 /// The uploaded bytes of an asset, for domains that parse small uploads

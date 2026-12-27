@@ -277,6 +277,8 @@ enum PostedPlace {
   POSTED_PLACE_STARTS_OFF = 3;
   // `share_posts_on_map` is off.
   POSTED_PLACE_OFF = 4;
+  // Their device says that another app makes its position up (LocationSample.mocked).
+  POSTED_PLACE_MOCKED = 5;
 }
 
 message GetMyLocationResponse {
@@ -1337,6 +1339,9 @@ message Trip {
   repeated string shared_with_user_ids = 11;
   // The people the trip is shared with are notified on arrival.
   bool notify_on_arrival = 12;
+  // One more with every change of the trip: of two that arrive, in whatever
+  // order, the higher one is the later. A trip that ended never runs again.
+  int64 revision = 13;
 }
 
 message StartTripRequest {
@@ -1691,7 +1696,7 @@ service DropService {
   // this request. One that is open for the caller already answers as GetDrop.
   // Errors: DROP_GONE, DROP_POSITION_STALE (the server has no position of the
   // caller from the last two minutes: report one and ask again),
-  // DROP_POSITION_MOCKED (the phone says that another app made its position up),
+  // LOCATION_MOCKED (the phone says that another app makes its position up),
   // DROP_NOT_HERE (they are not there; not how far it is), RATE_LIMITED.
   rpc OpenDrop(OpenDropRequest) returns (OpenDropResponse);
   // Who opened a drop, the newest first: its author gets everybody who is

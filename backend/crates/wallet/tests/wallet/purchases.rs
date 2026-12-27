@@ -257,10 +257,10 @@ async fn provider_webhooks_settle_purchases() {
     let purchase = start(&app, &buyer, &package.id, "fakepay", "").await.unwrap().purchase.into_option().unwrap();
     let reference = provider_ref(&app, &purchase.id).await;
 
-    wallet.settle_purchase("fakepay", &reference, PaymentState::Pending).await.unwrap();
+    wallet.settle_purchase("fakepay", &reference, None, PaymentState::Pending).await.unwrap();
     assert_eq!(get(&app, &buyer, &purchase.id).await.status.as_known(), PENDING);
-    wallet.settle_purchase("fakepay", &reference, PaymentState::Paid).await.unwrap();
-    wallet.settle_purchase("fakepay", &reference, PaymentState::Paid).await.unwrap();
+    wallet.settle_purchase("fakepay", &reference, None, PaymentState::Paid).await.unwrap();
+    wallet.settle_purchase("fakepay", &reference, None, PaymentState::Paid).await.unwrap();
     assert_eq!(get(&app, &buyer, &purchase.id).await.status.as_known(), COMPLETED);
     assert_eq!(balance(&app, &buyer).await.coins, 520, "a repeated webhook grants nothing more");
 
@@ -270,11 +270,11 @@ async fn provider_webhooks_settle_purchases() {
     assert_eq!(notices[0]["push"].as_bool(), Some(true));
 
     assert_eq!(
-        wallet.settle_purchase("fakepay", "fp_unknown", PaymentState::Paid).await.unwrap_err().reason,
+        wallet.settle_purchase("fakepay", "fp_unknown", None, PaymentState::Paid).await.unwrap_err().reason,
         "PURCHASE_NOT_FOUND"
     );
     assert_eq!(
-        wallet.settle_purchase("development", &reference, PaymentState::Paid).await.unwrap_err().reason,
+        wallet.settle_purchase("development", &reference, None, PaymentState::Paid).await.unwrap_err().reason,
         "PURCHASE_NOT_FOUND",
         "references are per provider"
     );
@@ -327,6 +327,7 @@ async fn overdue_purchases_expire_after_a_last_look_at_the_provider() {
     let err = confirm(&app, &buyer, &unreachable.id).await.unwrap_err();
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("unavailable", "PAYMENT_PROVIDER_ERROR"));
     *fakepay.down.lock().unwrap() = false;
+    looked_long_ago(&app).await;
     wallet.close_checkouts().await.unwrap();
     assert_eq!(
         get(&app, &buyer, &unreachable.id).await.status.as_known(),
@@ -376,6 +377,13 @@ impl tokuly_wallet::PaymentProvider for SlowPay {
             reference,
             state: PaymentState::Pending,
         })
+    }
+
+    async fn find_checkout(
+        &self,
+        _order: &tokuly_wallet::PurchaseOrder,
+    ) -> tokuly_core::AppResult<Option<tokuly_wallet::Checkout>> {
+        Ok(None)
     }
 
     async fn confirm(

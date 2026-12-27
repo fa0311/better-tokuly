@@ -1,5 +1,6 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
+import { asPlayer } from "@tokuly/core/live";
 import { type MediaSession, watchOverWhep } from "@tokuly/webrtc";
 import type Hls from "hls.js";
 import {
@@ -21,6 +22,7 @@ import { type QualityLevel, qualityLevels } from "#/features/video/player/levels
 import { useQualitySetting } from "#/features/video/player/settings-menu";
 import { cn } from "#/lib/cn";
 import { createHls, loadHls, onWeakConnection } from "#/lib/hls";
+import { randomId } from "#/lib/random-id";
 import { useTranslation } from "#/lib/use-translation";
 import { keepsUp, type Received, receivedOf, WATCHED_SECONDS } from "./keeps-up";
 import { loadableCap } from "./loadable-cap";
@@ -164,6 +166,8 @@ export function LivePlayer({
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
   /** Changing it opens a new media session (a retry after the last one broke). */
   const [attempt, setAttempt] = useState(0);
+  /** Sent with every session this player opens: each takes the place of the one before in the viewer count. */
+  const [secret] = useState(randomId);
   /** Media sessions that failed in a row; playing resets it. Spaces the retries out. */
   const failures = useRef(0);
   const [waiting, setWaiting] = useState(true);
@@ -242,7 +246,7 @@ export function LivePlayer({
 
     if (transport === "webrtc") {
       watchOverWhep(
-        urls.whepUrl,
+        asPlayer(urls.whepUrl, secret),
         urls.token,
         (media) => {
           if (element.srcObject !== media) element.srcObject = media;
@@ -283,7 +287,7 @@ export function LivePlayer({
           if (abort.signal.aborted) return;
           if (!HlsPlayer.isSupported()) {
             // Browsers that play HLS themselves (iPhones).
-            element.src = urls.hlsUrl;
+            element.src = asPlayer(urls.hlsUrl, secret);
             element.addEventListener("error", () => again(true), { once: true });
             start();
             return;
@@ -338,7 +342,7 @@ export function LivePlayer({
             // network error is retried, anything else asks the page.
             again(refused || data.type !== HlsPlayer.ErrorTypes.NETWORK_ERROR);
           });
-          player.loadSource(urls.hlsUrl);
+          player.loadSource(asPlayer(urls.hlsUrl, secret));
           player.attachMedia(element);
           latencyTimer = setInterval(() => {
             if (Number.isFinite(player.latency) && player.latency > 0) setLatency(player.latency);
@@ -363,7 +367,7 @@ export function LivePlayer({
       element.removeAttribute("src");
       element.load();
     };
-  }, [transport, rewindFromMs, attempt]);
+  }, [transport, rewindFromMs, attempt, secret]);
 
   // The qualities, and an open menu of them, stay through a session that opens again: the control keeps
   // its place and names what the viewer chose. They go with what has none.

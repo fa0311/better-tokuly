@@ -386,7 +386,8 @@
   {
     "template": "/map{?drop}",
     "example": "/map?drop=aB3-x_9",
-    "webOnly": false
+    "webOnly": false,
+    "atComment": null
   },
   {
     "template": "/map{?sos}",
@@ -565,6 +566,12 @@
   {
     "template": "/developers/webhooks/{id}",
     "example": "/developers/webhooks/aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
+    "template": "/developers/bots/{id}",
+    "example": "/developers/bots/aB3-x_9",
     "webOnly": false,
     "atComment": null
   },

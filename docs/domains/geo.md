@@ -341,7 +341,7 @@ its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
 It is absent while the setting `share_posts_on_map` is off, and starts on, but off while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
 the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
-fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
+fresh position at all that no other app made up, from the check that decides it at the post (`postable`); without one the choice is dimmed and
 says why. While a composer is open the client
 takes one fix as it opens and one a minute and sends it (`postingFixQuery` with each client's `reportFreshFix`), then
 asks again: what is posted goes where the author is now, not where the last map left them. Only a device that already
@@ -523,7 +523,7 @@ browser or by a changed client opens a drop like a true one.
 
 | Reason | When |
 |---|---|
-| `DROP_POSITION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
+| `LOCATION_MOCKED` | the phone says that another app made the position up (`LocationSample.mocked`), wherever that is |
 | `DROP_NOT_HERE` | they are somewhere else. Nothing says how far |
 | `DROP_POSITION_STALE` | no position, an old one, or sharing is off. With sharing off the sheet says so and leads to the setting |
 | `DROP_GONE` | see above |
@@ -582,10 +582,14 @@ A place is public, for friends or private (home, work and school always private)
 
 Claimed positions (`tokuly_geo::claims`): social matches nearby discovery and bumps on a position the client sends and
 asks this domain first (`tokuly_social::claims::PositionCheck`, plugged in by `Geo::new`). The answer is a verdict on
-the caller's own claim (plausible, not verified, too coarse), never a position or distance; ghost rules play no part.
+the caller's own claim (plausible, not verified, too coarse, mocked), never a position or distance; ghost rules play no part.
 The real fix is the newest accurate, unmocked sample that follows from the last one at a plausible speed; a jump
 becomes real only after consecutive consistent fixes over a couple of minutes, and a mock sample drops it (the app passes
-on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). The limit:
+on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). While the newest position is
+such a one, every place that needs a true one refuses in the same words, never with "turn on location":
+`LOCATION_MOCKED` (`tokuly_social::claims::mocked`) for nearby, a bump and opening a drop, `POSTED_PLACE_MOCKED` for
+the place of a post. Footprints and trails leave it out without a message each time; the setting that keeps them,
+`record_history`, says so. The limit:
 samples are the device's word, so a device that fakes a believable track moves its real fix there.
 
 ## For other domains
@@ -671,7 +675,13 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   gathering may end for a viewer and be there again, so both carry the number of their reading (`read_number`,
   `gone_read_number`) and [the later one wins](#what-leaves-a-map-says-so), in the clients and in the record of who was
   shown what (`geo:gathering:shown:<id>`): a reading that was overtaken tells nobody anything.
-- `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
+- `trip_updated` — to the traveller and the friends who may see it. A trip counts its changes (`revision`) and the later
+  one wins: an ETA that arrives after the trip's end brings nothing back. The count is the trip's own, not a
+  [`read_number`](#what-leaves-a-map-says-so): the traveller can read a trip as often as they like, and that number
+  would tell them how much is read for others, a frozen friend among them.
+- `sos_updated` — to the sender and those alerted. An SOS that is over never runs again, so it needs no number: a client
+  that knows its end takes no later word that it runs, and sounds no alarm.
+- `place_alert_updated`, `place_alert_fired` — to the people involved, who read their alerts again;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
 
 A removal and the `location` of someone who just became visible change who is on the recipient's map. Each is numbered

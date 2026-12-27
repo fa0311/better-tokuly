@@ -7,6 +7,7 @@ import { LivePlayer } from "#/features/live/player/live-player";
 import { type PlaybackCalls, usePlaybackReports } from "#/features/video/player/playback-reports";
 import { type PlayerHandle, VideoPlayer } from "#/features/video/player/player";
 import type { EmbedRecording, EmbedStream } from "#/lib/playable";
+import { randomId } from "#/lib/random-id";
 import type { Given } from "./given";
 import { EmbedHeader } from "./header";
 import { RpcError, rpc } from "./rpc";
@@ -159,19 +160,14 @@ function Short({ given, recording }: { given: Given; recording: EmbedRecording }
   );
 }
 
-/** One viewer of a stream for as long as the page is open: nothing is kept to know them again by. */
-const viewerId = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-
 /** Plays the stream and keeps the viewer in the audience, as the stream's page does, until it is over. */
 function Stream({ given, stream }: { given: Given; stream: EmbedStream }) {
   const [playback, setPlayback] = useState(stream.playback);
   const streamId = given.thing.id;
   const again = useRef<() => void>(undefined);
   useEffect(() => {
-    const clientId = viewerId();
+    // One viewer for as long as the page is open: nothing is kept to know them again by.
+    const clientId = randomId();
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let seconds = stream.reportIntervalSeconds;

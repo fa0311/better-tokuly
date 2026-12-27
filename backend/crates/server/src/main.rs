@@ -362,7 +362,7 @@ async fn revoke_all(core: &Core, domains: &app::Domains) -> anyhow::Result<()> {
     println!("sessions: {} revoked (their accounts sign in again)", done.sessions);
     let tokens = domains.dev.revoke_every_token(cut_off).await.map_err(failed)?;
     println!(
-        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again)",
+        "API tokens: {} revoked; OAuth tokens: {} revoked (applications ask again); the webhooks made with them are deleted",
         tokens.api_tokens, tokens.oauth_tokens
     );
     if !done.valkey_told {
@@ -635,7 +635,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Realtime => domains.gateway.run().await?,
         Command::Worker => {
             app::spawn_roles(&core, &domains, &[Process::Worker]);
-            app::serve_health(core, cli.worker, health::worker_router()).await?;
+            {
+                let health = health::worker_router(core.clone());
+                app::serve_health(core, cli.worker, health).await?
+            };
         }
         Command::Media => {
             app::spawn_roles(&core, &domains, &[Process::Media]);

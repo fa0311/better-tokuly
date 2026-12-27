@@ -8,7 +8,13 @@
 //! entry here, in the block of its area; the checked-in list
 //! (`packages/core/src/pages/published.json`) then changes with it, and
 //! the tests of the web and the app say whether the page exists.
+//!
+//! An entry whose page is about one thing says which: `map_drop(drop) =
+//! "/map{?drop}", drop: SUBJECT_TYPE_DROP`. A link someone wrote is read
+//! back to that thing by the same entry ([`super::named`]).
 use std::fmt::Display;
+
+use tokuly_proto::common::SubjectType;
 
 use super::path::{PagePath, expand};
 
@@ -25,13 +31,27 @@ pub(super) enum Shown {
 }
 
 /// An entry of the list.
-#[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Page {
     pub template: &'static str,
+    /// The thing the page is about: the variable that has its ID (or
+    /// handle), and its kind. `None` for a page that is not about one thing,
+    /// or about one that is no subject.
+    pub names: Option<(&'static str, SubjectType)>,
     /// What the function of the entry takes, as the template names it.
+    #[cfg(test)]
     pub takes: &'static [&'static str],
+    #[cfg(test)]
     pub shown: Shown,
+}
+
+macro_rules! names {
+    () => {
+        None
+    };
+    ($variable:ident $kind:ident) => {
+        Some((stringify!($variable), SubjectType::$kind))
+    };
 }
 
 /// Pages without anything to fill in.
@@ -40,23 +60,29 @@ macro_rules! fixed {
         $( $(#[$doc])* pub const $name: PagePath = PagePath::fixed($template); )*
         #[cfg(test)]
         pub(in crate::pages) const $list: &[$crate::pages::list::Page] = &[
-            $( $crate::pages::list::Page { template: $template, takes: &[], shown: $crate::pages::list::Shown::$shown }, )*
+            $( $crate::pages::list::Page { template: $template, names: None, takes: &[], shown: $crate::pages::list::Shown::$shown }, )*
         ];
     };
 }
 
 /// Pages that take something into their path or their query.
 macro_rules! taking {
-    ($list:ident, $shown:ident: $( $(#[$doc:meta])* $name:ident($($takes:ident),+) = $template:literal; )*) => {
+    ($list:ident, $shown:ident: $( $(#[$doc:meta])* $name:ident($($takes:ident),+) = $template:literal $(, $thing:ident: $kind:ident)?; )*) => {
         $(
             $(#[$doc])*
             pub fn $name($($takes: impl Display),+) -> PagePath {
                 expand($template, &[$((stringify!($takes), $takes.to_string())),+])
             }
         )*
-        #[cfg(test)]
         pub(in crate::pages) const $list: &[$crate::pages::list::Page] = &[
-            $( $crate::pages::list::Page { template: $template, takes: &[$(stringify!($takes)),+], shown: $crate::pages::list::Shown::$shown }, )*
+            $( $crate::pages::list::Page {
+                template: $template,
+                names: names!($($thing $kind)?),
+                #[cfg(test)]
+                takes: &[$(stringify!($takes)),+],
+                #[cfg(test)]
+                shown: $crate::pages::list::Shown::$shown,
+            }, )*
         ];
     };
 }
@@ -111,11 +137,11 @@ fixed! { FIXED, Everywhere:
 
 taking! { TAKING, Everywhere:
     /// The map, at a friend.
-    map_friend(friend) = "/map{?friend}";
-    map_place(place) = "/map{?place}";
+    map_friend(friend) = "/map{?friend}", friend: SUBJECT_TYPE_USER;
+    map_place(place) = "/map{?place}", place: SUBJECT_TYPE_PLACE;
     map_gathering(gathering) = "/map{?gathering}";
     /// Something left at a place for friends, at its pin.
-    map_drop(drop) = "/map{?drop}";
+    map_drop(drop) = "/map{?drop}", drop: SUBJECT_TYPE_DROP;
     /// The map, at a call for help.
     map_sos(sos) = "/map{?sos}";
     chat_conversation(id) = "/chat/{id}";
@@ -156,6 +182,7 @@ taking! { TAKING, Everywhere:
     wallet_purchase(id) = "/wallet/purchases/{id}";
     developer_app(id) = "/developers/apps/{id}";
     developer_webhook(id) = "/developers/webhooks/{id}";
+    developer_bot(id) = "/developers/bots/{id}";
     mini_app(id) = "/miniapps/{id}";
     /// What the moderation team decided about the reader.
     decision(id) = "/decisions/{id}";
@@ -192,26 +219,37 @@ taking! { TAKING_WEB, WebOnly:
 pub mod community {
     use std::fmt::Display;
 
+    use tokuly_proto::common::SubjectType;
+
     use super::super::path::{PagePath, expand};
 
     /// The first segment of every page of a community.
+    #[cfg(test)]
     pub(in super::super) const AT: &str = "g";
 
     taking! { PAGES, Everywhere:
-        home(handle) = "/g/{handle}";
-        thread(handle, thread) = "/g/{handle}/t/{thread}";
+        home(handle) = "/g/{handle}", handle: SUBJECT_TYPE_COMMUNITY;
+        thread(handle, thread) = "/g/{handle}/t/{thread}", thread: SUBJECT_TYPE_COMMUNITY_THREAD;
         /// A thread, opened at one of its replies.
-        reply(handle, thread, reply) = "/g/{handle}/t/{thread}{?reply}";
-        event(handle, event) = "/g/{handle}/events/{event}";
+        reply(handle, thread, reply) = "/g/{handle}/t/{thread}{?reply}", thread: SUBJECT_TYPE_COMMUNITY_THREAD;
+        event(handle, event) = "/g/{handle}/events/{event}", event: SUBJECT_TYPE_COMMUNITY_EVENT;
         /// People who asked to join.
-        requests(handle) = "/g/{handle}/manage/requests";
+        requests(handle) = "/g/{handle}/manage/requests", handle: SUBJECT_TYPE_COMMUNITY;
         /// Posts held for review.
-        queue(handle) = "/g/{handle}/manage/queue";
+        queue(handle) = "/g/{handle}/manage/queue", handle: SUBJECT_TYPE_COMMUNITY;
         /// What the staff did.
-        log(handle) = "/g/{handle}/manage/log";
+        log(handle) = "/g/{handle}/manage/log", handle: SUBJECT_TYPE_COMMUNITY;
         /// The page an invitation's code opens.
         invite(code) = "/join/{code}";
     }
+}
+
+/// The entries whose page may be about a thing.
+pub(super) fn naming() -> impl Iterator<Item = (&'static Page, &'static str, SubjectType)> {
+    [TAKING, TAKING_WEB, community::PAGES]
+        .into_iter()
+        .flatten()
+        .filter_map(|page| page.names.map(|(variable, kind)| (page, variable, kind)))
 }
 
 /// Every entry, in the order of the file.
