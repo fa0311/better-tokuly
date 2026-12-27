@@ -182,7 +182,7 @@ function FromStream({ streamId, at }: { streamId: string; at: number }) {
         <EmptyState emoji="📡" title={t("notFound.title")} body={t("notFound.body")} />
       </Page>
     );
-  const dvrUrl = stream.data.playback?.dvrGetUrl;
+  const dvrUrl = stream.data.playback?.dvrUrl;
   if (!dvrUrl)
     return (
       <Page testID="clip-no-dvr">
@@ -214,7 +214,7 @@ function StreamEditor({
   // Renewed links (the stream is read again while it runs) do not start the player over.
   const [recording] = useState(dvrUrl);
   const player = useVideoPlayer(
-    { uri: clipRecordingUrl(mediaUrl(recording) ?? "", startedAt, played) },
+    { uri: clipRecordingUrl(mediaUrl(recording) ?? "", startedAt, played), contentType: "hls" },
     (created) => {
       created.bufferOptions = RECORDED_BUFFER;
       created.play();

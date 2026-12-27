@@ -92,6 +92,10 @@ async fn scene_with(roles_of_sender: &[&str]) -> Scene {
     // 32 bytes in base64. The server never looks at what MLS makes.
     let key = json!({ "signatureKey": format!("{}=", "B".repeat(43)) });
     let device = done(&app, &sender, "chat.v1.SecretTalkService/RegisterDevice", key).await;
+    let device = &device["device"]["id"];
+    let group =
+        json!({ "conversationId": talk, "deviceId": device, "epoch": 0, "restart": true, "deviceIds": [device] });
+    done(&app, &sender, "chat.v1.SecretTalkService/Commit", group).await;
     let ciphertext = upload(
         &app,
         &sender,
@@ -104,7 +108,7 @@ async fn scene_with(roles_of_sender: &[&str]) -> Scene {
         .unwrap()
         .to_owned();
     let send = json!({
-        "conversationId": talk, "clientId": Uuid::new_v4(), "deviceId": device["device"]["id"], "epoch": 0,
+        "conversationId": talk, "clientId": Uuid::new_v4(), "deviceId": device, "epoch": 1,
         "ciphertext": "b3BhcXVl", "attachmentAssetIds": [ciphertext],
     });
     let sent = done(&app, &sender, "chat.v1.SecretTalkService/SendEncrypted", send).await;
