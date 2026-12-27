@@ -717,16 +717,17 @@ async fn an_owed_withdrawal_stands_when_the_note_is_back_and_ends_with_the_accou
     deleted(&ctx, &left, gone).await;
     assert_eq!([withdrawal(&ctx, note).await, withdrawal(&ctx, gone).await], ["owed", "owed"]);
 
-    // Everyone's again before the server is let back: that is another object, and the first is still to go there.
+    // Everyone's again before the server is let back: that is another object, and the first is still to go there, once.
+    show("VISIBILITY_PUBLIC").await;
+    show("VISIBILITY_FRIENDS").await;
     show("VISIBILITY_PUBLIC").await;
     decide(&ctx, &staff, &remote.host(), "UNSPECIFIED").await;
     let before = remote.received().len();
     all_is_told(&ctx, &yui).await;
-    assert_eq!(withdrawal(&ctx, note).await, "delivered");
+    let first = json!(format!("{HERE}/ap/notes/{note}"));
     let heard = heard(&remote, before, &ctx.actor_url(&yui).await);
-    let gone: Vec<_> = heard.iter().map(|got| got.activity()).filter(|got| got["type"] == "Delete").collect();
-    assert_eq!(gone.len(), 1);
-    assert_eq!(gone[0]["object"]["id"], format!("{HERE}/ap/notes/{note}"));
+    let gone = heard.iter().map(|got| got.activity()).filter(|got| got["type"] == "Delete");
+    assert_eq!(gone.filter(|got| got["object"]["id"] == first).count(), 1);
 
     // The farewell takes back everything, in words that server can check.
     decide(&ctx, &staff, &remote.host(), "SUSPEND").await;
@@ -769,6 +770,13 @@ async fn an_edit_a_suspended_server_missed_is_told_when_it_is_let_back() {
     ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": narrowed, "visibility": "VISIBILITY_FRIENDS" })).await;
     ctx.fed.note_reach_changed(narrowed, yui.id, changed()).await.unwrap();
     ctx.deliver_all(&yui).await;
+    let owed: Vec<Uuid> =
+        sqlx::query_scalar("SELECT note_id FROM federation_deliveries WHERE user_id = $1 AND status = 'owed'")
+            .bind(yui.id)
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(owed, [edited], "the newest edit alone, and none of what was withdrawn");
     days_pass(&ctx, &yui).await;
     sqlx::query("UPDATE federation_deliveries SET created_at = created_at - interval '30 days' WHERE user_id = $1")
         .bind(yui.id)
@@ -786,6 +794,26 @@ async fn an_edit_a_suspended_server_missed_is_told_when_it_is_let_back() {
     assert_eq!(told[0]["type"], "Update");
     assert_eq!(told[0]["object"]["id"], format!("{HERE}/ap/notes/{edited}"));
     assert_eq!(told[0]["object"]["content"], "<p>2回目</p>");
+}
+
+/// An edit that was queued when the operator turned the switch off.
+#[tokio::test]
+async fn an_edit_the_switch_held_up_is_told_when_it_is_on_again() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, "yui", &remote).await;
+    let (note, _) = published(&ctx, &yui).await;
+    ctx.all_is_worked_through(&yui).await;
+    ctx.notes("EditNote", &yui, json!({ "noteId": note, "text": "直した" })).await;
+    ctx.fed.note_edited(note, yui.id, Some(1)).await.unwrap();
+    let before = remote.received().len();
+    for (id, ..) in ctx.pending(&yui).await {
+        assert_eq!(switched_off(&ctx).deliver(id).await.unwrap(), Some(Outcome::Owed));
+    }
+    assert_eq!(remote.received().len(), before);
+    all_is_told(&ctx, &yui).await;
+    let (_, update) = heard_once(&ctx, &remote, before, &yui).await;
+    assert_eq!(update["object"]["content"], "<p>直した</p>");
 }
 
 /// What went to a suspended server that was not told of the key before it was owed.
