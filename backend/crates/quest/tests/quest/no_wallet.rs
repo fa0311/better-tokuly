@@ -39,6 +39,8 @@ async fn what_a_bot_or_an_erased_player_is_owed_is_settled_without_coins() {
     for user in [&bot, &erased, &player] {
         owed(&ctx, user).await;
     }
+    // The erased player could still pay: the wallet has not closed their account yet, and refuses it all the same.
+    ctx.fund(&erased, 500).await;
     // Both ordered a restore that was not settled yet.
     ctx.befriend(&bot, &player).await;
     ctx.befriend(&erased, &player).await;
@@ -63,7 +65,7 @@ async fn what_a_bot_or_an_erased_player_is_owed_is_settled_without_coins() {
     ctx.quest.settle_pending_restores().await.unwrap();
     ctx.quest.reward_stragglers().await.unwrap();
     assert_eq!(still_owed(&ctx).await, 0);
-    assert_eq!((ctx.coins(&bot).await, ctx.coins(&erased).await), (0, 0));
+    assert_eq!((ctx.coins(&bot).await, ctx.coins(&erased).await), (0, 500), "nothing was paid or taken");
     assert_eq!(ctx.coins(&player).await, 5 + 15 + 40, "who has a wallet is paid");
 
     // A bot that asks itself is told why, and leaves nothing behind that fails every minute.

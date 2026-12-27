@@ -163,8 +163,9 @@ pub async fn grant_earnings(
 
 /// Takes coins from a user for something the platform sells, as part of the
 /// caller's transaction. [`crate::ledger::spend`] is this same operation
-/// committed on its own. When it fails with `INSUFFICIENT_COINS` nothing was
-/// written and the transaction goes on.
+/// committed on its own. When it fails with `INSUFFICIENT_COINS`, or because the
+/// user has no wallet ([`ledger::has_no_wallet`]), no coins moved and the
+/// transaction goes on.
 pub async fn spend(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,

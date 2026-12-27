@@ -1,6 +1,7 @@
 //! Migration 1814: hints that were paid for and never stored. A module of its own: it looks at every charge of the
 //! database.
 use serde_json::json;
+use tokuly_proto::ask::{BuyHintRequest, BuyHintResponse};
 use tokuly_wallet::ledger;
 use uuid::Uuid;
 
@@ -69,4 +70,26 @@ async fn every_hint_that_was_paid_for_is_given() {
             (second, 1, 3, "7".to_owned(), 60, of_second),
         ]
     );
+}
+
+/// The server stops between the charge and the hint, to be replaced by the release with this migration, while the
+/// buyer's confirmation is open. They see an error and tap again: the same request, under the same key.
+#[tokio::test]
+#[ignore = "fails: the retry is sold the second hint, for 60 coins, where the screen says 30"]
+async fn a_purchase_the_migration_finished_is_not_sold_the_next_hint_when_it_is_sent_again() {
+    let ctx = start().await;
+    let voter = ctx.user("Voter").await;
+    let friends = ctx.friends_of(&voter, 4).await;
+    let (core, receiver) = (&ctx.app.core, &friends[0]);
+    ctx.give_coins(receiver, 100).await;
+    ctx.vote_for(&voter, receiver).await;
+    let flame = ctx.flames(receiver).await.remove(0);
+    let (key, memo) = (format!("ask.hint:{}:0", flame.id), json!({ "flame_id": flame.id, "hint": 1 }));
+    ledger::spend(core, receiver.id, 30, "ask.hint", &key, memo).await.unwrap();
+    sqlx::raw_sql(MIGRATION).execute(&core.db).await.unwrap();
+
+    let again = BuyHintRequest { flame_id: flame.id, idempotency_key: "first-tap-0001".into(), ..Default::default() };
+    let answer: BuyHintResponse = ctx.call(POLLS, "BuyHint", receiver, &again).await.unwrap();
+    assert_eq!((answer.coins_spent, answer.hint.as_option().unwrap().value.as_str()), (0, "V"));
+    assert_eq!(ctx.coins(receiver).await, 70);
 }
