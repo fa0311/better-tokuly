@@ -38,7 +38,7 @@ Posts and stories:
   - `note_answers` holds one row a note: asked, answered or failed, at one `asking`, a number every asking gets anew. An
     answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
   - **Nobody reads in an answer what they may not see.** An answer may repeat all the bot read. So it goes, and the note
-    asks anew, against the audience it has then and counted as a question of its author's:
+    asks anew, against the audience it has then:
     - when the note's text is edited and still mentions the bot;
     - when the note comes to reach somebody it did not: `share_with` or `follow_mark` in `tokuly_notes::audience`, the
       one place where the audience of a note (`visibility`, `circle_id`, `direct_user_ids`) and its mark for adults,
@@ -49,7 +49,12 @@ Posts and stories:
     A narrower audience, a restored takedown and an edit of anything else leave the answer. So do the audiences that grow
     by themselves, for they are lists as they are now: another follower or friend, somebody new in a circle, a lifted
     block, an account unlocked. Whoever comes in that way sees the note and all of its author's that the answer was read
-    from. What the bot read of what everybody could see stays, as in a note somebody wrote about it.
+    from. **What everybody could read when the bot read it stays in the answer**, also when its author deletes it, hides
+    it or marks it for adults later, as in a note somebody wrote about it.
+  - An asking counts for its author when they chose it: the note posted or its text edited, or a wider audience given
+    to it, where the picker says so. One that comes of a deletion, a takedown, a mark for adults (the author's own or
+    staff's) or another note's audience does not. It is stored as the last chosen one once more
+    (`note_answers.follows`), which chat counts once, whichever of them it takes up first.
   - That an answer failed everybody sees; why, and that notes above were not read for it, the author alone.
   - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
     sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only

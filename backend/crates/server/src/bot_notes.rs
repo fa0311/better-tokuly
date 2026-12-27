@@ -6,10 +6,11 @@ use axum::{Json, Router, extract::State, http::StatusCode, response::IntoRespons
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokuly_chat::{BotNoteJob, Chat, ChatConfig};
-use tokuly_core::events::Event;
+use tokuly_core::{adults_only, events::Event};
+use tokuly_notes::Notes;
 use tokuly_proto::{
     chat::*,
-    common::Visibility,
+    common::{SubjectType, Visibility},
     notes::{NoteAnswerFailure::*, NoteAnswerState::*, *},
     social::{BlockUserRequest, UnblockUserRequest},
 };
@@ -38,6 +39,7 @@ async fn model(State(sent): State<Sent>, Json(body): Json<Value>) -> Response {
 struct Asked {
     app: TestApp,
     chat: Chat,
+    notes: Notes,
     sent: Sent,
 }
 
@@ -55,7 +57,7 @@ impl Asked {
             change(&mut cfg.chat);
         })
         .await;
-        Self { app, chat: domains.chat.clone(), sent }
+        Self { app, chat: domains.chat.clone(), notes: domains.notes.clone(), sent }
     }
 
     async fn call<Req: Serialize, Resp: DeserializeOwned>(
@@ -319,34 +321,141 @@ async fn a_question_that_fails_says_so_and_all_of_ones_questions_count_together(
     assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
 }
 
-#[tokio::test]
-async fn a_note_shown_to_more_people_is_asked_again_and_that_counts() {
-    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 2).await;
-    let aoi = bot.asker("aoi").await;
-    bot.allows(&aoi, true).await;
-    let private = async |text: &str, to: &str| {
-        bot.post(&aoi, text, |request| {
-            request.visibility = Visibility::VISIBILITY_FOLLOWERS.into();
-            request.reply_to_id = to.into();
-        })
-        .await
-    };
-    let above = private("フォロワーだけのはなし", "").await;
-    let note = private("@tokuly_bot これは？", &above.id).await;
-    let (_, prompt) = bot.answered(&aoi, &note).await;
-    assert!(prompt.contains("フォロワーだけのはなし"), "{prompt}");
+/// A thread for followers whose last note asks the bot, and what can happen to it.
+struct Thread<'a> {
+    bot: &'a Asked,
+    aoi: &'a TestUser,
+    above: Note,
+    note: Note,
+}
 
-    let delete = DeleteNoteRequest { note_id: above.id.clone(), ..Default::default() };
-    let _: Value = bot.call(&aoi, "notes.v1.NoteService/DeleteNote", &delete).await;
-    let (answer, prompt) = bot.answered(&aoi, &note).await;
-    assert!(answer.text == "カフェがいいよ" && !prompt.contains("フォロワーだけのはなし"), "{prompt}");
-    let share = SetNoteVisibilityRequest {
-        note_id: note.id.clone(),
-        visibility: Visibility::VISIBILITY_PUBLIC.into(),
-        ..Default::default()
+impl<'a> Thread<'a> {
+    async fn of(bot: &'a Asked, aoi: &'a TestUser, adults_only: bool) -> Self {
+        let post = async |text: &str, to: &str| {
+            bot.post(aoi, text, |request| {
+                request.visibility = Visibility::VISIBILITY_FOLLOWERS.into();
+                request.reply_to_id = to.into();
+                request.adults_only = adults_only;
+            })
+            .await
+        };
+        let above = post("フォロワーだけのはなし", "").await;
+        let note = post("@tokuly_bot これは？", &above.id).await;
+        Self { bot, aoi, above, note }
+    }
+
+    async fn delete_above(&self) {
+        let delete = DeleteNoteRequest { note_id: self.above.id.clone(), ..Default::default() };
+        let _: Value = self.bot.call(self.aoi, "notes.v1.NoteService/DeleteNote", &delete).await;
+    }
+
+    async fn share(&self, note: &Note, visibility: Visibility) {
+        let share =
+            SetNoteVisibilityRequest { note_id: note.id.clone(), visibility: visibility.into(), ..Default::default() };
+        let _: Value = self.bot.call(self.aoi, "notes.v1.NoteService/SetNoteVisibility", &share).await;
+    }
+
+    async fn mark(&self, adults_only: bool) {
+        let edit = EditNoteRequest {
+            note_id: self.note.id.clone(),
+            text: self.note.text.clone(),
+            adults_only: Some(adults_only),
+            ..Default::default()
+        };
+        let _: Value = self.bot.call(self.aoi, "notes.v1.NoteService/EditNote", &edit).await;
+    }
+
+    async fn staff(&self, note: &Note, adults_only: bool) {
+        let (core, kind) = (&self.bot.app.core, SubjectType::SUBJECT_TYPE_NOTE);
+        let marks = core.subjects.marks(kind).unwrap();
+        let mut tx = core.db.begin().await.unwrap();
+        let id = note.id.parse().unwrap();
+        assert!(adults_only::mark_by_staff(&mut tx, marks, kind, id, adults_only).await.unwrap());
+        tx.commit().await.unwrap();
+    }
+
+    /// The bot answers the latest of `askings`.
+    async fn is_answered(&self, askings: usize) {
+        assert_eq!(self.bot.questions(&self.note).await.len(), askings);
+        let (answer, _) = self.bot.answered(self.aoi, &self.note).await;
+        assert_eq!((failed(&answer), answer.text.as_str()), (None, "カフェがいいよ"));
+    }
+
+    async fn is_over_the_limit(&self, askings: usize) {
+        assert_eq!(self.bot.questions(&self.note).await.len(), askings);
+        let (answer, prompt) = self.bot.answered(self.aoi, &self.note).await;
+        assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
+    }
+}
+
+#[tokio::test]
+async fn a_note_its_author_shows_to_more_people_is_asked_again_and_that_counts() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 1).await;
+    let aoi = bot.asker("aoi").await;
+    let thread = Thread::of(&bot, &aoi, false).await;
+    thread.is_answered(1).await;
+    thread.share(&thread.note, Visibility::VISIBILITY_FRIENDS).await;
+    thread.share(&thread.note, Visibility::VISIBILITY_FOLLOWERS).await;
+    thread.is_over_the_limit(2).await;
+}
+
+#[tokio::test]
+async fn an_asking_its_author_did_not_choose_does_not_count() {
+    // One question for each thread, and none more.
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 6).await;
+    let aoi = bot.asker("aoi").await;
+    bot.app.aged(&aoi, Some(30)).await;
+
+    let deleted = Thread::of(&bot, &aoi, false).await;
+    deleted.is_answered(1).await;
+    deleted.delete_above().await;
+    deleted.is_answered(2).await;
+
+    let taken_down = Thread::of(&bot, &aoi, false).await;
+    taken_down.is_answered(1).await;
+    let takedown = bot.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &taken_down.above.id).await;
+    let event = Event {
+        id: Uuid::now_v7(),
+        topic: "admin.content.removed".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: takedown.removed,
     };
-    let _: Value = bot.call(&aoi, "notes.v1.NoteService/SetNoteVisibility", &share).await;
-    assert_eq!(bot.questions(&note).await.len(), 3);
-    let (answer, prompt) = bot.answered(&aoi, &note).await;
-    assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""), "the third of the hour");
+    bot.notes.handle_event(event).await.unwrap();
+    taken_down.is_answered(2).await;
+
+    let narrowed = Thread::of(&bot, &aoi, false).await;
+    narrowed.is_answered(1).await;
+    narrowed.share(&narrowed.above, Visibility::VISIBILITY_PRIVATE).await;
+    narrowed.is_answered(2).await;
+
+    let marked_above = Thread::of(&bot, &aoi, false).await;
+    marked_above.is_answered(1).await;
+    marked_above.staff(&marked_above.above, true).await;
+    marked_above.is_answered(2).await;
+
+    // The mark of the note itself, by staff and then by its author, one after the other.
+    let marked = Thread::of(&bot, &aoi, false).await;
+    marked.is_answered(1).await;
+    marked.staff(&marked.note, true).await;
+    marked.staff(&marked.note, false).await;
+    marked.is_answered(2).await;
+    marked.mark(true).await;
+    marked.mark(false).await;
+    marked.is_answered(3).await;
+
+    // One that was not taken up yet counts once with what repeats it, and is not had for nothing.
+    let waiting = Thread::of(&bot, &aoi, true).await;
+    waiting.mark(false).await;
+    waiting.is_answered(2).await;
+    let next = Thread::of(&bot, &aoi, true).await;
+    next.mark(false).await;
+    next.is_over_the_limit(2).await;
+
+    // After the hour is used up, too, and what the author chooses then counts again.
+    deleted.staff(&deleted.note, true).await;
+    deleted.staff(&deleted.note, false).await;
+    deleted.is_answered(3).await;
+    deleted.share(&deleted.note, Visibility::VISIBILITY_PUBLIC).await;
+    deleted.is_over_the_limit(4).await;
 }

@@ -17,7 +17,9 @@
 //! its note, while all it was made from may go too. Everybody who sees the note
 //! reads the answer, so nothing is looked up or remembered for it, as in a group.
 //!
-//! It counts for the hourly limit of the asker's questions, wherever they ask.
+//! It counts for the hourly limit of the asker's questions, wherever they ask:
+//! once for each asking they chose, however often that had to be repeated for a
+//! reason they did not choose (`Chat::is_repeated`).
 //! Each asking of a note is taken up once (`Chat::take_up`): the notes domain
 //! numbers them, and asks anew when the text changes or the note comes to reach
 //! others.
@@ -72,6 +74,8 @@ pub(crate) struct NoteGone {
 /// A note that asks the bot, for the bot.
 pub struct NoteQuestion {
     pub asker: Uuid,
+    /// The last asking the asker chose, which this is or repeats for a reason they did not choose.
+    pub chosen: i64,
     pub text: String,
     /// The uploads of its pictures.
     pub pictures: Vec<Uuid>,
@@ -201,7 +205,8 @@ impl Chat {
         let bot = self.bot_id().await?;
         // Nothing leaves for a recipient the asker was not asked about, whatever held when they posted it.
         let Some(run) = self.run_for(bot, asker).await? else { return Ok(NoteAnswered::Not(NotAllowed)) };
-        if !self.within_limits(asker, None, 1).await? {
+        let counts = !self.is_repeated(job, question.chosen).await?;
+        if counts && !self.within_limits(asker, None, 1).await? {
             return Ok(NoteAnswered::Not(Limited));
         }
 
@@ -243,7 +248,7 @@ impl Chat {
         let attached = self.attached(vec![showing], false, looks, &mut speakers).await;
         let prompt = asked_with(&before, attached, &question.text);
         let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
-        if pictures > 0 && !self.within_limits(asker, None, pictures.saturating_mul(PICTURE_COUNTS)).await? {
+        if counts && pictures > 0 && !self.within_limits(asker, None, pictures.saturating_mul(PICTURE_COUNTS)).await? {
             return Ok(NoteAnswered::Not(Limited));
         }
 
@@ -276,6 +281,18 @@ impl Chat {
         // Before a later question can read it.
         self.keep_note_origin(job, &read, left_out).await?;
         Ok(NoteAnswered::With { text, left_out })
+    }
+
+    /// Whether the asking the asker chose was taken up before this one, which repeats it.
+    async fn is_repeated(&self, job: BotNoteJob, chosen: i64) -> AppResult<bool> {
+        let repeated = "SELECT EXISTS (SELECT 1 FROM chat_bot_replies
+                                       WHERE note_id = $1 AND note_asking >= $2 AND note_asking < $3)";
+        Ok(sqlx::query_scalar(repeated)
+            .bind(job.note_id)
+            .bind(chosen)
+            .bind(job.asking)
+            .fetch_one(&self.core.db)
+            .await?)
     }
 
     /// Stores whose words the answer to a note may repeat.

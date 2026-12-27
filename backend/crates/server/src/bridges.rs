@@ -88,6 +88,7 @@ impl NoteQuestions for NotesForBot {
     async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>> {
         Ok(self.notes.question_of(note_id, asking).await?.map(|question| NoteQuestion {
             asker: question.author_id,
+            chosen: question.chosen,
             text: question.text,
             pictures: question.pictures,
             videos: question.videos,

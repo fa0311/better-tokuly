@@ -28,6 +28,10 @@
 //! friend, somebody new in a circle, an account unlocked): such an audience is
 //! the list as it is now, for the note as for those it was read from, so whoever
 //! comes in sees them all.
+//!
+//! An asking knows whether the author chose it ([`Why`]): they posted or edited the
+//! question, or gave it a wider audience. Any other is the last one they chose
+//! once more (`follows`, [`Question::chosen`]), and does not count for them again.
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -70,10 +74,21 @@ impl AskedBot for NoBot {
     }
 }
 
+/// Why a note asks anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Why {
+    /// Its author gave it another audience, where they are told of it.
+    Chosen,
+    /// The mark for adults was taken off, or a note it was read from is gone or for fewer.
+    NotChosen,
+}
+
 /// A question, for the bot to answer.
 #[derive(Debug, Clone)]
 pub struct Question {
     pub author_id: Uuid,
+    /// The last asking the author chose, which this is or repeats: they answer for that one, once.
+    pub chosen: i64,
     pub text: String,
     /// The uploads of its pictures.
     pub pictures: Vec<Uuid>,
@@ -153,12 +168,13 @@ async fn tell_asked(conn: &mut PgConnection, asked: NoteAsked) -> AppResult<()> 
 
 /// These notes reach somebody they did not when they asked: what was answered goes, and so does what is being
 /// answered, and they ask again. One that failed says nothing of anybody and stays.
-pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
+pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid], why: Why) -> AppResult<()> {
     let asked: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
         "WITH held AS (
              SELECT note_id FROM note_answers WHERE note_id = ANY($1) AND state <> $2 ORDER BY note_id FOR UPDATE
          )
-         UPDATE note_answers a SET asking = DEFAULT, state = $3, text = '', made_from = '{}', left_out = false,
+         UPDATE note_answers a SET asking = DEFAULT,
+                follows = CASE WHEN $4 THEN NULL ELSE COALESCE(a.follows, a.asking) END, state = $3, text = '', made_from = '{}', left_out = false,
                 asked_at = now(), answered_at = NULL
          FROM held JOIN notes n ON n.id = held.note_id
          WHERE a.note_id = held.note_id RETURNING a.note_id, n.author_id, a.asking",
@@ -166,6 +182,7 @@ pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppR
     .bind(note_ids)
     .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_FAILED))
     .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+    .bind(why == Why::Chosen)
     .fetch_all(&mut *conn)
     .await?;
     for (note_id, author_id, asking) in asked {
@@ -184,7 +201,7 @@ pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid]) -> 
             .await?;
     match from.is_empty() {
         true => Ok(()),
-        false => ask_anew(conn, &from).await,
+        false => ask_anew(conn, &from, Why::NotChosen).await,
     }
 }
 
@@ -201,7 +218,7 @@ pub(crate) async fn back_with(conn: &mut PgConnection, note: &NoteRow) -> AppRes
     if made_from.iter().all(|id| there.get(id).is_some_and(|source| as_wide(source, note, true))) {
         return Ok(());
     }
-    ask_anew(conn, &[note.id]).await
+    ask_anew(conn, &[note.id], Why::NotChosen).await
 }
 
 /// Those of `ids` that are there, as they are until the transaction is over.
@@ -332,23 +349,22 @@ impl Notes {
         made_from.extend(above.iter().filter_map(|note| answers.get(&note.id)).flat_map(|answer| &answer.made_from));
         made_from.sort_unstable();
         made_from.dedup();
-        let still =
-            sqlx::query("UPDATE note_answers SET made_from = $3 WHERE note_id = $1 AND asking = $2 AND state = $4")
-                .bind(note.id)
-                .bind(asking)
-                .bind(&made_from)
-                .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-                .execute(&mut *tx)
-                .await?
-                .rows_affected()
-                == 1;
+        let chosen: Option<i64> = sqlx::query_scalar(
+            "UPDATE note_answers SET made_from = $3 WHERE note_id = $1 AND asking = $2 AND state = $4
+             RETURNING COALESCE(follows, asking)",
+        )
+        .bind(note.id)
+        .bind(asking)
+        .bind(&made_from)
+        .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
-        if !still {
-            return Ok(None);
-        }
+        let Some(chosen) = chosen else { return Ok(None) };
         let (pictures, videos) = shown_in(&note);
         Ok(Some(Question {
             author_id: note.author_id,
+            chosen,
             text: note.text,
             pictures,
             videos,

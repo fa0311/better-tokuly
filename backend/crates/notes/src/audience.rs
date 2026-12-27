@@ -17,7 +17,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{adults_only::Following, prelude::*};
 
 use crate::{
-    answers,
+    answers::{self, Why},
     authors::{self, State},
     hashtags,
     model::{NOTE_COLUMNS, NoteRow},
@@ -47,7 +47,7 @@ pub(crate) async fn share_with(
         .fetch_one(&mut **tx)
         .await?;
     if reaches_others(tx, note, &updated, author).await? {
-        answers::ask_anew(&mut *tx, &[note.id]).await?;
+        answers::ask_anew(&mut *tx, &[note.id], Why::Chosen).await?;
     }
     if reaches_others(tx, &updated, note, author).await? {
         answers::sources_left(&mut *tx, &[note.id]).await?;
@@ -61,7 +61,7 @@ pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: b
         hashtags::follow_mark(&mut *conn, note_id, adults_only).await?;
         match adults_only {
             true => answers::sources_left(conn, &[note_id]).await,
-            false => answers::ask_anew(conn, &[note_id]).await,
+            false => answers::ask_anew(conn, &[note_id], Why::NotChosen).await,
         }
     })
 }
