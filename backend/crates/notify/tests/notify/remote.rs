@@ -26,7 +26,7 @@ fn remote_reply(
         "note.remote_reply",
         Localized::same("返信"),
         Localized::same(text),
-        "/fediverse/@bob@elsewhere.example",
+        tokuly_core::pages::fediverse("@bob@elsewhere.example"),
     )
     .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
     .data(remote_data(interaction, edited_at))
@@ -39,7 +39,7 @@ fn remote_mention(to: &TestUser, interaction: Uuid, text: &str) -> NotificationR
         "note.remote_mention",
         Localized::same("メンション"),
         Localized::same(text),
-        "/fediverse/@bob@elsewhere.example",
+        tokuly_core::pages::fediverse("@bob@elsewhere.example"),
     )
     .data(remote_data(interaction, None))
 }
@@ -58,11 +58,11 @@ fn remote_data(interaction: Uuid, edited_at: Option<DateTime<Utc>>) -> serde_jso
 /// elsewhere (which name no interaction).
 fn others_about(to: &TestUser, from: &TestUser, note_id: Uuid) -> [NotificationRequest; 2] {
     [
-        NotificationRequest::new(to.id, "engagement.comment", Localized::same("コメント"), Localized::same("いいね！"), "/notes/1")
+        NotificationRequest::new(to.id, "engagement.comment", Localized::same("コメント"), Localized::same("いいね！"), tokuly_core::pages::NOTE.path("1"))
             .actor(from.id)
             .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
             .data(serde_json::json!({ "comment_id": Uuid::now_v7(), "parent_id": null, "edited_at": null })),
-        NotificationRequest::new(to.id, "note.remote_like", Localized::same("いいね"), Localized::same("@bob@elsewhere.example"), "/notes/1")
+        NotificationRequest::new(to.id, "note.remote_like", Localized::same("いいね"), Localized::same("@bob@elsewhere.example"), tokuly_core::pages::NOTE.path("1"))
             .subject(SubjectType::SUBJECT_TYPE_NOTE, note_id)
             .collapse(format!("note.remote_like:{note_id}"))
             .data(serde_json::json!({ "actor_url": "https://elsewhere.example/users/bob", "address": "@bob@elsewhere.example", "url": "" })),

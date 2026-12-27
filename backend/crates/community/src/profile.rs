@@ -58,7 +58,7 @@ impl ProfileExtension for Community {
             title: LocalizedText { ja: "コミュニティ".into(), en: "Communities".into(), ..Default::default() }.into(),
             text: card_text(&names, total).into(),
             emoji: "🏘️".into(),
-            path: format!("/communities?member={owner}"),
+            path: tokuly_core::pages::communities_of(owner).into(),
             data: [("count".to_owned(), total.to_string()), ("handles".to_owned(), handles.join(","))]
                 .into_iter()
                 .collect(),

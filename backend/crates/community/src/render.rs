@@ -233,7 +233,7 @@ impl Community {
             created_at: ts(row.created_at),
             edited_at: opt_ts(row.edited_at),
             last_activity_at: ts(row.last_activity_at),
-            path: row.path(community),
+            path: row.path(community).into(),
             viewer: viewer.into(),
             ..Default::default()
         }

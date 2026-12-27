@@ -10,10 +10,24 @@
 //! The addresses are the web app's routes (`apps/web/src/routes`); the app
 //! opens the same paths. A new kind of thing gets its entry here, its
 //! subject resolver, and its route.
+//!
+//! An address is a [`PagePath`], which only this module makes: from an
+//! entry of the table below, or of the list of the other pages ([`list`]).
+//! Whatever publishes an address takes that type, so one that is not
+//! listed does not compile. The list is written to
+//! `packages/core/src/pages/published.json`, which the unit tests of the
+//! web and the app hold against their routes and screens.
 use std::fmt::Display;
 
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tokuly_proto::common::SubjectType;
 use url::Url;
+
+mod list;
+mod path;
+
+pub use list::*;
+pub use path::{COMMENT, PagePath, or_none};
 
 /// A page that names a thing: the path up to the ID, and which segments
 /// after it are other pages of the same area rather than IDs.
@@ -31,10 +45,20 @@ impl Thing {
     }
 
     /// The address of the thing with this ID (or handle, or code).
-    pub fn path(&self, id: impl Display) -> String {
-        format!("/{}/{id}", self.at.join("/"))
+    pub fn path(&self, id: impl Display) -> PagePath {
+        let id = id.to_string();
+        PagePath::made(format!("/{}/{}", self.at.join("/"), utf8_percent_encode(&id, SEGMENT)))
+    }
+
+    /// The entry as a URI Template, as the list writes it.
+    #[cfg(test)]
+    fn template(&self) -> String {
+        format!("/{}/{{id}}", self.at.join("/"))
     }
 }
+
+/// What a segment of a path carries as it is (RFC 3986, "unreserved").
+const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
 use SubjectType::*;
 
@@ -51,7 +75,7 @@ pub const PLAYLIST: Thing = Thing::new(SUBJECT_TYPE_PLAYLIST, &["playlist"], &[]
 pub const STAMP_PACK: Thing =
     Thing::new(SUBJECT_TYPE_STAMP_PACK, &["stamps"], &["browse", "creator", "library", "studio"]);
 pub const PLACE: Thing = Thing::new(SUBJECT_TYPE_PLACE, &["places"], &["new"]);
-pub const NEWS_ARTICLE: Thing = Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]);
+pub const NEWS_ARTICLE: Thing = Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]);
 pub const CUSTOM_EMOJI: Thing =
     Thing::new(SUBJECT_TYPE_CUSTOM_EMOJI, &["emoji"], &["my-deck", "new-emoji", "submissions"]);
 pub const QUESTION: Thing = Thing::new(SUBJECT_TYPE_QUESTION, &["ask", "q"], &[]);
@@ -59,7 +83,7 @@ pub const PLAN: Thing =
     Thing::new(SUBJECT_TYPE_PLAN, &["plans"], &["anniversaries", "calendar", "countdowns", "free", "new", "polls"]);
 pub const SPACE: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["spaces"], &["hangouts"]);
 /// A hangout is a space under its own address.
-pub const HANGOUT: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["hangouts"], &[]);
+pub const HANGOUT: Thing = Thing::new(SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]);
 pub const STUDY_ROOM: Thing = Thing::new(SUBJECT_TYPE_STUDY_ROOM, &["school", "rooms"], &[]);
 pub const WATCH_PARTY: Thing = Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["party"], &[]);
 pub const GROUP_INVITE: Thing = Thing::new(SUBJECT_TYPE_GROUP_INVITE, &["join", "group"], &[]);
@@ -95,76 +119,12 @@ pub const PUBLISHED: &[&Thing] = &[
 /// Pages that name a thing and that nothing is published at: other routes of
 /// the web app to the same thing, which people copy from the address bar.
 const ALSO: &[Thing] = &[
-    Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news"], &["articles", "interests", "sources"]),
-    Thing::new(SUBJECT_TYPE_SPACE, &["spaces", "hangouts"], &[]),
+    // Earlier addresses of an article and a hangout, which the web leads on to the page.
+    Thing::new(SUBJECT_TYPE_NEWS_ARTICLE, &["news", "articles"], &[]),
+    Thing::new(SUBJECT_TYPE_SPACE, &["hangouts"], &[]),
     // A party's link opens one page for an account and one for a guest.
     Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
 ];
-
-/// Things that have no page of their own: they open on the map, at their pin,
-/// and the query names them instead of the path.
-pub mod map {
-    use std::fmt::Display;
-
-    /// The only segment of the map's address.
-    pub(super) const AT: &str = "map";
-    pub(super) const DROP: &str = "drop";
-
-    pub fn drop(id: impl Display) -> String {
-        format!("/{AT}?{DROP}={id}")
-    }
-}
-
-/// A community and what is inside it. Its pages hang under the community's
-/// handle, so they are functions of two names instead of entries above.
-pub mod community {
-    use std::fmt::Display;
-
-    /// The first segment of every page of a community.
-    pub(super) const AT: &str = "g";
-
-    /// The pages of a community that only its staff opens.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Staff {
-        /// People who asked to join.
-        Requests,
-        /// Posts held for review.
-        Queue,
-        /// What the staff did.
-        Log,
-    }
-
-    pub fn home(handle: &str) -> String {
-        format!("/{AT}/{handle}")
-    }
-
-    pub fn thread(handle: &str, short_id: impl Display) -> String {
-        format!("/{AT}/{handle}/t/{short_id}")
-    }
-
-    /// A thread, opened at one of its replies.
-    pub fn reply(handle: &str, thread_short_id: impl Display, reply_id: impl Display) -> String {
-        format!("/{AT}/{handle}/t/{thread_short_id}?reply={reply_id}")
-    }
-
-    pub fn event(handle: &str, event_id: impl Display) -> String {
-        format!("/{AT}/{handle}/events/{event_id}")
-    }
-
-    pub fn staff(handle: &str, page: Staff) -> String {
-        let section = match page {
-            Staff::Requests => "requests",
-            Staff::Queue => "queue",
-            Staff::Log => "log",
-        };
-        format!("/{AT}/{handle}/manage/{section}")
-    }
-
-    /// The page an invitation's code opens.
-    pub fn invite(code: &str) -> String {
-        format!("/join/{code}")
-    }
-}
 
 /// An ID, a handle or a code as a path carries it: short, and of letters
 /// that need no escaping.
@@ -177,10 +137,10 @@ fn plain(id: &str) -> bool {
 /// handle in the address. `None` for a page that is not one thing.
 pub fn named(url: &Url) -> Option<(SubjectType, String)> {
     let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
-    let asked = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, id)| id);
-    let on_map = if segments == [map::AT] { asked(map::DROP) } else { None };
+    let drop = url.query_pairs().find(|(key, _)| key == "drop").map(|(_, id)| id);
     let (kind, id) = match segments.as_slice() {
-        [map::AT] => (SUBJECT_TYPE_DROP, on_map.as_deref()?),
+        // It has no page of its own: the map opens at it ([`map_drop`]).
+        ["map"] => (SUBJECT_TYPE_DROP, drop.as_deref()?),
         // The short form of a profile, as people write it.
         [handle] if handle.starts_with('@') => (SUBJECT_TYPE_USER, &handle[1..]),
         // A community's other pages (`manage`) are the community.
@@ -215,18 +175,21 @@ mod tests {
     fn a_published_address_leads_to_the_thing_it_was_published_for() {
         for thing in PUBLISHED {
             let path = thing.path("aB3-x_9");
-            assert_eq!(named_at(&path), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
+            assert_eq!(named_at(path.as_str()), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
         }
         let community = Some((SUBJECT_TYPE_COMMUNITY, "neko".to_owned()));
-        assert_eq!(named_at(&community::home("neko")), community);
-        for page in [community::Staff::Requests, community::Staff::Queue, community::Staff::Log] {
-            assert_eq!(named_at(&community::staff("neko", page)), community, "{page:?}");
+        assert_eq!(named_at(community::home("neko").as_str()), community);
+        for page in [community::requests("neko"), community::queue("neko"), community::log("neko")] {
+            assert_eq!(named_at(page.as_str()), community, "{page}");
         }
         let thread = Some((SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK".to_owned()));
-        assert_eq!(named_at(&community::thread("neko", "bXou6FpLkfK")), thread);
-        assert_eq!(named_at(&community::reply("neko", "bXou6FpLkfK", "0190a1b2")), thread);
-        assert_eq!(named_at(&community::event("neko", "abc")), Some((SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned())));
-        assert_eq!(named_at(&map::drop("0190a1b2-0000")), Some((SUBJECT_TYPE_DROP, "0190a1b2-0000".to_owned())));
+        assert_eq!(named_at(community::thread("neko", "bXou6FpLkfK").as_str()), thread);
+        assert_eq!(named_at(community::reply("neko", "bXou6FpLkfK", "0190a1b2").as_str()), thread);
+        assert_eq!(
+            named_at(community::event("neko", "abc").as_str()),
+            Some((SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
+        );
+        assert_eq!(named_at(map_drop("0190a1b2-0000").as_str()), Some((SUBJECT_TYPE_DROP, "0190a1b2-0000".to_owned())));
     }
 
     #[test]
@@ -241,7 +204,7 @@ mod tests {
 
     #[test]
     fn an_invitation_is_not_a_channel_and_not_a_community() {
-        assert_eq!(named_at(&community::invite("Ab12Cd34")), None);
+        assert_eq!(named_at(community::invite("Ab12Cd34").as_str()), None);
     }
 
     #[test]
@@ -252,5 +215,87 @@ mod tests {
         assert_eq!(named_at("/spaces/hangouts/abc"), Some((SUBJECT_TYPE_SPACE, "abc".to_owned())));
         assert_eq!(named_at("/spaces/hangouts"), None);
         assert_eq!(named_at("/join/party/abc"), Some((SUBJECT_TYPE_WATCH_PARTY, "abc".to_owned())));
+    }
+
+    /// The value the checked-in list fills every variable with.
+    const SAMPLE: &str = "aB3-x_9";
+
+    fn published() -> String {
+        let mut entries: Vec<serde_json::Value> = PUBLISHED
+            .iter()
+            .map(|thing| {
+                serde_json::json!({
+                    "template": thing.template(),
+                    "example": thing.path(SAMPLE).as_str(),
+                    "webOnly": false,
+                })
+            })
+            .collect();
+        entries.extend(list::all().map(|page| {
+            let values: Vec<(&'static str, String)> =
+                page.takes.iter().map(|name| (*name, SAMPLE.to_owned())).collect();
+            serde_json::json!({
+                "template": page.template,
+                "example": path::expand(page.template, &values).as_str(),
+                "webOnly": page.shown == list::Shown::WebOnly,
+            })
+        }));
+        format!("{}\n", serde_json::to_string_pretty(&entries).expect("the list is JSON"))
+    }
+
+    #[test]
+    fn every_entry_takes_what_its_template_names() {
+        for page in list::all() {
+            assert_eq!(path::variables(page.template), page.takes, "{}", page.template);
+            assert!(page.template.starts_with('/'), "{}", page.template);
+        }
+        for page in community::PAGES.iter().filter(|page| page.template != "/join/{code}") {
+            assert!(page.template.starts_with(&format!("/{}/", community::AT)), "{}", page.template);
+        }
+    }
+
+    #[test]
+    fn no_address_is_listed_twice() {
+        let templates: Vec<String> = PUBLISHED
+            .iter()
+            .map(|thing| thing.template())
+            .chain(list::all().map(|page| page.template.to_owned()))
+            .collect();
+        for (index, template) in templates.iter().enumerate() {
+            assert!(!templates[index + 1..].contains(template), "{template} is listed twice");
+        }
+    }
+
+    #[test]
+    fn what_a_page_takes_is_escaped() {
+        assert_eq!(notes_tag("春").as_str(), "/notes/tags/%E6%98%A5");
+        assert_eq!(map_friend("a b&c").as_str(), "/map?friend=a%20b%26c");
+        assert_eq!(fediverse("@bob@xn--w8j2f.com").as_str(), "/fediverse/@bob@xn--w8j2f.com");
+        assert_eq!(USER.path("a/b").as_str(), "/u/a%2Fb");
+        assert_eq!(MAP_SAFETY.as_str(), "/map?panel=safety");
+    }
+
+    #[test]
+    fn a_comment_is_a_query_of_its_page() {
+        assert_eq!(VIDEO.path("abc").at_comment(7).as_str(), "/watch/abc?comment=7");
+        assert_eq!(community::reply("neko", "abc", 1).at_comment(7).as_str(), "/g/neko/t/abc?reply=1&comment=7");
+    }
+
+    /// The list the web and the app hold against their routes and screens.
+    /// `TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::` writes it.
+    #[test]
+    fn the_checked_in_list_is_this_one() {
+        let file =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/core/src/pages/published.json");
+        let published = published();
+        if std::env::var_os("TOKULY_WRITE_PAGES").is_some() {
+            std::fs::write(&file, &published).expect("the list is written");
+        }
+        let checked_in = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(
+            checked_in == published,
+            "packages/core/src/pages/published.json is out of date: run \
+             `TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::` and commit it"
+        );
     }
 }

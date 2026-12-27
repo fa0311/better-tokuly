@@ -55,6 +55,7 @@
     "./notes": "./src/notes/index.ts",
     "./notifications": "./src/notifications/index.ts",
     "./notifications/ended": "./src/notifications/ended.ts",
+    "./pages/published.json": "./src/pages/published.json",
     "./places": "./src/places/index.ts",
     "./plans": "./src/plans/index.ts",
     "./plans/ics": "./src/plans/ics.ts",

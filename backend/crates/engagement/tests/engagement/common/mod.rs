@@ -53,7 +53,7 @@ pub struct FakeSubject {
     pub short_id: String,
     pub owner_id: Uuid,
     pub title: String,
-    pub path: String,
+    pub path: tokuly_core::pages::PagePath,
     pub audience: Audience,
     pub interactions_enabled: bool,
     /// Answered with replies of its own (a note): takes no comments.
@@ -107,7 +107,7 @@ impl FakeDomain {
         let subject = FakeSubject {
             kind: self.kind,
             id,
-            path: format!("/fake/{short_id}"),
+            path: tokuly_core::pages::NOTE.path(&short_id),
             short_id,
             owner_id,
             title: title.to_owned(),

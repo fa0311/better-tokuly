@@ -897,7 +897,7 @@ impl Geo {
             };
             let audience = if own_only { ActivityAudience::Private } else { ActivityAudience::Friends };
             let entry = ActivityEntry::new(trip.user_id, RECAP_KIND, audience, summary)
-                .path("/map")
+                .path(tokuly_core::pages::MAP)
                 .data(serde_json::json!({ "trip_id": trip.id, "mode": trip.mode }))
                 .happened_at(Some(where_id))
                 .needing_where();

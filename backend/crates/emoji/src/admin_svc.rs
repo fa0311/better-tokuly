@@ -487,7 +487,7 @@ impl EmojiAdminService for Emoji {
                         "これからは審査なしで絵文字を追加できるよ！",
                         "Your emoji now join the catalogue without review.",
                     ),
-                    "/emoji/submissions",
+                    tokuly_core::pages::EMOJI_SUBMISSIONS,
                 );
                 outbound::notify(&mut *tx, &notice).await?;
             }

@@ -294,8 +294,8 @@ impl Core {
         events::emit(&self.db, topic, key, actor_id, data).await
     }
 
-    /// Absolute URL of a path in the web app.
-    pub fn web_url(&self, path: &str) -> String {
-        format!("{}/{}", self.cfg.public_url(), path.trim_start_matches('/'))
+    /// Absolute URL of a page of the web app.
+    pub fn web_url(&self, page: &crate::pages::PagePath) -> String {
+        format!("{}/{}", self.cfg.public_url(), page.as_str().trim_start_matches('/'))
     }
 }

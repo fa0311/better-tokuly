@@ -1,6 +1,8 @@
 //! Recognising links that clients can show as rich inline embeds:
 //! YouTube videos, Spotify content, and pages of this Tokuly instance.
 use tokuly_core::host::{Host, Site};
+use tokuly_core::pages;
+use tokuly_proto::common::SubjectType;
 use url::Url;
 
 /// The provider of this instance's own pages.
@@ -56,10 +58,6 @@ fn is_youtube_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn is_slug(id: &str) -> bool {
-    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-}
-
 fn youtube(url: &Url, host: &str) -> Option<Embed> {
     let mut segments = url.path_segments()?;
     let first = segments.next().unwrap_or_default();
@@ -87,30 +85,28 @@ fn spotify(url: &Url) -> Option<Embed> {
         .then(|| Embed::new("spotify", format!("{kind}/{id}")))
 }
 
-/// Pages of this instance that have a native card. The first path segment
-/// names the kind of content; the second is its ID or handle.
+/// Pages of this instance that have a native card: the list of pages
+/// ([`tokuly_core::pages`]) says what the address is of. The client asks the
+/// domain of the thing with the viewer's own permissions, so a hidden
+/// community stays hidden from whoever may not read it.
 fn tokuly(url: &Url) -> Option<Embed> {
-    let segments: Vec<&str> = url.path_segments()?.filter(|s| !s.is_empty()).collect();
-    let (kind, id) = match segments.as_slice() {
-        [handle] if handle.starts_with('@') => ("user", &handle[1..]),
-        ["video" | "watch" | "v", id, ..] => ("video", *id),
-        ["shorts" | "short", id, ..] => ("short", *id),
-        ["live", id, ..] => ("live", *id),
-        ["clip" | "clips", id, ..] => ("clip", *id),
-        ["notes" | "note", id, ..] => ("note", *id),
-        ["playlist" | "playlists", id, ..] => ("playlist", *id),
-        ["stamps", id, ..] => ("stamps", *id),
-        ["u" | "users", handle, ..] => ("user", *handle),
-        ["channel" | "c", handle, ..] => ("channel", handle.trim_start_matches('@')),
-        // Communities: the front page, a thread, an event. The client asks
-        // the community domain with the viewer's own permissions, so a
-        // hidden community stays hidden from whoever may not read it.
-        ["g", _, "t", id, ..] => ("community_thread", *id),
-        ["g", _, "events", id, ..] => ("community_event", *id),
-        ["g", handle, ..] => ("community", handle.trim_start_matches('+')),
+    let (kind, id) = pages::named(url)?;
+    let kind = match kind {
+        SubjectType::SUBJECT_TYPE_USER => "user",
+        SubjectType::SUBJECT_TYPE_CHANNEL => "channel",
+        SubjectType::SUBJECT_TYPE_VIDEO => "video",
+        SubjectType::SUBJECT_TYPE_SHORT => "short",
+        SubjectType::SUBJECT_TYPE_LIVE_STREAM => "live",
+        SubjectType::SUBJECT_TYPE_CLIP => "clip",
+        SubjectType::SUBJECT_TYPE_NOTE => "note",
+        SubjectType::SUBJECT_TYPE_PLAYLIST => "playlist",
+        SubjectType::SUBJECT_TYPE_STAMP_PACK => "stamps",
+        SubjectType::SUBJECT_TYPE_COMMUNITY => "community",
+        SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => "community_thread",
+        SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT => "community_event",
         _ => return None,
     };
-    is_slug(id).then(|| Embed::new(OWN, format!("{kind}/{id}")))
+    Some(Embed::new(OWN, format!("{kind}/{id}")))
 }
 
 /// Whether `url` points at this instance.
@@ -169,7 +165,7 @@ mod tests {
     fn this_instance_is_recognised_however_its_name_is_spelled() {
         let spellings = ["とくりー.example", "xn--y8j6b9ett.example", "XN--Y8J6B9ETT.Example", "とくりー.example."];
         for (own, host) in spellings.iter().flat_map(|own| spellings.map(|host| (own, host))) {
-            let link = Url::parse(&format!("https://{host}/video/abc")).unwrap();
+            let link = Url::parse(&format!("https://{host}/watch/abc")).unwrap();
             let found = recognise(&link, &format!("https://{own}"));
             assert_eq!(found, Some(Embed::new("tokuly", "video/abc")), "{host} on {own}");
         }
@@ -178,7 +174,7 @@ mod tests {
     #[test]
     fn own_pages_become_native_cards() {
         assert_eq!(
-            embed("https://tokuly.example/video/dQw4w9WgXcQ?t=10"),
+            embed("https://tokuly.example/watch/dQw4w9WgXcQ?t=10"),
             Some(("tokuly", "video/dQw4w9WgXcQ".into()))
         );
         assert_eq!(embed("https://tokuly.example/shorts/abc123DEF45"), Some(("tokuly", "short/abc123DEF45".into())));
@@ -187,7 +183,7 @@ mod tests {
             Some(("tokuly", "live/0190a1b2-0000-7000-8000-000000000001".into()))
         );
         assert_eq!(embed("https://tokuly.example/@alice"), Some(("tokuly", "user/alice".into())));
-        assert_eq!(embed("https://tokuly.example/channel/@games"), Some(("tokuly", "channel/games".into())));
+        assert_eq!(embed("https://tokuly.example/c/@games"), Some(("tokuly", "channel/games".into())));
         assert_eq!(embed("https://tokuly.example/notes/abc/replies"), Some(("tokuly", "note/abc".into())));
         assert_eq!(embed("https://tokuly.example/g/neko"), Some(("tokuly", "community/neko".into())));
         assert_eq!(embed("https://tokuly.example/g/neko/manage"), Some(("tokuly", "community/neko".into())));
@@ -202,9 +198,12 @@ mod tests {
         assert_eq!(embed("https://tokuly.example/g/"), None);
         assert_eq!(embed("https://tokuly.example/settings"), None);
         assert_eq!(embed("https://tokuly.example/"), None);
-        assert_eq!(embed("https://tokuly.example/video/%3Cscript%3E"), None);
+        assert_eq!(embed("https://tokuly.example/watch/%3Cscript%3E"), None);
         // Same host on another port is another site.
-        assert_eq!(embed("https://tokuly.example:8443/video/abc"), None);
+        assert_eq!(embed("https://tokuly.example:8443/watch/abc"), None);
+        // A page beside the things of its area, and an address without a page.
+        assert_eq!(embed("https://tokuly.example/notes/tags/neko"), None);
+        assert_eq!(embed("https://tokuly.example/video/abc"), None);
         assert!(is_own(&Url::parse("https://tokuly.example:443/x").unwrap(), OWN));
         assert!(is_own(&Url::parse("http://tokuly.example/x").unwrap(), OWN), "the same page, whatever the scheme");
         assert!(!is_own(&Url::parse("https://tokuly.example:8443/x").unwrap(), OWN));

@@ -427,14 +427,14 @@ impl Geo {
                     format!("{name} left a drop at {where_en}"),
                 ),
                 Localized::new("そこに行くとひらけるよ", "Go there to open it"),
-                tokuly_core::pages::map::drop(row.id),
+                tokuly_core::pages::map_drop(row.id),
             )
             .actor(user_id)
             .subject(DROP, row.id)
             .telling_where(TellsWhere {
                 where_id,
                 title: Localized::new(format!("{name}さんがドロップを置いたよ！"), format!("{name} left a drop")),
-                path: tokuly_core::pages::map::drop(row.id),
+                path: tokuly_core::pages::map_drop(row.id),
             });
             outbound::notify(&mut *tx, &notification).await?;
         }
@@ -756,7 +756,7 @@ fn drop_info(row: &DropRow, title: String) -> SubjectInfo {
         id: row.id,
         owner_id: row.user_id,
         title,
-        path: tokuly_core::pages::map::drop(row.id),
+        path: tokuly_core::pages::map_drop(row.id),
         image_url: None,
         interactions_enabled: false,
         own_replies: false,
@@ -859,7 +859,7 @@ fn drop_on_map(row: &DropRow, open: bool, found: &[&Early]) -> MapEntry {
     MapEntry {
         kind,
         summary,
-        path: tokuly_core::pages::map::drop(row.id),
+        path: tokuly_core::pages::map_drop(row.id),
         image_url: None,
         with: found.iter().map(|opening| opening.user_id).collect(),
         at: found.last().map(|opening| opening.opened_at),

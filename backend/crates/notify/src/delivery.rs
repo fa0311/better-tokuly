@@ -98,7 +98,7 @@ pub struct PushJob {
     pub title: Localized,
     pub body: Localized,
     pub image_url: Option<String>,
-    pub path: String,
+    pub path: tokuly_core::pages::PagePath,
     pub collapse_key: Option<String>,
     /// Unread inbox entries at the time the notification was recorded.
     pub badge: i64,
@@ -345,7 +345,7 @@ impl Notify {
             };
             let locale = if device.locale.is_empty() { account_locale.as_str() } else { device.locale.as_str() };
             let mut message = self.message_for(job, &links, locale);
-            preview::apply(&mut message, preview, actor_name.as_deref(), &self.core.web_url(preview::INBOX_PATH));
+            preview::apply(&mut message, preview, actor_name.as_deref(), &self.core.web_url(&preview::INBOX_PATH));
             sends.push(async move {
                 // Written down at once, not when the slowest has answered.
                 let outcome = channel.send(&device.target(), &message).await;
@@ -514,7 +514,7 @@ mod tests {
             title: Localized::same("t"),
             body: Localized::same("b"),
             image_url: None,
-            path: "/".into(),
+            path: tokuly_core::pages::HOME,
             collapse_key: None,
             badge: 0,
             data: serde_json::Value::Null,

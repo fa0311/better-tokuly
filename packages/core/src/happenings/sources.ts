@@ -287,7 +287,7 @@ export function roomHappenings(
       user: friend.user,
       at: "pin",
       startedAt: toMillis(friend.since),
-      path: venue.kind === "space" ? `/spaces/${venue.id}` : `/hangouts/${venue.id}`,
+      path: venue.kind === "space" ? `/spaces/${venue.id}` : `/spaces/hangouts/${venue.id}`,
       emoji: friend.emoji || "🎧",
       title: friend.title,
       room: `${venue.kind}:${venue.id}`,

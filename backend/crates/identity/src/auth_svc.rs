@@ -916,7 +916,7 @@ impl AuthService for Identity {
             self.core.cache.set_string(&format!("id:devcode:{user_code}"), &key, Some(DEVICE_LOGIN_TTL)).await?;
             ok(StartDeviceLoginResponse {
                 device_code,
-                verification_url: self.core.web_url(&format!("device?code={user_code}")),
+                verification_url: self.core.web_url(&tokuly_core::pages::device_code(&user_code)),
                 user_code,
                 expires_in_seconds: DEVICE_LOGIN_TTL.as_secs() as i32,
                 poll_interval_seconds: DEVICE_POLL_INTERVAL_SECONDS,

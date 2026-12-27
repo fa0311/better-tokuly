@@ -179,7 +179,7 @@ Emitted, mostly the outbound requests of `tokuly_core::outbound`:
   this domain follows it.
 - `notify.requested` — the monthly recap notice.
 - `search.changed` — a news article was stored, changed, hidden (source off),
-  taken down or pruned: documents of kind `news` (path `/news/articles/<id>`,
+  taken down or pruned: documents of kind `news` (path `/news/<id>`,
   no owner).
 - `subject.deleted` — a news article was deleted (`SUBJECT_TYPE_NEWS_ARTICLE`):
   pruned, or with its source. A takedown keeps the row as a tombstone and is

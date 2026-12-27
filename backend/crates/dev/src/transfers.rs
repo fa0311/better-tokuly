@@ -131,7 +131,7 @@ impl Dev {
                 format!("{from}さんがボット「{bot_name}」をあなたに引き継ごうとしているよ。受け取るか決めてね！"),
                 format!("{from} offers you their bot \"{bot_name}\". Accept or decline it."),
             ),
-            "/developers/bots",
+            tokuly_core::pages::DEVELOPERS_BOTS,
         )
         .actor(owner)
         .data(serde_json::json!({ "transfer_id": row.id, "bot_id": bot.user_id }));

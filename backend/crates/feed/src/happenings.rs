@@ -366,7 +366,7 @@ fn only_on_map(place: &Where, entry: MapEntry) -> ActivityRow {
         with_user_ids: entry.with,
         summary_ja: entry.summary.ja,
         summary_en: entry.summary.en,
-        path: entry.path,
+        path: entry.path.into(),
         image_url: entry.image_url,
         where_id: Some(place.id),
         needs_where: false,

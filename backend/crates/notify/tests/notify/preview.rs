@@ -173,7 +173,7 @@ async fn sender_only_never_names_an_actor_the_full_text_leaves_out() {
         "stamp.pack.sold",
         tokuly_core::outbound::Localized::new("スタンプが売れたよ！", "You sold a stamp pack!"),
         tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ！ +90コイン", "Someone bought “ねこ”. +90 coins"),
-        "/stamps/studio",
+        tokuly_core::pages::STAMPS_STUDIO,
     )
     .unnamed_actor(buyer.id);
     let job = ctx.deliver_for_push(&request).await;
@@ -195,7 +195,7 @@ async fn the_inbox_never_returns_an_unnamed_actor() {
         "stamp.pack.sold",
         tokuly_core::outbound::Localized::new("スタンプが売れたよ！", "You sold a stamp pack!"),
         tokuly_core::outbound::Localized::new("「ねこ」が購入されたよ！ +90コイン", "Someone bought “ねこ”. +90 coins"),
-        "/stamps/studio",
+        tokuly_core::pages::STAMPS_STUDIO,
     )
     .unnamed_actor(buyer.id)
     .collapse("stamp.pack.sold:ねこ");

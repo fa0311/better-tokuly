@@ -16,7 +16,7 @@ use tokuly_social::graph;
 use super::{CommentRow, find};
 use crate::{
     Engagement,
-    subjects::{SubjectKey, comment_path, is_absent},
+    subjects::{SubjectKey, is_absent},
 };
 
 /// Days a removed text is kept, counted from its removal.
@@ -270,7 +270,7 @@ impl Engagement {
             id: comment_id,
             owner_id: author_id,
             title: report_title(&entries(edits, now)),
-            path: comment_path(&subject.path, comment_id),
+            path: subject.path.at_comment(comment_id),
             image_url: None,
             interactions_enabled: false,
             own_replies: false,

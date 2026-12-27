@@ -14,7 +14,7 @@ use tokuly_proto::social::{SocialEvent, social_event::Event as Push};
 use crate::{audience, copy, graph, reach};
 
 /// Where a person answers the requests to follow them.
-const REQUESTS_PATH: &str = "/friends/follow-requests";
+const REQUESTS_PATH: tokuly_core::pages::PagePath = tokuly_core::pages::FOLLOW_REQUESTS;
 
 /// The account's setting lets this follower through. Only this module makes one.
 #[derive(Debug)]

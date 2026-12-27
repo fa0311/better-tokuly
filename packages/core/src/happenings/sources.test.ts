@@ -248,7 +248,7 @@ describe("together", () => {
     ];
     expect(roomHappenings(friends, { kind: "space", id: "s" })).toMatchObject([
       { kind: "together", user: aoi, room: "space:s", path: "/spaces/s" },
-      { kind: "room", room: "hangout:h", path: "/hangouts/h" },
+      { kind: "room", room: "hangout:h", path: "/spaces/hangouts/h" },
     ]);
     expect(roomHappenings(friends, null).map(({ kind }) => kind)).toEqual(["room", "room"]);
     expect([...openRooms(undefined, friends, null)]).toEqual(["space:s", "hangout:h"]);
