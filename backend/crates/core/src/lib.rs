@@ -51,6 +51,7 @@ pub mod model_calls;
 pub mod models;
 pub mod origins;
 pub mod outbound;
+pub mod outings;
 pub mod page;
 pub mod pages;
 pub mod presence;

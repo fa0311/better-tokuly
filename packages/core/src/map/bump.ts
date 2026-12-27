@@ -8,11 +8,12 @@ import type { OwnPosition } from "./reporting";
 export const PRECISE_ENOUGH_METERS = 100;
 
 /** Why the server would refuse a claim, as far as the client can tell before asking. */
-export type ClaimProblem = "LOCATION_NOT_VERIFIED" | "LOCATION_TOO_COARSE";
+const CLAIM_PROBLEMS = ["LOCATION_NOT_VERIFIED", "LOCATION_TOO_COARSE", "LOCATION_MOCKED"] as const;
+export type ClaimProblem = (typeof CLAIM_PROBLEMS)[number];
 
 /** The refusal reasons nearby discovery and bumps can answer with. */
 export function claimProblem(reason: string | undefined): ClaimProblem | null {
-  return reason === "LOCATION_NOT_VERIFIED" || reason === "LOCATION_TOO_COARSE" ? reason : null;
+  return CLAIM_PROBLEMS.find((problem) => problem === reason) ?? null;
 }
 
 const TRIES = 4;

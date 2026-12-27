@@ -30,6 +30,7 @@ use crate::{
     livekit::LiveKit,
     mail::{self, Mailer},
     model_calls::ModelCalls,
+    outings::Outings,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
     staff_looks::StaffLooks,
@@ -92,6 +93,8 @@ pub struct CoreInner {
     pub wheres: Wheres,
     /// How many comments a subject has for one reader.
     pub comment_counts: CommentCounts,
+    /// Where plans lead and who is in them, for trips to one.
+    pub outings: Outings,
     pub flags: Flags,
     /// Whether a domain asked for per-view events (see [`crate::view_events`]).
     pub view_events: ViewEvents,
@@ -178,6 +181,7 @@ impl Core {
             exporters: Exporters::default(),
             wheres: Wheres::default(),
             comment_counts: CommentCounts::default(),
+            outings: Outings::default(),
             topic_guards: TopicGuards::default(),
             cfg,
             keys,

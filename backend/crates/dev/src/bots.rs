@@ -35,7 +35,7 @@ use crate::{
     images::{ImageChange, bot_avatar_holder},
     lock_limit,
     secrets::SecretKind,
-    tokens::{NewToken, TokenRow},
+    tokens::NewToken,
 };
 
 /// Locks the `dev_bots` row of a bot that must still be `owner`'s (and not
@@ -168,7 +168,7 @@ impl Dev {
         if let Ok(images) = self.images() {
             images.release(&mut tx, &bot_avatar_holder(bot_id)).await?;
         }
-        sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM dev_webhook_holders WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM dev_tokens WHERE user_id = $1").bind(bot_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM dev_bot_transfers WHERE bot_id = $1 AND accepted_at IS NULL")
             .bind(bot_id)
@@ -382,7 +382,7 @@ impl BotService for Dev {
             let bot = self.owned_bot(parse_id(request.bot_id)?, owner).await?;
             // A bot has a handful of tokens at most: one page holds them all.
             let rows = self.list_tokens(bot.user_id, "bot", &Page { limit: 200, cursor: None }).await?;
-            ok(ListBotTokensResponse { tokens: rows.iter().map(TokenRow::to_proto).collect(), ..Default::default() })
+            ok(ListBotTokensResponse { tokens: self.listed_tokens(&rows).await?, ..Default::default() })
         })
         .await
     }

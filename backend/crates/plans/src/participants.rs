@@ -22,7 +22,7 @@ use tokuly_proto::{
 use tokuly_social::graph;
 
 use crate::{
-    Plans, copy, input, people,
+    Plans, copy, input, outing, people,
     plan::{
         Access, ParticipantRow, PlanRow, counts_of, load_access, participant_columns, participant_ids, plan_changed,
         plan_path,
@@ -159,6 +159,9 @@ impl Plans {
             self.cfg.max_participants
         );
         self.invite(&mut tx, &access.plan, user_id, &invitees).await?;
+        if !invitees.is_empty() {
+            outing::people_changed(&mut tx, plan_id).await?;
+        }
         tx.commit().await?;
 
         self.push(invitees.iter().copied(), plan_changed(plan_id, PlanChange::PLAN_CHANGE_INVITED)).await;
@@ -233,6 +236,9 @@ impl Plans {
                     .subject(SubjectType::SUBJECT_TYPE_PLAN, plan_id)
                     .collapse(format!("plans.rsvp:{plan_id}"));
             outbound::notify(&mut *tx, &request).await?;
+        }
+        if (outcome == Rsvp::RSVP_DECLINED) != (previous == Rsvp::RSVP_DECLINED) {
+            outing::people_changed(&mut tx, plan_id).await?;
         }
         // Giving up a place lets the next person in.
         let promoted = if previous == Rsvp::RSVP_GOING && outcome != Rsvp::RSVP_GOING {
@@ -356,6 +362,7 @@ impl Plans {
             .bind(target.user_id)
             .execute(&mut *conn)
             .await?;
+        outing::people_changed(conn, plan.id).await?;
         // They keep the right to report what they were shown (see `subject`).
         sqlx::query(
             "INSERT INTO plan_past_participants (plan_id, user_id, invited_by, title, left_by_choice) VALUES ($1, $2, $3, $4, $5)
@@ -469,6 +476,8 @@ impl Plans {
                 .bind(target)
                 .execute(&mut *tx)
                 .await?;
+            // Somebody who had declined is in it again.
+            outing::people_changed(&mut tx, plan_id).await?;
             access.plan.host_id = target;
         } else {
             sqlx::query("UPDATE plan_participants SET role = $3 WHERE plan_id = $1 AND user_id = $2")

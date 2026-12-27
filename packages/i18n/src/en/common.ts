@@ -26,6 +26,7 @@ export default {
     later: "Not for what is posted later",
     looking: "Looking for where you are…",
     noPosition: "Your position has not arrived",
+    mocked: "Another app is setting your location",
     hidden: "Off, because you're in ghost mode",
   },
   adultsOnly: {

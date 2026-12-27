@@ -181,7 +181,7 @@ once ([frame delivery](#frame-delivery)). The clients' half:
 4. **Versions only where order is lost.** Frames on one connection are in order,
    so rules 1 and 2 need nothing from the server. A version is needed where
    frames may be dropped or overtake each other, or one value has several
-   writers: the map's `removalSequence` and snapshot tickets (droppable pins),
+   writers: the map's `removalSequence`, `locationReadSequence` and snapshot tickets (droppable pins),
    the `readNumber` of what is on it (happenings, gatherings) and the `goneReadNumber` of what leaves it
    ([geo](geo.md#what-leaves-a-map-says-so)), the `revision` of a trip and of the wallet, chat `seq` /
    `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
