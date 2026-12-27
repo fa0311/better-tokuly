@@ -5,7 +5,7 @@
 //! [`ReadThrough`]; the database is read at most once a minute per token,
 //! and never for a string that is not a well-formed token (the checksum
 //! settles that for free). Everything that ends a token's life — revocation,
-//! a ban, a deleted application — has the answer forgotten, so it takes
+//! a ban, a changed password, a deleted application — has the answer forgotten, so it takes
 //! effect with the next request rather than when the entry expires, and a
 //! request that read the database a moment before cannot put its "valid"
 //! back. Without Valkey every token is judged against the database.
@@ -28,8 +28,8 @@ use crate::{
 };
 
 /// How long a valid answer is trusted before the database is asked again.
-/// Bounds how long a change that is not announced here (an account
-/// suspended by identity, a password change) takes to reach a token.
+/// Bounds how long a change takes to reach a token while the event about it
+/// is late.
 const VALID_TTL: Duration = Duration::from_secs(60);
 /// Unknown strings are remembered briefly, so guessing does not reach the database.
 const INVALID_TTL: Duration = Duration::from_secs(30);
@@ -154,12 +154,20 @@ struct AccessLookup {
 impl Dev {
     /// A fingerprint of an account's password hash. A token remembers the
     /// one of its creator; a different one later means the password changed.
+    ///
+    /// One rule, a token is good for the password it was made under, applied
+    /// in two places. [`Self::token_verdict`] compares on every look at the
+    /// database, which alone refuses a token between the change and the
+    /// arrival of its event, and one whose creation read the old password and
+    /// committed after the event was handled. `identity.user.password_changed`
+    /// revokes the rows and has the kept answers forgotten
+    /// ([`Self::on_password_changed`]).
     pub(crate) fn password_mark(&self, password_hash: Option<&str>) -> Option<String> {
         self.password_marks(password_hash).into_iter().next()
     }
 
     /// [`Self::password_mark`] under the current and the previous TOKULY_SECRET.
-    fn password_marks(&self, password_hash: Option<&str>) -> Vec<String> {
+    pub(crate) fn password_marks(&self, password_hash: Option<&str>) -> Vec<String> {
         let Some(hash) = password_hash else { return Vec::new() };
         self.core.keys.macs("dev/password-mark", hash.as_bytes()).iter().map(|mark| hex::encode(&mark[..16])).collect()
     }
@@ -234,7 +242,7 @@ impl Dev {
             // The creator's password changed since the token was made:
             // whoever made the token may no longer be who holds the account.
             // The same goes for every other token made under the old password.
-            self.revoke_tokens_with_stale_password(row.created_by, current_mark).await?;
+            self.revoke_tokens_with_stale_password(row.created_by).await?;
             return Ok(Verdict::Revoked);
         }
         if self.identity.held_for_email(row.creator_confirmed) {
