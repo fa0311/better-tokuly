@@ -339,3 +339,67 @@ async fn a_commit_says_what_it_does() {
     let restart = CommitRequest { commit: vec![], restart: true, ..whole };
     assert_eq!(ctx.commit_with(&hana.user, restart).await, Ok(2));
 }
+
+/// [`commit`], after which the group has a name with this digest.
+fn named(id: &str, by: &Member, epoch: i64, devices: &[&str], digest: u8) -> CommitRequest {
+    CommitRequest { name_digest: vec![digest; 32], ..commit(id, &by.device, epoch, devices, vec![]) }
+}
+
+async fn renames(ctx: &Ctx, id: &str, user: &TestUser) -> Vec<(String, String)> {
+    let page = ctx.latest(user, id).await;
+    page.iter()
+        .filter(|message| message.system.r#type == SystemEventType::SYSTEM_EVENT_TYPE_GROUP_RENAMED)
+        .map(|message| (message.system.actor.id().to_owned(), message.system.text.clone()))
+        .collect()
+}
+
+#[tokio::test]
+async fn only_the_owner_and_admins_name_a_secret_group_and_the_server_sees_a_digest() {
+    let ctx = start_with(enabled()).await;
+    let (id, [hana, sora, riku]) = ctx.secret_group().await;
+    let everyone = [hana.device.as_str(), &sora.device, &riku.device];
+    assert_eq!(ctx.mls_group(&sora.user, &id).await.name_digest, b"");
+    assert_eq!(ctx.commit_with(&sora.user, named(&id, &sora, 1, &everyone, 1)).await, Err("NOT_ALLOWED".into()));
+    let short = CommitRequest { name_digest: vec![1; 31], ..commit(&id, &hana.device, 1, &everyone, vec![]) };
+    assert_eq!(ctx.commit_with(&hana.user, short).await, Err("COMMIT_INVALID".into()));
+    assert_eq!(ctx.commit_with(&hana.user, named(&id, &hana, 1, &everyone, 1)).await, Ok(2));
+    assert_eq!(ctx.mls_group(&sora.user, &id).await.name_digest, [1; 32]);
+    // Who did it is a line for everybody; what it is called now is not in it.
+    assert_eq!(renames(&ctx, &id, &riku.user).await, [(hana.user.id.to_string(), String::new())]);
+
+    // Anybody changes the group under the name it has, and starts it over without; none of that is a new name.
+    assert_eq!(ctx.commit_with(&sora.user, named(&id, &sora, 2, &everyone, 1)).await, Ok(3));
+    let over = CommitRequest { commit: vec![], restart: true, ..commit(&id, &riku.device, 3, &everyone, vec![]) };
+    assert_eq!(ctx.commit_with(&riku.user, over.clone()).await, Ok(4));
+    assert_eq!(ctx.mls_group(&sora.user, &id).await.name_digest, [1; 32]);
+    // Whoever knows it puts it back, but no other one, also not by starting over.
+    let other = CommitRequest { epoch: 4, name_digest: vec![2; 32], ..over };
+    assert_eq!(ctx.commit_with(&riku.user, other).await, Err("NOT_ALLOWED".into()));
+    assert_eq!(ctx.commit_with(&riku.user, named(&id, &riku, 4, &everyone, 1)).await, Ok(5));
+    assert_eq!(renames(&ctx, &id, &riku.user).await.len(), 1);
+    let request = ListCommitsRequest { conversation_id: id.clone(), from_epoch: 1, ..Default::default() };
+    let commits: ListCommitsResponse = ctx.call("SecretTalk", "ListCommits", &sora.user, &request).await.unwrap();
+    let told: Vec<_> = commits.commits.iter().map(|commit| commit.name_digest.first().copied()).collect();
+    assert_eq!(told, [Some(1), Some(1), None, Some(1)]);
+}
+
+#[tokio::test]
+async fn a_name_is_given_to_no_group_that_somebody_who_is_gone_can_still_read() {
+    let ctx = start_with(enabled()).await;
+    let (id, [hana, sora, riku]) = ctx.secret_group().await;
+    ctx.try_remove(&hana.user, &id, &riku.user).await.unwrap();
+    let left = [hana.device.as_str(), &sora.device];
+    // The commit is encrypted for the epoch it is made in, which has Riku's device.
+    assert_eq!(ctx.commit_with(&hana.user, named(&id, &hana, 1, &left, 1)).await, Err("GROUP_CHANGED".into()));
+    assert_eq!(ctx.commit_with(&hana.user, commit(&id, &hana.device, 1, &left, vec![])).await, Ok(2));
+    assert_eq!(ctx.commit_with(&hana.user, named(&id, &hana, 2, &left, 1)).await, Ok(3));
+}
+
+#[tokio::test]
+async fn a_secret_talk_of_two_has_no_name() {
+    let ctx = start_with(enabled()).await;
+    let (a, _, talk) = ctx.open_secret().await;
+    let device = ctx.device(&a).await;
+    let request = CommitRequest { name_digest: vec![1; 32], ..commit(&talk, &device, 0, &[&device], vec![]) };
+    assert_eq!(ctx.commit_with(&a, request).await, Err("COMMIT_INVALID".into()));
+}

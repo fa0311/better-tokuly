@@ -9,6 +9,7 @@ import { api, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { NewChatScreen } from "../new-chat-screen";
 import { NewGroupScreen } from "../new-group-screen";
+import { secretTalks } from "../secret/talk";
 
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
@@ -63,7 +64,9 @@ beforeEach(() => {
       getCapabilities: () => readCapabilities(),
     }),
   } as never);
-  useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me: {} } as never });
+  useSessionStore.setState({
+    state: { status: "signedIn", sessionId: "s1", me: { user: { id: "me" } } } as never,
+  });
 });
 
 const show = (page: ReactElement) =>
@@ -147,10 +150,9 @@ test("a refusal of the server stands where it belongs, and what was chosen stays
   expect(screen.getByTestId("group-members-line")).toHaveTextContent(/2/);
 });
 
-test("a secret group is only its members, up to a limit of its own", async () => {
+test("a secret group is its members, up to a limit of its own, and needs no name", async () => {
   await show(<NewGroupScreen kind="secret" />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
-  expect(screen.queryByTestId("group-name")).toBeNull();
   expect(screen.queryByTestId("group-icon")).toBeNull();
   // Two may be in one here, the maker among them.
   await waitFor(() => expect(screen.getByTestId("pick-ren")).toBeDisabled());
@@ -160,6 +162,16 @@ test("a secret group is only its members, up to a limit of its own", async () =>
   );
   expect(startSecretGroup).toHaveBeenCalledWith({ memberIds: ["aoi"] });
   expect(createGroup).not.toHaveBeenCalled();
+});
+
+test("the name of a secret group is given by this phone, and never told to the server", async () => {
+  const rename = jest.spyOn(secretTalks, "rename").mockResolvedValue();
+  await show(<NewGroupScreen kind="secret" />);
+  await fireEvent.press(await screen.findByTestId("pick-aoi"));
+  await fireEvent.changeText(screen.getByTestId("group-name"), " 旅 ");
+  await fireEvent.press(screen.getByTestId("group-create"));
+  await waitFor(() => expect(rename).toHaveBeenCalledWith("s1", "me", "旅"));
+  expect(startSecretGroup).toHaveBeenCalledWith({ memberIds: ["aoi"] });
 });
 
 test("people who cannot be together are refused at the choice of them, without saying who", async () => {

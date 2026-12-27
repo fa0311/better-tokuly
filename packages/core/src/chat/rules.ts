@@ -24,6 +24,13 @@ export const groupNameRule = textRule({
   pattern: NO_CONTROLS,
 });
 
+/** The name a secret group is started with: it may have none. */
+export const secretGroupNameRule = textRule({
+  max: GROUP_NAME_MAX,
+  reason: "GROUP_NAME_INVALID",
+  pattern: NO_CONTROLS,
+});
+
 /** Which field a refusal of a group's new name is about. */
 export const RENAME_FIELD_OF_REASON = { GROUP_NAME_INVALID: "name" } as const;
 /** Which field a refusal of the people for a group is about, a new one or one that is there. */

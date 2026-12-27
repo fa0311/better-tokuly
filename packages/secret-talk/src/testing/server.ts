@@ -29,7 +29,10 @@ export class FakeServer {
   private keyPackages = new Map<string, Array<{ id: string } & NewKeyPackage>>();
   /** A server that hands out KeyPackages also after their end. */
   servesExpired = false;
-  private groups = new Map<string, { epoch: number; users: string[]; open: boolean }>();
+  private groups = new Map<
+    string,
+    { epoch: number; users: string[]; open: boolean; managers: string[]; nameDigest: Uint8Array }
+  >();
   private commits = new Map<string, TakenCommit[]>();
   private welcomes = new Map<string, WelcomeIn>();
   private messages = new Map<string, WireMessage[]>();
@@ -59,7 +62,9 @@ export class FakeServer {
 
   groupTalk(users: string[], open = true): string {
     const id = this.id();
-    this.groups.set(id, { epoch: 0, users, open });
+    // Whoever is named first made it.
+    const managers = users.slice(0, 1);
+    this.groups.set(id, { epoch: 0, users, open, managers, nameDigest: new Uint8Array() });
     this.messages.set(id, []);
     return id;
   }
@@ -208,7 +213,8 @@ export class FakeServer {
       },
       getGroup: async (conversationId) => {
         const group = this.group(conversationId, userId);
-        return { epoch: group.epoch, open: group.open, devices: this.groupDevices(conversationId) };
+        const { epoch, open, nameDigest } = group;
+        return { epoch, open, nameDigest, devices: this.groupDevices(conversationId) };
       },
       listDeviceKeys: async (conversationId, deviceIds) => {
         const { users } = this.group(conversationId, userId);
@@ -242,7 +248,7 @@ export class FakeServer {
         return out;
       },
       commit: async (conversationId, deviceId, made) => {
-        const { epoch, commit, restart, deviceIds, welcome, welcomed } = made;
+        const { epoch, commit, restart, deviceIds, welcome, welcomed, nameDigest } = made;
         const group = this.group(conversationId, userId);
         this.own(userId, deviceId);
         if (!group.open) throw new SecretApiError("REQUEST_PENDING");
@@ -252,9 +258,18 @@ export class FakeServer {
           throw new SecretApiError("WELCOME_INVALID");
         if (group.epoch !== epoch) throw new SecretApiError("STALE_EPOCH");
         this.ensureBelong(conversationId, deviceIds);
-        group.epoch += 1;
         const list = this.commits.get(conversationId) ?? [];
-        list.push({ epoch, commit, restart, deviceId, deviceIds });
+        const last = list.at(-1);
+        const same = (a: Uint8Array, b?: Uint8Array) => String(a) === String(b);
+        if (nameDigest.length) {
+          if (!restart && !same(nameDigest, last?.nameDigest))
+            this.ensureBelong(conversationId, last?.deviceIds ?? []);
+          if (!same(nameDigest, group.nameDigest) && !group.managers.includes(userId))
+            throw new SecretApiError("NOT_ALLOWED");
+          group.nameDigest = nameDigest;
+        }
+        group.epoch += 1;
+        list.push({ epoch, commit, restart, deviceId, deviceIds, nameDigest });
         this.commits.set(conversationId, list);
         for (const added of welcomed)
           this.welcomes.set(`${added.deviceId}|${conversationId}`, {
@@ -440,4 +455,22 @@ export async function texts(c: Client): Promise<string[]> {
 
 export async function plainOf(c: Client, messageId: string): Promise<Plain | undefined> {
   return (await c.engine.read(c.conversationId)).get(messageId);
+}
+
+/** Whether `secret` is somewhere in what the server was told, as bytes, as text or as base64. */
+export function toldOf(heard: unknown, secret: Uint8Array): boolean {
+  if (typeof heard === "string")
+    return (
+      heard.includes(Buffer.from(secret).toString("base64")) ||
+      toldOf(new TextEncoder().encode(heard), secret)
+    );
+  if (heard instanceof Uint8Array) {
+    const bytes = Buffer.from(heard);
+    return (
+      bytes.includes(Buffer.from(secret)) || bytes.includes(Buffer.from(secret).toString("base64"))
+    );
+  }
+  if (heard && typeof heard === "object")
+    return Object.values(heard).some((value) => toldOf(value, secret));
+  return false;
 }

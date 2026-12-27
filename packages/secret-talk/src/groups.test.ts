@@ -1,8 +1,18 @@
 import * as mls from "ts-mls";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type NewCommit, SecretApiError, SecretEngine } from "./engine";
+import { type NewCommit, SecretApiError, SecretEngine, type TakenCommit } from "./engine";
+import { encodeName, NAME_EXTENSION, namesIn } from "./name";
 import type { SecretStore } from "./store";
-import { type Client, client, FakeServer, plainOf, say, sync, texts } from "./testing/server";
+import {
+  type Client,
+  client,
+  FakeServer,
+  plainOf,
+  say,
+  sync,
+  texts,
+  toldOf,
+} from "./testing/server";
 import { desk, STORES } from "./testing/stores";
 
 const person = (n: number) => `0a000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -301,6 +311,7 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
       deviceIds: [server.deviceOf("s0"), own],
       welcome: new Uint8Array(),
       welcomed: [],
+      nameDigest: new Uint8Array(),
     };
     // The truth would be refused.
     await expect(
@@ -367,6 +378,207 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     await sync(hana);
     expect(await number(hana, sora)).not.toBe(withSora);
     expect(await marks()).toEqual({ [SORA]: false, [RIKU]: false });
+  });
+
+  describe("and its name", () => {
+    const nameOf = async (c: Client) => (await namesIn(c.store))[talk];
+    const stateOf = async (c: Client) => {
+      const record = await c.store.get<{ state: Uint8Array }>(`group/${talk}`);
+      return mls.decode(mls.clientStateDecoder, record?.state as Uint8Array) as mls.ClientState;
+    };
+    const suite = () => mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+    const openContext = async () => ({
+      cipherSuite: await suite(),
+      authService: mls.unsafeTestingAuthenticationService,
+    });
+    const commits = () => server.session(HANA, "s0").listCommits(talk, 0);
+
+    /** KeyPackages of an app from before there were names, in the place of the device's own. */
+    async function asOldApp(c: Client, session: string) {
+      const cs = await suite();
+      const kept = await c.store.get<{ id: string; signKey: Uint8Array; publicKey: Uint8Array }>(
+        "device",
+      );
+      if (!kept) throw new Error("no device");
+      const seconds = BigInt(Math.floor(Date.now() / 1000));
+      const made = await mls.generateKeyPackageWithKey({
+        credential: {
+          credentialType: mls.defaultCredentialTypes.basic,
+          identity: new TextEncoder().encode(`${c.userId}:${kept.id}`),
+        },
+        cipherSuite: cs,
+        signatureKeyPair: { signKey: kept.signKey, publicKey: kept.publicKey },
+        lifetime: { notBefore: seconds - 60n, notAfter: seconds + 86_400n },
+      });
+      const keyPackage = mls.encode(mls.keyPackageEncoder, made.publicPackage);
+      server.replacePackages(server.deviceOf(session), [
+        { keyPackage, expiresAt: Date.now() + 86_400_000 },
+      ]);
+    }
+
+    it("is read by everyone in it and who joins later, and by nobody else", async () => {
+      const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+      const names = ["旅", "🏝".repeat(50), "旅"];
+      for (const name of names) {
+        await hana.engine.rename(talk, name);
+        for (const c of [sora, riku]) await sync(c);
+        for (const c of [hana, sora, riku]) expect(await nameOf(c)).toBe(name);
+      }
+      server.addMember(talk, YUI);
+      const yui = await device(YUI, "y1");
+      await sync(sora);
+      expect(await sync(yui)).toBe("ready");
+      expect(await nameOf(yui)).toBe("旅");
+      await say(yui, "hello");
+      await sync(hana);
+      expect(await texts(hana)).toEqual(["hello"]);
+
+      for (const name of names)
+        expect(toldOf(server.heard, new TextEncoder().encode(name))).toBe(false);
+      const [, first, second, third] = await commits();
+      // One letter or fifty: the server sees no difference, nor that a name came back.
+      expect(second?.commit).toHaveLength(first?.commit.length as number);
+      expect(third?.nameDigest).toHaveLength(32);
+      expect(third?.nameDigest).not.toEqual(first?.nameDigest);
+      // A commit that is no private message would have it in the clear.
+      for (const { commit } of [first, second, third] as TakenCommit[])
+        expect(mls.decode(mls.mlsMessageDecoder, commit)?.wireformat).toBe(
+          mls.wireformats.mls_private_message,
+        );
+    });
+
+    it("is not changed twice for the same name", async () => {
+      const [hana] = (await groupOf(HANA, SORA)) as [Client];
+      await hana.engine.rename(talk, "trip");
+      const epoch = server.epoch(talk);
+      await hana.engine.rename(talk, "trip");
+      expect(server.epoch(talk)).toBe(epoch);
+    });
+
+    it("is changed by the owner and admins, and no device follows somebody who does it all the same", async () => {
+      const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+      await hana.engine.rename(talk, "trip");
+      await sync(sora);
+      await expect(sora.engine.rename(talk, "Sora's")).rejects.toMatchObject({
+        reason: "NOT_ALLOWED",
+      });
+      expect(await nameOf(sora)).toBe("trip");
+
+      // Sora's app says that the name stays, and gives another one.
+      const state = await stateOf(sora);
+      const { commit } = await mls.createCommit({
+        context: await openContext(),
+        state,
+        extraProposals: [
+          {
+            proposalType: mls.defaultProposalTypes.group_context_extensions,
+            groupContextExtensions: {
+              extensions: [
+                mls.makeCustomExtension({
+                  extensionType: NAME_EXTENSION,
+                  extensionData: encodeName("Sora's"),
+                }),
+              ],
+            },
+          },
+        ],
+      });
+      const last = (await commits()).at(-1) as TakenCommit;
+      await server.session(SORA, "s1").commit(talk, server.deviceOf("s1"), {
+        epoch: server.epoch(talk),
+        commit: mls.encode(mls.mlsMessageEncoder, commit),
+        restart: false,
+        deviceIds: last.deviceIds,
+        welcome: new Uint8Array(),
+        welcomed: [],
+        nameDigest: last.nameDigest,
+      });
+      // They start over, under the name they had.
+      await sync(hana);
+      expect(await sync(riku)).toBe("ready");
+      for (const c of [hana, riku]) expect(await nameOf(c)).toBe("trip");
+      await say(riku, "still here");
+      await sync(hana);
+      expect((await texts(hana)).at(-1)).toBe("still here");
+    });
+
+    it("comes back after the group started over on a device that did not know it", async () => {
+      const [hana, sora] = (await groupOf(HANA, SORA)) as [Client, Client];
+      await hana.engine.rename(talk, "trip");
+      await sync(sora);
+      // Every device of the group is signed out; Sora's phone never was in it.
+      for (const session of ["s0", "s1"]) server.signOut(session);
+      const phone = await device(SORA, "phone");
+      expect(await sync(phone)).toBe("ready");
+      expect(await nameOf(phone)).toBeUndefined();
+      // Hana's browser is a new device, which kept the name.
+      await hana.engine.prepare();
+      await sync(phone);
+      expect(await sync(hana)).toBe("ready");
+      await sync(phone);
+      for (const c of [hana, phone]) expect(await nameOf(c)).toBe("trip");
+    });
+
+    it("does not come back when the group has another one since", async () => {
+      const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+      await hana.engine.rename(talk, "trip");
+      await sync(riku);
+      await hana.engine.rename(talk, "secret trip");
+      for (const session of ["s0", "s1", "s2"]) server.signOut(session);
+      // Riku starts it over with an old name in hand.
+      await riku.engine.prepare();
+      expect(await sync(riku)).toBe("ready");
+      expect(await sync(riku)).toBe("ready");
+      expect(await nameOf(riku)).toBeUndefined();
+      await sora.engine.prepare();
+      await sync(riku);
+      await sync(sora);
+      expect(await nameOf(sora)).toBeUndefined();
+    });
+
+    it("is given once who was removed is out, who cannot read it", async () => {
+      const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
+      await sync(riku);
+      const kept = await stateOf(riku);
+      server.removeMember(talk, RIKU);
+      await hana.engine.rename(talk, "without Riku");
+      await sync(sora);
+      expect(await nameOf(sora)).toBe("without Riku");
+      const { commit } = (await commits()).at(-1) as TakenCommit;
+      await expect(
+        mls.processMessage({
+          context: await openContext(),
+          state: kept,
+          message: mls.decode(mls.mlsMessageDecoder, commit) as mls.MlsPrivateMessage,
+        }),
+      ).rejects.toThrow();
+      // Riku's app is told, and forgets what the group was called.
+      await riku.engine.left(talk);
+      expect(await nameOf(riku)).toBeUndefined();
+    });
+
+    it("waits for a device whose app knows no names, and keeps one out until it does", async () => {
+      talk = server.groupTalk([HANA, SORA]);
+      const hana = await device(HANA, "s0");
+      const sora = await device(SORA, "s1");
+      await asOldApp(sora, "s1");
+      await sync(hana);
+      expect(await peopleIn(hana)).toEqual([HANA, SORA]);
+      await expect(hana.engine.rename(talk, "trip")).rejects.toMatchObject({
+        reason: "SECRET_NAME_NOT_YET",
+      });
+      server.signOut("s1");
+      await hana.engine.rename(talk, "trip");
+      const phone = await device(SORA, "phone");
+      await asOldApp(phone, "phone");
+      await sync(hana);
+      expect(await peopleIn(hana)).toEqual([HANA]);
+      // The app is updated: it looks after its KeyPackages, and is let in.
+      await phone.engine.prepare();
+      await sync(hana);
+      expect(await sync(phone)).toBe("ready");
+      expect(await nameOf(phone)).toBe("trip");
+    });
   });
 
   it("holds twenty people, and one commit takes several of them out", async () => {

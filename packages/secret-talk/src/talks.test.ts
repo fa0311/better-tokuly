@@ -225,6 +225,7 @@ describe("the way to them", () => {
         opened.push({ userId, talks });
         return talks;
       },
+      names: async () => ({}),
       change: (update) => {
         state = { ...state, ...update(state) };
       },
@@ -246,7 +247,7 @@ describe("the way to them", () => {
 
   it("does not load for a message of a talk nobody opened, but does to drop an unsent one", async () => {
     const open = vi.fn(async () => setUp().talks);
-    const client = new SecretClient({ open, change: () => {} });
+    const client = new SecretClient({ open, names: async () => ({}), change: () => {} });
     client.messageChanged(create(chat.MessageSchema, { id: "m", conversationId: TALK }), ME);
     client.resynchronize();
     expect(open).not.toHaveBeenCalled();
@@ -255,5 +256,42 @@ describe("the way to them", () => {
       ME,
     );
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the names once, without the cryptography, and has the store to itself meanwhile", async () => {
+    let state: SecretState = noSecrets();
+    const order: string[] = [];
+    let read: (names: Record<string, string>) => void = () => {};
+    const names = vi.fn(
+      () =>
+        new Promise<Record<string, string>>((resolve) => {
+          read = (kept) => {
+            order.push("read");
+            resolve(kept);
+          };
+        }),
+    );
+    const client = new SecretClient({
+      open: async () => {
+        order.push("open");
+        return setUp().talks;
+      },
+      names,
+      change: (update) => {
+        state = { ...state, ...update(state) };
+      },
+    });
+    client.readNames(ME);
+    client.readNames(ME);
+    client.sync(TALK, [ME], ME);
+    // Said by a group meanwhile, so newer than what was kept.
+    state = { ...state, names: { b: "new" } };
+    read({ a: "trip", b: "old" });
+    await vi.waitFor(() => expect(order).toEqual(["read", "open"]));
+    expect(names).toHaveBeenCalledTimes(1);
+    expect(state).toMatchObject({ names: { a: "trip", b: "new" }, namesRead: true });
+    await client.close();
+    client.readNames(ME);
+    expect(names).toHaveBeenCalledTimes(2);
   });
 });

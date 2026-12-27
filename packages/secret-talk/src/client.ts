@@ -18,12 +18,16 @@ export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile, Sealed
 export interface SecretClientOptions<Stored extends StoredBytes = StoredBytes> {
   /** Loads the cryptography and makes the account's talks; asked again after a failure. */
   open(userId: string): Promise<SecretTalks<Stored>>;
+  /** Reads what the account's groups are called (`namesIn`), without the cryptography. */
+  names(userId: string): Promise<Record<string, string>>;
   /** Changes the state the screens read. */
   change(update: (state: SecretState) => Partial<SecretState>): void;
 }
 
 export class SecretClient<Stored extends StoredBytes = StoredBytes> {
   private current: { userId: string; talks: Promise<SecretTalks<Stored>> } | undefined;
+  /** The names being read, or read: the store is open for them meanwhile. */
+  private named: { userId: string; done: Promise<void> } | undefined;
 
   constructor(private readonly options: SecretClientOptions<Stored>) {}
 
@@ -68,6 +72,35 @@ export class SecretClient<Stored extends StoredBytes = StoredBytes> {
   /** The connection is back: the talks opened since the app started read what they missed. */
   resynchronize(): void {
     void this.current?.talks.then((talks) => talks.resynchronize()).catch(() => {});
+  }
+
+  /**
+   * Reads what the account's groups are called, once: a list shows them before any talk is opened.
+   * What a talk says meanwhile is newer.
+   */
+  readNames(myId: string): void {
+    if (this.named?.userId === myId) return;
+    const open = this.current?.userId === myId ? this.current.talks : undefined;
+    const read = open ? open.then((talks) => talks.names()) : this.options.names(myId);
+    const named = { userId: myId, done: Promise.resolve() };
+    this.named = named;
+    named.done = read
+      .catch((error): Record<string, string> => {
+        console.error("secret talk: could not read the names", error);
+        return {};
+      })
+      .then((names) => {
+        if (this.named === named)
+          this.options.change((state) => ({
+            names: { ...names, ...state.names },
+            namesRead: true,
+          }));
+      });
+  }
+
+  /** Gives a group another name; the owner and admins may. */
+  async rename(conversationId: string, myId: string, name: string): Promise<void> {
+    await (await this.talks(myId)).rename(conversationId, name);
   }
 
   /** Sends a payload; resolves with the stored message. */
@@ -123,15 +156,22 @@ export class SecretClient<Stored extends StoredBytes = StoredBytes> {
 
   /** Lets go of the account's store, so it can be deleted. */
   async close(): Promise<void> {
-    const held = this.current;
+    const [held, named] = [this.current, this.named];
     this.current = undefined;
+    this.named = undefined;
+    await named?.done;
     await held?.talks.then((talks) => talks.close()).catch(() => {});
   }
 
   private talks(userId: string): Promise<SecretTalks<Stored>> {
     if (this.current?.userId === userId) return this.current.talks;
+    const named = this.named?.userId === userId ? this.named : undefined;
     void this.close();
-    const talks = this.options.open(userId);
+    this.named = named;
+    // One at a time has the store open.
+    const talks = named
+      ? named.done.then(() => this.options.open(userId))
+      : this.options.open(userId);
     this.current = { userId, talks };
     talks.catch(() => {
       if (this.current?.talks === talks) this.current = undefined;

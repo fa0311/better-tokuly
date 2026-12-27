@@ -12,6 +12,7 @@
     "./client": "./src/client.ts",
     "./devices": "./src/devices.ts",
     "./files": "./src/files.ts",
+    "./name": "./src/name.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
     "./safety": "./src/safety.ts",

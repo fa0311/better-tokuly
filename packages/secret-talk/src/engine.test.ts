@@ -29,6 +29,7 @@ import {
   send,
   sync,
   texts,
+  toldOf,
 } from "./testing/server";
 import { bytesOf as allOf, desk, STORES } from "./testing/stores";
 
@@ -198,6 +199,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
         deviceIds: [device as string],
         welcome: new Uint8Array(),
         welcomed: [],
+        nameDigest: new Uint8Array(),
       }),
     ).rejects.toMatchObject({
       reason: "STALE_EPOCH",
@@ -539,21 +541,6 @@ const FILES: PreparedFile[] = [
     name: "surprise.pdf",
   },
 ];
-
-/** Whether `secret` is somewhere in what the server was told, as bytes, as text or as base64. */
-function toldOf(heard: unknown, secret: Uint8Array): boolean {
-  if (typeof heard === "string")
-    return heard.includes(Buffer.from(secret).toString("base64")) || toldOf(bytesOf(heard), secret);
-  if (heard instanceof Uint8Array) {
-    const bytes = Buffer.from(heard);
-    return (
-      bytes.includes(Buffer.from(secret)) || bytes.includes(Buffer.from(secret).toString("base64"))
-    );
-  }
-  if (heard && typeof heard === "object")
-    return Object.values(heard).some((value) => toldOf(value, secret));
-  return false;
-}
 
 describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
   beforeEach(() => {
@@ -1154,6 +1141,7 @@ describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_,
         deviceIds: last?.deviceIds ?? [],
         welcome: new Uint8Array(),
         welcomed: [],
+        nameDigest: new Uint8Array(),
       });
     }
 

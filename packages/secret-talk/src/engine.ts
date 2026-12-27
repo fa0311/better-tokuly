@@ -30,6 +30,10 @@
  * KeyPackages have an end and are replaced long before it (sections 7.2 and
  * 16.6), and a leaf counts only for a device the server names, or named, as
  * that person's, with that key (section 5.3.1).
+ *
+ * What a group is called is in the group too (`name.ts`). Every commit tells the server a digest of
+ * the name it leads to, by which the server lets only the owner and admins change it, and no device
+ * follows a commit whose digest is not that of the group it gets.
  */
 import * as mls from "ts-mls";
 import {
@@ -41,6 +45,7 @@ import {
   streamOf,
   UnreadableFile,
 } from "./files";
+import { decodeName, encodeName, type KeptName, NAME_EXTENSION, nameKey } from "./name";
 import {
   assetsOf,
   decodePayload,
@@ -123,6 +128,8 @@ export interface ServerGroup {
   epoch: number;
   devices: GroupDevice[];
   open: boolean;
+  /** Of the name it was last given; empty when it never was. */
+  nameDigest: Uint8Array;
 }
 
 /** An encrypted upload on the server. */
@@ -150,6 +157,8 @@ export interface NewCommit {
   /** For every device it adds; empty when it adds none. */
   welcome: Uint8Array;
   welcomed: Array<{ deviceId: string; keyPackageId: string }>;
+  /** Of the name the group then has; empty when it has none. */
+  nameDigest: Uint8Array;
 }
 
 /** A commit as the server took it. */
@@ -160,6 +169,7 @@ export interface TakenCommit {
   /** Who made it. */
   deviceId: string;
   deviceIds: string[];
+  nameDigest: Uint8Array;
 }
 
 export interface WelcomeIn {
@@ -457,15 +467,27 @@ function devicesFrom(
   };
 }
 
-/**
- * Whether the group a commit led to has the devices it told the server. The server lets messages
- * through by those: a group that is another one may still hold a device everybody takes for gone.
- */
-const holdsWhatWasSaid = (state: mls.ClientState, commit: TakenCommit) =>
-  equalSets(
-    leavesOf(state).map((leaf) => leaf.deviceId),
-    commit.deviceIds,
-  );
+/** The extension with the group's name; `undefined` when it has none. */
+const nameData = (state: mls.ClientState): Uint8Array | undefined =>
+  state.groupContext.extensions.find(
+    (extension): extension is mls.CustomExtension => extension.extensionType === NAME_EXTENSION,
+  )?.extensionData;
+
+const nameExtension = (data: Uint8Array) =>
+  mls.makeCustomExtension({ extensionType: NAME_EXTENSION, extensionData: data });
+
+/** Whether a device can be in a group that has a name: RFC 9420 (section 13) lets no other one in. */
+const takesNames = ({ capabilities }: Pick<mls.LeafNode, "capabilities">) =>
+  capabilities.extensions.includes(NAME_EXTENSION);
+
+const everyoneTakesNames = (state: mls.ClientState) =>
+  state.ratchetTree.every((node) => node?.nodeType !== mls.nodeTypes.leaf || takesNames(node.leaf));
+
+/** What this app's leaves say they can do. */
+function ownCapabilities(): mls.Capabilities {
+  const capabilities = mls.defaultCapabilities();
+  return { ...capabilities, extensions: [...capabilities.extensions, NAME_EXTENSION] };
+}
 
 /** The message an entry is an edit of. */
 const editedBy = (plain: Plain): string | undefined =>
@@ -560,6 +582,8 @@ export interface EngineOptions {
   now?: () => number;
   /** Told whenever what a talk's messages say changed. */
   onPlain?: (conversationId: string, puts: Array<[string, Plain]>, removed: string[]) => void;
+  /** Told whenever a group is called something else; `undefined` when this device knows no name of it. */
+  onName?: (conversationId: string, name: string | undefined) => void;
   /** Told whenever the devices of a talk changed. */
   onDevices?: (conversationId: string, devices: TalkDevices) => void;
   /** It is another device's turn to change the talk's group: `sync` again in so many milliseconds. */
@@ -589,6 +613,9 @@ interface Live {
   context: mls.MlsContext;
   device: DeviceRecord;
   devices: TalkDevices;
+  name: KeptName | undefined;
+  /** `name` is not written yet. */
+  renamed: boolean;
   known: Set<string>;
   commits: TakenCommit[];
   puts: Array<[string, Plain]>;
@@ -780,6 +807,16 @@ export class SecretEngine {
     });
   }
 
+  /**
+   * Gives a group a name, or another one. The server lets the owner and admins. A device whose app
+   * knows no names can be in no group that has one, so while one is there this is refused.
+   */
+  rename(conversationId: string, name: string): Promise<void> {
+    return this.run(() =>
+      this.withDevice((device) => this.renameNow(conversationId, device, name)),
+    );
+  }
+
   /** Drops what the messages said that were unsent since this device last asked, read long ago or not. */
   forgetUnsent(conversationId: string): Promise<void> {
     return this.run(() => this.dropUnsent(conversationId));
@@ -884,13 +921,18 @@ export class SecretEngine {
 
   private async dropKeys(conversationId: string): Promise<void> {
     const unsaid = await this.store.keys(K.outgoing(conversationId, ""));
-    await this.store.write([], [K.group(conversationId), K.pending(conversationId), ...unsaid]);
+    await this.store.write(
+      [],
+      [K.group(conversationId), K.pending(conversationId), nameKey(conversationId), ...unsaid],
+    );
+    this.options.onName?.(conversationId, undefined);
   }
 
   private makeKeyPackage(device: DeviceRecord) {
     const seconds = (ms: number) => BigInt(Math.floor(ms / 1000));
     return mls.generateKeyPackageWithKey({
       credential: this.credential(device),
+      capabilities: ownCapabilities(),
       cipherSuite: this.cs,
       signatureKeyPair: { signKey: device.signKey, publicKey: device.publicKey },
       lifetime: {
@@ -903,10 +945,12 @@ export class SecretEngine {
   /**
    * Whether a KeyPackage on the server is to be replaced: a third of its lifetime is over (a month),
    * so it neither runs out while the device is away nor adds it by an old key (RFC 9420, section
-   * 16.6), or its private part is not here and it would only add the device in vain.
+   * 16.6), its private part is not here and it would only add the device in vain, or it is from
+   * before this app knew names, and would keep the device out of a group that has one.
    */
   private wornOut(record: KeyPackageRecord | undefined): boolean {
-    if (!record) return true;
+    const leaf = record && mls.decode(mls.keyPackageDecoder, record.pub)?.leafNode;
+    if (!record || !leaf || !takesNames(leaf)) return true;
     const { from, until } = lifetimeOf(record.pub);
     return this.now() < from || this.now() - from > (until - from) / 3;
   }
@@ -1126,6 +1170,8 @@ export class SecretEngine {
       record,
       state,
       devices,
+      name: await this.store.get<KeptName>(nameKey(conversationId)),
+      renamed: false,
       context: this.context(conversationId, people),
       device,
       known,
@@ -1148,13 +1194,51 @@ export class SecretEngine {
     else
       puts.push([K.group(live.conversationId), { ...live.record, state: encodeState(live.state) }]);
     puts.push([K.devices(live.conversationId), live.devices]);
+    const name = live.renamed ? live.name : undefined;
+    if (name) puts.push([nameKey(live.conversationId), name]);
     await this.store.write(puts, deletes);
+    if (name) this.options.onName?.(live.conversationId, decodeName(name.data));
+    live.renamed = false;
     this.options.onDevices?.(live.conversationId, live.devices);
     if (live.puts.length || live.removed.length)
       this.options.onPlain?.(live.conversationId, live.puts, live.removed);
     live.puts = [];
     live.removed = [];
     live.deletes = [];
+  }
+
+  /** The name the group has, unless it is the one this device keeps. */
+  private newName(state: mls.ClientState, kept: KeptName | undefined): KeptName | undefined {
+    const data = nameData(state);
+    return data && !(kept && equalBytes(kept.data, data)) ? { data } : undefined;
+  }
+
+  /** What the server is told of a name; empty for none. */
+  private async digestOf(name: Uint8Array | undefined): Promise<Uint8Array> {
+    return name ? this.cs.hash.digest(name) : new Uint8Array();
+  }
+
+  /**
+   * Whether the group a commit led to has the devices and the name it told the server. The server lets
+   * messages through by the devices: a group that is another one may still hold a device everybody
+   * takes for gone. By the name it knows whether who made the commit may give it one.
+   */
+  private async holdsWhatWasSaid(state: mls.ClientState, commit: TakenCommit): Promise<boolean> {
+    return (
+      equalSets(
+        leavesOf(state).map((leaf) => leaf.deviceId),
+        commit.deviceIds,
+      ) && equalBytes(await this.digestOf(nameData(state)), commit.nameDigest)
+    );
+  }
+
+  /** The name this device keeps, where it is the one the group was last given. */
+  private async currentName(
+    kept: KeptName | undefined,
+    group: ServerGroup,
+  ): Promise<Uint8Array | undefined> {
+    if (!kept || !group.nameDigest.length) return undefined;
+    return equalBytes(await this.digestOf(kept.data), group.nameDigest) ? kept.data : undefined;
   }
 
   private self(device: DeviceRecord) {
@@ -1183,18 +1267,26 @@ export class SecretEngine {
       joined: epoch,
       leafAt,
     };
+    const name = this.newName(state, await this.store.get<KeptName>(nameKey(conversationId)));
     await this.store.write(
       [
         [K.group(conversationId), record],
         [K.devices(conversationId), devices],
+        ...(name ? [[nameKey(conversationId), name] as [string, unknown]] : []),
       ],
       [K.pending(conversationId), ...deletes],
     );
+    if (name) this.options.onName?.(conversationId, decodeName(name.data));
     this.options.onDevices?.(conversationId, devices);
   }
 
-  /** The live group is at a new state and epoch: notes which devices that added or removed. */
+  /** The live group is at a new state and epoch: notes which devices that added or removed, and its name. */
   private moved(live: Live): void {
+    const name = this.newName(live.state, live.name);
+    if (name) {
+      live.name = name;
+      live.renamed = true;
+    }
     live.devices = devicesAfter(
       live.devices,
       live.state,
@@ -1233,7 +1325,10 @@ export class SecretEngine {
           rethrowUnanswered(error);
           state = undefined;
         }
-        if (state && (added?.epoch !== welcome.epoch - 1 || !holdsWhatWasSaid(state, added)))
+        if (
+          state &&
+          (added?.epoch !== welcome.epoch - 1 || !(await this.holdsWhatWasSaid(state, added)))
+        )
           state = undefined;
       }
       if (state && keyPackage) {
@@ -1282,8 +1377,14 @@ export class SecretEngine {
   ): Promise<void> {
     const context = this.context(conversationId, people);
     const own = await this.makeKeyPackage(device);
+    // It keeps its name, when this device knows it; else one that does puts it back.
+    const name = await this.currentName(
+      await this.store.get<KeptName>(nameKey(conversationId)),
+      group,
+    );
     const state = await mls.createGroup({
       context,
+      extensions: name && [nameExtension(name)],
       groupId: crypto.getRandomValues(new Uint8Array(16)),
       keyPackage: own.publicPackage,
       privateKeyPackage: own.privatePackage,
@@ -1304,7 +1405,8 @@ export class SecretEngine {
 
   /**
    * Takes and checks KeyPackages of devices to add, as many as a group may have. A device whose package is not its own, has
-   * expired or is otherwise not valid (RFC 9420, section 10.1) is left out.
+   * expired or is otherwise not valid (RFC 9420, section 10.1) is left out, and so is one that knows
+   * no names where the group has one: it comes in once its app is a newer one.
    */
   private async claim(
     conversationId: string,
@@ -1332,6 +1434,7 @@ export class SecretEngine {
       const keyPackage = mls.decode(mls.keyPackageDecoder, item.keyPackage);
       if (!keyPackage || !wanted.some((d) => d.deviceId === item.deviceId)) continue;
       if (identityOf(keyPackage.leafNode.credential)?.deviceId !== item.deviceId) continue;
+      if (nameData(state) && !takesNames(keyPackage.leafNode)) continue;
       try {
         const proposal = await mls.processKeyPackage({
           context: { ...context, clientConfig: addingConfig },
@@ -1363,21 +1466,38 @@ export class SecretEngine {
     device: DeviceRecord,
     state: mls.ClientState,
     context: mls.MlsContext,
-    change: { restart?: boolean; removes?: number[]; adds: Add[] },
+    change: { restart?: boolean; removes?: number[]; adds?: Add[]; name?: Uint8Array },
   ): Promise<{ state: mls.ClientState; epoch: number; leafAt: number }> {
-    const { restart = false, removes = [], adds } = change;
+    const { restart = false, removes = [], adds = [], name } = change;
     const result = await mls.createCommit({
       context,
       state,
       ratchetTreeExtension: true,
       // Asks for a path where the proposals alone need none.
-      leafNodePatch: {},
+      leafNodePatch: takesNames(mls.getOwnLeafNode(state))
+        ? {}
+        : { capabilities: ownCapabilities() },
       extraProposals: [
         ...removes.map((removed) => ({
           proposalType: mls.defaultProposalTypes.remove,
           remove: { removed },
         })),
         ...adds.map(({ proposal }) => proposal),
+        ...(name
+          ? [
+              {
+                proposalType: mls.defaultProposalTypes.group_context_extensions,
+                groupContextExtensions: {
+                  extensions: [
+                    ...state.groupContext.extensions.filter(
+                      (extension) => extension.extensionType !== NAME_EXTENSION,
+                    ),
+                    nameExtension(name),
+                  ],
+                },
+              },
+            ]
+          : []),
       ],
     });
     const deviceIds = leavesOf(result.newState).map((leaf) => leaf.deviceId);
@@ -1398,6 +1518,7 @@ export class SecretEngine {
         ? mls.encode(mls.mlsMessageEncoder, result.welcome)
         : new Uint8Array(),
       welcomed: adds.map(({ claimed: { deviceId, keyPackageId } }) => ({ deviceId, keyPackageId })),
+      nameDigest: await this.digestOf(nameData(result.newState)),
     });
     return { state: result.newState, epoch: next, leafAt: pending.at };
   }
@@ -1415,7 +1536,8 @@ export class SecretEngine {
 
   /**
    * Adds the server's devices the group lacks, removes those it no longer has, and gives this
-   * device's leaf new keys when it is time. Each device does that for its own leaf, whenever it is
+   * device's leaf new keys when it is time. A group that started over without its name gets it back
+   * from a device that knows it. Each device does that for its own leaf, whenever it is
    * there: one that is away holds nobody up, and reads these commits like any other when it is back.
    */
   private async reconcile(live: Live, group: ServerGroup, when: When): Promise<void> {
@@ -1428,7 +1550,8 @@ export class SecretEngine {
     const missing = group.devices.filter(
       (d) => d.addable && d.deviceId !== live.device.id && !inTree.has(d.deviceId),
     );
-    if (when === "inTurn" && (removes.length || missing.length)) {
+    const name = await this.lostName(live, group);
+    if (when === "inTurn" && (removes.length || missing.length || name)) {
       const before = this.turnOf(live, wanted);
       if (before > 0) {
         this.options.onTurn?.(live.conversationId, before * TURN_MS);
@@ -1442,8 +1565,11 @@ export class SecretEngine {
       live.state,
       live.context,
     );
-    const refreshOnly = !removes.length && !adds.length;
-    if (refreshOnly && Math.abs(this.now() - (live.record.leafAt ?? 0)) < REFRESH_MS) return;
+    const refreshOnly = !removes.length && !adds.length && !name;
+    const due =
+      Math.abs(this.now() - (live.record.leafAt ?? 0)) >= REFRESH_MS ||
+      !takesNames(mls.getOwnLeafNode(live.state));
+    if (refreshOnly && !due) return;
     let done: Awaited<ReturnType<SecretEngine["commit"]>>;
     try {
       done = await this.commit(
@@ -1452,7 +1578,8 @@ export class SecretEngine {
         live.device,
         live.state,
         live.context,
-        { removes, adds },
+        // Who is taken out reads this commit, so the name waits for the next one.
+        { removes, adds, name: removes.length ? undefined : name },
       );
     } catch (error) {
       // The talk works without new keys too (a blocked one takes none): they come with a later sync.
@@ -1461,12 +1588,64 @@ export class SecretEngine {
         console.error("secret talk: no new keys this time", error);
       return;
     }
+    await this.follow(live, done);
+  }
+
+  /** The live group is where this device's own commit led. */
+  private async follow(
+    live: Live,
+    done: Awaited<ReturnType<SecretEngine["commit"]>>,
+  ): Promise<void> {
     live.state = done.state;
     live.record.epoch = done.epoch;
     live.record.leafAt = done.leafAt;
     this.moved(live);
     live.deletes.push(K.pending(live.conversationId));
     await this.flush(live);
+  }
+
+  /**
+   * The name of a group that started over without it, where this device knows it. One it knows that is
+   * not the group's any more is forgotten: the group is called something this device never read.
+   */
+  private async lostName(live: Live, group: ServerGroup): Promise<Uint8Array | undefined> {
+    if (nameData(live.state) || !live.name) return undefined;
+    const name = await this.currentName(live.name, group);
+    if (name) return everyoneTakesNames(live.state) ? name : undefined;
+    live.name = undefined;
+    await this.store.write([], [nameKey(live.conversationId)]);
+    this.options.onName?.(live.conversationId, undefined);
+    return undefined;
+  }
+
+  private async renameNow(
+    conversationId: string,
+    device: DeviceRecord,
+    name: string,
+  ): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      // Who is gone is taken out first: they could read the commit that names the group.
+      await this.syncNow(conversationId, undefined, device, "now");
+      const record = await this.store.get<GroupRecord>(K.group(conversationId));
+      if (!record) throw new SecretApiError("SECRET_TALK_NOT_READY");
+      const live = await this.open(conversationId, undefined, record, device);
+      const now = nameData(live.state);
+      if (now && decodeName(now) === name) return;
+      if (!everyoneTakesNames(live.state)) throw new SecretApiError("SECRET_NAME_NOT_YET");
+      try {
+        const done = await this.commit(
+          conversationId,
+          live.record.epoch,
+          device,
+          live.state,
+          live.context,
+          { name: encodeName(name) },
+        );
+        return await this.follow(live, done);
+      } catch (error) {
+        if (!outOfDate(error) || attempt === ATTEMPTS) throw error;
+      }
+    }
   }
 
   // ───────────── reading ─────────────
@@ -1615,7 +1794,7 @@ export class SecretEngine {
         return this.leave(live);
       }
     }
-    if (!holdsWhatWasSaid(live.state, entry)) return this.leave(live);
+    if (!(await this.holdsWhatWasSaid(live.state, entry))) return this.leave(live);
     live.record.epoch += 1;
     this.moved(live);
     return "applied";
