@@ -21,7 +21,7 @@ use tokuly_core::{
     subject::MapEntry,
     wheres::{MapLayer, ReadNumber, SubjectKey, Where},
 };
-use tokuly_geo::wheres::Nearby;
+use tokuly_geo::wheres::{Nearby, Stretch};
 use tokuly_proto::{
     common::SubjectType,
     feed::{feed_event::Event as Push, *},
@@ -46,6 +46,8 @@ const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
 /// `Where`s asked for at a time, and at most looked at for one page.
 const BATCH: i64 = 100;
 const MAX_BATCHES: usize = 20;
+/// Things shown along one recap, the first of the way.
+const MAX_ALONG: usize = 20;
 /// Who has not looked at the map for this long comes back to it.
 const AWAY_MINUTES: i32 = 10;
 /// What somebody posts: one author's, with one entry that says where. Of
@@ -174,16 +176,47 @@ impl Feed {
         self.on_map(reader, places.into_values().collect()).await
     }
 
+    /// The first things on the way of each recap among `items` that the reader
+    /// may have, by trip. What one page leaves out for the reader is made up
+    /// for from the next.
+    async fn along(&self, reader: &Reader, viewer: Uuid, items: &[OnMap]) -> AppResult<HashMap<Uuid, Vec<OnMap>>> {
+        let mut trips: Vec<Stretch> = items
+            .iter()
+            .filter(|item| item.place.recap)
+            .filter_map(|item| {
+                Some(Stretch { trip_id: item.place.trip_id?, owner_id: item.place.owner_id, after: None })
+            })
+            .collect();
+        let mut along: HashMap<Uuid, Vec<OnMap>> = HashMap::new();
+        let mut limit = MAX_ALONG as i64;
+        for _ in 0..MAX_BATCHES {
+            if trips.is_empty() {
+                break;
+            }
+            let mut found = self.geo.along_trips(viewer, &trips, limit).await?;
+            let wheres = found.values_mut().flat_map(|page| std::mem::take(&mut page.wheres)).collect();
+            for item in self.on_map(reader, wheres).await? {
+                if let Some(trip_id) = item.place.trip_id {
+                    along.entry(trip_id).or_default().push(item);
+                }
+            }
+            trips.retain_mut(|trip| {
+                trip.after = found.get(&trip.trip_id).and_then(|page| page.next);
+                trip.after.is_some() && along.get(&trip.trip_id).is_none_or(|items| items.len() < MAX_ALONG)
+            });
+            limit = BATCH;
+        }
+        for items in along.values_mut() {
+            items.truncate(MAX_ALONG);
+        }
+        Ok(along)
+    }
+
     /// The items as the API shows them, a trip's recap with what happened
     /// along it.
     async fn to_happenings(&self, reader: &Reader, items: &[OnMap]) -> AppResult<Vec<Happening>> {
         let Some(viewer) = reader.viewer else { return Ok(Default::default()) };
-        let trips: Vec<Uuid> =
-            items.iter().filter(|item| item.place.recap).filter_map(|item| item.place.trip_id).collect();
-        let mut along: HashMap<Uuid, Vec<OnMap>> = HashMap::new();
-        for (trip_id, wheres) in self.geo.along_trips(viewer, &trips).await? {
-            along.insert(trip_id, self.on_map(reader, wheres).await?);
-        }
+        let along = self.along(reader, viewer, items).await?;
         let all: Vec<&OnMap> = items.iter().chain(along.values().flatten()).collect();
         let mut context = self.shown_in(reader, all.iter().map(|item| &item.row)).await?;
         context.wheres = all.iter().map(|item| (item.place.id, item.place.clone())).collect();
