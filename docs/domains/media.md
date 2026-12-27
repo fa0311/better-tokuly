@@ -27,6 +27,11 @@ pictures and videos as media assets.
 - **Files of secret talks** (`ASSET_PURPOSE_CHAT_SECRET`) arrive encrypted
   ([chat](chat.md#secret-talk)): kept as they are, never looked at, processed or
   made public, and served as `application/octet-stream` by a presigned address.
+- **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read, decrypted
+  by the reporter's device. A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
+  uploader included. The report takes it with `assets::hand_in`: from then on it is
+  [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. One that no
+  report took goes like every unused upload.
 - **The cut-out** (「背景を消す」, `CutOutSubject`) finds the subject of a
   picture of at most 1024 pixels on a side with a segmentation model
   (BiRefNet on ONNX Runtime: the GPU through CUDA, or a lighter model on the
@@ -386,6 +391,8 @@ sent anywhere.
   nobody reads a private conversation because a model was unsure. A report of the private content shows moderators the
   picture without a score. Opening it later passes the gate like new content; refused, it stays with the people who
   saw it before.
+- **What came with a report** ([evidence](#behaviour)) is looked at like the rest, a video through frames taken from the
+  file itself. A match is told to the case that has it and withholds nothing, since nobody else sees it; a score does nothing.
 - **Not screened in time** (the `models` container is missing, the model does not load): what waits keeps waiting,
   is queued again every five minutes and never published unscreened; `ScreeningStalled` tells the operator. What was
   shown at once stays shown. The owner reads that it is being checked, and the console says since when.
@@ -435,7 +442,7 @@ sent anywhere.
   one matched. It is deleted with the files. An upload that matched a known hash keeps its files, withheld, for as
   long as its case keeps its evidence, even after it was removed.
 - **Not covered**: everything in a secret talk, which reaches the server encrypted
-  ([chat](chat.md#secret-talk)); files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
+  ([chat](chat.md#secret-talk)), until a report brings it; files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
   they are live (their archive is), pictures of link previews, sound (recordings of other servers included) and text. A video is looked at
   through its poster and storyboard (at most 120 frames of 160 pixels), so something small or shorter than the
   distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not

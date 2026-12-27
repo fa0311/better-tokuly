@@ -41,7 +41,7 @@ import {
   Trash2,
   Video,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,6 +63,7 @@ import { ActionButtons, useSlotActions } from "#/features/engagement/action-tile
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useFriendActions } from "#/features/friends/actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
+import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
@@ -108,6 +109,7 @@ import { useOpening } from "./opening";
 import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
+import { reportedFiles } from "./secret/evidence";
 import { useShown } from "./secret/shown";
 import { SummaryButton, useSummary } from "./summary";
 import { closedText, dayLabel, reportedText, useTitleOf } from "./text";
@@ -594,6 +596,10 @@ function Open({
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
+  const reportFiles = useMemo(() => {
+    const account = currentAccount();
+    return reporting && account ? reportedFiles(reporting, account) : undefined;
+  }, [reporting]);
   const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
   /** The message an emoji is being chosen for, past the quick ones. */
@@ -1139,6 +1145,7 @@ function Open({
               ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
               : undefined
           }
+          files={reportFiles}
           onClose={() => setReporting(null)}
         />
       </Screen>

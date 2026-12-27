@@ -531,6 +531,8 @@ export default {
   EMOJI_NOT_FOUND: "That emoji isn't here",
   EMOJI_NOT_REVIEWABLE: "This emoji was reviewed already",
   EMOJI_NOT_WITHDRAWABLE: "An emoji that is live can't be withdrawn",
+  EVIDENCE_NOT_TAKEN:
+    "The moderation team can look at this itself, so a report about it can't include files",
   EXPORT_NOT_FOUND: "That export isn't here",
   IMAGE_TOO_SMALL: "That picture is too small (16px or more)",
   IMPORT_NOT_FOUND: "That import isn't here",

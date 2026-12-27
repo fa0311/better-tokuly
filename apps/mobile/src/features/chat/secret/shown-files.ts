@@ -1,6 +1,7 @@
 import { NetworkError, TransferError } from "@tokuly/core/errors";
 import type { ExternalPart } from "@tokuly/secret-talk/client";
 import { UnreadableFile } from "@tokuly/secret-talk/files";
+import { fileNameOf } from "@tokuly/secret-talk/names";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 
@@ -35,28 +36,9 @@ export function sweepShownFiles(): void {
   for (const entry of FOLDER.list()) if (!live.has(entry.name)) entry.delete();
 }
 
-const EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "video/mp4": "mp4",
-  "video/webm": "webm",
-  "audio/mp4": "m4a",
-  "audio/webm": "webm",
-  "audio/ogg": "ogg",
-  "audio/mpeg": "mp3",
-};
-
-/** A name the file systems of both platforms take; another app shows it when the file is handed over. */
-function nameOf({ filename, contentType }: ExternalPart): string {
-  const plain = filename.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").replace(/^\.+/, "");
-  return plain.slice(-100) || `Tokuly.${EXTENSIONS[contentType] ?? "bin"}`;
-}
-
 /** Writes a decrypted file for the screens to read, until `releaseFile`. */
 export async function addressOf(content: Uint8Array, part: ExternalPart): Promise<string> {
-  const file = place(nameOf(part));
+  const file = place(fileNameOf(part));
   try {
     await file.write(content);
   } catch (error) {

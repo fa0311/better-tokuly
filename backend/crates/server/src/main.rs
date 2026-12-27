@@ -63,6 +63,8 @@ mod healthcheck;
 mod one_tokuly;
 #[cfg(test)]
 mod person_reach;
+#[cfg(test)]
+mod reported_files;
 mod settings;
 #[cfg(test)]
 mod stories_of_things;

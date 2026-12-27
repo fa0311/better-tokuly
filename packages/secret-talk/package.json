@@ -9,8 +9,10 @@
   "exports": {
     "./clean": "./src/clean.ts",
     "./client": "./src/client.ts",
+    "./evidence": "./src/evidence.ts",
     "./devices": "./src/devices.ts",
     "./files": "./src/files.ts",
+    "./names": "./src/names.ts",
     "./payload": "./src/payload.ts",
     "./talks": "./src/talks.ts",
     "./safety": "./src/safety.ts",

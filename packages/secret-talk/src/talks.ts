@@ -18,7 +18,8 @@ import {
   type TalkDevices,
   type WireMessage,
 } from "./engine";
-import { type PreparedFile, type SealedFile, sendFile } from "./files";
+import type { DecryptedFile } from "./evidence";
+import { type PreparedFile, type SealedFile, sendFile, UnreadableFile } from "./files";
 import { type ExternalPart, type Payload, partOf } from "./payload";
 import { Refusal } from "./refusal";
 import type { SafetyNumber } from "./safety";
@@ -330,6 +331,22 @@ export class SecretTalks {
 
   retryFile(ref: FileRef): Promise<string | undefined> {
     return this.closed ? Promise.resolve(undefined) : this.files.retry(ref);
+  }
+
+  /**
+   * A file of a message, decrypted, for whoever asked: it is not put on the screen. None when there
+   * is none to have; a failure may pass.
+   */
+  async readFile({
+    conversationId,
+    messageId,
+    assetId,
+  }: FileRef): Promise<DecryptedFile | undefined> {
+    const engine = await this.engine();
+    return engine.file(conversationId, messageId, assetId).catch((error) => {
+      if (error instanceof UnreadableFile) return undefined;
+      throw error;
+    });
   }
 
   /** Encrypts a file and uploads it, for a message to name. */

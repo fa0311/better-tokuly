@@ -224,6 +224,7 @@ mod tests {
             matched,
             held: true,
             refused: false,
+            evidence: false,
             sexual,
             violence,
         };

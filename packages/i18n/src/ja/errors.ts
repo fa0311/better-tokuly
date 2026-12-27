@@ -529,6 +529,7 @@ export default {
   EMOJI_NOT_FOUND: "その絵文字は見つからないよ",
   EMOJI_NOT_REVIEWABLE: "この絵文字はもう審査ずみだよ",
   EMOJI_NOT_WITHDRAWABLE: "公開された絵文字はとりさげられないよ",
+  EVIDENCE_NOT_TAKEN: "運営チームが自分で確認できるものだから、ファイルはそえられないよ",
   EXPORT_NOT_FOUND: "そのエクスポートは見つからないよ",
   IMAGE_TOO_SMALL: "画像が小さすぎるよ（16px以上にしてね）",
   IMPORT_NOT_FOUND: "そのインポートは見つからないよ",

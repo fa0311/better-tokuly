@@ -63,7 +63,9 @@ subject and the erasure of the author forget them at once. Reports can ask for a
 to be reported there too (`forward_to_remote`, honoured by federation). In the transaction that stores a report,
 the report takes hold of every upload its subject shows (`tokuly_media::assets::keep_shown_by`, holder
 `engagement:report:<id>`), whatever kind it is, or fails with `SUBJECT_NOT_FOUND` because the subject went meanwhile
-(`lock_for_report`). The reporter's own copy of a chat message keeps none of its text
+(`lock_for_report`). About a message the server cannot read (`SubjectResolver::is_sealed`), and nothing else
+(`EVIDENCE_NOT_TAKEN`), a report brings up to ten uploads of the reporter's own, made for it, under the same holder
+([chat](chat.md#secret-talk)). The reporter's own copy of a chat message keeps none of its text
 once the message was unsent or disappeared.
 
 **Counters** are exact by construction: they move in the transaction that changes what they count. `comment_count`

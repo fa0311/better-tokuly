@@ -275,12 +275,16 @@ export default {
       title: "What the chat asked of Tokuly Bot",
       hint: "From the latest report. The bot's answer may come from this. Neither who reported nor the chat's members are told that you see it.",
       changedBy: "Last changed by",
+      save: "Save",
+      fromReporter: "Sent by the reporter",
+      unverified:
+        "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
       gone: "The account is gone",
       changedAt: "Last changed",
     },
     uploads: {
       untitled: "Picture or video to review",
-      title: "Pictures and videos ({{count}})",
+      title: "Pictures, videos and files ({{count}})",
       urgent: "Urgent",
       automatic: "Found by screening",
       held: "Withheld for review",

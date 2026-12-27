@@ -571,6 +571,26 @@ async fn an_encrypted_upload_is_stored_unread() {
     assert_eq!(reason(h.get_asset(&bob, &asset.id).await), "ASSET_NOT_FOUND");
 }
 
+/// What is meant for a report is nobody's to fetch, its uploader's neither: they have it already.
+#[tokio::test]
+async fn an_upload_for_a_report_has_no_address() {
+    let h = start().await;
+    let (alice, bob) = (h.app.user("alice").await, h.app.user("bob").await);
+    let evidence = AssetPurpose::ASSET_PURPOSE_REPORT_EVIDENCE;
+    let asset = h.upload_and_process(&alice, evidence, "写真.png", "image/png", png(40, 40)).await;
+    assert_eq!((asset.status, asset.kind), (AssetStatus::ASSET_STATUS_READY.into(), AssetKind::ASSET_KIND_FILE.into()));
+    assert_eq!((asset.content_type.as_str(), asset.file_name.as_str()), ("image/png", "写真.png"));
+    assert!(asset.url.is_empty() && asset.image.is_unset());
+    assert_eq!(reason(h.get_asset(&bob, &asset.id).await), "ASSET_NOT_FOUND");
+
+    let mut tx = h.app.core.db.begin().await.unwrap();
+    assets::hand_in(&mut tx, asset_id(&asset), "engagement:report:1").await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(reason(h.get_asset(&alice, &asset.id).await), "ASSET_NOT_FOUND");
+    h.media.sweep().await.unwrap();
+    assert!(h.original_exists(asset_id(&asset)).await);
+}
+
 #[tokio::test]
 async fn files_stay_private() {
     let h = start().await;

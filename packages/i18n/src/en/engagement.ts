@@ -104,6 +104,13 @@ export default {
     detailsPlaceholder: "What happened, as far as you can tell",
     attached:
       "This message is end-to-end encrypted, so what this device can read of it is sent along with the report.",
+    files_one: "Include the file",
+    files_other: "Include the {{count}} files",
+    filesHint:
+      "What you include leaves the encrypted talk, and the moderation team will see it. The other person won't. Without it the moderation team can't look at the file.",
+    sendingFiles: "Sending the file…",
+    filesFailed:
+      "The file couldn't be included, so the report hasn't been sent yet. Try again, or send it without the file",
     detailsHint: "{{count}} characters left",
     forward: "Tell their server too",
     forwardHint: "Your name is not passed on. What you write in the details is",

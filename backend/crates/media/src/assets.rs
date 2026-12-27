@@ -139,8 +139,8 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_in, hand_over, is_attached, keep,
-    keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
+    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_in, hand_over, is_attached,
+    keep, keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, cases_keeping, evidence, holders_of, known_handed_in, owner_of, view};

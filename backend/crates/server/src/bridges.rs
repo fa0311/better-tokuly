@@ -665,6 +665,9 @@ impl ReportEvidence for EvidenceOfReports {
     ) -> AppResult<Option<ViewCaseUploadResponse>> {
         let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let Some(row) = assets::view(&self.media.core, &holders, asset_id).await? else { return Ok(None) };
+        if row.is_sealed() {
+            return Ok(None);
+        }
         let asset = row.to_proto();
         if row.is_private_file() {
             return Ok(Some(kept_as_uploaded(asset)));

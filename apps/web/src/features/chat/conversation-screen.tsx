@@ -26,6 +26,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -97,6 +98,7 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { attachmentsText, closedText, contentText, reportedText } from "./preview";
+import { reportedFiles } from "./secret/evidence";
 import { SecretLightbox } from "./secret/files";
 import {
   secretTalks,
@@ -260,6 +262,10 @@ function OpenConversation({
   const [reacting, setReacting] = useState<chat.Message | null>(null);
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
+  const reportFiles = useMemo(
+    () => (reporting ? reportedFiles(reporting, me.id) : undefined),
+    [reporting, me.id],
+  );
   const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
@@ -730,6 +736,7 @@ function OpenConversation({
                 ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
                 : undefined
             }
+            files={reportFiles}
           />
         )}
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
