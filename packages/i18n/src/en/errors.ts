@@ -779,6 +779,7 @@ export default {
   DROP_GONE: "This drop is gone",
   DROP_POSITION_STALE: "We couldn't tell where you are. Turn on location sharing and try again",
   DROP_NOT_HERE: "You don't seem to be there yet. Open it where it lies",
+  DROP_HAS_COINS: "There's a gift of coins in this drop. Open it yourself on Tokuly's map",
   DROP_GIFTS_OFF: "Drops can't hold coins on this server",
   DROP_GIFT_AMOUNT: "A drop can't hold that many coins. Pick another amount",
   DROP_GIFT_SHARES: "It can't be split among that many. Pick another number",

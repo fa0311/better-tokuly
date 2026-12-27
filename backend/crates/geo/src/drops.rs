@@ -721,14 +721,14 @@ impl Geo {
         .await?;
         let friends = graph::friends_in(&mut tx, &[viewer]).await?.remove(&viewer).unwrap_or_default();
         let Some(gift) = standing.filter(|_| friends.contains(&row.user_id)) else { return Err(gone()) };
-        // Opened by an application that may not take the coins, the drop would have lost them for the person.
-        // A bot takes none ([`Geo::find_gift`]), and can have no scope of the wallet.
-        let bot = caller.api_token.as_ref().is_some_and(|token| token.kind == ApiTokenKind::Bot);
+        // No scope's words say that a gift is taken for the person, so coins wait until they open it themselves.
+        // A bot's own token takes none ([`Geo::find_gift`]).
+        let for_a_person = caller.api_token.as_ref().is_some_and(|token| token.kind != ApiTokenKind::Bot);
         ensure!(
-            gift.next().is_none() || bot || caller.allows("wallet:write"),
+            gift.next().is_none() || !for_a_person,
             denied,
-            "INSUFFICIENT_SCOPE",
-            "this drop has coins in it: this token lacks the scope wallet:write"
+            "DROP_HAS_COINS",
+            "this drop has a gift of coins in it, which the person opens themselves in Tokuly"
         );
         let nth: Option<i32> = sqlx::query_scalar(
             "INSERT INTO geo_drop_openings (drop_id, user_id, nth)

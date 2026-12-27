@@ -1,10 +1,11 @@
 //! A gift of coins in a drop: held when it is made, found by the first who open
 //! it, and back with its author when it ends, whichever way.
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use rand::{RngExt as _, SeedableRng as _, rngs::StdRng};
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_geo::GeoConfig;
 use tokuly_media::testing::ready_image;
@@ -358,6 +359,69 @@ async fn a_gift_the_wallet_forfeited_first_ends_with_its_drop() {
     assert_eq!((three.held().await, three.account("system:forfeited").await), (0, 100));
 }
 
+/// The backends that wait for a lock which `holder` has, or which one of those waits for, by now `count` of them.
+async fn waiting(db: &PgPool, holder: i32, count: i64) {
+    let waits = "WITH first AS (SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))
+                 SELECT count(*) FROM pg_stat_activity
+                 WHERE pid IN (SELECT pid FROM first) OR pg_blocking_pids(pid) && ARRAY(SELECT pid FROM first)";
+    while sqlx::query_scalar::<_, i64>(waits).bind(holder).fetch_one(db).await.unwrap() < count {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The author deletes the drop just after an opening paid: the opening is over in the ledger, and its answer
+/// is not read yet. Who opened it is told what they found, not that the drop is gone.
+#[tokio::test]
+async fn who_was_paid_is_told_so_when_the_author_deletes_it_at_once() {
+    let three = funded().await;
+    let Three { ctx, aoi, ren, .. } = &three;
+    let db = &ctx.app.core.db;
+    three.fund(ren, 1).await;
+    let id = three.leave(gift(100, 3)).await.unwrap();
+    ctx.at(ren, three.spot).await;
+
+    // The opening has the drop and waits for its finder's account; the deletion waits for the opening.
+    let mut account = db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM wallet_accounts WHERE user_id = $1 FOR UPDATE")
+        .bind(ren.id)
+        .fetch_one(&mut *account)
+        .await
+        .unwrap();
+    let deleting = async {
+        waiting(db, holder, 1).await;
+        let deleted = three.call("DeleteDrop", aoi, json!({ "dropId": id }));
+        let between = async {
+            waiting(db, holder, 2).await;
+            // Whoever reads drops from here on comes after both: the opening's answer is read when it is deleted.
+            let mut drops = db.begin().await.unwrap();
+            let last = async {
+                sqlx::query("LOCK TABLE geo_drops IN ACCESS EXCLUSIVE MODE").execute(&mut *drops).await.unwrap();
+                drops.commit().await.unwrap();
+            };
+            let release = async {
+                let queued = "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = 'geo_drops'::regclass
+                              AND mode = 'AccessExclusiveLock' AND NOT granted)";
+                while !sqlx::query_scalar::<_, bool>(queued).fetch_one(&mut *account).await.unwrap() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                account.commit().await.unwrap();
+            };
+            tokio::join!(last, release);
+        };
+        tokio::join!(deleted, between).0
+    };
+    let opening = three.call("OpenDrop", ren, json!({ "dropId": id }));
+    let both = async { tokio::join!(opening, deleting) };
+    let (opened, deleted) = tokio::time::timeout(Duration::from_secs(60), both).await.expect("both answered");
+    deleted.unwrap();
+    let opened = opened.expect("it was opened, and paid")["drop"].take();
+    assert!(opened.get("where").is_none(), "its place went with it: {opened}");
+    assert_eq!((&opened["gift"]["foundCoins"], &opened["content"]["text"]), (&json!("24"), &json!("ここだよ")));
+    assert_eq!((three.has(ren).await, three.has(aoi).await), ((1, 24), (FUND - 34, 0)));
+    assert_eq!(three.held().await, 0);
+    three.is_gone_for(&[ren, aoi], &id).await;
+}
+
 /// Takes `tkl_test,<scopes>` for a token of this account with those scopes.
 struct TokensOf(Uuid, ApiTokenKind);
 
@@ -378,9 +442,9 @@ impl ApiTokenVerifier for TokensOf {
 }
 
 #[tokio::test]
-async fn an_application_moves_no_coins_without_the_wallet() {
+async fn an_application_moves_no_coins_whatever_its_scopes() {
     let three = funded().await;
-    let Three { ctx, ren, spot, .. } = &three;
+    let Three { ctx, aoi, ren, kai, spot } = &three;
     ctx.app.core.api_tokens.register(Arc::new(TokensOf(ren.id, ApiTokenKind::Personal)));
     let with = |scopes: &str| TestUser { token: format!("tkl_test,{scopes}"), ..ren.clone() };
     let (with_gift, without) = (three.leave(gift(100, 1)).await.unwrap(), three.dropped().await);
@@ -392,24 +456,39 @@ async fn an_application_moves_no_coins_without_the_wallet() {
     let all = with("geo:read,geo:write,wallet:read,wallet:write");
     for token in [&map, &all] {
         assert_eq!(three.call("CreateDrop", token, leaving.clone()).await.unwrap_err(), "SESSION_REQUIRED");
+        // It sees that there are coins, so that it can leave the drop to the person.
+        let sealed = three.get(token, &with_gift).await.unwrap();
+        assert_eq!(sealed["gift"], json!({ "state": "DROP_GIFT_STATE_THERE" }));
+        assert_eq!(three.open(token, &with_gift).await.unwrap_err(), "DROP_HAS_COINS");
+        assert!(three.get(ren, &with_gift).await.unwrap().get("openedAt").is_none(), "the coins wait for the person");
     }
     three.open(&map, &without).await.unwrap();
-    assert_eq!(three.open(&map, &with_gift).await.unwrap_err(), "INSUFFICIENT_SCOPE");
-    assert!(three.get(ren, &with_gift).await.unwrap().get("openedAt").is_none(), "the coins wait for the person");
-    assert_eq!(three.held().await, 100);
+    assert_eq!((three.has(ren).await, three.held().await), ((0, 0), 100));
 
-    let payer = with("geo:read,geo:write,wallet:write");
-    let opened = three.open(&payer, &with_gift).await.unwrap();
-    assert_eq!((&opened["gift"]["foundCoins"], three.has(ren).await), (&json!("70"), (0, 70)));
+    // The person finds them, and a token reads how many with the wallet's scope.
+    three.open(ren, &with_gift).await.unwrap();
+    assert_eq!(three.has(ren).await, (0, 70));
+    let found = |amount: Value| json!({ "state": "DROP_GIFT_STATE_FOUND", "foundCoins": amount });
+    assert_eq!(three.get(&all, &with_gift).await.unwrap()["gift"], found(json!("70")));
     let seen = three.get(&map, &with_gift).await.unwrap();
     assert_eq!(seen["gift"], json!({ "state": "DROP_GIFT_STATE_FOUND" }), "amounts are the wallet's to read");
+
+    // With all of it found, or back with its author, it is a drop like any other.
+    let taken = three.leave(gift(100, 1)).await.unwrap();
+    three.find(kai, &taken).await;
+    assert_eq!(three.open(&map, &taken).await.unwrap()["content"]["text"], "ここだよ");
+    let back = three.leave(gift(100, 1)).await.unwrap();
+    let takedown = ctx.app.take_down(DROP, &back).await;
+    ctx.deliver("admin.content.removed", aoi.id, takedown.removed.clone()).await;
+    ctx.app.reverse_takedown(&takedown).await;
+    ctx.deliver("admin.content.restored", aoi.id, takedown.restored.clone()).await;
+    assert_eq!(three.open(&map, &back).await.unwrap()["content"]["text"], "ここだよ");
 }
 
 /// The words of `wallet:write` are "Spend coins and claim the daily bonus": who agreed to them was not
 /// asked whether an application may take a gift that waits for them. A scope's words are never widened
 /// (#2831), so what takes the coins is asked for in words that say it (#2945).
 #[tokio::test]
-#[ignore = "waits for a decision: which scope lets a token take the coins of a drop"]
 async fn a_token_that_may_spend_coins_was_not_allowed_to_take_a_gift() {
     let three = funded().await;
     let Three { ctx, ren, .. } = &three;

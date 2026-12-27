@@ -116,6 +116,8 @@ and [redeems the code](#authorising) itself.
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
 
+| `DROP_HAS_COINS` | A friend's gift is waiting in this drop: only the person takes it ([below](#drops-with-coins-in-them)). |
+
 `pay` adds four: `PAYMENT_DECLINED` (the person closed the sheet: a no), `INSUFFICIENT_COINS`, `SPENDING_LIMIT` (the
 limit the person set themselves; no number comes with it) and `PAYMENTS_OFF` (this Tokuly takes no payments to applications).
 
@@ -124,6 +126,15 @@ The browser's console names two more:
 - **"blocked by CORS policy" for your own files**: your server does not send `Access-Control-Allow-Origin: *`.
 - **The same for Tokuly's API**: the request asked for credentials. Call it without cookies (`credentials: "omit"`); the
   token says who it is.
+
+## Drops with coins in them
+
+With `geo:write` a mini app opens the [drops](../domains/geo.md#drops) that lie where the person is, but none that still has a gift of
+coins for them: `OpenDrop` answers `DROP_HAS_COINS` whatever the token's scopes, and the drop stays sealed. Ask before you
+offer it: while `drop.gift.state` is `DROP_GIFT_STATE_THERE`, show no button that opens it, and say that the person opens this one
+themselves on Tokuly's map. Once somebody else has found the coins the state is another one,
+and the drop opens like any other. Tokuly shows nothing of its own for it: a mini app's calls to the API are between the page and the server, and
+neither the web nor the app sees them.
 
 ## Selling something
 

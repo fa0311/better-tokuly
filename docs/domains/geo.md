@@ -607,10 +607,15 @@ bounded instead: a gift is found only by the author's own friends it is for, one
 opened the drop, and there is a small most that an operator can set (`drop_gift_max_coins`, 1,000; 0 has no gifts). A live gift goes to
 100,000, because nobody's position decides who gets it.
 
-**Applications** cannot leave a drop, so none puts coins in one, whatever its scopes. Opening one that has coins for the opener takes
-`wallet:write` besides `geo:write` (as claiming a mission's coins does): without it `INSUFFICIENT_SCOPE`, and the drop
-stays sealed, since the person would have lost the coins to the application. A bot has no wallet: it opens the drop and
-leaves the coins to people.
+**Applications** cannot leave a drop, so none puts coins in one, whatever its scopes. Nor do they take a gift: a token opens no drop that
+still has coins for the person (`DROP_HAS_COINS`), and it stays sealed for them to open themselves. Not even with `wallet:write`: its
+words are about spending, and nobody who agreed to them was asked whether an application may take what a friend left for them. A drop
+without coins, or whose coins are all found, opens with `geo:write`. A bot has no wallet: its own token opens the drop and leaves the
+coins to people.
+
+An application sees it coming: `Drop.gift` says `DROP_GIFT_STATE_THERE` while there are coins, and it shows such a drop as one the
+person opens themselves on Tokuly's map ([for mini apps](../develop/miniapps.md#drops-with-coins-in-them)). The web and the app never
+get this refusal, since they open drops with the person's session.
 
 **Every place a drop or an opening is read or told**
 
@@ -624,7 +629,7 @@ leaves the coins to people.
 | export | the author's own drops, with their gifts; of others', only which one was opened, when, and the coins found |
 | report | what was in it, from who opened it |
 | wallet, `wallet.received` | the author's history: put in, and what came back; the finder's: found, and from whom. Which drop is in the memo (`drop_id`) |
-| applications | map scopes may list and open (`geo:read`, `geo:write`; coins [with the wallet's](#a-gift-in-a-drop)); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
+| applications | map scopes may list and open (`geo:read`, `geo:write`; not one that [still has coins](#a-gift-in-a-drop)); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
 | a webhook of who is told | `notification.created`: who, never where or what ([dev.md](dev.md)) |
 | search, activity log, level and badges | never |
 

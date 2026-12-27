@@ -33,8 +33,8 @@ const DOMAINS: &[Domain] = &[
             "See your live location and the live locations your friends share with you, in real time, plus your location history, places, routes and the drops left for you",
         ),
         write: Some((
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除と、ドロップを置くことはできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、その場にあるドロップをひらく（位置情報の閲覧を含む）。SOSの発信・解除、ドロップを置くこと、まだコインが入っているドロップをひらくことはできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, open drops where you are (includes seeing all location data). Never sends or ends an SOS, never leaves a drop, never opens one that still has coins in it",
         )),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
@@ -583,6 +583,7 @@ mod tests {
         assert!(en("feed:read").contains("where friends were"));
         assert!(en("identity:read").contains("how far away"));
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
+        assert!(en("geo:write").contains("never opens one that still has coins in it"));
         assert!(en("identity:write").contains("linked services"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
