@@ -7,27 +7,31 @@
 //! it is public and its owner is an account in good standing that no block
 //! hides from them.
 //!
-//! `notes.clip_count` is the number of public clips holding a note. It moves
-//! when a public clip gains or loses a note, when a clip turns public or
-//! private, and when a public clip is deleted. Every such change locks the
-//! clip's row first and then the note rows, in ID order, before touching the
-//! items — so two changes of one clip apply one after the other and a note
-//! being deleted at the same moment cannot wait on them in a circle.
-use std::{collections::HashSet, time::Duration};
+//! `notes.clip_count` is the number of clips holding a note that are open to
+//! everybody: public ones of accounts that are not suspended. The triggers of
+//! migration 0733 move it; a reader's own number is [`crate::note_counts`]'s.
+//! Every change of a clip locks its row first and then the notes in it,
+//! before touching the items — so two changes of one clip apply one after the
+//! other and a note being deleted at the same moment cannot wait on them in a
+//! circle.
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{
     common::PageInfo,
-    notes::{Clip, Note, NoteCounters},
+    notes::{Clip, Note},
 };
 use tokuly_social::sight;
 
 use crate::{
-    Notes,
+    Notes, authors,
     model::{NOTE_COLUMNS, NoteRow},
-    note_counts::lock_notes,
+    note_counts::{self, Moved, lock_notes},
     text,
     visibility::{Viewer, sees_note},
 };
@@ -57,10 +61,11 @@ fn clip_columns(gone: &str) -> String {
     )
 }
 
-/// SQL condition: the clip in alias `c` exists for the viewer.
+/// SQL condition: the clip in alias `c` exists for the viewer. Whether its owner is suspended is asked of the account
+/// and of this domain's copy: the number of clips a note is in goes by both.
 fn shown(c: &str) -> String {
     format!(
-        "({c}.owner_id = $1 OR ({c}.public AND {c}.owner_id <> ALL($3) AND EXISTS (SELECT 1 FROM users cu_ \
+        "({c}.owner_id = $1 OR ({c}.public AND NOT {c}.suspended AND {c}.owner_id <> ALL($3) AND EXISTS (SELECT 1 FROM users cu_ \
            WHERE cu_.id = {c}.owner_id AND cu_.banned_at IS NULL AND cu_.deleted_at IS NULL)))"
     )
 }
@@ -127,49 +132,42 @@ async fn lock_own_clip(tx: &mut Transaction<'_, Postgres>, owner: Uuid, clip_id:
     public.or_not_found("CLIP_NOT_FOUND", "clip not found")
 }
 
-/// Moves the public clip count of notes (already locked) by `delta` and
-/// returns their fresh counters.
-async fn adjust_clip_counts(
-    tx: &mut Transaction<'_, Postgres>,
-    note_ids: &[Uuid],
-    delta: i64,
-) -> AppResult<Vec<NoteCounters>> {
-    if note_ids.is_empty() || delta == 0 {
-        return Ok(Vec::new());
-    }
-    let sql = format!(
-        "UPDATE notes AS n SET clip_count = GREATEST(n.clip_count + $2, 0) WHERE n.id = ANY($1) RETURNING {NOTE_COLUMNS}"
-    );
-    let rows: Vec<NoteRow> =
-        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_ids).bind(delta).fetch_all(&mut **tx).await?;
-    Ok(rows.iter().map(NoteRow::counters).collect())
-}
-
 /// The notes of a clip, in ID order.
-async fn clip_note_ids(tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Vec<Uuid>> {
+pub(crate) async fn clip_note_ids(tx: &mut Transaction<'_, Postgres>, clip_id: Uuid) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar("SELECT note_id FROM note_clip_items WHERE clip_id = $1 ORDER BY note_id")
         .bind(clip_id)
         .fetch_all(&mut **tx)
         .await?)
 }
 
-/// Deletes one of `owner`'s clips inside `tx`, taking it off the clip counts
-/// of its notes if it was public. Returns the counters that moved.
-async fn delete_clip_in(
+/// Deletes one of `owner`'s clips inside `tx`. Returns what that did to the
+/// numbers of its notes.
+async fn delete_clip_in(tx: &mut Transaction<'_, Postgres>, owner: Uuid, clip_id: Uuid) -> AppResult<Moved> {
+    let public = lock_own_clip(tx, owner, clip_id).await?;
+    let notes = clip_note_ids(tx, clip_id).await?;
+    let locked = lock_notes(tx, &notes).await?;
+    sqlx::query("DELETE FROM note_clips WHERE id = $1").bind(clip_id).execute(&mut **tx).await?;
+    clips_moved(tx, owner, public, &locked).await
+}
+
+/// What became of the numbers of `notes` when a clip of `owner` came to hold
+/// them, or no longer does: a public one counts for everybody, a private one
+/// for its owner alone.
+async fn clips_moved(
     tx: &mut Transaction<'_, Postgres>,
     owner: Uuid,
-    clip_id: Uuid,
-) -> AppResult<Vec<NoteCounters>> {
-    let public = lock_own_clip(tx, owner, clip_id).await?;
-    let touched = if public {
-        let notes = clip_note_ids(tx, clip_id).await?;
-        let locked = lock_notes(tx, &notes).await?;
-        adjust_clip_counts(tx, &locked, -1).await?
-    } else {
-        Vec::new()
-    };
-    sqlx::query("DELETE FROM note_clips WHERE id = $1").bind(clip_id).execute(&mut **tx).await?;
-    Ok(touched)
+    public: bool,
+    notes: &[Uuid],
+) -> AppResult<Moved> {
+    Ok(match public {
+        true => Moved { counters: note_counts::stored(tx, notes).await?, by: Some(owner), ..Default::default() },
+        false => Moved { outdated_for: only_for(owner, notes), by: Some(owner), ..Default::default() },
+    })
+}
+
+/// `owner` alone reads the numbers of `notes` again.
+fn only_for(owner: Uuid, notes: &[Uuid]) -> HashMap<Uuid, HashSet<Uuid>> {
+    notes.iter().map(|note| (*note, HashSet::from([owner]))).collect()
 }
 
 impl Notes {
@@ -219,6 +217,8 @@ impl Notes {
     pub(crate) async fn create_clip(&self, owner: Uuid, input: ClipInput) -> AppResult<Clip> {
         self.clip_rate_limit(owner, "create", CREATES_PER_HOUR, Duration::from_secs(3600)).await?;
         let mut tx = self.core.db.begin().await?;
+        // Whether they are suspended is copied under their lock, as on a note of theirs.
+        let (state, _) = authors::hold_author(&mut tx, owner).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(format!("notes:clips:{owner}"))
             .execute(&mut *tx)
@@ -229,12 +229,14 @@ impl Notes {
             .await?;
         ensure!(count < MAX_CLIPS, precondition, "TOO_MANY_CLIPS", "you can have at most {MAX_CLIPS} clips");
         let clip_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO note_clips (owner_id, name, description, public) VALUES ($1, $2, $3, $4) RETURNING id",
+            "INSERT INTO note_clips (owner_id, name, description, public, suspended) VALUES ($1, $2, $3, $4, $5)
+             RETURNING id",
         )
         .bind(owner)
         .bind(&input.name)
         .bind(&input.description)
         .bind(input.public)
+        .bind(state.suspended)
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -247,12 +249,12 @@ impl Notes {
         self.clip_rate_limit(owner, "change", CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
         let was_public = lock_own_clip(&mut tx, owner, clip_id).await?;
-        let touched = if was_public != input.public {
-            let notes = clip_note_ids(&mut tx, clip_id).await?;
-            let locked = lock_notes(&mut tx, &notes).await?;
-            adjust_clip_counts(&mut tx, &locked, if input.public { 1 } else { -1 }).await?
-        } else {
-            Vec::new()
+        let notes = match was_public != input.public {
+            true => {
+                let notes = clip_note_ids(&mut tx, clip_id).await?;
+                lock_notes(&mut tx, &notes).await?
+            }
+            false => Vec::new(),
         };
         sqlx::query("UPDATE note_clips SET name = $2, description = $3, public = $4, updated_at = now() WHERE id = $1")
             .bind(clip_id)
@@ -261,8 +263,11 @@ impl Notes {
             .bind(input.public)
             .execute(&mut *tx)
             .await?;
+        // Everybody's number moved; the owner has it in their own either way, and reads how far that is now.
+        let counters = note_counts::stored(&mut tx, &notes).await?;
         tx.commit().await?;
-        self.push_counters(touched).await;
+        let outdated_for = only_for(owner, &notes);
+        self.push_moved(Moved { counters, by: Some(owner), outdated_for, ..Default::default() }).await;
         self.clip_view(&Viewer::load(&self.core, Some(owner)).await?, clip_id, false).await
     }
 
@@ -270,9 +275,9 @@ impl Notes {
     pub(crate) async fn delete_clip(&self, owner: Uuid, clip_id: Uuid) -> AppResult<()> {
         self.clip_rate_limit(owner, "change", CHANGES_PER_MINUTE, Duration::from_secs(60)).await?;
         let mut tx = self.core.db.begin().await?;
-        let touched = delete_clip_in(&mut tx, owner, clip_id).await?;
+        let moved = delete_clip_in(&mut tx, owner, clip_id).await?;
         tx.commit().await?;
-        self.push_counters(touched).await;
+        self.push_moved(moved).await;
         Ok(())
     }
 
@@ -298,7 +303,7 @@ impl Notes {
         .bind(note.id)
         .fetch_one(&mut *tx)
         .await?;
-        let mut touched = Vec::new();
+        let mut moved = Moved::default();
         if !already {
             ensure!(
                 count < MAX_NOTES_PER_CLIP,
@@ -315,12 +320,10 @@ impl Notes {
                 .bind(clip.id)
                 .execute(&mut *tx)
                 .await?;
-            if public {
-                touched = adjust_clip_counts(&mut tx, &locked, 1).await?;
-            }
+            moved = clips_moved(&mut tx, owner, public, &locked).await?;
         }
         tx.commit().await?;
-        self.push_counters(touched).await;
+        self.push_moved(moved).await;
         self.clip_view(&viewer, clip.id, true).await
     }
 
@@ -337,18 +340,16 @@ impl Notes {
             .execute(&mut *tx)
             .await?
             .rows_affected();
-        let mut touched = Vec::new();
+        let mut moved = Moved::default();
         if removed > 0 {
             sqlx::query("UPDATE note_clips SET updated_at = now() WHERE id = $1")
                 .bind(clip_id)
                 .execute(&mut *tx)
                 .await?;
-            if public {
-                touched = adjust_clip_counts(&mut tx, &locked, -1).await?;
-            }
+            moved = clips_moved(&mut tx, owner, public, &locked).await?;
         }
         tx.commit().await?;
-        self.push_counters(touched).await;
+        self.push_moved(moved).await;
         self.clip_view(&Viewer::load(&self.core, Some(owner)).await?, clip_id, false).await
     }
 
@@ -462,14 +463,14 @@ impl Notes {
             .await?;
         for clip_id in clips {
             let mut tx = self.core.db.begin().await?;
-            let touched = match delete_clip_in(&mut tx, user_id, clip_id).await {
-                Ok(touched) => touched,
+            let moved = match delete_clip_in(&mut tx, user_id, clip_id).await {
+                Ok(moved) => moved,
                 // Gone in the meantime: done.
                 Err(error) if error.is_not_found() => continue,
                 Err(error) => return Err(error),
             };
             tx.commit().await?;
-            self.push_counters(touched).await;
+            self.push_moved(moved).await;
         }
         Ok(())
     }

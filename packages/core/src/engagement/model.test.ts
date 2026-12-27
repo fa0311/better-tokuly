@@ -25,6 +25,7 @@ const base: Engagement = {
   viewerReactions: [],
   rules: DEFAULT_RULES,
   commentCount: 0,
+  apart: { likes: 0, comments: 0, emoji: {} },
   bookmarkCount: 0,
   shareCount: 0,
   bookmarked: false,
@@ -32,6 +33,58 @@ const base: Engagement = {
   whereId: "",
   whereReadNumber: 0n,
 };
+
+describe("the numbers of everybody", () => {
+  const read = toEngagement(
+    create(engagement.SubjectEngagementSchema, {
+      reactions: {
+        likeCount: 1n,
+        likeCountApart: -1n,
+        emojiCounts: [{ emoji: "🎉", count: 2n }],
+        emojiTotal: 2n,
+        distinctEmoji: 2,
+        emojiCountsApart: [
+          { emoji: "🎉", count: -2n },
+          { emoji: "👀", count: -1n },
+        ],
+      },
+      commentCount: 3n,
+      commentCountApart: -2n,
+    }),
+  );
+
+  it("are shown as far from the viewer's as the last read said", () => {
+    const next = withCounters(
+      read,
+      create(engagement.CountersChangedSchema, {
+        reactions: {
+          likeCount: 3n,
+          emojiCounts: [
+            { emoji: "🎉", count: 4n },
+            { emoji: "🔥", count: 3n },
+            { emoji: "👀", count: 1n },
+          ],
+          emojiTotal: 8n,
+          distinctEmoji: 3,
+        },
+        commentCount: 6n,
+      }),
+    );
+    expect(next).toMatchObject({ likeCount: 2, commentCount: 4, emojiTotal: 5, distinctEmoji: 3 });
+    expect(next.emojiCounts).toEqual([
+      { emoji: "🔥", count: 3 },
+      { emoji: "🎉", count: 2 },
+    ]);
+  });
+
+  it("never bring one below nothing", () => {
+    const next = withCounters(
+      read,
+      create(engagement.CountersChangedSchema, { reactions: {}, commentCount: 1n }),
+    );
+    expect(next).toMatchObject({ likeCount: 0, commentCount: 0, emojiTotal: 0, emojiCounts: [] });
+  });
+});
 
 describe("withViewerReaction", () => {
   it("adds a like", () => {
