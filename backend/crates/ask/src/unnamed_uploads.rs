@@ -58,10 +58,10 @@ pub async fn asked_for_moderation(core: &Core, asset_id: Uuid) -> AppResult<()> 
 
 /// Site moderation only: whether `user_id` sent or got this upload in a
 /// question or a response that did not say who sent it.
-pub async fn is_party_to_upload(core: &Core, asset_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+pub async fn is_party_to_upload(conn: &mut PgConnection, asset_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ask_unnamed_uploads WHERE asset_id = $1 AND $2 = ANY(people))")
         .bind(asset_id)
         .bind(user_id)
-        .fetch_one(&core.db)
+        .fetch_one(conn)
         .await?)
 }

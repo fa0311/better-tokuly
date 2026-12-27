@@ -142,7 +142,8 @@ opened:
   it to the community's staff, or wrote the post; in chat: is, was or asked to be in the group, also
   where its owner sent a stamp of their own making;
   for a [received question](ask.md#behaviour) or response to a prompt: sent it or got it). An involved moderator gets `owner_withheld` and
-  `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. They get no
+  `conflict_of_interest`; `ResolveCase` and `TakedownContent` answer `CONFLICT_OF_INTEREST` whatever the action. A
+  decision and the answer to an appeal ask it in the transaction that decides, once the case or the appeal is locked. They get no
   notes and no report but their own: who reported it is somebody of the same thread or group.
 - Everywhere else an entry about such a post carries no account and nothing matchable against the account's own
   record, for any reader: the moderation log and the audit log show it with a random ID (`shown_id`) under its day

@@ -519,19 +519,29 @@ impl HiddenOwners for AnonymousAuthors {
         }
     }
 
-    async fn is_party(&self, subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    async fn is_party(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        subject_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool> {
         match subject_type {
-            SubjectType::SUBJECT_TYPE_STAMP => self.chat.is_party_to_shown(subject_type, subject_id, user_id).await,
-            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => self.chat.is_party_for_moderation(subject_id, user_id).await,
+            SubjectType::SUBJECT_TYPE_STAMP => {
+                self.chat.is_party_to_shown(&mut *conn, subject_type, subject_id, user_id).await
+            }
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE => {
+                self.chat.is_party_for_moderation(conn, subject_id, user_id).await
+            }
             SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION => {
-                tokuly_ask::is_party_for_moderation(&self.core, subject_id, user_id).await
+                tokuly_ask::is_party_for_moderation(conn, subject_id, user_id).await
             }
             SubjectType::SUBJECT_TYPE_UPLOAD => {
-                Ok(self.chat.is_party_to_shown(subject_type, subject_id, user_id).await?
-                    || self.community.is_party_for_moderation(subject_type, subject_id, user_id).await?
-                    || tokuly_ask::is_party_to_upload(&self.core, subject_id, user_id).await?)
+                Ok(self.chat.is_party_to_shown(&mut *conn, subject_type, subject_id, user_id).await?
+                    || self.community.is_party_for_moderation(&mut *conn, subject_type, subject_id, user_id).await?
+                    || tokuly_ask::is_party_to_upload(conn, subject_id, user_id).await?)
             }
-            _ => self.community.is_party_for_moderation(subject_type, subject_id, user_id).await,
+            _ => self.community.is_party_for_moderation(conn, subject_type, subject_id, user_id).await,
         }
     }
 }

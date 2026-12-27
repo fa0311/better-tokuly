@@ -524,7 +524,13 @@ impl HiddenOwners for FakeAnonymousPosts {
         Ok(if known { Authorship::hidden(Some(self.author_id)) } else { Authorship::default() })
     }
 
-    async fn is_party(&self, _subject_type: SubjectType, subject_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    async fn is_party(
+        &self,
+        _conn: &mut sqlx::PgConnection,
+        _subject_type: SubjectType,
+        subject_id: Uuid,
+        user_id: Uuid,
+    ) -> AppResult<bool> {
         Ok(subject_id == self.thread_id && (user_id == self.author_id || self.involved.contains(&user_id)))
     }
 }
@@ -1614,7 +1620,13 @@ impl HiddenOwners for EveryThreadBy {
         Ok(if subject_type == THREAD { Authorship::hidden(Some(self.author)) } else { Authorship::default() })
     }
 
-    async fn is_party(&self, _subject_type: SubjectType, _subject_id: Uuid, _user_id: Uuid) -> AppResult<bool> {
+    async fn is_party(
+        &self,
+        _conn: &mut sqlx::PgConnection,
+        _subject_type: SubjectType,
+        _subject_id: Uuid,
+        _user_id: Uuid,
+    ) -> AppResult<bool> {
         Ok(false)
     }
 }
@@ -2078,4 +2090,104 @@ async fn the_addresses_of_an_account_suspended_on_an_untold_day_are_for_a_collea
         assert_eq!(asked(&neutral, person.id).await, (None, Some("ADDRESS_NOT_OFFERED".to_owned())));
     }
     assert_eq!(asked(&involved, own.id).await.0, None, "whom they suspended themselves");
+}
+
+/// Writes down that `staff` reported what the case is about, as intake does.
+async fn reports_it(app: &tokuly_testkit::TestApp, case_id: Uuid, staff: Uuid) {
+    sqlx::query("INSERT INTO moderation_reports (id, case_id, reporter_id, category) VALUES ($1, $2, $3, 'SPAM')")
+        .bind(Uuid::now_v7())
+        .bind(case_id)
+        .bind(staff)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn who_gets_involved_while_the_decision_waits_does_not_decide() {
+    let (app, admin) = start().await;
+    let moderator = app.user_with_roles("mod", &["moderator"]).await;
+    let second = app.user_with_roles("second", &["moderator"]).await;
+    let (author, reporter) = (app.user("author").await, app.user("rep").await);
+    admin.set_hidden_owners(Arc::new(EveryThreadBy { author: author.id }));
+    let thread = Uuid::now_v7();
+    admin.handle_event(report_event(reporter.id, (THREAD, thread), Uuid::nil(), "HARASSMENT", "")).await.unwrap();
+    let case_id: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE subject_id = $1")
+        .bind(thread)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let case = get_case(&app, &moderator, &case_id.to_string()).await.moderation_case.into_option().unwrap();
+
+    let mut held = app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM moderation_cases WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(case_id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let decision = resolve(&app, &moderator, resolution(&case, WARN, "嫌がらせ"));
+    let refused = app.once_it_waits(held, decision, reports_it(&app, case_id, moderator.id)).await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "CONFLICT_OF_INTEREST"));
+    assert!(notifications_for(&app, author.id).await.is_empty(), "nothing was decided");
+
+    // The same for the answer to an appeal against what another moderator decided.
+    let boss = app.user_with_roles("boss", &["admin"]).await;
+    let decided = resolve(&app, &boss, resolution(&case, WARN, "嫌がらせ")).await.unwrap();
+    let decision_id = decided.actions[0].id.clone();
+    appeal(&app, &author, &decision_id).await.unwrap();
+    let appeal_id = appeal_id(&app, &decision_id).await;
+    let mut held = app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM moderation_appeals WHERE id = $1::uuid FOR UPDATE")
+        .bind(&appeal_id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let request = answer(&appeal_id, AppealOutcome::APPEAL_OUTCOME_UPHELD);
+    let refused = app
+        .once_it_waits(held, answer_appeal(&app, &second, &request), reports_it(&app, case_id, second.id))
+        .await
+        .unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("permission_denied", "CONFLICT_OF_INTEREST"));
+    let third = app.user_with_roles("third", &["moderator"]).await;
+    answer_appeal(&app, &third, &request).await.expect("the appeal is still open");
+}
+
+/// Every thread is anonymous; keeps whether each question who is involved came in a transaction under way.
+#[derive(Default)]
+struct AskedInTransaction(std::sync::Mutex<Vec<bool>>);
+
+#[async_trait]
+impl HiddenOwners for AskedInTransaction {
+    async fn authorship(&self, _subject_type: SubjectType, _subject_id: Uuid) -> AppResult<Authorship> {
+        Ok(Authorship::hidden(None))
+    }
+
+    async fn is_party(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        _subject_type: SubjectType,
+        _subject_id: Uuid,
+        _user_id: Uuid,
+    ) -> AppResult<bool> {
+        // `now()` is when the transaction began: outside one, when the statement did.
+        let under_way = sqlx::query_scalar("SELECT now() < statement_timestamp()").fetch_one(conn).await?;
+        self.0.lock().unwrap().push(under_way);
+        Ok(false)
+    }
+}
+
+#[tokio::test]
+async fn a_takedown_without_a_case_asks_who_is_involved_in_its_transaction() {
+    let (app, admin) = start().await;
+    let moderator = app.user_with_roles("mod", &["moderator"]).await;
+    let owners = Arc::new(AskedInTransaction::default());
+    admin.set_hidden_owners(owners.clone());
+    let request = TakedownContentRequest {
+        subject: subject_ref(THREAD, Uuid::now_v7()).into(),
+        reason: "違法な内容".into(),
+        ..Default::default()
+    };
+    let _: TakedownContentResponse =
+        app.call(&format!("{MODERATION}/TakedownContent"), Some(&moderator), &request).await.unwrap();
+    assert_eq!(*owners.0.lock().unwrap(), [true]);
 }
