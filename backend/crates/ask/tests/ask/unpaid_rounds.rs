@@ -44,6 +44,16 @@ async fn a_reward_is_paid_whether_or_not_the_player_comes_back() {
     let of_idle = unpaid(&ctx, &idle, 6000, 0).await;
     let of_bot = unpaid(&ctx, &bot, 5000, 5).await;
     let of_erased = unpaid(&ctx, &erased, 4000, 5).await;
+    // Neither has lost the wallet: a suspension ends, and a request to be deleted can be taken back until the erasure.
+    let (suspended, leaving) = (ctx.user("Suspended").await, ctx.user("Leaving").await);
+    ctx.app.set_suspended(&suspended, true).await;
+    sqlx::query("UPDATE users SET deletion_scheduled_at = now() + interval '1 day' WHERE id = $1")
+        .bind(leaving.id)
+        .execute(db)
+        .await
+        .unwrap();
+    let of_suspended = unpaid(&ctx, &suspended, 3000, 5).await;
+    let of_leaving = unpaid(&ctx, &leaving, 2000, 5).await;
     // The request that ended this one is paying it right now.
     let of_playing = unpaid(&ctx, &playing, 5, 5).await;
     ctx.app.refuse_changes("wallet_accounts", "user_id", refused.id).await;
@@ -54,6 +64,8 @@ async fn a_reward_is_paid_whether_or_not_the_player_comes_back() {
     assert_eq!(paid(&ctx, of_idle).await, Some(0), "nothing was owed");
     assert_eq!(paid(&ctx, of_bot).await, Some(0), "a bot plays for nothing");
     assert_eq!(paid(&ctx, of_erased).await, Some(0), "there is no wallet to pay into");
+    assert_eq!((paid(&ctx, of_suspended).await, ctx.coins(&suspended).await), (Some(5), 5), "not written off");
+    assert_eq!((paid(&ctx, of_leaving).await, ctx.coins(&leaving).await), (Some(5), 5), "not written off");
     assert_eq!(paid(&ctx, of_playing).await, None);
     assert_eq!((paid(&ctx, of_refused).await, ctx.coins(&refused).await), (None, 0));
 
