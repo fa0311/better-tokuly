@@ -119,6 +119,15 @@ impl Geo {
             .bind(owner)
             .execute(&mut *tx)
             .await?;
+        // A request that was let in just before a suspension or a deletion: either that waits for the new link
+        // and ends it with the others, or there is none. Later it would be a link nobody ended.
+        let account: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL AND banned_at IS NULL FOR SHARE",
+        )
+        .bind(owner)
+        .fetch_optional(&mut *tx)
+        .await?;
+        ensure!(account.is_some(), unauthenticated, "SIGN_IN_REQUIRED", "sign in required");
         let active: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM geo_live_shares WHERE user_id = $1 AND ended_at IS NULL AND expires_at > now()",
         )

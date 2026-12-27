@@ -342,3 +342,32 @@ async fn an_open_page_that_missed_the_end_finds_it() {
     set_banned(&ctx, &aoi, true).await;
     assert!(page_ends(&mut page, std::time::Duration::from_secs(45)).await);
 }
+
+/// A new link asked for just as its owner is suspended is not one that the suspension missed: it would open when the
+/// ban is lifted.
+#[tokio::test]
+async fn a_link_asked_for_while_its_owner_is_being_suspended_is_not_made() {
+    let ctx = start().await;
+    let aoi = ctx.app.user("aoi").await;
+    ctx.at(&aoi, somewhere()).await;
+    // The request is past its sign-in check when the ban commits.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('geo:shares:' || $1::text, 0))")
+        .bind(aoi.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let banned = async {
+        set_banned(&ctx, &aoi, true).await;
+        ctx.deliver("identity.user.banned", aoi.id, json!({ "user_id": aoi.id })).await;
+    };
+    let refused = ctx.app.once_it_waits(held, create_share(&ctx, &aoi, 3600, ""), banned).await;
+    assert_eq!(refused.unwrap_err().reason, "SIGN_IN_REQUIRED");
+
+    set_banned(&ctx, &aoi, false).await;
+    ctx.deliver("identity.user.unbanned", aoi.id, json!({ "user_id": aoi.id })).await;
+    assert!(my_shares(&ctx, &aoi).await.is_empty(), "nothing opens with the lifted ban");
+    // Once back, a new one works.
+    let again = create_share(&ctx, &aoi, 3600, "").await.unwrap();
+    assert!(open_link(&ctx, &token_of(&again)).await.is_ok());
+}
