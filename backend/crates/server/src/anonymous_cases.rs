@@ -1729,6 +1729,34 @@ async fn a_message_reported_after_its_author_was_erased_names_nobody() {
     }
 }
 
+/// Whoever is in an anonymous group is kept out of the case about it, also when the author was erased before the report:
+/// who reported it is in the group too.
+#[tokio::test]
+#[ignore = "fails: the case does not know that it hides somebody, so nobody is asked whether they are involved (#2886)"]
+async fn a_moderator_of_the_group_is_kept_out_of_a_case_reported_after_its_author_was_erased() {
+    let scene = scene().await;
+    let app = &scene.app;
+    erase(app, &scene.domains, &scene.author).await;
+    scene.report_by_reporter().await;
+    let case = scene.case().await;
+    for moderator in &scene.inside {
+        let who = &moderator.handle;
+        let of_case = json!({ "caseId": case });
+        let opened = done(app, moderator, &format!("{MODERATION}/GetCase"), of_case.clone()).await;
+        let reports = done(app, moderator, &format!("{MODERATION}/ListCaseReports"), of_case).await;
+        for answer in [&opened, &reports] {
+            assert!(
+                !answer.to_string().contains(&scene.reporter.id.to_string()),
+                "{who} is shown who reported: {answer}"
+            );
+        }
+        assert_eq!(opened["moderationCase"]["conflictOfInterest"], json!(true), "{who}");
+        let decide = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        let refused = ask(app, moderator, &format!("{MODERATION}/ResolveCase"), decide).await;
+        assert_eq!(refused.unwrap_err(), "CONFLICT_OF_INTEREST", "{who}");
+    }
+}
+
 /// The same for posts, anonymous and named: reported, taken down without a case, removed by the community's staff, and
 /// purged.
 #[tokio::test]

@@ -50,7 +50,8 @@ report, a log entry, who is involved) writes `existing_account(id)` or `existing
 identity (`tokuly_identity::existing` for code that needs the answer) that leave out accounts that are erased. Call them
 in the statement that writes: an erasure waits for its transaction, and `identity.user.deleted`, on which every domain
 takes the account out of what it keeps, comes after it. A check of its own before the statement misses an erasure in
-between.
+between. `tools/ci/domain-boundaries.py` looks at tables only and does not see which SQL functions a domain calls: that
+is for whoever reads the change.
 
 A further relation is published only for a join that a call cannot replace, with the measurement here and its name in
 the script's `PUBLISHED`. Prefer a view that says what a row means over the table behind it.
