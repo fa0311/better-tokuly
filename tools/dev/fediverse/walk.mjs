@@ -204,7 +204,8 @@ async function walk(Server) {
         const there = await thereOf(ren);
         await until(async () => (await bob.relation(there)).followed);
         await ren.federation("UnfollowRemoteAccount", { actorUrl });
-        await until(async () => !(await bob.relation(there)).followed);
+        // A minute after the follow, which that server may not be done with.
+        await until(async () => !(await bob.relation(there)).followed, 90);
         return "no longer a follower there";
       });
       await line("follow", IN, "bob follows ren and stops", async () => {
@@ -1623,7 +1624,7 @@ async function walk(Server) {
           } finally {
             compose("up", "-d", "--wait", "--no-deps", service);
           }
-          await until(() => ofNote(note).every((one) => !/ (pending|retrying) /.test(one)), 290);
+          await until(() => ofNote(note).every((one) => !/ (pending|retrying)\b/.test(one)), 290);
           const reads = Server.title === "Misskey" ? before : after;
           const { html } = await until(async () => {
             const now = await bob.get(there.id);
@@ -1651,7 +1652,7 @@ async function walk(Server) {
           } finally {
             compose("up", "-d", "--wait", "--no-deps", service);
           }
-          await until(() => sent(ren).every((one) => !/ (pending|retrying) /.test(one)), 290);
+          await until(() => sent(ren).every((one) => !/ (pending|retrying)\b/.test(one)), 290);
           await followedBy(ren, bob);
           await pause(10);
           const relation = await bob.relation(there);
