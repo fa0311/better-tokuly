@@ -152,15 +152,67 @@ build() { # hash, minutes since it was built, and since it was first built there
   mkdir -p "$crate/$1/out"; head -c 4096 /dev/zero >"$crate/$1/out/libtokuly_chat-0123456789abcdef.rlib"; echo >"$crate/$1/out/small.d"
   touch -t "$(ago "$2")" "$crate/$1/out"; touch -t "$(ago "${3:-$2}")" "$crate/$1"
 }
-build a 200; build b 100; build c 90; build d 50; build e 3 300; build f 2 400
+build a 200; build b 100; build c 90; build d 50; build e 12 300; build f 11 400
 is "diskguard lists the earlier builds" "$(bash "$here/diskguard.sh" --list-earlier | sed 's|.*/||' | sort | tr '\n' ' ')" "a b c d "
 is "and lists without removing" "$(ls "$crate" | wc -l | tr -d ' ')" 6
-# Too little room, however much there is: everything old goes, step by step, but not what was built again just now.
-sed 's/sleep 60/sleep 1/' "$here/diskguard.sh" >"$T/guard/diskguard.sh"
-DISKGUARD_THRESHOLD_GB=99999999 timeout 6 bash "$T/guard/diskguard.sh" --dry-run >"$T/disk.log"
-is "without room the older builds would go" "$(sed -n 's|^  .*/tokuly-chat/||p' "$T/disk.log" | sort -u | tr '\n' ' ')" "a b c d "
-DISKGUARD_THRESHOLD_GB=99999999 timeout 6 bash "$T/guard/diskguard.sh" >/dev/null
-is "and do; what was built again just now stays" "$(ls "$crate" | tr "\n" " ")" "e f "
+# One round. Nothing is looked at before it was seen idle: the test writes down since when.
+round() { bash "$here/diskguard.sh" --once "$@"; }
+idle_for() { # minutes, directory below the home…
+  local minutes=$1 dir; shift
+  for dir; do echo "$D/$dir" >"$D/run/diskguard-seen/$(tr / _ <<<"$dir")"; touch -t "$(ago "$minutes")" "$D/run/diskguard-seen/$(tr / _ <<<"$dir")"; done
+}
+state_of() { mkdir -p "$D/$1/debug/incremental/chat-$2"; echo >"$D/$1/debug/incremental/chat-$2/x"; touch -t "$(ago "$2")" "$D/$1/debug/incremental/chat-$2"; }
+state_of target/mine 200; state_of target/mine 20
+round >/dev/null
+is "one never seen before counts from now: nothing goes" "$(ls "$crate" | wc -l | tr -d ' ')" 6
+idle_for 10 target/mine
+is "a dry round names the earlier builds" "$(round --dry-run | sed -n 's|^  .*/tokuly-chat/||p' | sort | tr '\n' ' ')" "a b c d "
+is "and removes none" "$(ls "$crate" | wc -l | tr -d ' ')" 6
+(exec 9>"$D/target/mine/debug/.cargo-lock"; flock 9; round) >/dev/null
+is "none go while cargo builds there" "$(ls "$crate" | wc -l | tr -d ' ')" 6
+idle_for 10 target/mine
+round >/dev/null
+is "they go when it does not; the two newest stay" "$(ls "$crate" | tr "\n" " ")" "e f "
+is "and with them the old incremental state" "$(ls "$D/target/mine/debug/incremental")" chat-20
+
+# Too little room, however much there is: what is not in use goes, and only that.
+directory() { mkdir -p "$D/$1/debug/build/x/1/out"; touch "$D/$1/CACHEDIR.TAG" "$D/$1/debug/.cargo-lock"; cp "$T/idle" "$D/$1/debug/tokuly"; cp "$T/idle" "$D/$1/debug/build/x/1/out/test-1"; touch -t "$(ago 100)" "$D/$1/debug/build/x/1/out"; state_of "$1" 20; }
+for one in idle locked testing cargoes serving just lost; do directory "target/$one"; [ "$one" = lost ] || mkdir -p "$D/wt/$one"; done
+directory wt/idle/backend/target
+all="target/idle target/locked target/testing target/cargoes target/serving target/just target/lost wt/idle/backend/target"
+round >/dev/null # sees them for the first time
+flock "$D/target/locked/debug/.cargo-lock" sleep 300 & made+=($!); disown
+"$D/target/testing/debug/build/x/1/out/test-1" 1 & made+=($!); disown
+cp "$T/idle" "$T/elsewhere/cargo"; CARGO_TARGET_DIR=$D/target/cargoes "$T/elsewhere/cargo" 1 & made+=($!); disown
+"$D/target/serving/debug/tokuly" 1 & made+=($!); disown
+sleep 1
+# shellcheck disable=SC2086 # several
+idle_for 90 $all target/mine; idle_for 10 target/just
+DISKGUARD_THRESHOLD_GB=99999999 round >"$T/disk.log"
+left() { for one in $all; do [ ! -d "$D/$one" ] || echo "$one:$(ls "$D/$one/debug/build" "$D/$one/debug/incremental" | grep -cE '^(x|chat)')"; done | tr '\n' ' '; }
+is "without room, what is not in use goes, and only that" "$(left)" \
+  "target/idle:0 target/locked:2 target/testing:2 target/cargoes:2 target/serving:0 target/just:2 "
+is "what belongs to nobody goes first" "$(sed -n 's/.*removed the build directory of \([^,]*\),.*/\1/p' "$T/disk.log" | sort | tr '\n' ' ')$(grep -n 'incremental state of' "$T/disk.log" | head -1 | cut -d: -f1)" "target/lost wt/idle/backend/target 3"
+is "a server's program stays" "$([ -x "$D/target/serving/debug/tokuly" ] && echo there)" there
+is "and it says that this was not enough" "$(grep -c 'in use' "$D/run/diskguard.over")$(grep -c 'FAIL no room' "$T/disk.log")" 11
+round >/dev/null
+is "until there is room again" "$([ -e "$D/run/diskguard.over" ] || echo gone)" gone
+
+# --- build-box.sh: what runs there ends with its connection
+there() { TOKULY_DEV_HOME=$D BUILD_BOX_SILENCE=2 bash "$here/build-box.sh" --there copy "$1"; }
+mkdir -p "$D/logs"
+beat() { while echo; do sleep 0.5; done 2>/dev/null; }
+is "a command's output and exit code come back" "$(there 'echo out; echo err >&2; exit 7' < <(beat) 2>&1; echo $?)" "out
+err
+7"
+is "one that takes longer than the silence is left alone while the other side is there" "$(there 'sleep 4; echo done' < <(beat))" done
+there "sleep 301 & echo \$! >$T/child; sleep 302" < <(sleep 1) >/dev/null 2>&1; code=$?
+is "cut off, it is stopped" "$code" 143
+child=$(cat "$T/child"); made+=("$child")
+is "and so is what it started" "$(within 3 sh -c "! kill -0 $child 2>/dev/null" && echo stopped)" stopped
+there "sleep 303 & echo \$! >$T/child; sleep 304" < <(echo; sleep 30) >/dev/null 2>&1
+is "a connection that says nothing any more counts as gone" "$(within 3 sh -c "! kill -0 $(cat "$T/child") 2>/dev/null" && echo stopped)" stopped
+is "it is written down" "$(grep -c 'stopped the run of copy' "$D/logs/kills.log")" 2
 
 # --- the shared servers: what process-compose says of one, and whether it is looked after
 servers=$(. "$here/servers.sh"

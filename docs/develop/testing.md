@@ -38,8 +38,9 @@ tools/dev/infra.sh restart meili      # each one it names, once nobody uses it
 PostgreSQL runs without waiting for the disk here, as in `compose.dev.yaml` (`fsync=off` and what belongs to it):
 each `CREATE` and `DROP DATABASE` of a test waits for a checkpoint of the whole server, which took minutes while
 several runs wrote. What it costs: when the machine goes down, not only PostgreSQL, the data may be damaged. Then
-delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. A server started by an older script gets the settings
-at its next start; `infra.sh up` says so.
+delete `$TOKULY_DEV_HOME/data/postgres` and run `infra.sh up`. The settings are in
+`tokuly.conf` there, which `infra.sh up` writes; a running server reads it again and has them at once. Only the number of
+connections needs a start: `up` starts it again when nobody is connected, and otherwise says who is.
 
 The data stays: each service carries over what an earlier version wrote (Meilisearch is started with
 `--upgrade-db`), and there is no way back to the older one. If Meilisearch's upgrade fails, stop it, delete
@@ -117,7 +118,9 @@ Playwright runs against the web app at `TOKULY_WEB_URL` (default `http://localho
 the API behind `/api`, once on a phone viewport and once on a desktop one, in the time
 zone `Asia/Tokyo` (`TOKULY_E2E_TIMEZONE` moves the device to another day than the account's: nothing
 may depend on it). Tests make their own accounts and never rely on existing data, so any
-stack with open sign-up works. The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
+stack with open sign-up works. A test of what the API makes of its own addresses (the cards of links and shares,
+oEmbed) needs `TOKULY_WEB_URL` to be the API's `TOKULY_PUBLIC_URL`, and skips saying so where it is another
+(`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against

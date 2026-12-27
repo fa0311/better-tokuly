@@ -1193,6 +1193,10 @@ async fn securing_the_password_kills_a_pending_email_change() {
             .await
             .unwrap_err();
         assert_eq!(err.reason, "TOKEN_INVALID", "{securing} must end the pending address change");
+        // What was made under the old password elsewhere hangs on this event.
+        let told = app.events("identity.user.password_changed").await;
+        let told = told.iter().filter(|event| event.data == serde_json::json!({ "user_id": user_id })).count();
+        assert_eq!(told, 1, "{securing} is told once, and signing up is not");
         let owner = app.sign_in(user_id).await;
         assert_eq!(me(&app, &owner).await.email, format!("{tag}@example.com"));
     }

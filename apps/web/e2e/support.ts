@@ -232,6 +232,24 @@ export async function mailpitIsUp(request: APIRequestContext): Promise<boolean> 
 }
 
 /**
+ * For tests of what the API makes of an address of its own (the cards of links and shares, oEmbed):
+ * the origin both the web under test and the API go by. An API started for another web (a
+ * development machine's shared one, with a worktree's web before it) takes this web's addresses for
+ * another site's and names its own in links, so such a test skips and says which. In CI the two are
+ * one, and a test that finds them apart fails.
+ */
+export async function needsOwnOrigin(request: APIRequestContext): Promise<string> {
+  const web = new URL(base.info().project.use.baseURL ?? "").origin;
+  // The issuer is the API's public address (RFC 8414).
+  const metadata = await request.get("/api/.well-known/oauth-authorization-server");
+  expect(metadata.ok(), "the API says its public address").toBe(true);
+  const own = new URL(((await metadata.json()) as { issuer: string }).issuer).origin;
+  if (process.env.CI) expect(own, "the API's public address is the web's").toBe(web);
+  base.skip(own !== web, `needs an API started for this web: it goes by ${own}, the web by ${web}`);
+  return own;
+}
+
+/**
  * The token of the newest link to `path` (a verification link unless told
  * otherwise) mailed to `to`: a mail is known by where it leads, whatever its
  * words are. With `mails`, once at least that many mails arrived: only the newest token

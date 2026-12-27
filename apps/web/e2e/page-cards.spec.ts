@@ -2,7 +2,7 @@ import path from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import { expectOwnCard, expectPicture, expectSiteCard, tagsOf } from "./page-tags";
 import { discPicture, uploadPicture } from "./pictures";
-import { type Account, createAccount, expect, rpc, test } from "./support";
+import { type Account, createAccount, expect, needsOwnOrigin, rpc, test } from "./support";
 import { makeShort, makeVideo, makeVideoChannel } from "./videos";
 
 // A link to a page of this server, pasted into another product, shows a card: the thing's own
@@ -84,6 +84,7 @@ test("a public note, profile and community show their own card; what is not publ
   request,
   baseURL,
 }) => {
+  await needsOwnOrigin(request);
   const author = await createAccount(request, "author");
   // A crawler: no session, and the language every card is first read in.
   const crawler = await playwright.request.newContext({
@@ -203,6 +204,7 @@ test("a public video, a clip of it and a playlist show their own card; closed on
   request,
 }) => {
   test.setTimeout(240_000);
+  await needsOwnOrigin(request);
   const owner = await createAccount(request, "filmer");
   await makeVideoChannel(request, owner, `カードのチャンネル ${tag()}`);
   const [title, secret] = [`e2e カードになる動画 ${tag()}`, `e2e ひみつ ${tag()}`];
@@ -265,6 +267,7 @@ test("a public video, a clip of it and a playlist show their own card; closed on
 
 test("a public short shows its own card, one for friends the site's", async ({ request }) => {
   test.setTimeout(240_000);
+  await needsOwnOrigin(request);
   const owner = await createAccount(request, "shorter");
   await makeVideoChannel(request, owner, `ショートのチャンネル ${tag()}`);
   const caption = `e2e カードになるショート ${tag()}`;
@@ -286,6 +289,7 @@ test("a public short shows its own card, one for friends the site's", async ({ r
 test("an announced public stream shows its own card, one for friends the site's", async ({
   request,
 }) => {
+  await needsOwnOrigin(request);
   // On air it is looked at where one goes on air: `live.spec.ts`.
   const owner = await createAccount(request, "streamer");
   await makeVideoChannel(request, owner, `配信のチャンネル ${tag()}`);
@@ -314,6 +318,7 @@ test("an announced public stream shows its own card, one for friends the site's"
 });
 
 test("a public place shows its own card, one for friends the site's", async ({ request }) => {
+  await needsOwnOrigin(request);
   const owner = await createAccount(request, "placer");
   const make = async (name: string, visibility: string) => {
     const photoAssetId = await uploadPicture(
@@ -352,6 +357,7 @@ test("the cards of a public note and video follow their account's settings: not 
   request,
 }) => {
   test.setTimeout(240_000);
+  await needsOwnOrigin(request);
   /** An account with a public note and a public video, made before `set` changes its settings. */
   const withThings = async (name: string, set: (account: Account) => Promise<unknown>) => {
     const account = await createAccount(request, name);
@@ -421,6 +427,7 @@ test("a visitor without an account sees what a public link is above the sign-in 
   browser,
   request,
 }) => {
+  await needsOwnOrigin(request);
   const author = await createAccount(request, "Author");
   const text = `e2e ひらく前に見える ${tag()}`;
   const open = await post(request, author, text, "VISIBILITY_PUBLIC");

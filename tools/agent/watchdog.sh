@@ -87,10 +87,14 @@ if [ -f "$memlog" ]; then
   [ "$kills" -gt 0 ] && echo "FAIL memguard killed $kills builds in the last hour: agents are fighting over memory (docs/agents/environments/linux.md)"
 fi
 
+# The disk guard has no room to make: everything left is in use.
+over=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/diskguard.over
+[ -f "$over" ] && echo "FAIL no room for builds: $(cat "$over"). Hand out no new heavy item; raise DISKGUARD_TARGETS_MAX_GB if the disk has it"
+
 # One build directory can fill the disk while diskguard must leave it alone (in use): name it.
 for t in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/target/*/; do
   gb=$(dir_gb "$t")
-  [ "${gb:-0}" -ge 20 ] && echo "FAIL build directory $(basename "$t") is ${gb} GB: ask its agent to clean it (cargo clean -p, one directory per agent)"
+  [ "${gb:-0}" -ge 60 ] && echo "FAIL build directory $(basename "$t") is ${gb} GB: ask its agent to clean it (cargo clean -p, one directory per agent)"
 done
 
 # Agents (Linux lead only): pass the saved `t3_thread_list` JSON (no status filter) as THREADS_JSON.

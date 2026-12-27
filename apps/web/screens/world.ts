@@ -641,6 +641,14 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         me,
       ).catch(() => {});
       for (const friend of friends) await join(request, created, me, friend);
+      // Shown on the profile of the main person and of the friend whose page is a screen.
+      for (const person of [me, aoi])
+        await rpc(
+          request,
+          "tokuly.community.v1.CommunityService/UpdateMembership",
+          { communityId: created.id, showOnProfile: true },
+          person,
+        );
       const channelId = await firstChannelId(request, created, me);
       const thread = await createThread(
         request,
@@ -1191,7 +1199,19 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     await rpc(
       request,
       "tokuly.emoji.v1.EmojiAdminService/AddEmoji",
-      { name, assetId, aliases: ["さくら"], license: "screens" },
+      { name, assetId, aliases: ["さくら"], license: "screens", authorId: aoi.userId },
+      admin,
+    );
+    await rpc(
+      request,
+      "tokuly.emoji.v1.EmojiAdminService/AddEmoji",
+      {
+        name: `mikan_${Date.now().toString(36).slice(-5)}`,
+        assetId: await uploadPicture(request, admin, discPicture("mikan.png", COLOURS[1])),
+        aliases: ["みかん"],
+        license: "screens",
+        authorId: aoi.userId,
+      },
       admin,
     );
     const mineName = `latte_${Date.now().toString(36).slice(-5)}`;
