@@ -286,8 +286,10 @@ message Community {
   CommunityVisibility visibility = 11;
   // The school a SCHOOL or CLUB community belongs to; empty otherwise.
   string school_name = 12;
+  // Everybody in it, whoever asks: what `max_members` limits.
   int32 member_count = 13;
-  // Threads that are visible to members.
+  // As many threads as CommunityBoardService.ListThreads has for the caller: without
+  // the named ones of people in a block with them, and with their own hidden ones.
   int32 thread_count = 14;
   tokuly.common.v1.UserSummary owner = 15;
   // Asked of people who request to join a restricted community.
@@ -841,6 +843,7 @@ message Channel {
   // exempt, except in anonymous channels (two quick posts under one
   // pseudonym would say "staff").
   int32 slow_mode_seconds = 9;
+  // As `Community.thread_count`, in this channel.
   int32 thread_count = 10;
   google.protobuf.Timestamp last_activity_at = 11;
   // The caller has unread threads here. Members only.
@@ -928,8 +931,13 @@ message Thread {
   PostState state = 17;
   // Set while the thread is hidden.
   HiddenReason hidden_reason = 18;
-  // Visible replies.
+  // As many replies as ListReplies has for the caller: without the named ones
+  // of people in a block with them, and with the hidden ones they see (their
+  // own; for the community's staff all).
   int32 reply_count = 19;
+  // How far `reply_count` is from everybody's: what a client adds to the
+  // number of a realtime event (never below 0). 0 for guests and in events.
+  int32 reply_count_apart = 27;
   int64 like_count = 20;
   // Comments written through the engagement API.
   int32 comment_count = 21;
@@ -1792,6 +1800,10 @@ message CalendarEvent {
   tokuly.common.v1.Image cover = 11;
   // Places; 0 = unlimited.
   int32 capacity = 12;
+  // Free places, whoever holds the others. Unset without a capacity.
+  optional int32 places_left = 24;
+  // This and the next three: as many as ListAttendees has for the caller, who
+  // does not see people in a block with them.
   int32 going_count = 13;
   int32 waitlist_count = 14;
   int32 interested_count = 15;
@@ -2084,12 +2096,14 @@ message ListPopularTagsResponse {
 // which members may follow (anyone, for a public community). Membership and
 // staff events go straight to the users concerned.
 //
-// Posts on the topic carry no viewer state. A post or a calendar event is
-// left out of its push (only the IDs are sent) and must be fetched with
-// GetThread / GetReply / GetEvent, which check who is asking:
+// Posts on the topic carry no viewer state and everybody's numbers. Nobody
+// hears of a named post by someone in a block with them. A post is left out of
+// its push (only the IDs are sent) and must be fetched with GetThread /
+// GetReply, which check who is asking:
 // - always in a community that is not public — the topic is checked when it
 //   is followed, so someone removed afterwards may still be listening;
-// - in a public community, when the post's author has a block with anyone.
+// - in a public community, when there are too many blocks to tell apart, or
+//   the post quotes somebody with a block in place.
 // Hidden posts never appear on the topic.
 message CommunityEvent {
   oneof event {
@@ -2106,6 +2120,7 @@ message CommunityEvent {
     MembershipChanged membership_changed = 11;
     StaffQueueChanged staff_queue_changed = 12;
     AuthorRevealed author_revealed = 13;
+    ThreadCountsOutdated thread_counts_outdated = 14;
   }
 }
 
@@ -2140,7 +2155,8 @@ message ReplyCreated {
   string reply_id = 3;
   // Unset when the reply must be fetched (see CommunityEvent).
   Reply reply = 4;
-  // The thread's reply count after it.
+  // The thread's reply count after it, everybody's: a client adds
+  // `Thread.reply_count_apart`.
   int32 reply_count = 5;
 }
 
@@ -2159,14 +2175,22 @@ message ReplyRemoved {
   int32 reply_count = 4;
 }
 
-// Counters of a thread changed (likes and comments arrive at most about
-// once a second per thread).
+// Counters of a thread changed (at most about once a second per thread).
+// Everybody's, as in ReplyCreated.
 message ThreadCountsChanged {
   string community_id = 1;
   string thread_id = 2;
   int32 reply_count = 3;
   int64 like_count = 4;
-  int32 comment_count = 5;
+  reserved 5;
+  reserved "comment_count";
+}
+
+// The numbers of a thread changed for this subscriber otherwise than for
+// everybody: read them again (GetThread).
+message ThreadCountsOutdated {
+  string community_id = 1;
+  string thread_id = 2;
 }
 
 // The channel list changed (created, edited, reordered, deleted, slow
@@ -2175,13 +2199,13 @@ message ChannelsChanged {
   string community_id = 1;
 }
 
-// An event was created, edited, cancelled, removed, or its counters moved.
+// An event was created, edited, cancelled, removed, or its counters moved:
+// fetch it again. EVENT_NOT_FOUND = removed.
 message CalendarEventChanged {
   string community_id = 1;
   string event_id = 2;
-  // Unset when the event was removed, and always in a community that is
-  // not public: GetEvent then tells which (EVENT_NOT_FOUND = removed).
-  CalendarEvent event = 3;
+  reserved 3;
+  reserved "event";
 }
 
 // The community's profile or member count changed.

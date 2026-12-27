@@ -89,6 +89,19 @@ anyone acted on it.
   history, votes, follows and report marks; rows stay as tombstones (counters, numbering). A closed community is
   deleted altogether once its content is purged.
 
+### Numbers
+
+The replies of a thread, the threads of a community and of a channel, and who comes to an event are for each reader as
+many as the list behind the number has for them (`counts.rs`,
+[the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Stored is what is in public view. A reader's
+number is that, less the named posts and the answers of people in a block with them, and with the hidden posts they
+list: their own, and for the staff the hidden replies of a thread. Each is one query for a page, and none for a visitor.
+
+- Anonymous posts are taken off for nobody: a number that did would say who wrote one.
+- What site moderation opens by its role is not in its numbers: opening it is on record.
+- `member_count` and `places_left` are facts about the whole, which the member cap and the waitlist go by: the same for
+  everybody. An event is full for whoever counts fewer going than it has places.
+
 ### Notification levels and comments
 
 Per-member levels: ALL = everything; MENTIONS = mentions and announcements (plus reminders of events they answered);
@@ -192,16 +205,20 @@ after `community_changed { deleted }`.
 | `thread_created` | a thread entered public view |
 | `thread_updated` | edited, pinned, locked, announcement, poll changed |
 | `thread_removed` | deleted, hidden or taken down |
-| `reply_created` / `reply_updated` / `reply_removed` | the same for replies, with the thread's reply count |
-| `thread_counts_changed` | likes or comments moved: at once, then throttled per thread |
+| `reply_created` / `reply_updated` / `reply_removed` | the same for replies, with everybody's number of them |
+| `thread_counts_changed` | everybody's likes and replies moved: at once, then throttled per thread |
+| `thread_counts_outdated` | how far the reader's number of replies is from everybody's may have changed: read the thread again |
 | `channels_changed` | the channel list changed: fetch it again |
-| `calendar_event_changed` | an event was created, edited, answered, cancelled or removed (`event` unset) |
+| `calendar_event_changed` | an event was created, edited, answered, cancelled or removed: fetch it |
 | `community_changed` | profile, member count, or closed |
 
 Posts on the topic carry no viewer state. **In a community that is not public the topic carries IDs only**, no
 content: a push already on its way can still reach someone just kicked, so clients fetch by ID and the fetch checks
-access. In a public community a named post whose author has a block with anyone also travels as IDs only (the fetch
-applies the caller's blocks). Hidden posts never appear on the topic. To single users: `membership_changed` (their
+access. **Nobody hears of a named post across a block**, nor of a reply below such a thread: who has the thread but not
+the reply gets `thread_counts_outdated`, and so do its author and the staff alone when a reply is held, hidden or
+deleted while hidden. A reply that quotes somebody with a block in place travels as an ID, since what of the quote is
+shown differs. Where more people are apart than a push can leave out, everybody gets IDs, and the fetch refuses those
+it is not for. A client adds `Thread.reply_count_apart` to a number of the topic. To single users: `membership_changed` (their
 own standing), `staff_queue_changed` and `author_revealed` (staff).
 
 ## Notifications

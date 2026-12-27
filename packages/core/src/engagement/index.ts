@@ -4,7 +4,7 @@
  * the server answers, realtime counters on top, and the query keys. Loading,
  * the controls and their toasts stay in each app.
  */
-export { answerBookmark, answerReaction, applyCounters } from "./cache";
+export { answerBookmark, answerReaction, applyCounters, rereadCounters } from "./cache";
 export { engagementKeys } from "./keys";
 export { engagementLoader } from "./load";
 export {
@@ -12,6 +12,7 @@ export {
   DEFAULT_RULES,
   type EmojiCount,
   type Engagement,
+  type EngagementApart,
   emojiReaction,
   isCustomEmoji,
   LIKE,

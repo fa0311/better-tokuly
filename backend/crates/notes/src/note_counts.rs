@@ -262,7 +262,8 @@ mod tests {
 
     #[test]
     fn a_readers_numbers_never_go_below_none() {
-        let counters = NoteCounters { reply_count: 1, like_count: 5, view_count: 9, clip_count: 1, ..Default::default() };
+        let counters =
+            NoteCounters { reply_count: 1, like_count: 5, view_count: 9, clip_count: 1, ..Default::default() };
         let apart =
             NoteCountersApart { reply_count: -2, like_count: -1, quote_count: 3, clip_count: 1, ..Default::default() };
         let mine = for_reader(counters.clone(), Some(&apart));

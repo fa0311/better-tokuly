@@ -16,11 +16,11 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{comment_counts::CommentsApart, prelude::*};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     ask::{Answer, AnswerAudience, InboxCounts, Question, QuestionFolder, SentState},
-    common::{PageInfo, StampRef, UserSummary},
+    common::{PageInfo, StampRef, SubjectType, UserSummary},
 };
 use tokuly_social::graph;
 
@@ -160,6 +160,8 @@ pub(crate) struct Renderer {
     stamps: HashMap<Uuid, StampRef>,
     /// Everyone in a block with the viewer: their names are not shown.
     hidden: Vec<Uuid>,
+    /// How far their numbers of comments are from the stored ones.
+    comments: CommentsApart,
 }
 
 impl Renderer {
@@ -198,7 +200,7 @@ impl Renderer {
             }
             .into(),
             like_count: if answered { row.like_count } else { 0 },
-            comment_count: if answered { row.comment_count } else { 0 },
+            comment_count: if answered { self.comments.of(row.id, row.comment_count) } else { 0 },
             path: question_path(row.id),
             ..Default::default()
         }
@@ -222,11 +224,14 @@ impl Ask {
             Some(viewer) => graph::blocked_ids_either(&self.core, viewer).await?,
             None => Vec::new(),
         };
+        let answered: Vec<Uuid> = rows.iter().filter(|row| row.is_answered()).map(|row| row.id).collect();
+        let comments = self.core.comment_counts.apart(viewer, SubjectType::SUBJECT_TYPE_QUESTION, &answered).await?;
         Ok(Renderer {
             viewer,
             users: tokuly_identity::summaries(&self.core, &user_ids).await?,
             stamps: tokuly_stamp::stamp_refs(&self.core, viewer.as_slice(), &stamp_ids).await?,
             hidden,
+            comments,
         })
     }
 
@@ -548,7 +553,13 @@ mod tests {
     }
 
     fn renderer(viewer: Option<Uuid>) -> Renderer {
-        Renderer { viewer, users: HashMap::new(), stamps: HashMap::new(), hidden: Vec::new() }
+        Renderer {
+            viewer,
+            users: HashMap::new(),
+            stamps: HashMap::new(),
+            hidden: Vec::new(),
+            comments: CommentsApart::default(),
+        }
     }
 
     fn answered(mut question: QuestionRow, audience: i16) -> QuestionRow {

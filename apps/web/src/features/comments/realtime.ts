@@ -23,6 +23,7 @@ import {
   withoutComment,
   withoutReply,
   withPinned,
+  withPushedTotal,
   withReply,
   withTotal,
   withUpdated,
@@ -169,9 +170,16 @@ export async function applyThreadEvent(
     }
     case "countersChanged": {
       const total = event.value.commentCount;
-      updateThread(queryClient, key, (data) => withTotal(data, total));
+      updateThread(queryClient, key, (data) => withPushedTotal(data, total));
       return;
     }
+    // Everybody's number moved by a comment the viewer's did not, or the other way round: only the
+    // number is read, the comments on screen stay where they are.
+    case "countersOutdated":
+      return updateThreadAfter(queryClient, key, async () => {
+        const read = await commentClient().listComments({ subject: key, page: { limit: 1 } });
+        return (data) => withTotal(data, read);
+      });
     default:
       return;
   }

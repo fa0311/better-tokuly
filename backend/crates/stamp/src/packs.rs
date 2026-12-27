@@ -228,7 +228,7 @@ async fn previews(core: &Core, pack_ids: &[Uuid], with_unapproved: &[Uuid]) -> A
 
 impl Stamp {
     /// Pack cards for `viewer`, in the order of `rows`: creators, preview
-    /// stamps and the viewer's own state are fetched in three batches.
+    /// stamps, the viewer's own state and number of comments are fetched in four batches.
     pub(crate) async fn summaries(&self, viewer: &Viewer, rows: &[PackRow]) -> AppResult<Vec<pb::PackSummary>> {
         if rows.is_empty() {
             return Ok(Vec::new());
@@ -240,17 +240,18 @@ impl Stamp {
         let with_unapproved: Vec<Uuid> =
             rows.iter().filter(|r| viewer.sees_unapproved(&r.facts())).map(|r| r.id).collect();
 
-        let (holdings, creators, mut previews) = tokio::try_join!(
+        let (holdings, creators, mut previews, comments) = tokio::try_join!(
             holdings(core, viewer.user_id, &pack_ids),
             tokuly_identity::summaries(core, &creator_ids),
             previews(core, &pack_ids, &with_unapproved),
+            core.comment_counts.apart(viewer.user_id, SubjectType::SUBJECT_TYPE_STAMP_PACK, &pack_ids),
         )?;
         Ok(rows
             .iter()
             .map(|row| {
                 let creator = row.creator_id.map(|id| tokuly_identity::users::pick(&creators, id));
                 let holding = holdings.get(&row.id).copied().unwrap_or_default();
-                row.summary(viewer, holding, creator, previews.remove(&row.id).unwrap_or_default())
+                row.summary(viewer, holding, creator, previews.remove(&row.id).unwrap_or_default(), &comments)
             })
             .collect())
     }

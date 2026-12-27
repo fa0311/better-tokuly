@@ -90,11 +90,7 @@ function EventFlag({ id }: { id: string }) {
           <MyAnswerChip event={event} />
         )
       }
-      going={
-        event.capacity > 0
-          ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-          : t("event.going", { count: event.goingCount })
-      }
+      going={t("event.going", { count: event.goingCount })}
     />
   );
 }

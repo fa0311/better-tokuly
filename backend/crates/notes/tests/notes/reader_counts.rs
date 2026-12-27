@@ -65,8 +65,10 @@ async fn lists(ctx: &Ctx, who: Option<&TestUser>, note: &Note) -> Numbers {
         )
         .await
         .unwrap();
-    let clips: ListNoteClipsResponse =
-        ctx.clip("ListNoteClips", who, &ListNoteClipsRequest { note_id, page: page(), ..Default::default() }).await.unwrap();
+    let clips: ListNoteClipsResponse = ctx
+        .clip("ListNoteClips", who, &ListNoteClipsRequest { note_id, page: page(), ..Default::default() })
+        .await
+        .unwrap();
     [replies.replies.len(), quotes.notes.len(), renoters.users.len(), likers.users.len(), clips.clips.len()]
         .map(|n| n as i64)
 }
@@ -293,7 +295,8 @@ async fn each_reader_is_told_as_many_as_their_list_has() {
     let now = stage.followed("into a private clip").await;
     assert_eq!((stage.of(&now, "who answers")[4], stage.of(&now, "a visitor")[4]), (3, 2));
     for public in [true, false, true] {
-        let change = UpdateClipRequest { clip_id: clip.id.clone(), name: "another".into(), public, ..Default::default() };
+        let change =
+            UpdateClipRequest { clip_id: clip.id.clone(), name: "another".into(), public, ..Default::default() };
         let _: UpdateClipResponse = stage.ctx.clip("UpdateClip", Some(open), &change).await.unwrap();
         let now = stage.followed(&format!("the clip is public: {public}")).await;
         assert_eq!((stage.of(&now, "who answers")[4], stage.of(&now, "in a block")[4]), (3, 1));
@@ -521,6 +524,59 @@ async fn changes_at_once_leave_every_number_right() {
         .await
         .unwrap();
         assert_eq!(wrong, 0, "round {round}: the channel");
+    }
+}
+
+/// The recount of the clips there were before (0733): whose an entry is, whether it is open, and the number of each note.
+#[tokio::test]
+async fn the_recount_of_clips_finds_the_open_ones() {
+    let ctx = start().await;
+    let (author, fan, banned) = (ctx.member("author").await, ctx.member("fan").await, ctx.member("banned").await);
+    let (clipped, never) = (ctx.post(&author, "in clips").await, ctx.post(&author, "in none").await);
+    let db = &ctx.app.core.db;
+    for (owner, public) in [(&fan, true), (&fan, false), (&author, true), (&banned, true)] {
+        sqlx::query(
+            "WITH clip AS (INSERT INTO note_clips (owner_id, name, public) VALUES ($1, 'x', $2) RETURNING id)
+             INSERT INTO note_clip_items (clip_id, note_id) SELECT id, $3 FROM clip",
+        )
+        .bind(owner.id)
+        .bind(public)
+        .bind(id(&clipped.id))
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    ctx.app.set_suspended(&banned, true).await;
+    // As it was before: nothing said whose an entry is, who is suspended, or what is open.
+    let ids = [id(&clipped.id), id(&never.id)];
+    for sql in [
+        "UPDATE note_clips SET suspended = false WHERE id IN (SELECT clip_id FROM note_clip_items WHERE note_id = ANY($1))",
+        "UPDATE note_clip_items i SET open = NOT open, owner_id = n.author_id FROM notes n
+         WHERE n.id = i.note_id AND n.id = ANY($1)",
+        "UPDATE notes SET clip_count = 9 WHERE id = ANY($1)",
+    ] {
+        sqlx::query(sql).bind(&ids[..]).execute(db).await.unwrap();
+    }
+    let recount = include_str!("../../../../migrations/0733_notes_clip_counts_again.sql");
+    for time in ["once", "again"] {
+        db.execute(sqlx::raw_sql(recount)).await.unwrap();
+        for (note, clips) in ids.into_iter().zip([2_i64, 0]) {
+            let count: i64 = sqlx::query_scalar("SELECT clip_count::bigint FROM notes WHERE id = $1")
+                .bind(note)
+                .fetch_one(db)
+                .await
+                .unwrap();
+            assert_eq!(count, clips, "{time}");
+        }
+        let wrong: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM note_clip_items i JOIN note_clips c ON c.id = i.clip_id JOIN users u ON u.id = c.owner_id
+             WHERE i.note_id = $1 AND (i.owner_id, i.open) IS DISTINCT FROM (c.owner_id, c.public AND u.banned_at IS NULL)",
+        )
+        .bind(ids[0])
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(wrong, 0, "{time}");
     }
 }
 

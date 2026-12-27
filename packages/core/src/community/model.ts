@@ -276,10 +276,8 @@ export function checkInOpen(
 }
 
 /** Places left, or `undefined` when the event has no limit. */
-export function placesLeft(
-  event: Pick<community.CalendarEvent, "capacity" | "goingCount">,
-): number | undefined {
-  return event.capacity > 0 ? Math.max(0, event.capacity - event.goingCount) : undefined;
+export function placesLeft(event: Pick<community.CalendarEvent, "placesLeft">): number | undefined {
+  return event.placesLeft;
 }
 
 /** The community handle inside a path the domain published (`/c/<handle>/…`); empty when there is none. */

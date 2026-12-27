@@ -80,6 +80,7 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | Fetch a URL that comes from outside (previews, feeds, webhooks, push endpoints) | `tokuly_core::egress`: `check_url`, `client_builder(Some(policy), timeout)` (guarded resolver, no redirects, no proxy), `check_peer`, `read_capped`. What is remembered of an answer is only what the site said; a site that could not be asked is left alone for a while with `egress::pauses` |
 | Product analytics | `core.analytics.track(AnalyticsEvent::new("video.view").user(…).subject("video", id))` |
 | Comments, likes, reports on your content | a `SubjectResolver` for your `SubjectType` in `core.subjects` |
+| How many comments your content has, for the reader | your copy of the number, moved by `core.comment_counts.apart(reader, kind, ids)`, asked once for a page ([below](#content-only-some-may-see)) |
 | Personal data export | a `DataExporter` in `core.exporters` |
 | A number on the staff dashboard for something you have | `core.content_tables.register(…)`, and its name in the web's `dashboard.content.names` |
 | Extra profile fields | implement `tokuly_identity::ProfileExtension` |

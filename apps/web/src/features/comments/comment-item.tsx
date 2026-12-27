@@ -95,26 +95,23 @@ function putComment(queryClient: QueryClient, subject: SubjectKey, comment: Comm
   else updateThread(queryClient, subject, (data) => withUpdated(data, comment));
 }
 
-/** Takes a comment out of the lists; a public one also comes off the counts. */
+/** Takes a comment the viewer had out of the lists and off the counts. */
 function dropComment(
   queryClient: QueryClient,
   subject: SubjectKey,
   comment: Comment,
   removedCount: number,
 ): void {
-  const counted = comment.status === CommentStatus.PUBLISHED;
   if (comment.parentId) {
     const { parentId } = comment;
     updateReplies(queryClient, subject, parentId, (data) => withoutReply(data, comment.id));
     const parent = listedComment(queryClient, subject, parentId);
-    if (counted && parent)
+    if (parent)
       updateThread(queryClient, subject, (data) =>
         withReplyCountMoved(data, parentId, parent.replyCount, -1),
       );
   } else {
-    updateThread(queryClient, subject, (data) =>
-      withoutComment(data, comment.id, counted ? removedCount : 0),
-    );
+    updateThread(queryClient, subject, (data) => withoutComment(data, comment.id, removedCount));
   }
 }
 

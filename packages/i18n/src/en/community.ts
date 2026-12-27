@@ -452,7 +452,7 @@ export default {
     over: "Over",
     full: "Full",
     going: "Going: {{count}}",
-    goingOf: "{{count}}/{{capacity}}",
+    placesLeft: "Places left: {{count}}",
     waitlist: "Waitlist: {{count}}",
     interested: "Interested: {{count}}",
     attended: "Checked in: {{count}}",

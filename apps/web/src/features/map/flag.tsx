@@ -106,13 +106,7 @@ function EventCardSheet({ event }: { event: community.CalendarEvent }) {
           <MyAnswerChip event={event} />
         )
       }
-      going={
-        <span>
-          {event.capacity > 0
-            ? t("event.goingOf", { count: event.goingCount, capacity: event.capacity })
-            : t("event.going", { count: event.goingCount })}
-        </span>
-      }
+      going={<span>{t("event.going", { count: event.goingCount })}</span>}
     />
   );
 }

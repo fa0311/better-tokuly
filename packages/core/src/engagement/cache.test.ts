@@ -20,6 +20,7 @@ const before: Engagement = {
   viewerReactions: [],
   rules: DEFAULT_RULES,
   commentCount: 0,
+  apart: { likes: 0, comments: 0, emoji: {} },
   bookmarkCount: 0,
   shareCount: 0,
   bookmarked: false,
