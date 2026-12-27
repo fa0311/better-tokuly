@@ -1538,6 +1538,8 @@ async fn hand_all_over(conn: &mut PgConnection, from: Uuid, to: Uuid) -> AppResu
            AND NOT EXISTS (SELECT 1 FROM content_takedown_rows b WHERE b.action_id = $2 AND {SAME})"
     );
     sqlx::query(AssertSqlSafe(sql)).bind(from).bind(to).execute(&mut *conn).await?;
+    // The takedown itself is remembered, its copies are not.
+    sqlx::query("DELETE FROM content_takedown_rows WHERE action_id = $1").bind(from).execute(&mut *conn).await?;
     Ok(())
 }
 

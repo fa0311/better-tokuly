@@ -103,11 +103,12 @@ impl Scene {
     /// Hands what was decided to the domains that take content down and give it back.
     async fn hear(&mut self) {
         for event in self.app.events("admin.content.").await {
-            if self.heard.contains(&event.id) {
+            // (The tests share the outbox. A removal of another's could be heard after that was given back.)
+            let decided_here = event.actor_id.is_none_or(|by| [self.moderator.id, self.second.id].contains(&by));
+            if !decided_here || self.heard.contains(&event.id) {
                 continue;
             }
             self.heard.push(event.id);
-            // (The tests share the outbox; to hear of what is another's does nothing twice.)
             self.domains.video.handle_event(event.clone()).await.unwrap();
             self.domains.shorts.handle_event(event.clone()).await.unwrap();
             self.domains.engagement.handle_event(event.clone()).await.unwrap();
@@ -302,8 +303,9 @@ async fn what_waits_for_the_content_waits_for_whatever_has_it_and_is_lost_with_t
     let top = scene.comment(on, "ひどいこと").await;
     let reply = scene.reply(&top, "その返信").await;
     let other = scene.comment(on, "ふつうのこと").await;
-    for bad in [&top, &reply, &other] {
-        scene.report(COMMENT, bad).await;
+    // Whose each is is known when it is gone.
+    for (kind, bad) in [(kind, &id), (COMMENT, &top), (COMMENT, &reply), (COMMENT, &other)] {
+        scene.report(kind, bad).await;
     }
     let of_content = scene.take_down(kind, &id, false).await;
     let of_reply = scene.take_down(COMMENT, &reply, false).await;
@@ -483,7 +485,7 @@ async fn what_the_version_before_kept_goes_to_the_takedown_it_belongs_to() {
         assert_eq!(scene.under((kind, &elsewhere)).await, found(&["べつの動画"]));
         assert!(!scene.is_shown(picture).await);
         for own in &theirs {
-            assert!(!scene.give_back(&author, own).await);
+            assert_ne!(scene.give_back(&author, own).await, never());
         }
         assert_eq!(scene.under(on).await, found(&["うえ", "ひどいこと", "ふつうのこと", "ゆるされた", "写真"]));
         let names: Option<Uuid> = sqlx::query_scalar("SELECT reply_to_id FROM comments WHERE id = $1::uuid")

@@ -1845,6 +1845,37 @@ async fn who_asked_cannot_undo_an_appeal_that_was_granted() {
     assert!(scene.liked(&question).await.is_some());
 }
 
+/// A comment hangs on the answer, which has the ID of its question: given back while the question is down, it waits for
+/// the answer that went with it.
+#[tokio::test]
+async fn a_comment_under_an_answer_waits_for_the_answer() {
+    let scene = asked().await;
+    let mut heard = Vec::new();
+    let question = scene.question().await;
+    scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+    let comment = json!({ "subject": { "type": SHOWN as i32, "id": question }, "text": "わかる" });
+    let comment = done(&scene.app, &scene.bystander, "engagement.v1.CommentService/CreateComment", comment).await;
+    let comment = comment["comment"]["id"].as_str().unwrap().to_owned();
+    scene.hear(&question, &mut heard).await;
+    assert_eq!(scene.liked(&question).await, Some((0, 1)));
+
+    scene.take_down(&scene.outside, SubjectType::SUBJECT_TYPE_COMMENT, &comment).await.unwrap();
+    let of_comment = scene.decision_about(&scene.bystander).await;
+    scene.hear(&comment, &mut heard).await;
+    scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+    let of_question = scene.decision_about(&scene.asker).await;
+    scene.hear(&question, &mut heard).await;
+
+    scene.appealed(&scene.bystander, &of_comment).await;
+    let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_QUESTION".to_owned()));
+    assert_eq!(scene.came_to(&scene.bystander, &of_comment).await, waits);
+    scene.appealed(&scene.asker, &of_question).await;
+    scene.hear(&question, &mut heard).await;
+    let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+    assert_eq!(scene.came_to(&scene.bystander, &of_comment).await, shown_again);
+    assert_eq!(scene.liked(&question).await, Some((0, 1)));
+}
+
 /// A response stands on its prompt, which has a decision of its own: given back while the prompt is down, whoever
 /// wrote it and whoever showed it read that it waits, and both read that it is shown once the prompt is.
 #[tokio::test]
