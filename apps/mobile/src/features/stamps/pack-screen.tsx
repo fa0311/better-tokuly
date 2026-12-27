@@ -147,7 +147,8 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [buying, setBuying] = useState(false);
+  // Each opening is a confirmation of its own, at the price shown then.
+  const [buying, setBuying] = useState({ open: false, times: 0 });
   const viewer = pack.viewer;
   if (!viewer) return null;
   if (viewer.canManage)
@@ -202,10 +203,19 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
     );
   return (
     <>
-      <Button testID="pack-buy" block onPress={() => setBuying(true)}>
+      <Button
+        testID="pack-buy"
+        block
+        onPress={() => setBuying(({ times }) => ({ open: true, times: times + 1 }))}
+      >
         {t("pack.buy", { price: pack.price })}
       </Button>
-      <PurchaseSheet pack={pack} open={buying} onOpenChange={setBuying} />
+      <PurchaseSheet
+        key={buying.times}
+        pack={pack}
+        open={buying.open}
+        onOpenChange={(open) => setBuying((now) => ({ ...now, open }))}
+      />
     </>
   );
 }

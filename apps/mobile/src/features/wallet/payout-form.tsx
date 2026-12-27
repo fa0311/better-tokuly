@@ -1,9 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { wallet } from "@tokuly/api";
+import { errorReason, wallet } from "@tokuly/api";
 import {
   formatCoins,
   formatMoney,
+  knownPayoutTerms,
   PAYOUT_FIELDS,
   PAYOUT_METHOD_NAMES,
   PAYOUT_METHODS,
@@ -55,6 +56,8 @@ export function PayoutForm({
   const { t, i18n } = useTranslation("wallet");
   const queryClient = useQueryClient();
   const attempt = useRef<PayoutAttempt>(undefined);
+  // The rate the form shows its money at, whatever the server says since: what is sent is what was shown.
+  const [rate, setRate] = useState(terms);
   /** What the server said no to; about no field, it stands above the button (a toast is drawn under a sheet). */
   const [refused, setRefused] = useState<string>();
 
@@ -69,7 +72,13 @@ export function PayoutForm({
       payoutAnswered(queryClient, answer);
       toast.success(t("payout.toast.requested"));
     },
-    onError: () => {
+    onError: async (error) => {
+      if (errorReason(error) === "PRICE_CHANGED") {
+        // The money at the new rate takes the old one's place, and is agreed to anew.
+        await queryClient.refetchQueries({ queryKey: walletKeys.earnings });
+        setRate((shown) => knownPayoutTerms(queryClient) ?? shown);
+        return;
+      }
       // The answer may have been lost after the request went through: show what the server has.
       void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
       void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
@@ -102,6 +111,8 @@ export function PayoutForm({
         attempt.current,
         {
           coins: parseCoins(value.amount) ?? 0n,
+          expectedPrice: payoutMoney(parseCoins(value.amount) ?? 0n, rate.minorPer100Coins),
+          expectedCurrency: rate.currency,
           method: PAYOUT_METHODS[value.method],
           destination: value.destination.trim(),
           note: value.note.trim(),
@@ -111,7 +122,11 @@ export function PayoutForm({
       try {
         await send.mutateAsync(attempt.current);
       } catch (error) {
-        setRefused(refuseFields(formApi, error, PAYOUT_FIELDS, "wallet"));
+        setRefused(
+          errorReason(error) === "PRICE_CHANGED"
+            ? t("payout.form.moneyChanged")
+            : refuseFields(formApi, error, PAYOUT_FIELDS, "wallet"),
+        );
       }
     },
   });
@@ -161,16 +176,6 @@ export function PayoutForm({
               </Button>
             </View>
           </View>
-          <View className="flex-row items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
-            <Text className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</Text>
-            <Text testID="payout-money" className="text-xl font-black text-ink">
-              {formatMoney(
-                payoutMoney(coins, terms.minorPer100Coins),
-                terms.currency,
-                i18n.language,
-              )}
-            </Text>
-          </View>
           <form.AppField name="method">
             {(field) => (
               <field.Field label={t("payout.form.method")}>
@@ -217,6 +222,13 @@ export function PayoutForm({
             )}
           </form.AppField>
         </SentFields>
+        {/* Over the button with what is wrong: the money is in sight at the tap that asks for it. */}
+        <View className="flex-row items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+          <Text className="text-sm font-bold text-ink-soft">{t("payout.form.youGet")}</Text>
+          <Text testID="payout-money" className="text-xl font-black text-ink">
+            {formatMoney(payoutMoney(coins, rate.minorPer100Coins), rate.currency, i18n.language)}
+          </Text>
+        </View>
         <FormError testID="payout-refused">
           {submitting ? undefined : open ? t("earnings.blockedOpen") : refused}
         </FormError>

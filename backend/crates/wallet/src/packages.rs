@@ -3,6 +3,7 @@
 //! Packages live in `wallet_coin_packages` (seeded by the migration) and are
 //! edited by admins. A package is never deleted, only deactivated, because
 //! purchases keep pointing at it.
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     prelude::*,
     staff_changes::{Change, ChangeKind, Changer},
@@ -143,13 +144,18 @@ impl Wallet {
         .await?)
     }
 
-    /// A package that can be bought right now, or `PACKAGE_NOT_FOUND`.
-    pub(crate) async fn package_on_sale(&self, package_id: Uuid) -> AppResult<PackageRow> {
+    /// A package that can be bought right now, or `PACKAGE_NOT_FOUND`. Held: staff change it after the
+    /// caller's transaction, so what is read here is what the purchase is written with.
+    pub(crate) async fn hold_package_on_sale(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        package_id: Uuid,
+    ) -> AppResult<PackageRow> {
         let row: Option<PackageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {PACKAGE_COLUMNS} FROM wallet_coin_packages WHERE id = $1 AND {ON_SALE}"
+            "SELECT {PACKAGE_COLUMNS} FROM wallet_coin_packages WHERE id = $1 AND {ON_SALE} FOR SHARE"
         )))
         .bind(package_id)
-        .fetch_optional(&self.core.db)
+        .fetch_optional(&mut **tx)
         .await?;
         row.or_not_found("PACKAGE_NOT_FOUND", "this coin package is not on sale")
     }
