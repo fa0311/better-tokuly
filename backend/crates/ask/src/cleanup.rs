@@ -40,7 +40,7 @@ use crate::{
     prompts::response_holder,
     questions::{QuestionRow, REMOVED_BY_OWNER, question_columns},
     subjects::SUBJECT_TYPES,
-    takedowns::takedowns_are_over,
+    takedowns::{counts_as_answered, takedowns_are_over},
     unnamed_uploads,
 };
 
@@ -199,7 +199,8 @@ impl Ask {
 
     /// `social.user.blocked`: what the two sent each other **under their
     /// names** and that is still waiting is withdrawn, and what this domain
-    /// remembers about their friendship is forgotten.
+    /// remembers about their friendship is forgotten. (A question whose answer
+    /// is down does not wait: [`Ask::on_content_gone`] when it does.)
     ///
     /// Anonymous items are left exactly where they are, on purpose. If a
     /// block made the blocked person's anonymous questions disappear, the
@@ -208,11 +209,12 @@ impl Ask {
     /// all (`BOX_NOT_FOUND`), like the rest of the blocker's profile.
     pub(crate) async fn on_user_blocked(&self, event: BlockChanged) -> AppResult<()> {
         let (a, b) = (event.user_id, event.blocked_id);
-        sqlx::query(
-            "UPDATE ask_questions SET removed_at = now(), removed_by = $3
-             WHERE signed AND folder <> 2 AND removed_at IS NULL
-               AND ((owner_id = $1 AND sender_id = $2) OR (owner_id = $2 AND sender_id = $1))",
-        )
+        sqlx::query(concat!(
+            "UPDATE ask_questions q SET removed_at = now(), removed_by = $3
+             WHERE q.signed AND q.removed_at IS NULL
+               AND ((q.owner_id = $1 AND q.sender_id = $2) OR (q.owner_id = $2 AND q.sender_id = $1)) AND NOT ",
+            counts_as_answered!("q")
+        ))
         .bind(a)
         .bind(b)
         .bind(REMOVED_BY_OWNER)

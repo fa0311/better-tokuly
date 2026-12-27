@@ -1554,6 +1554,10 @@ impl Asked {
 
     /// Whom the decision was about appeals, and a colleague of who decided finds they are right.
     async fn appealed(&self, by: &TestUser, decision: &str) -> Value {
+        self.appeal_answered(by, decision, "APPEAL_OUTCOME_REVERSED").await
+    }
+
+    async fn appeal_answered(&self, by: &TestUser, decision: &str, outcome: &str) -> Value {
         let appeal = json!({ "decisionId": decision, "text": "これはちがうよ" });
         done(&self.app, by, "admin.v1.DecisionService/AppealDecision", appeal).await;
         let appeal: Uuid = sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE action_id = $1::uuid")
@@ -1564,7 +1568,7 @@ impl Asked {
         let second = self.app.user_with_roles("second", &["moderator", "admin"]).await;
         let take = json!({ "appealId": appeal });
         let taken = done(&self.app, &second, "admin.v1.AppealService/TakeAppeal", take).await;
-        let answer = json!({ "appealId": appeal, "outcome": "APPEAL_OUTCOME_REVERSED", "answer": "まちがいだったよ" });
+        let answer = json!({ "appealId": appeal, "outcome": outcome, "answer": "まちがいだったよ" });
         done(&self.app, &second, "admin.v1.AppealService/AnswerAppeal", answer).await;
         taken
     }
@@ -1577,9 +1581,21 @@ impl Asked {
 
     /// Whether they are told that what was given back to them could not come back.
     async fn lost(&self, by: &TestUser, decision: &str) -> bool {
+        self.came_to(by, decision).await.0 == "CONTENT_RETURN_NEVER"
+    }
+
+    /// What their decision page says became of the content, and what it comes back with.
+    async fn came_to(&self, by: &TestUser, decision: &str) -> (String, Option<String>) {
         let of = json!({ "decisionId": decision });
         let seen = done(&self.app, by, "admin.v1.DecisionService/GetMyDecision", of).await;
-        seen["decision"]["appeal"]["contentLost"].as_bool().unwrap_or(false)
+        let appeal = &seen["decision"]["appeal"];
+        let named = |field: &str| appeal[field].as_str().map(str::to_owned);
+        (named("contentReturn").unwrap_or_default(), named("contentStandsOn"))
+    }
+
+    /// How often they were told of something of this kind.
+    async fn times_told(&self, user: &TestUser, kind: &str) -> usize {
+        self.told(user).await.0.iter().filter(|told| *told == kind).count()
     }
 }
 
@@ -1618,7 +1634,7 @@ async fn a_takedown_takes_what_was_decided_about_and_an_appeal_gives_it_back() {
     assert_eq!(scene.decided(&question).await, [(Some(scene.asked.id), false)]);
 
     let taken = scene.appealed(&scene.asked, &answer).await;
-    assert_eq!(taken["appeal"]["contentCanReturn"], json!(true), "{taken}");
+    assert_eq!(taken["appeal"]["contentReturn"], json!("CONTENT_RETURN_SHOWN_AGAIN"), "{taken}");
     assert!(!scene.lost(&scene.asked, &answer).await);
     scene.hear(&question, &mut heard).await;
     assert_eq!((scene.liked(&question).await, scene.in_feed().await), (Some((1, 1)), 1));
@@ -1678,13 +1694,27 @@ async fn an_answer_and_its_question_come_back_in_either_order() {
 
         let order = [(&scene.asked, &answer), (&scene.asker, &removal)];
         let (first, last) = if answer_first { (order[0], order[1]) } else { (order[1], order[0]) };
-        scene.appealed(first.0, first.1).await;
+        let shown_again = ("CONTENT_RETURN_SHOWN_AGAIN".to_owned(), None);
+        let taken = scene.appealed(first.0, first.1).await;
+        // Whoever answers reads what it comes to, and the person the same.
+        let waits = ("CONTENT_RETURN_WAITS".to_owned(), Some("SUBJECT_TYPE_RECEIVED_QUESTION".to_owned()));
+        let came_to = if answer_first { waits } else { shown_again.clone() };
+        assert_eq!(taken["appeal"]["contentReturn"], json!(came_to.0), "{taken}");
+        assert_eq!(taken["appeal"]["contentStandsOn"].as_str(), came_to.1.as_deref(), "{taken}");
+        assert_eq!(scene.came_to(first.0, first.1).await, came_to);
         scene.hear(&question, &mut heard).await;
         assert_eq!(scene.liked(&question).await, None, "answer first: {answer_first}");
         scene.appealed(last.0, last.1).await;
         scene.hear(&question, &mut heard).await;
         assert_eq!(scene.liked(&question).await, Some((1, 0)), "answer first: {answer_first}");
-        assert!(!scene.lost(last.0, last.1).await);
+        for (by, decision) in order {
+            assert_eq!(scene.came_to(by, decision).await, shown_again, "answer first: {answer_first}");
+        }
+        // Of an answer that waited, its author hears when it is there again, once. The other way round the answer to
+        // their appeal has said so.
+        let told = scene.times_told(&scene.asked, "ask.answer_back").await;
+        assert_eq!(told, 1, "answer first: {answer_first}");
+        assert_eq!(scene.times_told(&scene.asker, "ask.answer_back").await, 0);
     }
 }
 
@@ -1727,9 +1757,36 @@ async fn an_answer_written_after_the_decision_leaves_nothing_behind() {
     assert!(!kinds.contains(&"ask.answered".to_owned()), "{kinds:?}");
 }
 
-/// Whose answer was given back while its question is down reads that it cannot come back. It does, with the question.
+/// The answer was given back, and waits for its question. That is down for good, or goes with the account of whoever
+/// asked: only then does its author read that it cannot be brought back.
 #[tokio::test]
-#[ignore = "open in #2934: the appeal says that the answer cannot come back, and it comes back"]
+async fn an_answer_that_waited_is_lost_with_its_question() {
+    for erased in [false, true] {
+        let scene = asked().await;
+        let mut heard = Vec::new();
+        let question = scene.question().await;
+        scene.answer(&question, "ANSWER_AUDIENCE_PUBLIC").await;
+        scene.hear(&question, &mut heard).await;
+        scene.take_down(&scene.outside, SHOWN, &question).await.unwrap();
+        scene.take_down(&scene.outside, RECEIVED, &question).await.unwrap();
+        let (answer, removal) = (scene.decision_about(&scene.asked).await, scene.decision_about(&scene.asker).await);
+        scene.hear(&question, &mut heard).await;
+        scene.appealed(&scene.asked, &answer).await;
+        assert_eq!(scene.came_to(&scene.asked, &answer).await.0, "CONTENT_RETURN_WAITS");
+        if erased {
+            scene.app.erase_from_takedowns(scene.asker.id).await;
+        } else {
+            scene.appeal_answered(&scene.asker, &removal, "APPEAL_OUTCOME_UPHELD").await;
+        }
+        scene.hear(&question, &mut heard).await;
+        assert_eq!(scene.came_to(&scene.asked, &answer).await, ("CONTENT_RETURN_NEVER".to_owned(), None));
+        assert_eq!(scene.liked(&question).await, None);
+        assert_eq!(scene.times_told(&scene.asked, "ask.answer_back").await, 0);
+    }
+}
+
+/// Whose answer was given back while its question is down is not told that it is lost: it comes back with the question.
+#[tokio::test]
 async fn who_is_told_that_their_answer_is_lost_does_not_find_it_back() {
     let scene = asked().await;
     let mut heard = Vec::new();
@@ -1747,10 +1804,9 @@ async fn who_is_told_that_their_answer_is_lost_does_not_find_it_back() {
     assert!(!scene.lost(&scene.asked, &answer).await, "and its author was told that it cannot be");
 }
 
-/// An answered question cannot be taken back. While the answer is down, whoever asked can, and the answer is lost
-/// although its author was right.
+/// An answered question cannot be taken back, also while the answer is down: it would be lost although its author was
+/// right.
 #[tokio::test]
-#[ignore = "open in #2934: whoever asked can make an answer that is down go for good"]
 async fn who_asked_cannot_undo_an_appeal_that_was_granted() {
     let scene = asked().await;
     let mut heard = Vec::new();

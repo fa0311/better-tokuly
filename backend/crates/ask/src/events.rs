@@ -11,7 +11,7 @@
 //!   must not consume them: they fire for held items too.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use tokuly_core::takedown::RESTORED_TOPIC;
+use tokuly_core::takedown::{EXPUNGED_TOPIC, RESTORED_TOPIC};
 use uuid::Uuid;
 
 pub const ANSWER_PUBLISHED: &str = "ask.answer.published";
@@ -110,6 +110,7 @@ pub(crate) const CONSUMED: &[&str] = &[
     FRIEND_REMOVED,
     CONTENT_REMOVED,
     RESTORED_TOPIC,
+    EXPUNGED_TOPIC,
     ASSET_DELETED,
 ];
 

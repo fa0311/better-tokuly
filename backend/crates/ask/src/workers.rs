@@ -7,7 +7,7 @@ use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
-    takedown::RESTORED_TOPIC,
+    takedown::{EXPUNGED_TOPIC, RESTORED_TOPIC},
 };
 use tokuly_identity::maintenance::UserRef;
 
@@ -112,6 +112,7 @@ impl Ask {
             FRIEND_REMOVED => self.on_friend_removed(event.data()?).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?, event.committed_at()).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
+            EXPUNGED_TOPIC => self.on_content_gone(event.data()?).await,
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             _ => Ok(()),
         }

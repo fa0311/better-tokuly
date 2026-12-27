@@ -82,6 +82,9 @@ pub struct Restored {
     /// `tokuly.common.v1.SubjectType`.
     pub subject_type: i32,
     pub subject_id: Uuid,
+    /// It went with other content, and comes back or goes for good with that.
+    #[serde(default)]
+    pub part: bool,
 }
 
 /// Which rows of a table belong to a subject.
@@ -613,9 +616,31 @@ async fn descend(
     Ok(depth)
 }
 
+/// What a reversed takedown comes to for the content it was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Return {
+    /// It comes back now.
+    Now,
+    /// Another takedown of it stands, and it comes back when that is reversed.
+    Waits(Waits),
+    /// It cannot be brought back.
+    Never,
+}
+
+/// What content waits for whose own takedown was reversed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waits {
+    /// The takedown, or the part of one, that has it now.
+    pub on: Uuid,
+    /// The type of what it stands on, with the same ID, which is down; `None`
+    /// when it is the content itself that somebody else took down as well.
+    pub stands_on: Option<i32>,
+}
+
 /// What reversing a takedown comes to, for the content itself and for each part.
 #[derive(Debug, Default)]
 pub struct Reversal {
+    itself: Option<Return>,
     /// It comes back: [`RESTORED_TOPIC`] tells of each, in this order.
     pub given_back: Vec<Restored>,
     /// Another takedown of the same content stands, and has what this one kept
@@ -627,9 +652,22 @@ pub struct Reversal {
 }
 
 impl Reversal {
-    /// Whether the content the takedown was about is back.
-    pub fn gives_back(&self, action_id: Uuid) -> bool {
-        self.given_back.iter().any(|content| content.action_id == action_id)
+    /// What it comes to for the content the takedown was about.
+    pub fn itself(&self) -> Return {
+        self.itself.unwrap_or(Return::Never)
+    }
+}
+
+/// Holds the content of this takedown against every other decision about it,
+/// for the rest of the transaction ([`reverse`] does so itself).
+pub async fn hold(conn: &mut PgConnection, action_id: Uuid) -> AppResult<()> {
+    let subject_id: Option<Uuid> = sqlx::query_scalar("SELECT subject_id FROM content_takedowns WHERE action_id = $1")
+        .bind(action_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    match subject_id {
+        Some(subject_id) => lock(conn, subject_id).await,
+        None => Ok(()),
     }
 }
 
@@ -646,20 +684,24 @@ pub async fn reverse(takedowns: &Takedowns, conn: &mut PgConnection, action_id: 
     lock(&mut *conn, subject_id).await?;
     let mut gone = Vec::new();
     for standing in standing(&mut *conn, action_id).await? {
-        match fate(takedowns, &mut *conn, &standing).await? {
-            Fate::GivenBack => {
+        let fate = fate(takedowns, &mut *conn, &standing).await?;
+        if standing.action_id == action_id {
+            reversal.itself = Some(fate);
+        }
+        match fate {
+            Return::Now => {
                 sqlx::query("UPDATE content_takedowns SET restored_at = now() WHERE action_id = $1")
                     .bind(standing.action_id)
                     .execute(&mut *conn)
                     .await?;
                 reversal.given_back.push(standing.content());
             }
-            Fate::HandedTo(other) => {
-                hand_rows_over(&mut *conn, standing.action_id, other).await?;
-                reversal.handed_over.push((standing.action_id, other));
+            Return::Waits(Waits { on, .. }) => {
+                hand_rows_over(&mut *conn, standing.action_id, on).await?;
+                reversal.handed_over.push((standing.action_id, on));
                 gone.push(standing.action_id);
             }
-            Fate::Lost => {
+            Return::Never => {
                 reversal.lost.push(standing.content());
                 gone.push(standing.action_id);
             }
@@ -669,11 +711,11 @@ pub async fn reverse(takedowns: &Takedowns, conn: &mut PgConnection, action_id: 
     Ok(reversal)
 }
 
-/// Whether the content of this takedown comes back when it is reversed now.
-pub async fn comes_back(takedowns: &Takedowns, conn: &mut PgConnection, action_id: Uuid) -> AppResult<bool> {
+/// What reversing this takedown now would come to for its content.
+pub async fn outlook(takedowns: &Takedowns, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Return> {
     match standing(&mut *conn, action_id).await?.first() {
-        Some(standing) => Ok(fate(takedowns, conn, standing).await? == Fate::GivenBack),
-        None => Ok(false),
+        Some(standing) => fate(takedowns, conn, standing).await,
+        None => Ok(Return::Never),
     }
 }
 
@@ -684,18 +726,20 @@ struct Standing {
     subject_type: i32,
     subject_id: Uuid,
     version: Option<String>,
+    part: bool,
 }
 
 impl Standing {
     fn content(&self) -> Restored {
-        Restored { action_id: self.action_id, subject_type: self.subject_type, subject_id: self.subject_id }
+        let Self { action_id, subject_type, subject_id, part, .. } = *self;
+        Restored { action_id, subject_type, subject_id, part }
     }
 }
 
 /// The takedown and its parts, itself first.
 async fn standing(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Standing>> {
     Ok(sqlx::query_as(
-        "SELECT action_id, subject_type, subject_id, version FROM content_takedowns
+        "SELECT action_id, subject_type, subject_id, version, part_of IS NOT NULL AS part FROM content_takedowns
          WHERE (action_id = $1 OR part_of = $1) AND restored_at IS NULL ORDER BY part_of IS NOT NULL, action_id",
     )
     .bind(action_id)
@@ -703,33 +747,28 @@ async fn standing(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Sta
     .await?)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fate {
-    GivenBack,
-    HandedTo(Uuid),
-    Lost,
-}
-
 /// What becomes of the content when the takedown is reversed now.
-async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) -> AppResult<Fate> {
+async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) -> AppResult<Return> {
     // Another takedown of the same content, or of what came in its place later.
-    let other: Option<(Uuid, bool)> = sqlx::query_as(
-        "SELECT o.action_id, o.version IS NOT DISTINCT FROM t.version AS same
+    // Of several, one that was decided about it comes before one it only went with.
+    let other: Option<(Uuid, bool, Option<i32>)> = sqlx::query_as(
+        "SELECT o.action_id, o.version IS NOT DISTINCT FROM t.version AS same, w.subject_type
          FROM content_takedowns t JOIN content_takedowns o ON o.subject_type = t.subject_type AND o.subject_id = t.subject_id
+              LEFT JOIN content_takedowns w ON w.action_id = o.part_of
          WHERE t.action_id = $1 AND o.action_id <> t.action_id AND o.restored_at IS NULL
            AND (o.version IS NOT DISTINCT FROM t.version OR o.taken_at > t.taken_at)
-         ORDER BY same DESC, o.taken_at, o.action_id LIMIT 1",
+         ORDER BY same DESC, o.part_of IS NOT NULL, o.taken_at, o.action_id LIMIT 1",
     )
     .bind(taken.action_id)
     .fetch_optional(&mut *conn)
     .await?;
     match other {
-        Some((other, true)) => return Ok(Fate::HandedTo(other)),
-        Some((_, false)) => return Ok(Fate::Lost),
+        Some((on, true, stands_on)) => return Ok(Return::Waits(Waits { on, stands_on })),
+        Some((_, false, _)) => return Ok(Return::Never),
         None => {}
     }
     if taken.version.is_none() {
-        return Ok(Fate::GivenBack);
+        return Ok(Return::Now);
     }
     for (kept, within) in of_type(&takedowns.tables(), taken.subject_type).filter_map(|kept| Some((kept, kept.within?)))
     {
@@ -746,10 +785,10 @@ async fn fate(takedowns: &Takedowns, conn: &mut PgConnection, taken: &Standing) 
             .fetch_optional(&mut *conn)
             .await?;
         if let Some(free) = free {
-            return Ok(if free == Some(true) { Fate::GivenBack } else { Fate::Lost });
+            return Ok(if free == Some(true) { Return::Now } else { Return::Never });
         }
     }
-    Ok(Fate::Lost)
+    Ok(Return::Never)
 }
 
 /// What the takedown `from` kept belongs to `to` now. Of what both kept, the
@@ -1072,7 +1111,7 @@ pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<R
         .await?;
     let Some(subject_id) = subject_id else { return Ok(Vec::new()) };
     lock(&mut *conn, subject_id).await?;
-    let gone: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
+    let gone: Vec<(Uuid, i32, Uuid, bool)> = sqlx::query_as(
         "WITH over AS (
              SELECT * FROM content_takedowns WHERE (action_id = $1 OR part_of = $1) AND restored_at IS NULL
          ), same AS (
@@ -1081,14 +1120,14 @@ pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<R
          )
          DELETE FROM content_takedowns
          WHERE restored_at IS NULL AND (action_id IN (SELECT action_id FROM same) OR part_of IN (SELECT action_id FROM same))
-         RETURNING action_id, subject_type, subject_id",
+         RETURNING action_id, subject_type, subject_id, part_of IS NOT NULL",
     )
     .bind(action_id)
     .fetch_all(conn)
     .await?;
     Ok(gone
         .into_iter()
-        .map(|(action_id, subject_type, subject_id)| Restored { action_id, subject_type, subject_id })
+        .map(|(action_id, subject_type, subject_id, part)| Restored { action_id, subject_type, subject_id, part })
         .collect())
 }
 
@@ -1121,10 +1160,10 @@ pub async fn forget_restored<'e, E: sqlx::PgExecutor<'e>>(executor: E, days: i32
 /// Returns the takedowns that went.
 pub async fn erase_user(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<Restored>> {
     // Their own, also as a part of what somebody else's takedown took, and what went with theirs.
-    let gone: Vec<(Uuid, i32, Uuid)> = sqlx::query_as(
+    let gone: Vec<(Uuid, i32, Uuid, bool)> = sqlx::query_as(
         "DELETE FROM content_takedowns
          WHERE owner_id = $1 OR part_of IN (SELECT action_id FROM content_takedowns WHERE owner_id = $1)
-         RETURNING action_id, subject_type, subject_id",
+         RETURNING action_id, subject_type, subject_id, part_of IS NOT NULL",
     )
     .bind(user_id)
     .fetch_all(&mut *conn)
@@ -1151,6 +1190,6 @@ pub async fn erase_user(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec
     .await?;
     Ok(gone
         .into_iter()
-        .map(|(action_id, subject_type, subject_id)| Restored { action_id, subject_type, subject_id })
+        .map(|(action_id, subject_type, subject_id, part)| Restored { action_id, subject_type, subject_id, part })
         .collect())
 }

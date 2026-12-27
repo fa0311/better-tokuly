@@ -590,6 +590,9 @@ message PromptResponse {
   bool sent_by_me = 11;
   // Set when the responder attached one.
   tokuly.common.v1.Image image = 12;
+  // For the owner only: a moderator took it off the prompt's page, and it
+  // cannot be published again.
+  bool kept_off_page = 13;
 }
 
 message CreatePromptRequest {
@@ -1006,6 +1009,8 @@ message InspectQuestionResponse {
   Answer answer = 5;
   // Set when the question was deleted, withdrawn or taken down.
   google.protobuf.Timestamp removed_at = 6;
+  // `answer` is taken down, and can still be given back.
+  bool answer_taken_down = 7;
 }
 
 message InspectPromptResponseRequest {

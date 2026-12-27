@@ -3,7 +3,7 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::takedown::Reversal;
+use tokuly_core::takedown::{Restored, Return, Reversal};
 use tokuly_media::testing::{keep_taken_down, put_back, ready_image};
 use tokuly_proto::{ask::*, common::SubjectType, media::AssetPurpose};
 use tokuly_testkit::{Takedown, TestUser};
@@ -78,6 +78,28 @@ impl Scene {
             }
         }
         reversal
+    }
+
+    /// The takedown is final, and everybody hears of it, twice.
+    async fn settle(&self, takedown: &Takedown) -> Vec<Restored> {
+        let mut tx = self.ctx.app.core.db.begin().await.unwrap();
+        let over = tokuly_core::takedown::forget(&mut tx, takedown.action_id).await.unwrap();
+        tx.commit().await.unwrap();
+        for content in over.iter().chain(&over) {
+            self.ctx.announce("admin.content.expunged", serde_json::to_value(content).unwrap()).await;
+        }
+        over
+    }
+
+    /// Whoever asked takes the question back; the reason when they cannot.
+    async fn withdraw(&self, id: &str) -> Result<(), String> {
+        let request = WithdrawQuestionRequest { question_id: id.to_owned(), ..Default::default() };
+        let done = self.ctx.call::<_, WithdrawQuestionResponse>(BOX, "WithdrawQuestion", &self.asker, &request).await;
+        done.map(drop).map_err(|error| error.reason)
+    }
+
+    async fn told_back(&self) -> usize {
+        self.ctx.notifications_for(self.owner.id, "ask.answer_back").await.len()
     }
 
     /// The question as `viewer` gets it; `None` where it is not found.
@@ -166,9 +188,10 @@ async fn an_answer_taken_down_leaves_the_question_waiting_and_comes_back_as_it_w
     let seen: InspectQuestionResponse = s.ctx.call(MODERATION, "InspectQuestion", &moderator, &look).await.unwrap();
     assert!(seen.answer.as_option().unwrap().text.starts_with("ラーメン"));
     assert!(seen.removed_at.is_unset());
+    assert!(seen.answer_taken_down, "and that it is down");
     s.ctx.new_events().await;
 
-    assert!(s.reverse(&takedown).await.gives_back(takedown.action_id));
+    assert_eq!(s.reverse(&takedown).await.itself(), Return::Now);
     let after = s.seen_by(&s.reader, &id).await.unwrap();
     assert_eq!(after, before);
     assert_eq!((after.like_count, after.comment_count), (4, 2));
@@ -201,8 +224,16 @@ async fn a_question_taken_down_takes_its_answer_along_and_its_recipient_is_told_
     assert!(notice["actor_id"].is_null() && told[0].actor_id.is_none());
     assert_eq!(s.kinds_for(&s.asker).await, asker_was_told, "the asker hears of it from the moderators");
 
-    assert!(s.reverse(&takedown).await.gives_back(takedown.action_id));
+    assert_eq!(s.reverse(&takedown).await.itself(), Return::Now);
     s.assert_stands(&id, "おちついて").await;
+    // Whose answer it is hears that it is there again, once, and of nobody who asked.
+    let told = s.ctx.notifications_for(s.owner.id, "ask.answer_back").await;
+    assert_eq!((told.len(), told[0].data["path"].clone()), (1, serde_json::json!(format!("/ask/q/{id}"))));
+    let written = told[0].data.to_string();
+    for never in ["ひどい質問", ASKER, &s.asker.id.to_string(), &s.asker.handle] {
+        assert!(!written.contains(never), "{never} in {written}");
+    }
+    assert_eq!(s.kinds_for(&s.asker).await, asker_was_told);
     assert_eq!(s.ctx.notifications_for(s.owner.id, "ask.question_removed").await.len(), 1);
 }
 
@@ -255,15 +286,18 @@ async fn an_answer_and_its_question_taken_down_by_two_people_come_back_one_by_on
         s.assert_gone(&id).await;
         if case < 6 {
             let first = s.reverse(&answer).await;
-            assert!(!first.gives_back(answer.action_id), "case {case}: its question is still down");
+            let Return::Waits(waits) = first.itself() else { panic!("case {case}: {first:?}") };
+            assert_eq!(waits.stands_on, Some(QUESTION as i32), "case {case}: its question is still down");
             s.assert_gone(&id).await;
-            assert!(s.reverse(&question).await.gives_back(question.action_id), "case {case}");
+            assert_eq!(s.reverse(&question).await.itself(), Return::Now, "case {case}");
         } else {
-            assert!(s.reverse(&question).await.gives_back(question.action_id), "case {case}");
+            assert_eq!(s.reverse(&question).await.itself(), Return::Now, "case {case}");
             s.assert_waits(&id).await;
-            assert!(s.reverse(&answer).await.gives_back(answer.action_id), "case {case}");
+            assert_eq!(s.reverse(&answer).await.itself(), Return::Now, "case {case}");
         }
         s.assert_stands(&id, "二人が見た回答").await;
+        // By this domain only when it comes with the question: of their own appeal its author has the answer.
+        assert_eq!(s.told_back().await, (case + 1).min(6), "case {case}");
     }
     let left: i64 =
         sqlx::query_scalar("SELECT count(*) FROM content_takedown_rows").fetch_one(&s.ctx.app.core.db).await.unwrap();
@@ -287,7 +321,7 @@ async fn an_answer_whose_place_is_taken_stays_away() {
     s.ctx.answer(&s.owner, &id, "三つめ", PUBLIC).await;
     let question = s.take_down(QUESTION, &id).await;
     s.assert_gone(&id).await;
-    assert!(!s.reverse(&first).await.gives_back(first.action_id));
+    assert_eq!(s.reverse(&first).await.itself(), Return::Never);
     s.assert_gone(&id).await;
     s.reverse(&question).await;
     s.assert_stands(&id, "三つめ").await;
@@ -306,12 +340,75 @@ async fn what_is_final_for_one_does_not_come_back_with_the_other() {
     let id = s.answered("質問", "消えたままの回答").await;
     let answer = s.take_down(ANSWER, &id).await;
     let question = s.take_down(QUESTION, &id).await;
-    let mut tx = s.ctx.app.core.db.begin().await.unwrap();
-    let over = tokuly_core::takedown::forget(&mut tx, answer.action_id).await.unwrap();
-    tx.commit().await.unwrap();
+    let over = s.settle(&answer).await;
     assert_eq!(over.len(), 2, "and what the question's takedown had of it");
     s.reverse(&question).await;
     s.assert_waits(&id).await;
+}
+
+/// Down is not gone: what holds for an answered question holds while its answer may still be given back.
+#[tokio::test]
+async fn a_question_counts_as_answered_until_the_takedown_of_its_answer_is_final() {
+    let s = scene().await;
+    let id = s.ctx.try_ask(&s.asker, &s.owner, "名前つきの質問", true).await.unwrap().id;
+    s.ctx.deliver().await;
+    s.ctx.answer(&s.owner, &id, "回答", PUBLIC).await;
+    let answered = Err("QUESTION_ALREADY_ANSWERED".to_owned());
+    assert_eq!(s.withdraw(&id).await, answered);
+    let takedown = s.take_down(ANSWER, &id).await;
+    assert_eq!(s.withdraw(&id).await, answered, "down is not gone");
+    // It does not leave the list of who asked with its age, in which an answered one stays.
+    sqlx::query("UPDATE ask_questions SET created_at = now() - interval '2 years' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&s.ctx.app.core.db)
+        .await
+        .unwrap();
+    s.assert_waits(&id).await;
+    // A block leaves an answered one where it is.
+    s.ctx.social_block(&s.owner, &s.asker).await;
+    assert_eq!(s.folder(INBOX).await, [id.clone()]);
+    assert_eq!(s.reverse(&takedown).await.itself(), Return::Now);
+    assert_eq!(s.folder(ANSWERED).await, [id.clone()], "the block took nothing from it");
+
+    // Final: it was never answered, and waits past a block no longer.
+    let takedown = s.take_down(ANSWER, &id).await;
+    assert_eq!(s.folder(INBOX).await, [id.clone()]);
+    s.settle(&takedown).await;
+    assert_eq!((s.folder(INBOX).await.len(), s.folder(ANSWERED).await.len()), (0, 0));
+}
+
+#[tokio::test]
+async fn a_question_whose_answer_is_gone_for_good_can_be_withdrawn() {
+    let s = scene().await;
+    let id = s.answered("質問", "回答").await;
+    let takedown = s.take_down(ANSWER, &id).await;
+    s.settle(&takedown).await;
+    s.assert_waits(&id).await;
+    assert_eq!(s.withdraw(&id).await, Ok(()));
+    assert_eq!(s.folder(INBOX).await.len(), 0);
+
+    // While the answer is down the inbox is still its recipient's: they deleted the question, and nobody holds it.
+    let id = s.answered("もう一つ", "回答").await;
+    let takedown = s.take_down(ANSWER, &id).await;
+    let request = DeleteQuestionRequest { question_id: id.clone(), ..Default::default() };
+    let _: DeleteQuestionResponse = s.ctx.call(BOX, "DeleteQuestion", &s.owner, &request).await.unwrap();
+    assert_eq!(s.withdraw(&id).await, Ok(()));
+    assert_eq!(s.reverse(&takedown).await.itself(), Return::Never);
+}
+
+/// The recipient deleted the question while its answer was down, and then the question was taken down as well: the
+/// answer has nothing to come back to, and nobody is told that it waits, or that it is back.
+#[tokio::test]
+async fn an_answer_does_not_wait_for_a_question_its_recipient_deleted() {
+    let s = scene().await;
+    let id = s.answered("質問", "回答").await;
+    let answer = s.take_down(ANSWER, &id).await;
+    let request = DeleteQuestionRequest { question_id: id.clone(), ..Default::default() };
+    let _: DeleteQuestionResponse = s.ctx.call(BOX, "DeleteQuestion", &s.owner, &request).await.unwrap();
+    let question = s.take_down(QUESTION, &id).await;
+    assert_eq!(s.reverse(&answer).await.itself(), Return::Never);
+    s.reverse(&question).await;
+    assert_eq!((s.folder(INBOX).await.len(), s.folder(ANSWERED).await.len(), s.told_back().await), (0, 0, 0));
 }
 
 #[tokio::test]
@@ -433,11 +530,20 @@ async fn a_response_off_the_page_stays_with_who_asked_for_it() {
         let page: GetPromptResponse = s.ctx.call(PROMPTS, "GetPrompt", &s.owner, &page).await.unwrap();
         (theirs.responses.len(), page.prompt.as_option().unwrap().published_count)
     };
+    // (to the prompt's owner, to who wrote it)
+    let kept_off = async || {
+        let list = ListPromptResponsesRequest { prompt_id: prompt.clone(), ..Default::default() };
+        let theirs: ListPromptResponsesResponse =
+            s.ctx.call(PROMPTS, "ListPromptResponses", &s.owner, &list).await.unwrap();
+        (theirs.responses[0].kept_off_page, s.ctx.my_response(&s.asker, &prompt).await.kept_off_page)
+    };
     put_up().await.unwrap();
     assert_eq!(place().await, (1, 1));
+    assert_eq!(kept_off().await, (false, false));
 
     let shown = s.take_down(ANSWER, &response).await;
     assert_eq!(place().await, (1, 0));
+    assert_eq!(kept_off().await, (true, false), "its owner reads why, whoever wrote it does not");
     assert_eq!(put_up().await.unwrap_err().reason, "RESPONSE_KEPT_OFF_PAGE", "the same words again");
     // What was sent goes too now, and each comes back by itself.
     let sent = s.take_down(QUESTION, &response).await;
@@ -447,12 +553,14 @@ async fn a_response_off_the_page_stays_with_who_asked_for_it() {
     assert!(!told[0].data.to_string().contains(&s.asker.id.to_string()));
     s.reverse(&sent).await;
     assert_eq!(place().await, (1, 0));
+    let told_back = async || s.ctx.notifications_for(s.owner.id, "ask.response_back").await.len();
     s.reverse(&shown).await;
-    assert_eq!(place().await, (1, 1));
+    assert_eq!((place().await, kept_off().await, told_back().await), ((1, 1), (false, false), 0));
     let sent = s.take_down(QUESTION, &response).await;
     assert_eq!(place().await, (0, 0));
     s.reverse(&sent).await;
     assert_eq!(place().await, (1, 1), "with its place on the page");
+    assert_eq!(told_back().await, 1, "which the prompt's owner hears of");
 
     let whole = s.take_down(ANSWER, &prompt).await;
     let page = GetPromptRequest { prompt_id: prompt.clone(), ..Default::default() };

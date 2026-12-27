@@ -19,7 +19,12 @@
 //! The rows stay here either way; a takedown marks them, or empties the answer,
 //! whose copy is kept. Reversed, exactly that is undone. An answer whose
 //! question got another one meanwhile, or was deleted by its recipient, does not
-//! come back: core sees that and says so to whoever answers the appeal.
+//! come back: core sees that and says so to whoever answers the appeal. An
+//! answer whose question is still down waits for it, and comes back with it.
+//!
+//! Down is not gone: while an answer may still be given back, its question
+//! counts as answered to everybody but its recipient ([`counts_as_answered!`]).
+//! Once the takedown is final it waits like one that never was.
 //!
 //! Who sent something is in no copy, and no notice from here says more about
 //! them than that the question broke the rules.
@@ -39,7 +44,10 @@ use crate::{
     delivery::INBOX_PATH,
     events::ContentRemoved,
     prompts::{prompt_path, response_holder, response_in_box},
-    questions::{ANSWERED, FILTERED, QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
+    questions::{
+        ANSWERED, FILTERED, QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns,
+        question_path,
+    },
 };
 
 const SHOWN: SubjectType = SubjectType::SUBJECT_TYPE_QUESTION;
@@ -47,6 +55,8 @@ const RECEIVED: SubjectType = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
 
 pub(crate) const QUESTION_REMOVED_KIND: &str = "ask.question_removed";
 pub(crate) const RESPONSE_REMOVED_KIND: &str = "ask.response_removed";
+pub(crate) const ANSWER_BACK_KIND: &str = "ask.answer_back";
+pub(crate) const RESPONSE_BACK_KIND: &str = "ask.response_back";
 
 const DOMAIN: &str = "ask";
 
@@ -54,8 +64,20 @@ const DOMAIN: &str = "ask";
 /// does not go with whoever asked.
 const NAMELESS: &[&str] = &["sender_id"];
 
-/// Not one its recipient deleted (1) or its sender took back (2).
-const STILL_THERE: &str = "t.removed_at IS NULL OR t.removed_by = 3";
+/// The row `t` of `$table` is there to take back what it held: it was not
+/// deleted by its recipient or taken back by its sender, and where it is down
+/// itself, that can still be undone and it was there before.
+macro_rules! still_there {
+    ($table:literal) => {
+        concat!(
+            "t.removed_at IS NULL
+             OR EXISTS (SELECT 1 FROM content_takedowns k JOIN content_takedown_rows r ON r.action_id = k.action_id
+                        WHERE k.subject_type = 35 AND k.subject_id = t.id AND r.table_name = '",
+            $table,
+            "' AND r.data ->> 'removed_at' IS NULL)"
+        )
+    };
+}
 
 const fn marked(table: &'static str, subject_type: SubjectType) -> Kept {
     Kept { marked: true, without: NAMELESS, ..Kept::content(DOMAIN, table, subject_type) }
@@ -66,11 +88,11 @@ const KEPT: &[Kept] = &[
     Kept { holders: &["ask:response:"], ..marked("ask_prompt_responses", RECEIVED) },
     Kept {
         holders: &["ask:answer:"],
-        within: Some(Within { version: "answered_at", takes_back: STILL_THERE }),
+        within: Some(Within { version: "answered_at", takes_back: still_there!("ask_questions") }),
         ..marked("ask_questions", SHOWN)
     },
     Kept {
-        within: Some(Within { version: "published_at", takes_back: STILL_THERE }),
+        within: Some(Within { version: "published_at", takes_back: still_there!("ask_prompt_responses") }),
         ..marked("ask_prompt_responses", SHOWN)
     },
     marked("ask_prompts", SHOWN),
@@ -94,6 +116,40 @@ macro_rules! takedowns_are_over {
     };
 }
 pub(crate) use takedowns_are_over;
+
+/// SQL condition: an answer to the question `$alias` is down and may still be
+/// given back. Down is not gone: what holds for an answered question holds for
+/// this one ([`counts_as_answered!`]).
+macro_rules! answer_is_down {
+    ($alias:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM content_takedowns k JOIN content_takedown_rows kr ON kr.action_id = k.action_id
+                     WHERE k.subject_type = 18 AND k.subject_id = ",
+            $alias,
+            ".id AND kr.table_name = 'ask_questions')"
+        )
+    };
+}
+pub(crate) use answer_is_down;
+
+/// SQL condition: the question `$alias` has an answer, in place or down. Until
+/// a takedown is final, whoever asked cannot take the question back, a block
+/// does not withdraw it, and it does not leave their list with its age. Its
+/// recipient has it waiting again, and may answer, archive or delete it.
+macro_rules! counts_as_answered {
+    ($alias:literal) => {
+        concat!(
+            "(",
+            $alias,
+            ".removed_at IS NULL AND (",
+            $alias,
+            ".folder = 2 OR ",
+            $crate::takedowns::answer_is_down!($alias),
+            "))"
+        )
+    };
+}
+pub(crate) use counts_as_answered;
 
 const _: () = assert!(SHOWN as i32 == 18 && RECEIVED as i32 == 35);
 
@@ -148,6 +204,37 @@ fn response_removed(owner: Uuid, prompt_id: Uuid) -> NotificationRequest {
         ),
         prompt_path(prompt_id),
     )
+}
+
+/// Tells whose answer went with its question that both are there again: they
+/// were told when it went, and an appeal of theirs may have said it would.
+fn answer_back(owner: Uuid, question_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        owner,
+        ANSWER_BACK_KIND,
+        Localized::new("あなたの回答がもどったよ！", "Your answer is back!"),
+        Localized::new(
+            "削除されていた質問がもとに戻ったから、あなたの回答もまた見えるようになったよ。",
+            "The question that was removed is back, so your answer can be seen again too.",
+        ),
+        question_path(question_id),
+    )
+    .subject(SHOWN, question_id)
+}
+
+/// The same for a response that was on the page of their prompt.
+fn response_back(owner: Uuid, prompt_id: Uuid, response_id: Uuid) -> NotificationRequest {
+    NotificationRequest::new(
+        owner,
+        RESPONSE_BACK_KIND,
+        Localized::new("お題への回答がもどったよ！", "A response to your prompt is back!"),
+        Localized::new(
+            "削除されていた回答がもとに戻ったから、お題のページにもまたのってるよ。",
+            "The response that was removed is back, and on your prompt's page again.",
+        ),
+        prompt_path(prompt_id),
+    )
+    .subject(SHOWN, response_id)
 }
 
 impl Ask {
@@ -326,16 +413,25 @@ impl Ask {
             return Ok(());
         };
         if before.get("answered_at").is_some() {
-            self.put_answer_back(&mut tx, id, &before, picture).await?;
+            let owner = self.put_answer_back(&mut tx, id, &before, picture).await?;
+            if let Some(owner) = owner.filter(|_| restored.part) {
+                outbound::notify(&mut *tx, &answer_back(owner, id)).await?;
+            }
         } else if before.get("prompt_id").is_some() {
-            sqlx::query(
+            let shown: Option<(Uuid, Uuid, bool)> = sqlx::query_as(concat!(
                 "UPDATE ask_prompt_responses r SET published_at = k.published_at, kept_off_page = false
-                 FROM jsonb_populate_record(NULL::ask_prompt_responses, $2) k WHERE r.id = $1",
-            )
+                 FROM jsonb_populate_record(NULL::ask_prompt_responses, $2) k WHERE r.id = $1
+                 RETURNING r.owner_id, r.prompt_id, (NOT r.held AND r.published_at IS NOT NULL AND ",
+                response_in_box!(),
+                " AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) AS shown"
+            ))
             .bind(id)
             .bind(&before)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?;
+            if let Some((owner, prompt_id, true)) = shown.filter(|_| restored.part) {
+                outbound::notify(&mut *tx, &response_back(owner, prompt_id, id)).await?;
+            }
         } else {
             unmark(&mut tx, "ask_prompts", id, &before, false).await?;
             let pictures = pictures_below(&mut tx, id).await?;
@@ -345,20 +441,36 @@ impl Ask {
         Ok(())
     }
 
+    /// `admin.content.expunged`: the answer that was down is gone for good, so
+    /// the question waits like any other. A block since then withdraws it now.
+    pub(crate) async fn on_content_gone(&self, gone: Restored) -> AppResult<()> {
+        if gone.subject_type != SHOWN as i32 || !self.blocked_since(gone.subject_id).await? {
+            return Ok(());
+        }
+        sqlx::query(concat!(
+            "UPDATE ask_questions q SET removed_at = now(), removed_by = $2
+             WHERE q.id = $1 AND q.signed AND q.removed_at IS NULL AND NOT ",
+            counts_as_answered!("q")
+        ))
+        .bind(gone.subject_id)
+        .bind(REMOVED_BY_OWNER)
+        .execute(&self.core.db)
+        .await?;
+        Ok(())
+    }
+
     /// Whether something waiting that was sent under a name is from somebody in
     /// a block with who got it: a block withdraws that (`cleanup.rs`), and may
     /// have come while it was away.
     async fn blocked_since(&self, id: Uuid) -> AppResult<bool> {
-        let named: Option<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT owner_id, sender_id FROM ask_questions
-             WHERE id = $1 AND signed AND sender_id IS NOT NULL AND answered_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM content_takedowns WHERE subject_id = $1 AND subject_type = $2
-                               AND version IS NOT NULL)
-             UNION ALL
-             SELECT owner_id, sender_id FROM ask_prompt_responses WHERE id = $1 AND signed AND sender_id IS NOT NULL",
-        )
+        let named: Option<(Uuid, Uuid)> = sqlx::query_as(concat!(
+            "SELECT q.owner_id, q.sender_id FROM ask_questions q
+             WHERE q.id = $1 AND q.signed AND q.sender_id IS NOT NULL AND q.answered_at IS NULL AND NOT ",
+            answer_is_down!("q"),
+            " UNION ALL
+             SELECT owner_id, sender_id FROM ask_prompt_responses WHERE id = $1 AND signed AND sender_id IS NOT NULL"
+        ))
         .bind(id)
-        .bind(SHOWN as i32)
         .fetch_optional(&self.core.db)
         .await?;
         match named {
@@ -386,13 +498,14 @@ impl Ask {
         }
     }
 
+    /// Returns whose it is when people see it again.
     async fn put_answer_back(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         id: Uuid,
         before: &serde_json::Value,
         picture: Option<assets::Shown>,
-    ) -> AppResult<()> {
+    ) -> AppResult<Option<Uuid>> {
         let text: Option<String> = sqlx::query_scalar(
             "UPDATE ask_questions q
              SET folder = 2, answer_text = k.answer_text, answer_image = k.answer_image,
@@ -406,7 +519,7 @@ impl Ask {
         .bind(before)
         .fetch_optional(&mut **tx)
         .await?;
-        let Some(text) = text else { return Ok(()) };
+        let Some(text) = text else { return Ok(None) };
         text_links::edited(tx, &TEXTS, id, &text).await?;
         if let Some(shown) = picture {
             assets::set_shown(tx, &question_holder(id), shown).await?;
@@ -423,9 +536,13 @@ impl Ask {
         .fetch_optional(&mut **tx)
         .await?;
         match shown {
-            Some(answer) => outbound::index(&mut **tx, search_doc(&answer)).await,
-            None => outbound::unindex(&mut **tx, SEARCH_KIND, id).await,
+            Some(answer) => outbound::index(&mut **tx, search_doc(&answer)).await?,
+            None => outbound::unindex(&mut **tx, SEARCH_KIND, id).await?,
         }
+        Ok(sqlx::query_scalar(concat!("SELECT q.owner_id FROM ask_questions q WHERE q.id = $1 AND ", in_box!()))
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?)
     }
 }
 

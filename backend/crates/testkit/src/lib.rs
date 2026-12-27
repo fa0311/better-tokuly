@@ -837,6 +837,7 @@ impl TestApp {
             }),
             restored: serde_json::json!({
                 "action_id": taken.id, "subject_type": taken.subject.0, "subject_id": subject_id,
+                "part": taken.subject.0 != subject.0,
             }),
             parts: Vec::new(),
         });
@@ -848,7 +849,7 @@ impl TestApp {
     /// Reverses the takedown, as answering an appeal does.
     pub async fn reverse_takedown(&self, takedown: &Takedown) {
         let reversal = self.end_takedown(takedown).await;
-        assert!(reversal.gives_back(takedown.action_id), "testkit: the content comes back");
+        assert_eq!(reversal.itself(), tokuly_core::takedown::Return::Now, "testkit: the content comes back");
     }
 
     /// Reverses the takedown and says what that comes to, which may be nothing.

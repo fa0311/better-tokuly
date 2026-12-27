@@ -87,7 +87,7 @@ macro_rules! prompt_columns {
 macro_rules! response_columns {
     () => {
         "r.id, r.prompt_id, r.owner_id, CASE WHEN r.signed THEN r.sender_id END AS responder_id, r.signed, r.text, \
-         r.image, r.held, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL) AS live, \
+         r.image, r.held, r.kept_off_page, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL) AS live, \
          COALESCE(r.sender_id = $1, false) AS sent_by_viewer"
     };
 }
@@ -155,6 +155,7 @@ pub(crate) struct ResponseRow {
     pub text: String,
     pub image: Option<serde_json::Value>,
     pub held: bool,
+    pub kept_off_page: bool,
     pub seen_at: Option<DateTime<Utc>>,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -186,6 +187,7 @@ impl ResponseRow {
             published_at: opt_ts(self.published_at.filter(|_| published)),
             // Whether it was held or seen is the owner's business alone.
             held: is_owner && self.held,
+            kept_off_page: is_owner && self.kept_off_page,
             seen: is_owner && self.seen_at.is_some(),
             sent_by_me: self.sent_by_viewer && !is_owner,
             image: image_from_json(self.image.as_ref()).into(),
@@ -680,6 +682,7 @@ mod tests {
             text: "やさしそう！".into(),
             image: None,
             held: false,
+            kept_off_page: false,
             seen_at: None,
             published_at: None,
             created_at: now(),

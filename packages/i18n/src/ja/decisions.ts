@@ -54,8 +54,16 @@ export default {
     answeredAt: "{{time}} に回答",
     changedToWarning: "代わりに、警告としました。",
     changedToSuspension: "代わりに、{{time}} までの停止としました。",
-    contentBack: "削除した内容はもとに戻ります。",
-    contentLost: "申し訳ありませんが、削除した内容をもとに戻すことはできません。",
+    content: {
+      shownAgain: "削除した内容はもとに戻ります。",
+      waitsForQuestion:
+        "この内容のもとになった質問・回答も、いまは削除されています。それがもとに戻ったときに、この内容ももとに戻ります。",
+      waitsForPost:
+        "この内容のもとになった投稿も、いまは削除されています。それがもとに戻ったときに、この内容ももとに戻ります。",
+      waitsForDecision:
+        "同じ内容を削除した別の判断が残っています。それも取り消されたときに、もとに戻ります。",
+      never: "申し訳ありませんが、削除した内容をもとに戻すことはできません。",
+    },
   },
   suspended: {
     title: "アカウントは停止されています",

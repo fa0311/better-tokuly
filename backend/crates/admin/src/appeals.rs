@@ -23,12 +23,12 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
-    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC},
+    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Return},
     text::clean,
 };
 use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{
-    admin::{AppealBlock, AppealOutcome, ModerationActionKind},
+    admin::{AppealBlock, AppealOutcome, ContentReturn, ModerationActionKind},
     common::PageInfo,
 };
 
@@ -66,7 +66,11 @@ const DECISIONS: [i32; 6] =
 macro_rules! appeal_columns {
     () => {
         "id, action_id, appellant_id, text, created_at, assignee_id, taken_at, answered_at, answered_by, outcome, \
-         answer, note, content_lost"
+         answer, note, \
+         CASE WHEN content_return = 2 AND content_waits_on IS NULL THEN 3 ELSE content_return END AS content_return, \
+         (SELECT whole.subject_type FROM content_takedowns has \
+          JOIN content_takedowns whole ON whole.action_id = has.part_of \
+          WHERE has.action_id = moderation_appeals.content_waits_on) AS content_stands_on"
     };
 }
 
@@ -85,7 +89,10 @@ pub(crate) struct AppealRow {
     pub outcome: Option<i32>,
     pub answer: String,
     pub note: String,
-    pub content_lost: bool,
+    /// `ContentReturn as i32`, as it is by now: what waited may be lost since.
+    pub content_return: Option<i32>,
+    /// While it waits: the type of what it stands on ([`takedown::Waits`]).
+    pub content_stands_on: Option<i32>,
 }
 
 /// How an appeal is answered, for [`Admin::record_answer`].
@@ -94,8 +101,8 @@ pub(crate) struct Answer<'a> {
     pub outcome: AppealOutcome,
     pub answer: &'a str,
     pub note: &'a str,
-    /// Reversed, but the content cannot come back.
-    pub content_lost: bool,
+    /// Of a removal that was taken back: what it comes to for the content.
+    pub content: Option<Return>,
     /// What takes the decision's place.
     pub replacement: Option<&'a ActionRow>,
 }
@@ -107,7 +114,7 @@ pub(crate) struct AnsweredAppeal {
     decided: ModerationActionKind,
     outcome: AppealOutcome,
     answer: String,
-    content_lost: bool,
+    content: Option<Return>,
 }
 
 /// A moderator's answer, validated.
@@ -510,7 +517,7 @@ impl Admin {
             outcome: verdict.outcome,
             answer: &verdict.answer,
             note: &verdict.note,
-            content_lost: done.content_lost,
+            content: done.content,
             replacement: done.replacement.as_ref(),
         };
         let answered = self.record_answer(&mut tx, staff, &decision, answer).await?;
@@ -572,7 +579,7 @@ impl Admin {
             ..Sanction::direct(&verdict.answer, &verdict.note, self.cfg.moderation_appeal_days)
         };
         if decision.is(REMOVE_CONTENT) {
-            done.content_lost = !self.give_back(conn, staff, decision).await?;
+            done.content = Some(self.give_back(conn, staff, decision).await?);
         }
         if decision.is(MARK_ADULTS_ONLY)
             && let Some((subject_type, subject_id)) = decision.subject()
@@ -602,15 +609,41 @@ impl Admin {
         Ok(done)
     }
 
-    /// Gives back what a removal took. `false` when that does not come back: it
-    /// was not kept, its place is taken, or another removal of it stands.
-    async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<bool> {
-        let Some((subject_type, subject_id)) = decision.subject() else { return Ok(false) };
+    /// Gives back what a removal took, as far as that comes back, and with it
+    /// what waited for this removal to go ([`Return::Waits`]).
+    async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<Return> {
+        let Some((subject_type, subject_id)) = decision.subject() else { return Ok(Return::Never) };
+        // Nothing begins to wait for it from here on.
+        takedown::hold(&mut *conn, decision.id).await?;
+        let waiting: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT p.id, p.content_waits_on FROM moderation_appeals p
+             JOIN content_takedowns t ON t.action_id = p.content_waits_on
+             WHERE t.action_id = $1 OR t.part_of = $1 ORDER BY p.id FOR UPDATE OF p",
+        )
+        .bind(decision.id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let waited_on = |id: Uuid| -> Vec<Uuid> {
+            waiting.iter().filter(|(_, on)| *on == id).map(|(appeal_id, _)| *appeal_id).collect()
+        };
         let reversal = takedown::reverse(&self.core.takedowns, &mut *conn, decision.id).await?;
         for (from, to) in &reversal.handed_over {
             self.hand_uploads_over(&mut *conn, *from, *to).await?;
+            sqlx::query("UPDATE moderation_appeals SET content_waits_on = $2 WHERE id = ANY($1)")
+                .bind(waited_on(*from))
+                .bind(to)
+                .execute(&mut *conn)
+                .await?;
         }
         for content in &reversal.given_back {
+            // Whoever is to be told of it is told by its domain, once it is there again.
+            sqlx::query(
+                "UPDATE moderation_appeals SET content_return = $2, content_waits_on = NULL WHERE id = ANY($1)",
+            )
+            .bind(waited_on(content.action_id))
+            .bind(ContentReturn::CONTENT_RETURN_SHOWN_AGAIN as i32)
+            .execute(&mut *conn)
+            .await?;
             let id = content.subject_id;
             core_events::emit(&mut *conn, RESTORED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
         }
@@ -618,15 +651,15 @@ impl Admin {
             let id = content.subject_id;
             core_events::emit(&mut *conn, EXPUNGED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
         }
-        if !reversal.gives_back(decision.id) {
-            return Ok(false);
+        if reversal.itself() != Return::Now {
+            return Ok(reversal.itself());
         }
         Audit::by(staff, "content.restored")
             .subject(subject_type, subject_id, decision.target_user_id, decision.target_hidden)
             .after(serde_json::json!({ "action_id": decision.id }))
             .record(conn)
             .await?;
-        Ok(true)
+        Ok(Return::Now)
     }
 
     /// Writes the answer to the open appeal against `decision` and tells the
@@ -641,7 +674,7 @@ impl Admin {
     ) -> AppResult<Option<AnsweredAppeal>> {
         let answered: Option<(Uuid, Uuid)> = sqlx::query_as(
             "UPDATE moderation_appeals
-             SET answered_at = now(), answered_by = $2, outcome = $3, answer = $4, note = $5, content_lost = $6
+             SET answered_at = now(), answered_by = $2, outcome = $3, answer = $4, note = $5, content_return = $6, content_waits_on = $7
              WHERE action_id = $1 AND answered_at IS NULL RETURNING id, appellant_id",
         )
         .bind(decision.id)
@@ -649,19 +682,17 @@ impl Admin {
         .bind(answer.outcome as i32)
         .bind(answer.answer)
         .bind(answer.note)
-        .bind(answer.content_lost)
+        .bind(answer.content.map(|content| content_return(content) as i32))
+        .bind(match answer.content {
+            Some(Return::Waits(waits)) => Some(waits.on),
+            _ => None,
+        })
         .fetch_optional(&mut *conn)
         .await?;
         let Some((appeal_id, appellant_id)) = answered else { return Ok(None) };
         let decided = kind_of(decision);
-        let notice = notices::appeal_answered(
-            appellant_id,
-            decision.id,
-            decided,
-            answer.outcome,
-            answer.answer,
-            answer.content_lost,
-        );
+        let notice =
+            notices::appeal_answered(appellant_id, decision.id, decided, answer.outcome, answer.answer, answer.content);
         outbound::notify(&mut *conn, &notice).await?;
         Audit::by(staff, "appeal.answered")
             .appeal(appeal_id, decision)
@@ -670,7 +701,7 @@ impl Admin {
             .after(serde_json::json!({
                 "outcome": outcome_name(answer.outcome),
                 "replaced_by": answer.replacement.map(|action| action.id),
-                "content_lost": answer.content_lost,
+                "content": answer.content.map(return_name),
                 "note": answer.note,
             }))
             .record(&mut *conn)
@@ -680,7 +711,7 @@ impl Admin {
             decided,
             outcome: answer.outcome,
             answer: answer.answer.to_owned(),
-            content_lost: answer.content_lost,
+            content: answer.content,
         }))
     }
 
@@ -718,7 +749,7 @@ impl Admin {
             answered.decided,
             answered.outcome,
             &answered.answer,
-            answered.content_lost,
+            answered.content,
             standing,
         );
         self.queue_mail(tx, &target, mail).await
@@ -790,13 +821,31 @@ struct Done {
     replacement: Option<ActionRow>,
     /// To announce after the commit.
     changed: Option<AccountChanged>,
-    content_lost: bool,
+    /// REMOVE_CONTENT only.
+    content: Option<Return>,
 }
 
 pub(crate) fn kind_of(action: &ActionRow) -> ModerationActionKind {
     buffa::EnumValue::<ModerationActionKind>::from(action.kind)
         .as_known()
         .unwrap_or(ModerationActionKind::MODERATION_ACTION_KIND_UNSPECIFIED)
+}
+
+pub(crate) fn content_return(content: Return) -> ContentReturn {
+    match content {
+        Return::Now => ContentReturn::CONTENT_RETURN_SHOWN_AGAIN,
+        Return::Waits(_) => ContentReturn::CONTENT_RETURN_WAITS,
+        Return::Never => ContentReturn::CONTENT_RETURN_NEVER,
+    }
+}
+
+/// The same for the audit log.
+fn return_name(content: Return) -> &'static str {
+    match content {
+        Return::Now => "shown_again",
+        Return::Waits(_) => "waits",
+        Return::Never => "never",
+    }
 }
 
 /// Stable lowercase name of an outcome, for the audit log and the export.

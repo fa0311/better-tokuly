@@ -59,6 +59,7 @@ struct InspectedQuestion {
     answer_audience: i16,
     answered_at: Option<DateTime<Utc>>,
     answer_edited_at: Option<DateTime<Utc>>,
+    answer_taken_down: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -156,7 +157,7 @@ impl AskModerationService for Ask {
                 "SELECT q.sender_id, q.owner_id, q.signed, ",
                 sender_banned!("q"),
                 ", q.created_at, q.text, q.image, q.folder, q.removed_at, a.answer_text, a.answer_image, a.answer_stamp_id,
-                   a.answer_audience, a.answered_at, a.answer_edited_at
+                   a.answer_audience, a.answered_at, a.answer_edited_at, a.now IS FALSE AS answer_taken_down
                  FROM ask_questions q
                  CROSS JOIN LATERAL (
                      SELECT k.answer_text, k.answer_image, k.answer_stamp_id, k.answer_audience, k.answered_at,
@@ -216,6 +217,7 @@ impl AskModerationService for Ask {
                 folder: i32::from(row.folder).into(),
                 answer: answer.into(),
                 removed_at: opt_ts(row.removed_at),
+                answer_taken_down: row.answer_taken_down,
                 ..Default::default()
             })
         })
