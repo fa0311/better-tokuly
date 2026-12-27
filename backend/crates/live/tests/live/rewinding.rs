@@ -261,3 +261,65 @@ async fn who_may_not_watch_now_gets_no_playlist_and_no_further_piece() {
     ctx.end(&alice, &public).await;
     assert_eq!(recording.piece(&public, &media).await, StatusCode::NOT_FOUND);
 }
+
+/// A piece already handed out stops with whatever ends the right to watch, as the media server's hook does.
+#[tokio::test]
+async fn a_piece_is_refused_as_soon_as_the_stream_closes_to_its_viewer() {
+    let Some(recording) = Recording::start().await else { return };
+    let ctx = &recording.ctx;
+    let alice = ctx.app.user("alice").await;
+    let friend = ctx.app.user("friend").await;
+    ctx.befriend(&alice, &friend).await;
+    let channel = ctx.channel(&alice, "巻き戻しch").await;
+    let (public, friends) = (Visibility::VISIBILITY_PUBLIC, Visibility::VISIBILITY_FRIENDS);
+
+    for (ends_by, visibility, refused) in [
+        ("made private", public, StatusCode::FORBIDDEN),
+        ("rewinding switched off", public, StatusCode::FORBIDDEN),
+        ("suspended", public, StatusCode::NOT_FOUND),
+        ("deleted", public, StatusCode::NOT_FOUND),
+        // Last: it ends the friendship.
+        ("blocked", friends, StatusCode::FORBIDDEN),
+    ] {
+        let stream = ctx.on_air_with(&alice, &channel, ends_by, |r| r.visibility = visibility.into()).await;
+        let started_at = recording.on_air_since(&stream, 60).await;
+        recording.records(&stream, started_at, 6);
+        let soon = now() + chrono::Duration::minutes(5);
+        let token = ctx.live.playback_token(&card(&stream).short_id, friend.id, soon);
+        let start = started_at + MS(1000);
+        let (status, playlist) = recording.playlist(&stream, start, 5.0, &format!("&t={token}")).await;
+        assert_eq!(status, StatusCode::OK, "{ends_by}");
+        let (init, media) = (maps(&playlist).remove(0), uris(&playlist).remove(0));
+        assert_eq!(recording.piece(&stream, &media).await, StatusCode::OK, "{ends_by}");
+
+        let stream_id = card(&stream).id.clone();
+        match ends_by {
+            "blocked" => {
+                ctx.block(&alice, &friend).await;
+                ctx.deliver("social.", alice.id).await;
+            }
+            "suspended" => {
+                let suspend = sqlx::query("UPDATE live_streams SET suspended = true WHERE id = $1").bind(sid(&stream));
+                suspend.execute(&ctx.app.core.db).await.unwrap();
+            }
+            "deleted" => {
+                let request = DeleteStreamRequest { stream_id, ..Default::default() };
+                let _: DeleteStreamResponse = ctx.call(STREAMS, "DeleteStream", Some(&alice), &request).await.unwrap();
+            }
+            _ => {
+                let mut request = UpdateStreamRequest { stream_id, ..Default::default() };
+                if ends_by == "made private" {
+                    request.visibility = Some(Visibility::VISIBILITY_PRIVATE.into());
+                } else {
+                    request.dvr_enabled = Some(false);
+                }
+                let _: UpdateStreamResponse = ctx.call(STREAMS, "UpdateStream", Some(&alice), &request).await.unwrap();
+            }
+        }
+        for uri in [&init, &media] {
+            assert_eq!(recording.piece(&stream, uri).await, refused, "{ends_by}: {uri}");
+        }
+        let again = recording.playlist(&stream, start, 5.0, &format!("&t={token}")).await.0;
+        assert_eq!(again, refused, "{ends_by}: a new playlist");
+    }
+}

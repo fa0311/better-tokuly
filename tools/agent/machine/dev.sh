@@ -31,7 +31,7 @@ media_url() { echo "$("$REPO/tools/dev/infra.sh" env | sed -n 's/^export TOKULY_
 DEV_HOST=$(node -p 'new URL(`http://${process.argv[1]}`).hostname' "${TOKULY_DEV_HOST:-localhost}")
 # The addresses the API at port $1 hands browsers, for the web server's Content-Security-Policy.
 browser_addresses() {
-  eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS|PLAYBACK)_URL)=')"
+  eval "$("$REPO/tools/dev/infra.sh" env | grep -E 'TOKULY_(S3_PUBLIC_ENDPOINT|LIVEKIT_PUBLIC_URL|LIVE_(WHIP|WHEP|HLS)_URL)=')"
   export TOKULY_S3_PUBLIC_ENDPOINT TOKULY_LIVEKIT_PUBLIC_URL TOKULY_LIVE_WHIP_URL TOKULY_LIVE_WHEP_URL TOKULY_LIVE_HLS_URL
   if [ "$1" = 58081 ]; then
     export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
