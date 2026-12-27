@@ -215,14 +215,17 @@ impl Dev {
         // The owner is the account's, which every domain reads; the accepted offer is the record of the one before.
         tokuly_identity::bots::set_bot_owner(&mut tx, bot_id, user_id).await?;
         sqlx::query("DELETE FROM dev_webhook_holders WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
+        // Refused from now on in any case (their creator is not the owner); what they were given ends here.
+        let revoked =
+            self.revoke_tokens_in(&mut tx, "user_id = $1", bot_id, "bot_transferred", None, Some(user_id)).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };
         events::emit(&mut *tx, "dev.bot.transferred", Key::of("bot", bot_id), Some(user_id), &event).await?;
         tx.commit().await?;
+        let hashes: Vec<String> = revoked.into_iter().map(|(hash, _)| hash).collect();
+        self.forget_tokens(&hashes).await;
         self.subscribed.invalidate();
         // The bot now carries the new owner's blocks instead of the old owner's.
         self.bot_owner_changed(bot_id, &[from_id, user_id]).await;
-        // Refused already (their creator is not the owner); revoked for the record and the caches.
-        self.revoke_tokens_of(bot_id, "bot_transferred", None).await?;
         Ok(bot_id)
     }
 
