@@ -57,17 +57,21 @@ webview's storage, except the mark below.
 
 **The studio starts only with the session it last had.** The keychain can hold another one: the
 person signed out while it was out of reach, signed in as somebody else before it answered, or a
-renewed token could not be kept. A mark says so, and the next start asks for a sign-in.
+renewed token could not be kept. A mark says so, and the next start asks for a sign-in. It is a yes
+per server, and nothing about whose the session is. It goes with the webview's storage, and the
+choice of the server with it: whoever empties that chooses the server again, and goes on with what
+the keychain holds.
 
 - Leaving an account ends its session, as signing out does. As soon as the keychain gives the old
   token out (in the same run, at the next start at the latest) its session is ended on the server
   (`src/lib/end-session.ts`), and then the entry is deleted.
 - If the server does not answer, the entry stays, unused, and is tried again when the next token is
   to be kept and at the next start. Until then a new sign-in is not remembered: there is one entry.
-- What the person does not let the keychain give out cannot be ended from here. It is in that account's
-  list of sessions, where its owner can end it, and it runs out by itself (`session_days` after its
-  last use). The same goes for a token that was renewed more than once since it was kept: the
-  server knows a session by its last two.
+- What the person does not let the keychain give out cannot be ended from here: the entry is deleted
+  unread, which macOS does without asking (`keychain.rs`). The session is in that account's list of
+  sessions, where its owner can end it, and it runs out by itself (`session_days` after its last
+  use). The same goes for a token that was renewed more than once since it was kept: signing out
+  knows a session by its last two.
 
 ## The chat's own window
 

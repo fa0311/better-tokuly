@@ -80,6 +80,9 @@ test("signing in again works while the system still asks, and stands whatever is
   await answer(page, false);
   await expect(asks).toBeHidden();
   await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  // The entry of before went unread, so this sign-in is what the next start goes on with.
+  await page.reload();
+  await expect(page.getByText(`${streamer.name} でログイン中`)).toBeVisible();
 });
 
 test("signing in as somebody else ends the session before, which the server refuses from then on", async ({
@@ -102,4 +105,32 @@ test("signing in as somebody else ends the session before, which the server refu
   // The session of now was not the one that ended, and is what the next start goes on with.
   await page.reload();
   await expect(page.getByText(`${other.name} でログイン中`)).toBeVisible();
+});
+
+test("a session the server did not end is not gone on with, and is ended at the next start", async ({
+  page,
+  request,
+}) => {
+  const before = await createAccount(request, "before");
+  const other = await createAccount(request, "other");
+  await createChannel(request, other, "つぎのひと");
+  const left = await sessionOf(request, before);
+  await insideTheApp(page, left);
+  await page.route("**/SignOut", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByTestId("keychain-note")).toBeVisible();
+  await signIn(page, request, other);
+  await answer(page, true);
+  await expect(page.getByText("キーチェーン）にしまえなかったよ")).toBeVisible();
+  await expect(page.getByText(`${other.name} でログイン中`)).toBeVisible();
+
+  await page.unroute("**/SignOut");
+  await page.reload();
+  const note = page.getByTestId("keychain-note");
+  await expect(note).toContainText("もう使わないログインを終わらせる");
+  const ended = page.waitForResponse((response) => response.url().endsWith("/SignOut"));
+  await answer(page, true);
+  expect((await ended).ok()).toBe(true);
+  expect(await refreshStatus(request, left)).toBe(401);
+  await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
 });

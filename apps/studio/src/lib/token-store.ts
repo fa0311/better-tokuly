@@ -70,6 +70,8 @@ export function keychainWithMemory(
   let entry: string | null | undefined;
   /** What it holds is a session that was left, not an older token of this one. */
   let left = outdated.read();
+  /** Counts the times the person signed in anew: a token kept before the last one is of a session left. */
+  let signIns = 0;
   /** It was asked for in this run and not given: it is not asked for again. */
   let refused = false;
   let told = false;
@@ -116,12 +118,13 @@ export function keychainWithMemory(
     }
   };
 
-  const keep = async (token: string) => {
+  /** Keeps `token`, which is of the session there was after `signIn` sign-ins. */
+  const keep = async (token: string, signIn: number) => {
     try {
       if (left && !(await leave()).ended) throw new Error("the session before is not ended yet");
       await ask(() => keychain.set(token));
       entry = token;
-      left = false;
+      left = signIn !== signIns;
       // The keychain holds this session now. Unless signing out was asked while it was busy with
       // this write: that delete is still owed.
       if (held === token) outdated.write(false);
@@ -157,6 +160,7 @@ export function keychainWithMemory(
       return () => listeners.delete(listener);
     },
     startAnew() {
+      signIns++;
       left = true;
       outdated.write(true);
     },
@@ -175,8 +179,9 @@ export function keychainWithMemory(
     },
     async set(token) {
       held = token;
+      const signIn = signIns;
       // Not kept while the system asks: until it is, what the keychain holds is not this token.
-      if (!(await forAMoment(inTurn(() => keep(token))))) outdated.write(true);
+      if (!(await forAMoment(inTurn(() => keep(token, signIn))))) outdated.write(true);
     },
     async clear() {
       held = null;

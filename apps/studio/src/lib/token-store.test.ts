@@ -334,6 +334,32 @@ describe("a session that was left", () => {
     expect(await restart().get()).toBe("of-another-account");
   });
 
+  it("is ended also when its last token was still being kept as the person signed in anew", async () => {
+    const chain = keychain();
+    const { set } = chain.store;
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    chain.store.set = async (token) => {
+      if (token === "renewed") await asked;
+      await set(token);
+    };
+    const storage = mark();
+    const server = sessions();
+    const store = keychainWithMemory(chain.store, () => {}, storage, server.end);
+    await store.get();
+    const renewed = store.set("renewed");
+    await Promise.resolve();
+    store.startAnew();
+    const kept = store.set("of-another-account");
+    answer();
+    await Promise.all([renewed, kept]);
+    expect(server.ended).toEqual(["renewed"]);
+    expect(chain.kept()).toBe("of-another-account");
+    expect(storage.on).toBe(false);
+  });
+
   it("stays, unused, until the server has answered", async () => {
     const { chain, server, restart } = await signedInAnew(sessions(false));
     expect(chain.kept()).toBe("from-last-run");
