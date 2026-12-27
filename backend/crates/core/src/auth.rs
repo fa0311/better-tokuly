@@ -920,6 +920,14 @@ mod tests {
             self.known.get(token).cloned().unwrap_or(Err(TokenRejection::Invalid))
         }
 
+        async fn standing(
+            &self,
+            _ids: &[Uuid],
+            _scope: &str,
+        ) -> crate::error::AppResult<std::collections::HashSet<Uuid>> {
+            Ok(Default::default())
+        }
+
         async fn record(&self, token: &ApiToken, call: ApiCall) {
             self.calls.lock().push((token.id, call));
         }

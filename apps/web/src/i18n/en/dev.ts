@@ -412,7 +412,7 @@ export default {
     },
     scopes: {
       title: "Scopes",
-      body: "What a token can do is decided by its scopes. `<domain>:read` reads, `<domain>:write` reads and writes. The scopes a method needs are on its page. Anything that spends coins also needs `wallet:write`.",
+      body: "What a token can do is decided by its scopes. `<domain>:read` reads, `<domain>:write` reads and writes. A scope with a name of its own, like `live:broadcast`, is not part of `write` and is asked for separately. The scopes a method needs are on its page. Anything that spends coins also needs `wallet:write`.",
     },
     errors: {
       title: "Errors and rate limits",

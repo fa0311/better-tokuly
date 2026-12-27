@@ -9,7 +9,7 @@
 //! effect with the next request rather than when the entry expires, and a
 //! request that read the database a moment before cannot put its "valid"
 //! back. Without Valkey every token is judged against the database.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -106,6 +106,26 @@ impl Judged {
     }
 }
 
+/// SQL: personal and bot tokens (`t`) as [`TokenLookup`] reads them.
+macro_rules! token_lookup {
+    () => {
+        "SELECT t.id, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
+         t.revoked_at IS NOT NULL AS revoked,
+         (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
+         (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
+         c.password_hash AS creator_password_hash,
+         c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
+         c.email_verified_at IS NOT NULL AS creator_confirmed,
+         c.email::text AS creator_email,
+         COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
+         (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
+         FROM dev_tokens t
+         JOIN users u ON u.id = t.user_id
+         JOIN users c ON c.id = t.created_by
+         LEFT JOIN dev_bots b ON b.user_id = t.user_id"
+    };
+}
+
 #[derive(sqlx::FromRow)]
 struct TokenLookup {
     id: Uuid,
@@ -131,6 +151,20 @@ struct TokenLookup {
     bot_disabled: bool,
     /// A bot token made by someone who no longer owns the bot (it was handed over).
     creator_not_owner: bool,
+}
+
+/// SQL: what [`AccessLookup`] reads of an authorization (`a`), its application
+/// (`p`), the person (`u`) and the application's owner (`w`).
+macro_rules! access_columns {
+    () => {
+        "a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.rate_tier,
+         (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
+         u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
+         u.email_verified_at IS NOT NULL AS account_confirmed,
+         (w.banned_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS owner_gone,
+         w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone,
+         w.email_verified_at IS NOT NULL AS owner_confirmed "
+    };
 }
 
 /// What an OAuth access token stands for besides its record: the
@@ -176,26 +210,10 @@ impl Dev {
     /// its hashes under the current and the previous TOKULY_SECRET. A token
     /// stored under the previous one is stored again under the current one.
     async fn judge_token(&self, hashes: &[String]) -> AppResult<Judged> {
-        let row: Option<TokenLookup> = sqlx::query_as(
-            "SELECT t.id, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
-                    t.revoked_at IS NOT NULL AS revoked,
-                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
-                    (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
-                    c.password_hash AS creator_password_hash,
-                    c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
-                    c.email_verified_at IS NOT NULL AS creator_confirmed,
-                    c.email::text AS creator_email,
-                    COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
-                    (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
-             FROM dev_tokens t
-             JOIN users u ON u.id = t.user_id
-             JOIN users c ON c.id = t.created_by
-             LEFT JOIN dev_bots b ON b.user_id = t.user_id
-             WHERE t.token_hash = ANY($1)",
-        )
-        .bind(hashes)
-        .fetch_optional(&self.core.db)
-        .await?;
+        let row: Option<TokenLookup> = sqlx::query_as(concat!(token_lookup!(), " WHERE t.token_hash = ANY($1)"))
+            .bind(hashes)
+            .fetch_optional(&self.core.db)
+            .await?;
         let Some(row) = row else { return Ok(Judged::current(Verdict::Invalid)) };
         let renewed = row.token_hash != hashes[0];
         if renewed {
@@ -281,20 +299,15 @@ impl Dev {
         }
         let ids = (Uuid::parse_str(record.client_id.as_str()), record.subject.as_deref().map(Uuid::parse_str));
         let (Ok(app_id), Some(Ok(user_id))) = ids else { return Ok(Judged::current(Verdict::Invalid)) };
-        let row: Option<AccessLookup> = sqlx::query_as(
-            "SELECT a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.rate_tier,
-                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
-                    u.birthdate AS account_birthdate, u.time_zone AS account_time_zone,
-                    u.email_verified_at IS NOT NULL AS account_confirmed,
-                    (w.banned_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS owner_gone,
-                    w.birthdate AS owner_birthdate, w.time_zone AS owner_time_zone,
-                    w.email_verified_at IS NOT NULL AS owner_confirmed
-             FROM dev_apps p
+        let row: Option<AccessLookup> = sqlx::query_as(concat!(
+            "SELECT ",
+            access_columns!(),
+            "FROM dev_apps p
              JOIN users u ON u.id = $2
              JOIN users w ON w.id = p.owner_id
              LEFT JOIN dev_oauth_consents a ON a.client_id = p.id::text AND a.subject = u.id::text AND a.kind = $3
              WHERE p.id = $1",
-        )
+        ))
         .bind(app_id)
         .bind(user_id)
         .bind(kind.as_str())
@@ -309,19 +322,8 @@ impl Dev {
         if expires_at <= Utc::now() {
             return Ok(Judged::current(Verdict::Expired));
         }
-        // The rule of `AppRow::is_usable`.
-        if !row.app_active
-            || row.owner_gone
-            || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
-            || self.identity.held_for_email(row.owner_confirmed)
-        {
-            return Ok(Judged::current(Verdict::AppSuspended));
-        }
-        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
-            return Ok(Judged::current(Verdict::TooYoung));
-        }
-        if self.identity.held_for_email(row.account_confirmed) {
-            return Ok(Judged::current(Verdict::Unverified));
+        if let Some(withheld) = self.withheld(&row) {
+            return Ok(Judged::current(withheld));
         }
         Ok(Judged::current(Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,
@@ -332,6 +334,68 @@ impl Dev {
             expires_at: Some(expires_at),
             rate: self.cfg.rate_tier(&row.rate_tier),
         })))
+    }
+
+    /// Why an authorization that stands opens nothing for now.
+    fn withheld(&self, row: &AccessLookup) -> Option<Verdict> {
+        // The rule of `AppRow::is_usable`.
+        if !row.app_active
+            || row.owner_gone
+            || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
+            || self.identity.held_for_email(row.owner_confirmed)
+        {
+            return Some(Verdict::AppSuspended);
+        }
+        if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
+            return Some(Verdict::TooYoung);
+        }
+        if self.identity.held_for_email(row.account_confirmed) {
+            return Some(Verdict::Unverified);
+        }
+        None
+    }
+
+    /// Of the credentials `ids`, those that give `scope` right now, by the
+    /// rules their requests are judged by. An authorization gives what the
+    /// person agreed to, whether or not an access token of it lives.
+    async fn standing_credentials(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
+        let mut standing = HashSet::new();
+        let tokens: Vec<TokenLookup> = sqlx::query_as(concat!(token_lookup!(), " WHERE t.id = ANY($1)"))
+            .bind(ids)
+            .fetch_all(&self.core.db)
+            .await?;
+        for token in tokens {
+            if let Verdict::Valid(token) = self.token_verdict(token).await?
+                && token.scopes.allows(scope)
+            {
+                standing.insert(token.id);
+            }
+        }
+        #[derive(sqlx::FromRow)]
+        struct Authorization {
+            #[sqlx(flatten)]
+            access: AccessLookup,
+            scopes: Vec<String>,
+        }
+        let authorizations: Vec<Authorization> = sqlx::query_as(concat!(
+            "SELECT ",
+            access_columns!(),
+            ", string_to_array(a.record->>'scope', ' ') AS scopes
+             FROM dev_oauth_consents a
+             JOIN dev_apps p ON p.id = a.client_id::uuid
+             JOIN users u ON u.id = a.subject::uuid
+             JOIN users w ON w.id = p.owner_id
+             WHERE a.listed_id = ANY($1)",
+        ))
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        for Authorization { access, scopes } in authorizations {
+            if !access.account_gone && self.withheld(&access).is_none() && Scopes::new(scopes).allows(scope) {
+                standing.extend(access.authorization_id);
+            }
+        }
+        Ok(standing)
     }
 
     async fn verdict(&self, token: &str) -> AppResult<Verdict> {
@@ -450,6 +514,10 @@ impl ApiTokenVerifier for Verifier {
                 Err(TokenRejection::Unavailable)
             }
         }
+    }
+
+    async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
+        self.0.standing_credentials(ids, scope).await
     }
 
     async fn record(&self, token: &ApiToken, call: ApiCall) {

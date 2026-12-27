@@ -22,6 +22,7 @@
 //! |---|---|
 //! | [`access`] | who may see a stream, as code and as SQL predicates; chat standing |
 //! | [`streams`] | stream rows, lookups, create / update / delete, stream keys |
+//! | [`key_holders`] | which API credentials know a stream's key, and its replacement when their access ends |
 //! | [`lifecycle`] | going on air, ending, following the media server, viewer samples, the media timeline |
 //! | [`media_server`], [`hooks`] | MediaMTX: URLs handed to clients, its control API, the auth hook it calls |
 //! | [`ladder`], `hls` | the lower qualities of a stream on air, and the HLS playback that offers them |
@@ -54,6 +55,7 @@ pub mod gifts;
 mod hls;
 mod hls_dates;
 pub mod hooks;
+pub mod key_holders;
 pub mod ladder;
 pub mod lifecycle;
 pub mod media_server;

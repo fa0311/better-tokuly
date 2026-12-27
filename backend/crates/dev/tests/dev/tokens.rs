@@ -30,9 +30,11 @@ async fn the_scope_catalogue_is_public_and_worded_for_people() {
     let listed: ListScopesResponse =
         ctx.app.call(&format!("{TOKEN_SERVICE}/ListScopes"), None, &ListScopesRequest::default()).await.unwrap();
     let geo = listed.scopes.iter().find(|s| s.scope == "geo:read").expect("location has a scope of its own");
-    assert!(geo.sensitive && !geo.write);
+    assert!(geo.sensitive && geo.power == "read" && geo.includes.is_empty() && geo.for_bots);
     assert!(geo.description.as_option().unwrap().en.contains("live location"));
-    assert!(listed.scopes.iter().any(|s| s.scope == "chat:write" && s.write));
+    assert!(listed.scopes.iter().any(|s| s.scope == "chat:write" && s.includes == ["chat:read"]));
+    let broadcast = listed.scopes.iter().find(|s| s.scope == "live:broadcast").expect("a power with a name of its own");
+    assert!(broadcast.sensitive && broadcast.power == "broadcast" && broadcast.includes.is_empty());
     assert!(!listed.scopes.iter().any(|s| s.domain == "admin"));
 }
 
@@ -423,4 +425,40 @@ async fn usage_is_reported_per_token_by_day_and_method() {
         .await
         .unwrap_err();
     assert_eq!(nothing.reason, "USAGE_SUBJECT_REQUIRED");
+}
+
+#[tokio::test]
+async fn a_credential_stands_while_its_requests_would_be_let_in() {
+    let ctx = start().await;
+    let (alice, dana) = (ctx.app.user("alice").await, ctx.app.user("dana").await);
+    let standing = async |id: Uuid, scope: &str| {
+        let ids = [id, Uuid::now_v7()];
+        let standing = ctx.app.core.api_tokens.standing(&ids, scope).await.unwrap();
+        assert!(standing.iter().all(|other| *other == id), "nobody else's");
+        standing.contains(&id)
+    };
+    let token = async |scopes: &[&str]| personal_token(&ctx, &alice, scopes).await.0.id.parse::<Uuid>().unwrap();
+
+    let personal = token(&["live:broadcast", "chat:write"]).await;
+    assert!(standing(personal, "live:broadcast").await && standing(personal, "chat:read").await);
+    assert!(!standing(personal, "live:write").await);
+    let revoke = RevokeTokenRequest { token_id: personal.to_string(), ..Default::default() };
+    let _: RevokeTokenResponse =
+        ctx.app.call(&format!("{TOKEN_SERVICE}/RevokeToken"), Some(&alice), &revoke).await.unwrap();
+    assert!(!standing(personal, "live:broadcast").await, "revoked");
+
+    // An authorization, by what was agreed to, not by whether an access token of it lives.
+    let app =
+        create_app(&ctx, &dana, &["live:broadcast", "live:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
+    let (access, _) = obtain_tokens(&ctx, &alice, &app, "live:broadcast").await;
+    let authorization = ctx.app.core.api_tokens.verify(&access).await.unwrap().id;
+    assert_eq!(ctx.form("/oauth/revoke", app.basic(), &[("token", &access)]).await.status, 200);
+    assert!(standing(authorization, "live:broadcast").await && !standing(authorization, "live:read").await);
+    // Not while the application's owner is suspended, and again afterwards: its tokens work again too.
+    ctx.app.identity.set_banned(dana.id, Some("spam")).await.unwrap();
+    assert!(!standing(authorization, "live:broadcast").await);
+    ctx.app.identity.set_banned(dana.id, None).await.unwrap();
+    assert!(standing(authorization, "live:broadcast").await);
+    ctx.app.identity.set_banned(alice.id, Some("spam")).await.unwrap();
+    assert!(!standing(authorization, "live:broadcast").await);
 }

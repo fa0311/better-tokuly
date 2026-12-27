@@ -1,24 +1,28 @@
 /**
- * Scopes as the forms handle them. A scope is `<domain>:read` or
- * `<domain>:write`, and writing includes reading, so a form offers one choice
- * per domain: nothing, read, or read and write.
+ * Scopes as the forms handle them. A scope is `<domain>:<power>`. Writing
+ * includes reading, so a form offers one choice of the two per domain: nothing,
+ * read, or read and write. A power with a name of its own (`live:broadcast`)
+ * is in neither, and is a choice by itself beside them.
  */
 
 /** What the catalogue says about one scope (the fields of `ScopeInfo` used here). */
 export interface ScopeEntry {
   scope: string;
   domain: string;
-  write: boolean;
+  power: string;
   sensitive: boolean;
 }
 
 export type ScopeLevel = "none" | "read" | "write";
 
-/** One domain of the catalogue with the levels it offers. */
+/** One domain of the catalogue with the levels and the named powers it offers. */
 export interface ScopeGroup<T extends ScopeEntry = ScopeEntry> {
   domain: string;
   read?: T;
   write?: T;
+  /** The powers with a name of their own, each chosen by itself. */
+  powers: T[];
+  /** Whether a level is sensitive; a named power says it for itself. */
   sensitive: boolean;
 }
 
@@ -31,10 +35,17 @@ export const SPEND_SCOPE = "wallet:write";
 export function groupScopes<T extends ScopeEntry>(catalogue: readonly T[]): ScopeGroup<T>[] {
   const groups = new Map<string, ScopeGroup<T>>();
   for (const entry of catalogue) {
-    const group = groups.get(entry.domain) ?? { domain: entry.domain, sensitive: false };
-    if (entry.write) group.write = entry;
-    else group.read = entry;
-    group.sensitive ||= entry.sensitive;
+    const group = groups.get(entry.domain) ?? {
+      domain: entry.domain,
+      powers: [],
+      sensitive: false,
+    };
+    if (entry.power === "read" || entry.power === "write") {
+      group[entry.power] = entry;
+      group.sensitive ||= entry.sensitive;
+    } else {
+      group.powers.push(entry);
+    }
     groups.set(entry.domain, group);
   }
   return [...groups.values()];
@@ -47,10 +58,18 @@ export function levelOf(selected: readonly string[], domain: string): ScopeLevel
   return "none";
 }
 
-/** The selection with one domain set to a level (one scope per domain: write includes read). */
+/** The selection with one domain set to a level (one of the two scopes: write includes read). */
 export function withLevel(selected: readonly string[], domain: string, level: ScopeLevel) {
-  const others = selected.filter((scope) => scope.split(":")[0] !== domain);
+  const others = selected.filter(
+    (scope) => scope !== `${domain}:read` && scope !== `${domain}:write`,
+  );
   return level === "none" ? others : [...others, `${domain}:${level}`];
+}
+
+/** The selection with one scope in it or not. */
+export function withScope(selected: readonly string[], scope: string, chosen: boolean) {
+  const others = selected.filter((other) => other !== scope);
+  return chosen ? [...others, scope] : others;
 }
 
 /** Whether a selection can write somewhere but could not pay for anything. */
@@ -59,46 +78,6 @@ export function writesWithoutSpending(selected: readonly string[]): boolean {
     !selected.includes(SPEND_SCOPE) &&
     selected.some((scope) => scope.endsWith(":write") && scope !== SPEND_SCOPE)
   );
-}
-
-/**
- * The domains a bot token may write, as the backend allows them
- * (`BOT_WRITE_DOMAINS` in `backend/crates/dev/src/scopes.rs`): everywhere a
- * person writes but location, school and federation. A bot answers to its
- * owner, so a block of the owner keeps it away too.
- */
-const BOT_WRITE_DOMAINS = [
-  "identity",
-  "media",
-  "notify",
-  "search",
-  "feed",
-  "shorts",
-  "video",
-  "notes",
-  "moments",
-  "engagement",
-  "social",
-  "chat",
-  "community",
-  "spaces",
-  "ask",
-  "emoji",
-  "stamp",
-  "plans",
-  "quest",
-  "live",
-];
-
-/**
- * Whether a bot token may hold a scope. Bots read everything but the wallet,
- * and write only in the domains the backend allows them; a bot is an account
- * anyone can make more of, so it never sees the wallet.
- */
-export function allowedForBots(entry: ScopeEntry): boolean {
-  if (entry.domain === "wallet") return false;
-  if (!entry.write) return true;
-  return BOT_WRITE_DOMAINS.includes(entry.domain);
 }
 
 /** The scopes named in a space-separated list (`ApiMethod.scope`, `WebhookEventType.scope`). */

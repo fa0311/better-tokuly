@@ -206,14 +206,22 @@ a publication can let that one line through.
 
 ### API tokens
 
-Developer-platform tokens carry `live:read` / `live:write` (sensitive), with `social:read`, `wallet:read` and
-`wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`, `ListReceivedGifts`,
-`SendGift`); the per-RPC table is `tokuly_core::api_access`. A session is required for the stream key and going on air
-(credentials to broadcast as the channel), raids (they send the audience to somebody else's stream, which the words of
-`live:write` do not say), appointing and dismissing moderators (power that outlasts the token) and managing overlays
-(whose answers contain the widget's secret). Playback tokens never go to an API token:
-`GetStream`, `ReportWatching` and owner answers carry `playback` for a token caller only when the stream is on air and
-open to everyone.
+Developer-platform tokens carry `live:read`, `live:write` and `live:broadcast` (all sensitive), with `social:read`,
+`wallet:read` and `wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`,
+`ListReceivedGifts`, `SendGift`); the per-RPC table is `tokuly_core::api_access`. `live:broadcast` is reading and
+replacing the stream key, going on air and raids: what viewers are shown, which `live:write` says it does not touch. A
+bot's token may hold it, as `live:write`, for the bot's own channels. A session is required for appointing and
+dismissing moderators (power that outlasts the token) and managing overlays (whose answers contain the widget's
+secret). Playback tokens never go to an API token: `GetStream`, `ReportWatching` and owner answers carry `playback`
+for a token caller only when the stream is on air and open to everyone.
+
+**A stream key goes with the access it was given to.** Whoever has the key broadcasts as the streamer, whatever became
+of the token it was read with. So a stream remembers which tokens and authorizations were told its present key
+(`live_stream_key_holders`), and when one of them would no longer be let in with `live:broadcast` (revoked, withdrawn,
+expired, the application taken down, deleted or suspended) the key is replaced and whoever publishes with it is
+disconnected, as by `RotateStreamKey`: the streamer's own encoder needs the new key too, which the scope's words say on
+the consent screen. The events of the developer platform cause it at once; what ends without an event is found by the job
+`live.stream_keys` within a minute. A key an application was never told stays.
 
 ## For other domains
 
@@ -284,6 +292,8 @@ what it names is gone:
 - `identity.user.deleted` — their streams are erased, clips they cut or that were cut from their channels deleted, chat
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
   bookkeeping with the user's ID nulled, once those an earlier release left unfinished are settled or dropped.
+- `dev.token.revoked`, `dev.authorization.revoked`, `dev.app.deleted`, `dev.app.disabled` — only a signal to look: stream
+  keys known to a credential whose access ended are replaced.
 - `identity.user.banned` / `.unbanned` — only a signal to look: `live_streams.suspended` follows whether the account is
   banned now. Streams, and the clips cut from the account's channels, leave or return to search; a stream on air ends.
 - `social.user.blocked` — moderator appointments and reminders between the two are removed and the blocked person's
@@ -380,6 +390,8 @@ there waits for a stream.
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
+- Job `live.stream_keys` (every minute) — replaces the stream keys known to a token or an application whose access ended
+  ([API tokens](#api-tokens)).
 - Job `live.owner_locks` (hourly) — finds accounts whose streams or clips say something else of their lock or suspension
   than the account (a missed event, a pass that broke off) and applies it. One account's failure keeps no other from its
   turn; the job fails at its end.

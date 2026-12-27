@@ -4,8 +4,9 @@
 //! Every RPC of the API is listed here, one by one, with what it takes:
 //! reading its domain (`Read` → `<domain>:read`), writing it (`Write` →
 //! `<domain>:write`, which includes reading), scopes of other domains as
-//! well (`With`: an RPC whose answer carries location needs the location
-//! scope whatever package it lives in), any valid token (`Any`), or a
+//! well, or a power of its own (`With`: an RPC whose answer carries location
+//! needs the location scope whatever package it lives in, and going on air
+//! takes `live:broadcast`, not `live:write`), any valid token (`Any`), or a
 //! signed-in session (`Session`: what a leaked token must never do —
 //! obtain or mint credentials, take over or delete the account, move money
 //! out, moderate).
@@ -1205,10 +1206,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Which friends are on air, friends-only streams included.
         ("ListFriendStreams", With(&["live:read", "social:read"]), SignedIn),
         // The stream key and the ingest URLs that carry it.
-        ("GetIngestInfo", Session, SignedIn),
-        ("RotateStreamKey", Session, SignedIn),
+        ("GetIngestInfo", With(&["live:broadcast"]), SignedIn),
+        ("RotateStreamKey", With(&["live:broadcast"]), SignedIn),
         // Going on air.
-        ("StartStream", Session, SignedIn),
+        ("StartStream", With(&["live:broadcast"]), SignedIn),
         ("EndStream", Write, SignedIn),
         ("SetReminder", Write, SignedIn),
         // Puts the account into the audience; the answer carries no playback token.
@@ -1216,7 +1217,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Who is watching.
         ("ListViewers", Read, SignedIn),
         // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
-        ("RaidStream", Session, SignedIn),
+        ("RaidStream", With(&["live:broadcast"]), SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1804,13 +1805,9 @@ mod tests {
     }
 
     #[test]
-    fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
+    fn live_streams_keep_widget_tokens_and_moderators_to_sessions() {
+        // Widget tokens, appointing moderators.
         for path in [
-            "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
-            "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
-            "/tokuly.live.v1.LiveStreamService/StartStream",
-            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1820,6 +1817,10 @@ mod tests {
             "/tokuly.live.v1.LiveChatService/RemoveModerator",
         ] {
             assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+        }
+        // The stream key, going on air and sending the audience on: what `live:write` says it cannot do.
+        for rpc in ["GetIngestInfo", "RotateStreamKey", "StartStream", "RaidStream"] {
+            assert_eq!(scopes(&format!("/tokuly.live.v1.LiveStreamService/{rpc}")), ["live:broadcast"], "{rpc}");
         }
         // Coins move only with the wallet scope, and what was paid is read with it.
         assert_eq!(scopes("/tokuly.live.v1.LiveGiftService/SendGift"), ["live:write", "wallet:write"]);
@@ -1963,7 +1964,6 @@ mod tests {
                  ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
             ),
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
-            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
             ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),

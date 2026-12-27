@@ -20,17 +20,25 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - Secrets are `tkl_<kind>_<body><checksum>`: `pat` personal access token, `bot` bot token, `cs` client secret, `whs`
   webhook signing secret; OAuth credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed
   hash is stored (webhook secrets encrypted; OAuth records sealed).
-- **Scopes** are `<domain>:read` / `<domain>:write`. What each RPC needs is listed RPC by RPC in
+- **Scopes** are `<domain>:<power>`. The powers are `read`, `write` (which includes `read`), and one with a name of its
+  own where writing leaves something out (`live:broadcast`), which includes nothing and is included in nothing: an
+  application asks for each beside the others. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
-  `tokuly_dev::scopes`; it offers exactly the scopes some listed RPC needs.
+  `tokuly_dev::scopes`; it offers exactly the scopes some listed RPC needs, and says of each whether a bot's token may
+  hold it.
+- **A scope's words are a promise.** They are never widened, neither to take back something they exclude nor to add what
+  they do not cover: an RPC opens under a scope only when that scope's words already say what it does, and otherwise
+  under a new scope, asked for like any other. Consents name scopes, not a version of their words, so a wider scope would
+  give every application that holds it something nobody was asked about.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
-  obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
-  or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
+  obtaining or minting a credential (signing in, passwords, devices, overlay widgets, the audio of a space
+  or hangout; a call's is handed to a token with `chat:write`, a stream key to one with `live:broadcast`), appointing a
+  stream's moderators, consent (to
   an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
   talks, location history from before Tokuly, running applications, bots and webhooks (reading webhooks and usage is
   `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
@@ -39,6 +47,11 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   public card, the scope catalogues, the reference.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
+- **What was handed out ends with the access.** A credential of another kind that a token was given (a stream key) is
+  replaced by the domain that gave it once the token, or the person's authorization of the application, no longer
+  stands. That domain keeps the `ApiToken::id` it gave it to and asks `core.api_tokens.standing`, which judges by the rules
+  a request is judged by; this domain's events say when to ask, and a timer finds what ends without one (expiry, a
+  suspended owner). An authorization stands until the person withdraws it, also while no access token of it lives.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
@@ -103,8 +116,8 @@ so a corrected address receives what was waiting.
 and the deletion. Who owns it is the account's `users.bot_owner_id`, the only record of it, which this domain reads in
 joins and changes only through identity; every change of owner holds the bot's `dev_bots` row lock. A bot answers to its owner: a block
 between the owner and someone else stands between the bot and them wherever blocks are checked
-([social](social.md#blocks-and-bots)). A bot token writes where a person writes except location, school and federation (`geo`, `school`,
-`federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
+([social](social.md#blocks-and-bots)). A bot token holds every scope a person's does except
+writing location, school and federation (`geo`, `school`, `federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
 the ledger refuses its account ([wallet](wallet.md)). The bots of demo operators (`TOKULY_DEV_DEMO_OPERATORS`, who also
 know `TOKULY_DEV_DEMO_PASSWORD`) write everywhere but the wallet. What a bot sent stays with its recipients, who can
 still report it, so the `dev_bots` row of a deleted bot is kept, marked deleted, and the account keeps its owner for the

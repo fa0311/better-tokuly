@@ -515,6 +515,22 @@ pub(crate) fn new_stream_key(core: &Core) -> (String, Vec<u8>, String) {
     (key, sealed, hash)
 }
 
+/// Gives a stream, which `tx` holds locked, a new key. Nobody it was not told to knows it.
+pub(crate) async fn renew_key(core: &Core, tx: &mut Tx<'_>, stream_id: Uuid) -> AppResult<StreamRow> {
+    sqlx::query("DELETE FROM live_stream_key_holders WHERE stream_id = $1").bind(stream_id).execute(&mut **tx).await?;
+    let (_, sealed, hash) = new_stream_key(core);
+    Ok(sqlx::query_as(concat!(
+        "UPDATE live_streams s SET stream_key_sealed = $2, stream_key_hash = $3, key_rotated_at = now()
+         WHERE s.id = $1 RETURNING ",
+        stream_columns!()
+    ))
+    .bind(stream_id)
+    .bind(&sealed)
+    .bind(&hash)
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 /// The stream key in the clear, for its owner.
 pub(crate) fn open_stream_key(core: &Core, row: &StreamRow) -> AppResult<String> {
     core.keys

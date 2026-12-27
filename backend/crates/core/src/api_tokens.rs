@@ -34,6 +34,7 @@
 //! After the response the verifier's [`ApiTokenVerifier::record`] hook is
 //! told what was called and how it ended (usage statistics, "last used").
 use std::{
+    collections::HashSet,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -48,7 +49,7 @@ use uuid::Uuid;
 use crate::{
     auth::{ClientMeta, EMAIL_UNVERIFIED},
     cache::Cache,
-    error::{AppError, REASON_HEADER},
+    error::{AppError, AppResult, REASON_HEADER},
     request_limits::{RateStatus, count_per_minute},
     time::Time,
 };
@@ -64,18 +65,34 @@ pub fn is_api_token(bearer: &str) -> bool {
 
 // ───────────────────────────── scopes ─────────────────────────────
 
-/// Whether `scope` has the shape `<domain>:read` or `<domain>:write`.
+/// The power to read a domain. Every other power has a name of its own too:
+/// a scope is `<domain>:<power>`, and which powers a domain has is the
+/// catalogue's to say (`tokuly_dev::scopes`).
+pub const READ: &str = "read";
+/// The power to write a domain, which includes reading it.
+pub const WRITE: &str = "write";
+
+/// Whether `scope` has the shape `<domain>:<power>`.
 pub fn is_scope(scope: &str) -> bool {
-    scope.split_once(':').is_some_and(|(domain, level)| is_domain(domain) && matches!(level, "read" | "write"))
+    scope.split_once(':').is_some_and(|(domain, power)| is_name(domain) && is_name(power))
 }
 
-fn is_domain(domain: &str) -> bool {
-    domain.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
-        && domain.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+fn is_name(name: &str) -> bool {
+    name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// The scopes of a token: a sorted set of `<domain>:read` / `<domain>:write`.
-/// Writing includes reading.
+/// The scope that `scope` includes besides itself: writing a domain includes
+/// reading it. No other power includes or is included in another, so that what
+/// was agreed to never grows when a domain gets a new power.
+pub fn included(scope: &str) -> Option<String> {
+    match scope.split_once(':') {
+        Some((domain, WRITE)) => Some(format!("{domain}:{READ}")),
+        _ => None,
+    }
+}
+
+/// The scopes of a token: a sorted set of `<domain>:<power>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Scopes(Vec<String>);
@@ -88,10 +105,9 @@ impl Scopes {
         Self(scopes)
     }
 
-    /// Whether these scopes cover `scope` (`x:write` covers `x:read`).
+    /// Whether these scopes cover `scope`: by name, or by one that includes it ([`included`]).
     pub fn allows(&self, scope: &str) -> bool {
-        let has = |wanted: &str| self.0.iter().any(|s| s == wanted);
-        has(scope) || scope.strip_suffix(":read").is_some_and(|domain| has(&format!("{domain}:write")))
+        self.0.iter().any(|held| held == scope || included(held).as_deref() == Some(scope))
     }
 
     /// Whether every one of `other`'s scopes is covered by these.
@@ -219,6 +235,11 @@ pub trait ApiTokenVerifier: Send + Sync + 'static {
     /// made with a token, so the answer should come from a cache.
     async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection>;
 
+    /// Of the credentials `ids` ([`ApiToken::id`]), those a request with which
+    /// would still be let in and allowed `scope`. For whoever handed one of
+    /// them something that has to end with its access. Asks the stores, not a cache.
+    async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>>;
+
     /// A request made with `token` finished (or was refused by the
     /// middleware). Runs after the response, off the request path.
     async fn record(&self, _token: &ApiToken, _call: ApiCall) {}
@@ -248,6 +269,14 @@ impl ApiTokens {
         match self.verifier() {
             Some(verifier) => verifier.verify(token).await,
             None => Err(TokenRejection::Invalid),
+        }
+    }
+
+    /// See [`ApiTokenVerifier::standing`].
+    pub async fn standing(&self, ids: &[Uuid], scope: &str) -> AppResult<HashSet<Uuid>> {
+        match self.verifier() {
+            Some(verifier) => verifier.standing(ids, scope).await,
+            None => Ok(HashSet::new()),
         }
     }
 }
@@ -514,10 +543,10 @@ mod tests {
 
     #[test]
     fn scopes_are_validated_by_shape() {
-        for good in ["geo:read", "chat:write", "a1_b:read"] {
+        for good in ["geo:read", "chat:write", "a1_b:read", "live:broadcast"] {
             assert!(is_scope(good), "{good}");
         }
-        for bad in ["", "geo", "geo:", ":read", "geo:admin", "Geo:read", "1geo:read", "geo:read:write", "geo read"] {
+        for bad in ["", "geo", "geo:", ":read", "geo:Read", "Geo:read", "1geo:read", "geo:read:write", "geo read"] {
             assert!(!is_scope(bad), "{bad:?}");
         }
     }
@@ -531,6 +560,10 @@ mod tests {
         assert!(!scopes.allows("geo:write") && !scopes.allows("chat:read") && !scopes.allows("notes"));
         assert!(scopes.covers(&Scopes::new(["notes:read", "geo:read"])));
         assert!(!scopes.covers(&Scopes::new(["notes:read", "geo:write"])));
+        // A named power is itself: writing does not give it, and it gives neither.
+        assert!(!Scopes::new(["live:write"]).allows("live:broadcast"));
+        let named = Scopes::new(["live:broadcast"]);
+        assert!(named.allows("live:broadcast") && !named.allows("live:write") && !named.allows("live:read"));
         assert!(Scopes::default().covers(&Scopes::default()) && !Scopes::default().allows("geo:read"));
     }
 }

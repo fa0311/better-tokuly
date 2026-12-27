@@ -516,10 +516,11 @@ impl LiveStreamService for Live {
         request: ServiceRequest<'_, GetIngestInfoRequest>,
     ) -> ServiceResult<GetIngestInfoResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
-            let stream = streams::find_owned(&self.core, user_id, request.stream_id).await?;
+            let auth = ctx.auth()?;
+            let stream = streams::find_owned(&self.core, auth.user_id, request.stream_id).await?;
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
             self.require_media_server()?;
+            let stream = self.give_key(auth, stream.id).await?;
             ok(GetIngestInfoResponse { ingest: Some(self.ingest_info(&stream)?).into(), ..Default::default() })
         })
         .await
@@ -532,20 +533,12 @@ impl LiveStreamService for Live {
     ) -> ServiceResult<RotateStreamKeyResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
             let stream = streams::find_owned(core, user_id, request.stream_id).await?;
             ensure!(!stream.is_ended(), precondition, "STREAM_ENDED", "the stream is over");
             core.cache.rate_limit(&format!("live-key:{user_id}"), 10, Duration::from_secs(3600)).await?;
-            let (_, sealed, hash) = streams::new_stream_key(core);
-            sqlx::query("UPDATE live_streams SET stream_key_sealed = $2, stream_key_hash = $3, key_rotated_at = now() WHERE id = $1")
-                .bind(stream.id)
-                .bind(&sealed)
-                .bind(&hash)
-                .execute(&core.db)
-                .await?;
-            // Whoever publishes with the old key is sent away.
-            self.kick_quietly(&stream).await;
-            let rotated = streams::find_by_id(core, stream.id).await?.ok_or_else(streams::not_found)?;
+            let rotated = self.replace_key(auth, stream.id).await?;
             ok(RotateStreamKeyResponse { ingest: Some(self.ingest_info(&rotated)?).into(), ..Default::default() })
         })
         .await

@@ -101,12 +101,15 @@ service LiveStreamService {
   // first, then the scheduled ones.
   rpc ListFriendStreams(ListFriendStreamsRequest) returns (ListFriendStreamsResponse);
   // Where and with which key the encoder of a stream of the caller
-  // publishes.
+  // publishes. An API token needs the scope `live:broadcast`; when its
+  // access ends (it is revoked or expires, or the person withdraws the
+  // application's authorization), the key is replaced, as by
+  // RotateStreamKey.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED, MEDIA_SERVER_NOT_CONFIGURED
   // (unavailable).
   rpc GetIngestInfo(GetIngestInfoRequest) returns (GetIngestInfoResponse);
   // Replaces the stream key; an encoder publishing with the old one is
-  // disconnected.
+  // disconnected. For API tokens as GetIngestInfo.
   // Errors: STREAM_NOT_FOUND, STREAM_ENDED.
   rpc RotateStreamKey(RotateStreamKeyRequest) returns (RotateStreamKeyResponse);
   // Puts a stream on air whose encoder is connected (needed with
