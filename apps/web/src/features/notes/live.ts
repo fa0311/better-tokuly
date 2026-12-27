@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { applyNotesEvent, isNoteNotification } from "@tokuly/core/notes";
+import { applyNotesEvent, isNoteNotification, recountNotes } from "@tokuly/core/notes";
 import type { ServerFrame } from "@tokuly/realtime";
-import { markNoteDeleted, readCardAgain } from "./api";
+import { loadNote, markNoteDeleted, readCardAgain } from "./api";
 import { hintTimelines } from "./timeline-hints";
 
 /** Applies one realtime frame to the cached notes. Returns nothing; unrelated frames are ignored. */
@@ -19,3 +19,7 @@ export function applyNotesFrame(queryClient: QueryClient, frame: ServerFrame): v
   // What a reader may see of a poll, the new words, their own counters.
   if (effect.refresh) readCardAgain(queryClient, effect.refresh);
 }
+
+/** Whom the viewer sees changed: the numbers of every note held are read again (`recountNotes`). */
+export const recountHeldNotes = (queryClient: QueryClient): void =>
+  recountNotes(queryClient, loadNote);
