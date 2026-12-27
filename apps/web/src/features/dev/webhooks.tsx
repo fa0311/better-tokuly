@@ -48,6 +48,7 @@ import {
   webhookDescriptionRule,
   webhookUrlRule,
 } from "./rules";
+import { useAttemptText, WebhookHost } from "./webhook-hosts";
 
 /** The event sent by "send a test": nobody subscribes to it. */
 const PING = "ping";
@@ -487,6 +488,10 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         </Card>
       )}
 
+      <Section title={t("webhooks.host.title")}>
+        <WebhookHost webhook={webhook} onAsked={store} />
+      </Section>
+
       <Section title={t("webhooks.log")}>
         <DeliveryLog webhookId={webhook.id} onOpen={setShownDelivery} />
       </Section>
@@ -561,6 +566,7 @@ const LOG_FILTERS = [
 /** What was sent to a webhook, newest first. */
 function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: string): void }) {
   const { t } = useTranslation("dev");
+  const attemptText = useAttemptText();
   const [status, setStatus] = useState<dev.DeliveryStatus>(dev.DeliveryStatus.UNSPECIFIED);
   const deliveries = useInfiniteQuery({
     queryKey: keys.deliveries(webhookId, status),
@@ -617,8 +623,7 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
                     subtitle={
                       <>
                         <Ago at={delivery.createdAt} />
-                        {last &&
-                          ` · ${last.statusCode > 0 ? `HTTP ${last.statusCode}` : last.error}`}
+                        {last && ` · ${attemptText(last)}`}
                         {delivery.replayOf && ` · ${t("webhooks.delivery.replay")}`}
                       </>
                     }
@@ -660,6 +665,7 @@ function DeliveryDialog({
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),
   });
+  const attemptText = useAttemptText();
   const data = delivery.data;
   return (
     <Dialog
@@ -738,7 +744,7 @@ function DeliveryDialog({
                             : "text-danger",
                         )}
                       >
-                        {attempt.statusCode > 0 ? `HTTP ${attempt.statusCode}` : attempt.error}
+                        {attemptText(attempt)}
                       </span>
                       <span className="text-xs text-ink-soft tabular-nums">
                         {attempt.latencyMs} ms

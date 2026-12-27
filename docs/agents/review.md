@@ -1,7 +1,7 @@
 # Reviewing a pull request
 
-You review one pull request of Tokuly. Its author reported it finished and tested; find what it and its tests
-missed, and say what you checked and found sound. You report to the lead, who decides. You change the pull
+You review one pull request of Tokuly. Its author reported it finished and tested; you check that it does
+what it must ([How a read goes](#how-a-read-goes)), and say what you checked and found sound. You report to the lead, who decides. You change the pull
 request only when your assignment says so: then commit the fixes onto its branch
 ([`process.md`](process.md#stacked-pull-requests) for how to push) and merge if told to.
 
@@ -90,21 +90,46 @@ They meet the same bar as ours, said plainly: messy code, needless churn or a ch
 "changes needed" with the reasons, without softening. Where the author allows edits by maintainers, push the
 fixes onto their branch instead of a long back-and-forth.
 
-## How to work
+## How a read goes
 
-- A finding needs a concrete scenario: who does what, in which order, what goes wrong. Prove it or leave it
-  out; "could not verify" only for something serious if true.
-- Prove with a test where cheap: in the crate's own style, only that test, in your own build
-  directory; never whole suites. Remove it unless you recommend adding it.
-- Not findings: formatting, naming taste, merely different designs, hypothetical needs, gaps the description
-  already lists (unless worse than described).
+The same for every read; the brief's task (`tools/agent/brief.sh … read`) adds only what the change decides,
+the lines that must hold, each quoted from the issue, `docs/product.md` or an owner decision, and what is not
+yours. There is no list of things to look at hardest: a read that hunts finds, and what it finds becomes a limit.
+
+1. **One pass.** For each line of "What must hold": find where the change does it and run the narrowest test
+   that shows it. Then the order above ([What to look for](#what-to-look-for-in-this-order)), once.
+2. **A finding is a wrong result you produced**: a test that fails or an output you saw, in what this change
+   decides. It says who does what, in which order, and what goes wrong for whom.
+3. **A note is everything else**: what you only read and did not produce, what needs several accounts acting
+   together, a hostile server or a moment of a second, a different design, a hypothetical need, formatting,
+   naming, a gap the description already lists. A note is one line in the report and never holds a merge.
+4. **You fix at most three findings**, each small and with a test that fails before, only when the task says
+   you may. At a fourth: stop fixing and report.
+5. **You never**: add a refusal, a limit, an error, a confirmation step or a narrower permission that "What must
+   hold" does not name; file an issue; touch files the pull request does not touch, tests aside; begin a second
+   pass; edit `docs/product.md`.
+6. **Merge** when every line of "What must hold" holds and no finding is open, if the task says you may.
+   Otherwise one comment on the pull request with the open findings, and no merge.
+7. **Two hours of work is the limit.** Not done by then: stop and report what you have.
+
+A pull request is read once by a delegate. If it comes back, the lead reads the change since; there is no
+third read. Reason: each further read of the same change found less that was wrong and asked for more that was
+new.
 
 ## Report
 
-Your last message, plain text, under 800 words; the lead sees only this.
+Your last message, in this form and nothing else; the lead sees only this.
 
-1. Verdict in one line: merge as is / merge after fixes / needs rework, and why.
-2. Findings, most serious first: severity (critical / major / minor), `path:line`, scenario, how you verified
-   it, the fix.
-3. What you checked and found sound.
-4. Requests the author made of shared files, and whether you agree.
+```
+VERDICT: merged | not merged: <one line why>
+MUST HOLD: <each line> — holds | does not hold; shown by <test or command>
+FINDINGS: <who does what, what goes wrong> — produced by <test or command> — fixed | open
+NOTES: <one line each>
+LIMITS ADDED: none | <each refusal, limit or error this change or your fixes add, and the line that asks for it>
+NEARBY: <faults seen outside this change, one line each; the lead decides which become issues>
+NOT CHECKED: <what you did not run or watch>
+MACHINE: <servers stopped, accounts deleted, scratch dropped>
+PR <url>, head <sha>, checks and reviews <state>
+```
+
+A finding without "produced by" is a note. `NEARBY` is the only place for what you saw elsewhere.
