@@ -100,7 +100,7 @@ export interface ShowOptions {
   plain: Record<string, Plain>;
   status: TalkStatus | undefined;
   myId: string;
-  /** Who is who, for replies. */
+  /** The members, as far as they are known: who is who, for replies and the lines about devices. */
   people: readonly chat.Person[];
   words: SecretWords;
   /** Origins stamp pictures may come from. */
@@ -151,7 +151,18 @@ export function showSecret(
   const { plain, myId } = options;
   const { edits, reactions } = fold(plain);
   const byId = new Map(messages.map((message) => [message.id, message]));
-  const person = (id: string) => options.people.find((p) => personId(p) === id);
+  // Who is gone from the talk is among its members no more; what is said there still names them.
+  const people = new Map(
+    [
+      ...messages.flatMap(({ sender, system }) => [
+        sender,
+        system?.actor,
+        ...(system?.targets ?? []),
+      ]),
+      ...options.people,
+    ].map((person) => [personId(person), person]),
+  );
+  const person = (id: string) => people.get(id);
 
   const replyTo = (target: string | undefined): chat.ReplyReference | undefined => {
     if (!target) return undefined;

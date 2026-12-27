@@ -265,6 +265,10 @@ impl Geo {
 
     /// A trip's recap is not kept longer than the trip.
     async fn prune_trips(&self) -> AppResult<()> {
+        // No plan lists it any more: nobody needs to be told if it goes.
+        sqlx::query("UPDATE geo_trips SET seen_by = '{}' WHERE plan_id IS NOT NULL AND seen_by <> '{}' AND ended_at < now() - interval '24 hours'")
+            .execute(&self.core.db)
+            .await?;
         loop {
             let mut tx = self.core.db.begin().await?;
             let trips: Vec<Uuid> = sqlx::query_scalar(

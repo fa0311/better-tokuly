@@ -22,7 +22,7 @@
 #   browser ──▶ storage  :9000       uploads with presigned URLs
 #   browser ══▶ livekit  :7880-7882  voice and video calls, audio rooms (WebRTC)
 #   encoder ══▶ mediamtx :1935 RTMP, :8890/udp SRT, :8889 WebRTC      live streams in
-#   browser ══▶ mediamtx :8888 HLS, :8889 WebRTC, :9996 rewinding     live streams out
+#   browser ══▶ mediamtx :8888 HLS, :8889 WebRTC                      live streams out
 #
 # Outgoing mail is caught by Mailpit (http://localhost:8025) until TOKULY_SMTP_URL
 # points at a real mail server.
@@ -67,7 +67,6 @@ x-browser-addresses: &browser-addresses
   TOKULY_LIVE_WHIP_URL: ${TOKULY_LIVE_WHIP_URL:-http://localhost:8889}
   TOKULY_LIVE_WHEP_URL: ${TOKULY_LIVE_WHEP_URL:-http://localhost:8889}
   TOKULY_LIVE_HLS_URL: ${TOKULY_LIVE_HLS_URL:-http://localhost:8888}
-  TOKULY_LIVE_PLAYBACK_URL: ${TOKULY_LIVE_PLAYBACK_URL:-http://localhost:9996}
 
 # The directories `.env` moves off Docker's disk (TOKULY_MEDIA_DIR, TOKULY_RECORDINGS_DIR,
 # TOKULY_SCRATCH_DIR; docs/operate/hardware.md). A container that uses one starts only when
@@ -248,6 +247,11 @@ services:
     <<: *backend
     command: ["api"]
     mem_limit: ${API_MEM_LIMIT:-1g}
+    # What the media server records: viewers rewind a stream on air in it. Read only, and without the
+    # guard: a disk that is not there stops rewinding and not the whole API.
+    volumes:
+      - ./config:/etc/tokuly:ro
+      - ${TOKULY_RECORDINGS_DIR:-recordings}:/recordings:ro
     healthcheck:
       test: ["CMD", "tokuly", "healthcheck", "http://127.0.0.1:8081/readyz"]
       interval: 10s
@@ -557,7 +561,6 @@ services:
       - "8888:8888" # HLS out
       - "8889:8889" # WebRTC in and out (signalling)
       - "8189:8189/udp" # WebRTC media
-      - "9996:9996" # rewinding (DVR)
       # 9997, the control API, stays inside the stack: only the worker uses it.
     volumes:
       - ./infra/mediamtx/mediamtx.yml:/mediamtx.yml:ro

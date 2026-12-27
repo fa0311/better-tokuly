@@ -43,6 +43,7 @@ export {
   capabilitiesQuery,
   DEFAULT_CAPABILITIES,
   featureOf,
+  memberLimitOf,
   type OptionalFeature,
 } from "./capabilities";
 export {
@@ -93,9 +94,11 @@ export {
   canWrite,
   compareConversations,
   countsAsUnread,
+  hasLeft,
   isGroup,
   isListed,
   isMuted,
+  isNamedGroup,
   isOpen,
   isSecret,
   isSilenced,
@@ -151,6 +154,7 @@ export {
   signed,
 } from "./posting";
 export { chatSentences, type Reader } from "./preview";
+export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
 export {
   canSearchAll,
   conversationHits,
@@ -198,6 +202,7 @@ export {
   withReaction,
   withUpdated,
 } from "./timeline";
+export { groupTitle } from "./title";
 export {
   isUnread,
   markRead,

@@ -133,6 +133,12 @@ export function tripGone(
   pushToAll<geo.Trip[]>(queryClient, mapKeys.plansTrips, without);
 }
 
+/** What a pushed `GeoEvent` says of a trip. Twice is the same as once. */
+export function tripPushed(queryClient: QueryClient, { event }: geo.GeoEvent): void {
+  if (event.case === "tripUpdated") tripTold(queryClient, event.value);
+  else if (event.case === "tripGone") tripGone(queryClient, event.value);
+}
+
 /**
  * Sets off. The new trip replaces the caller's last one; what was pushed
  * meanwhile (it ended already) comes after it.

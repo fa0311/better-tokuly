@@ -23,6 +23,7 @@ use crate::{
     posting::{self, Standing},
     reach::{self, Talk},
     render::View,
+    secret,
     send::{Draft, Posted},
     shown,
 };
@@ -70,7 +71,7 @@ pub async fn direct_members(core: &Core, conversation_id: Uuid) -> AppResult<Opt
 /// A condition on `m` and `c`: the conversation is in one of the member's
 /// lists. Direct conversations nobody wrote in yet are not listed; a secret
 /// talk is, from the invitation on.
-pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3, 4) OR c.last_seq > 0)";
+pub(crate) const LISTED: &str = "m.hidden_at IS NULL AND (c.kind IN (2, 3, 4, 5) OR c.last_seq > 0)";
 
 /// Position of a conversation in a user's list: pinned first, then by
 /// latest activity.
@@ -96,6 +97,18 @@ pub(crate) struct Settings {
     pub members_hidden: Option<bool>,
     /// Anonymous groups: seconds a member waits between two messages.
     pub slow_mode_seconds: Option<i32>,
+}
+
+/// What kind of group is made.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NewGroup<'a> {
+    Named {
+        name: &'a str,
+        icon_asset_id: &'a str,
+        anonymous: bool,
+    },
+    /// A secret talk of a group: nothing about it is told to the server but who is in it.
+    Secret,
 }
 
 impl Chat {
@@ -218,13 +231,20 @@ impl Chat {
     pub(crate) async fn create_group(
         &self,
         user_id: Uuid,
-        name: &str,
         member_ids: &[Uuid],
-        icon_asset_id: &str,
-        anonymous: bool,
+        new: NewGroup<'_>,
     ) -> AppResult<Access> {
         let core = &self.core;
-        let name = content::validate_group_name(name)?;
+        let (name, icon_asset_id, anonymous, group_kind, max_members) = match new {
+            NewGroup::Named { name, icon_asset_id, anonymous } => (
+                content::validate_group_name(name)?,
+                icon_asset_id,
+                anonymous,
+                if anonymous { kind::ANONYMOUS } else { kind::GROUP },
+                self.cfg.max_group_members,
+            ),
+            NewGroup::Secret => (String::new(), "", false, kind::SECRET_GROUP, self.cfg.e2ee_max_group_members),
+        };
         let mut others: Vec<Uuid> = Vec::new();
         for id in member_ids {
             if *id != user_id && !others.contains(id) {
@@ -240,19 +260,20 @@ impl Chat {
         );
         ensure!(anonymous || !others.is_empty(), invalid, "NO_MEMBERS", "a group needs at least one other member");
         ensure!(
-            others.len() < self.cfg.max_group_members as usize,
+            others.len() < max_members as usize,
             invalid,
             "TOO_MANY_MEMBERS",
-            "a group can have at most {} members",
-            self.cfg.max_group_members
+            "a group can have at most {max_members} members"
         );
         self.ensure_friends(user_id, &others).await?;
+        if group_kind == kind::SECRET_GROUP {
+            secret::ensure_together(&secret::blocks_of(core, &others).await?, &others)?;
+        }
         let icon = if icon_asset_id.is_empty() { None } else { Some(self.resolve_icon(user_id, icon_asset_id).await?) };
         core.cache
             .rate_limit(&format!("chat-group-create:{user_id}"), 20, std::time::Duration::from_secs(3600))
             .await?;
         let creator = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
-        let group_kind = if anonymous { kind::ANONYMOUS } else { kind::GROUP };
 
         let conversation_id = new_id();
         let mut tx = core.db.begin().await?;
@@ -297,6 +318,9 @@ impl Chat {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        if conv.is_secret() {
+            secret::create_mls_group(&mut tx, conversation_id).await?;
+        }
         let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_GROUP_CREATED, Some(user_id))
             .targets(others.clone())
             .text(&name);
@@ -331,6 +355,7 @@ impl Chat {
     ) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
+        access::ensure_not_secret(&access.conv)?;
         if !access.me.manages() {
             return Err(not_allowed());
         }
@@ -643,7 +668,7 @@ impl Chat {
                     request_state: i32::from(me.request_state).into(),
                     unread_count,
                     unread_mention_count,
-                    read_seq: me.read_seq,
+                    read_seq: me.reads.read_seq,
                     pinned: me.pinned_at.is_some(),
                     muted,
                     muted_until: opt_ts(me.muted_until.filter(|_| muted)),
@@ -704,13 +729,14 @@ impl Chat {
                     .shown_in(conversation_id, &[access.me.user_id])
                     .await?
                     .id(conversation_id, access.me.user_id),
-                read_seq: access.me.read_seq,
+                joined_seq: access.me.reads.joined_seq,
+                read_seq: access.me.reads.read_seq,
                 read_at: opt_ts(access.me.read_at),
                 ..Default::default()
             }]);
         }
-        let rows: Vec<(Uuid, i64, Option<Time>)> = sqlx::query_as(
-            "SELECT user_id, read_seq, read_at FROM chat_members WHERE conversation_id = $1 AND request_state = $2 ORDER BY joined_at, user_id LIMIT 100",
+        let rows: Vec<(Uuid, i64, i64, Option<Time>)> = sqlx::query_as(
+            "SELECT user_id, joined_seq, read_seq, read_at FROM chat_members WHERE conversation_id = $1 AND request_state = $2 ORDER BY joined_at, user_id LIMIT 100",
         )
         .bind(conversation_id)
         .bind(request::ACCEPTED)
@@ -718,8 +744,9 @@ impl Chat {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(user_id, read_seq, read_at)| pb::ReadCursor {
+            .map(|(user_id, joined_seq, read_seq, read_at)| pb::ReadCursor {
                 user_id: user_id.to_string(),
+                joined_seq,
                 read_seq,
                 read_at: opt_ts(read_at),
                 ..Default::default()

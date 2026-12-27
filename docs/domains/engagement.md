@@ -294,7 +294,7 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
 `EngagementEvent` on topic `subject:<type number>:<subject uuid>` (`SubjectKey::topic`). The `subject` topic kind
 is guarded: only viewers for whom the subject resolves, and who are not in a block with its owner, may subscribe. A
 block, an unfriending, a narrowed note audience and a removal from a community re-check the affected people's
-subscriptions; `subject.deleted` closes the topic, `subject.emptied` re-checks who follows it; other visibility changes are caught by the gateway's periodic
+subscriptions; `subject.deleted` closes the topic, `subject.emptied` tells everybody who follows it to read its numbers again and re-checks who may follow it; other visibility changes are caught by the gateway's periodic
 re-check.
 
 | Event | When |
@@ -310,7 +310,9 @@ re-check.
 **Nobody hears of anything across a block.** An event about a comment does not go to people in a block with its author
 or with the author of what it answers; who reacted is not told to those for whom the reaction is not there. A push of
 totals does not go to those for whom not all of it changed: they get `counters_outdated`, and so does alone the author
-of a comment that only they see. What a block or its end does to the reader's own numbers, their client reads again
+of a comment that only they see. That the numbers moved and who moved them is one value in Valkey
+(`engagement:push:due:…`), noted at once and taken at once by the push that tells of it; a push that finds it taken
+sends nothing. What a block or its end does to the reader's own numbers, their client reads again
 ([client contract](realtime.md#client-contract), rule 3); a mute shows with the next read.
 
 `comment_added` / `comment_updated` carry the comment without viewer state and with everybody's number of replies.
