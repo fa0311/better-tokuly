@@ -109,9 +109,41 @@ export interface ShowOptions {
   /** Whether there are messages before and after these. */
   hasOlder: boolean;
   hasNewer: boolean;
+  /** Messages up to this `seq` were held back long enough (`HELD_BACK_MS`): they show, read or not. */
+  waitedFor: bigint;
 }
 
-/** The talk's messages as they read on this device. */
+/**
+ * How long a message that arrived is held back until it is read. Its placeholder is one line and what
+ * it says may be a picture, so showing both moves everything above twice. It is the time an opening
+ * conversation waits for what it lacks (`OPENS_BEHIND_MS`): nobody is waiting for a message they do
+ * not know of, but one that takes longer is said to be there.
+ */
+export const HELD_BACK_MS = 1_500;
+
+/**
+ * The messages that arrived in an open talk and are still being read: nothing newer from another
+ * device was. (What this device sent it knows at once, maybe before what came just ahead of it.)
+ */
+export function arriving(
+  messages: readonly chat.Message[],
+  { plain, status, myId, hasNewer }: Pick<ShowOptions, "plain" | "status" | "myId" | "hasNewer">,
+): chat.Message[] {
+  if (status !== "ready" || hasNewer) return [];
+  const isMine = (said: Plain) => said.kind === "message" && said.sender === myId;
+  const lastRead = messages.findLastIndex(({ id }) => {
+    const said = plain[id];
+    return said && !isMine(said);
+  });
+  return messages
+    .slice(lastRead + 1)
+    .filter(
+      ({ id, encrypted, deleted }) =>
+        encrypted && !encrypted.control && !deleted && plain[id] === undefined,
+    );
+}
+
+/** The talk's messages as they read on this device; one that is `arriving` comes once it is read. */
 export function showSecret(
   messages: readonly chat.Message[],
   options: ShowOptions,
@@ -154,6 +186,9 @@ export function showSecret(
         }),
       );
 
+  const heldBack = new Set(
+    arriving(messages, options).filter((message) => message.seq > options.waitedFor),
+  );
   // Messages after the last one read are still being read; those before it came before this device.
   const lastRead = messages.reduce(
     (last, message) => (plain[message.id] && message.seq > last ? message.seq : last),
@@ -185,6 +220,7 @@ export function showSecret(
     epoch = until;
   };
   for (const message of messages) {
+    if (heldBack.has(message)) continue;
     const encrypted = message.encrypted;
     if (encrypted) tellUntil(Number(encrypted.epoch), message);
     previousAt = toMillis(message.createdAt);
@@ -236,7 +272,7 @@ export function showSecret(
           : options.words.unreadable
         : options.status === "failed"
           ? options.words.unreadable
-          : options.status === "ready" && message.seq < lastRead
+          : options.status === "ready" && (options.hasNewer || message.seq < lastRead)
             ? options.words.before
             : options.words.decrypting;
     shown.push({ ...message, kind: chat.MessageKind.ENCRYPTED, text });
