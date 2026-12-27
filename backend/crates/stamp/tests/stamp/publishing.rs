@@ -20,9 +20,6 @@ async fn submitting_sends_the_pack_to_review_and_locks_it() {
     let submitted = ctx.submit(&creator, &id).await;
     assert_eq!(submitted.summary.status, PackStatus::PACK_STATUS_IN_REVIEW);
     assert!(submitted.review.submitted_at.is_set());
-    let events = ctx.app.events_by("stamp.pack.submitted", creator.id).await;
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].data["pack_id"], id);
 
     // Nothing changes while a moderator is looking.
     let locked = "PACK_LOCKED";

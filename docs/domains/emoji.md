@@ -83,16 +83,8 @@ nothing. `author_id` is null for imported, uncredited or orphaned emoji.
 
 Emitted:
 
-- `emoji.emoji.submitted` — an emoji entered the review queue (new, or a rejected one submitted again). Actor: the
-  author.
-- `emoji.emoji.rejected` — a moderator declined a waiting emoji (carries the reason).
-- `emoji.emoji.added` — an emoji joined the catalogue; `via` is `review`, `trusted`, `staff`, `import` or `enabled`
-  (a disabled emoji put back).
-- `emoji.emoji.updated` — an emoji in the catalogue changed; `previous_name` is set on a rename. Not emitted for
-  category renames (the catalogue version covers those).
 - `emoji.emoji.removed` — an emoji left the catalogue; `because` is `disabled`, `taken_down`, `deleted` or
   `asset_deleted`.
-- `emoji.submitter.trust_changed` — a moderator changed a submitter's trusted flag.
 - `subject.deleted` — a custom emoji was deleted for good (`SUBJECT_TYPE_CUSTOM_EMOJI`). Reactions made with it are
   not attached to the emoji and stay.
 

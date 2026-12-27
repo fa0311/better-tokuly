@@ -28,11 +28,17 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
-- **Session only:** signing in, credentials, linked services, account deletion and export, purchases and payouts, SOS,
-  revealing an anonymous author, everything staff, stream keys and ingest URLs, going on air, overlay widgets
-  (their tokens are secrets), whatever returns LiveKit credentials (so no token sits in a room), and in this domain
-  everything except reading webhooks, deliveries, usage and the reference. No token is handed a playback token for a
-  restricted stream. `live:read` and `spaces:read` show who is inside and are marked sensitive.
+- **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
+  obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
+  or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
+  an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, SOS, secret
+  talks, location history from before Tokuly, running applications, bots and webhooks (reading webhooks and usage is
+  `dev:read`), revealing an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
+  reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
+- **Any token** reads what everybody reads without an account and no scope covers: the update log, an application's
+  public card, the scope catalogues, the reference.
+- No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
+  marked sensitive.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
   revocation, bans and password changes noticed through events, bot switches and application takedowns have it
   forgotten, so they apply to the next request. While Valkey does not answer, tokens are judged against the database.
@@ -231,22 +237,15 @@ Payload structs are in `tokuly_dev::events`.
 
 Emitted:
 
-- `dev.token.created` — a personal (`pat`) or bot token was created; `user_id` is the account it acts as. Actor: the
-  creator.
-- `dev.token.revoked` — carries `reason`: `owner`, `password_changed`, `banned`, `bot_deleted`, `bot_transferred`,
-  `operator` (`tokuly sessions revoke-all`). Actor: the owner, or none.
 - `dev.payment.paid` / `.refunded` — a person paid an application's owner, or the owner gave it back
   (`PaymentEvent`: the payment, the application, its owner, the payer as the application knows them, amount, what
   reached the owner, whether it was a trial, title, reference). No actor: the payload goes to the owner's webhooks as it is
   (`app_payment.paid`, `app_payment.refunded`).
-- `dev.app.created` / `.updated` / `.deleted` — an OAuth application was registered, edited or deleted (deletion also
-  when its owner's account is deleted; then without actor). `dev.app.disabled` — moderation took it down.
-- `dev.authorization.granted` — a user approved an application (consent screen, device page or mini app), with the scopes just
-  approved. `dev.authorization.revoked` — withdrawn; `reason` is `user` or `banned`. Not emitted for a token family
-  revoked on its own (replayed code or refresh token), nor per user when an application is deleted.
-- `dev.bot.created` / `.updated` / `.deleted`; `dev.bot.transferred` — handed over to `to_id`, who accepted.
-- `dev.webhook.disabled` — deliveries kept failing.
-- `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`), next to `dev.app.deleted`.
+- `dev.bot.transferred` — a bot was handed over to `to_id`, who accepted.
+- `subject.deleted` — an application was deleted (`SUBJECT_TYPE_APP`).
+
+Why a token was revoked stays with it (`dev_tokens.revoked_reason`: `owner`, `password_changed`, `banned`,
+`bot_deleted`, `bot_transferred`, or `operator` for `tokuly sessions revoke-all`).
 
 Consumed:
 

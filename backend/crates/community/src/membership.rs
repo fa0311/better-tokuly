@@ -198,14 +198,6 @@ impl Community {
             .bind(user_id)
             .execute(&mut **tx)
             .await?;
-        core_events::emit(
-            &mut **tx,
-            events::MEMBER_JOINED,
-            Key::of("community", community.id),
-            Some(user_id),
-            &MemberChanged { community_id: community.id, user_id, public: community.is_public(), cause: String::new() },
-        )
-        .await?;
         outbound::activity(&mut **tx, &notices::joined_activity(user_id, community, false, false)).await?;
         Ok(true)
     }
@@ -704,7 +696,7 @@ impl Community {
             id: invite.id.to_string(),
             community_id: invite.community_id.to_string(),
             code: invite.code.clone(),
-            url: self.core.web_url(&format!("/c/join/{}", invite.code)),
+            url: self.core.web_url(&tokuly_core::pages::community::invite(&invite.code)),
             creator: creator.into(),
             expires_at: opt_ts(invite.expires_at),
             max_uses: invite.max_uses,

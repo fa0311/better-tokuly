@@ -32,7 +32,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, ids::random_base62, outbound, prelude::*};
+use tokuly_core::{ids::random_base62, outbound, prelude::*};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
@@ -46,7 +46,6 @@ use crate::{
     access::{self, Access, conversation_not_found},
     conversations::{ensure_group, icon_holder, not_allowed},
     disappearing::StaysOn,
-    events::{MEMBER_JOINED, MemberJoined},
     model::{ConversationRow, MEMBER, MemberRow, SystemPayload, kind, role},
     notices,
     send::{Draft, Posted},
@@ -176,7 +175,7 @@ pub(crate) async fn withdraw_requests_tx(
 
 /// The page an invite opens.
 pub(crate) fn path_of(code: &str) -> String {
-    format!("/join/group/{code}")
+    tokuly_core::pages::GROUP_INVITE.path(code)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -770,14 +769,6 @@ impl Chat {
             posted.push(self.post(tx, conv, Draft::system(payload)).await?);
         }
         posted.extend(self.turn_off_for_tx(tx, conv, stays_on).await?);
-        events::emit(
-            &mut **tx,
-            MEMBER_JOINED,
-            Key::of("conversation", conv.id),
-            Some(added_by.unwrap_or(user_id)),
-            &MemberJoined { conversation_id: conv.id, user_id, added_by },
-        )
-        .await?;
         Ok(Admitted { member, posted })
     }
 

@@ -248,28 +248,19 @@ fit their order; "new" is an entity the transaction creates.
 | `activity.recorded` | `subject` or `none` | what the entry is about, by some producers |
 | `admin.content.expunged`, `admin.content.released`, `admin.content.removed`, `admin.content.restored` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
-| `admin.server_setting.changed` | `none` | — |
 | `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |
 | `ask.flame.stored` | `flame` | new |
 | `ask.prompt.opened` | `prompt` | new |
 | `ask.response.stored` | `prompt_response` | new |
 | `ask.round.completed` | `round` | the round |
-| `chat.assist.default_changed`, `chat.assist.provider_updated` | `none` | — |
-| `chat.call.ended`, `chat.call.started` | `call` | the call |
-| `chat.conversation.created`, `chat.member.joined`, `chat.member.left` | `conversation` | the conversation |
+| `chat.call.ended` | `call` | the call |
+| `chat.conversation.created`, `chat.member.left` | `conversation` | the conversation |
 | `chat.message.deleted` | `message` | the message |
-| `community.created`, `community.deleted`, `community.updated`, `community.member.joined`, `community.member.left` | `community` | the community |
-| `community.event.attended`, `community.event.created` | `community_event` | the event |
-| `community.reply.created`, `community.thread.created`, `community.thread.deleted` | `thread` | the thread |
-| `dev.app.created`, `dev.app.deleted`, `dev.app.disabled`, `dev.app.updated` | `app` | the application |
-| `dev.authorization.granted`, `dev.authorization.revoked` | `user` | nothing: the consent changes in a transaction before |
-| `dev.bot.created`, `dev.bot.deleted`, `dev.bot.transferred`, `dev.bot.updated` | `bot` | the bot's account |
+| `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
+| `community.thread.deleted` | `thread` | the thread |
+| `dev.bot.transferred` | `bot` | the bot's account |
 | `dev.payment.paid`, `dev.payment.refunded` | `app` | the payment, so its refund never comes before it |
-| `dev.token.created`, `dev.token.revoked` | `token` | the token |
-| `dev.webhook.disabled` | `webhook` | the webhook |
-| `emoji.emoji.added`, `emoji.emoji.rejected`, `emoji.emoji.removed`, `emoji.emoji.submitted`, `emoji.emoji.updated` | `emoji` | the emoji |
-| `emoji.submitter.trust_changed` | `user` | the submitter |
-| `engagement.bookmark.changed` | `user` | the user's default collection |
+| `emoji.emoji.removed` | `emoji` | the emoji |
 | `engagement.comment.deleted`, `engagement.comment.edited`, `engagement.comment.hidden`, `engagement.comment.published` | `comment` | the comment (after its thread) |
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
@@ -277,9 +268,7 @@ fit their order; "new" is an entity the transaction creates.
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
-| `identity.export.ready` | `export` | the export |
-| `identity.profile.updated` | `user` | the account's `profile_extras` |
-| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
+| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
@@ -311,8 +300,7 @@ fit their order; "new" is an entity the transaction creates.
 | `social.intro.created` | `user` | new, one per invited user |
 | `spaces.hangout.joined` | `hangout` | the hangout |
 | `spaces.room.ended`, `spaces.room.joined`, `spaces.room.started` | `space` | the room |
-| `stamp.creator.trust_changed` | `user` | the creator |
-| `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
+| `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.removed`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
 | `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
 | `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
@@ -441,6 +429,21 @@ that the generic domains drop what they attached to it:
 - **Next to the domain's own deletion event**, not instead of it: notify and feed withdraw by
   `notes.note.deleted`, `video.video.deleted` and the like.
 - No actor; consumers treat a subject they know nothing about as done.
+
+## Addresses of pages
+
+A notification, an activity, a search document, a share and a subject's preview each carry a path: the page of
+the web app that shows the thing, which the app opens too. The address of a page that is one thing comes from
+`tokuly_core::pages` (`pages::VIDEO.path(id)`, `pages::community::thread(handle, id)`), never from a string
+written in the domain, and a link someone wrote is read back to its thing from the same entries
+(`pages::named`, behind `EngagementService.ResolveLinks`). A test there takes every published address back to
+its kind.
+
+- A new kind of thing gets its entry in `pages`, its `SubjectResolver` and its route in `apps/web/src/routes`
+  under the same address.
+- The clients open a published path as it is. A client that has to rewrite one is the sign of a wrong entry:
+  the entry is corrected, and a migration carries over the paths stored with the old one (`notifications`,
+  `activities`, `search_documents`, `reports`, `moderation_cases`).
 
 ## Realtime pushes
 

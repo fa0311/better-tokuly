@@ -1,5 +1,4 @@
 import { type notify, toMillis } from "@tokuly/api";
-import { notificationPath } from "@tokuly/core/notifications";
 import { MailCheck, MoreHorizontal, Trash2 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { Button } from "#/components/ui/button";
@@ -29,7 +28,7 @@ export function NotificationRow({
   onDelete(): void;
 }) {
   const { t } = useTranslation("notifications");
-  const target = resolveTargetPath(notificationPath(entry.kind, entry.path));
+  const target = resolveTargetPath(entry.path);
   const more = entry.groupCount - 1;
 
   const body: ReactNode = (
