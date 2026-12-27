@@ -867,6 +867,8 @@ impl FootprintService for Geo {
     ) -> ServiceResult<GetLeaderboardResponse> {
         handle(async {
             let viewer = ctx.user_id()?;
+            // Half of what turf may ask: one tap reads one ranking, and that of everyone goes over whoever is open.
+            self.core.cache.rate_limit(&format!("geo-leaderboard:{viewer}"), 60, std::time::Duration::from_secs(60)).await?;
             let limit = if request.limit <= 0 { 20 } else { request.limit.min(100) } as i64;
             let global = request.scope.as_known() == Some(LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL);
             let ja = self.speaks_japanese(viewer).await?;
