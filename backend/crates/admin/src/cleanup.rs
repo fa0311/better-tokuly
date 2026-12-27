@@ -70,6 +70,15 @@ impl Admin {
         let UserRef { user_id } = event.data()?;
         let mut tx = self.core.db.begin().await?;
 
+        // In the order a decision and the answer to an appeal take them: cases, appeals, then what was decided.
+        for held in [
+            "SELECT 1 FROM moderation_cases WHERE subject_owner_id = $1 OR (subject_type = 1 AND subject_id = $1)
+             ORDER BY id FOR NO KEY UPDATE",
+            "SELECT 1 FROM moderation_appeals WHERE appellant_id = $1 ORDER BY id FOR UPDATE",
+        ] {
+            sqlx::query(held).bind(user_id).execute(&mut *tx).await?;
+        }
+
         // Reports the user filed: keep the count, drop who and what they wrote.
         sqlx::query("UPDATE moderation_reports SET reporter_id = NULL, text = '' WHERE reporter_id = $1")
             .bind(user_id)

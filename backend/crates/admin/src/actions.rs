@@ -250,11 +250,14 @@ impl<'a> NewAction<'a> {
     }
 
     /// Appends the entry to the moderation log. A target that was erased
-    /// meanwhile is not named, nor is it as the subject (1, an account).
+    /// meanwhile is not named, nor is it as the subject (1, an account), and
+    /// the title goes with it: their erasure finds the entry by its target.
     pub async fn insert(self, conn: &mut PgConnection) -> AppResult<ActionRow> {
         Ok(sqlx::query_as(concat!(
             "INSERT INTO moderation_actions (kind, moderator_id, target_user_id, subject_type, subject_id, subject_title, case_id, reason, note, expires_at, target_hidden, replaces, appeal_days, untimed)
-             VALUES ($1, $2, existing_account($3), $4, CASE WHEN $4 = 1 THEN existing_account($5) ELSE $5 END, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ",
+             SELECT $1, $2, person.id, $4, CASE WHEN $4 = 1 THEN existing_account($5) ELSE $5 END,
+                    CASE WHEN $3 IS NULL OR person.id IS NOT NULL THEN $6 ELSE '' END, $7, $8, $9, $10, $11, $12, $13, $14
+             FROM (SELECT existing_account($3) AS id) person RETURNING ",
             action_columns!()
         ))
         .bind(self.kind as i32)
