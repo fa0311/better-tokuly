@@ -10,6 +10,7 @@ import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { createVideoPlayer } from "expo-video";
 import { JPEG_QUALITY } from "#/features/media/prepare";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import type { OutgoingFile } from "../outbox";
 import { cleanClip } from "./desk";
 import { DiskFile } from "./disk-file";
@@ -51,6 +52,7 @@ const previewOf = (source: Source) => jpeg(source, PREVIEW_EDGE, PREVIEW_QUALITY
 /** A frame near a video's start; none from a video this phone does not play. */
 async function posterOf(uri: string): Promise<Jpeg | undefined> {
   const player = createVideoPlayer(uri);
+  player.bufferOptions = RECORDED_BUFFER;
   try {
     const [frame] = await player.generateThumbnailsAsync(POSTER_AT, {
       maxWidth: PREVIEW_EDGE,
