@@ -25,6 +25,10 @@
 //! - **Delivery.** Commits are kept for the devices that have not applied
 //!   them yet ([`prune_commits`]), welcomes wait for the device they add, messages are ordinary rows of the
 //!   conversation whose content is ciphertext (`MESSAGE_KIND_ENCRYPTED`).
+//! - **Attachments.** Files are uploads the sender's device encrypted
+//!   (`ASSET_PURPOSE_CHAT_SECRET`); the message names them beside its
+//!   ciphertext, which holds their keys. Only the two people of the talk are
+//!   told where they are ([`Chat::encrypted_attachments`]).
 //!
 //! Which devices belong in a group is the server's answer
 //! ([`Chat::secret_group`]); the members' clients add the missing ones and
@@ -35,17 +39,22 @@ use std::time::Duration;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
 use tokuly_identity::users;
-use tokuly_proto::chat as pb;
+use tokuly_media::assets;
+use tokuly_proto::{chat as pb, media::AssetPurpose};
 use tokuly_social::graph;
 
 use crate::{
     Chat,
-    access::{self, Access, conversation_not_found},
+    access::{self, Access, conversation_not_found, message_not_found},
+    content,
     events::{CONVERSATION_CREATED, ConversationCreated},
     model::{CONV, ConversationRow, MessageRow, kind, msg, request},
     notices,
     send::{Draft, MlsContent, Notify},
 };
+
+/// What a secret message may carry: files its sender's device encrypted.
+const SECRET_PURPOSES: &[AssetPurpose] = &[AssetPurpose::ASSET_PURPOSE_CHAT_SECRET];
 
 /// KeyPackages one device may have on the server.
 pub const MAX_KEY_PACKAGES: i64 = 20;
@@ -743,6 +752,39 @@ impl Chat {
 
     // ───────────────────────────── messages ─────────────────────────────
 
+    /// The uploads of an encrypted message, with their addresses, for one of
+    /// the two people of the talk. What was unsent has none.
+    pub(crate) async fn encrypted_attachments(
+        &self,
+        user_id: Uuid,
+        message_id: Uuid,
+    ) -> AppResult<Vec<pb::EncryptedAttachment>> {
+        self.ensure_secret_enabled()?;
+        let (access, row) = self.message_access(user_id, message_id).await?;
+        if !access.conv.is_secret() {
+            return Err(not_a_secret_talk());
+        }
+        if row.is_deleted() || row.is_expired() {
+            return Err(message_not_found());
+        }
+        let asset_ids: Vec<Uuid> =
+            sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1 ORDER BY position")
+                .bind(message_id)
+                .fetch_all(&self.core.db)
+                .await?;
+        let found = assets::find_many(&self.core, &asset_ids).await?;
+        Ok(found
+            .into_iter()
+            .filter(|asset| !asset.url.is_empty())
+            .map(|asset| pb::EncryptedAttachment {
+                asset_id: asset.id.to_string(),
+                url: asset.url,
+                size_bytes: asset.size_bytes,
+                ..Default::default()
+            })
+            .collect())
+    }
+
     /// Stores an encrypted message made in the group's current epoch.
     pub(crate) async fn send_encrypted(
         &self,
@@ -759,8 +801,18 @@ impl Chat {
         }
         self.ensure_can_send(&access, access::Content::Plain).await?;
         self.limit_sending(user_id).await?;
+        ensure!(
+            !req.control || req.attachment_asset_ids.is_empty(),
+            invalid,
+            "ATTACHMENTS_NOT_ALLOWED",
+            "an edit or a reaction carries no uploads"
+        );
+        let attachments = self
+            .resolve_attachments(user_id, &req.attachment_asset_ids, SECRET_PURPOSES, content::MAX_ATTACHMENTS)
+            .await?;
         let mut draft = Draft {
             client_id: Some(req.client_id.clone()),
+            attachments,
             mls: Some(MlsContent {
                 epoch: req.epoch,
                 device_id,

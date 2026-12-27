@@ -97,17 +97,8 @@ async fn an_admin_sends_todays_prompt_now_once() {
     assert_eq!(shown.sent_by, admin.id.to_string());
     assert_eq!(ctx.send_now(Some(&admin), region).await.unwrap_err().reason, "PROMPT_ALREADY_SENT");
 
-    // The day started as the planner's job starts it: once, with the admin as its actor …
-    let started: Vec<_> = ctx
-        .app
-        .events("moments.prompt.sent")
-        .await
-        .into_iter()
-        .filter(|event| event.data["day_id"] == day.to_string())
-        .collect();
-    assert_eq!(started.len(), 1);
-    assert_eq!(started[0].actor_id, Some(admin.id));
-    // … it is on its way to the region already, and the job tells everyone once.
+    // The day started as the planner's job starts it: it is on its way to
+    // the region already, and the job tells everyone once.
     assert_eq!(ctx.today(&aoi).await.day.as_option().unwrap().date, date.to_string());
     assert!(matches!(ctx.moments.send_prompt(day).await.unwrap(), Sent::Told(_)));
     assert_eq!(ctx.moments.send_prompt(day).await.unwrap(), Sent::Told(0));

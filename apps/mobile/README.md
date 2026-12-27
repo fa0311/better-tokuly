@@ -98,6 +98,7 @@ there). Two features can be built side by side without touching the same file.
 | `background.tsx` | a component | runs on every screen while someone is signed in: realtime listeners, sync |
 | `lifecycle.ts` | `AccountLifecycle` | what the area owes an account that leaves this device |
 | `forget-user.ts` | `ForgetUser` | a friendship ended: that person's content leaves the area's cache |
+| `relation-changed.ts` | `RelationChanged` | whom the viewer sees changed by their own doing: the area's numbers are read again in place |
 | `profile.tsx` | `ProfileSection[]` | what the area shows on a person's profile, by slot (the web's): a number, the owner's own number, a link to its page about them, a more-sheet entry, a card, a tab |
 
 - The tab bar is the five primary items: マップ (where the app opens), チャット, ノート, みる, じぶん

@@ -141,10 +141,11 @@ export function Composer({
   // The viewer's own message request, not accepted yet: text and stamps only, and only a few.
   const requestLeft = viewer?.requestMessagesLeft ?? -1;
   const limited = requestLeft >= 0;
-  // A secret talk carries text and stamps only (its first phase), and nothing goes to the AI.
+  // Nothing of a secret talk goes to the AI, and its files are encrypted here first.
   const secret = isSecret(conversation);
   const aboutLink = useNamedLink((editing ?? replyTo)?.text, conversation);
-  const textOnly = limited || secret;
+  const textOnly = limited || (secret && capabilities.maxSecretFileBytes === 0);
+  const maxFiles = secret ? capabilities.maxSecretFiles : capabilities.maxAttachments;
   const mayOnce = !editing && mayShowOnce(conversation, me.id, files);
   const once = mayOnce && onceChosen;
   const trimmed = text.trim();
@@ -263,11 +264,15 @@ export function Composer({
       if (limited) toast.error(t("composer.requestTextOnly"));
       return;
     }
-    const room = capabilities.maxAttachments - files.length;
-    if (picked.length > room)
-      toast.error(t("composer.tooManyFiles", { count: capabilities.maxAttachments }));
+    const fits = secret
+      ? picked.filter((file) => file.size <= capabilities.maxSecretFileBytes)
+      : picked;
+    if (fits.length < picked.length)
+      toast.error(t("secret.fileTooLarge", { size: byteSize(capabilities.maxSecretFileBytes) }));
+    const room = maxFiles - files.length;
+    if (fits.length > room) toast.error(t("composer.tooManyFiles", { count: maxFiles }));
     const settled = await Promise.allSettled(
-      picked.slice(0, Math.max(0, room)).map((file) => describeFile(file)),
+      fits.slice(0, Math.max(0, room)).map((file) => describeFile(file)),
     );
     const described = settled.flatMap((result) =>
       result.status === "fulfilled" ? [result.value] : [],
@@ -280,8 +285,9 @@ export function Composer({
     rules: {
       kinds: ["image", "video"],
       files: true,
-      max: textOnly ? 0 : capabilities.maxAttachments - files.length,
-      maxVideoSeconds: videoLimitOf(media.AssetPurpose.CHAT_VIDEO),
+      max: textOnly ? 0 : maxFiles - files.length,
+      // A secret talk's video is bounded by its size alone: the server cannot see its length.
+      maxVideoSeconds: secret ? undefined : videoLimitOf(media.AssetPurpose.CHAT_VIDEO),
     },
     onAdd: (picked) => void attach(picked),
     testId: "photo-input",
@@ -585,7 +591,18 @@ export function Composer({
       <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
         {recording ? null : editing ? null : (
           <>
-            {!secret && (
+            {secret ? (
+              !textOnly && (
+                <button
+                  type="button"
+                  aria-label={t("composer.photo")}
+                  className={round}
+                  onClick={adding.open}
+                >
+                  <ImagePlus className="size-6" />
+                </button>
+              )
+            ) : (
               <Menu
                 title={t("composer.more")}
                 align="start"

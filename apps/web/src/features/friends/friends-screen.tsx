@@ -26,6 +26,7 @@ import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { relationChanged } from "#/seams/relation-changed";
 import { useLocations } from "#/stores/locations";
 import { FriendRowActions } from "./actions/row-actions";
 import { useFollowRequestCount } from "./follow-data";
@@ -163,7 +164,10 @@ function Requests() {
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
     onSuccess: ({ friend }, input) => {
       requestAnswered("friend", input.request.from?.id);
-      if (input.accept) toast.success(t("toast.accepted"), next(input.request.from, friend?.reach));
+      if (input.accept) {
+        relationChanged(queryClient);
+        toast.success(t("toast.accepted"), next(input.request.from, friend?.reach));
+      }
       return refresh();
     },
     onError: (error) => toast.error(errorMessage(error)),

@@ -3,6 +3,7 @@ import { shownAddress } from "@tokuly/core/hosts";
 import { CalendarDays, ExternalLink, Eye, Film, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useHeldChannel } from "#/components/identity";
+import { TextLinkCard } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount } from "../format";
 
@@ -12,7 +13,7 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
   const summary = useHeldChannel(channel.summary);
   const created = toDate(channel.createdAt);
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section className="sticker rounded-card bg-surface p-5">
         <h2 className="text-lg font-black">{t("channel.about.description")}</h2>
         {channel.description ? (
@@ -22,6 +23,7 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
         ) : (
           <p className="mt-2 text-ink-faint">{t("channel.about.noDescription")}</p>
         )}
+        <TextLinkCard text={channel.description} preview={channel.linkPreview} className="mt-2" />
         {channel.links.length > 0 && (
           <>
             <h2 className="mt-6 text-lg font-black">{t("channel.about.links")}</h2>

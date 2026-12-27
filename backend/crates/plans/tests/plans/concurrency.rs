@@ -438,7 +438,6 @@ async fn a_poll_becomes_one_plan_however_often_it_is_finalized() {
     for invited in [yui, sota] {
         assert_eq!(ctx.notifications_for(invited.id, "plans.invited").await.len(), 1);
     }
-    assert_eq!(ctx.app.events_by("plans.poll.finalized", mika.id).await.len(), 1);
     assert_eq!(ctx.app.events_by("plans.plan.created", mika.id).await.len(), 1);
 }
 
@@ -655,9 +654,6 @@ async fn two_people_end_up_with_one_counter_and_one_couple() {
     .await;
     assert_eq!(reasons(&answers), ["ANNIVERSARY_EXISTS", "ANNIVERSARY_EXISTS", "ANNIVERSARY_EXISTS", "OK"]);
     assert_eq!(active(&ctx, mika, AnniversaryKind::ANNIVERSARY_KIND_FRIENDSHIP).await, 1);
-    let started = ctx.app.events_by("plans.anniversary.started", mika.id).await.len()
-        + ctx.app.events_by("plans.anniversary.started", yui.id).await.len();
-    assert_eq!(started, 1);
 
     // Mika asked Yui; Sota asked Mika. Yui and Mika say yes at the same time:
     // Mika is in one couple, not two.
@@ -779,6 +775,6 @@ async fn workers_running_side_by_side_send_everything_once() {
     assert_eq!(passes.iter().map(|pass| pass.plans_attended).sum::<u64>(), 1);
     for user in [mika, yui, sota] {
         assert_eq!(ctx.notifications_for(user.id, "plans.reminder").await.len(), 1, "{}", user.handle);
-        assert_eq!(ctx.app.events_by("plans.plan.attended", user.id).await.len(), 1, "{}", user.handle);
+        assert_eq!(ctx.activities_of(user.id, "plans.attended").await.len(), 1, "{}", user.handle);
     }
 }

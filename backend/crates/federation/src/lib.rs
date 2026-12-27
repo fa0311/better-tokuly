@@ -72,6 +72,7 @@ mod inbox;
 pub mod instances;
 mod interactions;
 pub mod keys;
+mod known_to;
 mod leaving;
 mod mentions;
 mod moving;

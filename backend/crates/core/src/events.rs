@@ -70,7 +70,7 @@ pub const PARTITIONS: u8 = 16;
 /// transaction locks or updates, so that what it reports is still so when it
 /// commits. The kind
 /// names that entity (`"note"`, `"user"`): every producer of a topic uses the
-/// same one, which `crates/server/tests/server/event_keys.rs` checks against the table in
+/// same one, which `crates/server/src/event_keys.rs` checks against the table in
 /// `docs/develop/backend/cross-domain.md`. Only the ID is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key {

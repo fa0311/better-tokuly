@@ -278,9 +278,11 @@ impl Chat {
             value.map_err(|e| AppError::internal(anyhow::anyhow!("message encode: {e}")))
         };
         // The row of one that opens once does not name its upload: nothing that
-        // renders, quotes or forwards a message can show it by mistake.
+        // renders, quotes or forwards a message can show it by mistake. Neither
+        // does that of an encrypted one, whose uploads only its ciphertext explains.
         let view_once = draft.kind == msg::VIEW_ONCE;
-        let shown = draft.attachments.iter().filter(|_| !view_once);
+        let named = !view_once && draft.kind != msg::ENCRYPTED;
+        let shown = draft.attachments.iter().filter(|_| named);
         let attachments = json(serde_json::to_value(shown.map(AssetRow::stored_attachment).collect::<Vec<_>>()))?;
         let mentions = json(serde_json::to_value(&draft.mentions))?;
         let location = draft.location.as_ref().map(|location| json(serde_json::to_value(location))).transpose()?;

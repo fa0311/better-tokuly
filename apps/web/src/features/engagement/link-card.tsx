@@ -1,5 +1,10 @@
 import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
-import { actedLink, linkStateKey, type LinkCard as NamedCard } from "@tokuly/core/link-cards";
+import {
+  actedLink,
+  type LinkCardState,
+  linkStateKey,
+  type LinkCard as NamedCard,
+} from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
@@ -106,6 +111,7 @@ function Card({
 
   const kind = t(`subjects.${card.kind}`);
   const title = card.title || t("subjects.untitled");
+  const state = linkStateKey(card);
   const person = card.kind === "user" && card.owner;
   const image = imageFailed ? "" : card.imageUrl;
   return (
@@ -113,8 +119,10 @@ function Card({
       <button
         type="button"
         onClick={() => open(url)}
-        aria-label={t("link.open", { title: person ? kind : `${kind} ${title}` })}
-        className={cn(FRAME, "pressable w-full border-line hover:border-ink-faint")}
+        aria-label={t("link.open", {
+          title: person ? kind : [kind, title, state && t(state)].filter(Boolean).join(" "),
+        })}
+        className={cn(FRAME, "pressable relative w-full border-line hover:border-ink-faint")}
         data-testid="link-card"
         data-status="available"
         data-kind={card.kind}
@@ -139,10 +147,7 @@ function Card({
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-center gap-1.5 text-[11px] font-black text-brand">
-            <span className="truncate">{kind}</span>
-            <StateBadge card={card} />
-          </span>
+          <span className="truncate text-[11px] font-black text-brand">{kind}</span>
           {person ? (
             <>
               <UserName user={person} link={false} className="font-black" />
@@ -161,6 +166,7 @@ function Card({
           )}
         </span>
         <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
+        {state && <StateBadge state={card.state} words={t(state)} />}
       </button>
       <OnMapButton subject={card.subject} onLeave={onLeave} />
     </div>
@@ -188,20 +194,18 @@ function OnMapButton({ subject, onLeave }: { subject: Subject; onLeave?(): void 
   );
 }
 
-function StateBadge({ card }: { card: Extract<NamedCard, { status: "available" }> }) {
-  const { t } = useTranslation("engagement");
-  const words = linkStateKey(card);
-  if (!words) return null;
+/** In the corner of the card, out of the way of its text: a state that comes or goes moves nothing. */
+function StateBadge({ state, words }: { state?: LinkCardState; words: string }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full px-1.5 py-px text-[10px] font-black",
-        card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft",
+        "absolute top-2 right-2 rounded-full px-1.5 py-px text-[10px] font-black",
+        state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft",
       )}
       data-testid="link-card-state"
-      data-state={card.state}
+      data-state={state}
     >
-      {t(words)}
+      {words}
     </span>
   );
 }
