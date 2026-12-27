@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1813_ask_received_questions.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1815_ask_erased_senders_hidden.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -66,13 +66,14 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   can report what they got after answering it on their page too. Taking down either takes down both: the page shows
   them together.
 - **A case about something received is about its sender, whom it hides**, signed or not. The subject resolver names nobody
-  as its owner, to staff as to the recipient. Site moderation asks `sender_for_moderation` instead
+  as its owner, to staff as to the recipient. Site moderation asks `authorship_for_moderation` instead
   ([admin](admin.md#behaviour), `HiddenOwners`): the sender is the hidden owner of the case and of a takedown without one,
   so a moderator who is not involved can warn or suspend from the case, and the one who was asked, or who sent it, is
   shown no account, decides nothing (`CONFLICT_OF_INTEREST`) and is told nothing of the day on which a colleague did
   (`is_party_for_moderation`; the log hides a look at a 🔥 the same way, about which no case is). Between whom the item was
   sent is written down when a case is opened about it and when staff look up its sender (`ask_moderated`), since the item
-  may be gone while the case and the log's entry stay; an erased account is taken out, also when it is erased during the
+  may be gone while the case and the log's entry stay, and the item hides a sender also when they are erased and nobody
+  can be named; an erased account is taken out, also when it is erased during the
   look (`moderated.rs`: whoever writes the people down holds the item, and the erasure comes to them after the items).
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
