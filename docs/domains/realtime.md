@@ -183,7 +183,7 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    frames may be dropped or overtake each other, or one value has several
    writers: the map's `removalSequence` and snapshot tickets (droppable pins),
    the `readNumber` of what is on it (happenings, gatherings) and the `goneReadNumber` of what leaves it
-   ([geo](geo.md#what-leaves-a-map-says-so)), wallet `revision`, chat `seq` /
+   ([geo](geo.md#what-leaves-a-map-says-so)), the `revision` of a trip and of the wallet, chat `seq` /
    `readSeq` and `ReadState.version`, watch-party `sequence`, the emoji
    catalogue's `version`, an answer of Tokuly Bot's `answer_revision` (the
    worker that writes it and whoever stops it push from different processes).
@@ -286,8 +286,9 @@ and publishes, for other crates to consume:
 
 The gateway's own frames: `Welcome` (carries the ping interval and location
 cadence hints), `Pong`, `Ack`, `Error`, `PresenceEvent` to a user's friends
-(by social), `TopicStats` (the audience of a topic, counted without the users
-the domain marks uncounted, such as a live stream's streamer) and
+(by social), `TopicStats` (the audience of a topic: an account once on all its
+connections and gateways, a connection without one by itself, and without the
+users the domain marks uncounted, such as a live stream's streamer) and
 `Unsubscribed`.
 
 ## Settings

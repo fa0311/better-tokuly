@@ -1375,30 +1375,29 @@ async fn an_account_erased_during_a_look_is_not_written_down() {
             data: json!({ "user_id": gone.id }),
         };
         let erasure = async { scene.domains.ask.handle_event(erased).await.unwrap() };
-        let moment = || tokio::time::sleep(std::time::Duration::from_millis(500));
-        let release = async {
-            moment().await;
-            moment().await;
-            sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
-        };
+        // The first waits for `other`, the second for the first; then `other` lets go.
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut other).await.unwrap();
+        let (app, all) = (&scene.app, items.len());
         if look_first {
-            tokio::join!(
-                looks,
-                async {
-                    moment().await;
-                    erasure.await
-                },
-                release
-            );
+            let then = async {
+                let looking = app.once_blocked(&[holder], all).await;
+                let release = async {
+                    app.once_blocked(&looking, 1).await;
+                    sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
+                };
+                tokio::join!(erasure, release)
+            };
+            tokio::join!(looks, then);
         } else {
-            tokio::join!(
-                erasure,
-                async {
-                    moment().await;
-                    looks.await
-                },
-                release
-            );
+            let then = async {
+                let erasing = app.once_blocked(&[holder], 1).await;
+                let release = async {
+                    app.once_blocked(&erasing, all).await;
+                    sqlx::raw_sql("ROLLBACK").execute(&mut other).await.unwrap();
+                };
+                tokio::join!(looks, release)
+            };
+            tokio::join!(erasure, then);
         }
         let people = written_down(&scene.app, &items).await;
         // The other of the two is, where there was something to look at.

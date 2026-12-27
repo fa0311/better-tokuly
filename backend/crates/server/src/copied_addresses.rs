@@ -73,6 +73,7 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "link_previews.preview",
             "link_previews.url",
             "media_remote_files.url",
+            "moderation_cases.original_url",
             "news_articles.image_url",
             "news_articles.url",
             "news_sources.favicon_url",

@@ -163,6 +163,16 @@ impl PaymentProvider for FakePay {
         })
     }
 
+    async fn find_checkout(&self, order: &PurchaseOrder) -> AppResult<Option<Checkout>> {
+        let reference = format!("fp_{}", order.purchase_id.simple());
+        let state = self.states.lock().unwrap().get(&reference).cloned();
+        Ok(state.map(|state| Checkout {
+            checkout_url: Some(format!("https://pay.example/checkout/{reference}")),
+            reference,
+            state,
+        }))
+    }
+
     async fn confirm(&self, _order: &PurchaseOrder, reference: &str, _client_proof: &str) -> AppResult<PaymentState> {
         if *self.down.lock().unwrap() || self.stuck.lock().unwrap().contains(reference) {
             return Err(AppError::unavailable("FAKEPAY_DOWN", "fakepay is down"));
@@ -193,6 +203,14 @@ pub async fn provider_ref(app: &TestApp, purchase_id: &str) -> String {
         .fetch_one(&app.core.db)
         .await
         .unwrap()
+}
+
+/// Lets the time pass after which `wallet.checkouts` comes back to every purchase it learned nothing about.
+pub async fn looked_long_ago(app: &TestApp) {
+    sqlx::query("UPDATE wallet_purchases SET checkout_looked_at = checkout_looked_at - interval '2 hours'")
+        .execute(&app.core.db)
+        .await
+        .unwrap();
 }
 
 /// A coin package from the seeded line-up.

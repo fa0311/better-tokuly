@@ -26,6 +26,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokuly_core::{
     bus::Bus,
+    presence::TopicAudience,
     realtime::{control_of, except_of, only_of, topic_subject, user_subject},
 };
 use uuid::Uuid;
@@ -206,28 +207,20 @@ impl Hub {
         })
     }
 
-    /// Connections on this gateway that are members of a route.
-    pub(crate) fn member_count(&self, key: &RouteKey) -> usize {
-        self.routes.get(key).map(|route| route.members.read().len()).unwrap_or(0)
-    }
-
-    /// Connections on this gateway that are members of a route, but those
-    /// signed in as one of `except`.
-    pub(crate) fn member_count_except(&self, key: &RouteKey, except: &HashSet<Uuid>) -> usize {
-        if except.is_empty() {
-            return self.member_count(key);
+    /// Who the members of a route on this gateway are, but `except`.
+    pub(crate) fn audience(&self, key: &RouteKey, except: &HashSet<Uuid>) -> TopicAudience {
+        let mut audience = TopicAudience::default();
+        let Some(route) = self.routes.get(key) else { return audience };
+        for client in route.members.read().values() {
+            match client.user.get() {
+                Some(user) if except.contains(user) => {}
+                Some(user) => {
+                    audience.people.insert(*user);
+                }
+                None => audience.anonymous += 1,
+            }
         }
-        self.routes
-            .get(key)
-            .map(|route| {
-                route
-                    .members
-                    .read()
-                    .values()
-                    .filter(|client| !client.user.get().is_some_and(|user| except.contains(user)))
-                    .count()
-            })
-            .unwrap_or(0)
+        audience
     }
 
     /// Ends every route (gateway shutdown).
