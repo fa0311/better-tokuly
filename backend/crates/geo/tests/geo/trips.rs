@@ -249,6 +249,9 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert_eq!(told[0].data["title"]["ja"].as_str().unwrap(), "aoiさんがカフェに到着したよ！");
     assert_eq!(told[0].data["path"], format!("/map?friend={}", aoi.id));
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
+    // Each change has a higher revision than the one before, so an app keeps the later of two. Read again it is the same.
+    let read_again = get_trip(&ctx, &ren, &trip.id).await.unwrap();
+    assert_eq!([&trip, &halfway, &arrived, &read_again].map(|reading| reading.revision), [1, 2, 3, 3]);
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);
     assert!(ctx.seen_by(&ren, &aoi).await.unwrap().trip_id.is_empty());
@@ -295,7 +298,8 @@ async fn trips_shared_with_everyone_can_be_cancelled_and_replaced() {
     .unwrap();
     assert_eq!(second.mode, TravelMode::TRAVEL_MODE_WALK, "no mode means walking");
     let updates = trip_updates(pushes(&mut rens, QUIET).await);
-    assert!(updates.iter().any(|t| t.id == first.id && t.status == TripStatus::TRIP_STATUS_CANCELLED));
+    let replaced = updates.iter().find(|t| t.id == first.id && t.status == TripStatus::TRIP_STATUS_CANCELLED);
+    assert_eq!(replaced.map(|t| t.revision), Some(first.revision + 1), "later than all said of it before");
     assert!(updates.iter().any(|t| t.id == second.id && t.status == TripStatus::TRIP_STATUS_ACTIVE));
     assert_eq!(
         active_trips(&ctx, &aoi).await.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),

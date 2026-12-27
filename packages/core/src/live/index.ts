@@ -112,6 +112,7 @@ export {
   overlayKindKey,
   overlaySettings,
 } from "./overlays";
+export { asPlayer } from "./player";
 export {
   checkPoll,
   cleanPollText,

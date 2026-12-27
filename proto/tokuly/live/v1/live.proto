@@ -260,6 +260,12 @@ message StreamSummary {
 
 // URLs a player needs. Present while the stream can be watched: LIVE for
 // viewers, and for the owner as soon as the encoder is connected (preview).
+//
+// A player adds `player=<secret>` to the query of `hls_url` and `whep_url`: 32
+// to 64 letters, digits, `-` or `_` that it makes at random for itself and
+// sends again whenever it opens the stream anew. The new session then takes
+// the place of the one before in the viewer count. A signed-in viewer counts
+// once on however many players.
 message Playback {
   // Low-Latency HLS master playlist.
   string hls_url = 1;
@@ -272,10 +278,11 @@ message Playback {
   string dvr_get_url = 4;
   // How far back viewers may rewind; 0 without DVR.
   int32 dvr_window_seconds = 5;
-  // The token inside the URLs above (empty for streams anyone may watch),
-  // for players that send `Authorization: Bearer` instead, and when the
-  // URLs stop working. It is made for the caller alone and short-lived;
-  // ReportWatching returns the next one.
+  // The token inside the URLs above, for players that send `Authorization:
+  // Bearer` instead, and when it runs out: the URLs of a restricted stream
+  // stop working then, those of a stream anyone may watch do not. It says who
+  // the viewer is, is made for the caller alone and short-lived;
+  // ReportWatching returns the next one. Empty for whoever is not signed in.
   string token = 6;
   google.protobuf.Timestamp expires_at = 7;
   // The HLS playlist lists lower qualities beside the stream's own (as long

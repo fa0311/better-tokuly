@@ -423,6 +423,10 @@ impl<'g> Session<'g> {
             let _ = self.client.user.set(claimed.user_id);
             if new_user.is_some() {
                 self.gateway.counters.authenticated_connections.incr();
+                // What it followed as nobody, it follows as this person now.
+                for topic in self.topics.keys() {
+                    self.gateway.audience.touch(topic);
+                }
             }
             self.auth = Some(claimed);
         }

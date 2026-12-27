@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2633_federation_actor_inbox_index.sql`, API `tokuly.federation.v1`
+`2639_federation_actor_said_at.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -150,10 +150,8 @@ the votes until then are in it, so a poll sends at most one every three minutes,
 No vote makes a delivery of its own. They go where an edit of the note goes, and to the servers of those who voted. `updated` is
 only there if the note was edited: Mastodon takes a newer one for an edit. An older `Update` of a note still on its way to a
 server that was down is dropped when there is a newer one (`federation_notes.newest_update`), so old counts never
-arrive after the results. An `Update` of a note waits while its `Create` is still to reach the same inbox, and looks again a
-minute after the next attempt at that; once the `Create` was taken or given up on it goes
-(`after_what_comes_first` in `delivery.rs`). Misskey answers 202 to the `Update` of a poll it does not have, drops it,
-and would show the counts of the later `Create`, none, for good.
+arrive after the results. A vote cast while the poll itself goes out is told like any other (see
+[what is said of a note](#what-is-said-of-a-note-and-when)).
 
 **Who sees the results when** holds on other servers as far as they can keep to it:
 
@@ -173,6 +171,40 @@ counts once. A row goes when the poll ends, or before that with the note, or whe
 stays counted, as one of an erased account of this server does: a count that moves would say who voted. The row of an
 account that is suspended here, or whose server is, stays until the end too: let back in, it cannot vote again. That a server holds the note only because
 somebody there voted (`federation_note_inboxes.by_vote`) is left out of the author's data export.
+
+## What is said of a note, and when
+
+**Nothing before it is published.** Until then a vote, an edit or a withdrawal finds nothing that other servers have. The note
+is looked at once more when it is published (`look_once_more` in `publishing.rs`): one that is no longer everyone's is withdrawn, a
+newer text goes out as an `Update`, and newer counts, or the end, with the next `Update` of the poll, three minutes later. A vote is counted in
+the transaction that asks whether the note is published, so the two take turns (`publishing::lock`).
+
+**One after the other.** Other servers answer before they are done with what they took, and work on several at once. To each
+inbox, a `Create` or `Update` of a note therefore goes a minute after what was said of it before may have been taken
+(`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; an `Update` also waits while the `Create` has only
+failed so far, until that is taken or given up on. Other notes and other inboxes are not held up.
+
+**But a withdrawal does not wait for what was said before.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
+its author's lock goes at once, and what of the note was not sent yet never is. Where the note, or an edit of it, may have been taken in
+the three minutes before, or is being sent, the same `Delete` goes once more when those are over (`until_done_with`,
+`federation_deliveries.once_more`): a server that was not done with the note may have forgotten the first. "May have been
+taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood. A note that comes
+back goes a minute after the last `Delete`, the second one included.
+
+One thing it does wait for: a server that is still to be told of [a new key](#a-replaced-key) would refuse the `Delete` signed with
+it, so there it goes with everything else, ten minutes after that server took the `Update`.
+
+A note that comes back is not seen again on Mastodon: it keeps a `Tombstone` of the address and refuses every later `Create`.
+
+| | Mastodon 5.0.4 | Misskey 2026.12.0 |
+|---|---|---|
+| An `Update` before the `Create` | makes the note of it, if it is less than a day old | drops it: the counts of the `Create` stay |
+| A `Delete` before the `Create` | remembers it for six hours and refuses the `Create` | drops it: the note stays |
+| A `Create` that failed there for a passing reason | | again after 60 to 72 seconds |
+| A second `Delete` | finds no note | finds no note |
+
+The farewell of a whole account (`Delete` of the actor) goes once. Misskey takes nothing signed by an account it was told is
+gone, so a `Create` it tries again after that is refused, and so would a second farewell be; Mastodon deletes the account.
 
 ## Moving an account
 
