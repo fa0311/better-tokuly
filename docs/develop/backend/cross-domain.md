@@ -273,6 +273,7 @@ fit their order; "new" is an entity the transaction creates.
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
+| `live.overlay_address.ended` | `overlay` | the access that ended, then its addresses |
 | `live.owner.suspended` | `user` | the streams of the account |
 | `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |

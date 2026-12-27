@@ -59,6 +59,7 @@ pub mod hooks;
 pub mod ladder;
 pub mod lifecycle;
 pub mod media_server;
+pub mod overlay_addresses;
 pub mod overlays;
 mod place;
 pub mod polls;
@@ -83,7 +84,7 @@ mod stream_svc;
 pub use config::LiveConfig;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
-pub const SEALED: &[tokuly_core::rekey::Sealed] = &[stream_keys::SEALED, overlays::SEALED];
+pub const SEALED: &[tokuly_core::rekey::Sealed] = &[stream_keys::SEALED, overlay_addresses::SEALED];
 
 pub struct LiveInner {
     pub core: Core,
@@ -94,7 +95,7 @@ pub struct LiveInner {
     /// For archives and clips: the server's ffmpeg, and what a video is cut from.
     pub(crate) media: Media,
     /// The widgets of the channels that were recently pushed to.
-    pub(crate) overlay_topics: overlays::TopicCache,
+    pub(crate) overlay_widgets: overlay_addresses::WidgetCache,
     /// Passing the media server's HLS on to players.
     pub(crate) hls: hls::Passing,
     /// Where the fragments of the recordings are.
@@ -131,6 +132,7 @@ impl Live {
         ]);
         overlays::register_guards(&core);
         core.api_tokens.when_access_ends(Arc::new(stream_keys::AccessKeys));
+        core.api_tokens.when_access_ends(Arc::new(overlay_addresses::AccessAddresses));
         if !cfg.media_server_configured() {
             tracing::info!(
                 "no media server configured (TOKULY_MEDIAMTX_API_URL): streams can be managed but not go on air"
@@ -143,7 +145,7 @@ impl Live {
             cfg,
             wallet,
             media,
-            overlay_topics: Default::default(),
+            overlay_widgets: Default::default(),
             hls,
             recorded: dvr::Recorded::new(),
             reconcile_runs: Default::default(),

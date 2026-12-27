@@ -21,7 +21,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   credentials (`oat`, `ort`, `oac`, `odc`) carry the `oauth-as` credential. Only a keyed hash is stored (OAuth records
   sealed). A webhook's signing secret has the standard's form (`whsec_…`) and is stored encrypted.
 - **Scopes** are `<domain>:<power>`. The powers are `read`, `write` (which includes `read`), and one with a name of its
-  own where writing leaves something out (`live:broadcast`), which includes nothing and is included in nothing: an
+  own where writing leaves something out (`live:broadcast`, `live:manage`), which includes nothing and is included in nothing: an
   application asks for each beside the others. What each RPC needs is listed RPC by RPC in
   `tokuly_core::api_access`; an RPC not listed cannot be called with a token (`TOKEN_NOT_ALLOWED`), and a test walks
   the descriptor set and fails for any RPC without a line. The catalogue with the wording shown to people is
@@ -38,10 +38,9 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
   personal or bot token with the scope can: having the host of a webhook proved.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
-  obtaining or minting a credential (signing in, passwords, devices, overlay widgets, the audio of a space
-  or hangout; a call's is handed to a token with `chat:write`, a stream key to one with `live:broadcast`), appointing a
-  stream's moderators, consent (to an application, an AI, training), the account itself (its age, export, deletion,
-  move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history
+  obtaining or minting a credential (signing in, passwords, devices, the audio of a space or hangout; a call's
+  is handed to a token with `chat:write`, a stream key to one with `live:broadcast`, the address of an overlay to one with
+  `live:manage`), consent (to an application, an AI, training), the account itself (its age, export, deletion, move), money in or out, a mission's reward ([below](#coins-a-token-brings-in)), SOS, secret talks, location history
   from before Tokuly, running applications and bots (webhooks a token sets up for itself, [below](#webhooks)), revealing
   an anonymous author, and everything staff. Which RPCs those are is said once, in the table; the
   reference shows it for every RPC (`ReferenceService`, the web's `/docs/api`), so no document lists them.
@@ -51,7 +50,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   opened, or their age.
 - No token is handed a playback token for a restricted stream. `live:read` and `spaces:read` show who is inside and are
   marked sensitive.
-- **What was handed out ends with the access**: a stream key, a webhook ([where an access ends](#where-an-access-ends)).
+- **What was handed out ends with the access**: a stream key, the address of an overlay, a webhook ([where an access ends](#where-an-access-ends)).
 - **What an application asks for bounds what its tokens hold.** A scope it stops asking for, at its registration or in its
   mini app's manifest, is held by none of its tokens from then on, those issued before included; the consent keeps it.
 - **Caching and revocation.** A verdict on a token is kept briefly (`dev:tok:<hash>`, `tokuly_core::cache::ReadThrough`);
@@ -243,8 +242,8 @@ milliseconds; `props = { procedure, error }`; no owner). `UsageService.GetUsage`
 
 ### Where an access ends
 
-What a domain hands out to a credential and works without it afterwards (a stream key, a webhook's address) would outlive
-the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it:
+What a domain hands out to a credential and works without it afterwards (a stream key, the address of an
+overlay, a webhook's address) would outlive the access. So every way an access ends passes one place, `core.api_tokens.end_access`, in the transaction that ends it:
 each domain that hands something out registers a `HandedOut` there (`when_access_ends`) and ends what it gave. No event
 and no timer is involved. It is told the credentials (`ApiToken::id`), what is left to them (nothing, nothing while
 suspended, or fewer scopes) and who did it, which decides only whether the person has to be told.

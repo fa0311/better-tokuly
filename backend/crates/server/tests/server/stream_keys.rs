@@ -25,16 +25,16 @@ const BACK: &str = "https://studio.example/back";
 /// One test at a time: a look at the media server is about every stream of the database.
 static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-struct World {
-    app: TestApp,
+pub(crate) struct World {
+    pub(crate) app: TestApp,
     dev: Dev,
-    live: Live,
+    pub(crate) live: Live,
     http: axum::Router,
     _alone: tokio::sync::MutexGuard<'static, ()>,
 }
 
 impl World {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         Self::start_with(format!("http://{}", tokuly_testkit::nobody_listens())).await
     }
 
@@ -74,28 +74,33 @@ impl World {
         Self { app, dev, live, http, _alone: alone }
     }
 
-    async fn call(&self, by: &TestUser, method: &str, request: Value) -> Value {
+    pub(crate) async fn call(&self, by: &TestUser, method: &str, request: Value) -> Value {
         self.app.call(&format!("tokuly.{method}"), Some(by), &request).await.unwrap_or_else(|e| panic!("{method}: {e}"))
     }
 
-    async fn refusal(&self, by: &TestUser, method: &str, request: Value) -> String {
+    pub(crate) async fn refusal(&self, by: &TestUser, method: &str, request: Value) -> String {
         let answer: Result<Value, _> = self.app.call(&format!("tokuly.{method}"), Some(by), &request).await;
         answer.expect_err(method).reason
     }
 
-    /// A stream of `owner` on a channel of its own that waits for its encoder: `(id, short_id)`.
-    async fn stream(&self, owner: &TestUser) -> (String, String) {
+    /// A new channel of `owner`.
+    pub(crate) async fn channel(&self, owner: &TestUser) -> String {
         let handle = format!("ch{}", tokuly_core::ids::random_base62(10).to_ascii_lowercase());
         let channel = json!({ "handle": handle, "name": "Channel" });
         let channel = self.call(owner, "video.v1.ChannelService/CreateChannel", channel).await;
-        let stream = json!({ "channelId": channel["channel"]["summary"]["id"], "title": "On air" });
+        channel["channel"]["summary"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// A stream of `owner` on a channel of its own that waits for its encoder: `(id, short_id)`.
+    pub(crate) async fn stream(&self, owner: &TestUser) -> (String, String) {
+        let stream = json!({ "channelId": self.channel(owner).await, "title": "On air" });
         let stream = self.call(owner, "live.v1.LiveStreamService/CreateStream", stream).await;
         let summary = &stream["stream"]["summary"];
         (summary["id"].as_str().unwrap().to_owned(), summary["shortId"].as_str().unwrap().to_owned())
     }
 
     /// `person` with a personal token of theirs that holds `scopes`, and its ID.
-    async fn token(&self, person: &TestUser, scopes: &[&str]) -> (TestUser, String) {
+    pub(crate) async fn token(&self, person: &TestUser, scopes: &[&str]) -> (TestUser, String) {
         let created =
             self.call(person, "dev.v1.TokenService/CreateToken", json!({ "name": "obs", "scopes": scopes })).await;
         let token = created["secret"].as_str().unwrap().to_owned();
@@ -103,7 +108,7 @@ impl World {
     }
 
     /// An application of `owner` that may ask for `scopes`.
-    async fn application(&self, owner: &TestUser, scopes: &[&str]) -> String {
+    pub(crate) async fn application(&self, owner: &TestUser, scopes: &[&str]) -> String {
         let app = json!({ "name": "Studio", "redirectUris": [BACK], "scopes": scopes,
             "clientType": "APP_CLIENT_TYPE_PUBLIC" });
         let created = self.call(owner, "dev.v1.AppService/CreateApp", app).await;
@@ -111,7 +116,7 @@ impl World {
     }
 
     /// `person` with an access token of the application, which they allow `scope` on the consent screen.
-    async fn allow(&self, person: &TestUser, app_id: &str, scope: &str) -> TestUser {
+    pub(crate) async fn allow(&self, person: &TestUser, app_id: &str, scope: &str) -> TestUser {
         let tokens = self.authorize(person, app_id, scope).await;
         let token = tokens["access_token"].as_str().unwrap_or_else(|| panic!("{tokens}")).to_owned();
         TestUser { token, ..person.clone() }
@@ -170,7 +175,7 @@ impl World {
     }
 
     /// One statement with an ID or a connection in it.
-    async fn db(&self, statement: &'static str, of: &str) {
+    pub(crate) async fn db(&self, statement: &'static str, of: &str) {
         sqlx::query(statement).bind(of).execute(&self.app.core.db).await.unwrap();
     }
 
@@ -203,7 +208,7 @@ impl World {
     }
 
     /// A bot of `owner` with a token that holds `scopes`, and the token's ID.
-    async fn bot(&self, owner: &TestUser, scopes: &[&str]) -> (TestUser, String) {
+    pub(crate) async fn bot(&self, owner: &TestUser, scopes: &[&str]) -> (TestUser, String) {
         let handle = format!("caster_{}", tokuly_core::ids::random_base62(6).to_lowercase());
         let bot = json!({ "handle": handle, "displayName": "Caster" });
         let bot = self.call(owner, "dev.v1.BotService/CreateBot", bot).await;
@@ -225,11 +230,11 @@ impl World {
         self.live.go_live(stream.parse().unwrap()).await.unwrap().expect("on air");
     }
 
-    async fn revoke(&self, by: &TestUser, token: &str) {
+    pub(crate) async fn revoke(&self, by: &TestUser, token: &str) {
         self.call(by, "dev.v1.TokenService/RevokeToken", json!({ "tokenId": token })).await;
     }
 
-    async fn withdraw(&self, by: &TestUser, app: &str) {
+    pub(crate) async fn withdraw(&self, by: &TestUser, app: &str) {
         self.call(by, "dev.v1.AuthorizationService/RevokeAuthorizedApp", json!({ "appId": app })).await;
     }
 
@@ -256,10 +261,31 @@ impl World {
         self.dev.on_account_event(&removed).await.unwrap();
     }
 
-    /// Hands the live domain every end of a key so far, as its consumer would: some again.
-    async fn deliver(&self) {
-        for event in self.app.events("live.stream_key.ended").await {
-            self.live.handle_event(event).await.expect("the live domain takes it");
+    /// Hands the live domain every end of a key and of an address so far, as its consumer would: some again.
+    pub(crate) async fn deliver(&self) {
+        for topic in ["live.stream_key.ended", "live.overlay_address.ended"] {
+            for event in self.app.events(topic).await {
+                self.live.handle_event(event).await.expect("the live domain takes it");
+            }
+        }
+    }
+
+    /// The token in the address `by` is told of the first overlay of the channel.
+    pub(crate) async fn overlay(&self, by: &TestUser, channel: &str) -> String {
+        let listed = self.call(by, "live.v1.OverlayService/ListOverlays", json!({ "channelId": channel })).await;
+        listed["overlays"][0]["token"].as_str().expect("an overlay's token").to_owned()
+    }
+
+    /// Whether the page of an overlay with this token opens, and on which topic.
+    pub(crate) async fn page(&self, token: &str) -> Option<String> {
+        let request = json!({ "token": token });
+        let answer: Result<Value, _> = self.app.call("tokuly.live.v1.OverlayService/GetOverlay", None, &request).await;
+        match answer {
+            Ok(page) => Some(page["realtimeTopic"].as_str().unwrap().to_owned()),
+            Err(refused) => {
+                assert_eq!(refused.reason, "OVERLAY_NOT_FOUND");
+                None
+            }
         }
     }
 }
@@ -329,15 +355,15 @@ const ENDS: &[(&str, bool)] = &[
     ("everybody's revoked", false),
 ];
 
-/// Whichever way the access ends, its key opens nothing from that moment on: before any event is delivered and any job
-/// runs. The person's key is what it was, and they can go on with it. (Every way there is, those of mini apps with them,
+/// Whichever way the access ends, its key and its address of an overlay open nothing from that moment on: before any
+/// event is delivered and any job runs. The person's are what they were, and they can go on with it. (Every way there is, those of mini apps with them,
 /// is held against the one place it passes by `tokuly-dev`'s `access_ends`.)
 #[tokio::test]
-async fn a_key_ends_with_its_access_at_once_and_the_persons_own_stays() {
+async fn a_key_and_an_overlays_address_end_with_their_access_at_once_and_the_persons_own_stay() {
     let w = World::start().await;
     for (end, by_them) in ENDS {
         let (alice, dana, mia) = (w.app.user("alice").await, w.app.user("dana").await, w.app.user("mia").await);
-        let scopes = ["live:broadcast", "live:write", "video:write"];
+        let scopes = ["live:broadcast", "live:manage", "live:write", "video:write"];
         let (app, refresh) = (w.application(&dana, &scopes).await, std::cell::OnceCell::new());
         let (holder, token) = if end.starts_with("bot") {
             w.bot(&alice, &scopes).await
@@ -356,6 +382,12 @@ async fn a_key_ends_with_its_access_at_once_and_the_persons_own_stays() {
         let key = w.key(&holder, &stream).await;
         assert!(w.connects(&short_id, &key, "app").await, "{end}");
         w.on_air(&stream).await;
+        let channel = w.channel(&holder).await;
+        let overlay = json!({ "channelId": channel, "kind": "OVERLAY_KIND_CHAT_BOX", "name": "Chat" });
+        w.call(&holder, "live.v1.OverlayService/CreateOverlay", overlay).await;
+        let own_address = if bot { None } else { Some(w.overlay(&alice, &channel).await) };
+        let address = w.overlay(&holder, &channel).await;
+        let topic = w.page(&address).await.expect("it stands");
 
         let bot_request = json!({ "botId": holder.id });
         match *end {
@@ -402,6 +434,11 @@ async fn a_key_ends_with_its_access_at_once_and_the_persons_own_stays() {
             _ => drop(w.dev.revoke_every_token(chrono::Utc::now()).await.unwrap()),
         }
         assert!(!w.opens(&short_id, &key).await, "{end}: the key of the access");
+        assert!(!w.app.core.topic_guards.may_subscribe(None, &topic).await.unwrap(), "{end}: its topic");
+        assert_eq!(w.page(&address).await, None, "{end}: its address of the overlay");
+        if let Some(own) = &own_address {
+            assert!(w.page(own).await.is_some() && &w.overlay(&alice, &channel).await == own, "{end}");
+        }
         // What ends without anything happening is found while it publishes, by the next look.
         w.look(&[(&short_id, "app")]).await;
         assert_eq!(w.keys(&stream).await, (0, !bot), "{end}");

@@ -1,6 +1,6 @@
 # live — streaming
 
-Crate `tokuly-live`, migrations `0900_live.sql` to `0912_live_stream_keys.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
+Crate `tokuly-live`, migrations `0900_live.sql` to `0913_live_overlay_addresses.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
 `LivePollService`, `LiveGiftService`, `ClipService`, `OverlayService`, `LiveAnalyticsService`; realtime `LiveEvent`).
 Depends on `identity`, `social`, `media`, `stamp`, `wallet` and `video`. The media server is MediaMTX
 (`infra/mediamtx/mediamtx.yml`, pinned in `compose.yaml`).
@@ -238,9 +238,10 @@ words, restrictions, link policy).
 ### Realtime topics
 
 - `live:<stream id>`: whoever may open the stream (guests for PUBLIC, NO_FEED and UNLISTED streams).
-- `overlay:<topic key>`: a widget's topic; the key is derived from the widget's token with a keyed hash and returned by
+- `overlay:<topic key>`: a widget's topic; one for each [address](#overlay-addresses) of a widget; the key is derived from its token with a keyed hash and returned by
   `GetOverlay.realtime_topic`, the token itself never appears in a topic name, and clients never build the name from
-  the token. After a rotation nothing is published to the old topic; after `overlay_changed { revoked }` it is closed.
+  the token. When an address ends, nothing is published to its topic any more; after `overlay_changed { revoked }` it is
+  closed.
   The kind is open to anyone (`TopicGuards::open_to_anyone`): OBS follows it without an account, on servers that keep
   guests out too.
 
@@ -255,13 +256,12 @@ a publication can let that one line through.
 
 ### API tokens
 
-Developer-platform tokens carry `live:read`, `live:write` and `live:broadcast` (all sensitive), with `social:read`,
+Developer-platform tokens carry `live:read`, `live:write`, `live:broadcast` and `live:manage` (all sensitive), with `social:read`,
 `wallet:read` and `wallet:write` for the RPCs that cross into those domains (`ListFriendStreams`, `ListSentGifts`,
 `ListReceivedGifts`, `SendGift`); the per-RPC table is `tokuly_core::api_access`. `live:broadcast` is having a
-stream key, going on air and raids: what viewers are shown, which `live:write` says it does not touch. A
-bot's token may hold it, as `live:write`, for the bot's own channels. A session is required for appointing and
-dismissing moderators (power that outlasts the token) and managing overlays (whose answers contain the widget's
-secret). Playback tokens never go to an API token: `GetStream`, `ReportWatching` and owner answers carry `playback`
+stream key, going on air and raids: what viewers are shown. `live:manage` is appointing and dismissing moderators, who
+stay when the token is gone, and everything about overlays, whose answers contain a widget's address. `live:write` says
+that it does none of this. A bot's token may hold each of them, for the bot's own channels. Playback tokens never go to an API token: `GetStream`, `ReportWatching` and owner answers carry `playback`
 for a token caller only when the stream is on air and open to everyone.
 
 ### Stream keys
@@ -289,6 +289,22 @@ Whoever has a stream key broadcasts as the streamer, so a key is a credential of
 The person is told (`live.stream_key`) when an application's or a token's key ended **on air** and they did not end it
 themselves: that it no longer broadcasts, and that they can go on with their own key, in the studio of the stream. For a
 bot its owner is told, who has no access to the stream itself: that the bot is off the air, and where its tokens are.
+
+### Overlay addresses
+
+Whoever has the address of a widget sees it (the chat, gifts, goals) without a sign-in, so an address belongs to one
+access as a stream key does (`live_overlay_addresses`):
+
+- **Every access has its own.** The person has theirs. A token, and an authorization of an application, with
+  `live:manage` gets another the first time an answer carries one (`ListOverlays`, `CreateOverlay`, `UpdateOverlay`,
+  `RotateOverlayToken`). Neither is told the other's, and `RotateOverlayToken` replaces only the caller's. All of them
+  show the same widget and hear the same, each on a topic of its own; deleting the widget ends them all.
+- **An address ends with its access, at once** and whoever ended it: `AccessAddresses` deletes it in the transaction
+  that ends the access, a suspended one too, which gets others afterwards. The page behind it is told to stop
+  (`live.overlay_address.ended`). What ends without anything happening (a token past its time) is asked about when the
+  page is opened or subscribes, and whenever the widgets of the channel are looked up to send them something, every few
+  seconds at most.
+- A widget an application made stays the streamer's, with an address of their own in the studio.
 
 ## For other domains
 
@@ -358,6 +374,7 @@ what it names is gone:
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
   bookkeeping with the user's ID nulled, once those an earlier release left unfinished are settled or dropped.
 - `live.stream_key.ended` — its own: disconnects who publishes with a key that ended.
+- `live.overlay_address.ended` — its own: tells the page behind an address that ended to stop, and closes its topic.
 - `identity.user.banned` / `.unbanned` — only a signal to look: `live_streams.suspended` follows whether the account is
   banned now. Streams, and the clips cut from the account's channels, leave or return to search; a stream on air ends.
 - `social.user.blocked` — moderator appointments and reminders between the two are removed and the blocked person's

@@ -43,11 +43,12 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, Archive, ArchiveJob,
         CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged,
         ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
-        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OWNER_SUSPENDED, OwnerSuspended, STREAM_KEY_ENDED,
-        STREAM_STARTED, StreamEvent, StreamKeyEnded, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
-        UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OVERLAY_ADDRESS_ENDED, OWNER_SUSPENDED,
+        OverlayAddressEnded, OwnerSuspended, STREAM_KEY_ENDED, STREAM_STARTED, StreamEvent, StreamKeyEnded,
+        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
+        VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
-    overlays, search,
+    overlay_addresses, overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, Aftermath, StreamRow, stream_columns},
 };
 
@@ -230,6 +231,7 @@ impl Live {
                     STREAM_STARTED,
                     GIFT_SENT,
                     STREAM_KEY_ENDED,
+                    OVERLAY_ADDRESS_ENDED,
                 ],
                 ConsumeOptions::default(),
                 live.core.shutdown.clone(),
@@ -283,6 +285,11 @@ impl Live {
                     Some(stream) => self.send_away(&stream).await.map(drop),
                     None => Ok(()),
                 }
+            }
+            OVERLAY_ADDRESS_ENDED => {
+                let ended: OverlayAddressEnded = event.data()?;
+                self.close_addresses(ended.channel_id, ended.overlay_id, &[ended.topic_key]).await;
+                Ok(())
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             CHANNEL_DELETED => {
@@ -742,10 +749,10 @@ impl Live {
             };
         // Subscriber goals follow the channel's count whether or not it is on air.
         overlays::push_goal_progress(self, subscribed.channel_id).await;
-        let has_alert_box = overlays::topics(self, subscribed.channel_id)
+        let has_alert_box = overlay_addresses::widgets(self, subscribed.channel_id)
             .await?
             .iter()
-            .any(|(kind, _)| *kind == overlays::KIND_ALERT_BOX);
+            .any(|widget| widget.kind == overlays::KIND_ALERT_BOX);
         if first && has_alert_box {
             let user = tokuly_identity::summary(core, subscribed.user_id).await?;
             let alert = Alert {

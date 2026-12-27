@@ -737,11 +737,13 @@ service LiveChatService {
   rpc ListChatRestrictions(ListChatRestrictionsRequest) returns (ListChatRestrictionsResponse);
   // Appoints a moderator of a channel's chats (at most 50): a subscriber
   // of the channel or a friend of the streamer. Streamer only. The user is
-  // notified (`live.moderator`).
+  // notified (`live.moderator`). An API token needs the scope `live:manage`;
+  // the appointment outlasts it.
   // Errors: CHANNEL_NOT_FOUND, USER_NOT_FOUND, MODERATOR_NOT_ELIGIBLE,
   // MODERATOR_LIMIT_REACHED, CANNOT_MODERATE_SELF.
   rpc AddModerator(AddModeratorRequest) returns (AddModeratorResponse);
-  // Dismisses a moderator. Streamer, or the moderator stepping down.
+  // Dismisses a moderator. Streamer, or the moderator stepping down. An API
+  // token needs the scope `live:manage`.
   // Errors: CHANNEL_NOT_FOUND.
   rpc RemoveModerator(RemoveModeratorRequest) returns (RemoveModeratorResponse);
   // A channel's moderators. Streamer and moderators.
@@ -1372,7 +1374,11 @@ message ListClipsResponse {
 
 // Widgets for OBS: browser sources that show the chat, alerts, a goal or
 // the open poll on top of the broadcast. Each widget is opened with an
-// unguessable token instead of a sign-in.
+// unguessable token instead of a sign-in. An API token manages them with the
+// scope `live:manage`. Every access has a token of its own for each widget
+// (the person theirs, each API token and each authorized application another):
+// `Overlay.token` and `Overlay.url` are the caller's, and stop working at once
+// when that access ends. All of them show the same widget.
 service OverlayService {
   // The built-in styles per kind of widget. Anonymous callers allowed.
   rpc ListOverlayPresets(ListOverlayPresetsRequest) returns (ListOverlayPresetsResponse);
@@ -1388,10 +1394,11 @@ service OverlayService {
   // Changes a widget; open widgets reload. Unset fields stay.
   // Errors: OVERLAY_NOT_FOUND, plus the validation errors of CreateOverlay.
   rpc UpdateOverlay(UpdateOverlayRequest) returns (UpdateOverlayResponse);
-  // Deletes a widget of the caller; its URL stops working.
+  // Deletes a widget of the caller; all its URLs stop working.
   // Errors: OVERLAY_NOT_FOUND.
   rpc DeleteOverlay(DeleteOverlayRequest) returns (DeleteOverlayResponse);
-  // Gives a widget a new token: its old URL stops working.
+  // Gives the caller a new token for a widget: their old URL stops working,
+  // and nobody else's changes.
   // Errors: OVERLAY_NOT_FOUND.
   rpc RotateOverlayToken(RotateOverlayTokenRequest) returns (RotateOverlayTokenResponse);
   // What an open widget needs, by its token: configuration, resolved CSS,
@@ -1490,7 +1497,7 @@ message Overlay {
   // load anything (`@import`, `url()`, fonts) or contain escapes.
   string custom_css = 6;
   OverlaySettings settings = 7;
-  // The secret, and the page to add to OBS as a browser source.
+  // The caller's secret, and the page to add to OBS as a browser source.
   string token = 8;
   string url = 9;
   google.protobuf.Timestamp created_at = 10;
