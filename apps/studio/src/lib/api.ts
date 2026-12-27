@@ -11,6 +11,7 @@ import {
 } from "@tokuly/api";
 import { API_URL } from "./config";
 import { refreshTokenStore } from "./desktop";
+import { asNobody } from "./end-session";
 import i18n from "./i18n";
 
 /**
@@ -25,6 +26,7 @@ export const api: Api = createApi({
   refreshTokenStore,
   fetch: (input, init) => globalThis.fetch(input, { ...init, credentials: "omit" }),
   language: () => i18n.language,
+  versionGate: asNobody.versionGate,
 });
 
 export const authClient = () => api.service(identity.AuthService);

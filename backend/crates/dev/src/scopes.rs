@@ -269,8 +269,8 @@ const DOMAINS: &[Domain] = &[
             "See your level, XP, missions, badges, streaks and leaderboards",
         ),
         write: Some((
-            "ミッションの入れ替え、バッジと称号の表示設定（報酬の受け取りとストリーク復活にはコインの許可も必要だよ）",
-            "Reroll missions, choose the badges and title you show (claiming rewards and restoring a streak also need the coin permission)",
+            "ミッションの入れ替え、バッジと称号の表示設定（ストリーク復活にはコインの許可も必要だよ。ミッションの報酬は受け取れないよ）",
+            "Reroll missions, choose the badges and title you show (restoring a streak also needs the coin permission; never collects a mission's reward)",
         )),
     },
     Domain {
@@ -585,6 +585,7 @@ mod tests {
         assert!(en("geo:write").contains("Never sends or ends an SOS"));
         assert!(en("identity:write").contains("linked services"));
         assert!(en("wallet:write").contains("never buys coins or cashes out"));
+        assert!(en("quest:write").contains("never collects a mission's reward"));
         assert!(find("notes:read").unwrap().sensitive && en("notes:read").contains("places"));
     }
 

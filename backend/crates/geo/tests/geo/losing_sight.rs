@@ -340,3 +340,52 @@ async fn a_timed_rule_that_ends_takes_the_trip_away() {
         assert!(matches!(&told[..], [(id, _, true)] if *id == trip.id), "{default:?}, {sweep}: {told:?}");
     }
 }
+
+/// Read at the moment it ends: the reader gets it as it ended, and is not kept as somebody who has it.
+#[tokio::test]
+async fn a_trip_read_while_it_ends_stays_on_nobodys_map() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let trip = set_out(&ctx, &aoi, far(home)).await;
+    let id = Uuid::parse_str(&trip.id).unwrap();
+    sql(&ctx, "UPDATE geo_trips SET seen_by = '{}' WHERE id = $1", id).await;
+    // The read waits for the row to write down that Ren has it, and the trip ends meanwhile.
+    let mut held = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("UPDATE geo_trips SET status = 3, ended_at = now(), revision = revision + 1 WHERE id = $1")
+        .bind(id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *held).await.unwrap();
+    let ends = async {
+        ctx.app.once_blocked(&[holder], 1).await;
+        held.commit().await.unwrap();
+    };
+    let (listed, ()) = tokio::join!(lists(&ctx, &ren), ends);
+    assert!(listed.is_empty());
+    let seen_by: Vec<Uuid> = sqlx::query_scalar("SELECT seen_by FROM geo_trips WHERE id = $1")
+        .bind(id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(seen_by.is_empty());
+}
+
+/// An account that goes takes the trips towards it along: no pin names one of them.
+#[tokio::test]
+async fn the_pin_of_whoever_was_on_the_way_to_a_deleted_account_names_no_trip() {
+    let ctx = start().await;
+    let (aoi, kai) = (ctx.app.user("aoi").await, ctx.app.user("kai").await);
+    ctx.befriend(&aoi, &kai).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    ctx.at(&kai, offset(home, 0.0, 4_000.0)).await;
+    let trip = set_out(&ctx, &aoi, Target::UserId(kai.id.to_string())).await;
+    let names = async || ctx.my_location(&aoi).await.location.into_option().unwrap().trip_id;
+    assert_eq!(names().await, trip.id);
+    ctx.deliver("identity.user.deleted", kai.id, json!({ "user_id": kai.id })).await;
+    assert_eq!(names().await, "");
+}
