@@ -17,6 +17,7 @@ mod history;
 mod hooks;
 mod imports;
 mod locations;
+mod losing_sight;
 mod outage;
 mod place_audience;
 mod places;
