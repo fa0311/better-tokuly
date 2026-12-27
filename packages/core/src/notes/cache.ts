@@ -84,7 +84,7 @@ export function withNumbersOf(note: notes.Note, fresh: notes.Note): notes.Note {
   return { ...note, counters: fresh.counters, countersApart: fresh.countersApart };
 }
 
-export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount";
+export type NoteCounter = "likeCount" | "renoteCount" | "replyCount" | "quoteCount" | "clipCount";
 
 /**
  * The note with pushed counters. Those are everybody's: the viewer's own are as far from them as the
@@ -103,6 +103,7 @@ export function withPushedCounters(note: notes.Note, open: notes.NoteCounters): 
     renoteCount: own("renoteCount"),
     replyCount: own("replyCount"),
     quoteCount: own("quoteCount"),
+    clipCount: own("clipCount"),
   });
 }
 

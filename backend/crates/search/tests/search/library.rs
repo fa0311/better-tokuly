@@ -11,7 +11,7 @@ use tokuly_core::{
     hashtags::{Extra, HashtagSource},
     outbound::{Localized, SearchDoc},
     prelude::*,
-    subject::{Seen, ShownNow, SubjectInfo, SubjectResolver},
+    subject::{Numbers, Seen, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::common::SubjectType;
 use tokuly_search::kinds::{self, KINDS};
@@ -23,7 +23,8 @@ pub struct Library {
     owners: Mutex<HashMap<Uuid, Uuid>>,
     kept_from_all: Mutex<HashSet<Uuid>>,
     kept_from: Mutex<HashSet<(Uuid, Uuid)>>,
-    shown_now: Mutex<HashMap<Uuid, ShownNow>>,
+    pictures: Mutex<HashMap<Uuid, String>>,
+    numbers: Mutex<HashMap<Uuid, Numbers>>,
     /// The content warnings over what is published.
     pub warnings: tokuly_testkit::Warned,
     /// How often a domain was asked what is there.
@@ -55,8 +56,12 @@ impl Library {
         self.kept_from.lock().unwrap().insert((id, viewer));
     }
 
-    pub fn show(&self, id: Uuid, now: ShownNow) {
-        self.shown_now.lock().unwrap().insert(id, now);
+    pub fn picture(&self, id: Uuid, url: &str) {
+        self.pictures.lock().unwrap().insert(id, url.to_owned());
+    }
+
+    pub fn number(&self, id: Uuid, name: &str, number: i32) {
+        self.numbers.lock().unwrap().insert(id, Numbers::from_iter([(name.to_owned(), number.into())]));
     }
 
     fn there(&self, ids: &[Uuid], viewer: Option<Uuid>) -> Seen {
@@ -100,9 +105,14 @@ impl SubjectResolver for Shelf {
         Ok(self.library.there(ids, viewer))
     }
 
-    async fn shown_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, ShownNow>> {
-        let shown = self.library.shown_now.lock().unwrap();
-        Ok(ids.iter().filter_map(|id| Some((*id, shown.get(id)?.clone()))).collect())
+    async fn pictures_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, String>> {
+        let pictures = self.library.pictures.lock().unwrap();
+        Ok(ids.iter().filter_map(|id| Some((*id, pictures.get(id)?.clone()))).collect())
+    }
+
+    async fn numbers_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let numbers = self.library.numbers.lock().unwrap();
+        Ok(ids.iter().filter_map(|id| Some((*id, numbers.get(id)?.clone()))).collect())
     }
 
     async fn behind_warning(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Localized>> {

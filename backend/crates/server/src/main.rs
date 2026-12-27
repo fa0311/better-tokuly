@@ -39,6 +39,8 @@ use tokuly_core::{
 
 #[cfg(test)]
 mod anonymous_cases;
+#[cfg(test)]
+mod answered_again;
 mod api_version;
 mod app;
 mod bot_lookups;
@@ -63,6 +65,8 @@ mod healthcheck;
 mod one_tokuly;
 #[cfg(test)]
 mod person_reach;
+#[cfg(test)]
+mod reported_files;
 mod settings;
 #[cfg(test)]
 mod staff_changes;

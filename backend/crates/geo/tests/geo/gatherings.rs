@@ -399,3 +399,38 @@ async fn silent_members_are_taken_out_by_the_sweeper() {
     let _: StopSharingResponse = ctx.location("StopSharing", &mio, &StopSharingRequest::default()).await.unwrap();
     assert!(gatherings(&ctx, &kai).await.is_empty());
 }
+
+/// Banned, one is with nobody; back, one is found with the same friends again.
+#[tokio::test]
+async fn whoever_comes_back_from_a_ban_is_in_a_gathering_again() {
+    let ctx = start_with(tokuly_geo::GeoConfig { gathering_seconds: 60, ..Default::default() }).await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let (spot, t) = (somewhere(), Utc::now());
+    seen_at(&ctx, &aoi, spot, t, &[290, 260, 230]).await;
+    seen_at(&ctx, &ren, spot, t, &[290, 260, 230]).await;
+    // Each has been near the other for a minute, by their own phone.
+    seen_at(&ctx, &aoi, spot, t, &[214]).await;
+    seen_at(&ctx, &ren, spot, t, &[155]).await;
+    seen_at(&ctx, &aoi, spot, t, &[150]).await;
+    assert_eq!(gatherings(&ctx, &ren).await.len(), 1);
+
+    let set_banned = async |banned: bool| {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(aoi.id)
+            .bind(banned)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let topic = if banned { "identity.user.banned" } else { "identity.user.unbanned" };
+        ctx.deliver(topic, aoi.id, serde_json::json!({ "user_id": aoi.id })).await;
+    };
+    set_banned(true).await;
+    assert!(gatherings(&ctx, &ren).await.is_empty());
+    set_banned(false).await;
+    // (Who is near is asked once an upload.)
+    for ago in [130, 100, 70, 40, 10] {
+        seen_at(&ctx, &aoi, spot, t, &[ago]).await;
+    }
+    assert_eq!(gatherings(&ctx, &ren).await.len(), 1);
+}

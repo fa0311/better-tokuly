@@ -25,9 +25,8 @@ import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
 import { CheckRow, TextInput } from "#/components/fields";
 import { LoadFailed } from "#/components/load-failed";
-import { RECORDING_BOX, Recording } from "#/components/recording";
+import { Recording } from "#/components/recording";
 import { clipClient, videoClient } from "#/lib/api";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 
 /** Cuts a clip of up to a minute out of a stream on air or its archive, as on the web. */
@@ -62,7 +61,7 @@ function Editor({ stream, onMade }: { stream: live.Stream; onMade(clipId: string
   // The stream may end, or get new playback links, while the clip is being cut.
   const [{ source, dvrUrl, startedAt }] = useState(() => ({
     source: clipSourceOf(stream),
-    dvrUrl: stream.playback?.dvrGetUrl ?? "",
+    dvrUrl: stream.playback?.dvrUrl ?? "",
     startedAt: stream.summary?.startedAt ? toMillis(stream.summary.startedAt) : 0,
   }));
   const title = stream.summary?.title ?? "";
@@ -190,15 +189,7 @@ function FromLive({
   const url = clipRecordingUrl(dvrUrl, startedAt, played);
   return (
     <div className="flex flex-col gap-3" data-testid="clip-editor">
-      <video
-        key={url}
-        src={url}
-        controls
-        playsInline
-        aria-label={title}
-        className={cn(RECORDING_BOX, "rounded-control bg-black")}
-        data-testid="recording"
-      />
+      <Recording source={{ hlsUrl: url, mp4Url: "" }} title={title} />
       <Button
         className="self-start"
         variant="secondary"

@@ -64,7 +64,8 @@ use crate::{
 
 /// What the source is called in addresses.
 const SOURCE: &str = "source";
-const PLAYLIST: &str = "index.m3u8";
+pub(crate) const PLAYLIST: &str = "index.m3u8";
+pub(crate) const PLAYLIST_TYPE: &str = "application/vnd.apple.mpegurl";
 /// How long a session that was let in is not asked about again.
 const ADMITTED_FOR: Duration = Duration::from_secs(5);
 /// A session unused for this long is over.
@@ -327,7 +328,7 @@ impl Live {
             .ignore()
             .query_async::<()>(&mut self.core.cache.conn())
             .await?;
-        Ok(answer("application/vnd.apple.mpegurl", "no-store", Body::from(body)))
+        Ok(answer(PLAYLIST_TYPE, "no-store", Body::from(body)))
     }
 
     /// Sends a player to the media server, which has the source alone.
@@ -399,11 +400,11 @@ fn sized(source: &mut MasterPlaylist, (width, height): (u32, u32)) {
     }
 }
 
-fn answer(kind: &'static str, cache: &'static str, body: Body) -> Response {
+pub(crate) fn answer(kind: &'static str, cache: &'static str, body: Body) -> Response {
     ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, cache)], body).into_response()
 }
 
-fn or_failed(result: AppResult<Response>) -> Response {
+pub(crate) fn or_failed(result: AppResult<Response>) -> Response {
     result.unwrap_or_else(|error| {
         tracing::error!(%error, "live playback failed");
         StatusCode::SERVICE_UNAVAILABLE.into_response()
@@ -437,11 +438,11 @@ async fn file(
     if quality != SOURCE && file.ends_with(".m3u8") {
         let Ok(playlist) = found.text().await else { return StatusCode::BAD_GATEWAY.into_response() };
         let playlist = live.dated_as_source(&streams::media_path(&short_id), &path, playlist).await;
-        return answer("application/vnd.apple.mpegurl", "no-store", Body::from(playlist));
+        return answer(PLAYLIST_TYPE, "no-store", Body::from(playlist));
     }
     let length = found.headers().get(header::CONTENT_LENGTH).cloned();
     let (kind, cache) = match file.rsplit_once('.').map(|(_, end)| end) {
-        Some("m3u8") => ("application/vnd.apple.mpegurl", "no-store"),
+        Some("m3u8") => (PLAYLIST_TYPE, "no-store"),
         Some("ts") => ("video/mp2t", "private, max-age=60"),
         _ => ("video/mp4", "private, max-age=60"),
     };

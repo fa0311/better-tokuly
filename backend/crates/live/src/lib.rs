@@ -49,6 +49,7 @@ pub mod audience;
 pub mod chat;
 pub mod clips;
 pub mod config;
+mod dvr;
 pub mod events;
 pub mod gifts;
 mod hls;
@@ -94,6 +95,8 @@ pub struct LiveInner {
     pub(crate) overlay_topics: overlays::TopicCache,
     /// Passing the media server's HLS on to players.
     pub(crate) hls: hls::Passing,
+    /// Where the fragments of the recordings are.
+    pub(crate) recorded: dvr::Recorded,
     /// How often this process has looked at the media server.
     pub(crate) reconcile_runs: std::sync::atomic::AtomicU64,
 }
@@ -139,6 +142,7 @@ impl Live {
             media,
             overlay_topics: Default::default(),
             hls,
+            recorded: dvr::Recorded::new(),
             reconcile_runs: Default::default(),
         }));
         live.register_jobs();

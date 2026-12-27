@@ -8,7 +8,7 @@ import { cn } from "#/lib/cn";
 export const RECORDING_BOX = "aspect-video max-h-[max(9rem,calc(100dvh-27rem))] w-full";
 
 /**
- * Plays an upload (a clip, an archive) with the webview's own controls: its HLS through hls.js, or
+ * Plays an upload (a clip, an archive) or the recording of a stream on air with the webview's own controls: its HLS through hls.js, or
  * by the webview itself where that has no Media Source, and the MP4 where neither goes.
  */
 export function Recording({
@@ -16,7 +16,7 @@ export function Recording({
   title,
   ref,
 }: {
-  source: media.VideoInfo;
+  source: Pick<media.VideoInfo, "hlsUrl" | "mp4Url">;
   title: string;
   ref?: Ref<HTMLVideoElement>;
 }) {

@@ -587,7 +587,7 @@ impl Chat {
             older.extend(newer);
             AppResult::Ok(MessageWindow::new(older, has_older, has_newer, (centre, centre.saturating_sub(1))))
         };
-        let first_unread = access.me.read_seq.max(access.me.history_from_seq) + 1;
+        let first_unread = access.me.reads.read_seq.max(access.me.history_from_seq) + 1;
         match position {
             Some(Position::Before(cursor)) => {
                 let before: i64 = page::decode_cursor(cursor)?;

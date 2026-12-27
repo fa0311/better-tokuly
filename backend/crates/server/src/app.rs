@@ -525,6 +525,8 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         // Live streams in several qualities: several requests a second from every viewer, each with a
         // playback session of its own, so nothing here asks who is signed in.
         .nest("/live/hls", domains.live.playback_routes())
+        // Their recordings, for rewinding, likewise.
+        .nest("/live/dvr", domains.live.dvr_routes())
         // Our own infrastructure calling in. Both prove who they are in
         // `Authorization` with something that is not a token of ours, so they
         // stay outside the auth middleware; the edge does not pass them on.

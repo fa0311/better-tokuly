@@ -299,7 +299,8 @@ impl Ask {
         Ok(updated)
     }
 
-    /// Removes the answer; the question goes back to the inbox.
+    /// Removes the answer; the question goes back to the inbox. What people
+    /// gave the answer goes with it: another one starts with nothing.
     pub(crate) async fn clear_answer(&self, owner: Uuid, question_id: Uuid) -> AppResult<QuestionRow> {
         let current = self.owned_question(owner, question_id).await?;
         ensure!(current.folder == ANSWERED, precondition, "QUESTION_NOT_ANSWERED", "this question has no answer");
@@ -307,7 +308,7 @@ impl Ask {
         let cleared: Option<QuestionRow> = sqlx::query_as(concat!(
             "UPDATE ask_questions q
              SET folder = 1, answer_text = '', answer_image = NULL, answer_image_asset_id = NULL, answer_stamp_id = NULL,
-                 answer_audience = 0, answered_at = NULL, answer_edited_at = NULL
+                 answer_audience = 0, answered_at = NULL, answer_edited_at = NULL, like_count = 0, comment_count = 0
              WHERE q.owner_id = $1 AND q.id = $2 AND q.folder = 2 AND ",
             in_box!(),
             " RETURNING ",
@@ -321,6 +322,7 @@ impl Ask {
             cleared.ok_or_else(|| AppError::precondition("QUESTION_NOT_ANSWERED", "this question has no answer"))?;
         cleared.link = text_links::edited(&mut tx, &TEXTS, question_id, "").await?;
         self.retract_answer(&mut tx, &current, Some(owner)).await?;
+        outbound::subject_emptied(&mut *tx, SubjectType::SUBJECT_TYPE_QUESTION, question_id).await?;
         tx.commit().await?;
         Ok(cleared)
     }
@@ -460,7 +462,7 @@ pub(crate) fn search_doc(answer: &QuestionRow) -> SearchDoc {
         path: Some(question_path(answer.id)),
         created_at: answer.answered_at.unwrap_or(answer.created_at).timestamp(),
         score: f64::from(answer.like_count),
-        extra: serde_json::json!({ "anonymous": !answer.signed, "comment_count": answer.comment_count }),
+        extra: serde_json::json!({ "anonymous": !answer.signed }),
     }
 }
 

@@ -26,6 +26,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -74,6 +75,7 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { useLive } from "./live";
 import { LocationViewDialog } from "./location-dialog";
 import { isVisual } from "./media-parts";
+import { useSecretPeople } from "./members";
 import { MessageList, type MessageListHandle } from "./message-list";
 import { ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import {
@@ -97,8 +99,10 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { attachmentsText, closedText, contentText, reportedText } from "./preview";
+import { reportedFiles } from "./secret/evidence";
 import { SecretLightbox } from "./secret/files";
 import {
+  peopleOf,
   secretTalks,
   useSecretPlain,
   useTalkDevices,
@@ -260,6 +264,10 @@ function OpenConversation({
   const [reacting, setReacting] = useState<chat.Message | null>(null);
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
+  const reportFiles = useMemo(
+    () => (reporting ? reportedFiles(reporting, me.id) : undefined),
+    [reporting, me.id],
+  );
   const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
@@ -311,10 +319,11 @@ function OpenConversation({
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
   const talkDevices = useTalkDevices(conversationId);
-  const memberIds = conversation.members.map(personId).join(",");
+  const secretPeople = useSecretPeople(conversation);
+  const pair = peopleOf(conversation)?.join();
   useEffect(() => {
-    if (secret && accepted) secretTalks.sync(conversationId, memberIds.split(","), me.id);
-  }, [secret, accepted, conversationId, memberIds, me.id]);
+    if (secret && accepted) secretTalks.sync(conversationId, pair?.split(","), me.id);
+  }, [secret, accepted, conversationId, pair, me.id]);
 
   // One's own message that the server has and this browser did not read back yet: the bubble that is
   // on its way stands for it, so it does not turn into a placeholder in between.
@@ -333,7 +342,7 @@ function OpenConversation({
         plain: secretPlain,
         status: talkStatus,
         myId: me.id,
-        people: conversation.members,
+        people: secretPeople,
         words: {
           unreadable: t("secret.unreadable"),
           before: t("secret.before"),
@@ -342,7 +351,9 @@ function OpenConversation({
           device: (change, person) =>
             personId(person) === me.id
               ? t(`secret.devices.${change}You`)
-              : t(`secret.devices.${change}`, { name: nameOf({ user: who(person) }) }),
+              : t(`secret.devices.${change}`, {
+                  name: nameOf({ user: who(person) }) || t("people.someone"),
+                }),
         },
         devices: talkDevices,
         hasOlder: loaded?.hasOlder ?? false,
@@ -730,6 +741,7 @@ function OpenConversation({
                 ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
                 : undefined
             }
+            files={reportFiles}
           />
         )}
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />

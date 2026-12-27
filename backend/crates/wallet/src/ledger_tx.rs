@@ -12,6 +12,11 @@
 //! postings that sum to zero, one idempotency key per movement, balances that
 //! cannot go negative — but on a transaction the caller owns and commits.
 //!
+//! **A movement leaves everything or nothing.** Each is a step of its own in the
+//! caller's transaction (a savepoint), kept only when coins moved. One that is
+//! refused, or was made before, leaves no trace, not even the account row it
+//! locked (and made, for a user who had none); the caller's transaction goes on.
+//!
 //! They also cover the movements [`crate::ledger`] has no operation for:
 //!
 //! | operation | postings |
@@ -33,7 +38,7 @@
 //! Other domains use [`spend`], [`transfer`] and the refunds here, when what is
 //! paid for is a row of theirs that must change with the coins, and
 //! [`crate::ledger`] for everything else.
-use sqlx::{Postgres, Transaction};
+use sqlx::{Connection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 
 pub use crate::postings::Account;
@@ -122,6 +127,8 @@ pub async fn grant(
 ) -> AppResult<Posted> {
     check_amount(amount)?;
     check_key(key)?;
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     lock_account(tx, user_id).await?;
     if let Some(replay) = replay_grant(tx, key, user_id, amount, Account::Coins).await? {
         return Ok(replay);
@@ -132,6 +139,7 @@ pub async fn grant(
     let entry_id = post(tx, entry, &postings).await?;
     let after = apply(tx, user_id, amount, 0).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
+    step.commit().await?;
     Ok(Posted { entry_id, applied: true })
 }
 
@@ -148,6 +156,8 @@ pub async fn grant_earnings(
 ) -> AppResult<Posted> {
     check_amount(amount)?;
     check_key(key)?;
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     lock_account(tx, user_id).await?;
     if let Some(replay) = replay_grant(tx, key, user_id, amount, Account::Earnings).await? {
         return Ok(replay);
@@ -158,13 +168,13 @@ pub async fn grant_earnings(
     let entry_id = post(tx, entry, &postings).await?;
     let after = apply(tx, user_id, 0, amount).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
+    step.commit().await?;
     Ok(Posted { entry_id, applied: true })
 }
 
 /// Takes coins from a user for something the platform sells, as part of the
 /// caller's transaction. [`crate::ledger::spend`] is this same operation
-/// committed on its own. When it fails with `INSUFFICIENT_COINS` nothing was
-/// written and the transaction goes on.
+/// committed on its own.
 pub async fn spend(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
@@ -175,6 +185,8 @@ pub async fn spend(
 ) -> AppResult<Posted> {
     check_amount(amount)?;
     check_key(key)?;
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let before = lock_account(tx, user_id).await?;
     if let Some(replay) = replay_of(tx, key, "spend", Some(user_id), None, amount).await? {
         return Ok(replay);
@@ -186,6 +198,7 @@ pub async fn spend(
     let entry_id = post(tx, entry, &postings).await?;
     let after = apply(tx, user_id, -amount, 0).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
+    step.commit().await?;
     Ok(Posted { entry_id, applied: true })
 }
 
@@ -258,6 +271,8 @@ pub async fn transfer(
     let net = amount - fee;
     // Lock both accounts in a stable order so opposite transfers cannot deadlock.
     let (first, second) = if from < to { (from, to) } else { (to, from) };
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let first_balance = lock_account(tx, first).await?;
     let second_balance = lock_account(tx, second).await?;
     if let Some(existing) = existing_entry(tx, key).await? {
@@ -296,6 +311,7 @@ pub async fn transfer(
     let recipient_after = apply(tx, to, 0, net).await?;
     announce(tx, from, payer_after, entry_id, reason).await?;
     announce(tx, to, recipient_after, entry_id, reason).await?;
+    step.commit().await?;
     Ok(TransferReceipt { entry_id, fee, net, applied: true })
 }
 
@@ -333,6 +349,8 @@ pub async fn refund(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: 
 }
 
 async fn refund_inner(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let row: Option<(String, Option<Uuid>, Option<Uuid>, i64, i64, bool, serde_json::Value)> = sqlx::query_as(
         "SELECT kind, from_user_id, to_user_id, amount, fee, refunded_at IS NOT NULL, memo FROM wallet_entries WHERE id = $1 FOR UPDATE",
     )
@@ -413,6 +431,7 @@ async fn refund_inner(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason
         .bind(entry_id)
         .execute(&mut **tx)
         .await?;
+    step.commit().await?;
     tracing::info!(%entry_id, %refund_id, "ledger entry refunded");
     Ok(())
 }
@@ -430,6 +449,8 @@ pub async fn hold_payout(
 ) -> AppResult<Posted> {
     check_amount(amount)?;
     check_key(key)?;
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let before = lock_account(tx, user_id).await?;
     if let Some(replay) = replay_of(tx, key, "payout", Some(user_id), None, amount).await? {
         return Ok(replay);
@@ -450,6 +471,7 @@ pub async fn hold_payout(
     let entry_id = post(tx, entry, &postings).await?;
     let after = apply(tx, user_id, 0, -amount).await?;
     announce(tx, user_id, after, entry_id, "payout").await?;
+    step.commit().await?;
     Ok(Posted { entry_id, applied: true })
 }
 
@@ -490,6 +512,8 @@ pub async fn release_payout(
     hold_entry_id: Uuid,
     reason: &str,
 ) -> AppResult<Option<Uuid>> {
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let hold = lock_hold(tx, hold_entry_id).await?;
     if hold.returned {
         return Ok(None);
@@ -528,6 +552,7 @@ pub async fn release_payout(
         .bind(hold_entry_id)
         .execute(&mut **tx)
         .await?;
+    step.commit().await?;
     Ok(Some(refund_id))
 }
 
@@ -584,6 +609,8 @@ pub async fn adjust(
     let amount = delta.abs();
     check_amount(amount)?;
     check_key(key)?;
+    let mut step = tx.begin().await?;
+    let tx = &mut step;
     let before = lock_account(tx, user_id).await?;
     let (from, to) = if delta > 0 { (None, Some(user_id)) } else { (Some(user_id), None) };
     if let Some(replay) = replay_of(tx, key, "adjustment", from, to, amount).await? {
@@ -609,6 +636,7 @@ pub async fn adjust(
         Account::Earnings => apply(tx, user_id, 0, delta).await?,
     };
     announce(tx, user_id, after, entry_id, "adjustment").await?;
+    step.commit().await?;
     Ok(Posted { entry_id, applied: true })
 }
 
