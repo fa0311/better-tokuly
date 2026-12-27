@@ -47,6 +47,7 @@ mod free_svc;
 mod input;
 mod maintenance;
 mod milestones;
+mod outing;
 mod participants;
 mod people;
 mod plan;
@@ -92,6 +93,7 @@ impl Plans {
         let plans = Self(Arc::new(PlansInner { core: core.clone(), identity: identity.clone(), cfg }));
         identity.add_profile_extension(Arc::new(plans.clone()));
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
+        core.outings.plug_in(Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
         plans.core.text_tables.register(plan::TEXTS);
         plans.core.text_tables.register(polls::TEXTS);

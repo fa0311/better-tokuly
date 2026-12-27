@@ -737,6 +737,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("EndTrip", Write, SignedIn),
         ("GetTrip", Read, SignedIn),
         ("ListActiveTrips", Read, SignedIn),
+        ("ListPlanTrips", Read, SignedIn),
         ("GetDirections", Read, SignedIn),
     ]),
     // A mini app on the map may show and open its person's drops. Leaving one says

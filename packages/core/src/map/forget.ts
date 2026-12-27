@@ -17,6 +17,7 @@ export async function forgetUserMap(queryClient: QueryClient, userId: string): P
     mapKeys.storyReel(userId),
     mapKeys.gatherings,
     mapKeys.trips,
+    mapKeys.plansTrips,
     mapKeys.sos,
     mapKeys.alerts,
     mapKeys.mapViews,

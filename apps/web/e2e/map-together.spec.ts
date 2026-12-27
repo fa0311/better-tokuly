@@ -104,6 +104,57 @@ test("a plan's flag opens its card, where it is answered", async ({
   await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
 });
 
+test("a friend on their way to a plan is on its flag and its page, and leads to the map", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const friend = await createSharingAccount(request, "Mio");
+  await befriend(request, me, friend);
+  await report(request, friend, at({ lat: HERE.lat - 0.004, lng: HERE.lng }));
+  const { plan } = await rpc<{ plan: { id: string } }>(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "花火みよ",
+      emoji: "🎆",
+      inviteeIds: [me.userId],
+      time: { startAt: new Date(Date.now() + 3_600_000).toISOString() },
+      place: { name: "河川敷", location: THERE },
+    },
+    friend,
+  );
+
+  await openMap(page);
+  await page.getByTestId("happening").filter({ hasText: "花火みよ" }).press("Enter");
+  const sheet = page.getByTestId("flag-sheet");
+  const tile = sheet.getByRole("button", { name: "向かう" });
+  await expect(tile).toBeVisible();
+  const before = await tile.boundingBox();
+  // They set off while the card is open, as soon as the server has placed them.
+  await expect(async () => {
+    await rpc(
+      request,
+      "tokuly.geo.v1.TripService/StartTrip",
+      { destination: { planId: plan.id }, mode: "TRAVEL_MODE_WALK" },
+      friend,
+    );
+  }).toPass();
+  const coming = sheet.getByTestId("on-the-way");
+  await expect(coming).toHaveText(/あと\d+分/);
+  await expect(coming).toBeInViewport({ ratio: 1 });
+  expect((await tile.boundingBox())?.y).toBe(before?.y);
+  await page.screenshot({ path: testInfo.outputPath("plan-flag-coming.png") });
+
+  await page.goto(`/plans/${plan.id}`);
+  const row = page.getByRole("listitem").filter({ hasText: "Mio" });
+  await expect(row.getByTestId("on-the-way")).toHaveText(/あと\d+分/);
+  await row.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("plan-page-coming.png") });
+  await row.getByTestId("on-the-way").click();
+  await expect(page.getByTestId("friend-sheet")).toBeVisible({ timeout: 30_000 });
+});
+
 test("an event's flag opens its card, with the member's answer", async ({
   page,
   me,
