@@ -20,6 +20,7 @@ tokuly-stamp.workspace = true
 tokuly-wallet.workspace = true
 tokuly-video.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 connectrpc.workspace = true

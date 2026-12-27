@@ -41,11 +41,15 @@ writing assistant and Tokuly Bot.
   - Who joins sees the history from that moment, as anyone added to a group.
   - The tags of the page for other products (Open Graph, oEmbed) name nothing of the group, and search engines are told
     not to list it.
-  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk is
-    between two people and has no invites.
+  - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk
+    has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, search. Members who cannot see an answered message get no quote of it.
+- Who has read a message (`Reads` in `model.rs`, `hasRead` in `@tokuly/core/chat`): whoever was there when it was said
+  (`chat_members.joined_seq`) and has read up to it. Who came later is neither a reader nor somebody who still has it to
+  read. Where their history begins (`history_from_seq`) does not decide it: clearing the history moves that, and the others
+  are not to see from a "read" that goes away that somebody did.
 - Search (`search.rs`) finds a message by a part of its text, whatever its case, in one conversation
   (`SearchMessages`) or in all of the caller's at once (`SearchAllMessages`: conversations by their newest hit, each
   with its three newest and a count up to "more than nine").
