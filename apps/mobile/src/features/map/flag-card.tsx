@@ -9,13 +9,14 @@ import { type Href, router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useCommunity, useEvent } from "#/features/community/data";
 import { eventOffers, useEventRuns } from "#/features/community/event-actions";
 import { MyAnswerChip, useEventTime } from "#/features/community/event-parts";
 import { useJoin } from "#/features/community/membership";
 import { type ActionRuns, ActionTiles } from "#/features/engagement/action-tiles";
 import { planClient, usePlanZone } from "#/features/plans/data";
+import { OnTheWay, usePlanTrips } from "#/features/plans/on-the-way";
 import { AvatarStack, Chip, RsvpChip } from "#/features/plans/parts";
 import { planOffers, usePlanRuns } from "#/features/plans/plan-actions";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -56,7 +57,25 @@ function PlanFlag({ id }: { id: string }) {
       }
       faces={<AvatarStack users={people} total={plan.counts?.going ?? people.length} />}
       going={t("plan.goingCount", { count: plan.counts?.going ?? 0 })}
+      coming={<PlanTrips plan={plan} />}
     />
+  );
+}
+
+/** In the line that is there anyway, so nothing moves when the first of them sets off. */
+function PlanTrips({ plan }: { plan: plans.Plan }) {
+  const trips = usePlanTrips(plan);
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      className="min-w-0 flex-1"
+      contentContainerClassName="items-center gap-2"
+    >
+      {trips.map((trip) => (
+        <OnTheWay key={trip.id} trip={trip} face />
+      ))}
+    </ScrollView>
   );
 }
 
@@ -151,6 +170,7 @@ function Card({
   answer,
   faces,
   going,
+  coming,
 }: {
   title: string;
   when: string;
@@ -162,6 +182,7 @@ function Card({
   answer: ReactNode;
   faces?: ReactNode;
   going: string;
+  coming?: ReactNode;
 }) {
   const { colors } = useTheme();
   return (
@@ -182,9 +203,10 @@ function Card({
         {answer}
         <ChevronRight size={20} color={colors["ink-soft"]} />
       </Pressable>
-      <View className="min-h-8 flex-row items-center gap-3">
+      <View className="h-11 flex-row items-center gap-3">
         {faces}
         <Text className="text-xs font-bold text-ink-soft">{going}</Text>
+        {coming}
       </View>
     </View>
   );
