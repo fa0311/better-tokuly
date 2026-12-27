@@ -83,7 +83,8 @@ Copy this section into each delegate's brief.
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
   With the shared API its pictures and videos come from the shared web, and links name the shared web's
-  address: specs on link cards fail, and those on media do while that server is down. For many specs or the whole
+  address: specs on media fail while that server is down, and those on cards of links and shares skip
+  ([`testing.md`](../../develop/testing.md#web)). For those, for many specs or the whole
   suite start a pair of your own first: `TOKULY_BIN=<binary> dev.sh api-here <name> <api port> <port>`, then the
   build with that `<api port>`, and `TOKULY_E2E_DATABASE_URL` naming its database (`tokuly_<name>`).
   `dev.sh api-here-stop <name> --drop` when you no longer need it.

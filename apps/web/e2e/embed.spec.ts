@@ -10,7 +10,7 @@ import {
   getStream,
   goLiveFromBrowser,
 } from "./streams";
-import { type Account, expect as check, createAccount, rpc, test } from "./support";
+import { type Account, expect as check, createAccount, needsOwnOrigin, rpc, test } from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // The players on other sites (`/embed/…`, `src/embed`): each is framed by a page of another origin, as a
@@ -126,6 +126,7 @@ test("a public video plays in a frame on another site, and nothing there moves o
   browser,
   request,
 }, testInfo) => {
+  await needsOwnOrigin(request);
   const owner = await makeOwner(request);
   const title = `埋め込み動画 ${tag()}`;
   const video = await withFile({ width: 640, height: 360, seconds: 12 }, (file) =>
@@ -236,6 +237,7 @@ test("a public short plays in a frame of its shape, and its view is reported", a
   browser,
   request,
 }, testInfo) => {
+  await needsOwnOrigin(request);
   const owner = await makeOwner(request);
   const caption = `埋め込みショート ${tag()}`;
   const short = await withFile({ width: 360, height: 640, seconds: 4 }, (file) =>
@@ -376,6 +378,7 @@ test("the share sheet copies the code of a public video, and says so when there 
   request,
   me,
 }) => {
+  await needsOwnOrigin(request);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await makeVideoChannel(request, me, "わたしのチャンネル");
   const make = (fields: Record<string, unknown>) =>
@@ -421,6 +424,7 @@ test("a stream in a frame says when it starts, plays while it is on air, and say
   me,
 }, testInfo) => {
   test.skip(testInfo.project.name === "phone", "one stream is enough");
+  await needsOwnOrigin(request);
   await createChannel(request, me);
   const title = `埋め込み配信 ${tag()}`;
   const stream = await createStream(request, me, {
