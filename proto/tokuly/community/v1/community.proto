@@ -942,7 +942,7 @@ message Thread {
   int32 reply_count = 19;
   // How far `reply_count` is from everybody's: what a client adds to the
   // number of a realtime event (never below 0). 0 for guests and in events.
-  int32 reply_count_apart = 27;
+  int32 reply_count_apart = 28;
   int64 like_count = 20;
   // Comments written through the engagement API.
   int32 comment_count = 21;
@@ -1814,7 +1814,7 @@ message CalendarEvent {
   // Places; 0 = unlimited.
   int32 capacity = 12;
   // Free places, whoever holds the others. Unset without a capacity.
-  optional int32 places_left = 24;
+  optional int32 places_left = 25;
   // This and the next three: as many as ListAttendees has for the caller, who
   // does not see people in a block with them.
   int32 going_count = 13;

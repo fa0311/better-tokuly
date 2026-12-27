@@ -10,7 +10,7 @@ ALTER TABLE note_clips ADD COLUMN suspended boolean NOT NULL DEFAULT false;
 ALTER TABLE note_clip_items
     ADD COLUMN owner_id uuid,
     ADD COLUMN open boolean NOT NULL DEFAULT false,
-    -- For the entries there are already it holds once 0733 has been over them; 0735 says so.
+    -- For the entries there are already it holds once 0735 has been over them; 0737 says so.
     ADD CONSTRAINT note_clip_items_owner_id_not_null NOT NULL owner_id NOT VALID;
 
 CREATE FUNCTION note_clip_item_of_clip() RETURNS trigger

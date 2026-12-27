@@ -527,7 +527,7 @@ async fn changes_at_once_leave_every_number_right() {
     }
 }
 
-/// The recount of the clips there were before (0733): whose an entry is, whether it is open, and the number of each note.
+/// The recount of the clips there were before (0735): whose an entry is, whether it is open, and the number of each note.
 #[tokio::test]
 async fn the_recount_of_clips_finds_the_open_ones() {
     let ctx = start().await;
@@ -557,7 +557,7 @@ async fn the_recount_of_clips_finds_the_open_ones() {
     ] {
         sqlx::query(sql).bind(&ids[..]).execute(db).await.unwrap();
     }
-    let recount = include_str!("../../../../migrations/0733_notes_clip_counts_again.sql");
+    let recount = include_str!("../../../../migrations/0735_notes_clip_counts_again.sql");
     for time in ["once", "again"] {
         db.execute(sqlx::raw_sql(recount)).await.unwrap();
         for (note, clips) in ids.into_iter().zip([2_i64, 0]) {

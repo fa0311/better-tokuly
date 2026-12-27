@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0732`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0737`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -199,7 +199,7 @@ the reader muted count.
 - **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
   taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
   count. A clip counts while it is public and its owner is not suspended. The triggers of migrations 0729 and
-  0731 are the one place that moves these numbers, in the transaction of the change.
+  0733 are the one place that moves these numbers, in the transaction of the change.
 - **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
   suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
   indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.

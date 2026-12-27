@@ -1,5 +1,5 @@
 -- no-transaction
--- What 0731 keeps, for the clips there are already. In steps that commit by themselves, so that nobody who writes waits
+-- What 0733 keeps, for the clips there are already. In steps that commit by themselves, so that nobody who writes waits
 -- for more than one of them; a step holds the clips and the notes before it counts. One that was stopped in the middle
 -- starts over and finds what it did right.
 DO $$

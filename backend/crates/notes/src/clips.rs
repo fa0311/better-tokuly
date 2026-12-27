@@ -9,7 +9,7 @@
 //!
 //! `notes.clip_count` is the number of clips holding a note that are open to
 //! everybody: public ones of accounts that are not suspended. The triggers of
-//! migration 0731 move it; a reader's own number is [`crate::note_counts`]'s.
+//! migration 0733 move it; a reader's own number is [`crate::note_counts`]'s.
 //! Every change of a clip locks its row first and then the notes in it,
 //! before touching the items — so two changes of one clip apply one after the
 //! other and a note being deleted at the same moment cannot wait on them in a

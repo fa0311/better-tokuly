@@ -248,7 +248,7 @@ impl Notes {
             drop(tx);
             return self.sync_who_reacted(restored.subject_id).await;
         }
-        // Counted anew, by what 0729 and 0731 count: the row came with the numbers of then, and what came back with it
+        // Counted anew, by what 0729 and 0733 count: the row came with the numbers of then, and what came back with it
         // counted itself again. An account may have been erased meanwhile, a reply deleted or closed.
         let sql = format!(
             "UPDATE notes AS n SET

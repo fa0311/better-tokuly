@@ -3,7 +3,7 @@
 //!
 //! What is stored counts what is open to everybody: replies, quotes and notes
 //! that are listed and not for adults only, likes, renotes and public clips of
-//! accounts that are not suspended. The triggers of migrations 0729 and 0731
+//! accounts that are not suspended. The triggers of migrations 0729 and 0733
 //! (clips) are the one place that moves it, in the transaction of whatever changed. A reader's own number is
 //! that, less what is open and yet not there for them, and what only some may
 //! see and they do ([`Notes::apart`]): both are few, are found through an index,
