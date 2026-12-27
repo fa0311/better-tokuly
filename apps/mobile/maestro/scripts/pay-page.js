@@ -25,7 +25,9 @@ function signUp(prefix) {
 
 // `me`, with 100 coins, and another person's application that is no mini app, which `me` allowed to ask
 // for coins. It asks twice: for more than there is, without an address to go back to, and for 50,
-// with one. The address is on the server under test, so the phone's browser reaches it.
+// with one. The address is on the server under test, so the phone's browser reaches it. It also has
+// a new friend of `me` told to its own server.
+const SCOPES = ["wallet:write", "dev:write", "social:read"];
 const BACK = `${SERVER}/robots.txt?from=pay`;
 const me = signUp("me");
 const maker = signUp("mk");
@@ -34,7 +36,7 @@ const { app } = call(
   {
     name: "ねこのおみせ",
     redirectUris: [BACK],
-    scopes: ["wallet:write"],
+    scopes: SCOPES,
     clientType: "APP_CLIENT_TYPE_PUBLIC",
   },
   maker.token,
@@ -47,7 +49,7 @@ const { redirectUrl } = call(
       clientId: app.id,
       redirectUri: BACK,
       responseType: "code",
-      scope: "wallet:write",
+      scope: SCOPES.join(" "),
       codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
       codeChallengeMethod: "S256",
     },
@@ -69,6 +71,12 @@ const answer = http.post(`${SERVER}/api/oauth/token`, {
 });
 if (!answer.ok) throw new Error(`oauth/token: ${answer.status} ${answer.body}`);
 const token = json(answer.body).access_token;
+
+call(
+  "tokuly.dev.v1.WebhookService/CreateWebhook",
+  { url: "https://hooks.example.com/tokuly", eventTypes: ["friend.added"] },
+  token,
+);
 
 const shop = call("tokuly.wallet.v1.WalletService/ListCoinPackages", {}, me.token);
 const hundred = shop.packages.filter((one) => one.sku === "coins_100")[0];

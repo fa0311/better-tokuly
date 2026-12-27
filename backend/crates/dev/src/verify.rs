@@ -24,6 +24,8 @@ use tokuly_core::{
 use crate::{
     Dev,
     mini_app_consents::SIGN_IN_SCOPE,
+    oauth_store::ConsentKind,
+    scopes::with_implied,
     secrets::{self, SecretKind},
 };
 
@@ -133,6 +135,26 @@ struct TokenLookup {
     creator_not_owner: bool,
 }
 
+/// The start of every reading of [`TokenLookup`]: a personal or bot token with its account and its creator.
+macro_rules! select_tokens {
+    () => {
+        "SELECT t.id, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
+                    t.revoked_at IS NOT NULL AS revoked,
+                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
+                    (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
+                    c.password_hash AS creator_password_hash,
+                    c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
+                    c.email_verified_at IS NOT NULL AS creator_confirmed,
+                    c.email::text AS creator_email,
+                    COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
+                    (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
+             FROM dev_tokens t
+             JOIN users u ON u.id = t.user_id
+             JOIN users c ON c.id = t.created_by
+             LEFT JOIN dev_bots b ON b.user_id = t.user_id"
+    };
+}
+
 /// What an OAuth access token stands for besides its record: the
 /// application, the person and the authorization behind it as they are now.
 #[derive(sqlx::FromRow)]
@@ -176,26 +198,10 @@ impl Dev {
     /// its hashes under the current and the previous TOKULY_SECRET. A token
     /// stored under the previous one is stored again under the current one.
     async fn judge_token(&self, hashes: &[String]) -> AppResult<Judged> {
-        let row: Option<TokenLookup> = sqlx::query_as(
-            "SELECT t.id, t.token_hash, t.kind, t.user_id, t.created_by, t.scopes, t.rate_tier, t.password_mark, t.expires_at,
-                    t.revoked_at IS NOT NULL AS revoked,
-                    (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
-                    (c.banned_at IS NOT NULL OR c.deleted_at IS NOT NULL) AS creator_gone,
-                    c.password_hash AS creator_password_hash,
-                    c.birthdate AS creator_birthdate, c.time_zone AS creator_time_zone,
-                    c.email_verified_at IS NOT NULL AS creator_confirmed,
-                    c.email::text AS creator_email,
-                    COALESCE(b.disabled_at IS NOT NULL, false) AS bot_disabled,
-                    (t.kind = 'bot' AND u.bot_owner_id IS DISTINCT FROM t.created_by) AS creator_not_owner
-             FROM dev_tokens t
-             JOIN users u ON u.id = t.user_id
-             JOIN users c ON c.id = t.created_by
-             LEFT JOIN dev_bots b ON b.user_id = t.user_id
-             WHERE t.token_hash = ANY($1)",
-        )
-        .bind(hashes)
-        .fetch_optional(&self.core.db)
-        .await?;
+        let row: Option<TokenLookup> = sqlx::query_as(concat!(select_tokens!(), " WHERE t.token_hash = ANY($1)"))
+            .bind(hashes)
+            .fetch_optional(&self.core.db)
+            .await?;
         let Some(row) = row else { return Ok(Judged::current(Verdict::Invalid)) };
         let renewed = row.token_hash != hashes[0];
         if renewed {
@@ -281,6 +287,20 @@ impl Dev {
         }
         let ids = (Uuid::parse_str(record.client_id.as_str()), record.subject.as_deref().map(Uuid::parse_str));
         let (Ok(app_id), Some(Ok(user_id))) = ids else { return Ok(Judged::current(Verdict::Invalid)) };
+        Ok(Judged::current(self.consent_verdict(app_id, user_id, kind, scopes, Some(record.expires_at.into())).await?))
+    }
+
+    /// Judges what `user_id` allowed the application in the consent of `kind`,
+    /// for a use of `scopes` until `expires_at`, by the application, the person
+    /// and the consent as they are now.
+    async fn consent_verdict(
+        &self,
+        app_id: Uuid,
+        user_id: Uuid,
+        kind: ConsentKind,
+        scopes: Scopes,
+        expires_at: Option<Time>,
+    ) -> AppResult<Verdict> {
         let row: Option<AccessLookup> = sqlx::query_as(
             "SELECT a.listed_id AS authorization_id, p.status = 'active' AS app_active, p.rate_tier,
                     (u.banned_at IS NOT NULL OR u.deleted_at IS NOT NULL) AS account_gone,
@@ -300,14 +320,13 @@ impl Dev {
         .bind(kind.as_str())
         .fetch_optional(&self.core.db)
         .await?;
-        let Some(row) = row else { return Ok(Judged::current(Verdict::Revoked)) };
+        let Some(row) = row else { return Ok(Verdict::Revoked) };
         // No authorization: the person withdrew it.
         let Some(authorization_id) = row.authorization_id.filter(|_| !row.account_gone) else {
-            return Ok(Judged::current(Verdict::Revoked));
+            return Ok(Verdict::Revoked);
         };
-        let expires_at: Time = record.expires_at.into();
-        if expires_at <= Utc::now() {
-            return Ok(Judged::current(Verdict::Expired));
+        if expires_at.is_some_and(|at| at <= Utc::now()) {
+            return Ok(Verdict::Expired);
         }
         // The rule of `AppRow::is_usable`.
         if !row.app_active
@@ -315,23 +334,66 @@ impl Dev {
             || self.identity.too_young(row.owner_birthdate, &row.owner_time_zone)
             || self.identity.held_for_email(row.owner_confirmed)
         {
-            return Ok(Judged::current(Verdict::AppSuspended));
+            return Ok(Verdict::AppSuspended);
         }
         if self.identity.too_young(row.account_birthdate, &row.account_time_zone) {
-            return Ok(Judged::current(Verdict::TooYoung));
+            return Ok(Verdict::TooYoung);
         }
         if self.identity.held_for_email(row.account_confirmed) {
-            return Ok(Judged::current(Verdict::Unverified));
+            return Ok(Verdict::Unverified);
         }
-        Ok(Judged::current(Verdict::Valid(ApiToken {
+        Ok(Verdict::Valid(ApiToken {
             kind: ApiTokenKind::OAuth,
             id: authorization_id,
             user_id,
             app_id: Some(app_id),
             scopes,
-            expires_at: Some(expires_at),
+            expires_at,
             rate: self.cfg.rate_tier(&row.rate_tier),
-        })))
+        }))
+    }
+
+    /// What a personal or bot token may do now, by its ID; `None` when nothing.
+    pub(crate) async fn scopes_of_token(&self, token_id: Uuid) -> AppResult<Option<Scopes>> {
+        let row: Option<TokenLookup> = sqlx::query_as(concat!(select_tokens!(), " WHERE t.id = $1"))
+            .bind(token_id)
+            .fetch_optional(&self.core.db)
+            .await?;
+        let Some(row) = row else { return Ok(None) };
+        Ok(self.token_verdict(row).await?.into_result().ok().map(|token| token.scopes))
+    }
+
+    /// What an application may do now under a consent, by its ID: what the
+    /// person allowed of what the application (or its mini app) still asks
+    /// for, as a token refreshed now would hold it. `None` when nothing.
+    pub(crate) async fn scopes_of_consent(&self, consent_id: Uuid) -> AppResult<Option<Scopes>> {
+        let row: Option<(Uuid, Uuid, String, Vec<String>, Vec<String>)> = sqlx::query_as(
+            "SELECT p.id, c.subject::uuid, c.kind, string_to_array(c.record->>'scope', ' '), p.scopes
+             FROM dev_oauth_consents c JOIN dev_apps p ON p.id::text = c.client_id WHERE c.listed_id = $1",
+        )
+        .bind(consent_id)
+        .fetch_optional(&self.core.db)
+        .await?;
+        let Some((app_id, user_id, kind, allowed, registered)) = row else { return Ok(None) };
+        let kind = ConsentKind::read(&kind).map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
+        let asked = with_implied(&self.asked_scopes(app_id, &registered, kind).await?);
+        let scopes = Scopes::new(with_implied(&allowed).into_iter().filter(|scope| asked.contains(scope)));
+        let verdict = self.consent_verdict(app_id, user_id, kind, scopes, None).await?;
+        Ok(verdict.into_result().ok().map(|token| token.scopes))
+    }
+
+    /// What a consent of `kind` can be asked for: the scopes the application
+    /// `registered`, or those of its mini app's manifest.
+    pub(crate) async fn asked_scopes(
+        &self,
+        app_id: Uuid,
+        registered: &[String],
+        kind: ConsentKind,
+    ) -> AppResult<Vec<String>> {
+        match kind {
+            ConsentKind::Screen => Ok(registered.to_vec()),
+            kind => self.mini_app_token_scopes(app_id, kind).await,
+        }
     }
 
     async fn verdict(&self, token: &str) -> AppResult<Verdict> {

@@ -210,11 +210,8 @@ impl Storage for TokulyStore {
         let app = dev.find_app(app_id).await.map_err(|e| StorageError::new(e.to_string()))?;
         // Disabled, or its owner suspended: the same answer as for an ID nobody registered.
         let Some(app) = app.filter(|app| app.is_usable(&dev.identity)) else { return Ok(None) };
-        // What a consent of this kind can be asked for: the application's own scopes, or the manifest's.
-        let asked = match self.store.kind() {
-            ConsentKind::Screen => app.scopes.clone(),
-            kind => dev.mini_app_token_scopes(app.id, kind).await.map_err(|e| StorageError::new(e.to_string()))?,
-        };
+        let asked = dev.asked_scopes(app.id, &app.scopes, self.store.kind()).await;
+        let asked = asked.map_err(|e| StorageError::new(e.to_string()))?;
         Ok(Some(Arc::new(client_of(&app, &asked))))
     }
 
@@ -741,8 +738,9 @@ impl Dev {
     }
 
     /// Revokes every token family whose grant was made by `made_before`
-    /// (`tokuly sessions revoke-all`); returns how many records went. The
-    /// applications ask again.
+    /// (`tokuly sessions revoke-all`), and the webhooks applications had made
+    /// by then; returns how many records of tokens went. The applications ask
+    /// again.
     pub(crate) async fn revoke_every_oauth_token(&self, made_before: Time) -> AppResult<u64> {
         let removed = self
             .oauth()
@@ -751,6 +749,7 @@ impl Dev {
             .await
             .map_err(|e| AppError::internal(anyhow::anyhow!(e)))?;
         self.forget_tokens(&removed.access_tokens).await;
+        self.end_application_webhooks(made_before).await?;
         Ok(removed.records)
     }
 

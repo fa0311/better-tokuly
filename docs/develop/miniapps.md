@@ -373,10 +373,12 @@ have, and three of the mini app's own.
   screen for what it registered, and in its mini app for what the manifest names.
 - **One place to end it.** An application is listed once under `/developers/authorized`, with all it may do. Withdrawing
   there, in the mini app's menu or by removing it from the person's list ends every consent they gave the application.
+- **Webhooks.** A token with `dev:write` sets up webhooks of its own consent, told only of what that consent covers;
+  they end with it ([the developer platform](../domains/dev.md#webhooks)).
 
 | What happens | What ends |
 | --- | --- |
-| the person withdraws the application | everything they allowed it, and every token and code |
+| the person withdraws the application | everything they allowed it, and every token, code and webhook |
 | the mini app is taken down or deleted, or an approved update moves it to another origin (another party) | what people allowed the mini app, and what was issued from that; the website stays signed in |
 | it is [marked adults only](#adults-only) | the same, for people under 18 and without a birthdate |
 | an approved update no longer asks for a scope | that scope, in every consent for the mini app, and the tokens and codes that carry it (reading stays when only writing went); a consent with nothing left |

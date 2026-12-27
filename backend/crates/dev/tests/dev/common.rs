@@ -529,6 +529,13 @@ impl Hit {
     pub fn json(&self) -> serde_json::Value {
         serde_json::from_str(&self.body).expect("deliveries are JSON")
     }
+
+    /// Whether a receiver that holds `secret` takes this for a delivery of
+    /// Tokuly's, by the library of the standard.
+    pub fn is_signed_with(&self, secret: &str) -> bool {
+        let webhook = standardwebhooks::Webhook::new(secret).expect("a secret of the standard");
+        webhook.verify(self.body.as_bytes(), &self.headers).is_ok()
+    }
 }
 
 /// A local HTTP server standing in for a webhook owner's endpoint.
@@ -536,28 +543,47 @@ pub struct Receiver {
     pub url: String,
     hits: Arc<parking_lot::Mutex<Vec<Hit>>>,
     status: Arc<AtomicU16>,
+    retry_after: Arc<AtomicU16>,
+    /// A request is answered while it can take one of these.
+    answers: Arc<tokio::sync::Semaphore>,
 }
 
 impl Receiver {
     pub async fn start() -> Self {
         let hits = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let status = Arc::new(AtomicU16::new(200));
-        let (recorded, answer) = (hits.clone(), status.clone());
+        let retry_after = Arc::new(AtomicU16::new(0));
+        let answers = Arc::new(tokio::sync::Semaphore::new(64));
+        let (recorded, answer, wait, open) = (hits.clone(), status.clone(), retry_after.clone(), answers.clone());
         let handler = move |uri: http::Uri, headers: http::HeaderMap, body: String| async move {
             recorded.lock().push(Hit { path: uri.path().to_owned(), headers, body });
             let status = http::StatusCode::from_u16(answer.load(Ordering::SeqCst)).expect("a status");
+            let _answered = open.acquire().await.expect("the endpoint answers");
             // A redirect points at this same server, where a followed one would be recorded.
-            (status, [(http::header::LOCATION, "/redirected")], "received by the test endpoint")
+            let wait = wait.load(Ordering::SeqCst).to_string();
+            let headers = [(http::header::LOCATION, "/redirected".to_owned()), (http::header::RETRY_AFTER, wait)];
+            (status, headers, "received by the test endpoint")
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a local port");
         let url = format!("http://{}/hook", listener.local_addr().expect("address"));
         tokio::spawn(async move { axum::serve(listener, axum::Router::new().fallback(handler)).await });
-        Self { url, hits, status }
+        Self { url, hits, status, retry_after, answers }
     }
 
     /// What the endpoint answers from now on.
     pub fn answer_with(&self, status: u16) {
         self.status.store(status, Ordering::SeqCst);
+    }
+
+    /// What it asks for with its answers: to be left alone for so many seconds.
+    pub fn asks_to_wait(&self, seconds: u16) {
+        self.retry_after.store(seconds, Ordering::SeqCst);
+    }
+
+    /// Takes requests and answers none until what this returns is dropped.
+    pub async fn hold(&self) -> tokio::sync::SemaphorePermit<'_> {
+        let all = u32::try_from(self.answers.available_permits()).expect("a number of permits");
+        self.answers.acquire_many(all).await.expect("the endpoint answers")
     }
 
     pub fn hits(&self) -> Vec<Hit> {
@@ -567,17 +593,34 @@ impl Receiver {
 
 /// Subscribes `owner` (a session or a token) to `event_types` at `url`.
 pub async fn create_webhook(ctx: &Ctx, owner: &TestUser, url: &str, event_types: &[&str]) -> (Webhook, String) {
+    try_create_webhook(ctx, owner, url, event_types).await.expect("webhook is created")
+}
+
+pub async fn try_create_webhook(
+    ctx: &Ctx,
+    owner: &TestUser,
+    url: &str,
+    event_types: &[&str],
+) -> Result<(Webhook, String), tokuly_testkit::RpcError> {
     let request = CreateWebhookRequest {
         url: url.into(),
         event_types: event_types.iter().map(|t| t.to_string()).collect(),
         ..Default::default()
     };
-    let created: CreateWebhookResponse = ctx
-        .app
-        .call(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(owner), &request)
-        .await
-        .expect("webhook is created");
-    (created.webhook.into_option().expect("webhook"), created.secret)
+    let created: CreateWebhookResponse =
+        ctx.app.call(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(owner), &request).await?;
+    Ok((created.webhook.into_option().expect("webhook"), created.secret))
+}
+
+/// How many webhooks receive the events of an account, whoever made them.
+pub async fn webhooks_about(ctx: &Ctx, account: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id WHERE h.account_id = $1",
+    )
+    .bind(account)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .expect("a count")
 }
 
 /// The IDs of a webhook's deliveries, oldest first.

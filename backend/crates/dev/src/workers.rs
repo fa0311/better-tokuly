@@ -39,10 +39,12 @@ impl Dev {
     async fn housekeep(&self) -> AppResult<()> {
         let deliveries = self.purge_old_deliveries().await;
         let tokens = self.purge_dead_oauth_tokens().await;
+        let webhooks = self.purge_webhooks_of_expired_tokens().await;
         let bots = self.purge_bot_records().await;
         let payments = self.purge_unpaid_payments().await;
         deliveries?;
         tokens?;
+        webhooks?;
         bots?;
         payments?;
         Ok(())

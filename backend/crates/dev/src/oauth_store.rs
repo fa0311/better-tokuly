@@ -118,7 +118,7 @@ impl ConsentKind {
         }
     }
 
-    fn read(kind: &str) -> Result<Self, StorageError> {
+    pub(crate) fn read(kind: &str) -> Result<Self, StorageError> {
         let known = Self::ALL.into_iter().find(|known| known.as_str() == kind);
         known.ok_or_else(|| StorageError::new("consent: unknown kind"))
     }

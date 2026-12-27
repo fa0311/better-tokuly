@@ -214,7 +214,7 @@ impl Dev {
         ensure!(count < self.cfg.max_bots, precondition, "TOO_MANY_BOTS", "at most {} bots", self.cfg.max_bots);
         // The owner is the account's, which every domain reads; the accepted offer is the record of the one before.
         tokuly_identity::bots::set_bot_owner(&mut tx, bot_id, user_id).await?;
-        sqlx::query("DELETE FROM dev_webhooks WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM dev_webhook_holders WHERE account_id = $1").bind(bot_id).execute(&mut *tx).await?;
         let event = BotTransferEvent { bot_id, from_id, to_id: user_id };
         events::emit(&mut *tx, "dev.bot.transferred", Key::of("bot", bot_id), Some(user_id), &event).await?;
         tx.commit().await?;

@@ -35,13 +35,16 @@ pub mod pauses;
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use bytes::{Bytes, BytesMut};
 use ipnet::Ipv6Net;
 use iprfc::{RFC1918, RFC2765, RFC3056, RFC3171, RFC4193, RFC4291, RFC6052, RFC6598, RFC6890};
-use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::{
+    dns::{Addrs, Name, Resolve, Resolving},
+    header,
+};
 use url::{Host, Url};
 
 /// What a guarded request may reach.
@@ -369,12 +372,36 @@ pub async fn read_capped(response: &mut reqwest::Response, max: usize) -> Result
     Ok(body.freeze())
 }
 
+/// The wait a `Retry-After` header names, in seconds or as a date.
+pub fn retry_after(headers: &header::HeaderMap, now: SystemTime) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
+    match value.parse() {
+        Ok(seconds) => Some(Duration::from_secs(seconds)),
+        Err(_) => httpdate::parse_http_date(value).ok()?.duration_since(now).ok(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn public(ip: &str) -> bool {
         is_public(ip.parse().unwrap())
+    }
+
+    #[test]
+    fn a_wait_is_named_in_seconds_or_as_a_date() {
+        let now = httpdate::parse_http_date("Fri, 25 Dec 2026 00:00:00 GMT").unwrap();
+        let wait = |value: &'static str| {
+            let value = header::HeaderValue::from_static(value);
+            retry_after(&header::HeaderMap::from_iter([(header::RETRY_AFTER, value)]), now)
+        };
+        assert_eq!(wait("120"), Some(Duration::from_secs(120)));
+        assert_eq!(wait("Fri, 25 Dec 2026 01:00:00 GMT"), Some(Duration::from_secs(3600)));
+        for none in ["Thu, 24 Dec 2026 00:00:00 GMT", "-5", "soon", ""] {
+            assert_eq!(wait(none), None, "{none}");
+        }
+        assert_eq!(retry_after(&header::HeaderMap::new(), now), None);
     }
 
     #[test]

@@ -42,7 +42,7 @@ impl World {
     }
 
     /// The whole flow, as the page of a public client runs it.
-    async fn token(&self, person: &TestUser, app: &OAuthApp, scopes: &[&str]) -> String {
+    pub async fn token(&self, person: &TestUser, app: &OAuthApp, scopes: &[&str]) -> String {
         grant(&self.ctx, person, &app.id, scopes).await.expect("allowed");
         let (verifier, challenge) = pkce();
         let code = authorize_it(&self.ctx, person, &app.id, scopes, &challenge).await.expect("authorised").code;

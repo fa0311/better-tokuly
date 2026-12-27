@@ -126,6 +126,8 @@ webauthn-rs = { version = "0.6.2", features = ["danger-allow-state-serialisation
 totp-rs = { version = "6", features = ["otpauth", "gen_secret"] }
 hkdf = "0.13"
 hmac = "0.13"
+# What a webhook delivery is signed with (standardwebhooks.com), by the people who keep the standard.
+standardwebhooks = "1.4"
 sha2 = "0.11"
 rand = "0.10"
 # Value-stable generators: the demo and the news shuffle depend on their exact sequence.

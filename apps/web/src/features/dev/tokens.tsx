@@ -15,6 +15,7 @@ import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, tokenClient } from "./api";
+import { HeldWebhooks } from "./held-webhooks";
 import {
   Ago,
   Notice,
@@ -194,6 +195,7 @@ export function TokenCard({
           </dd>
         </div>
       </dl>
+      <HeldWebhooks webhooks={token.webhooks} />
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {usage && (
           <Button
