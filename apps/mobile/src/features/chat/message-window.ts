@@ -96,7 +96,8 @@ export function useMessageWindow(
     missed,
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
-    newest: loaded?.messages.at(-1),
+    /** The newest message that is drawn: one that is still being decrypted is not read yet. */
+    newest: messages.findLast((message) => message.seq > 0n),
     /** Closes the rooms of messages that disappeared which are not among the rows in view and next to it. */
     keepNear: (keys: ReadonlySet<string>) => setGone((held) => goneRowsNear(held, keys)),
     loadOlder: () => {
