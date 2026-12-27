@@ -1512,3 +1512,91 @@ async fn a_server_that_took_the_farewell_is_not_told_of_a_later_key() {
     }
     assert!(told.is_empty(), "told after the farewell: {told:?}");
 }
+
+/// Federation was turned off and on before the farewell reached a server that liked a note: it still has the account,
+/// and its account is still at hand here. Its server shares another inbox since: it is told of the next key there.
+#[tokio::test]
+#[ignore = "fails: #2764, sixth read, finding 1"]
+async fn a_server_the_farewell_never_reached_is_told_where_it_moved_afterwards() {
+    let ctx = start().await;
+    let mut missed = Vec::new();
+    for how in ["like", "block"] {
+        let remote = Remote::start().await;
+        let yui = ctx.federating("yui").await;
+        let activity = if how == "like" {
+            let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+            ctx.fed.note_posted(note, yui.id).await.unwrap();
+            remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")))
+        } else {
+            remote.activity("bob", "Block", &json!(ctx.actor_url(&yui).await))
+        };
+        assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &activity)).await.status, 202);
+        for enabled in [false, true] {
+            ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+        }
+        remote.shares("bob", "/sites/new/inbox");
+        tell(&ctx, &remote, "bob").await;
+        replace_key(&ctx, &yui).await;
+        let told = told_of_the_key(&ctx, &yui).await;
+        if !told.iter().any(|inbox| inbox.ends_with("/sites/new/inbox")) {
+            missed.push((how, told));
+        }
+    }
+    assert!(missed.is_empty(), "not told where it is now: {missed:?}");
+}
+
+/// A server that only liked a note moved its inboxes, the key is replaced, and the account moves away before that server
+/// took the `Update`: the one that takes its place goes where the server is now, too.
+#[tokio::test]
+#[ignore = "fails: #2764, sixth read, finding 2"]
+async fn a_server_that_moved_is_told_of_the_key_when_the_account_moves_away() {
+    let ctx = start().await;
+    let (remote, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    let like = remote.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    assert_eq!(ctx.send(remote.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    remote.shares("bob", "/sites/new/inbox");
+    tell(&ctx, &remote, "bob").await;
+    replace_key(&ctx, &yui).await;
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.rpc("MoveAccount", Some(&yui), json!({ "account": new.actor("yui") })).await.unwrap();
+    let update = pending_there(&ctx, &yui, &remote, "/sites/new/inbox", "update_actor").await;
+    let mut updates = pending_to(&ctx, &yui, &remote, "update_actor").await;
+    updates.retain(|id| *id != update);
+    for id in updates.into_iter().chain([update]) {
+        deliver(&ctx, id).await;
+    }
+    let new_inbox: Vec<_> = remote.received().into_iter().filter(|got| got.path == "/sites/new/inbox").collect();
+    assert_eq!(new_inbox.len(), 1, "the new address was told nothing");
+}
+
+/// Told again at both its inboxes after federation was turned off and on, a server has the key once one of them took it,
+/// whichever answers first, as when the key was replaced.
+#[tokio::test]
+async fn told_again_at_two_inboxes_a_server_has_the_key_when_one_takes_it() {
+    let ctx = start().await;
+    for refusal_first in [true, false] {
+        let (remote, yui, old) = followed_and_blocked(&ctx).await;
+        replace_key(&ctx, &yui).await;
+        for enabled in [false, true] {
+            ctx.rpc("UpdateFederationSettings", Some(&yui), json!({ "enabled": enabled })).await.unwrap();
+        }
+        let taken = pending_at(&ctx, &yui, "alice", "update_actor").await;
+        let refused = pending_at(&ctx, &yui, "bob", "update_actor").await;
+        if refusal_first {
+            assert!(matches!(deliver(&ctx, refused).await, Outcome::Failed(_)));
+            assert_eq!(kept(&ctx, &yui).await, 1, "the other inbox is still to be told with it");
+        }
+        assert_eq!(deliver(&ctx, taken).await, Outcome::Delivered);
+        assert!(remote.received().pop().unwrap().signed_by(&old));
+        assert_eq!(kept(&ctx, &yui).await, 0);
+        if !refusal_first {
+            assert!(waits(&deliver(&ctx, refused).await), "it is storing the key");
+            ctx.time_passes(&yui).await;
+            assert!(matches!(deliver(&ctx, refused).await, Outcome::Failed(_)));
+            assert_eq!(kept(&ctx, &yui).await, 0);
+        }
+    }
+}
