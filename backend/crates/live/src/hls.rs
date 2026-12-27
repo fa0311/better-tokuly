@@ -23,7 +23,9 @@
 //! long as the session is used, so a viewer who loses access stops within
 //! seconds. A session nobody used for [`IDLE_SECONDS`] is over. Sessions are
 //! kept in Valkey with the time each was last used, and are how these viewers
-//! are counted; the streamer's own are kept apart, because they are none.
+//! are counted, from the first file a player fetches on: whoever only reads
+//! the playlist, to see which qualities there are, watches nothing. The
+//! streamer's own are kept apart, because they are none.
 //!
 //! This server reads from the media server with its CDN secret
 //! (`hlsCDNSecret`, which is the hook secret): such requests need no session
@@ -316,7 +318,8 @@ impl Live {
             .ignore()
             .cmd("ZADD")
             .arg(&key)
-            .arg(now)
+            // It may be used from now on, and nobody watches with it yet.
+            .arg(now - WATCHING_SECONDS - 1)
             .arg(&session)
             .ignore()
             .cmd("EXPIRE")
