@@ -263,7 +263,7 @@ impl Social {
                     "social.friend_request",
                     text.title,
                     text.body,
-                    format!("/u/{}", sender.handle),
+                    tokuly_core::pages::USER.path(&sender.handle),
                 )
                 .actor(from)
                 .subject(SubjectType::SUBJECT_TYPE_USER, from)
@@ -368,7 +368,7 @@ impl Social {
                 "social.friend_accepted",
                 text.title,
                 text.body,
-                format!("/u/{}", accepter.summary.handle),
+                tokuly_core::pages::USER.path(&accepter.summary.handle),
             )
             .actor(accepter.id)
             .subject(SubjectType::SUBJECT_TYPE_USER, accepter.id),
@@ -385,7 +385,7 @@ impl Social {
                 )
                 .subject(SubjectType::SUBJECT_TYPE_USER, friend.id)
                 .with([friend.id])
-                .path(format!("/u/{}", friend.summary.handle)),
+                .path(tokuly_core::pages::USER.path(&friend.summary.handle)),
             )
             .await?;
         }

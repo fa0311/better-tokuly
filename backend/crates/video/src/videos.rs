@@ -235,7 +235,7 @@ impl VideoRow {
 
     /// Path of the watch page in the web app.
     pub fn path(&self) -> String {
-        format!("/watch/{}", self.short_id)
+        tokuly_core::pages::VIDEO.path(&self.short_id)
     }
 
     pub fn thumbnail(&self) -> Option<Image> {

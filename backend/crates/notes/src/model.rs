@@ -13,11 +13,11 @@ use crate::visibility;
 /// Web paths of the things this domain owns (notifications, activity
 /// entries, search results and reports link to them).
 pub fn note_path(note_id: Uuid) -> String {
-    format!("/notes/{note_id}")
+    tokuly_core::pages::NOTE.path(note_id)
 }
 
 pub fn story_path(story_id: Uuid) -> String {
-    format!("/stories/{story_id}")
+    tokuly_core::pages::STORY.path(story_id)
 }
 
 pub fn hashtag_path(tag: &str) -> String {

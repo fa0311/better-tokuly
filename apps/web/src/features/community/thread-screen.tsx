@@ -19,7 +19,6 @@ import {
   threadActions,
   threadChanges,
   threadEditOf,
-  threadHref,
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
@@ -355,7 +354,6 @@ function ThreadActions({
   const [revealing, setRevealing] = useState(false);
   const [history, setHistory] = useState(false);
   const share = useShareMenu({
-    path: threadHref(c.handle, thread.shortId || thread.id),
     title: thread.title,
     subject: { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id },
     report: !viewer?.mine,
@@ -598,7 +596,6 @@ function ReplyItem({
     if (focused) root.current?.scrollIntoView({ block: "center" });
   }, [focused]);
   const share = useShareMenu({
-    path: threadHref(c.handle, thread.shortId || thread.id),
     title: reply.body.slice(0, 60) || thread.title,
     subject,
     share: false,

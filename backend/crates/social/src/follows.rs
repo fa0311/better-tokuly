@@ -350,7 +350,7 @@ impl Social {
                 "social.new_follower",
                 text.title,
                 text.body,
-                format!("/u/{}", sender.handle),
+                tokuly_core::pages::USER.path(&sender.handle),
             )
             .actor(follower)
             .subject(SubjectType::SUBJECT_TYPE_USER, follower)
@@ -1111,7 +1111,7 @@ async fn approve_requests(
                 "social.follow_approved",
                 text.title.clone(),
                 text.body.clone(),
-                format!("/u/{}", approver.handle),
+                tokuly_core::pages::USER.path(&approver.handle),
             )
             .actor(approver_id)
             .subject(SubjectType::SUBJECT_TYPE_USER, approver_id),
