@@ -409,6 +409,9 @@ message ReadCursor {
   string user_id = 1;
   int64 read_seq = 2;
   google.protobuf.Timestamp read_at = 3;
+  // The conversation's newest message when they came: they have read the
+  // messages after it up to `read_seq`, and none before.
+  int64 joined_seq = 4;
 }
 
 // Unread totals of one user. A conversation marked as unread by hand with
@@ -1512,7 +1515,8 @@ message ReadReceipt {
 
 message ListReadReceiptsResponse {
   repeated ReadReceipt receipts = 1;
-  // Members (other than the sender) who have not read it yet.
+  // Members (other than the sender) who have not read it yet; not who came
+  // after it.
   int32 unread_member_count = 2;
 }
 
@@ -3276,6 +3280,8 @@ message ReadReceiptChanged {
   google.protobuf.Timestamp read_at = 4;
   // Only without `user_id`: up to where that member had read before.
   int64 from_seq = 5;
+  // Only with `user_id`: as in ReadCursor.
+  int64 joined_seq = 6;
 }
 
 // Someone started or stopped typing. Clients drop a typing indicator that
