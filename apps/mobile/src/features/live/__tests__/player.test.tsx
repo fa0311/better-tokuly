@@ -12,7 +12,7 @@ const mockPlayer = {
   },
   replaceAsync: jest.fn(async (_source: { uri: string }) => {}),
   play: jest.fn(),
-  currentOffsetFromLive: null,
+  currentOffsetFromLive: null as number | null,
   maxResolution: null,
 };
 jest.mock("expo-crypto", () => ({ randomUUID: () => require("node:crypto").randomUUID() }));
@@ -55,6 +55,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockPlayer.replaceAsync.mockClear();
   mockPlayer.maxResolution = null;
+  mockPlayer.currentOffsetFromLive = null;
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -129,4 +130,23 @@ test("every session of a player names the player, so that opening again is not a
   mockPlayer.replaceAsync.mockClear();
   await watch();
   expect(opened()).not.toContain(first);
+});
+
+test("a picture that fell behind is brought back by whoever watches, not by itself", async () => {
+  const second = () => act(async () => jest.advanceTimersByTimeAsync(1_000));
+  await watch();
+  expect(screen.getByTestId("live-edge")).toBeDisabled();
+  await tell("statusChange", { status: "readyToPlay" });
+  mockPlayer.currentOffsetFromLive = 1.5;
+  await second();
+  expect(screen.getByTestId("live-edge")).toBeDisabled();
+
+  mockPlayer.currentOffsetFromLive = 9;
+  await act(async () => jest.advanceTimersByTimeAsync(20_000));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole("button", { name: /ライブに戻る|Jump to live/ }));
+  expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(2);
+  // What the player says of the session before it is not said of the new one.
+  await second();
+  expect(screen.getByTestId("live-edge")).toBeDisabled();
 });

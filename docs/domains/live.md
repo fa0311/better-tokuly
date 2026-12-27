@@ -165,6 +165,10 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   others are not ready, and offers them once they are there. What the viewer chooses there is the most it plays, not
   the least. On Android a choice opens the stream anew, at the live edge: ExoPlayer changes over by stopping, and then
   stays as far behind as it is.
+- **Behind the live edge**: a picture that stood still is behind afterwards, and nothing jumps by itself while somebody
+  watches. From four seconds on, what says LIVE in the corner of the picture becomes the way back, in the web and in the
+  apps, where it opens the stream anew. ExoPlayer catches up by itself, but at 0.03 seconds a second and only after half
+  a minute.
 
 ### Gifts and money
 
