@@ -5,6 +5,7 @@ use std::time::Duration;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{
     prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
     staff_looks::{Look, LookKind, at_nobody},
 };
 use tokuly_proto::quest::*;
@@ -261,22 +262,28 @@ impl Quest {
     /// record comes first, so that no badge moves by hand without one.
     async fn log_badge_action(
         &self,
-        staff: Uuid,
+        staff: &Changer,
         user_id: Uuid,
         badge_key: &str,
         action: i16,
         reason: &str,
     ) -> AppResult<Uuid> {
-        Ok(sqlx::query_scalar(
+        let mut tx = self.core.db.begin().await?;
+        let id = sqlx::query_scalar(
             "INSERT INTO quest_badge_actions (staff_id, user_id, badge_key, action, reason) VALUES ($1, $2, $3, $4, $5) RETURNING id",
         )
-        .bind(staff)
+        .bind(staff.id)
         .bind(user_id)
         .bind(badge_key)
         .bind(action)
         .bind(reason)
-        .fetch_one(&self.core.db)
-        .await?)
+        .fetch_one(&mut *tx)
+        .await?;
+        let kind = if action == ACTION_AWARDED { ChangeKind::BadgeAwarded } else { ChangeKind::BadgeRevoked };
+        let change = Change::to_person(kind, user_id).reason(reason).after(serde_json::json!({ "badge": badge_key }));
+        staff.record(&mut tx, change).await?;
+        tx.commit().await?;
+        Ok(id)
     }
 
     /// Completes the record with whether the player's badges changed.
@@ -298,13 +305,13 @@ impl QuestAdminService for Quest {
         request: ServiceRequest<'_, AwardBadgeRequest>,
     ) -> ServiceResult<AwardBadgeResponse> {
         handle(async {
-            let staff = ctx.require_role("admin")?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, "admin")?;
             let (user_id, badge, reason) =
-                self.staff_badge_request(staff, request.user_id, request.badge_key, request.reason).await?;
-            let action = self.log_badge_action(staff, user_id, badge.key, ACTION_AWARDED, reason).await?;
+                self.staff_badge_request(staff.id, request.user_id, request.badge_key, request.reason).await?;
+            let action = self.log_badge_action(&staff, user_id, badge.key, ACTION_AWARDED, reason).await?;
             let awarded = award(&self.core, user_id, badge.key).await?;
             self.close_badge_action(action, awarded).await?;
-            tracing::info!(%staff, %user_id, badge = badge.key, awarded, "quest: badge awarded by staff");
+            tracing::info!(staff = %staff.id, %user_id, badge = badge.key, awarded, "quest: badge awarded by staff");
             let held = owned(&self.core.db, user_id).await?;
             ok(AwardBadgeResponse {
                 awarded,
@@ -321,13 +328,13 @@ impl QuestAdminService for Quest {
         request: ServiceRequest<'_, RevokeBadgeRequest>,
     ) -> ServiceResult<RevokeBadgeResponse> {
         handle(async {
-            let staff = ctx.require_role("admin")?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, "admin")?;
             let (user_id, badge, reason) =
-                self.staff_badge_request(staff, request.user_id, request.badge_key, request.reason).await?;
-            let action = self.log_badge_action(staff, user_id, badge.key, ACTION_REVOKED, reason).await?;
+                self.staff_badge_request(staff.id, request.user_id, request.badge_key, request.reason).await?;
+            let action = self.log_badge_action(&staff, user_id, badge.key, ACTION_REVOKED, reason).await?;
             let revoked = self.take_badge(user_id, badge).await?;
             self.close_badge_action(action, revoked).await?;
-            tracing::info!(%staff, %user_id, badge = badge.key, revoked, "quest: badge revoked by staff");
+            tracing::info!(staff = %staff.id, %user_id, badge = badge.key, revoked, "quest: badge revoked by staff");
             ok(RevokeBadgeResponse { revoked, ..Default::default() })
         })
         .await

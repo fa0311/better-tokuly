@@ -15,7 +15,7 @@ fn entry(server: &str) -> Result<keyring::Entry, String> {
 }
 
 /// The refresh token kept for `server`, if any.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_refresh_token(server: String) -> Result<Option<String>, String> {
     match entry(&server)?.get_password() {
         Ok(token) => Ok(Some(token)),
@@ -25,13 +25,13 @@ pub fn read_refresh_token(server: String) -> Result<Option<String>, String> {
 }
 
 /// Keeps `token` for `server`, replacing the one before (refresh tokens rotate).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn keep_refresh_token(server: String, token: String) -> Result<(), String> {
     entry(&server)?.set_password(&token).map_err(|error| error.to_string())
 }
 
 /// Forgets the token of `server` (signed out, or the server ended the session).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn forget_refresh_token(server: String) -> Result<(), String> {
     match entry(&server)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
