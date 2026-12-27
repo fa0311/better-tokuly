@@ -256,7 +256,7 @@ impl Live {
             .query_async(&mut self.core.cache.conn())
             .await?;
         if let Some(let_in) = let_in {
-            return Ok(let_in < stream.key_rotated_at.timestamp_micros());
+            return Ok(let_in != stream.key_rotated_at.timestamp_micros());
         }
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM live_ingest_sessions WHERE stream_id = $1 AND ended_at IS NULL AND started_at < $2)",

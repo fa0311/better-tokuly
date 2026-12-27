@@ -1,6 +1,6 @@
 # live — streaming
 
-Crate `tokuly-live`, migrations `0900_live.sql` to `0911_live_streams_link_pending_index.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
+Crate `tokuly-live`, migrations `0900_live.sql` to `0912_live_stream_key_holders.sql`, API `tokuly.live.v1` (`LiveStreamService`, `LiveChatService`,
 `LivePollService`, `LiveGiftService`, `ClipService`, `OverlayService`, `LiveAnalyticsService`; realtime `LiveEvent`).
 Depends on `identity`, `social`, `media`, `stamp`, `wallet` and `video`. The media server is MediaMTX
 (`infra/mediamtx/mediamtx.yml`, pinned in `compose.yaml`).

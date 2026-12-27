@@ -535,11 +535,12 @@ pub(crate) fn new_stream_key(core: &Core) -> (String, Vec<u8>, String) {
 }
 
 /// Gives a stream, which `tx` holds locked, a new key. Nobody it was not told to knows it.
+/// The time is the clock's, not the transaction's: that may have begun before a replacement it waited for.
 pub(crate) async fn renew_key(core: &Core, tx: &mut Tx<'_>, stream_id: Uuid) -> AppResult<StreamRow> {
     key_holders::forget(tx, stream_id).await?;
     let (_, sealed, hash) = new_stream_key(core);
     Ok(sqlx::query_as(concat!(
-        "UPDATE live_streams s SET stream_key_sealed = $2, stream_key_hash = $3, key_rotated_at = now()
+        "UPDATE live_streams s SET stream_key_sealed = $2, stream_key_hash = $3, key_rotated_at = clock_timestamp()
          WHERE s.id = $1 RETURNING ",
         stream_columns!()
     ))

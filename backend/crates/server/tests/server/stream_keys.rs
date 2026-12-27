@@ -105,6 +105,13 @@ impl World {
 
     /// `person` with an access token of the application, which they allow `scope` on the consent screen.
     async fn allow(&self, person: &TestUser, app_id: &str, scope: &str) -> TestUser {
+        let tokens = self.authorize(person, app_id, scope).await;
+        let token = tokens["access_token"].as_str().unwrap_or_else(|| panic!("{tokens}")).to_owned();
+        TestUser { token, ..person.clone() }
+    }
+
+    /// What the token endpoint gives the application once `person` allowed it `scope`.
+    async fn authorize(&self, person: &TestUser, app_id: &str, scope: &str) -> Value {
         let verifier = tokuly_core::ids::random_base62(64);
         let request = json!({ "responseType": "code", "clientId": app_id, "redirectUri": BACK, "scope": scope,
             "codeChallenge": tokuly_core::keys::b64url(&Sha256::digest(verifier.as_bytes())), "codeChallengeMethod": "S256" });
@@ -112,10 +119,12 @@ impl World {
             self.call(person, "dev.v1.AuthorizationService/ApproveAuthorization", json!({ "request": request })).await;
         let back = url::Url::parse(approved["redirectUrl"].as_str().unwrap()).unwrap();
         let code = back.query_pairs().find(|(name, _)| name == "code").expect("a code").1.into_owned();
-        let form = url::form_urlencoded::Serializer::new(String::new())
-            .extend_pairs([("grant_type", "authorization_code"), ("client_id", app_id), ("code", &code)])
-            .extend_pairs([("code_verifier", &*verifier), ("redirect_uri", BACK)])
-            .finish();
+        let grant = [("grant_type", "authorization_code"), ("client_id", app_id), ("code", &code)];
+        self.token_endpoint(&[&grant[..], &[("code_verifier", &*verifier), ("redirect_uri", BACK)]].concat()).await
+    }
+
+    async fn token_endpoint(&self, form: &[(&str, &str)]) -> Value {
+        let form = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(form).finish();
         let request = axum::http::Request::post("/oauth/token")
             .header("content-type", "application/x-www-form-urlencoded")
             .extension(ConnectInfo(std::net::SocketAddr::from(([10, 9, 8, 6], 0))))
@@ -123,9 +132,7 @@ impl World {
             .unwrap();
         let reply = self.http.clone().oneshot(request).await.unwrap();
         let body = axum::body::to_bytes(reply.into_body(), 1 << 20).await.unwrap();
-        let tokens: Value = serde_json::from_slice(&body).unwrap();
-        let token = tokens["access_token"].as_str().unwrap_or_else(|| panic!("{tokens}")).to_owned();
-        TestUser { token, ..person.clone() }
+        serde_json::from_slice(&body).unwrap()
     }
 
     /// The stream's key, as `by` is told it.
@@ -462,6 +469,111 @@ async fn off_air_the_key_is_replaced_at_once_whoever_ended_the_access() {
     w.take_down(&app).await;
     assert!(w.opens(&on_air_short_id, &kept).await && !w.opens(&planned_short_id, &dead).await);
     assert_eq!(w.told(&alice).await, [(APP_GONE.to_owned(), true)]);
+}
+
+/// A bot switched off or handed over is an act of its owner's: at once, on air too.
+#[tokio::test]
+async fn a_bot_switched_off_or_handed_over_on_air_loses_its_key_at_once() {
+    let w = World::start().await;
+    let (owen, mia) = (w.app.user("owen").await, w.app.user("mia").await);
+    let gone = [("The access token \"t\" no longer has access to your streams".to_owned(), false)];
+    for end in ["switched off", "handed over"] {
+        let handle = format!("caster_{}", tokuly_core::ids::random_base62(6).to_lowercase());
+        let bot = json!({ "handle": handle, "displayName": "Caster" });
+        let bot = w.call(&owen, "dev.v1.BotService/CreateBot", bot).await;
+        let id = bot["bot"]["user"]["id"].as_str().unwrap();
+        let request = json!({ "botId": id, "name": "t", "scopes": ["live:write", "live:broadcast", "video:write"] });
+        let made = w.call(&owen, "dev.v1.BotService/CreateBotToken", request).await;
+        let token = made["secret"].as_str().unwrap().to_owned();
+        let caster = TestUser { id: id.parse().unwrap(), token, ..owen.clone() };
+        let (stream, short_id) = w.stream(&caster).await;
+        let key = w.key(&caster, &stream).await;
+        w.on_air(&stream).await;
+        if end == "switched off" {
+            w.call(&owen, "dev.v1.BotService/SetBotDisabled", json!({ "botId": id, "disabled": true })).await;
+        } else {
+            let offer = json!({ "botId": id, "userId": mia.id });
+            let offer = w.call(&owen, "dev.v1.BotService/OfferBotTransfer", offer).await;
+            let accept = json!({ "transferId": offer["transfer"]["id"] });
+            w.call(&mia, "dev.v1.BotService/AcceptBotTransfer", accept).await;
+            w.deliver().await;
+        }
+        w.app.tick("live.stream_keys").await;
+        assert!(!w.opens(&short_id, &key).await, "{end}");
+        // Whoever has the bot now looks after its streams.
+        assert_eq!(w.told(&owen).await, gone, "{end}");
+        assert_eq!(w.told(&mia).await.len(), usize::from(end == "handed over"), "{end}");
+    }
+}
+
+/// The person withdraws while staff take the application down, and both are noticed at once.
+#[tokio::test]
+async fn two_ends_at_once_replace_the_key_once_and_tell_once() {
+    let w = World::start().await;
+    let (alice, dana) = (w.app.user("alice").await, w.app.user("dana").await);
+    let app = w.application(&dana, &["live:broadcast"]).await;
+    let (stream, short_id) = w.stream(&alice).await;
+    let studio = w.allow(&alice, &app, "live:broadcast").await;
+    let key = w.key(&studio, &stream).await;
+    w.on_air(&stream).await;
+    let withdraw = json!({ "appId": app });
+    tokio::join!(w.call(&alice, "dev.v1.AuthorizationService/RevokeAuthorizedApp", withdraw), async {
+        w.dev.disable_app(app.parse().unwrap(), "spam").await.unwrap()
+    },);
+    let (one, two) = tokio::join!(w.live.settle_keys(Some(alice.id)), w.live.settle_keys(Some(alice.id)));
+    assert!(one.unwrap() + two.unwrap() <= 1);
+    assert!(!w.opens(&short_id, &key).await);
+    let fresh = w.key(&alice, &stream).await;
+    w.deliver().await;
+    assert!(w.opens(&short_id, &fresh).await);
+    assert_eq!(w.told(&alice).await, [(APP_GONE.to_owned(), false)]);
+}
+
+/// The application stops asking for the scope: a token refreshed from then on does not hold it.
+#[tokio::test]
+#[ignore = "#2885, to be decided: `ended` asks what the person agreed to, not what the application still asks for"]
+async fn a_key_goes_when_the_application_stops_asking_for_the_scope() {
+    let w = World::start().await;
+    let (alice, dana) = (w.app.user("alice").await, w.app.user("dana").await);
+    let app = w.application(&dana, &["live:broadcast", "live:read"]).await;
+    let (stream, short_id) = w.stream(&alice).await;
+    let tokens = w.authorize(&alice, &app, "live:broadcast live:read").await;
+    let studio = TestUser { token: tokens["access_token"].as_str().unwrap().to_owned(), ..alice.clone() };
+    let key = w.key(&studio, &stream).await;
+    let narrowed = json!({ "appId": app, "name": "Studio", "redirectUris": [BACK], "scopes": ["live:read"] });
+    w.call(&dana, "dev.v1.AppService/UpdateApp", narrowed).await;
+    let refresh = tokens["refresh_token"].as_str().unwrap();
+    let form = [("grant_type", "refresh_token"), ("client_id", &*app), ("refresh_token", refresh)];
+    let refreshed = w.token_endpoint(&form).await;
+    assert!(!refreshed["scope"].as_str().unwrap_or_default().contains("live:broadcast"), "{refreshed}");
+    w.deliver().await;
+    w.app.tick("live.stream_keys").await;
+    assert!(!w.opens(&short_id, &key).await, "the application lost the scope and still broadcasts with the key");
+    assert_eq!(w.told(&alice).await, [(APP_GONE.to_owned(), false)]);
+}
+
+/// A refresh token used twice is in two hands, and so is what was read with it.
+#[tokio::test]
+#[ignore = "#2885, to be decided: a replayed refresh token ends the family and the webhooks, and leaves the stream key"]
+async fn a_key_goes_when_a_refresh_token_is_replayed() {
+    let w = World::start().await;
+    let (alice, dana) = (w.app.user("alice").await, w.app.user("dana").await);
+    let app = w.application(&dana, &["live:broadcast"]).await;
+    let (stream, short_id) = w.stream(&alice).await;
+    let tokens = w.authorize(&alice, &app, "live:broadcast").await;
+    let refresh = tokens["refresh_token"].as_str().unwrap();
+    let form = [("grant_type", "refresh_token"), ("client_id", &*app), ("refresh_token", refresh)];
+    // The thief comes first, and reads the key with what the stolen token gave.
+    let stolen = w.token_endpoint(&form).await;
+    let thief = TestUser { token: stolen["access_token"].as_str().unwrap().to_owned(), ..alice.clone() };
+    let key = w.key(&thief, &stream).await;
+    assert_eq!(w.token_endpoint(&form).await["error"], "invalid_grant", "the application comes second: noticed");
+    let answer: Result<Value, _> =
+        w.app.call(&format!("tokuly.{KEY}"), Some(&thief), &json!({ "streamId": stream })).await;
+    assert!(answer.is_err(), "the family is over");
+    w.deliver().await;
+    w.app.tick("live.stream_keys").await;
+    assert!(!w.opens(&short_id, &key).await, "the thief broadcasts as the person");
 }
 
 /// Who publishes to a stream, as the media server lists them.

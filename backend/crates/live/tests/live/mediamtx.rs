@@ -230,6 +230,43 @@ async fn stack(ladder: &[&str]) -> Option<Stack> {
     Some(Stack { ctx, http, host, api, hls, rtmp, recordings, _server, _turn })
 }
 
+/// An application's access ended without the person while they are on air:
+/// the key waits for the stream's end. Their encoder does not drop.
+#[tokio::test]
+#[ignore = "#2885, to be decided: `overridePublisher` lets whoever knows the waiting key push the person's encoder out"]
+async fn who_knows_a_waiting_key_does_not_push_out_the_encoder_on_air() {
+    let Some(Stack { ctx, recordings: _recordings, _server, _turn, .. }) = stack(&[]).await else { return };
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "横取りch").await;
+    let stream = ctx.stream(&alice, &channel, "横取り").await;
+    let request = GetIngestInfoRequest { stream_id: card(&stream).id.clone(), ..Default::default() };
+    let info: GetIngestInfoResponse = ctx.call(STREAMS, "GetIngestInfo", Some(&alice), &request).await.unwrap();
+    let url = info.ingest.as_option().unwrap().rtmp_url.clone();
+    let _own = Process(encoder(&url, 120).spawn().expect("ffmpeg starts"));
+    let on_air = eventually(30, || async {
+        ctx.live.reconcile().await.unwrap();
+        ctx.row(&stream).await.is_live()
+    })
+    .await;
+    assert!(on_air, "the stream did not go on air");
+    let row = ctx.row(&stream).await;
+    // A credential nobody knows any more, as after its application was deleted.
+    sqlx::query("INSERT INTO live_stream_key_holders (stream_id, access_id, name) VALUES ($1, $2, 'Studio')")
+        .bind(row.id)
+        .bind(Uuid::now_v7())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.live.settle_keys(Some(row.owner_id)).await.unwrap(), 0, "the key waits");
+
+    let publisher = || async { ctx.live.media_path(&row.media_path()).await.unwrap().map(|path| path.source_id) };
+    let own = publisher().await.expect("the person publishes");
+    let _former = Process(encoder(&url, 60).spawn().expect("ffmpeg starts"));
+    let pushed_out =
+        eventually(15, || async { publisher().await.is_some_and(|now| !now.is_empty() && now != own) }).await;
+    assert!(!pushed_out, "the former holder of the token is what the viewers see, and the person's encoder is gone");
+}
+
 /// Without lower qualities players read the media server itself.
 #[tokio::test]
 async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
