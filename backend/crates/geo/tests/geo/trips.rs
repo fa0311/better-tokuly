@@ -691,3 +691,29 @@ async fn setting_out_for_a_plan_is_refused_in_words() {
     plan.change(|plan| plan.ahead = false);
     assert_eq!(start_trip(&ctx, &aoi, plan.trip()).await.unwrap_err().reason, "PLAN_OVER");
 }
+
+/// The process died, or the database failed, after the new company was written and before anybody was told.
+/// The event comes again, and finds the company as it should be.
+#[tokio::test]
+async fn a_change_of_a_plan_that_was_interrupted_is_told_when_its_event_comes_again() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let plan = Plan::of(&ctx, offset(home, 90.0, 6_000.0), &[&aoi, &ren]);
+    let trip = start_trip(&ctx, &aoi, plan.trip()).await.unwrap();
+    assert!(sees_trip(&ctx, &ren, &plan, &trip).await);
+    let mut rens = ctx.open_app(&ren).await;
+    plan.change(|plan| plan.people = vec![aoi.id]);
+    sqlx::query("UPDATE geo_trips SET shared_with = ARRAY[$2]::uuid[], revision = revision + 1 WHERE id = $1")
+        .bind(Uuid::parse_str(&trip.id).unwrap())
+        .bind(aoi.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    plan.people(&ctx, &[&aoi]).await;
+    let news = pushes(&mut rens, QUIET).await;
+    assert!(news.iter().any(|push| matches!(push, Push::TripGone(gone) if gone.trip_id == trip.id)), "{news:?}");
+    assert!(!sees_trip(&ctx, &ren, &plan, &trip).await);
+}

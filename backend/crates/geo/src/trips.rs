@@ -534,18 +534,20 @@ impl Geo {
             for before in trips {
                 let traveller = before.user_id;
                 let company = self.company(traveller, plan.as_ref()).await?;
-                if company == before.shared_with {
-                    continue;
+                let changed = company != before.shared_with;
+                if changed {
+                    settled = false;
+                    sqlx::query("UPDATE geo_trips SET shared_with = $2, revision = revision + 1 WHERE id = $1")
+                        .bind(before.id)
+                        .bind(&company)
+                        .execute(&self.core.db)
+                        .await?;
                 }
-                settled = false;
-                sqlx::query("UPDATE geo_trips SET shared_with = $2, revision = revision + 1 WHERE id = $1")
-                    .bind(before.id)
-                    .bind(&company)
-                    .execute(&self.core.db)
-                    .await?;
+                // Also with nothing left to write: the event comes again when its handling
+                // failed, and it may have written the company and told nobody.
                 self.invalidate_ctx(&[traveller]).await;
                 self.tell_trip(before.id, Told::Sight).await?;
-                if before.status == ACTIVE {
+                if changed && before.status == ACTIVE {
                     self.refresh_friends_live(traveller).await?;
                 }
             }

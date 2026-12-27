@@ -95,7 +95,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
               >
                 <UserFace link={false} user={participant.user} size="sm" />
                 <View className="flex-1">
-                  <View className="flex-row items-center gap-1.5">
+                  {/* As high as the word of who is on their way, which stands here and not beside the
+                      comment: there it would wrap that anew and move the rows below. */}
+                  <View className="h-7 flex-row items-center gap-1.5">
                     <UserName
                       link={false}
                       user={participant.user}
@@ -108,12 +110,16 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                     {participant.role === plans.PlanRole.CO_HOST && (
                       <Text className="text-xs font-black text-brand">{t("people.coHost")}</Text>
                     )}
+                    {trip && (
+                      <View className="ml-auto shrink-0">
+                        <OnTheWay trip={trip} />
+                      </View>
+                    )}
                   </View>
                   {participant.comment ? (
                     <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
                   ) : null}
                 </View>
-                {trip && <OnTheWay trip={trip} />}
               </Pressable>
             );
           })}

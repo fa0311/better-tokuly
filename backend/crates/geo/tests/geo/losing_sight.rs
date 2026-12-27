@@ -219,3 +219,124 @@ async fn a_timed_rule_that_ends_with_nothing_to_show_takes_the_pin_away() {
     assert_eq!(removed(pushes(&mut rens, QUIET).await), 1);
     assert!(pushes(&mut kais, QUIET).await.is_empty(), "who saw nothing hears nothing");
 }
+
+/// What an app has of trips after these pushes (`tripTold` and `tripGone` in `@tokuly/core/map`).
+#[derive(Default)]
+struct Screen {
+    trips: std::collections::HashMap<String, i64>,
+    gone: std::collections::HashMap<String, i64>,
+}
+
+impl Screen {
+    fn take(&mut self, told: Vec<(String, i64, bool)>) {
+        for (id, revision, gone) in told {
+            if gone {
+                self.trips.remove(&id);
+                self.gone.insert(id, revision);
+            } else if self.gone.get(&id).is_none_or(|last| revision > *last) {
+                let held = self.trips.entry(id).or_insert(revision);
+                *held = revision.max(*held);
+            }
+        }
+    }
+}
+
+/// Arrival times, reads, and sight lost and regained, all at once: what an open app shows in the end is what
+/// a read answers then.
+#[tokio::test]
+async fn an_open_app_ends_with_what_a_read_answers_however_the_changes_cross() {
+    let ctx = start().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let home = somewhere();
+    ctx.at(&aoi, home).await;
+    let trip = set_out(&ctx, &aoi, far(home)).await;
+    let mut rens = ctx.open_app(&ren).await;
+    let mut screen = Screen::default();
+    screen.trips.insert(trip.id.clone(), trip.revision);
+    for round in 0..12u32 {
+        let mode = if round % 2 == 0 { GhostMode::GHOST_MODE_FROZEN } else { GhostMode::GHOST_MODE_PRECISE };
+        let moves = async {
+            for step in 0..3u32 {
+                ctx.at(&aoi, offset(home, 90.0, f64::from(round * 3 + step) * 120.0)).await;
+            }
+        };
+        let reads = async {
+            for _ in 0..4 {
+                lists(&ctx, &ren).await;
+            }
+        };
+        let turns = async { ctx.ghost(&aoi, &[&ren], mode, 0).await.unwrap() };
+        tokio::join!(moves, reads, turns);
+        screen.take(trips_told(&mut rens).await);
+        let read: Vec<String> = lists(&ctx, &ren).await.into_iter().map(|trip| trip.id).collect();
+        let shown: Vec<String> = screen.trips.keys().cloned().collect();
+        assert_eq!(shown, read, "round {round}");
+    }
+}
+
+/// Two causes at the same moment: told, and nothing brings it back.
+#[tokio::test]
+async fn two_causes_at_once_take_the_trip_away_for_good() {
+    let ctx = start().await;
+    use Cause::*;
+    let causes = [Blurred, Frozen, Unfriended, Blocked, Banned, Deleted];
+    for (index, first) in causes.iter().enumerate() {
+        for second in &causes[index + 1..] {
+            // A rule for one friend is refused once they are none, and a friendship ends once.
+            if matches!((first, second), (Frozen | Unfriended, Unfriended | Blocked)) {
+                continue;
+            }
+            let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+            ctx.befriend(&aoi, &ren).await;
+            let home = somewhere();
+            ctx.at(&aoi, home).await;
+            let trip = set_out(&ctx, &aoi, far(home)).await;
+            let mut rens = ctx.open_app(&ren).await;
+            tokio::join!(lose(&ctx, *first, &aoi, &ren), lose(&ctx, *second, &aoi, &ren));
+            let told = trips_told(&mut rens).await;
+            let mut screen = Screen::default();
+            screen.trips.insert(trip.id.clone(), trip.revision);
+            screen.take(told.clone());
+            assert!(screen.trips.is_empty(), "{first:?} and {second:?}: {told:?}");
+            assert_eq!(told.iter().filter(|(.., gone)| *gone).count(), 1, "{first:?} and {second:?}: {told:?}");
+        }
+    }
+}
+
+/// A rule that ends by the clock: nobody acts, and the friend had the trip.
+#[tokio::test]
+async fn a_timed_rule_that_ends_takes_the_trip_away() {
+    let ctx = start().await;
+    for (default, sweep) in [
+        (GhostMode::GHOST_MODE_BLURRED, true),
+        (GhostMode::GHOST_MODE_FROZEN, true),
+        // The next arrival time comes before the job does.
+        (GhostMode::GHOST_MODE_FROZEN, false),
+    ] {
+        let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+        ctx.befriend(&aoi, &ren).await;
+        ctx.ghost(&aoi, &[], default, 0).await.unwrap();
+        ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 3600).await.unwrap();
+        let home = somewhere();
+        ctx.at(&aoi, home).await;
+        let trip = set_out(&ctx, &aoi, far(home)).await;
+        let mut rens = ctx.open_app(&ren).await;
+        sqlx::query(
+            "UPDATE geo_ghost_rules SET until = now() - interval '1 second' WHERE owner_id = $1 AND viewer_id = $2",
+        )
+        .bind(aoi.id)
+        .bind(ren.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+        ctx.app.core.cache.del(&format!("geo:ctx:{}", aoi.id.simple())).await.unwrap();
+        if sweep {
+            assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
+        } else {
+            ctx.at(&aoi, offset(home, 90.0, 3_000.0)).await;
+        }
+        let told = trips_told(&mut rens).await;
+        assert!(matches!(&told[..], [(id, _, true)] if *id == trip.id), "{default:?}, {sweep}: {told:?}");
+    }
+}

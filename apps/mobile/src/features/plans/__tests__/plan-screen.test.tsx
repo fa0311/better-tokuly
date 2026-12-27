@@ -180,6 +180,8 @@ describe("PlanScreen", () => {
     await act(async () => fireEvent.press(await screen.findByTestId("action-wayThere")));
     expect(await screen.findByTestId("trip-sheet")).toHaveTextContent(/駅前カラオケ/);
     expect(screen.getByTestId("trip-lead")).toHaveTextContent(/この予定にいるともだち/);
+    // It waits for the trips under way before it can be pressed.
+    await waitFor(() => expect(screen.getByTestId("trip-start")).toBeEnabled());
     await act(async () => fireEvent.press(screen.getByTestId("trip-start")));
     expect(sent).toMatchObject([
       {

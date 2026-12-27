@@ -34,8 +34,8 @@ export function OnTheWay({ trip, face }: { trip: geo.Trip; face?: boolean }) {
       {words}
     </Chip>
   );
-  // As high as a finger needs; a row of the list stays as high as it is.
-  const look = cn("flex h-11 shrink-0 items-center", !face && "-my-1.5");
+  // As high as a finger needs; the name's line in the list stays as high as it is.
+  const look = cn("flex h-11 shrink-0 items-center", !face && "-my-2.5 ml-auto");
   if (userId === myId)
     return (
       <span data-testid="on-the-way" className={look}>
