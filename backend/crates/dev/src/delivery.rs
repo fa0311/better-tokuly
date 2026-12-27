@@ -28,6 +28,7 @@ use tokuly_core::{
     egress::{self, is_public},
     jobs::{self, EnqueueOptions, JobKind, Kind},
     outbound::{self, Localized, NotificationRequest},
+    pages,
     prelude::*,
 };
 use tokuly_proto::dev::{Delivery, DeliveryAttempt, DeliveryStatus};
@@ -553,7 +554,7 @@ impl Dev {
                             "{host} no longer accepts deliveries, so the webhook was disabled. Check the endpoint and resume it."
                         ),
                     ),
-                    format!("/developers/webhooks/{}", webhook.id),
+                    pages::developer_webhook(webhook.id),
                 ),
                 Some(token) => (
                     Localized::new(
@@ -565,8 +566,8 @@ impl Dev {
                         ),
                     ),
                     match owner {
-                        Some(_) => format!("/developers/bots/{account_id}"),
-                        None => "/developers/tokens".to_owned(),
+                        Some(_) => pages::developer_bot(account_id),
+                        None => pages::DEVELOPERS_TOKENS,
                     },
                 ),
             };

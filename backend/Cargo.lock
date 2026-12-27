@@ -4421,6 +4421,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "iri-string"
+version = "0.7.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63dd64ed620602c31575791a8799dec37451f7787ac6c191be72d74719caa4b4"
+dependencies = [
+ "memchr",
+ "serde",
+]
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9211,6 +9221,7 @@ dependencies = [
  "idna",
  "ipnet",
  "iprfc",
+ "iri-string",
  "jiff 1.1.1",
  "jsonwebtoken 12.0.0",
  "lettre",

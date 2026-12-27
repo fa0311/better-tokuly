@@ -173,7 +173,7 @@ async fn notifications_reach_webhooks_by_kind() {
             kind,
             Localized::new("ボブ", "Bob"),
             Localized::new("やっほー", "Hey"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
         .actor(bob.id);
         event("notify.requested", &request)

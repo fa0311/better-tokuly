@@ -496,7 +496,12 @@ impl Admin {
         target: &Target,
         action: &ActionRow,
     ) -> AppResult<()> {
-        self.queue_mail(tx, target, notices::suspension_mail(target, action, &self.core.web_url("login"))).await
+        self.queue_mail(
+            tx,
+            target,
+            notices::suspension_mail(target, action, &self.core.web_url(&tokuly_core::pages::LOGIN)),
+        )
+        .await
     }
 
     /// What follows a suspension once its transaction has committed: the

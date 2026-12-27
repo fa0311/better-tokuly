@@ -203,7 +203,7 @@ impl Quest {
                     badges::activity_audience(profile.show_on_profile),
                     summary,
                 )
-                .path("/quest")
+                .path(tokuly_core::pages::QUEST)
                 .data(serde_json::json!({ "level": level }));
                 outbound::activity(&mut *tx, &entry).await?;
             }

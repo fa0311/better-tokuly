@@ -291,7 +291,15 @@ mod tests {
     fn a_webhook_is_not_told_who_the_text_does_not_name() {
         let (recipient, actor) = (Uuid::now_v7(), Uuid::now_v7());
         let words = || Localized { ja: "だれかが".into(), en: "Somebody".into() };
-        let request = || NotificationRequest::new(recipient, "chat.message", words(), words(), "/chat/x");
+        let request = || {
+            NotificationRequest::new(
+                recipient,
+                "chat.message",
+                words(),
+                words(),
+                tokuly_core::pages::chat_conversation("x"),
+            )
+        };
         assert_eq!(notification_data(&request().actor(actor))["actor_id"], serde_json::json!(actor));
         let unnamed = notification_data(&request().unnamed_actor(actor));
         assert!(!unnamed.to_string().contains(&actor.to_string()), "{unnamed}");
@@ -314,7 +322,7 @@ mod tests {
             "chat.message",
             Localized::new("太郎", "Taro"),
             Localized::new("やあ", "Hi"),
-            "/chat/1",
+            tokuly_core::pages::chat_conversation("1"),
         )
         .actor(Uuid::now_v7());
         let data = notification_data(&request);
@@ -330,12 +338,12 @@ mod tests {
             "geo.checkin",
             Localized::same("Aoi checked in at Mocha"),
             Localized::same("the Mocha by the station"),
-            "/map?place=mocha",
+            tokuly_core::pages::map_place("mocha"),
         )
         .telling_where(TellsWhere {
             where_id: Uuid::now_v7(),
             title: Localized::same("Aoi checked in"),
-            path: "/map?friend=aoi".into(),
+            path: tokuly_core::pages::map_friend("aoi"),
         });
         let data = notification_data(&request);
         assert_eq!(

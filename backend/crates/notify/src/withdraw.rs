@@ -507,7 +507,7 @@ mod tests {
             "engagement.comment",
             Localized::same("t"),
             Localized::same("b"),
-            "/",
+            tokuly_core::pages::HOME,
         )
         .subject(SubjectType::SUBJECT_TYPE_NOTE, subject)
         .data(serde_json::json!({

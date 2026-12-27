@@ -156,7 +156,7 @@ impl CommunityRow {
     }
 
     /// Path of the community in the web app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::community::home(&self.handle)
     }
 
@@ -350,7 +350,7 @@ impl ThreadRow {
     }
 
     /// Path of the thread in the web app.
-    pub fn path(&self, community: &CommunityRow) -> String {
+    pub fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::community::thread(&community.handle, &self.short_id)
     }
 
@@ -430,7 +430,7 @@ impl ReplyRow {
     }
 
     /// Path of the reply in the web app.
-    pub fn path(&self, community: &CommunityRow) -> String {
+    pub fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::community::reply(&community.handle, &self.thread_short_id, self.id)
     }
 
@@ -502,7 +502,7 @@ impl EventRow {
     }
 
     /// Path of the event in the web app.
-    pub fn path(&self, community: &CommunityRow) -> String {
+    pub fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::community::event(&community.handle, self.id)
     }
 

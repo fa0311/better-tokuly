@@ -286,7 +286,7 @@ impl Community {
                     like_count: row.like_count,
                     comment_count: row.comment_count,
                     created_at: ts(row.created_at),
-                    path: row.path(community),
+                    path: row.path(community).into(),
                     viewer: viewer.into(),
                     ..Default::default()
                 }

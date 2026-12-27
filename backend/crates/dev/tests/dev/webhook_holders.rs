@@ -758,7 +758,7 @@ async fn a_mini_app_is_told_what_its_manifest_and_the_person_allow() {
         "chat.message",
         Localized::new("ダナ", "Dana"),
         Localized::new("ひみつ", "a secret"),
-        "/chat/1",
+        tokuly_core::pages::chat_conversation("1"),
     );
     assert_eq!(w.ctx.dev.fan_out(&event("notify.requested", &message)).await.unwrap(), 0);
     assert_eq!(w.ctx.dev.fan_out(&friend_request(&w.eve, &w.dana)).await.unwrap(), 1);

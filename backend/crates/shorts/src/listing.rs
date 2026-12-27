@@ -360,7 +360,7 @@ pub(crate) fn search_doc(row: &ShortRow, channel: &ChannelRow) -> SearchDoc {
         owner_id: Some(row.owner_id),
         public: row.is_public(),
         image_url: row.cover_url(),
-        path: row.path(),
+        path: Some(row.path()),
         created_at: row.published_at.unwrap_or(row.created_at).timestamp(),
         score: row.view_count as f64,
         extra: serde_json::json!({

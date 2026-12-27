@@ -1,7 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Generator, getConfig } from "@tanstack/router-generator";
 import { leads } from "@tokuly/core/actions/samples";
 import {
   HEADER_MENUS,
@@ -15,8 +13,8 @@ import {
   SUB_PAGES,
 } from "@tokuly/core/navigation";
 import { describe, expect, it } from "vitest";
-import { parseDiscoverSearch } from "#/features/community/discover-search";
-import { parseNotesSearch } from "#/features/notes/notes-search";
+import { addressOf, routeTree } from "./route-tree";
+import { SEARCH_PARSERS } from "./search-parsers";
 import { SETTINGS_SECTIONS } from "./settings";
 
 /**
@@ -26,26 +24,11 @@ import { SETTINGS_SECTIONS } from "./settings";
  * from), or from content (a route with a parameter: a note, a person, a pack).
  */
 
-/** The signed-in routes (`/_app/*`), from a route tree generated here by TanStack Router's own generator. */
-const ROUTES = await (async () => {
-  const root = fileURLToPath(new URL("../..", import.meta.url));
-  const cache = join(root, "node_modules/.cache/reachability-test");
-  mkdirSync(cache, { recursive: true });
-  const tree = join(cache, "routeTree.gen.ts");
-  const config = getConfig(
-    { routesDirectory: join(root, "src/routes"), generatedRouteTree: tree, disableLogging: true },
-    root,
-  );
-  await new Generator({ config, root }).run();
-  const generated = readFileSync(tree, "utf8");
-  const block = /export interface FileRoutesById \{([^}]*)\}/.exec(generated)?.[1] ?? "";
-  return (
-    [...block.matchAll(/^\s*'\/_app\/([^']*)':/gm)]
-      // A segment ending in `_` leaves its layout (`friends_/follow-requests`); the address has no `_`.
-      .map((match) => `/${match[1]}`.replace(/_(?=\/|$)/g, "").replace(/\/$/, "") || "/")
-      .filter((path, index, all) => all.indexOf(path) === index)
-  );
-})();
+/** The signed-in routes (`/_app/*`). */
+const ROUTES = (await routeTree("reachability-test")).ids
+  .filter((id) => id.startsWith("/_app/"))
+  .map(addressOf)
+  .filter((path, index, all) => all.indexOf(path) === index);
 
 /** Pages opened from inside another page, by the page that has the way in. */
 const OPENED_FROM: Record<string, string> = {
@@ -194,10 +177,6 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     };
     return FILES.has(path) ? path : ROUTES.find(matches);
   };
-  const PARSERS: Record<string, (search: Record<string, unknown>) => object> = {
-    "/notes": parseNotesSearch,
-    "/communities": parseDiscoverSearch,
-  };
   /** Said for the app, or for a screen to come; the address works without them. */
   const HINTS = ["sos"];
 
@@ -215,7 +194,7 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     if (page.includes("mapSubject(search)")) return;
     const said = Object.fromEntries(new URLSearchParams(query));
     // A page that reads its whole address in one function: it knows the tab the address says.
-    const parse = PARSERS[route ?? ""];
+    const parse = SEARCH_PARSERS[route ?? ""];
     if (parse) return expect(parse(said)).toMatchObject(said);
     const read = (key: string) =>
       /(planStart|placeDraft)\(search\)/.test(page) ? `"${key}"` : `search.${key}`;

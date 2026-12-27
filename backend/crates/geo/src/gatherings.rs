@@ -936,7 +936,7 @@ impl Geo {
                 "geo.gathering",
                 title,
                 body,
-                format!("/map?gathering={}", scene.id),
+                tokuly_core::pages::map_gathering(scene.id),
             )
             .actor(ids[0])
             .collapse(format!("geo.gathering:{}", scene.id))
