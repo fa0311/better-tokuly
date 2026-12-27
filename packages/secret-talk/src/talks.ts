@@ -21,12 +21,14 @@ import {
   type When,
   type WireMessage,
 } from "./engine";
+import type { DecryptedFile } from "./evidence";
 import {
   type FileDesk,
   type PreparedFile,
   type SealedFile,
   type StoredBytes,
   sealFile,
+  UnreadableFile,
 } from "./files";
 import { namesIn } from "./name";
 import type { ExternalPart, Payload } from "./payload";
@@ -375,6 +377,26 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
 
   retryFile(ref: FileRef): Promise<string | undefined> {
     return this.closed ? Promise.resolve(undefined) : this.files.retry(ref);
+  }
+
+  /**
+   * A file of a message, decrypted to where the platform keeps files, for whoever asked: it is not put
+   * on the screen, and whoever asked discards it. None when there is none to have, which may only
+   * show at its last byte; another failure may pass.
+   */
+  async readFile({
+    conversationId,
+    messageId,
+    assetId,
+  }: FileRef): Promise<DecryptedFile<Stored> | undefined> {
+    const engine = await this.engine();
+    try {
+      const { content, part } = await engine.file(conversationId, messageId, assetId);
+      return { content: await this.options.files.desk.store(content), part };
+    } catch (error) {
+      if (error instanceof UnreadableFile) return undefined;
+      throw error;
+    }
   }
 
   /** Encrypts a file and its preview, to be uploaded. */

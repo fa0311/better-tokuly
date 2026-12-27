@@ -6,6 +6,7 @@
 import type { chat } from "@tokuly/api";
 import { isGroup, type OutgoingMessage, personId } from "@tokuly/core/chat";
 import type { People, When } from "./engine";
+import type { DecryptedFile } from "./evidence";
 import type { PreparedFile, SealedFile, SealedUpload, StoredBytes } from "./files";
 import type { ExternalPart, MediaItem, Payload } from "./payload";
 import type { SafetyNumber } from "./safety";
@@ -135,6 +136,11 @@ export class SecretClient<Stored extends StoredBytes = StoredBytes> {
   /** Tries again a file that failed for now. */
   async retryFile(ref: FileRef, myId: string): Promise<string | undefined> {
     return (await this.talks(myId)).retryFile(ref);
+  }
+
+  /** A file of a message, decrypted (`evidenceOf`); none when it is gone or is not what the message says. */
+  async readFile(ref: FileRef, myId: string): Promise<DecryptedFile<Stored> | undefined> {
+    return (await this.talks(myId)).readFile(ref);
   }
 
   /**

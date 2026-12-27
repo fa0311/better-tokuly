@@ -33,7 +33,7 @@ use tokuly_proto::{
     common::SubjectType,
 };
 
-use crate::{Admin, cases::CaseRow, staff::Staff};
+use crate::{Admin, cases::CaseRow, screening::KNOWN, staff::Staff};
 
 /// Holds and releases the uploads of reported content.
 #[async_trait]
@@ -54,6 +54,17 @@ pub trait ReportEvidence: Send + Sync + 'static {
     /// (`SubjectResolver::lock_for_report`), whatever became of the subject
     /// meanwhile. On the transaction that files the report.
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()>;
+
+    /// Whether something that reporters handed in, which `holder` keeps, is on
+    /// the operator's list of known hashes.
+    async fn known_handed_in(&self, _conn: &mut PgConnection, _holder: &str) -> AppResult<bool> {
+        Ok(false)
+    }
+
+    /// The cases that keep this upload.
+    async fn cases_keeping(&self, _conn: &mut PgConnection, _asset_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
+    }
 
     /// Keeps the uploads of content that is being taken down, where nobody sees
     /// them, until `admin.content.restored` or `admin.content.expunged` says
@@ -119,6 +130,20 @@ pub(crate) fn case_holder(case_id: Uuid) -> String {
     format!("admin:case:{case_id}")
 }
 
+/// What reporters handed in with these cases is known to be illegal: they go before the others.
+async fn known_in(conn: &mut PgConnection, cases: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE moderation_cases SET urgent = true,
+                categories = CASE WHEN $2 = ANY(categories) THEN categories ELSE array_append(categories, $2) END
+         WHERE id = ANY($1)",
+    )
+    .bind(cases)
+    .bind(KNOWN)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 impl Admin {
     /// Hands in the lookup that holds the uploads of reported content (see
     /// [`ReportEvidence`]). Call once at startup; a second call is ignored.
@@ -156,10 +181,26 @@ impl Admin {
         case_id: Uuid,
         report_id: Uuid,
     ) -> AppResult<()> {
-        match self.evidence.get() {
-            Some(evidence) => evidence.take_over(conn, report_id, &case_holder(case_id)).await,
-            None => Ok(()),
+        let Some(evidence) = self.evidence.get() else { return Ok(()) };
+        let holder = case_holder(case_id);
+        evidence.take_over(&mut *conn, report_id, &holder).await?;
+        // Screening was faster than the queue.
+        if evidence.known_handed_in(&mut *conn, &holder).await? {
+            known_in(conn, &[case_id]).await?;
         }
+        Ok(())
+    }
+
+    /// Screening found a file that came with a report on the list of known
+    /// hashes. One whose report is not filed yet has no case: filing it asks
+    /// ([`Self::take_over_evidence`]), and both lock the upload.
+    pub(crate) async fn known_evidence(&self, asset_id: Uuid) -> AppResult<()> {
+        let Some(evidence) = self.evidence.get() else { return Ok(()) };
+        let mut tx = self.core.db.begin().await?;
+        let cases = evidence.cases_keeping(&mut tx, asset_id).await?;
+        known_in(&mut tx, &cases).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The uploads of a case, for a moderator who may look at it.

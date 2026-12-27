@@ -419,6 +419,18 @@ impl Community {
     /// about ([`Self::access_by_id`] for many), as far as reading goes: a ban
     /// or a pending request is left out, neither decides who reads.
     pub(crate) async fn readable(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
+        let mut readable = HashMap::new();
+        for (id, access) in self.standing_in(caller, ids).await? {
+            if access.knows_of_it().await? {
+                readable.insert(id, access);
+            }
+        }
+        Ok(readable)
+    }
+
+    /// What the caller is in each of these communities, whether or not they may
+    /// know of it. Nothing is opened by the site-wide role.
+    pub(crate) async fn standing_in(&self, caller: &Caller, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Access>> {
         let communities: Vec<CommunityRow> = sqlx::query_as(concat!(
             "SELECT ",
             community_columns!(),
@@ -438,21 +450,20 @@ impl Community {
         .await?;
         let mut members: HashMap<Uuid, MemberRow> =
             members.into_iter().map(|member| (member.community_id, member)).collect();
-        let mut readable = HashMap::new();
-        for community in communities {
-            let access = Access {
-                member: members.remove(&community.id),
-                community,
-                user_id: caller.user_id,
-                role: caller.role.clone(),
-                ban: None,
-                requested: false,
-            };
-            if access.knows_of_it().await? {
-                readable.insert(access.community.id, access);
-            }
-        }
-        Ok(readable)
+        Ok(communities
+            .into_iter()
+            .map(|community| {
+                let access = Access {
+                    member: members.remove(&community.id),
+                    community,
+                    user_id: caller.user_id,
+                    role: caller.role.clone(),
+                    ban: None,
+                    requested: false,
+                };
+                (access.community.id, access)
+            })
+            .collect())
     }
 
     /// Everyone hidden from `user_id` by a block, in either direction.
