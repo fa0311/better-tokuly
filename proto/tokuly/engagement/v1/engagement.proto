@@ -1028,7 +1028,7 @@ message SubjectEngagement {
   int64 comment_count = 4;
   // How far `comment_count` is from everybody's: what a client adds to the
   // number of a `counters_changed` event (never below 0). 0 for guests.
-  int64 comment_count_apart = 10;
+  int64 comment_count_apart = 11;
   // Users who saved it.
   int64 bookmark_count = 5;
   int64 share_count = 6;
