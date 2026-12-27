@@ -33,8 +33,8 @@ const DOMAINS: &[Domain] = &[
             "See your live location and the live locations your friends share with you, in real time, plus your location history, places and routes",
         ),
         write: Some((
-            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する（位置情報の閲覧を含む）。SOSの発信・解除はできないよ",
-            "Update and share your location, change ghost mode, places and place alerts, delete location history (includes seeing all location data). Never sends or ends an SOS",
+            "あなたの現在地を更新・共有する、ゴーストモードや場所・見守りアラートを変更する、位置履歴を削除する、ほかのサービスの位置履歴をとりこむ（位置情報の閲覧を含む）。SOSの発信・解除はできないよ。とりこんだ履歴をともだちに見せることもできないよ",
+            "Update and share your location, change ghost mode, places and place alerts, delete location history, bring in location history from other services (includes seeing all location data). Never sends or ends an SOS, and never shows friends the history it brings in",
         )),
     },
     // Without what an AI is asked in the person's name: Tokuly Bot's summary of a group is theirs alone.
@@ -504,6 +504,25 @@ mod tests {
             Some(Access::Scopes(vec!["geo:read".into()]))
         );
         assert_eq!(catalogue()[0].scope, "geo:read", "location leads the consent screen");
+    }
+
+    #[test]
+    fn the_location_scope_names_the_history_it_brings_in_and_who_shows_it() {
+        let write = find("geo:write").unwrap().description.into_option().unwrap();
+        assert!(write.ja.contains("位置履歴をとりこむ") && write.ja.contains("ともだちに見せること"), "{}", write.ja);
+        assert!(
+            write.en.contains("bring in location history") && write.en.contains("never shows friends"),
+            "{}",
+            write.en
+        );
+        let import = |method: &str| access_for(&format!("/tokuly.geo.v1.ImportService/{method}"));
+        for method in ["StartImport", "CancelImport", "UndoImport"] {
+            assert_eq!(import(method), Some(Access::Scopes(vec!["geo:write".into()])), "{method}");
+        }
+        for method in ["GetImport", "ListImports"] {
+            assert_eq!(import(method), Some(Access::Scopes(vec!["geo:read".into()])), "{method}");
+        }
+        assert_eq!(import("SetImportShared"), Some(Access::SessionOnly));
     }
 
     #[test]

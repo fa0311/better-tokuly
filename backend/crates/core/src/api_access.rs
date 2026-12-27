@@ -716,15 +716,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetLeaderboard", Read, SignedIn),
         ("GetRecap", Read, SignedIn),
     ]),
-    // Location history from before Tokuly is more sensitive than live
-    // footprints: only the apps themselves bring it in, never a token.
+    // Bringing in history from before Tokuly tells an application nothing it
+    // did not have. Who sees it is the person's own decision: sharing takes a
+    // session, in `StartImport` too, and a bot is refused by the handlers.
     ("tokuly.geo.v1.ImportService", &[
-        ("StartImport", Session, SignedIn),
-        ("GetImport", Session, SignedIn),
-        ("ListImports", Session, SignedIn),
+        ("StartImport", Write, SignedIn),
+        ("GetImport", Read, SignedIn),
+        ("ListImports", Read, SignedIn),
         ("SetImportShared", Session, SignedIn),
-        ("CancelImport", Session, SignedIn),
-        ("UndoImport", Session, SignedIn),
+        ("CancelImport", Write, SignedIn),
+        ("UndoImport", Write, SignedIn),
     ]),
     ("tokuly.geo.v1.TripService", &[
         ("StartTrip", Write, SignedIn),
@@ -1946,7 +1947,7 @@ mod tests {
                  CheckMoveTarget MoveAccount UndoAccountMove",
             ),
             ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
-            ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
+            ("geo.v1.ImportService", "SetImportShared"),
             ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
             (
                 "identity.v1.AuthService",

@@ -3,7 +3,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::storage::Bucket;
+use tokuly_core::{
+    api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
+    storage::Bucket,
+};
 use tokuly_media::{assets, testing};
 use tokuly_proto::{
     common::BoundingBox,
@@ -151,6 +154,104 @@ async fn an_import_is_its_owners_alone_until_shared() {
     set_shared(&ctx, &aoi, &done.id, false).await;
     assert!(cells(&ctx, &ren, &aoi).await.is_empty());
     assert_eq!(cells(&ctx, &aoi, &aoi).await, mine);
+}
+
+/// Takes `tkl_test,<account>,<scopes>` for a token of that account.
+struct TestTokens;
+
+#[async_trait::async_trait]
+impl ApiTokenVerifier for TestTokens {
+    async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
+        let (account, scopes) =
+            token.strip_prefix("tkl_test,").and_then(|rest| rest.split_once(',')).ok_or(TokenRejection::Invalid)?;
+        Ok(ApiToken {
+            kind: ApiTokenKind::Personal,
+            id: Uuid::now_v7(),
+            user_id: account.parse().map_err(|_| TokenRejection::Invalid)?,
+            app_id: None,
+            scopes: Scopes::new(scopes.split(',')),
+            expires_at: None,
+            rate: RateTier { name: "test".into(), per_minute: 0 },
+        })
+    }
+}
+
+/// `user` through an application's token.
+fn by_token(ctx: &Ctx, user: &TestUser, scopes: &str) -> TestUser {
+    ctx.app.core.api_tokens.register(std::sync::Arc::new(TestTokens));
+    TestUser { token: format!("tkl_test,{},{scopes}", user.id), ..user.clone() }
+}
+
+#[tokio::test]
+async fn an_application_brings_history_in_and_only_the_person_shows_it() {
+    let ctx = start_with_defaults().await;
+    let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
+    ctx.befriend(&aoi, &ren).await;
+    let (writes, reads) = (by_token(&ctx, &aoi, "geo:write"), by_token(&ctx, &aoi, "geo:read"));
+    let reason = |result: Result<Import, RpcError>| result.unwrap_err().reason;
+
+    // Asked to show it at once, nothing starts and the upload is still there.
+    let asset_id = upload(&ctx, &aoi, fixture("Records.json"), &format!("sha-{}", Uuid::new_v4())).await;
+    assert_eq!(reason(start(&ctx, &writes, asset_id, true).await), "SESSION_REQUIRED");
+    assert!(asset_exists(&ctx, asset_id).await);
+    let listed: ListImportsResponse =
+        ctx.rpc("ImportService", "ListImports", &reads, &ListImportsRequest::default()).await.unwrap();
+    assert!(listed.imports.is_empty());
+
+    // Reading is not starting, cancelling or undoing.
+    assert_eq!(reason(start(&ctx, &reads, asset_id, false).await), "INSUFFICIENT_SCOPE");
+    let started = start(&ctx, &writes, asset_id, false).await.unwrap();
+    for method in ["CancelImport", "UndoImport"] {
+        assert_eq!(reason(call(&ctx, &reads, method, &started.id).await), "INSUFFICIENT_SCOPE", "{method}");
+    }
+    ctx.geo.run_import(started.id.parse().unwrap()).await.unwrap();
+    let done = get(&ctx, &reads, &started.id).await.unwrap();
+    assert_eq!(done.status.as_known(), Some(ImportStatus::IMPORT_STATUS_COMPLETED));
+    assert!(done.new_cell_count > 0 && !done.shared);
+
+    // The person has it, a friend does not, and the application cannot change that.
+    let mine = cells(&ctx, &aoi, &aoi).await;
+    assert_eq!(mine.len() as i64, done.new_cell_count);
+    let request = SetImportSharedRequest { import_id: done.id.clone(), shared: true, ..Default::default() };
+    let refused = ctx.rpc::<_, SetImportSharedResponse>("ImportService", "SetImportShared", &writes, &request).await;
+    assert_eq!(refused.unwrap_err().reason, "SESSION_REQUIRED");
+    assert!(cells(&ctx, &ren, &aoi).await.is_empty());
+    assert_eq!(total(&ctx, &ren, &aoi).await, 0);
+    set_shared(&ctx, &aoi, &done.id, true).await;
+    assert_eq!(cells(&ctx, &ren, &aoi).await, mine);
+
+    let undone = call(&ctx, &writes, "UndoImport", &done.id).await.unwrap();
+    assert_eq!(undone.status.as_known(), Some(ImportStatus::IMPORT_STATUS_UNDONE));
+    assert!(cells(&ctx, &aoi, &aoi).await.is_empty() && cells(&ctx, &ren, &aoi).await.is_empty());
+
+    let asset_id = upload(&ctx, &aoi, fixture("Records.json"), &format!("sha-{}", Uuid::new_v4())).await;
+    let started = start(&ctx, &writes, asset_id, false).await.unwrap();
+    let cancelled = call(&ctx, &writes, "CancelImport", &started.id).await.unwrap();
+    assert_eq!(cancelled.status.as_known(), Some(ImportStatus::IMPORT_STATUS_CANCELLED));
+}
+
+/// A bot may hold `geo:read`, and one of the demo's `geo:write` too.
+#[tokio::test]
+async fn a_bot_brings_no_history_in_whatever_its_token_may_do() {
+    let ctx = start_with_defaults().await;
+    let aoi = ctx.app.user("aoi").await;
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    let handle = format!("bot_{}", tokuly_core::ids::random_base62(8).to_lowercase());
+    let id = tokuly_identity::bots::create_bot_account(&mut tx, aoi.id, &handle, "Bot", "").await.unwrap();
+    tx.commit().await.unwrap();
+    let bot = by_token(&ctx, &TestUser { id, ..aoi.clone() }, "geo:write");
+    let import_id = Uuid::now_v7().to_string();
+    for (method, request, expected) in [
+        ("StartImport", serde_json::json!({ "assetId": import_id }), "NOT_FOR_BOTS"),
+        ("GetImport", serde_json::json!({ "importId": import_id }), "NOT_FOR_BOTS"),
+        ("ListImports", serde_json::json!({}), "NOT_FOR_BOTS"),
+        ("CancelImport", serde_json::json!({ "importId": import_id }), "NOT_FOR_BOTS"),
+        ("UndoImport", serde_json::json!({ "importId": import_id }), "NOT_FOR_BOTS"),
+        ("SetImportShared", serde_json::json!({ "importId": import_id, "shared": true }), "SESSION_REQUIRED"),
+    ] {
+        let refused = ctx.rpc::<_, serde_json::Value>("ImportService", method, &bot, &request).await;
+        assert_eq!(refused.unwrap_err().reason, expected, "{method}");
+    }
 }
 
 #[tokio::test]

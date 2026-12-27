@@ -73,6 +73,9 @@ their ghost rule.
   (`ListPlaceSuggestions`; `CreatePlace` or `DismissPlaceSuggestion` retire one; someone else's is
   `SUGGESTION_NOT_FOUND`). One import queued or reading per account; limits on points, cells, visits and suggestions
   fail with `IMPORT_TOO_LARGE`. `DeleteHistory` with footprints also deletes imported cells first reached in range.
+  An application starts, cancels and undoes imports with `geo:write` and follows them with `geo:read` (the upload itself
+  takes `media:write`); only the person, in a session, shows one to friends (`SetImportShared`, and `shared` in
+  `StartImport`: `SESSION_REQUIRED`). A bot has no history to bring in (`NOT_FOR_BOTS`), whatever scope it holds.
 
 ### Ghost mode: what a viewer may learn
 

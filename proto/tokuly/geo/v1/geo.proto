@@ -1106,14 +1106,17 @@ message GetRecapResponse {
 // caller confirms. An import is the caller's alone: nothing is announced to
 // friends, it earns no XP, its cells are shown to the caller only unless
 // the import is shared, and the uploaded file is deleted once it has been
-// read.
+// read. Only the person shows an import to others, never an application: with
+// an API token `shared` in StartImport is refused as SetImportShared is
+// (SESSION_REQUIRED). A bot has no history: NOT_FOR_BOTS.
 service ImportService {
   // Reads an upload of the caller (`ASSET_PURPOSE_LOCATION_IMPORT`) in the
   // background; follow it with GetImport. The same file again answers with
   // the import that already read it.
   // Errors: ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_READY,
   // ASSET_FAILED, IMPORT_RUNNING (another import of the caller's is still
-  // being read), RATE_LIMITED (at most 5 a day).
+  // being read), RATE_LIMITED (at most 5 a day), SESSION_REQUIRED (`shared`
+  // with an API token).
   rpc StartImport(StartImportRequest) returns (StartImportResponse);
   // Errors: IMPORT_NOT_FOUND.
   rpc GetImport(GetImportRequest) returns (GetImportResponse);
@@ -1200,7 +1203,7 @@ message StartImportRequest {
     (buf.validate.field).string.uuid = true,
     (tokuly.common.v1.reason) = "ASSET_NOT_FOUND"
   ];
-  // 「ともだちにも見せる」: off by default.
+  // 「ともだちにも見せる」: off by default. Takes a signed-in session.
   bool shared = 2;
 }
 
