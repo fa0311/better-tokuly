@@ -7,6 +7,7 @@ import {
   Input,
   Mp4OutputFormat,
   Output,
+  type StreamTargetChunk,
 } from "mediabunny";
 import { describe, expect, it } from "vitest";
 import { CannotClean, cleanImage, cleanMedia } from "./clean";
@@ -40,6 +41,21 @@ function exif(): Buffer {
   return Buffer.concat([head, body]);
 }
 
+/** What `cleanMedia` writes, put together, and what it says it is. */
+async function cleaned(bytes: Uint8Array, kind: "video" | "audio") {
+  let content = Buffer.alloc(0);
+  const written = new WritableStream<StreamTargetChunk>({
+    write({ data, position }) {
+      const end = position + data.length;
+      if (end > content.length)
+        content = Buffer.concat([content, Buffer.alloc(end - content.length)]);
+      content.set(data, position);
+    },
+  });
+  const contentType = await cleanMedia(new BufferSource(bytes), written, kind);
+  return { content: new Uint8Array(content), contentType };
+}
+
 describe("what a file says of its owner", () => {
   it("goes from a photo, which stays turned the way it was", async () => {
     const taken = new Uint8Array(
@@ -71,7 +87,7 @@ describe("what a file says of its owner", () => {
     await tagged.execute();
     const taken = new Uint8Array(target.buffer as ArrayBuffer);
     expect(has(taken, PLACE)).toBe(true);
-    const { content, contentType } = await cleanMedia(taken, "video");
+    const { content, contentType } = await cleaned(taken, "video");
     expect(contentType).toBe("video/mp4");
     expect(has(content, PLACE) || has(content, "Aoi's flat")).toBe(false);
     const read = async (bytes: Uint8Array) => {
@@ -86,6 +102,13 @@ describe("what a file says of its owner", () => {
     const text = new TextEncoder().encode("not a picture");
     await expect(cleanImage(text)).rejects.toBeInstanceOf(CannotClean);
     await expect(cleanImage(photo.slice(0, 100))).rejects.toBeInstanceOf(CannotClean);
-    await expect(cleanMedia(text, "video")).rejects.toBeInstanceOf(CannotClean);
+    await expect(cleaned(text, "video")).rejects.toBeInstanceOf(CannotClean);
+  });
+
+  it("is not blamed on the file when there is no room for the clean one", async () => {
+    const full = new WritableStream<StreamTargetChunk>({
+      write: () => Promise.reject(new Error("no room")),
+    });
+    await expect(cleanMedia(new BufferSource(video), full, "video")).rejects.toThrow("no room");
   });
 });

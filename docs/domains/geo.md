@@ -179,7 +179,8 @@ Everyone else gets the thing without a word that a position exists. Recording no
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
   on the way, while `record_history` and the setting are on. It is the traveller's alone (`own_only`) when it led to a
   friend or a private place. It goes with the trip (deletion, retention: `geo.recap.deleted`). The way is kept in
-  `geo_trip_points` only while the trip runs.
+  `geo_trip_points` only while the trip runs. With it a map lists the first 20 things on the way that the reader may
+  have (`Geo::along_trips`): what is not theirs to see takes the place of nothing.
 - **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
   profiles list recaps of the last 30 days.
 - **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion

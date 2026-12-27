@@ -175,20 +175,31 @@ describe("PlanScreen", () => {
   });
 
   it("starts the way to it, for the friends in it", async () => {
-    const { sent } = signIn();
+    const { sent, service } = signIn();
+    let answer = (_: { trips: [] }) => {};
+    service.listActiveTrips = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("action-wayThere")));
     expect(await screen.findByTestId("trip-sheet")).toHaveTextContent(/駅前カラオケ/);
     expect(screen.getByTestId("trip-lead")).toHaveTextContent(/この予定にいるともだち/);
-    // It waits for the trips under way before it can be pressed.
+    // It waits, turning, until it is known whether I am on my way there already.
+    expect(screen.getByTestId("trip-start")).toBeBusy();
+    await act(async () => answer({ trips: [] }));
     await waitFor(() => expect(screen.getByTestId("trip-start")).toBeEnabled());
     await act(async () => fireEvent.press(screen.getByTestId("trip-start")));
-    expect(sent).toMatchObject([
-      {
-        method: "startTrip",
-        request: { destination: { target: { case: "planId", value: "p1" }, name: "駅前カラオケ" } },
-      },
-    ]);
+    await waitFor(() =>
+      expect(sent).toMatchObject([
+        {
+          method: "startTrip",
+          request: {
+            destination: { target: { case: "planId", value: "p1" }, name: "駅前カラオケ" },
+          },
+        },
+      ]),
+    );
   });
 
   it("says who is on their way, and leads to them on the map", async () => {
