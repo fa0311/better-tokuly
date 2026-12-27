@@ -14,6 +14,7 @@ use iri_string::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::error::BoxDynError;
+use url::Url;
 
 /// A path of the web app with its query, e.g. `/map?friend=aoi`.
 ///
@@ -143,6 +144,34 @@ pub(super) fn expand(template: &'static str, values: &[(&'static str, String)]) 
         .and_then(|template| template.expand::<UriSpec, _>(&context).map(|expanded| expanded.to_string()))
         .unwrap_or_else(|error| panic!("the page template {template} does not expand: {error}"));
     PagePath::made(expanded)
+}
+
+/// What the address has in the place of `variable` when it is one of the
+/// template's, with how many segments of the path the template says: the more,
+/// the closer it is meant. A variable of the path is found on the pages below
+/// it too (`/g/{handle}` at `/g/neko/manage`), one of the query on that page only.
+///
+/// It reads what the entries that name a thing are made of: literal segments,
+/// `{variable}` for a whole one, and a query at the end.
+pub(super) fn read(template: &str, variable: &str, segments: &[&str], url: &Url) -> Option<(usize, String)> {
+    let (path, query) = template.split_once("{?").unwrap_or((template, ""));
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let is_variable = |part: &str| part.starts_with('{');
+    let fits = segments.len() >= parts.len()
+        && parts.iter().zip(segments).all(|(part, segment)| is_variable(part) || part == segment);
+    if !fits {
+        return None;
+    }
+    let value = if query.trim_end_matches('}').split(',').any(|name| name == variable) {
+        if segments.len() > parts.len() {
+            return None;
+        }
+        url.query_pairs().find(|(key, _)| key == variable)?.1.into_owned()
+    } else {
+        let at = parts.iter().position(|part| part.trim_matches(['{', '}']) == variable && is_variable(part))?;
+        segments[at].to_owned()
+    };
+    Some((parts.len(), value))
 }
 
 /// The names of a template's variables, in the order they stand.
