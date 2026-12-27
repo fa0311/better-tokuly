@@ -65,6 +65,9 @@ fn moment_on_map(moment: &MomentRow) -> MapEntry {
         },
         path: moment_path(moment.id),
         image_url: Some(moment.back().url).filter(|url| !url.is_empty()),
+        with: Vec::new(),
+        at: None,
+        data: serde_json::Value::Null,
     }
 }
 
@@ -209,6 +212,9 @@ fn vlog_on_map(vlog: &VlogRow) -> MapEntry {
         },
         path: vlog_path(vlog.id),
         image_url: vlog.poster().map(|poster| poster.url).filter(|url| !url.is_empty()),
+        with: Vec::new(),
+        at: None,
+        data: serde_json::Value::Null,
     }
 }
 

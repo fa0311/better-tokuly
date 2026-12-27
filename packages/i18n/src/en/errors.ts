@@ -772,6 +772,15 @@ export default {
   INVALID_LABEL: "That kind cannot be chosen",
   LABEL_TAKEN: "You can have one home, one school and one workplace",
   TOO_MANY_PLACES: "You have too many places. Delete one you no longer use",
+  DROP_EMPTY: "Put in a few words, a picture or a stamp",
+  TOO_MANY_DROPS: "You have as many drops out as you can. Delete one, or wait until one ends",
+  DROPS_PER_DAY: "That's enough drops for today. Leave more tomorrow",
+  DROP_GONE: "This drop is gone",
+  DROP_POSITION_STALE: "We couldn't tell where you are. Turn on location sharing and try again",
+  DROP_POSITION_MOCKED:
+    "Another app seems to be setting your location. Turn that app off and try again",
+  DROP_NOT_HERE: "You don't seem to be there yet. Open it where it lies",
+  DROP_IS_ITS_PLACE: "A drop can't be taken off the map. Delete it instead",
   TOO_MANY_SAVED: "Your favourites are full",
   // plans
   ALREADY_CLAIMED: "Someone else already took it",

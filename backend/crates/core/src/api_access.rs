@@ -736,6 +736,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListActiveTrips", Read, SignedIn),
         ("GetDirections", Read, SignedIn),
     ]),
+    // A mini app on the map may show and open its person's drops. Leaving one says
+    // where to go to friends who are then told, and looks like the person's own
+    // act: that takes the person, in the apps themselves, and so does taking one back.
+    ("tokuly.geo.v1.DropService", &[
+        ("CreateDrop", Session, SignedIn),
+        ("DeleteDrop", Session, SignedIn),
+        ("GetDrop", Read, SignedIn),
+        ("OpenDrop", Write, SignedIn),
+        ("ListDropOpenings", Read, SignedIn),
+    ]),
     ("tokuly.geo.v1.WhereService", &[("RemoveWhere", Write, SignedIn)]),
     ("tokuly.geo.v1.SafetyService", &[
         ("CreatePlaceAlert", Write, SignedIn),
@@ -1778,6 +1788,17 @@ mod tests {
     }
 
     #[test]
+    fn a_token_opens_a_drop_and_never_leaves_one() {
+        for method in ["CreateDrop", "DeleteDrop"] {
+            let path = format!("/tokuly.geo.v1.DropService/{method}");
+            assert_eq!(access_for(&path), Some(Access::SessionOnly), "{method}");
+        }
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/GetDrop"), ["geo:read"]);
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/ListDropOpenings"), ["geo:read"]);
+        assert_eq!(scopes("/tokuly.geo.v1.DropService/OpenDrop"), ["geo:write"]);
+    }
+
+    #[test]
     fn quest_spaces_and_shorts_follow_the_same_rules() {
         // Coins move only with the wallet scope.
         assert_eq!(scopes("/tokuly.quest.v1.MissionService/ClaimMission"), ["quest:write", "wallet:write"]);
@@ -1946,6 +1967,7 @@ mod tests {
                  CheckMoveTarget MoveAccount UndoAccountMove",
             ),
             ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
+            ("geo.v1.DropService", "CreateDrop DeleteDrop"),
             ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
             ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
             (

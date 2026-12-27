@@ -5,6 +5,7 @@ mod checkins;
 mod claims;
 mod common;
 mod concurrency;
+mod drops;
 mod external;
 mod footprints;
 mod gatherings;

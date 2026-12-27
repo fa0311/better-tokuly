@@ -58,6 +58,7 @@ fn public(note: tokuly_notes::listed::ListedNote) -> PublicNote {
         has_more: note.has_more,
         created_at: note.created_at,
         edited_at: note.edited_at,
+        version: note.version,
     }
 }
 
@@ -565,10 +566,20 @@ impl Ctx {
         hourly_pass(&self.fed).await.unwrap();
     }
 
-    /// Makes every pending delivery of `user`; the kinds sent.
+    /// The other servers are done with everything they took.
+    pub async fn all_is_worked_through(&self, user: &TestUser) {
+        sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '3 minutes' WHERE user_id = $1")
+            .bind(user.id)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// Makes every pending delivery of `user`, each when the other servers are done with those before; the kinds.
     pub async fn deliver_all(&self, user: &TestUser) -> Vec<String> {
         let mut kinds = Vec::new();
         for (id, kind, _) in self.pending(user).await {
+            self.all_is_worked_through(user).await;
             self.fed.deliver(id).await.unwrap();
             kinds.push(kind);
         }

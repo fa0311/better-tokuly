@@ -114,6 +114,8 @@ taking! { TAKING, Everywhere:
     map_friend(friend) = "/map{?friend}";
     map_place(place) = "/map{?place}";
     map_gathering(gathering) = "/map{?gathering}";
+    /// Something left at a place for friends, at its pin.
+    map_drop(drop) = "/map{?drop}";
     /// The map, at a call for help.
     map_sos(sos) = "/map{?sos}";
     chat_conversation(id) = "/chat/{id}";

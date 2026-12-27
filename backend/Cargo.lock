@@ -9550,6 +9550,7 @@ dependencies = [
  "tokuly-proto",
  "tokuly-realtime",
  "tokuly-social",
+ "tokuly-stamp",
  "tokuly-testkit",
  "tracing",
  "tzf-rs",

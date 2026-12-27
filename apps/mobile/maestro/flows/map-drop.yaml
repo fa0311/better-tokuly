@@ -1,0 +1,90 @@
+appId: app.tokuly.mobile
+name: A friend's drop stays sealed from a street away, and one's own is left and taken back
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-drop.js
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: ${output.awayLat}
+    longitude: ${output.lng}
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# Without sharing nothing says where one is: the sheet leads to where it is turned on.
+- openLink: "tokuly://map?drop=${output.drop}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "drop-to-sharing" }
+    timeout: 20000
+- assertNotVisible: ${output.words}
+- waitForAnimationToEnd
+- takeScreenshot: map-drop-01-not-sharing
+- tapOn: { id: "drop-to-sharing" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 60000
+
+# 400 m from it: who left it, how to open it, and nothing of what is in it.
+- openLink: "tokuly://map?drop=${output.drop}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "drop-sealed" }
+    timeout: 20000
+- assertVisible: "(Go there to open it|ここに行くとひらけるよ)"
+- assertNotVisible: { id: "drop-open" }
+- assertNotVisible: ${output.words}
+- waitForAnimationToEnd
+- takeScreenshot: map-drop-02-sealed
+
+# On the spot, by a location the system calls a mock one, as Maestro's is on Android: it opens nothing.
+- setLocation:
+    latitude: ${output.lat}
+    longitude: ${output.lng}
+- extendedWaitUntil:
+    visible: { id: "drop-open" }
+    timeout: 60000
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - tapOn: { id: "drop-open" }
+      - extendedWaitUntil:
+          visible: "(Another app seems to be setting your location.*|いまの場所は、ほかのアプリが決めてるみたい.*)"
+          timeout: 20000
+      - assertNotVisible: ${output.words}
+      - waitForAnimationToEnd
+      - takeScreenshot: map-drop-03-mocked
+- tapOn: { id: "map-sheet-close" }
+
+# One's own, from the map's own "add".
+- runFlow:
+    file: ../subflows/create.yaml
+    env:
+      WHAT: drop
+- extendedWaitUntil:
+    visible: { id: "leave-drop-text" }
+    timeout: 15000
+- tapOn: { id: "leave-drop-text" }
+- inputText: "look behind the bench"
+- runFlow: ../subflows/done-typing.yaml
+- takeScreenshot: map-drop-04-form
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env:
+      ID: leave-drop-submit
+- extendedWaitUntil:
+    visible: { id: "drop-delete" }
+    timeout: 30000
+- assertVisible: "look behind the bench"
+- waitForAnimationToEnd
+- takeScreenshot: map-drop-05-own
+- tapOn: { id: "drop-delete" }
+- tapOn: { id: "confirm-ok" }
+- extendedWaitUntil:
+    notVisible: { id: "map-sheet" }
+    timeout: 15000
