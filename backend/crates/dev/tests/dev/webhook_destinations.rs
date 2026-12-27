@@ -18,8 +18,7 @@ const MAY_HOOK: &[&str] = &["dev:write", "social:read"];
 const CONFIDENTIAL: AppClientType = AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL;
 use WebhookChallengeResult as Came;
 
-/// At most so many a minute for a person and for a host. A tenth, rounded up,
-/// is kept for challenges.
+/// At most so many deliveries a minute for a person and for a host.
 fn budgets(person: u32, host: u32) -> DevConfig {
     DevConfig { webhook_rate_per_minute: person, webhook_host_rate_per_minute: host, ..config() }
 }
@@ -101,7 +100,7 @@ fn host_of(receiver: &Receiver) -> String {
 /// budget of their own towards whatever host it named.
 #[tokio::test]
 async fn an_application_cannot_aim_everybody_at_one_host() {
-    let ctx = start_with(budgets(100, 5)).await;
+    let ctx = start_with(budgets(100, 4)).await;
     let (dana, bob) = (ctx.app.user("dana").await, ctx.app.user("bob").await);
     let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
     let name = a_name();
@@ -114,7 +113,7 @@ async fn an_application_cannot_aim_everybody_at_one_host() {
         told.extend(tell(&ctx, &person, &bob, &[&hook]).await);
     }
     let turned_away: Vec<_> = told.iter().map(over).collect();
-    assert_eq!(turned_away, [None, None, None, None, HOST, HOST], "four of five; the fifth is kept for a challenge");
+    assert_eq!(turned_away, [None, None, None, None, HOST, HOST]);
     // Somebody else's, and a ping, find the same budget.
     let (hers, _) = create_webhook(&ctx, &bob, &format!("https://{name}/other"), FRIENDS).await;
     assert_eq!(over(&tell(&ctx, &bob, &dana, &[&hers]).await[0]), HOST);
@@ -128,7 +127,7 @@ async fn an_application_cannot_aim_everybody_at_one_host() {
 /// Every spelling of a host's name spends one budget.
 #[tokio::test]
 async fn a_host_has_one_budget_however_it_is_spelled() {
-    let ctx = start_with(budgets(100, 4)).await;
+    let ctx = start_with(budgets(100, 3)).await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let tail = Uuid::new_v4().simple().to_string();
     let ascii = url::Url::parse(&format!("https://とくりー{tail}.invalid")).unwrap().host_str().unwrap().to_owned();
@@ -148,7 +147,7 @@ async fn a_host_has_one_budget_however_it_is_spelled() {
 
 #[tokio::test]
 async fn one_persons_webhooks_share_a_budget_towards_a_host() {
-    let ctx = start_with(budgets(4, 1000)).await;
+    let ctx = start_with(budgets(3, 1000)).await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
     let url = format!("https://{}/hook", a_name());
     let app = create_app(&ctx, &bob, MAY_HOOK, CONFIDENTIAL).await;
@@ -187,7 +186,7 @@ async fn what_a_budget_turns_away_is_in_the_log_and_goes_later() {
         webhook_disable_after_failures: 1,
         webhook_disable_after_hours: 0,
         webhook_max_attempts: 3,
-        ..budgets(100, 2)
+        ..budgets(100, 1)
     })
     .await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
@@ -240,13 +239,13 @@ async fn many_workers_at_once_send_no_more_than_the_budget() {
     }
     let made = at_once(waiting.len(), |index| ctx.dev.deliver(waiting[index])).await;
     let made: Vec<Delivery> = made.into_iter().map(|delivery| delivery.unwrap().unwrap()).collect();
-    assert_eq!(made.iter().filter(|delivery| over(delivery).is_none()).count(), 9);
-    assert_eq!(receiver.hits().len(), 9);
+    assert_eq!(made.iter().filter(|delivery| over(delivery).is_none()).count(), 10);
+    assert_eq!(receiver.hits().len(), 10);
 }
 
 #[tokio::test]
 async fn a_host_proved_once_is_proved_for_everybody_who_allows_the_application() {
-    let ctx = start_with(budgets(4, 2)).await;
+    let ctx = start_with(budgets(3, 1)).await;
     let (dana, bob) = (ctx.app.user("dana").await, ctx.app.user("bob").await);
     let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
     let other_app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
@@ -265,13 +264,9 @@ async fn a_host_proved_once_is_proved_for_everybody_who_allows_the_application()
     assert_eq!(over(&waits), HOST);
 
     receiver.knows(&secret);
-    let proved = prove(&ctx, &first, &hook.id).await.unwrap();
-    assert_eq!(
-        proved.result.as_known(),
-        Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED),
-        "a full budget keeps a place for it"
-    );
-    assert!(proved.webhook.as_option().unwrap().host_proved_at.is_set());
+    let proved = prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await.unwrap();
+    assert_eq!(proved.result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED), "the full budget is not its own");
+    assert!(webhook(&ctx, &first, &hook.id).await.host_proved_at.is_set());
     let challenge = receiver.hits().pop().unwrap();
     assert!(challenge.is_signed_with(&secret), "signed like anything else");
     assert_eq!(challenge.header("webhook-challenge").len(), 44, "32 bytes in base64");
@@ -287,8 +282,8 @@ async fn a_host_proved_once_is_proved_for_everybody_who_allows_the_application()
             turned_away.push(over(&tell(&ctx, person, &bob, &[hook]).await[0]));
         }
     }
-    // Three a minute each, the challenge and what went before counted.
-    assert_eq!(turned_away[..4], [None, PERSON, PERSON, PERSON]);
+    // Three a minute each, what went before counted and the challenge not.
+    assert_eq!(turned_away[..4], [None, None, PERSON, PERSON]);
     assert_eq!(turned_away[4..8], [None, None, PERSON, PERSON]);
     assert_eq!(turned_away[8..], [None, None, None, PERSON]);
     assert_eq!(hosts(&ctx, &dana, &app).await, [(host_of(&receiver), true, 3)]);
@@ -307,6 +302,8 @@ async fn a_host_proved_once_is_proved_for_everybody_who_allows_the_application()
 #[tokio::test]
 async fn only_an_answer_with_the_secret_proves_a_host() {
     let ctx = start_with(budgets(100, 100)).await;
+    // More challenges than anybody gets in an hour.
+    ctx.app.core.cache.set_rate_limits(false);
     let alice = ctx.app.user("alice").await;
     let receiver = Receiver::on_its_own_host().await;
     let (hook, secret) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
@@ -342,7 +339,7 @@ async fn only_an_answer_with_the_secret_proves_a_host() {
 
     receiver.answer_with(204);
     assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_PASSED);
-    // A later failure takes nothing away, and the budget of ten challenges a minute is not used up by eight.
+    // A later failure takes nothing away.
     receiver.answer_with(500);
     assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_STATUS_NOT_OK);
     assert!(!not_proved().await);
@@ -397,27 +394,119 @@ async fn an_endpoint_that_does_not_answer_in_time_proves_nothing() {
     assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_PASSED);
 }
 
+/// What a challenge came to, and which limit it met.
+fn came(answer: &ProveWebhookHostResponse) -> (WebhookChallengeResult, Option<WebhookBudget>) {
+    let budget = answer.attempt.as_option().unwrap().over_budget.as_known().unwrap();
+    (answer.result.as_known().unwrap(), (budget != WebhookBudget::WEBHOOK_BUDGET_UNSPECIFIED).then_some(budget))
+}
+
+const MISSING: (Came, Option<WebhookBudget>) = (Came::WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING, None);
+const UNSENT: (Came, Option<WebhookBudget>) = (Came::WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET, PERSON);
+
+/// Three an hour, whatever the person asks with and whatever name under the registered one it is.
 #[tokio::test]
-async fn a_challenge_waits_for_room_and_is_limited_per_application() {
-    let ctx = start_with(budgets(100, 3)).await;
+async fn a_person_has_a_host_challenged_three_times_an_hour() {
+    let ctx = start_with(budgets(1, 1)).await;
     let alice = ctx.app.user("alice").await;
     let receiver = Receiver::on_its_own_host().await;
-    let (hook, _) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
-    for _ in 0..3 {
-        assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING);
+    let (own, _) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
+    let scripted = with_token(&alice, &personal_token(&ctx, &alice, MAY_HOOK).await.1);
+    let (by_token, _) = create_webhook(&ctx, &scripted, &receiver.url, FRIENDS).await;
+    let bot = create_bot(&ctx, &alice, "Echo").await;
+    let request = CreateWebhookRequest {
+        url: receiver.url.clone(),
+        event_types: vec![FRIENDS[0].into()],
+        bot_id: bot_id(&bot),
+        ..Default::default()
+    };
+    let for_bot: CreateWebhookResponse =
+        ctx.app.call(&format!("{WEBHOOK_SERVICE}/CreateWebhook"), Some(&alice), &request).await.unwrap();
+    let for_bot = for_bot.webhook.into_option().unwrap();
+    for (caller, hook) in [(&alice, &own), (&scripted, &by_token), (&alice, &for_bot)] {
+        let answer = prove(&ctx, caller, &hook.id).await.unwrap();
+        assert_eq!(came(&answer), MISSING);
+        assert!(!answer.retry_at.is_set());
     }
-    let over = prove(&ctx, &alice, &hook.id).await.unwrap();
-    assert_eq!(over.result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET));
-    assert_eq!(over.attempt.as_option().unwrap().over_budget.as_known(), HOST);
+    let refused = prove(&ctx, &scripted, &by_token.id).await.unwrap();
+    assert_eq!(came(&refused), UNSENT);
+    let attempt = refused.attempt.as_option().unwrap();
+    assert!(attempt.error.ends_with("as often as they may in an hour"), "{}", attempt.error);
+    let wait = refused.retry_at.as_option().unwrap().seconds - attempt.at.as_option().unwrap().seconds;
+    assert!((3500..=3600).contains(&wait), "{wait}");
     assert_eq!(receiver.hits().len(), 3);
-    for _ in 0..6 {
-        prove(&ctx, &alice, &hook.id).await.unwrap();
+    // Deliveries have what they had.
+    assert_eq!(over(&ping(&ctx, &alice, &own.id).await), None);
+    assert_eq!(over(&ping(&ctx, &alice, &own.id).await), PERSON);
+
+    let name = a_name();
+    for (index, expected) in [None, None, None, PERSON].into_iter().enumerate() {
+        let (hook, _) = create_webhook(&ctx, &alice, &format!("https://h{index}.{name}/"), FRIENDS).await;
+        assert_eq!(came(&prove(&ctx, &alice, &hook.id).await.unwrap()).1, expected);
     }
-    assert_eq!(prove(&ctx, &alice, &hook.id).await.unwrap_err().reason, "RATE_LIMITED");
+}
+
+/// What a host gets of challenges in an hour, however many people ask: it takes twenty of them to use that up.
+#[tokio::test]
+async fn a_host_is_challenged_sixty_times_an_hour() {
+    let ctx = start_with(budgets(1000, 1000)).await;
+    let receiver = Receiver::on_its_own_host().await;
+    let mut people = Vec::new();
+    for _ in 0..21 {
+        let person = ctx.app.user("person").await;
+        let (hook, secret) = create_webhook(&ctx, &person, &receiver.url, FRIENDS).await;
+        people.push((person, hook, secret));
+    }
+    // The last of each is refused for the person, and takes nothing from the host.
+    let asked = at_once(80, |index| prove(&ctx, &people[index / 4].0, &people[index / 4].1.id)).await;
+    let asked: Vec<_> = asked.into_iter().map(|answer| came(&answer.unwrap())).collect();
+    assert_eq!(asked.iter().filter(|came| **came == MISSING).count(), 60);
+    assert_eq!(asked.iter().filter(|came| **came == UNSENT).count(), 20);
+    let (late, hook, _) = &people[20];
+    let refused = prove(&ctx, late, &hook.id).await.unwrap();
+    assert_eq!(came(&refused), (Came::WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET, HOST));
+    let attempt = refused.attempt.as_option().unwrap();
+    assert!(attempt.error.ends_with("as often as any is in an hour"), "{}", attempt.error);
+    assert!(refused.retry_at.is_set());
+    assert_eq!(receiver.hits().len(), 60);
+    assert_eq!(over(&ping(&ctx, late, &hook.id).await), None);
+}
+
+/// Neither takes the last place of the other.
+#[tokio::test]
+async fn at_the_edge_of_the_budget_a_delivery_and_a_challenge_both_go() {
+    let ctx = start_with(budgets(1000, 5)).await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let receiver = Receiver::on_its_own_host().await;
+    let (others, _) = create_webhook(&ctx, &bob, &receiver.url, FRIENDS).await;
+    for _ in 0..4 {
+        assert_eq!(over(&ping(&ctx, &bob, &others.id).await), None);
+    }
+    let (hook, secret) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
+    receiver.knows(&secret);
+    ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap();
+    let waiting = delivery_ids(&ctx, &hook.id).await[0];
+    // Both are on the way at once: the endpoint answers neither until it has both.
+    let held = receiver.hold().await;
+    let (delivered, proved, ()) = tokio::join!(ctx.dev.deliver(waiting), prove(&ctx, &alice, &hook.id), async {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while receiver.hits().len() < 6 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the delivery and the challenge are both sent");
+        drop(held);
+    });
+    let delivered = delivered.unwrap().unwrap();
+    assert_eq!(delivered.status.as_known(), Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED));
+    assert_eq!(proved.unwrap().result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED));
+    // That was the last place of the shared budget.
+    assert_eq!(over(&ping(&ctx, &bob, &others.id).await), HOST);
+    assert_eq!(over(&ping(&ctx, &alice, &hook.id).await), None, "proved");
 }
 
 #[tokio::test]
-async fn proofs_at_once_are_one_and_what_is_delivered_meanwhile_is_counted_once() {
+async fn proofs_at_once_are_one_and_deliveries_meanwhile_go_on() {
     let ctx = start_with(budgets(1000, 100)).await;
     let (dana, bob) = (ctx.app.user("dana").await, ctx.app.user("bob").await);
     let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
@@ -430,16 +519,16 @@ async fn proofs_at_once_are_one_and_what_is_delivered_meanwhile_is_counted_once(
     }
     let waiting = delivery_ids(&ctx, &hook.id).await;
     let host = host_of(&receiver);
-    let (by_api, by_owner, delivered) = tokio::join!(
-        at_once(4, |_| prove(&ctx, &caller, &hook.id)),
-        at_once(4, |_| prove_for_app(&ctx, &dana, &app, &host)),
+    let (proofs, delivered) = tokio::join!(
+        at_once(8, |_| prove_for_app(&ctx, &dana, &app, &host)),
         at_once(waiting.len(), |index| ctx.dev.deliver(waiting[index])),
     );
-    let passed = Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED);
-    assert!(by_api.iter().all(|answer| answer.as_ref().unwrap().result.as_known() == passed));
-    assert!(by_owner.iter().all(|answer| answer.as_ref().unwrap().result.as_known() == passed));
+    let came_to =
+        |result| proofs.iter().filter(|proof| proof.as_ref().unwrap().result.as_known() == Some(result)).count();
+    assert_eq!(came_to(Came::WEBHOOK_CHALLENGE_RESULT_PASSED), 3);
+    assert_eq!(came_to(Came::WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET), 5);
     assert!(delivered.iter().all(|made| made.as_ref().unwrap().as_ref().unwrap().attempt_count == 1));
-    assert_eq!(receiver.hits().len(), 13);
+    assert_eq!(receiver.hits().len(), 8);
     assert_eq!(hosts(&ctx, &dana, &app).await, [(host, true, 1)]);
 }
 
@@ -533,7 +622,12 @@ async fn the_owner_of_an_application_proves_its_hosts_and_nobody_else() {
     assert_eq!(silent.result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING));
     assert!(!silent.host.as_option().unwrap().proved_at.is_set());
     receiver.knows(&secret);
-    let proved = prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await.unwrap();
+    // By the API, with a token of the owner's own; not with one that may only read.
+    let reads = with_token(&dana, &personal_token(&ctx, &dana, &["dev:read"]).await.1);
+    let refused = prove_for_app(&ctx, &reads, &app, &host_of(&receiver)).await;
+    assert_eq!(refused.unwrap_err().reason, "INSUFFICIENT_SCOPE");
+    let writes = with_token(&dana, &personal_token(&ctx, &dana, &["dev:write"]).await.1);
+    let proved = prove_for_app(&ctx, &writes, &app, &host_of(&receiver)).await.unwrap();
     assert_eq!(proved.result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED));
     assert!(proved.host.as_option().unwrap().proved_at.is_set());
 
@@ -548,7 +642,6 @@ async fn the_owner_of_an_application_proves_its_hosts_and_nobody_else() {
     // Not another's webhook, nor with a token that may only read.
     let (hers, _) = create_webhook(&ctx, &dana, &receiver.url, FRIENDS).await;
     assert_eq!(prove(&ctx, &bob, &hers.id).await.unwrap_err().reason, "WEBHOOK_NOT_FOUND");
-    let reads = with_token(&dana, &personal_token(&ctx, &dana, &["dev:read"]).await.1);
     assert_eq!(prove(&ctx, &reads, &hers.id).await.unwrap_err().reason, "INSUFFICIENT_SCOPE");
     ctx.dev.disable_app(Uuid::parse_str(&app.id).unwrap(), "spam").await.unwrap();
     assert_eq!(prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await.unwrap_err().reason, "APP_DISABLED");
@@ -597,10 +690,8 @@ async fn a_destination_goes_with_its_webhooks_its_application_and_its_person() {
     assert_eq!(left("app_id", app_id).await, 0);
 }
 
-/// The last tenth of a budget is kept so that a host whose budget others use up can still prove itself.
-/// Challenges are counted per application, and one person has many.
+/// The way out of the shared budget is nobody else's to close, whatever one account owns and sends.
 #[tokio::test]
-#[ignore = "fails: one account with two applications takes the places kept for challenges (review of #2958)"]
 async fn one_person_cannot_keep_a_host_from_proving_itself() {
     let usual = DevConfig::default();
     let ctx = start_with(budgets(usual.webhook_rate_per_minute, usual.webhook_host_rate_per_minute)).await;
@@ -608,35 +699,37 @@ async fn one_person_cannot_keep_a_host_from_proving_itself() {
     let receiver = Receiver::on_its_own_host().await;
     let (hook, secret) = create_webhook(&ctx, &alice, &receiver.url, FRIENDS).await;
     receiver.knows(&secret);
-    // Mallory's own webhooks to the host of Alice, which take the part that is for messages.
+    // Mallory's own webhooks to the host of Alice, which take all that is for deliveries.
     let mut waiting = Vec::new();
     let mut hers = Vec::new();
     for _ in 0..10 {
         hers.push(create_webhook(&ctx, &mallory, &receiver.url, FRIENDS).await.0);
     }
-    for _ in 0..11 {
+    for _ in 0..13 {
         ctx.dev.fan_out(&friend_request(&mallory, &alice)).await.unwrap();
     }
     for hook in &hers {
         waiting.extend(delivery_ids(&ctx, &hook.id).await);
     }
     at_once(waiting.len(), |index| ctx.dev.deliver(waiting[index])).await;
-    assert_eq!(receiver.hits().len(), 108);
-    // And two applications of hers, ten challenges a minute each.
+    assert_eq!(receiver.hits().len(), 120);
+    // And as many challenges as two applications of hers and her own webhooks get: those of one person.
+    let mut asked = Vec::new();
     for _ in 0..2 {
         let app = create_app(&ctx, &mallory, MAY_HOOK, CONFIDENTIAL).await;
-        let by_app = as_app(&ctx, &mallory, &app).await;
-        let (aimed, _) = create_webhook(&ctx, &by_app, &receiver.url, FRIENDS).await;
+        create_webhook(&ctx, &as_app(&ctx, &mallory, &app).await, &receiver.url, FRIENDS).await;
         for _ in 0..10 {
-            prove(&ctx, &by_app, &aimed.id).await.unwrap();
+            asked.push(prove_for_app(&ctx, &mallory, &app, &host_of(&receiver)).await.unwrap().result.as_known());
         }
     }
+    asked.push(Some(result(&ctx, &mallory, &hers[0].id).await));
+    let refused = Some(Came::WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET);
+    assert_eq!(asked.iter().filter(|came| **came != refused).count(), 3);
     assert_eq!(result(&ctx, &alice, &hook.id).await, Came::WEBHOOK_CHALLENGE_RESULT_PASSED);
 }
 
-/// Whoever allows an application holds a token of it, and may ask for challenges with it.
+/// Whoever allows an application holds a token of it, and asks for no challenge with that.
 #[tokio::test]
-#[ignore = "fails: one user of an application uses up the challenges of its owner (review of #2958)"]
 async fn a_user_of_an_application_cannot_keep_its_owner_from_proving_a_host() {
     let ctx = start_with(budgets(120, 120)).await;
     let (dana, bob, mallory) = (ctx.app.user("dana").await, ctx.app.user("bob").await, ctx.app.user("mallory").await);
@@ -644,15 +737,34 @@ async fn a_user_of_an_application_cannot_keep_its_owner_from_proving_a_host() {
     let receiver = Receiver::on_its_own_host().await;
     let (_, secret) = create_webhook(&ctx, &as_app(&ctx, &bob, &app).await, &receiver.url, FRIENDS).await;
     receiver.knows(&secret);
-    // Somewhere else: it takes nothing from the budget of the host.
     let hers = as_app(&ctx, &mallory, &app).await;
     let (aimed, _) = create_webhook(&ctx, &hers, &format!("https://{}/", a_name()), FRIENDS).await;
     for _ in 0..10 {
-        prove(&ctx, &hers, &aimed.id).await.unwrap();
+        assert_eq!(prove(&ctx, &hers, &aimed.id).await.unwrap_err().reason, "OWN_TOKEN_REQUIRED");
+        let for_app = prove_for_app(&ctx, &hers, &app, &host_of(&receiver)).await;
+        assert_eq!(for_app.unwrap_err().reason, "OWN_TOKEN_REQUIRED");
     }
+    assert!(receiver.hits().is_empty());
     let proved = prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await;
     assert_eq!(
         proved.map(|answer| answer.result.as_known()).map_err(|e| e.reason),
         Ok(Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED))
     );
+}
+
+/// A webhook a user of the application made there, with a secret its server does not know, is not in the way.
+#[tokio::test]
+async fn an_owner_proves_a_host_with_a_webhook_of_their_own() {
+    let ctx = start_with(budgets(120, 120)).await;
+    let (dana, mallory) = (ctx.app.user("dana").await, ctx.app.user("mallory").await);
+    let app = create_app(&ctx, &dana, MAY_HOOK, CONFIDENTIAL).await;
+    let receiver = Receiver::on_its_own_host().await;
+    let (own, secret) = create_webhook(&ctx, &as_app(&ctx, &dana, &app).await, &receiver.url, FRIENDS).await;
+    receiver.knows(&secret);
+    let (hers, _) = create_webhook(&ctx, &as_app(&ctx, &mallory, &app).await, &receiver.url, FRIENDS).await;
+    let told = tell(&ctx, &mallory, &dana, &[&hers]).await.remove(0);
+    assert_eq!(told.status.as_known(), Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED), "the one that is received");
+    let proved = prove_for_app(&ctx, &dana, &app, &host_of(&receiver)).await.unwrap();
+    assert_eq!(proved.result.as_known(), Some(Came::WEBHOOK_CHALLENGE_RESULT_PASSED));
+    assert_eq!(receiver.hits().pop().unwrap().json()["data"]["webhook_id"], own.id.as_str());
 }

@@ -359,7 +359,11 @@ export default {
         3: "The answer was not a 2xx.",
         4: "The answer needs exactly one webhook-challenge-response header.",
         5: "The value of webhook-challenge-response is not right. Is it made with the signing secret of this webhook?",
-        6: "As much was sent to this server as a minute allows. Wait about a minute and try again.",
+      },
+      limitedTitle: "No more checks for now",
+      limited: {
+        1: "You can check this server three times an hour. Nothing was sent. You can check again from {{at}}.",
+        2: "This server was checked too often in the last hour, by everybody here together. Nothing was sent. You can check again from {{at}}.",
       },
       how: "When a request has the header webhook-challenge, answer it like this with the Standard Webhooks library.",
     },
@@ -443,6 +447,9 @@ export default {
       sessionOnly: "No tokens",
       sessionOnlyBody:
         "Tokens cannot call this method (it is for the signed-in app only). A token gets `SESSION_REQUIRED`.",
+      ownToken: "Your own token",
+      ownTokenBody:
+        "Only a token you made for yourself or your bot can call this method. One that an application got from a person gets `OWN_TOKEN_REQUIRED`.",
     },
     auth: {
       title: "Authentication",
@@ -454,7 +461,7 @@ export default {
     },
     errors: {
       title: "Errors and rate limits",
-      body: "A failure comes with an HTTP status and a code for the reason in the `x-tokuly-error` header. Branch on that code in your program.\n\nA missing scope gives `INSUFFICIENT_SCOPE` (the scope is in `x-tokuly-scope`), a method tokens cannot call gives `SESSION_REQUIRED` or `TOKEN_NOT_ALLOWED`, and too many calls give `RATE_LIMITED`. Every answer says what is left in `x-ratelimit-limit` / `x-ratelimit-remaining` / `x-ratelimit-reset`.",
+      body: "A failure comes with an HTTP status and a code for the reason in the `x-tokuly-error` header. Branch on that code in your program.\n\nA missing scope gives `INSUFFICIENT_SCOPE` (the scope is in `x-tokuly-scope`), a method tokens cannot call gives `SESSION_REQUIRED` or `TOKEN_NOT_ALLOWED`, one an application's token cannot call gives `OWN_TOKEN_REQUIRED`, and too many calls give `RATE_LIMITED`. Every answer says what is left in `x-ratelimit-limit` / `x-ratelimit-remaining` / `x-ratelimit-reset`.",
     },
     oauth: {
       title: "OAuth 2.1",
@@ -471,7 +478,7 @@ export default {
       events: "Event types",
       hostTitle: "Confirming where it goes",
       hostBody:
-        "How much is sent to one server in a minute is limited, all names under `example.com` taken together. Beside the limit of each person, a server that has not confirmed that it wants webhooks has one small limit that everybody who sends there shares. Deliveries, retries, repeats and tests all count. What is beyond is not lost: the delivery log says why, and it is sent later like one that failed.\n\nAn app confirms a host once, for everybody who uses it; you confirm one for your own webhooks once. It is the endpoint verification of Standard Webhooks: press “Check” in the developer pages or call `WebhookService.ProveWebhookHost`, and Tokuly sends a `POST` with the header `webhook-challenge`. Answer with a 2xx and the header `webhook-challenge-response`, whose value is made with the signing secret of that webhook. The library (1.4.2 or later) does it in one line.",
+        "How much is sent to one server in a minute is limited, all names under `example.com` taken together. Beside the limit of each person, a server that has not confirmed that it wants webhooks has one small limit that everybody who sends there shares. Deliveries, retries, repeats and tests all count. What is beyond is not lost: the delivery log says why, and it is sent later like one that failed.\n\nAn app's owner confirms a host once, for everybody who uses the app; you confirm one for your own webhooks once. It covers the whole host: another path on it needs no new check. It is the endpoint verification of Standard Webhooks: press “Check” in the developer pages, or call `AppService.ProveAppWebhookHost` for an app or `WebhookService.ProveWebhookHost` for your own webhook with a token you made yourself, and Tokuly sends a `POST` with the header `webhook-challenge`. Answer with a 2xx and the header `webhook-challenge-response`, whose value is made with the signing secret of that webhook. The library (1.4.2 or later) does it in one line. An app's host is asked through your own webhook of the app, if you have one there.\n\nChecks take nothing from the limit of deliveries. You can check a server three times an hour; beyond that `retry_at` says when to try again.",
     },
     method: {
       scopes: "Scopes needed",

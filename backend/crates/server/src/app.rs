@@ -1038,7 +1038,7 @@ mod tests {
                     continue;
                 }
                 Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
-                Access::Scopes(scopes) => {
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
                         let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };

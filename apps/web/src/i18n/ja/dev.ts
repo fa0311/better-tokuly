@@ -351,7 +351,11 @@ export default {
         3: "2xx ではない返事が返ってきたよ。",
         4: "返事に webhook-challenge-response ヘッダーがひとつだけ必要だよ。",
         5: "webhook-challenge-response の値がちがったよ。このWebhookの署名シークレットで計算しているか、たしかめてね。",
-        6: "このサーバーへは、1分で送れる上限まで送ったところだよ。1分くらい待ってから、もう一度ためしてね。",
+      },
+      limitedTitle: "いまはこれ以上確認できないよ",
+      limited: {
+        1: "同じサーバーを確認できるのは、1時間に3回までだよ。今回はなにも送っていないよ。{{at}} からまた確認できるよ。",
+        2: "このサーバーは、みんなの分を合わせて、1時間に確認できる回数になったよ。今回はなにも送っていないよ。{{at}} からまた確認できるよ。",
       },
       how: "リクエストに webhook-challenge ヘッダーがあったら、Standard Webhooks のライブラリでこう答えてね。",
     },
@@ -435,6 +439,9 @@ export default {
       sessionOnly: "トークン不可",
       sessionOnlyBody:
         "このメソッドはトークンでは呼べないよ(ログイン中のアプリ専用)。トークンで呼ぶと `SESSION_REQUIRED` が返るよ。",
+      ownToken: "自分のトークン",
+      ownTokenBody:
+        "このメソッドは、自分やBotのために自分で作ったトークンでだけ呼べるよ。アプリが使う人からもらったトークンで呼ぶと `OWN_TOKEN_REQUIRED` が返るよ。",
     },
     auth: {
       title: "認証",
@@ -446,7 +453,7 @@ export default {
     },
     errors: {
       title: "エラーとレート制限",
-      body: "失敗すると、HTTP ステータスと一緒に、理由をあらわすコードが `x-tokuly-error` ヘッダーに入るよ。プログラムではこのコードで分岐してね。\n\nスコープが足りないと `INSUFFICIENT_SCOPE`(足りないスコープは `x-tokuly-scope`)、トークンでは呼べないメソッドは `SESSION_REQUIRED` か `TOKEN_NOT_ALLOWED`、呼びすぎると `RATE_LIMITED` だよ。残りの回数は、毎回の応答の `x-ratelimit-limit` / `x-ratelimit-remaining` / `x-ratelimit-reset` でわかるよ。",
+      body: "失敗すると、HTTP ステータスと一緒に、理由をあらわすコードが `x-tokuly-error` ヘッダーに入るよ。プログラムではこのコードで分岐してね。\n\nスコープが足りないと `INSUFFICIENT_SCOPE`(足りないスコープは `x-tokuly-scope`)、トークンでは呼べないメソッドは `SESSION_REQUIRED` か `TOKEN_NOT_ALLOWED`、アプリのトークンでは呼べないメソッドは `OWN_TOKEN_REQUIRED`、呼びすぎると `RATE_LIMITED` だよ。残りの回数は、毎回の応答の `x-ratelimit-limit` / `x-ratelimit-remaining` / `x-ratelimit-reset` でわかるよ。",
     },
     oauth: {
       title: "OAuth 2.1",
@@ -463,7 +470,7 @@ export default {
       events: "イベントの種類",
       hostTitle: "届け先の確認",
       hostBody:
-        "1分のあいだに1つのサーバーへ送れる数には上限があるよ（`example.com` の下の名前はぜんぶまとめて数える）。ひとり分の上限のほかに、受け取りたいかどうかをまだ確認していないサーバーには、送る人みんなで分けあう小さな上限があるよ。配信・再試行・再送・テスト送信、どれも1回と数えるよ。上限をこえた分は消えずに、配信ログに理由が残って、失敗したときと同じようにあとで送り直されるよ。\n\n確認は、アプリなら1つのホスト名につき1回だけ（使う人みんなの分）、自分のWebhookなら自分の分を1回だけ。Standard Webhooks の endpoint verification を使うよ。開発者ページの「確認する」か、APIの `WebhookService.ProveWebhookHost` で、Tokulyが `webhook-challenge` ヘッダーのついた `POST` を送るので、2xx と `webhook-challenge-response` ヘッダーで答えてね。値はそのWebhookの署名シークレットで計算するよ。ライブラリ（1.4.2 以降）ならこの1行でできるよ。",
+        "1分のあいだに1つのサーバーへ送れる数には上限があるよ（`example.com` の下の名前はぜんぶまとめて数える）。ひとり分の上限のほかに、受け取りたいかどうかをまだ確認していないサーバーには、送る人みんなで分けあう小さな上限があるよ。配信・再試行・再送・テスト送信、どれも1回と数えるよ。上限をこえた分は消えずに、配信ログに理由が残って、失敗したときと同じようにあとで送り直されるよ。\n\n確認は、アプリなら持ち主が1つのホスト名につき1回だけ（使う人みんなの分）、自分のWebhookなら自分の分を1回だけ。ホスト全体の確認なので、同じホストの別のパスに変えてもそのままだよ。Standard Webhooks の endpoint verification を使うよ。開発者ページの「確認する」か、自分で作ったトークンで API（アプリは `AppService.ProveAppWebhookHost`、自分のWebhookは `WebhookService.ProveWebhookHost`）を呼ぶと、Tokulyが `webhook-challenge` ヘッダーのついた `POST` を送るので、2xx と `webhook-challenge-response` ヘッダーで答えてね。値はそのWebhookの署名シークレットで計算するよ。ライブラリ（1.4.2 以降）ならこの1行でできるよ。アプリのホストに、そのアプリであなたが作ったWebhookがあれば、それを使って確認するよ。\n\n確認は、配信の上限には数えないよ。同じサーバーを確認できるのは1時間に3回までで、こえたときは `retry_at` にいつからまたできるかが入るよ。",
     },
     method: {
       scopes: "必要なスコープ",

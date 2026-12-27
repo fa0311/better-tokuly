@@ -481,13 +481,15 @@ impl AppService for Dev {
         request: ServiceRequest<'_, ProveAppWebhookHostRequest>,
     ) -> ServiceResult<ProveAppWebhookHostResponse> {
         handle(async {
-            let app = self.owned_app(parse_id(request.app_id)?, ctx.require_session()?.user_id).await?;
+            let owner = ctx.require_own_credential()?.user_id;
+            let app = self.owned_app(parse_id(request.app_id)?, owner).await?;
             ensure!(app.is_active(), precondition, "APP_DISABLED", "nothing is sent for a disabled application");
-            let (host, challenged) = self.challenge_app_host(app.id, request.host).await?;
+            let (host, challenged) = self.challenge_app_host(app.id, owner, request.host).await?;
             ok(ProveAppWebhookHostResponse {
                 result: challenged.result.into(),
                 attempt: challenged.attempt.to_proto().into(),
                 host: host.to_proto().into(),
+                retry_at: opt_ts(challenged.retry_at()),
                 ..Default::default()
             })
         })

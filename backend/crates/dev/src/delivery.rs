@@ -196,11 +196,19 @@ impl Attempt {
     }
 
     /// One that waits, because `budget` opens again in `wait`.
-    fn over(at: Time, budget: Budget, wait: Duration) -> Self {
-        let error = match budget {
-            Budget::Person => "not sent: this person's webhooks sent as much to this host as they may in a minute",
-            Budget::Host => {
+    fn over(at: Time, purpose: Purpose<'_>, budget: Budget, wait: Duration) -> Self {
+        let error = match (purpose, budget) {
+            (Purpose::Message, Budget::Person) => {
+                "not sent: this person's webhooks sent as much to this host as they may in a minute"
+            }
+            (Purpose::Message, Budget::Host) => {
                 "not sent: this host was sent as much as one that has not proved that it wants webhooks gets in a minute"
+            }
+            (Purpose::Challenge { .. }, Budget::Person) => {
+                "not sent: this person had this host challenged as often as they may in an hour"
+            }
+            (Purpose::Challenge { .. }, Budget::Host) => {
+                "not sent: this host was challenged as often as any is in an hour"
             }
         };
         Self { over_budget: Some(budget), retry_after: Some(wait), ..Self::without_answer(at, error.to_owned()) }
@@ -344,7 +352,7 @@ impl Dev {
             }
         };
         if let Some((budget, wait)) = self.take_turn(webhook, purpose).await? {
-            return Ok((Attempt::over(at, budget, wait), None));
+            return Ok((Attempt::over(at, purpose, budget, wait), None));
         }
         let mut request = self
             .webhook_http
@@ -354,7 +362,7 @@ impl Dev {
             .header(HEADER_WEBHOOK_TIMESTAMP, at.timestamp())
             .header(HEADER_WEBHOOK_SIGNATURE, signature)
             .body(body);
-        if let Purpose::Challenge(challenge) = purpose {
+        if let Purpose::Challenge { challenge, .. } = purpose {
             request = request.header(HEADER_WEBHOOK_CHALLENGE, challenge);
         }
         let started = Instant::now();

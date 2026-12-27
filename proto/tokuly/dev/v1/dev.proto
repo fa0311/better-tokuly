@@ -22,7 +22,9 @@ syntax = "proto3";
 // with reason INSUFFICIENT_SCOPE (and the scope in `x-tokuly-scope`).
 // Some RPCs can never be called with a token (signing in, changing
 // credentials, deleting the account, everything that mints tokens): reason
-// SESSION_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
+// SESSION_REQUIRED. A few take only a token the person made for themselves or
+// their bot, not one of an application they allowed: reason
+// OWN_TOKEN_REQUIRED. Tokens are rate limited per minute (RATE_LIMITED,
 // with `x-ratelimit-limit` / `-remaining` / `-reset` on every response).
 //
 // Conventions of this package:
@@ -216,8 +218,10 @@ service AppService {
   rpc ListAppWebhookHosts(ListAppWebhookHostsRequest) returns (ListAppWebhookHostsResponse);
   // Challenges one of the application's webhooks to a host, as
   // `WebhookService.ProveWebhookHost` does: proved once, it is proved for
-  // everybody who allows the application. Errors: APP_NOT_FOUND, APP_DISABLED,
-  // WEBHOOK_NOT_FOUND (none goes there), RATE_LIMITED.
+  // everybody who allows the application. If the owner has a webhook of the
+  // application to the host, it is that one. Also with a personal token of the
+  // owner that has `dev:write`; no application's token can call it. Errors:
+  // APP_NOT_FOUND, APP_DISABLED, WEBHOOK_NOT_FOUND (none goes there).
   rpc ProveAppWebhookHost(ProveAppWebhookHostRequest) returns (ProveAppWebhookHostResponse);
 }
 
@@ -249,6 +253,8 @@ message ProveAppWebhookHostResponse {
   WebhookChallengeResult result = 1;
   DeliveryAttempt attempt = 2;
   AppWebhookHost host = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 enum AppClientType {
@@ -830,8 +836,11 @@ message RevokeBotTokenResponse {}
 // 2xx with the header `webhook-challenge-response`. That is `v1,` and the base64
 // of the HMAC-SHA256 of the challenge as received, under the HMAC-SHA256 of
 // "wev-v1" under the key in the secret; the libraries of the standard have a
-// function for it. The proof is of the exact host, and lasts while the
-// application or person has a webhook to it.
+// function for it. The proof is of the exact host, whatever the path and port
+// of the URL, and lasts while the application or person has a webhook to it.
+// Challenges count in none of the limits above and have two of their own, for
+// all names under a registered one: for each person who asks, and for
+// everybody on this server together.
 //
 // A webhook belongs to whoever made it. With a signed-in session that is the
 // caller, or a bot the caller owns (`bot_id`), and it hears every event type.
@@ -879,7 +888,8 @@ service WebhookService {
   rpc PingWebhook(PingWebhookRequest) returns (PingWebhookResponse);
   // Challenges the endpoint to prove that its host wants webhooks (above). What
   // came of it is in the answer, also when it failed; a proof there was stays.
-  // Errors: RATE_LIMITED.
+  // For the caller's own webhooks: no application's token can call it, the
+  // application's owner has `AppService.ProveAppWebhookHost`.
   rpc ProveWebhookHost(ProveWebhookHostRequest) returns (ProveWebhookHostResponse);
   // The delivery log of a webhook, newest first.
   rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
@@ -1038,6 +1048,8 @@ message ProveWebhookHostResponse {
   // The request that was made and how it was answered.
   DeliveryAttempt attempt = 2;
   Webhook webhook = 3;
+  // When to try again, when `result` is OVER_BUDGET.
+  google.protobuf.Timestamp retry_at = 4;
 }
 
 // What a challenge to an endpoint came to.
@@ -1053,17 +1065,19 @@ enum WebhookChallengeResult {
   WEBHOOK_CHALLENGE_RESULT_HEADER_MISSING = 4;
   // The value is not the one the signing secret of this webhook gives.
   WEBHOOK_CHALLENGE_RESULT_HEADER_WRONG = 5;
-  // Nothing was sent: a budget is used up (`attempt.over_budget`). Try again in
-  // a minute.
+  // Nothing was sent: too many were asked for in an hour, by this person or by
+  // everybody (`attempt.over_budget`). Try again at `retry_at`.
   WEBHOOK_CHALLENGE_RESULT_OVER_BUDGET = 6;
 }
 
-// A budget of requests per minute to one host.
+// A budget of requests to one host: of deliveries per minute, or of challenges
+// per hour.
 enum WebhookBudget {
   WEBHOOK_BUDGET_UNSPECIFIED = 0;
   // That of one person.
   WEBHOOK_BUDGET_PERSON = 1;
-  // That of everybody on this server, for a host that has not proved itself.
+  // That of everybody on this server; of deliveries only while the host has not
+  // proved itself.
   WEBHOOK_BUDGET_HOST = 2;
 }
 
@@ -1166,6 +1180,9 @@ enum ApiAccess {
   API_ACCESS_ANY_TOKEN = 2;
   // Tokens cannot call it: it takes a signed-in session.
   API_ACCESS_SESSION_ONLY = 3;
+  // Needs the scope in `ApiMethod.scope`, in a token the person made for
+  // themselves or their bot: not in one of an application they allowed.
+  API_ACCESS_OWN_TOKEN = 4;
 }
 
 message ApiMethod {
@@ -1182,7 +1199,7 @@ message ApiMethod {
   bool client_streaming = 7;
   bool server_streaming = 8;
   ApiAccess access = 9;
-  // The scopes needed when `access` is SCOPE, space separated: usually one
+  // The scopes needed when `access` is SCOPE or OWN_TOKEN, space separated: usually one
   // (`<domain>:read` or `<domain>:write`), more where an RPC of one domain
   // carries another's data (`feed:read geo:read`).
   string scope = 10;

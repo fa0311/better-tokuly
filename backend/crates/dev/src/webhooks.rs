@@ -242,8 +242,6 @@ pub(crate) struct WebhookRow {
     /// The person whose events they are: the account, or a bot's owner.
     pub person_id: Uuid,
     pub destination_id: Uuid,
-    /// The application, or else the person, that proves where it goes.
-    pub prover_id: Uuid,
     /// Where it goes, in ASCII.
     pub host: String,
     pub host_proved_at: Option<Time>,
@@ -268,7 +266,7 @@ pub(crate) struct WebhookRow {
 pub(crate) fn select_webhooks(webhooks: &str) -> String {
     format!(
         "SELECT w.id, h.account_id, h.consent_id, h.token_id, COALESCE(u.bot_owner_id, u.id) AS person_id,
-                d.id AS destination_id, COALESCE(d.app_id, d.account_id) AS prover_id, d.host, d.proved_at AS host_proved_at, w.url, w.description, w.event_types, w.secret_sealed, w.secret_hint,
+                d.id AS destination_id, d.host, d.proved_at AS host_proved_at, w.url, w.description, w.event_types, w.secret_sealed, w.secret_hint,
                 w.previous_secret_sealed, w.previous_secret_expires_at, w.status, w.disabled_reason, w.consecutive_failures,
                 w.last_success_at, w.last_failure_at, w.created_at, w.updated_at
          FROM {webhooks} w
@@ -450,7 +448,7 @@ impl WebhookService for Dev {
             lock_limit(&mut tx, "dev-webhooks", holder_id).await?;
             let count: i64 = sqlx::query_scalar("SELECT count(*) FROM dev_webhooks WHERE holder_id = $1").bind(holder_id).fetch_one(&mut *tx).await?;
             ensure!(count < self.cfg.max_webhooks, precondition, "TOO_MANY_WEBHOOKS", "at most {} webhooks", self.cfg.max_webhooks);
-            let destination_id = Self::aim(&mut tx, &holder, &fields.url).await?;
+            let destination_id = Self::aim(&mut tx, &holder, &fields.url).await?.ok_or_else(webhook_not_found)?;
             let row: WebhookRow = sqlx::query_as(sqlx::AssertSqlSafe(changed_webhooks(
                 "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint, destination_id) VALUES ($1, $2, $3, $4, $5, $6, $7)"
             )))
@@ -663,12 +661,14 @@ impl WebhookService for Dev {
         request: ServiceRequest<'_, ProveWebhookHostRequest>,
     ) -> ServiceResult<ProveWebhookHostResponse> {
         handle(async {
+            ctx.require_own_credential()?;
             let webhook = self.owned_webhook(&ctx, request.webhook_id).await?;
-            let challenged = self.challenge(&webhook).await?;
+            let challenged = self.challenge(&webhook, webhook.person_id).await?;
             ok(ProveWebhookHostResponse {
                 result: challenged.result.into(),
                 attempt: challenged.attempt.to_proto().into(),
                 webhook: self.owned_webhook(&ctx, request.webhook_id).await?.to_proto().into(),
+                retry_at: opt_ts(challenged.retry_at()),
                 ..Default::default()
             })
         })

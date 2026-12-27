@@ -1,3 +1,4 @@
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { shownName } from "@tokuly/core/hosts";
@@ -10,12 +11,13 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
+import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { appClient, dev, keys, nextCursorOf, PAGE_SIZE, webhookClient } from "./api";
-import { Notice } from "./parts";
+import { formatDateTime, Notice } from "./parts";
 import { CodeBlock } from "./reference/code-block";
 import { WEBHOOK_CHALLENGE_EXAMPLE } from "./reference/examples";
 
@@ -23,6 +25,8 @@ import { WEBHOOK_CHALLENGE_EXAMPLE } from "./reference/examples";
 interface Challenged {
   result: dev.WebhookChallengeResult;
   attempt?: dev.DeliveryAttempt | undefined;
+  /** When another can be asked for, if nothing was sent for a limit. */
+  retryAt?: Timestamp | undefined;
 }
 
 /** Why an attempt is there without an answer, in one line; what the server says where nothing better is known. */
@@ -70,6 +74,7 @@ function HostRow({
     onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),
   });
   const passed = challenge.data?.result === dev.WebhookChallengeResult.PASSED;
+  const limited = challenge.data?.result === dev.WebhookChallengeResult.OVER_BUDGET;
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -90,9 +95,15 @@ function HostRow({
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title={t(passed ? "webhooks.host.passedTitle" : "webhooks.host.failedTitle")}
+        title={t(
+          passed
+            ? "webhooks.host.passedTitle"
+            : limited
+              ? "webhooks.host.limitedTitle"
+              : "webhooks.host.failedTitle",
+        )}
         footer={
-          passed ? (
+          passed || limited ? (
             <Button onClick={() => setOpen(false)}>{t("webhooks.host.done")}</Button>
           ) : (
             <Button loading={challenge.isPending} onClick={() => challenge.mutate()}>
@@ -108,10 +119,19 @@ function HostRow({
 }
 
 /** What came of asking, and what to do about it. */
-function Outcome({ result, attempt }: Challenged) {
+function Outcome({ result, attempt, retryAt }: Challenged) {
   const { t } = useTranslation("dev");
+  const zone = useAccountTimeZone();
   if (result === dev.WebhookChallengeResult.PASSED)
     return <p className="text-sm leading-relaxed">{t("webhooks.host.results.1")}</p>;
+  if (result === dev.WebhookChallengeResult.OVER_BUDGET)
+    return (
+      <p className="text-sm leading-relaxed" role="status">
+        {t(`webhooks.host.limited.${attempt?.overBudget || dev.WebhookBudget.HOST}`, {
+          at: formatDateTime(retryAt, zone),
+        })}
+      </p>
+    );
   return (
     <div className="flex flex-col gap-4" role="status">
       <Notice tone="danger">
@@ -123,17 +143,13 @@ function Outcome({ result, attempt }: Challenged) {
           <p className="mt-1 font-mono text-xs">{attempt.error}</p>
         )}
       </Notice>
-      {result !== dev.WebhookChallengeResult.OVER_BUDGET && (
-        <>
-          <p className="text-sm leading-relaxed text-ink-soft">{t("webhooks.host.how")}</p>
-          <CodeBlock
-            code={WEBHOOK_CHALLENGE_EXAMPLE}
-            language="ts"
-            label="receive.ts"
-            maxHeight="max-h-72"
-          />
-        </>
-      )}
+      <p className="text-sm leading-relaxed text-ink-soft">{t("webhooks.host.how")}</p>
+      <CodeBlock
+        code={WEBHOOK_CHALLENGE_EXAMPLE}
+        language="ts"
+        label="receive.ts"
+        maxHeight="max-h-72"
+      />
     </div>
   );
 }

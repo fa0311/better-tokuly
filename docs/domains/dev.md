@@ -28,6 +28,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
   `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
+- **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
+  personal or bot token with the scope can: having the host of a webhook proved.
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices, stream keys, overlay widgets, the audio of a space
   or hangout; a call's is handed to a token with `chat:write`), raids and appointing a stream's moderators, consent (to
@@ -140,22 +142,32 @@ Deliveries follow [Standard Webhooks](https://github.com/standard-webhooks/stand
   applications they use included), and one for everybody on the server together towards a host that is not proved
   (`TOKULY_DEV_WEBHOOK_HOST_RATE_PER_MINUTE`). So nobody aims Tokuly at somebody else's server, neither with many
   webhooks nor with many people. A request takes its place in both or in neither, and there is one function that sends
-  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays, pings and challenges.
+  anything to the address of a webhook (`Dev::post`): first attempts, retries, replays and pings count here, challenges
+  in budgets of their own (below).
 - What finds a budget used up is not sent and not lost: the attempt is in the log with its reason
   (`DeliveryAttempt.over_budget`), counts towards the attempts a delivery gets and is followed by the usual pause, but
   says nothing against the endpoint (no `consecutive_failures`, never disabled for it). A ping is one try, and fails.
 - **A host proves that it wants webhooks** by the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks: a signed `POST` with a random `webhook-challenge`, answered 2xx with a
-  `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). It is asked
-  for by `ProveWebhookHost`, or by an application's owner with `ProveAppWebhookHost`; the body is that of a ping. The
-  specification holds back every event until then; here they flow within the shared budget.
+  `webhook-challenge-response` made with the signing secret of that webhook (either one during a rotation). The body is
+  that of a ping. The specification holds back every event until then; here they flow within the shared budget.
+- **Only the owner asks for a proof**, with a session or a token they made (`Own` in `api_access.rs`, else
+  `OWN_TOKEN_REQUIRED`): of their own webhooks with `ProveWebhookHost`, of their application's with
+  `ProveAppWebhookHost`. Who allowed the application cannot, with its token. An application's host is challenged through
+  a webhook the owner has there under the application, if there is one: anybody who allows it can make one whose secret
+  its server does not know.
+- **Challenges are no deliveries**: they take nothing from the two budgets of those, and those nothing from them. The
+  proof is the way out of the shared budget, so other people's traffic must not close it. They have two limits per
+  registered name and hour: 3 for each person who asks, whatever they own, and 60 for everybody on the server. A refusal
+  names the limit (`attempt.over_budget`) and when to try again (`retry_at`). What remains: twenty accounts that work
+  together can keep one name from being proved for an hour at a time.
 - The proof is kept per application, or per person for what is their own (their bots and tokens included), and exact host
   (`dev_webhook_destinations`): who runs `hooks.example.com` does not speak for `www.example.com`. From then on what goes
   there counts only for each person, so the room grows with the people who allowed the application. A new URL on another
-  host needs its own proof. It goes when its application or person has had no webhook to the host for a while.
-- The last tenth of each budget is for challenges only, so a host whose budget others use up can still prove itself; one
-  application or person can cause ten a minute.
+  host needs its own proof, another path or port of the same host does not (the specification asks for a check at every
+  change of the URL): where the paths of a host belong to different people, one of them speaks for all, for that
+  application or person only. Every webhook has a destination (`NOT NULL`). It goes when its application or person has had no webhook to the host for a while.
 - An account's own webhooks receive nothing while it is suspended, under the minimum age or held until it confirms its
   address, nor do a bot's while it is switched off or its owner is any of these. The fan-out keeps the set of subscribed
   event types in memory, so an event nobody subscribes to costs no query.

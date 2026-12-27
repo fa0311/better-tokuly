@@ -29,7 +29,33 @@ async fn webhooks_from_before_go_on_unproved() {
 
     let migration = include_str!("../../../../migrations/2418_dev_webhook_destinations.sql");
     sqlx::raw_sql(migration).execute(db).await.unwrap();
+    // A server from before that still runs makes none that nobody could deliver.
+    let as_before = "INSERT INTO dev_webhooks (holder_id, url, description, event_types, secret_sealed, secret_hint)
+                     SELECT holder_id, url, description, event_types, secret_sealed, secret_hint FROM dev_webhooks WHERE id = $1";
+    let refused = sqlx::query(as_before).bind(Uuid::parse_str(&own.id).unwrap()).execute(db).await.unwrap_err();
+    assert!(refused.as_database_error().unwrap().is_not_null_violation(), "{refused}");
+    let checked = "SELECT convalidated FROM pg_constraint WHERE conname = 'dev_webhooks_destination_id_not_null'";
+    let is_checked = async || -> bool { sqlx::query_scalar(checked).fetch_one(db).await.unwrap() };
+    // One that nobody can place is named, not guessed at, and the others have theirs.
+    let point = async |url: &str| {
+        let point = "UPDATE dev_webhooks SET url = $2, destination_id = $3 WHERE id = $1";
+        // Only for this: the constraint also refuses to touch a row that has none.
+        let unset = "ALTER TABLE dev_webhooks DROP CONSTRAINT dev_webhooks_destination_id_not_null,
+                     DISABLE TRIGGER dev_webhooks_updated_at";
+        let set = "ALTER TABLE dev_webhooks ENABLE TRIGGER dev_webhooks_updated_at,
+                   ADD CONSTRAINT dev_webhooks_destination_id_not_null NOT NULL destination_id NOT VALID";
+        sqlx::raw_sql(unset).execute(db).await.unwrap();
+        let id = Uuid::parse_str(&own.id).unwrap();
+        sqlx::query(point).bind(id).bind(url).bind(None::<Uuid>).execute(db).await.unwrap();
+        sqlx::raw_sql(set).execute(db).await.unwrap();
+    };
+    point("no address").await;
+    let error = ctx.dev.place_webhooks().await.unwrap_err().to_string();
+    assert!(error.contains(&own.id) && !error.contains(&japanese.id), "{error}");
+    assert!(!is_checked().await);
+    point(&own.url).await;
     ctx.dev.place_webhooks().await.unwrap();
+    assert!(is_checked().await);
     // As every later start does.
     ctx.dev.place_webhooks().await.unwrap();
 

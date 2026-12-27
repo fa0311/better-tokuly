@@ -17,6 +17,9 @@ CREATE TABLE dev_webhook_destinations (
 CREATE INDEX dev_webhook_destinations_account ON dev_webhook_destinations (account_id) WHERE account_id IS NOT NULL;
 
 -- SQL cannot read the host of a URL as the URL standard does, so those there are get theirs from the step that
--- follows the migrations (`Dev::place_webhooks`): the column is empty only until then. Each starts unproved.
+-- follows the migrations (`Dev::place_webhooks`), which then has the constraint checked. It holds for every other row
+-- from here on: a server from before this makes no webhook that nobody can deliver. Each starts unproved.
 ALTER TABLE dev_webhooks ADD COLUMN destination_id uuid REFERENCES dev_webhook_destinations (id) ON DELETE CASCADE;
+ALTER TABLE dev_webhooks
+    ADD CONSTRAINT dev_webhooks_destination_id_not_null NOT NULL destination_id NOT VALID;
 CREATE INDEX dev_webhooks_destination ON dev_webhooks (destination_id);

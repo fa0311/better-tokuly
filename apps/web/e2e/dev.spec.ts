@@ -882,18 +882,29 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
   const { port } = server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}/hook`;
 
-  /** Presses the check of `where`, which says why it failed, then lets the endpoint answer. */
-  const confirm = async (where: Locator, below: Locator, itsSecret: string) => {
+  /** Presses the check of `where` with the endpoint answering; before that, if asked, with one that does not. */
+  const confirm = async (
+    where: Locator,
+    below: Locator,
+    itsSecret: string,
+    { failsFirst }: { failsFirst: boolean },
+  ) => {
     await expect(where.getByText("未確認", { exact: true })).toBeVisible();
     await below.scrollIntoViewIfNeeded();
     const before = await below.boundingBox();
-    await where.getByRole("button", { name: "確認する" }).click();
+    const check = where.getByRole("button", { name: "確認する" });
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("まだ確認できなかったよ")).toBeVisible();
-    await expect(dialog.getByText(/ヘッダーがひとつだけ必要/)).toBeVisible();
-    await expect(dialog.getByText("endpointVerificationResponse")).toBeVisible();
-    secret = itsSecret;
-    await dialog.getByRole("button", { name: "もう一度確認する" }).click();
+    if (failsFirst) {
+      await check.click();
+      await expect(dialog.getByText("まだ確認できなかったよ")).toBeVisible();
+      await expect(dialog.getByText(/ヘッダーがひとつだけ必要/)).toBeVisible();
+      await expect(dialog.getByText("endpointVerificationResponse")).toBeVisible();
+      secret = itsSecret;
+      await dialog.getByRole("button", { name: "もう一度確認する" }).click();
+    } else {
+      secret = itsSecret;
+      await check.click();
+    }
     await expect(dialog.getByText("確認できたよ！")).toBeVisible();
     await dialog.getByRole("button", { name: "閉じる" }).last().click();
     await expect(dialog).toBeHidden();
@@ -925,6 +936,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       section("届け先の確認"),
       page.getByRole("heading", { name: "配信ログ", exact: true }),
       made.secret,
+      { failsFirst: true },
     );
 
     // The owner of an application, for everybody who allowed it.
@@ -940,7 +952,14 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       section("届け先の確認"),
       page.getByRole("heading", { name: "コインの支払い", exact: true }),
       String(theirs.json.secret),
+      { failsFirst: false },
     );
+    // Three an hour for one person, whatever of theirs it is for.
+    await section("届け先の確認").getByRole("button", { name: "確認する" }).click();
+    await expect(
+      page.getByRole("dialog").getByText(/1時間に3回まで.*からまた確認できるよ/),
+    ).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).last().click();
     const now = await callWithToken(request, `${WEBHOOKS}/ListWebhooks`, token);
     expect(now.json.webhooks).toMatchObject([{ hostProvedAt: expect.any(String) }]);
   } finally {

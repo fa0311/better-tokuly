@@ -2,18 +2,23 @@
 //! host, and the proof that it wants what is sent.
 //!
 //! Everything Tokuly sends to the address of a webhook (a delivery, a retry, a
-//! repeated one, a ping, a challenge) takes its place in the budgets of the
-//! destination first ([`Dev::take_turn`], called by the one function that
-//! sends, [`Dev::post`]). There are two, both per minute and both counted for
-//! the registered name, so that neither another spelling nor another
-//! subdomain is another host: one for the person whose events they are, and
-//! one that everybody's webhooks share. The second holds until the host has
-//! proved, once for the application or person, that it wants them; after that
-//! each person who allowed the application brings a budget of their own.
+//! repeated one, a ping, a challenge) takes its place in the budgets it counts
+//! in first ([`Dev::take_turn`], called by the one function that sends,
+//! [`Dev::post`]). All are counted for the registered name, so that neither
+//! another spelling nor another subdomain is another host.
+//!
+//! What tells an endpoint something has two, per minute: one for the person
+//! whose events they are, and one that everybody's webhooks share. The second
+//! holds until the host has proved, once for the application or person, that it
+//! wants them; after that each person who allowed the application brings a
+//! budget of their own.
 //!
 //! The proof is the endpoint verification of Standard Webhooks: a challenge in
 //! a header, and an answer that only who holds the signing secret of that
-//! webhook can give.
+//! webhook can give. It is the way out of the shared budget, so nothing anybody
+//! else sends may close it: challenges have two budgets apart from those, per
+//! hour, one for the person who asks ([`CHALLENGES_OF_A_PERSON`]) and one for
+//! everybody ([`CHALLENGES_OF_ALL`]). Only the owner of what is proved asks.
 use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -31,9 +36,13 @@ use crate::{
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
-/// Challenges a minute that one application or person can cause. Fewer than
-/// the usual budget of a host keeps for them.
-const CHALLENGES_PER_MINUTE: u32 = 10;
+const HOUR: Duration = Duration::from_secs(3600);
+/// Challenges an hour that one person can ask for towards a registered name,
+/// whatever they own.
+const CHALLENGES_OF_A_PERSON: u32 = 3;
+/// Challenges an hour that a registered name gets from this server. It takes
+/// this many people's shares together to keep somebody else's from it.
+const CHALLENGES_OF_ALL: u32 = 20 * CHALLENGES_OF_A_PERSON;
 /// How many webhooks one statement of an upgrade reads.
 const PLACED_AT_A_TIME: i64 = 1000;
 
@@ -43,7 +52,7 @@ const PLACED_AT_A_TIME: i64 = 1000;
 pub enum Budget {
     /// Of one person towards the host.
     Person,
-    /// Of everybody towards a host that has not proved itself.
+    /// Of everybody towards the host: of deliveries, while it has not proved itself.
     Host,
 }
 
@@ -52,19 +61,8 @@ pub enum Budget {
 pub(crate) enum Purpose<'a> {
     /// To tell it something.
     Message,
-    /// To have it answer this challenge.
-    Challenge(&'a str),
-}
-
-impl Purpose<'_> {
-    /// How much of a budget of `max` it may use. The last tenth is for
-    /// challenges: a host whose budget others use up can still prove itself.
-    fn share_of(self, max: u32) -> u32 {
-        match self {
-            Self::Message => (max - max.div_ceil(10)).max(1),
-            Self::Challenge(_) => max,
-        }
-    }
+    /// To have it answer this challenge, which the person `asked_by` asked for.
+    Challenge { challenge: &'a str, asked_by: Uuid },
 }
 
 /// What a challenge came to.
@@ -73,9 +71,17 @@ pub(crate) struct Challenged {
     pub attempt: Attempt,
 }
 
+impl Challenged {
+    /// When another can be asked for, if this one was not sent for a budget.
+    pub(crate) fn retry_at(&self) -> Option<Time> {
+        self.attempt.over_budget?;
+        Some(self.attempt.at + self.attempt.retry_after?)
+    }
+}
+
 /// The host of a webhook's URL as a destination has it.
-fn host_of(url: &str) -> String {
-    url::Url::parse(url).ok().and_then(|url| Host::of(&url)).map(|host| host.to_string()).unwrap_or_default()
+fn host_of(url: &str) -> Option<String> {
+    Some(Host::of(&url::Url::parse(url).ok()?)?.to_string())
 }
 
 /// The name the budgets of `host` are kept for: what somebody registered, or
@@ -126,8 +132,10 @@ impl AppHostRow {
 
 impl Dev {
     /// The destination a webhook of `holder` to `url` has, made when there is
-    /// none yet, on the caller's transaction. `None` when the holder is gone.
+    /// none yet, on the caller's transaction. `None` when the holder is gone or
+    /// `url` has no host.
     pub(crate) async fn aim(tx: &mut PgConnection, holder: &Holder, url: &str) -> sqlx::Result<Option<Uuid>> {
+        let Some(host) = host_of(url) else { return Ok(None) };
         // The change of `aimed_at` also keeps the row from `purge_unused_destinations` running beside this.
         sqlx::query_scalar(
             "INSERT INTO dev_webhook_destinations (app_id, account_id, host)
@@ -141,7 +149,7 @@ impl Dev {
         )
         .bind(holder.account_id)
         .bind(holder.consent_id)
-        .bind(host_of(url))
+        .bind(host)
         .fetch_optional(tx)
         .await
     }
@@ -155,32 +163,40 @@ impl Dev {
         purpose: Purpose<'_>,
     ) -> AppResult<Option<(Budget, Duration)>> {
         let name = budget_name(&webhook.host);
-        let person =
-            (Budget::Person, format!("dev-webhook-out:{}:{name}", webhook.person_id), self.cfg.webhook_rate_per_minute);
-        let host = (Budget::Host, format!("dev-webhook-host:{name}"), self.cfg.webhook_host_rate_per_minute);
+        let (window, person, host) = match purpose {
+            Purpose::Message => (
+                MINUTE,
+                (format!("dev-webhook-out:{}:{name}", webhook.person_id), self.cfg.webhook_rate_per_minute),
+                (format!("dev-webhook-host:{name}"), self.cfg.webhook_host_rate_per_minute),
+            ),
+            Purpose::Challenge { asked_by, .. } => (
+                HOUR,
+                (format!("dev-webhook-challenge:{asked_by}:{name}"), CHALLENGES_OF_A_PERSON),
+                (format!("dev-webhook-challenge-host:{name}"), CHALLENGES_OF_ALL),
+            ),
+        };
+        let shared = purpose != Purpose::Message || webhook.host_proved_at.is_none();
+        // The setting 0 is no limit.
         let (kinds, budgets): (Vec<Budget>, Vec<(String, u32)>) =
-            [Some(person), webhook.host_proved_at.is_none().then_some(host)]
+            [Some((Budget::Person, person)), shared.then_some((Budget::Host, host))]
                 .into_iter()
                 .flatten()
-                .filter(|(_, _, max)| *max > 0)
-                .map(|(budget, key, max)| (budget, (key, purpose.share_of(max))))
+                .filter(|(_, (_, max))| *max > 0)
                 .unzip();
-        let full = self.core.cache.allowance_in_all(&budgets, MINUTE).await?;
+        let full = self.core.cache.allowance_in_all(&budgets, window).await?;
         Ok(full.map(|(index, wait)| (kinds[index], wait)))
     }
 
     /// Asks the endpoint of `webhook` whether it wants what is sent to it, and
-    /// keeps a right answer as the proof of its destination.
-    pub(crate) async fn challenge(&self, webhook: &WebhookRow) -> AppResult<Challenged> {
-        self.core
-            .cache
-            .rate_limit(&format!("dev-webhook-challenge:{}", webhook.prover_id), CHALLENGES_PER_MINUTE, MINUTE)
-            .await?;
+    /// keeps a right answer as the proof of its destination. `asked_by` is the
+    /// person who owns what is proved: the application, or the webhook.
+    pub(crate) async fn challenge(&self, webhook: &WebhookRow, asked_by: Uuid) -> AppResult<Challenged> {
         let challenge = BASE64.encode(rand::random::<[u8; 32]>());
         // The standard leaves the body open. That of a ping is one every receiver knows to do nothing about.
         let id = new_id();
         let body = envelope(id, PING, Utc::now(), serde_json::json!({ "webhook_id": webhook.id })).to_string();
-        let (attempt, answer) = self.post(webhook, &id.to_string(), body, Purpose::Challenge(&challenge)).await?;
+        let (attempt, answer) =
+            self.post(webhook, &id.to_string(), body, Purpose::Challenge { challenge: &challenge, asked_by }).await?;
         let keys = webhook.signing_keys(self);
         let result = result_of(&attempt, answer.as_deref(), |answer| answers(&keys, &challenge, answer));
         if result == WebhookChallengeResult::WEBHOOK_CHALLENGE_RESULT_PASSED {
@@ -215,20 +231,28 @@ impl Dev {
         .await?)
     }
 
-    /// Has `host` prove itself for the application, by one of the webhooks
-    /// that go there: one that is received, if there is.
-    pub(crate) async fn challenge_app_host(&self, app_id: Uuid, host: &str) -> AppResult<(AppHostRow, Challenged)> {
+    /// Has `host` prove itself for the application of `owner`, by one of the
+    /// webhooks that go there: one of the owner's own, if there is, else one
+    /// that is received. Anybody who allows the application can make one there
+    /// that its server does not know, so which it is must be the owner's to say.
+    pub(crate) async fn challenge_app_host(
+        &self,
+        app_id: Uuid,
+        owner: Uuid,
+        host: &str,
+    ) -> AppResult<(AppHostRow, Challenged)> {
         let host = Host::parse(host).ok_or_else(webhook_not_found)?;
         let webhook: Option<WebhookRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{} WHERE d.app_id = $1 AND d.host = $2
-             ORDER BY w.status = 'active' DESC, w.last_success_at DESC NULLS LAST, w.id DESC LIMIT 1",
+             ORDER BY h.account_id = $3 DESC, w.status = 'active' DESC, w.last_success_at DESC NULLS LAST, w.id DESC LIMIT 1",
             select_webhooks("dev_webhooks")
         )))
         .bind(app_id)
         .bind(host.as_str())
+        .bind(owner)
         .fetch_optional(&self.core.db)
         .await?;
-        let challenged = self.challenge(&webhook.ok_or_else(webhook_not_found)?).await?;
+        let challenged = self.challenge(&webhook.ok_or_else(webhook_not_found)?, owner).await?;
         let row = self.app_webhook_hosts(app_id, Some(host.as_str()), None, 1).await?.pop();
         Ok((row.ok_or_else(webhook_not_found)?, challenged))
     }
@@ -245,7 +269,9 @@ impl Dev {
     }
 
     /// One step of an upgrade that SQL cannot do, after the migrations: gives
-    /// webhooks from before there were destinations theirs, unproved.
+    /// webhooks from before there were destinations theirs, unproved. From then
+    /// on the database knows that each has one. Fails, naming them, when there
+    /// are any whose destination cannot be told.
     pub async fn place_webhooks(&self) -> AppResult<()> {
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -254,7 +280,7 @@ impl Dev {
             #[sqlx(flatten)]
             holder: Holder,
         }
-        let (mut after, mut placed) = (Uuid::nil(), 0);
+        let (mut after, mut placed, mut lost) = (Uuid::nil(), 0, Vec::new());
         loop {
             let rows: Vec<Row> = sqlx::query_as(
                 "SELECT w.id, w.url, h.account_id, h.consent_id, h.token_id
@@ -271,7 +297,10 @@ impl Dev {
             // Nobody edited them: `updated_at` stays.
             sqlx::query("ALTER TABLE dev_webhooks DISABLE TRIGGER dev_webhooks_updated_at").execute(&mut *tx).await?;
             for row in rows {
-                let destination = Self::aim(&mut tx, &row.holder, &row.url).await?;
+                let Some(destination) = Self::aim(&mut tx, &row.holder, &row.url).await? else {
+                    lost.push(row.id.to_string());
+                    continue;
+                };
                 let done = sqlx::query(
                     "UPDATE dev_webhooks SET destination_id = $2 WHERE id = $1 AND destination_id IS NULL AND url = $3",
                 )
@@ -288,6 +317,15 @@ impl Dev {
         if placed > 0 {
             tracing::info!(webhooks = placed, "webhooks from before the budgets of hosts have their destinations");
         }
+        if !lost.is_empty() {
+            return Err(AppError::internal(anyhow::anyhow!(
+                "these webhooks (dev_webhooks.id) have a URL without a host or no application any more; correct or delete them and migrate again: {}",
+                lost.join(", ")
+            )));
+        }
+        sqlx::query("ALTER TABLE dev_webhooks VALIDATE CONSTRAINT dev_webhooks_destination_id_not_null")
+            .execute(&self.core.db)
+            .await?;
         Ok(())
     }
 }
@@ -300,21 +338,12 @@ mod tests {
     fn every_name_under_a_registered_one_has_its_budget() {
         for url in ["https://hooks.とくりー.ゆき.com/a", "https://XN--W8J2F.com:8443/b", "https://a.b.c.ゆき.com./"]
         {
-            assert_eq!(budget_name(&host_of(url)), "xn--w8j2f.com", "{url}");
+            assert_eq!(budget_name(&host_of(url).unwrap()), "xn--w8j2f.com", "{url}");
         }
         // Each customer of a service that gives them names is a host of its own.
         assert_ne!(budget_name("one.github.io"), budget_name("two.github.io"));
-        assert_eq!(budget_name(&host_of("https://192.0.2.7:8443/a")), "192.0.2.7");
-        assert_eq!(budget_name(&host_of("https://[2001:DB8::1]/a")), "[2001:db8::1]");
-    }
-
-    #[test]
-    fn a_tenth_of_a_budget_is_for_challenges() {
-        for (max, messages) in [(1, 1), (2, 1), (10, 9), (120, 108), (125, 112), (u32::MAX, 3_865_470_565)] {
-            assert_eq!(Purpose::Message.share_of(max), messages);
-            assert_eq!(Purpose::Challenge("x").share_of(max), max);
-        }
-        assert!(CHALLENGES_PER_MINUTE < 120u32.div_ceil(10), "one application leaves others some");
+        assert_eq!(budget_name(&host_of("https://192.0.2.7:8443/a").unwrap()), "192.0.2.7");
+        assert_eq!(budget_name(&host_of("https://[2001:DB8::1]/a").unwrap()), "[2001:db8::1]");
     }
 
     /// The example of the specification, with its secret, challenge and answer.
