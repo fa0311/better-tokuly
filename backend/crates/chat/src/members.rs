@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, outbound, prelude::*};
+use tokuly_core::{auth::AuthContext, events, outbound, prelude::*};
 use tokuly_proto::chat as pb;
 use tokuly_social::graph;
 
@@ -45,14 +45,15 @@ pub(crate) struct Departure {
 }
 
 impl Chat {
-    /// Adds friends of `user_id` to a group, not to an anonymous one; returns the members actually added.
+    /// Adds friends of the caller to a group, not to an anonymous one; returns the members actually added.
     pub(crate) async fn add_members(
         &self,
-        user_id: Uuid,
+        auth: &AuthContext,
         conversation_id: Uuid,
         user_ids: &[Uuid],
     ) -> AppResult<(Access, Vec<pb::Member>)> {
         let core = &self.core;
+        let user_id = auth.user_id;
         let access = self.access(user_id, conversation_id).await?;
         ensure_group(&access.conv)?;
         // Whoever is brought in is known to who brought them.
@@ -61,6 +62,9 @@ impl Chat {
         let secret = access.conv.is_secret();
         if secret {
             self.ensure_secret_enabled()?;
+            // Whoever is added reads what is said from then on: an application does not decide that, as it
+            // has no device of its own there (`SecretTalkService`).
+            auth.ensure_session()?;
         }
         let max_members = if secret { self.cfg.e2ee_max_group_members } else { self.cfg.max_group_members };
         let mut wanted: Vec<Uuid> = Vec::new();

@@ -460,6 +460,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   - *Blocks.* Nobody is brought together with somebody they are in a block with, whoever of the two blocked: starting or
     adding fails for everyone it was asked for with `CANNOT_BE_TOGETHER`, which says neither who nor why. A block
     between two people who are in one already changes nothing, as in an ordinary group.
+  - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
   - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
     and a picture, which the server would read. It is called by its members' names.
 - **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device

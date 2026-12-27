@@ -234,7 +234,7 @@ export class SecretTalks {
   /** Syncs running, and which other was asked for meanwhile. */
   private readonly running = new Map<string, { again?: When }>();
   /** Talks this device changes the group of when its turn comes, if nobody has by then. */
-  private readonly turns = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly turns = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
 
   private readonly files: ShownFiles;
 
@@ -251,7 +251,8 @@ export class SecretTalks {
   /** Brings a talk up to date; how far it is stands in the state. */
   async sync(conversationId: string, people: People, when: When = "now"): Promise<void> {
     this.people.set(conversationId, people);
-    this.endTurn(conversationId);
+    // A sync in turn leaves the turn already waited for: in a busy talk it would never come.
+    if (when === "now") this.endTurn(conversationId);
     const busy = this.running.get(conversationId);
     if (busy) {
       if (busy.again !== "now") busy.again = when;
@@ -435,15 +436,15 @@ export class SecretTalks {
 
   private waitTurn(conversationId: string, inMs: number): void {
     if (this.closed) return;
+    const at = Date.now() + inMs;
+    if ((this.turns.get(conversationId)?.at ?? Number.POSITIVE_INFINITY) <= at) return;
     this.endTurn(conversationId);
-    this.turns.set(
-      conversationId,
-      setTimeout(() => this.syncAgain(conversationId, "now"), inMs),
-    );
+    const timer = setTimeout(() => this.syncAgain(conversationId, "now"), inMs);
+    this.turns.set(conversationId, { at, timer });
   }
 
   private endTurn(conversationId: string): void {
-    clearTimeout(this.turns.get(conversationId));
+    clearTimeout(this.turns.get(conversationId)?.timer);
     this.turns.delete(conversationId);
   }
 
