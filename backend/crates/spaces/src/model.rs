@@ -111,14 +111,6 @@ impl SpaceRow {
         self.audience == audience::PUBLIC
     }
 
-    /// Whole minutes the room was live (rounded up), 0 if it never was.
-    pub fn minutes(&self) -> i64 {
-        match (self.started_at, self.ended_at) {
-            (Some(started), Some(ended)) => ((ended - started).num_seconds().max(0) + 59) / 60,
-            _ => 0,
-        }
-    }
-
     pub fn pin(&self) -> Option<pb::SpacePin> {
         if self.pin_text.is_empty() && self.pin_url.is_empty() {
             return None;
@@ -344,12 +336,7 @@ mod tests {
             deleted_at: None,
             created_at: started,
         };
-        assert_eq!(space.minutes(), 2);
         assert!(space.pin().is_none() && space.is_over() && !space.is_live());
-        space.ended_at = Some(started);
-        assert_eq!(space.minutes(), 0);
-        space.started_at = None;
-        assert_eq!(space.minutes(), 0, "a cancelled room never ran");
         space.pin_url = "https://example.com".into();
         assert_eq!(space.pin().unwrap().url, "https://example.com");
     }

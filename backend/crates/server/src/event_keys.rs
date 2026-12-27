@@ -3,11 +3,19 @@
 //! an entity (`tokuly_core::events`) is theirs only while every producer of a
 //! topic names the same entity, and the compiler cannot see that: the calls of
 //! `emit` are read from the sources.
+//!
+//! And every topic has somebody who reads it, or stands with its reason in
+//! the second table there: an event for nobody is written, relayed and kept
+//! for nothing. Who reads what is asked of the consumers the workers make.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
+
+use futures::TryStreamExt as _;
+use tokuly_core::bus::STREAM_EVENTS;
 
 /// Events written by a statement of their own instead of `emit`: the file,
 /// the topic and the kind of its `key` column.
@@ -16,8 +24,9 @@ const WRITTEN_BY_SQL: &[(&str, &str, &str)] = &[
     ("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user"),
 ];
 
-/// Where `emit` itself, its wrapper and the helper of the tests are.
-const NO_PRODUCERS: &[&str] = &["core/src/events.rs", "core/src/core.rs", "testkit/src/lib.rs"];
+/// Where `emit` itself, its wrapper, the helper of the tests and this test are.
+const NO_PRODUCERS: &[&str] =
+    &["core/src/events.rs", "core/src/core.rs", "testkit/src/lib.rs", "server/src/event_keys.rs"];
 
 type Keys = BTreeMap<String, BTreeSet<String>>;
 
@@ -121,8 +130,17 @@ fn kind(argument: &str, at: &str) -> String {
     }
 }
 
-fn emitted() -> Keys {
+/// What the sources of the crates say.
+struct Written {
+    /// The topics emitted, each with the kinds of its keys.
+    keys: Keys,
+    /// How many consumers of events the crates start.
+    consumers: usize,
+}
+
+fn written() -> Written {
     let crates = crates_dir();
+    let mut consumers = 0;
     let mut keys = Keys::new();
     let mut sql = BTreeSet::new();
     let mut calls = 0;
@@ -144,6 +162,7 @@ fn emitted() -> Keys {
             .collect();
         let constants = constants(&sources, &of_core);
         for (name, source) in &sources {
+            consumers += source.matches("events::consume(").count() + source.matches("bus::consume(").count();
             for (start, call) in source.match_indices("emit(") {
                 let before = &source[..start];
                 // Definitions, and other things called `emit` (geo's import).
@@ -167,31 +186,45 @@ fn emitted() -> Keys {
             }
         }
     }
-    assert!(calls > 150, "only {calls} calls of `emit` found: the test no longer sees them");
+    assert!(calls > 100, "only {calls} calls of `emit` found: the test no longer sees them");
     let listed: BTreeSet<String> = WRITTEN_BY_SQL.iter().map(|(file, ..)| (*file).to_owned()).collect();
     assert_eq!(sql, listed, "the files that insert into the outbox themselves");
     for (_, topic, kind) in WRITTEN_BY_SQL {
         keys.entry((*topic).to_owned()).or_default().insert((*kind).to_owned());
     }
-    keys
+    Written { keys, consumers }
 }
 
-/// The table of the documentation: topic and kind of key, both in
-/// backquotes, in the first two columns. A cell may name several topics.
-fn documented() -> Keys {
+/// A table of the documentation, between the comments that name it: the
+/// topics in backquotes of the first column, and the second column.
+fn table(name: &str) -> Vec<(Vec<String>, String)> {
     let doc = crates_dir().join("../../docs/develop/backend/cross-domain.md");
     let doc = fs::read_to_string(doc).unwrap();
     let table = doc
-        .split_once("<!-- event-keys:start -->")
-        .and_then(|(_, rest)| rest.split_once("<!-- event-keys:end -->"))
-        .expect("the table of event keys")
+        .split_once(&format!("<!-- {name}:start -->"))
+        .and_then(|(_, rest)| rest.split_once(&format!("<!-- {name}:end -->")))
+        .unwrap_or_else(|| panic!("the table {name}"))
         .0;
+    table
+        .lines()
+        .filter(|line| line.starts_with("| `"))
+        .map(|row| {
+            let cells: Vec<&str> = row.split('|').collect();
+            (quoted(cells[1]), cells[2].trim().to_owned())
+        })
+        .collect()
+}
+
+fn quoted(cell: &str) -> Vec<String> {
+    cell.split('`').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The table of keys: topic and kind of key.
+fn documented() -> Keys {
     let mut keys = Keys::new();
-    for row in table.lines().filter(|line| line.starts_with("| `")) {
-        let cells: Vec<&str> = row.split('|').collect();
-        let quoted = |cell: &str| cell.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
-        let kind = quoted(cells[2]).join(" or ");
-        for topic in quoted(cells[1]) {
+    for (topics, kind) in table("event-keys") {
+        let kind = quoted(&kind).join(" or ");
+        for topic in topics {
             assert!(keys.insert(topic.clone(), BTreeSet::from([kind.clone()])).is_none(), "{topic} is listed twice");
         }
     }
@@ -200,7 +233,7 @@ fn documented() -> Keys {
 
 #[test]
 fn every_topic_has_one_kind_of_key_and_the_documentation_says_which() {
-    let emitted = emitted();
+    let emitted = written().keys;
     let torn: Vec<_> = emitted.iter().filter(|(_, kinds)| kinds.len() > 1).collect();
     assert!(torn.is_empty(), "topics emitted with different kinds of key, which have no order: {torn:#?}");
     let documented = documented();
@@ -209,5 +242,62 @@ fn every_topic_has_one_kind_of_key_and_the_documentation_says_which() {
     assert!(
         missing.is_empty() && stale.is_empty(),
         "the table of event keys in docs/develop/backend/cross-domain.md\nlacks or contradicts: {missing:#?}\nlists what nobody emits: {stale:#?}"
+    );
+}
+
+/// The topics the consumers of the running workers filter for, once there
+/// are as many as the sources start.
+async fn consumed(expected: usize) -> BTreeSet<String> {
+    let (app, domains) = crate::testing::every_domain().await;
+    let (core, bus) = (&app.core, &app.core.bus);
+    crate::app::spawn_workers(core, &domains);
+    let stream = bus.js.get_stream(bus.stream_name(STREAM_EVENTS)).await.unwrap();
+    // One partition is enough: each has the same topics.
+    let first = |name: &str| name.strip_suffix("-p0").map(str::to_owned);
+    let started = std::time::Instant::now();
+    let found = loop {
+        let consumers: Vec<_> = stream.consumers().try_collect().await.unwrap();
+        let found: BTreeMap<String, Vec<String>> = consumers
+            .into_iter()
+            .filter_map(|consumer| Some((first(&consumer.name)?, consumer.config.filter_subjects)))
+            .collect();
+        if found.len() >= expected {
+            break found;
+        }
+        let names: Vec<_> = found.keys().collect();
+        assert!(started.elapsed() < Duration::from_secs(60), "{expected} consumers are started, not only {names:?}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    core.shutdown.cancel();
+    assert_eq!(found.len(), expected, "consumers the sources do not show: {:?}", found.keys());
+    found
+        .into_values()
+        .flatten()
+        .map(|subject| {
+            let topic = bus.plain_subject(&subject).strip_prefix("evt.0.").expect("a topic of partition 0").to_owned();
+            assert!(
+                !topic.contains(['*', '>']),
+                "{topic}: a consumer names its topics, or nobody can tell who reads one"
+            );
+            topic
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn every_topic_is_read_by_somebody_or_says_why_not() {
+    let written = written();
+    let consumed = consumed(written.consumers).await;
+    let mut excused = BTreeSet::new();
+    for (topics, reason) in table("unread-events") {
+        assert!(!reason.is_empty(), "no reason is given for {topics:?}");
+        excused.extend(topics);
+    }
+    let unread: BTreeSet<String> = written.keys.keys().filter(|topic| !consumed.contains(*topic)).cloned().collect();
+    let missing: Vec<_> = unread.difference(&excused).collect();
+    let stale: Vec<_> = excused.difference(&unread).collect();
+    assert!(
+        missing.is_empty() && stale.is_empty(),
+        "emitted for nobody (remove the event, or give the reason in docs/develop/backend/cross-domain.md): {missing:#?}\nexcused there, but read or not emitted: {stale:#?}"
     );
 }

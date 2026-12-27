@@ -430,12 +430,6 @@ async fn a_room_is_cancelled_ended_and_deleted() {
     );
     assert_eq!(ctx.reason("Space", "JoinSpace", &friend, &id_request(&live.id)).await, "SPACE_NOT_LIVE");
 
-    // The other domains hear how it went.
-    let event = ctx.app.events_by("spaces.room.ended", host.id).await.pop().unwrap();
-    assert_eq!(event.data["space_id"], live.id);
-    assert_eq!((event.data["peak_listeners"].as_i64(), event.data["total_listeners"].as_i64()), (Some(2), Some(2)));
-    assert_eq!(event.data["reason"].as_i64(), Some(1));
-    assert!(event.data["minutes"].as_i64().unwrap() <= 1, "a started minute counts as one");
     assert!(ctx.search_changes(&live.id).await.pop().unwrap().doc.is_none());
 
     // Past rooms stay in the host's history until deleted.

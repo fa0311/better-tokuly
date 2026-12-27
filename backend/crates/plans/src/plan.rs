@@ -34,7 +34,7 @@ use crate::{
     Plans,
     checklist::ChecklistRow,
     copy, dates,
-    events::{PLAN_CANCELLED, PLAN_CREATED, PlanCancelled, PlanCreated},
+    events::{PLAN_CREATED, PlanCreated},
     input, people,
 };
 
@@ -1095,14 +1095,6 @@ impl Plans {
         .bind(PlanStatus::PLAN_STATUS_CANCELLED as i32 as i16)
         .bind(&reason)
         .fetch_one(&mut *tx)
-        .await?;
-        bus::emit(
-            &mut *tx,
-            PLAN_CANCELLED,
-            Key::of("plan", plan_id),
-            Some(user_id),
-            &PlanCancelled { plan_id, host_id: user_id },
-        )
         .await?;
 
         let text = copy::plan_cancelled(&row.name(), &reason);

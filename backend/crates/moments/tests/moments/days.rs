@@ -44,14 +44,6 @@ async fn a_prompt_reaches_everyone_of_its_region_once() {
     }
     assert!(ctx.notifications(&quiet, KIND_PROMPT).await.is_empty(), "prompts turned off");
     assert!(ctx.notifications(&elsewhere, KIND_PROMPT).await.is_empty(), "another region");
-    let sent: Vec<_> = ctx
-        .app
-        .events("moments.prompt.sent")
-        .await
-        .into_iter()
-        .filter(|event| event.data["day_id"] == day.to_string())
-        .collect();
-    assert_eq!(sent.len(), 1);
 
     let Some(Push::Prompt(shown)) = pushes.next_event::<MomentsEvent>(SOON).await.and_then(|e| e.event) else {
         panic!("no prompt pushed")
@@ -227,9 +219,6 @@ async fn a_prompt_run_that_died_half_way_is_picked_up_where_it_stopped() {
     for user in &people[1..] {
         assert_eq!(ctx.notifications(user, KIND_PROMPT).await.len(), 1, "{}", user.handle);
     }
-    let announced =
-        ctx.app.events("moments.prompt.sent").await.into_iter().filter(|e| e.data["day_id"] == day.to_string()).count();
-    assert_eq!(announced, 0, "the day was announced by the run that died, not again");
 }
 
 #[tokio::test]

@@ -244,6 +244,39 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
+test("the layer rests on a map left open, and moves again when something comes", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.002, -0.002);
+  promptReached([me, aoi]);
+  await postMoment(request, aoi, { onMap: true });
+  await postMoment(request, me, { color: [40, 160, 220] });
+  await openMap(page);
+  await expect(happeningOf(page, aoi)).toBeVisible({ timeout: 20_000 });
+  /** How many frames the layer draws in two seconds. */
+  const frames = () =>
+    page.getByTestId("happenings").evaluate(async (canvas) => {
+      const { tokulyHappenings } = canvas as HTMLCanvasElement & {
+        tokulyHappenings: { frames: number };
+      };
+      const before = tokulyHappenings.frames;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      return tokulyHappenings.frames - before;
+    });
+  // Nothing happens: a frame now and then for a pin that moved, never one after the other.
+  await expect.poll(frames, { timeout: 30_000 }).toBeLessThan(5);
+
+  await postNote(request, aoi, "カフェなう");
+  await page.waitForTimeout(1_100);
+  // The phone in their pocket goes on reporting: what they did shows from then on.
+  await report(request, aoi, sample(HERE.lat + 0.002, HERE.lng - 0.002));
+  await expect.poll(frames, { timeout: 20_000, intervals: [0] }).toBeGreaterThan(5);
+  await expect.poll(frames, { timeout: 30_000 }).toBeLessThan(5);
+});
+
 test("a friend's new note pops where they posted it and opens, also while they hide their position", async ({
   page,
   me,
