@@ -63,9 +63,9 @@ test("a vlog that left the map keeps everything but its place, wherever it is he
         ?.vlogs ?? []
     ).map(({ where }) => where?.id),
   ];
-  applyFeedEvent(queryClient, { case: "goneWhereId", value: "w-a" });
+  applyFeedEvent(queryClient, { event: { case: "goneWhereId", value: "w-a" }, goneReadNumber: 0n });
   expect(held()).toEqual([undefined, undefined, "w-b", undefined, "w-b"]);
-  applyFeedEvent(queryClient, { case: "goneUserId", value: "mei" });
+  applyFeedEvent(queryClient, { event: { case: "goneUserId", value: "mei" }, goneReadNumber: 0n });
   expect(held()).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });
 

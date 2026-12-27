@@ -27,10 +27,9 @@ const SHOWN_AS: &[(SubjectType, &str)] = &[
     (SubjectType::SUBJECT_TYPE_STAMP, "stamp:"),
     (SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji:"),
     (SubjectType::SUBJECT_TYPE_PLACE, "geo:place:"),
-    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:question:"),
     (SubjectType::SUBJECT_TYPE_QUESTION, "ask:answer:"),
-    // Reported as the question it is to whoever got it.
-    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:response:"),
+    (SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION, "ask:question:"),
+    (SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION, "ask:response:"),
     (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:icon:"),
     (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:banner:"),
     (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "community:thread:"),
@@ -41,6 +40,11 @@ const SHOWN_AS: &[(SubjectType, &str)] = &[
     (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),
 ];
 
+/// Content that shows the uploads of something else beside its own: a question's
+/// picture is above the answer, and a response's is on the prompt's page.
+const SHOWS_TOO: &[(SubjectType, &str)] =
+    &[(SubjectType::SUBJECT_TYPE_QUESTION, "ask:question:"), (SubjectType::SUBJECT_TYPE_QUESTION, "ask:response:")];
+
 /// The content behind a holder; `None` for what is no subject of its own.
 pub fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
     SHOWN_AS.iter().find_map(|(kind, prefix)| Some((*kind, holder.strip_prefix(prefix)?.parse().ok()?)))
@@ -48,7 +52,7 @@ pub fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
 
 /// The holders under which the uploads of this content are held.
 pub fn holders_showing(subject_type: SubjectType, subject_id: Uuid) -> Vec<String> {
-    let of_it = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
+    let of_it = SHOWN_AS.iter().chain(SHOWS_TOO).filter(|(kind, _)| *kind == subject_type);
     of_it.map(|(_, prefix)| format!("{prefix}{subject_id}")).collect()
 }
 
@@ -64,12 +68,15 @@ mod tests {
     #[test]
     fn the_table_reads_both_ways() {
         let id = Uuid::now_v7();
-        for (kind, _) in SHOWN_AS {
-            let holders = holders_showing(*kind, id);
-            assert!(!holders.is_empty());
-            for holder in holders {
-                assert_eq!(shown_by(&holder), Some((*kind, id)), "{holder}");
-            }
+        for (kind, prefix) in SHOWN_AS {
+            let holder = format!("{prefix}{id}");
+            assert_eq!(shown_by(&holder), Some((*kind, id)));
+            assert!(holders_showing(*kind, id).contains(&holder), "{holder}");
+        }
+        for (kind, prefix) in SHOWS_TOO {
+            let holder = format!("{prefix}{id}");
+            assert!(shown_by(&holder).is_some_and(|(of, _)| of != *kind), "{holder} is something else's");
+            assert!(holders_showing(*kind, id).contains(&holder), "{holder}");
         }
         assert_eq!(shown_by(&format!("admin:case:{id}")), None);
         assert_eq!(shown_by("notes:note:"), None);

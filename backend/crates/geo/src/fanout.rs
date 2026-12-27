@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{prelude::*, presence};
+use tokuly_core::{prelude::*, presence, wheres::ReadNumber};
 use tokuly_proto::{
     feed::{FeedEvent, feed_event::Event as Push},
     geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event},
@@ -147,6 +147,17 @@ impl Geo {
         self.core.rt.notify_users(user_ids, &frame(event)).await;
     }
 
+    /// Tells `viewers` that a gathering is over for them, as the reading `read` found.
+    pub(crate) async fn push_gathering_gone(
+        &self,
+        viewers: impl IntoIterator<Item = Uuid>,
+        gathering_id: Uuid,
+        read: ReadNumber,
+    ) {
+        let event = GeoEvent { gone_read_number: read.0, ..frame(Event::GatheringEndedId(gathering_id.to_string())) };
+        self.core.rt.notify_users(viewers, &event).await;
+    }
+
     /// Who sees `owner`, or how, has changed: brings friends' maps in line,
     /// the pin and, where it goes, what the owner did with it. Every
     /// path that takes a pin off a map or shows it another way comes through
@@ -154,8 +165,7 @@ impl Geo {
     pub(crate) async fn update_maps(&self, owner: Uuid, news: PinNews<'_>) -> AppResult<()> {
         if let PinNews::Removed(viewers) = news {
             self.push_removed(viewers, owner).await;
-            self.tell_all_gone(viewers, owner).await;
-            return Ok(());
+            return self.tell_all_gone(viewers, owner).await;
         }
         match news {
             PinNews::Shown(recipients, cause) => {
@@ -169,9 +179,10 @@ impl Geo {
     }
 
     /// Tells the open maps of these people that something is gone for them,
-    /// and not why. A map without it does nothing.
-    pub(crate) async fn push_gone(&self, viewers: &[Uuid], gone: Push) {
-        let event = FeedEvent { event: Some(gone), ..Default::default() };
+    /// and not why. A map without it does nothing, nor does one that was given
+    /// it by a reading after `read`.
+    pub(crate) async fn push_gone(&self, viewers: &[Uuid], gone: Push, read: ReadNumber) {
+        let event = FeedEvent { event: Some(gone), gone_read_number: read.0, ..Default::default() };
         self.core.rt.notify_users(viewers.iter().copied(), &event).await;
     }
 

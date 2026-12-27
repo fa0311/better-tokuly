@@ -874,7 +874,7 @@ async fn the_asker_can_take_a_question_back_while_it_is_unanswered() {
     let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &asker, &request).await.unwrap();
     ctx.deliver().await;
     let question = ctx.asked(&asker).await.remove(0);
-    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    let kind = SubjectType::SUBJECT_TYPE_RECEIVED_QUESTION;
     let reported = Reported::new(core, kind, question.id.parse().unwrap(), &[picture.id]).await;
     let withdraw = WithdrawQuestionRequest { question_id: question.id.clone(), ..Default::default() };
     assert_eq!(

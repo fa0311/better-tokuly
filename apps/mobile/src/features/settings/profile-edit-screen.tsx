@@ -24,6 +24,7 @@ import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { uploadPicked } from "#/features/media/upload";
 import { useUploadState } from "#/features/media/upload-stage";
 import {
   type Account,
@@ -38,7 +39,6 @@ import { profileClient } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useOwnPicture } from "#/lib/withheld";
 import { AVATAR_FRAME, BANNER_FRAME, fitToFrame } from "./profile-image";
 
@@ -108,11 +108,12 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         if (!image) return null;
         const file = await fitToFrame(image, slot === "avatar" ? AVATAR_FRAME : BANNER_FRAME);
         ensureActive(account);
-        const asset = await uploadAndProcess(file, {
-          purpose: slot === "avatar" ? media.AssetPurpose.AVATAR : media.AssetPurpose.BANNER,
-          api: account.api,
-          ...report,
-        });
+        const asset = await uploadPicked(
+          account,
+          slot === "avatar" ? media.AssetPurpose.AVATAR : media.AssetPurpose.BANNER,
+          file,
+          report,
+        );
         assetId = asset.id;
       }
       const response = await account.api

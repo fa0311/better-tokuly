@@ -412,7 +412,8 @@ that `Update`. Everything else is signed with the account's own key.
   Not known, and not told: a server that only looked the account up and was sent nothing. A Misskey among them
   believes the replaced key for whatever the account sends it later.
 - When the `Update` is given up on, or refused, what waited goes out with the account's own key.
-- `federation_key_handovers` has one row a server: the key it took last. After two replacements in a row a server
+- `federation_key_handovers` has one row a server (its host, no address): the key it took last. What waits for a
+  server looks again after the next attempt at any of its addresses, since it has the key once one of them took it. After two replacements in a row a server
   is told of the newest key with the one it knows, and the `Update` with the key in between is not sent any more.
 - A replaced key is deleted when no server needs it: at once if none knew it, with the last answer otherwise, and at the
   latest when a delivery is given up on (46 hours and 45 minutes with the settings as they come, and the ten minutes). From
