@@ -288,6 +288,9 @@ async fn a_gathering_that_goes_and_is_back_says_which_reading_was_the_later() {
     assert_eq!((there(&hidden), there(&back), there(&ended)), (vec![false], vec![true], vec![false]));
     let numbers = [shown.last().unwrap().1, listed, hidden[0].1, back[0].1, ended[0].1];
     assert!(numbers[0] > 0 && numbers.is_sorted_by(|a, b| a < b), "{numbers:?}");
+    // Moments of the last minute, not a count of what everybody reads.
+    let minute = (Utc::now() - Duration::minutes(1)).timestamp_micros()..=Utc::now().timestamp_micros() + 1_000_000;
+    assert!(numbers.iter().all(|number| minute.contains(number)), "{numbers:?} in {minute:?}");
     assert!(gatherings(&ctx, &mio).await.is_empty());
 }
 
