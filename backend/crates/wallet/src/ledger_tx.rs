@@ -324,7 +324,7 @@ pub async fn refund_by_key(tx: &mut Transaction<'_, Postgres>, key: &str, reason
 pub async fn refund(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
     refund_inner(tx, entry_id, reason).await.map_err(|e| {
         // Coins cannot go back to, or be taken back from, a deleted account.
-        if e.reason == "ACCOUNT_CLOSED" {
+        if e.reason == ledger::ACCOUNT_CLOSED {
             AppError::precondition("REFUND_IMPOSSIBLE", "an account of this movement was deleted")
         } else {
             e

@@ -1,6 +1,6 @@
 # ask — 質問箱・ほめ投票
 
-Crate `tokuly-ask`, migrations `1800_ask.sql` to `1811_ask_questions_link_pending_index.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
+Crate `tokuly-ask`, migrations `1800_ask.sql` to `1812_ask_unpaid_rounds_index.sql`, API `tokuly.ask.v1` (`QuestionBoxService`, `PromptService`,
 `ComplimentService`, `AskModerationService`, realtime `AskEvent`). Depends on `identity`, `social`, `media`,
 `stamp` and `wallet` (ledger functions only).
 
@@ -75,8 +75,9 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   Nothing is hidden from that moderator, who sent the question to them.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
   needs first and takes the lock last, and code holding a transaction uses only that connection. A round's reward
-  that could not be paid when it ended is paid by the next `GetRound`, and the purge keeps the round until then; a
-  bot's round ends with no reward.
+  that could not be paid when it ended is paid by the timer `ask.rewards`, whether or not the player comes back, or by
+  their next `GetRound` if that is sooner; the purge keeps the round until then. A bot's round, and one of an account
+  that was erased meanwhile, ends with no reward.
 - **Hints** are paid once however often a purchase repeats or races; a purchase interrupted after the charge is
   completed by the next attempt.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
@@ -164,9 +165,10 @@ mute (it would reveal the sender).
 
 ## Background work
 
-`Ask::spawn_workers` starts the event consumer and the timer `ask.purge`, every 10 minutes
-(erases removed items past the retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
-loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
+Two timers: `ask.purge`, every 10 minutes (erases removed items past the retention, deleted prompts with what is left
+on them, rounds older than 30 days; releases their uploads), and `ask.rewards`, every minute (pays the rewards of rounds
+that ended more than a minute ago and are still owed; one that fails keeps no other from its turn, and the run fails).
+`Ask::spawn_workers` starts the event consumer and a bank loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
 `ask_poll_questions`: new ones enabled, known ones keep the `enabled` staff set, removed ones switched off; also
 runs before the first poll of a process).
 

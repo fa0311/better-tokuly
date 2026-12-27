@@ -304,6 +304,7 @@ export default {
     before: "🔒 この端末がつながる前のメッセージだよ",
     decrypting: "🔒 復号中…",
     fileTooLarge: "シークレットトークで送れるのは{{size}}までだよ",
+    leaves: "保存や共有をすると、暗号化されたトークの外に出るよ",
     cannotShow: "表示できないよ",
     fileFailed: "読み込めなかったよ。タップでもう一度",
     devices: {

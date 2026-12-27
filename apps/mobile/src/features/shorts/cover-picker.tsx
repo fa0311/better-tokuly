@@ -10,8 +10,8 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { Slider } from "#/components/slider";
 import { useAddMedia } from "#/features/media/add-media";
+import type { LocalFile } from "#/features/media/upload";
 import { useTheme } from "#/lib/theme";
-import type { LocalFile } from "#/lib/upload";
 
 /** Which picture stands for a short. */
 export type CoverChoice =

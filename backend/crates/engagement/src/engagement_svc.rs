@@ -58,6 +58,7 @@ impl Engagement {
             .map(|((requested_id, subject), reactions)| {
                 let key = subject.key;
                 let row = numbers.of(key);
+                let place = on_map.get(&(key.kind, key.id));
                 SubjectEngagement {
                     subject: key.to_ref().into(),
                     requested_id,
@@ -68,7 +69,8 @@ impl Engagement {
                     share_count: row.share_count,
                     bookmarked: saved.contains(&key),
                     interactions_enabled: subject.info.interactions_enabled,
-                    where_id: on_map.get(&(key.kind, key.id)).map(Uuid::to_string).unwrap_or_default(),
+                    where_id: place.map(|(id, _)| id.to_string()).unwrap_or_default(),
+                    where_read_number: place.map(|(_, read)| read.0).unwrap_or_default(),
                     ..Default::default()
                 }
             })

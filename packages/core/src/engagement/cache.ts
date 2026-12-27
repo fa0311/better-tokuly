@@ -98,10 +98,17 @@ export function rereadCounters(
   );
 }
 
-/** A post is off the map: it no longer offers the way there, wherever its engagement is held. */
-export function dropWhere(queryClient: QueryClient, whereId: string): void {
+/**
+ * A post is off the map: it no longer offers the way there, wherever its engagement is held.
+ * `gone` says whether what a reading of that number answered goes.
+ */
+export function dropWhere(
+  queryClient: QueryClient,
+  whereId: string,
+  gone: (readNumber: bigint) => boolean,
+): void {
   pushToAll<Engagement | null>(queryClient, engagementKeys.subjects, (held) =>
-    held?.whereId === whereId ? { ...held, whereId: "" } : held,
+    held?.whereId === whereId && gone(held.whereReadNumber) ? { ...held, whereId: "" } : held,
   );
 }
 

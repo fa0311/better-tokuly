@@ -31,6 +31,7 @@ const base: Engagement = {
   bookmarked: false,
   interactionsEnabled: true,
   whereId: "",
+  whereReadNumber: 0n,
 };
 
 describe("the numbers of everybody", () => {

@@ -173,7 +173,12 @@ describe("a day played on the map", () => {
   it("loses what its author takes back", async () => {
     await replayed();
     await waitFor(() => expect(shown()).toHaveLength(1));
-    await act(() => applyFeedEvent(queryClient, { case: "goneWhereId", value: "w1" } as never));
+    await act(() =>
+      applyFeedEvent(queryClient, {
+        event: { case: "goneWhereId", value: "w1" },
+        goneReadNumber: 0n,
+      } as never),
+    );
     await waitFor(() => expect(shown()).toEqual([]));
     expect(screen.getByTestId("replay-empty")).toBeOnTheScreen();
   });

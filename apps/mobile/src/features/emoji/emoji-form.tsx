@@ -26,12 +26,12 @@ import { SwitchRow } from "#/components/form-rows";
 import { Field } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
+import { uploadPicked } from "#/features/media/upload";
 import { useUploadState } from "#/features/media/upload-stage";
 import { type Account, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { AccountThemes, useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useCatalog } from "./catalog";
 import { NS } from "./data";
 import { emojiPicture } from "./emoji-picture";
@@ -257,11 +257,7 @@ function PictureField({
         setRefused(t("form.pictureTooLarge", { size }));
         return;
       }
-      const asset = await uploadAndProcess(file, {
-        purpose: media.AssetPurpose.CUSTOM_EMOJI,
-        ...report,
-        api: account.api,
-      });
+      const asset = await uploadPicked(account, media.AssetPurpose.CUSTOM_EMOJI, file, report);
       field.handleChange({ url: file.uri, assetId: asset.id });
     } catch (failure) {
       if (isActive(account)) setRefused(errorMessage(failure, { namespace: NS }));

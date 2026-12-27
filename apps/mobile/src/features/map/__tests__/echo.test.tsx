@@ -159,7 +159,12 @@ describe("an echo on the map", () => {
   it("goes when its author takes the post back", async () => {
     await standingThere("on");
     await card();
-    await act(() => applyFeedEvent(queryClient, { case: "goneWhereId", value: "w1" } as never));
+    await act(() =>
+      applyFeedEvent(queryClient, {
+        event: { case: "goneWhereId", value: "w1" },
+        goneReadNumber: 0n,
+      } as never),
+    );
     await waitFor(() => expect(screen.queryByTestId("happening-echo")).toBeNull());
   });
 

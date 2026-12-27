@@ -23,16 +23,20 @@ struct Reader {
 }
 
 impl Reader {
-    /// The "gone" events that came in, each checked to be nothing but the ID.
+    /// The "gone" events that came in, each checked to be nothing but the ID
+    /// and which reading found it.
     /// (One may come more than once: a second time it changes nothing.)
     async fn told(&mut self) -> Vec<FeedPush> {
         let mut told = Vec::new();
         for frame in self.app.drain(QUIET).await {
-            let Some(FeedEvent { event: Some(event), .. }) = frame.event::<FeedEvent>() else { continue };
+            let Some(FeedEvent { event: Some(event), gone_read_number, .. }) = frame.event::<FeedEvent>() else {
+                continue;
+            };
             if matches!(event, FeedPush::Happened(_)) {
                 continue;
             }
-            let bare = FeedEvent { event: Some(event.clone()), ..Default::default() };
+            assert!(gone_read_number > 0, "{event:?}: which reading found it");
+            let bare = FeedEvent { event: Some(event.clone()), gone_read_number, ..Default::default() };
             let bare = ServerFrame { body: Some(Body::Event(Box::new(Packed::pack(&bare)))), ..Default::default() };
             assert_eq!(bytes(&frame), bytes(&bare), "it carries something else");
             if !told.contains(&event) {
