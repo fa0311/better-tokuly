@@ -88,8 +88,17 @@ impl Media {
             .purpose
             .filter(|p| *p != AssetPurpose::ASSET_PURPOSE_UNSPECIFIED)
             .ok_or_else(|| AppError::invalid("PURPOSE_INVALID", "unknown upload purpose"))?;
-        let file_name = recipe::sanitize_file_name(upload.file_name);
+        let opaque = recipe::is_opaque(purpose);
+        // A name would tell what the ciphertext holds.
+        let file_name = if opaque { String::new() } else { recipe::sanitize_file_name(upload.file_name) };
         let declared = recipe::classify_declared(upload.content_type, &file_name);
+        ensure!(
+            !opaque || declared.content_type == recipe::OCTET_STREAM,
+            invalid,
+            "UNSUPPORTED_CONTENT_TYPE",
+            "encrypted bytes are uploaded as {}",
+            recipe::OCTET_STREAM
+        );
         let Some(max_bytes) = recipe::max_bytes(&self.live(), purpose, declared.class) else {
             bail!(denied, "PURPOSE_NOT_ALLOWED", "clients cannot upload for this purpose");
         };
@@ -384,7 +393,7 @@ impl Media {
         }
 
         let originals = &self.originals;
-        let sniffed = recipe::sniff(&originals.read_prefix(key, recipe::SNIFF_BYTES).await?);
+        let sniffed = recipe::stored_type(row.asset_purpose(), &originals.read_prefix(key, recipe::SNIFF_BYTES).await?);
         let Some(kind) = recipe::resolve(row.asset_purpose(), sniffed.class) else {
             return self
                 .reject_upload(&row, "UNSUPPORTED_CONTENT", "the uploaded file is not of a type this purpose accepts")

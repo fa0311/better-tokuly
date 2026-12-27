@@ -139,6 +139,7 @@ type. Two features can be built side by side without touching the same file.
 | `channel-tab.tsx` | `ChannelTab` | a tab on every channel page (`features/video`), a `ProfileTab` like the profile's |
 | `forget-user.ts` | `ForgetUser` | a friendship ended or a block: that person's content leaves the area's cached queries |
 | `forget-blocked-user.ts` | `ForgetBlockedUser` | the viewer blocked someone: what only a block hides leaves the cache |
+| `relation-changed.ts` | `RelationChanged` | whom the viewer sees changed by their own doing: the area's numbers are read again in place |
 | `sign-out.ts` | `SignOutCleanup` | the account's in-memory state, forgotten when its session ends |
 
 - A new area is reachable once `@tokuly/core/navigation` lists it: as a sub-page of a section
@@ -148,6 +149,8 @@ type. Two features can be built side by side without touching the same file.
 - Unfriending and blocking call `forgetUser(queryClient, userId)` (`#/seams/forget-user`); a
   feature that caches other people's content takes theirs out in its `forget-user.ts`, or drops
   its lists. A block also runs every `forget-blocked-user.ts`.
+- A follow, its end, an unblock and a new friend call `relationChanged(queryClient)` (`#/seams/relation-changed`),
+  which `forgetUser` runs too.
 - When a session ends every `tokuly` storage entry goes except those in `KEPT_STORAGE`
   (`#/seams/sign-out`); what a feature keeps of the account in memory (stores, timers) goes in
   its `sign-out.ts`.

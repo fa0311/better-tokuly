@@ -1,5 +1,5 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, common, create, toMillis } from "@tokuly/api";
+import { chat, common, create, media, toMillis } from "@tokuly/api";
 import { accountOf, accountPerson, personId } from "@tokuly/core/chat";
 import { describe, expect, it } from "vitest";
 import type { Plain, TalkDevices } from "./state";
@@ -22,6 +22,7 @@ const words = {
   unreadable: "unreadable",
   before: "before",
   decrypting: "decrypting",
+  attachments: (files: media.Attachment[]) => `${files.length} files`,
   device: (change: string, person?: chat.Person) => `${accountOf(person)?.displayName} ${change}`,
 };
 const show = (
@@ -76,6 +77,67 @@ describe("a secret talk's messages on screen", () => {
     expect(shown[0]?.reactions).toMatchObject([{ emoji: "👍", count: 1, reactedByMe: true }]);
     expect(shown[1]?.replyTo).toMatchObject({ messageId: "a", text: "hi!" });
     expect(personId(shown[1]?.replyTo?.sender)).toBe(AOI);
+  });
+
+  it("gives files their room before they are there, and quotes them by what they are", () => {
+    const part = (url: string, contentType: string, filename = "") => ({
+      contentType,
+      url,
+      expires: 0 as const,
+      size: 1234,
+      encAlg: 1 as const,
+      key: "",
+      nonce: "",
+      aad: "" as const,
+      hashAlg: 1 as const,
+      contentHash: "",
+      description: "" as const,
+      filename,
+    });
+    const photos: Plain = {
+      kind: "message",
+      sender: AOI,
+      seq: 1,
+      payload: {
+        t: "media",
+        text: "",
+        items: [
+          { kind: "image", file: part("p", "image/jpeg"), width: 400, height: 300 },
+          { kind: "video", file: part("v", "video/mp4"), width: 90, height: 160, duration: 3 },
+          { kind: "audio", file: part("a", "audio/webm"), duration: 2, waveform: "AP8=" },
+          { kind: "file", file: part("f", "application/pdf", "plan.pdf") },
+        ],
+      },
+    };
+    const answer: Plain = {
+      kind: "message",
+      sender: ME,
+      seq: 2,
+      payload: { t: "text", text: "nice", reply: "a" },
+    };
+    const caption: Plain = {
+      kind: "message",
+      sender: AOI,
+      seq: 3,
+      payload: { t: "edit", target: "a", text: "Kyoto" },
+    };
+    const messages = [message("a", 1, AOI), message("b", 2, ME), message("c", 3, AOI, true)];
+    const [first, second] = show(messages.slice(0, 2), { a: photos, b: answer });
+    expect(first).toMatchObject({ kind: chat.MessageKind.MEDIA, text: "" });
+    expect(first?.attachments).toMatchObject([
+      { assetId: "p", url: "", kind: media.AssetKind.IMAGE, image: { width: 400, height: 300 } },
+      { assetId: "v", kind: media.AssetKind.VIDEO, video: { height: 160, durationSeconds: 3 } },
+      { assetId: "a", kind: media.AssetKind.AUDIO, waveform: new Uint8Array([0, 255]) },
+      { assetId: "f", kind: media.AssetKind.FILE, fileName: "plan.pdf", sizeBytes: 1234n },
+    ]);
+    expect(second?.replyTo).toMatchObject({
+      kind: chat.MessageKind.MEDIA,
+      text: "4 files",
+      thumbnailUrl: "",
+    });
+    const [edited, quoting] = show(messages, { a: photos, b: answer, c: caption });
+    expect(edited).toMatchObject({ kind: chat.MessageKind.MEDIA, text: "Kyoto" });
+    expect(quoting?.replyTo?.text).toBe("Kyoto");
   });
 
   it("ignores an edit by someone else than the sender", () => {

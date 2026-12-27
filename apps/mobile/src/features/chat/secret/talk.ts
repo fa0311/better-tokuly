@@ -13,6 +13,8 @@ import {
 } from "@tokuly/secret-talk/state";
 import { create } from "zustand";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
+import { forgetFetched } from "#/platform/fetched";
+import { sweepShownFiles } from "./shown-files";
 import { removeSecretTalks } from "./storage";
 
 export const useSecret = create<SecretState>(noSecrets);
@@ -62,6 +64,9 @@ export function closeSecretTalks(): Promise<void> {
 export async function forgetSecretTalks(held: ReadonlySet<string>): Promise<void> {
   if (!currentAccount()) void closeSecretTalks();
   await closing;
+  sweepShownFiles();
+  // One that was handed to another app, too: its copy waits there for the next.
+  forgetFetched();
   // Whoever signed in since `held` was asked for is held too.
   await removeSecretTalks((id) => held.has(id) || currentAccount()?.sessionId === id);
 }

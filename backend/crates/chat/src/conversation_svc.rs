@@ -3,7 +3,7 @@
 //! behaviour (and the authorization that goes with it).
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
-use tokuly_proto::{chat::*, common::PageRequestView};
+use tokuly_proto::{chat::*, common::PageRequestView, media::AssetPurpose};
 
 use crate::{Chat, content, conversations::Settings, reactions::MAX_PINNED_MESSAGES, state::PreferenceChange};
 
@@ -32,6 +32,10 @@ impl Chat {
             ring_seconds: seconds(self.cfg.ring_seconds),
             assist_enabled: self.assist_enabled_for(user_id).await?,
             secret_talk_enabled: self.cfg.e2ee_enabled,
+            max_secret_attachment_bytes: tokuly_media::max_upload_bytes(
+                &self.core,
+                AssetPurpose::ASSET_PURPOSE_CHAT_SECRET,
+            ),
             ..Default::default()
         })
     }
