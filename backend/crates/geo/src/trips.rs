@@ -12,7 +12,8 @@
 //! ([`TripRow::viewers`]). A trip towards a friend also says where that
 //! friend is (the distance left, the arrival): besides the friend, only
 //! people who see both of them precisely get it, and only while the
-//! traveller sees the friend precisely too.
+//! traveller sees the friend precisely too. A trip to a plan is shared with
+//! the traveller's friends in the plan ([`Geo::follow_plan`]).
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -21,6 +22,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     jobs::Turns,
     outbound::{self, Localized, NotificationRequest},
+    outings::Outing,
     prelude::*,
 };
 use tokuly_proto::geo::{destination::Target, geo_event::Event, *};
@@ -55,6 +57,8 @@ pub(crate) struct TripRow {
     pub user_id: Uuid,
     pub dest_user_id: Option<Uuid>,
     pub dest_place_id: Option<Uuid>,
+    /// The plan it leads to, for whose people it is.
+    pub plan_id: Option<Uuid>,
     /// As the traveller reads it; others read [`TripRow::told_name`].
     pub dest_name: String,
     /// What others read instead, where that differs.
@@ -75,8 +79,11 @@ pub(crate) struct TripRow {
     pub revision: i64,
 }
 
-const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
+const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, plan_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
                             distance_remaining_m, route_polyline, shared_with, notify_on_arrival, revision";
+
+/// A trip under way, or that ended within the day: what a plan shows of who is coming and who is there.
+const OF_THE_DAY: &str = "(status = 1 OR ended_at > now() - interval '24 hours')";
 
 fn trip_not_found() -> AppError {
     AppError::not_found("TRIP_NOT_FOUND", "trip not found")
@@ -86,6 +93,7 @@ fn trip_not_found() -> AppError {
 struct Resolved {
     user_id: Option<Uuid>,
     place_id: Option<Uuid>,
+    plan_id: Option<Uuid>,
     point: Point,
     name: String,
     /// What others are told instead of `name`.
@@ -136,10 +144,11 @@ impl TripRow {
     /// a private place, only the traveller gets coordinates and the route.
     fn message(&self, user: tokuly_proto::common::UserSummary, viewer: Uuid) -> Trip {
         let reveal = viewer == self.user_id || !self.dest_hidden || self.dest_user_id == Some(viewer);
-        let target = match (self.dest_user_id, self.dest_place_id) {
-            (Some(user_id), _) => Some(Target::UserId(user_id.to_string())),
-            (None, Some(place_id)) if reveal => Some(Target::PlaceId(place_id.to_string())),
-            (None, None) => Some(Target::Position(Box::new(math::lat_lng(self.dest_lat, self.dest_lng)))),
+        let target = match (self.dest_user_id, self.dest_place_id, self.plan_id) {
+            (Some(user_id), _, _) => Some(Target::UserId(user_id.to_string())),
+            (None, _, Some(plan_id)) => Some(Target::PlanId(plan_id.to_string())),
+            (None, Some(place_id), None) if reveal => Some(Target::PlaceId(place_id.to_string())),
+            (None, None, None) => Some(Target::Position(Box::new(math::lat_lng(self.dest_lat, self.dest_lng)))),
             _ => None,
         };
         Trip {
@@ -181,6 +190,19 @@ impl Geo {
 
     async fn trip_message(&self, row: &TripRow, viewer: Uuid) -> AppResult<Trip> {
         Ok(row.message(tokuly_identity::summary(&self.core, row.user_id).await?, viewer))
+    }
+
+    /// Those of these trips that `viewer` may see right now, as they see them.
+    async fn trips_seen_by(&self, rows: Vec<TripRow>, viewer: Uuid) -> AppResult<Vec<Trip>> {
+        let mut visible = Vec::with_capacity(rows.len());
+        for row in rows {
+            if row.user_id == viewer || self.trip_viewers(&row).await?.contains(&viewer) {
+                visible.push(row);
+            }
+        }
+        let users =
+            tokuly_identity::summaries(&self.core, &visible.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+        Ok(visible.iter().map(|row| row.message(tokuly_identity::users::pick(&users, row.user_id), viewer)).collect())
     }
 
     /// The friends who may see a trip right now.
@@ -259,6 +281,7 @@ impl Geo {
                 Ok(Resolved {
                     user_id: Some(friend),
                     place_id: None,
+                    plan_id: None,
                     point,
                     name: named(name),
                     told_name: None,
@@ -279,11 +302,29 @@ impl Geo {
                 Ok(Resolved {
                     user_id: None,
                     place_id: Some(place.id),
+                    plan_id: None,
                     point: place.center(),
                     name: named(place.name.clone()),
                     told_name,
                     arrive_radius_m: place.radius_m,
                     hidden: anothers || place.visibility == PRIVATE,
+                })
+            }
+            Target::PlanId(plan_id) => {
+                let plan_id = parse_id(plan_id)?;
+                let plan = self.outing_of(plan_id, caller).await?;
+                ensure!(plan.ahead, precondition, "PLAN_OVER", "the plan is over");
+                let (point, name) =
+                    plan.place.ok_or_else(|| AppError::precondition("PLAN_WITHOUT_PLACE", "the plan has no place"))?;
+                Ok(Resolved {
+                    user_id: None,
+                    place_id: None,
+                    plan_id: Some(plan_id),
+                    point,
+                    name: named(name),
+                    told_name: None,
+                    arrive_radius_m: POINT_RADIUS_M,
+                    hidden: false,
                 })
             }
             Target::Position(position) => {
@@ -295,6 +336,7 @@ impl Geo {
                 Ok(Resolved {
                     user_id: None,
                     place_id: None,
+                    plan_id: None,
                     point,
                     name: named(locality),
                     told_name: None,
@@ -303,6 +345,97 @@ impl Geo {
                 })
             }
         }
+    }
+
+    /// A plan `person` is in and has not declined, or `PLAN_NOT_FOUND`.
+    async fn outing_of(&self, plan_id: Uuid, person: Uuid) -> AppResult<Outing> {
+        self.core
+            .outings
+            .get(plan_id)
+            .await?
+            .filter(|plan| plan.people.contains(&person))
+            .or_not_found("PLAN_NOT_FOUND", "plan not found")
+    }
+
+    /// Whom a trip of `traveller` to a plan is shared with: their friends in
+    /// it, and themselves, so that the list is never the empty one of a trip
+    /// for all friends.
+    async fn company(&self, traveller: Uuid, plan: Option<&Outing>) -> AppResult<Vec<Uuid>> {
+        let mut company = match plan.filter(|plan| plan.people.contains(&traveller)) {
+            Some(plan) => graph::friend_ids(&self.core, traveller)
+                .await?
+                .into_iter()
+                .filter(|friend| plan.people.contains(friend))
+                .collect(),
+            None => Vec::new(),
+        };
+        company.push(traveller);
+        company.sort();
+        Ok(company)
+    }
+
+    /// Brings the trips to a plan in line with who is in it now. Two of these
+    /// may cross; whoever wrote looks again, so what stands in the end is what
+    /// was last true.
+    pub(crate) async fn follow_plan(&self, plan_id: Uuid) -> AppResult<()> {
+        loop {
+            let trips: Vec<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT {TRIP_COLUMNS} FROM geo_trips WHERE plan_id = $1 AND {OF_THE_DAY}"
+            )))
+            .bind(plan_id)
+            .fetch_all(&self.core.db)
+            .await?;
+            if trips.is_empty() {
+                return Ok(());
+            }
+            let plan = self.core.outings.get(plan_id).await?;
+            let mut settled = true;
+            for before in trips {
+                let traveller = before.user_id;
+                let company = self.company(traveller, plan.as_ref()).await?;
+                if company == before.shared_with {
+                    continue;
+                }
+                settled = false;
+                // Only of whoever saw it: to anybody else it would say that there was a trip.
+                let mut lost = self.trip_viewers(&before).await?;
+                lost.retain(|viewer| !company.contains(viewer));
+                let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                    "UPDATE geo_trips SET shared_with = $2, revision = revision + 1 WHERE id = $1 RETURNING {TRIP_COLUMNS}"
+                )))
+                .bind(before.id)
+                .bind(&company)
+                .fetch_optional(&self.core.db)
+                .await?;
+                self.invalidate_ctx(&[traveller]).await;
+                let Some(row) = row else { continue };
+                let gone = TripGone { trip_id: row.id.to_string(), revision: row.revision, ..Default::default() };
+                self.push_many(lost, Event::TripGone(Box::new(gone))).await;
+                if row.status == ACTIVE {
+                    self.push_trip(&row).await?;
+                    self.refresh_friends_live(traveller).await?;
+                }
+            }
+            if settled {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Two people became friends: each is in the company of the other's trip
+    /// to a plan both are in.
+    pub(crate) async fn follow_plans_of(&self, a: Uuid, b: Uuid) -> AppResult<()> {
+        let plans: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT plan_id FROM geo_trips WHERE user_id IN ($1, $2) AND plan_id IS NOT NULL AND {OF_THE_DAY}"
+        )))
+        .bind(a)
+        .bind(b)
+        .fetch_all(&self.core.db)
+        .await?;
+        for plan_id in plans {
+            self.follow_plan(plan_id).await?;
+        }
+        Ok(())
     }
 
     /// The caller's last known position, or `LOCATION_UNKNOWN`.
@@ -484,6 +617,10 @@ impl TripService for Geo {
                 ensure!(sharees.iter().all(|id| friends.contains(id)), precondition, "NOT_FRIENDS", "a trip can only be shared with friends");
             }
             let destination = self.resolve_destination(user_id, req.destination.as_option(), ja).await?;
+            if let Some(plan_id) = destination.plan_id {
+                ensure!(sharees.is_empty(), invalid, "PLAN_TRIP_SHARED", "a trip to a plan is for the people in it");
+                sharees = self.company(user_id, Some(&self.outing_of(plan_id, user_id).await?)).await?;
+            }
             let origin = self.position_of(user_id).await?;
             self.core.cache.rate_limit(&format!("geo-trip:{user_id}"), 30, Duration::from_secs(3600)).await?;
 
@@ -502,11 +639,11 @@ impl TripService for Geo {
             if let Some(replaced) = &replaced {
                 self.close_trail(&mut tx, replaced, false).await?;
             }
-            let row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let mut row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_trips
                      (user_id, dest_user_id, dest_place_id, dest_name, dest_lat, dest_lng, arrive_radius_m, dest_hidden, mode, eta,
-                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival, dest_told_name)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16, $17)
+                      distance_remaining_m, route_polyline, plan_distance_m, plan_duration_s, shared_with, notify_on_arrival, dest_told_name, plan_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10), $11, $12, $13, $14, $15, $16, $17, $18)
                  RETURNING {TRIP_COLUMNS}"
             )))
             .bind(user_id)
@@ -526,6 +663,7 @@ impl TripService for Geo {
             .bind(&sharees)
             .bind(req.notify_on_arrival)
             .bind(&destination.told_name)
+            .bind(destination.plan_id)
             .fetch_one(&mut *tx)
             .await?;
             // People picked by name are told — those who may see the trip;
@@ -544,6 +682,11 @@ impl TripService for Geo {
             self.invalidate_ctx(&[user_id]).await;
             if let Some(replaced) = &replaced {
                 self.push_trip(replaced).await?;
+            }
+            if let Some(plan_id) = row.plan_id {
+                // Whoever came or left since the plan was asked: that event found no trip yet.
+                self.follow_plan(plan_id).await?;
+                row = self.trip_row(row.id).await?.unwrap_or(row);
             }
             self.push_trip(&row).await?;
             // The pin now carries the trip.
@@ -614,15 +757,30 @@ impl TripService for Geo {
             .bind(&friends)
             .fetch_all(&self.core.db)
             .await?;
-            let mut visible = Vec::with_capacity(rows.len());
-            for row in rows {
-                if row.user_id == viewer || self.trip_viewers(&row).await?.contains(&viewer) {
-                    visible.push(row);
-                }
-            }
-            let users = tokuly_identity::summaries(&self.core, &visible.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
-            let trips = visible.iter().map(|row| row.message(tokuly_identity::users::pick(&users, row.user_id), viewer)).collect();
-            ok(ListActiveTripsResponse { trips, ..Default::default() })
+            ok(ListActiveTripsResponse { trips: self.trips_seen_by(rows, viewer).await?, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_plan_trips(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListPlanTripsRequest>,
+    ) -> ServiceResult<ListPlanTripsResponse> {
+        handle(async {
+            let viewer = ctx.user_id()?;
+            let plan_id = parse_id(request.plan_id)?;
+            self.outing_of(plan_id, viewer).await?;
+            let rows: Vec<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT DISTINCT ON (user_id) {TRIP_COLUMNS} FROM geo_trips
+                 WHERE plan_id = $1 AND $2 = ANY(shared_with) AND status <> {CANCELLED} AND {OF_THE_DAY}
+                 ORDER BY user_id, started_at DESC"
+            )))
+            .bind(plan_id)
+            .bind(viewer)
+            .fetch_all(&self.core.db)
+            .await?;
+            ok(ListPlanTripsResponse { trips: self.trips_seen_by(rows, viewer).await?, ..Default::default() })
         })
         .await
     }
@@ -699,6 +857,7 @@ mod tests {
             user_id: Uuid::now_v7(),
             dest_user_id: dest_user,
             dest_place_id: dest_place,
+            plan_id: None,
             dest_name: "自宅".into(),
             dest_told_name: None,
             dest_lat: 35.68,

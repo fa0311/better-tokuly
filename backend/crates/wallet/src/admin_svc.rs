@@ -76,9 +76,9 @@ impl WalletAdminService for Wallet {
         request: ServiceRequest<'_, ApprovePayoutRequest>,
     ) -> ServiceResult<ApprovePayoutResponse> {
         handle(async {
-            let reviewer_id = ctx.require_role(MODERATOR)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
             let payout = self
-                .review_payout(reviewer_id, parse_id(request.payout_id)?, Decision::Approve, request.review_note)
+                .review_payout(&staff, parse_id(request.payout_id)?, Decision::Approve, request.review_note)
                 .await?;
             ok(ApprovePayoutResponse { payout: self.staff_payout(payout).await?.into(), ..Default::default() })
         })
@@ -91,10 +91,9 @@ impl WalletAdminService for Wallet {
         request: ServiceRequest<'_, RejectPayoutRequest>,
     ) -> ServiceResult<RejectPayoutResponse> {
         handle(async {
-            let reviewer_id = ctx.require_role(MODERATOR)?.user_id;
-            let payout = self
-                .review_payout(reviewer_id, parse_id(request.payout_id)?, Decision::Reject, request.review_note)
-                .await?;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
+            let payout =
+                self.review_payout(&staff, parse_id(request.payout_id)?, Decision::Reject, request.review_note).await?;
             ok(RejectPayoutResponse { payout: self.staff_payout(payout).await?.into(), ..Default::default() })
         })
         .await
@@ -106,9 +105,9 @@ impl WalletAdminService for Wallet {
         request: ServiceRequest<'_, MarkPayoutPaidRequest>,
     ) -> ServiceResult<MarkPayoutPaidResponse> {
         handle(async {
-            let staff_id = ctx.require_role(MODERATOR)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, MODERATOR)?;
             let payout =
-                self.record_payout_paid(staff_id, parse_id(request.payout_id)?, request.payment_reference).await?;
+                self.record_payout_paid(&staff, parse_id(request.payout_id)?, request.payment_reference).await?;
             ok(MarkPayoutPaidResponse { payout: self.staff_payout(payout).await?.into(), ..Default::default() })
         })
         .await
@@ -184,7 +183,7 @@ impl WalletAdminService for Wallet {
         request: ServiceRequest<'_, AdjustBalanceRequest>,
     ) -> ServiceResult<AdjustBalanceResponse> {
         handle(async {
-            let admin_id = ctx.require_role(ADMIN)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ADMIN)?;
             let input = validate_adjustment(
                 request.user_id,
                 request.account.as_known(),
@@ -192,7 +191,7 @@ impl WalletAdminService for Wallet {
                 request.reason,
                 request.idempotency_key,
             )?;
-            let adjustment = self.apply_adjustment(admin_id, &input).await?;
+            let adjustment = self.apply_adjustment(&admin, &input).await?;
             let mut adjustments = self.adjustments_to_proto(std::slice::from_ref(&adjustment)).await?;
             ok(AdjustBalanceResponse {
                 adjustment: adjustments.pop().unwrap_or_default().into(),
@@ -247,13 +246,13 @@ impl WalletAdminService for Wallet {
         request: ServiceRequest<'_, SaveCoinPackageRequest>,
     ) -> ServiceResult<SaveCoinPackageResponse> {
         handle(async {
-            let admin_id = ctx.require_role(ADMIN)?.user_id;
+            let admin = self.core.staff_changes.by(&ctx, ADMIN)?;
             let request = request.to_owned_message();
             // A request without a package is validated as an empty one, which fails on its SKU.
             let package = request.package.as_option().cloned().unwrap_or_default();
             let input = validate_package(&package)?;
-            let saved = self.save_package(parse_opt_id(&package.id)?, &input).await?;
-            tracing::info!(package_id = %saved.id, sku = %saved.sku, %admin_id, "coin package saved");
+            let saved = self.save_package(&admin, parse_opt_id(&package.id)?, &input).await?;
+            tracing::info!(package_id = %saved.id, sku = %saved.sku, admin_id = %admin.id, "coin package saved");
             ok(SaveCoinPackageResponse { package: saved.to_proto().into(), ..Default::default() })
         })
         .await

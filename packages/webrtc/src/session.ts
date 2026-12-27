@@ -16,15 +16,46 @@ export interface MediaSession {
 
 export class MediaSessionError extends Error {
   constructor(
-    /** HTTP status of the handshake; 0 when the request never got an answer. */
+    /** HTTP status of the handshake; 0 when nothing answered or no connection came up. */
     readonly status: number,
   ) {
-    super(`media handshake failed (${status})`);
+    super(`media session failed (${status})`);
   }
 }
 
 /** How long to collect ICE candidates before sending the offer as it stands. */
 const GATHER_TIMEOUT_MS = 1500;
+
+/** How long a watched stream may take to connect before the caller plays it another way. */
+const CONNECT_TIMEOUT_MS = 10_000;
+
+/**
+ * Settles once media can flow. The handshake says only that both sides want to: on a network
+ * without a way for WebRTC, or while the system waits for the person to allow the local network
+ * (macOS), the connection stays unconnected without an error.
+ */
+function connected(connection: RTCPeerConnection, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (error?: Error) => {
+      clearTimeout(timer);
+      connection.removeEventListener("connectionstatechange", check);
+      signal.removeEventListener("abort", give);
+      if (error) reject(error);
+      else resolve();
+    };
+    const give = () => settle(new MediaSessionError(0));
+    const check = () => {
+      const state = connection.connectionState;
+      if (state === "connected") settle();
+      else if (state === "failed" || state === "closed") give();
+    };
+    const timer = setTimeout(give, CONNECT_TIMEOUT_MS);
+    connection.addEventListener("connectionstatechange", check);
+    signal.addEventListener("abort", give);
+    if (signal.aborted) give();
+    else check();
+  });
+}
 
 function gathered(connection: RTCPeerConnection): Promise<void> {
   if (connection.iceGatheringState === "complete") return Promise.resolve();
@@ -89,7 +120,8 @@ async function handshake(
 
 /**
  * Starts watching over WHEP. The returned session's tracks arrive on
- * `onTrack` as the connection comes up.
+ * `onTrack` as the connection comes up; the session itself comes once it is
+ * up, and fails with status 0 when it does not come up.
  */
 export async function watchOverWhep(
   whepUrl: string,
@@ -107,7 +139,19 @@ export async function watchOverWhep(
   });
   try {
     // The token is already part of the address the API hands out; the header covers servers that want it there.
-    return await handshake(connection, whepUrl, whepUrl.includes("?") ? "" : token, signal);
+    const session = await handshake(
+      connection,
+      whepUrl,
+      whepUrl.includes("?") ? "" : token,
+      signal,
+    );
+    try {
+      await connected(connection, signal);
+    } catch (error) {
+      session.close();
+      throw error;
+    }
+    return session;
   } catch (error) {
     connection.close();
     throw error;

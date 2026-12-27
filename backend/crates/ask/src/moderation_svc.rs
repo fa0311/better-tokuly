@@ -331,11 +331,11 @@ impl AskModerationService for Ask {
         request: ServiceRequest<'_, AddPollQuestionRequest>,
     ) -> ServiceResult<AddPollQuestionResponse> {
         handle(async {
-            let staff = ctx.require_role(ADMIN)?.user_id;
+            let staff = self.core.staff_changes.by(&ctx, ADMIN)?;
             let request = request.to_owned_message();
             let text = request.text.as_option().cloned().unwrap_or_default();
-            let question = self.add_bank_question(staff, &text.ja, &text.en, &request.emoji).await?;
-            tracing::info!(%staff, question_id = %question.id, "poll question added");
+            let question = self.add_bank_question(&staff, &text.ja, &text.en, &request.emoji).await?;
+            tracing::info!(staff = %staff.id, question_id = %question.id, "poll question added");
             ok(AddPollQuestionResponse { question: question.to_entry().into(), ..Default::default() })
         })
         .await
@@ -347,9 +347,9 @@ impl AskModerationService for Ask {
         request: ServiceRequest<'_, SetPollQuestionEnabledRequest>,
     ) -> ServiceResult<SetPollQuestionEnabledResponse> {
         handle(async {
-            let staff = ctx.require_role(ADMIN)?.user_id;
-            let question = self.set_bank_question_enabled(parse_id(request.question_id)?, request.enabled).await?;
-            tracing::info!(%staff, question_id = %question.id, enabled = question.enabled, "poll question switched");
+            let staff = self.core.staff_changes.by(&ctx, ADMIN)?;
+            let question = self.set_bank_question_enabled(&staff, parse_id(request.question_id)?, request.enabled).await?;
+            tracing::info!(staff = %staff.id, question_id = %question.id, enabled = question.enabled, "poll question switched");
             ok(SetPollQuestionEnabledResponse { question: question.to_entry().into(), ..Default::default() })
         })
         .await

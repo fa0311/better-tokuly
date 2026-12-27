@@ -13,7 +13,8 @@
 //! - `suspend`: nothing from it is taken (its activities are acknowledged and
 //!   dropped before anything is fetched for them), nothing is fetched from it or
 //!   sent to it but that a note or an account it holds is gone, and what there was of it goes: follows both ways, its posts
-//!   in the timelines, its interactions with our notes.
+//!   in the timelines, its interactions with our notes. Let back, it is told how every account known there stands
+//!   ([`crate::missed`]).
 //!
 //! Hiding a server is one person's: its posts leave their timeline (they no
 //! longer read its accounts, though they still follow them) and its
@@ -29,14 +30,18 @@
 //! name it handed out (`alice.github.io`) never another (`bob.github.io`).
 use std::{collections::HashMap, time::Duration};
 
-use tokuly_core::{host::Host, prelude::*};
+use tokuly_core::{
+    host::Host,
+    prelude::*,
+    staff_changes::{Change, ChangeKind, Changer},
+};
 use tokuly_proto::{
     common::PageInfo,
     federation::{Instance, InstanceAction, InstancePolicy},
 };
 
 use crate::{
-    Federation,
+    Federation, known_to, missed,
     remote::{authority, authority_named},
 };
 
@@ -311,11 +316,11 @@ impl Federation {
     }
 
     /// `SetInstancePolicy`: a moderator's decision about a server, kept with
-    /// its reason. Suspending takes what there was of the server away.
+    /// its reason. Suspending takes what there was of the server away; the
+    /// hourly pass tells one that is let back what it missed.
     pub(crate) async fn set_policy(
         &self,
-        staff_id: Uuid,
-        ip: &str,
+        staff: &Changer,
         host: &str,
         policy: InstancePolicy,
         reason: &str,
@@ -340,7 +345,9 @@ impl Federation {
             .fetch_one(&mut *tx)
             .await?;
         sqlx::query(
-            "UPDATE federation_instances SET policy = $2, reason = $3, policy_changed_at = now() WHERE host = $1",
+            "UPDATE federation_instances SET policy = $2, reason = $3, policy_changed_at = now(),
+                    let_back_at = CASE WHEN $2 = 'suspend' THEN NULL WHEN policy = 'suspend' THEN now() ELSE let_back_at END
+             WHERE host = $1",
         )
         .bind(&host)
         .bind(policy.as_str())
@@ -352,8 +359,8 @@ impl Federation {
              VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(&host)
-        .bind(staff_id)
-        .bind(ip)
+        .bind(staff.id)
+        .bind(staff.ip())
         .bind(&before)
         .bind(policy.as_str())
         .bind(reason)
@@ -362,6 +369,11 @@ impl Federation {
         if policy == Policy::Suspend {
             self.cut_off(&mut tx, &host).await?;
         }
+        let change = Change::to(ChangeKind::InstancePolicyChanged, "instance", &host)
+            .reason(reason)
+            .before(serde_json::json!({ "policy": before }))
+            .after(serde_json::json!({ "policy": policy.as_str() }));
+        staff.record(&mut tx, change).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -398,18 +410,25 @@ impl Federation {
         crate::remote::let_go_of_pictures(tx, &actors).await?;
         self.forget_interactions(tx, &actors).await?;
         // What was waiting to go there does not, but that something it holds is gone.
-        sqlx::query(
-            "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
+        let cancelled: Vec<(Option<Uuid>, String, String)> = sqlx::query_as(
+            "UPDATE federation_deliveries SET status = 'cancelled', last_error = $2,
                     retry_at = NULL, completed_at = now(),
-                    activity = CASE WHEN kind = 'vote'
+                    activity = CASE WHEN kind IN ('update_actor', 'vote')
                                     THEN jsonb_build_object('id', activity -> 'id', 'type', activity -> 'type') ELSE activity END
              WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND kind NOT IN ('delete', 'delete_actor')
-               AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)",
+               AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)
+             RETURNING user_id, inbox, kind",
         )
         .bind(&hosts)
-        .execute(&mut *tx)
+        .bind(missed::SERVER_SUSPENDED)
+        .fetch_all(&mut *tx)
         .await?;
-        Ok(())
+        let untold: Vec<(Uuid, String)> = cancelled
+            .into_iter()
+            .filter(|(.., kind)| missed::is_missed(kind, missed::SERVER_SUSPENDED))
+            .filter_map(|(user_id, inbox, _)| Some((user_id?, inbox)))
+            .collect();
+        known_to::missed(tx, &untold).await
     }
 
     /// `ListInstanceActions`: the decisions about servers (`host`: one), newest first.
