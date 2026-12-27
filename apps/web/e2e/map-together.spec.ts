@@ -129,8 +129,14 @@ test("a friend on their way to a plan is on its flag and its page, and leads to 
   await page.getByTestId("happening").filter({ hasText: "花火みよ" }).press("Enter");
   const sheet = page.getByTestId("flag-sheet");
   const tile = sheet.getByRole("button", { name: "向かう" });
-  await expect(tile).toBeVisible();
-  const before = await tile.boundingBox();
+  // Once the card has come to rest: it springs in.
+  let before = await tile.boundingBox();
+  await expect(async () => {
+    const last = before;
+    await page.waitForTimeout(300);
+    before = await tile.boundingBox();
+    expect(before).toEqual(last);
+  }).toPass();
   // They set off while the card is open, as soon as the server has placed them.
   await expect(async () => {
     await rpc(
