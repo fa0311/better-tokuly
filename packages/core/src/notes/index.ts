@@ -88,6 +88,7 @@ export {
   pollShares,
   togglePick,
 } from "./poll";
+export { recountNotes } from "./recount";
 export {
   applyCompletion,
   type Completion,

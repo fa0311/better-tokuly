@@ -22,6 +22,7 @@ import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { forgetUser } from "#/seams/forget-user";
+import { relationChanged } from "#/seams/relation-changed";
 import { followClient, friendClient } from "./data";
 import { messageFriend } from "./message";
 import { useNewFriend } from "./new-friend";
@@ -87,6 +88,7 @@ export function FriendButton({
     ]);
   const settle = (to: identity.Relationship) => {
     setOverride({ from: relationship, to });
+    if (to === identity.Relationship.FRIENDS) relationChanged(queryClient);
     return reread();
   };
 
@@ -273,6 +275,7 @@ export function FollowButton({
     setBusy(false);
     if (!answer) return;
     setOverride({ from: shown, to: answer.state });
+    if (answer.state === social.FollowState.FOLLOWING) relationChanged(queryClient);
     toast(
       answer.state === social.FollowState.REQUESTED
         ? t("toast.requested", { name })
@@ -286,6 +289,7 @@ export function FollowButton({
     setBusy(false);
     if (!done) return;
     setOverride({ from: shown, to: social.FollowState.NONE });
+    relationChanged(queryClient);
     toast(withdrawn ? t("toast.withdrawn") : t("toast.unfollowed"));
     await refreshFollows(queryClient);
   };

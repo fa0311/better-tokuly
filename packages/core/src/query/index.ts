@@ -11,11 +11,13 @@ export {
 } from "./held-once";
 export {
   journal,
+  lookAtAll,
   pushAfter,
   pushAnswer,
   pushTo,
   pushToAll,
   readBeside,
+  readEachBeside,
   type Update,
 } from "./journal";
 export { changePages, everyPage, without, withoutUser } from "./lists";

@@ -11,6 +11,15 @@ describe("capabilitiesOf", () => {
     const caps = capabilitiesOf(create(chat.CapabilitiesSchema, { maxTextLength: 2000 }));
     expect(caps.maxTextLength).toBe(2000);
     expect(caps.maxAttachments).toBe(DEFAULT_CAPABILITIES.maxAttachments);
+    // A server from before secret talks carried files says nothing of them.
+    expect(caps.maxSecretFileBytes).toBe(0);
+  });
+
+  it("leaves room for a secret talk's previews and for what encryption adds", () => {
+    const caps = capabilitiesOf(
+      create(chat.CapabilitiesSchema, { maxAttachments: 7, maxSecretAttachmentBytes: 1000n }),
+    );
+    expect(caps).toMatchObject({ maxSecretFiles: 3, maxSecretFileBytes: 984 });
   });
 });
 

@@ -432,6 +432,7 @@ export function MessageBubble({
                 attachments={message.attachments}
                 mine={mine}
                 passing={isPassing(message)}
+                secretIn={message.encrypted && message}
               />
             )
           )}

@@ -1,6 +1,7 @@
 //! Accounts here that move to another one, and that others move to.
 use serde_json::{Value, json};
 use tokuly_core::{jobs::JobKind, prelude::Uuid};
+use tokuly_federation::delivery::Outcome;
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
@@ -240,7 +241,6 @@ async fn what_no_longer_confirms_the_move_takes_it_back() {
     new.unalias("yui");
     ctx.fed.send_move(yui.id, move_id).await.unwrap();
     assert!(!ctx.app.job_waits(CARRY, yui.id).await);
-    ctx.fed.announce_profile(yui.id).await.unwrap();
     assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
     assert!(there.last_of("Update")["object"].get("movedTo").is_none());
     assert!(there.activities().iter().all(|activity| activity["type"] != "Move"));
@@ -283,7 +283,6 @@ async fn an_undone_move_is_told_and_the_next_one_waits() {
     assert!(undone.get("movedTo").is_none(), "{undone}");
     assert!(undone["nextMoveAt"].is_string(), "it counts from the last move, undone or not");
     // What says it moved and had not gone yet does not arrive after its end.
-    ctx.fed.announce_profile(yui.id).await.unwrap();
     ctx.deliver_all(&yui).await;
     ctx.fed.send_move(yui.id, move_id).await.unwrap();
     assert!(ctx.pending(&yui).await.is_empty(), "nor does the Move");
@@ -303,6 +302,272 @@ async fn an_undone_move_is_told_and_the_next_one_waits() {
     follower(&ctx, &yui, &there, "carol").await;
     // Again: nothing to undo is no error.
     ctx.rpc("UndoAccountMove", Some(&yui), json!({})).await.unwrap();
+}
+
+/// An account that moved to `new`, `alice` of `there` its only follower; its `Update` and its `Move` are delivered, and
+/// she went along: nothing of the account points to her server any more.
+async fn moved_with_everyone(ctx: &Ctx, there: &Remote, new: &Remote) -> TestUser {
+    let yui = ctx.federating("yui").await;
+    follower(ctx, &yui, there, "alice").await;
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.moves(&yui, &new.actor("yui")).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    ctx.work_through(&yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["move"]);
+    leaves(ctx, &yui, there).await;
+    yui
+}
+
+/// `alice` of `there` follows `user` no more.
+async fn leaves(ctx: &Ctx, user: &TestUser, there: &Remote) {
+    let undo = there.activity("alice", "Undo", &there.follow("alice", &ctx.actor_url(user).await));
+    assert_eq!(ctx.send(there.signed("alice", "/ap/inbox", &undo)).await.status, 202);
+    assert_eq!(ctx.follower_count(user).await, 0);
+}
+
+/// Where the last `Update` that `remote` got says the account lives; `None`: here.
+fn said_to_live(remote: &Remote) -> Option<String> {
+    remote.last_of("Update")["object"]["movedTo"].as_str().map(str::to_owned)
+}
+
+async fn undo(ctx: &Ctx, user: &TestUser) {
+    ctx.rpc("UndoAccountMove", Some(user), json!({})).await.unwrap();
+}
+
+async fn federates(ctx: &Ctx, user: &TestUser, enabled: bool) {
+    ctx.rpc("UpdateFederationSettings", Some(user), json!({ "enabled": enabled })).await.unwrap();
+}
+
+/// Mastodon ends the follow of whoever goes along, and shows the profile as moved until it hears otherwise.
+#[tokio::test]
+async fn a_server_whose_followers_went_along_hears_that_the_move_is_undone() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let yui = moved_with_everyone(&ctx, &there, &new).await;
+    assert_eq!(said_to_live(&there), Some(new.actor("yui")));
+    undo(&ctx, &yui).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"], "queued with the undo itself");
+    assert_eq!(said_to_live(&there), None);
+    // Nothing is left for the profile's own job or the hourly pass to say.
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    ctx.fed.sync_standing(yui.id).await.unwrap();
+    undo(&ctx, &yui).await;
+    assert!(ctx.pending(&yui).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_server_without_followers_hears_of_a_move_and_that_it_was_taken_back() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &there, "alice").await;
+    leaves(&ctx, &yui, &there).await;
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.moves(&yui, &new.actor("yui")).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(said_to_live(&there), Some(new.actor("yui")));
+    new.unalias("yui");
+    ctx.fed.send_move(yui.id, ctx.move_id(&yui).await).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"], "queued with the taking back itself");
+    assert_eq!(said_to_live(&there), None);
+}
+
+/// What the account's name and picture are is for its followers' servers alone.
+#[tokio::test]
+async fn an_ordinary_change_is_not_told_where_nobody_follows() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let yui = moved_with_everyone(&ctx, &there, &new).await;
+    undo(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    sqlx::query("UPDATE users SET display_name = 'ゆい' WHERE id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    assert!(ctx.pending(&yui).await.is_empty());
+}
+
+#[tokio::test]
+async fn who_is_not_told_that_a_move_ended_and_where_who_is() {
+    let ctx = start().await;
+    let (gone, suspended, moved, new) =
+        (Remote::start().await, Remote::start().await, Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    // One takes the farewell, before the account federates again and moves.
+    follower(&ctx, &yui, &gone, "alice").await;
+    federates(&ctx, &yui, false).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["delete_actor"]);
+    federates(&ctx, &yui, true).await;
+    for remote in [&suspended, &moved] {
+        follower(&ctx, &yui, remote, "alice").await;
+    }
+    new.alias("yui", &ctx.actor_url(&yui).await);
+    ctx.moves(&yui, &new.actor("yui")).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    // One has another inbox now, and one is suspended here.
+    moved.shares("alice", "/sites/new/inbox");
+    tell(&ctx, &moved, "alice").await;
+    sqlx::query(
+        "INSERT INTO federation_instances (host, policy) VALUES ($1, 'suspend')
+         ON CONFLICT (host) DO UPDATE SET policy = 'suspend'",
+    )
+    .bind(suspended.host())
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let before = suspended.received().len();
+    undo(&ctx, &yui).await;
+    ctx.deliver_all(&yui).await;
+    assert!(gone.activities().iter().all(|activity| activity["type"] != "Update"));
+    assert_eq!(suspended.received().len(), before);
+    let told = moved.received().into_iter().rfind(|got| got.path == "/sites/new/inbox").expect("told where it is now");
+    assert!(told.activity()["type"] == "Update" && told.activity()["object"].get("movedTo").is_none());
+}
+
+/// Whichever of the two came first, one `Update` says both, signed with the key the server knows, and the one before
+/// it does not arrive.
+#[tokio::test]
+async fn an_undone_move_and_a_replaced_key_are_told_in_one() {
+    let ctx = start().await;
+    for key_first in [true, false] {
+        let (there, new) = (Remote::start().await, Remote::start().await);
+        let yui = moved_with_everyone(&ctx, &there, &new).await;
+        let key = async || {
+            let document = ctx.get(&ctx.actor_path(&yui).await).await.body;
+            document["publicKey"]["publicKeyPem"].as_str().unwrap().to_owned()
+        };
+        let old = key().await;
+        let replace = async || drop(ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap());
+        if key_first {
+            replace().await;
+            undo(&ctx, &yui).await;
+        } else {
+            undo(&ctx, &yui).await;
+            replace().await;
+        }
+        let before = there.received().len();
+        ctx.deliver_all(&yui).await;
+        let told = there.received().split_off(before);
+        assert_eq!(told.len(), 1, "key first: {key_first}");
+        assert!(told[0].signed_by(&old));
+        let object = &told[0].activity()["object"];
+        assert!(object.get("movedTo").is_none());
+        assert_eq!(object["publicKey"]["publicKeyPem"], key().await);
+    }
+}
+
+/// The hourly pass runs all along. The server was not told of the key yet: what is owed there changes hands with the
+/// move and with its end, and at no moment is nothing owed.
+#[tokio::test]
+async fn the_hourly_pass_beside_the_end_of_a_move_lets_go_of_no_server() {
+    let ctx = start().await;
+    for taken_back in [false, true] {
+        let (there, new) = (Remote::start().await, Remote::start().await);
+        let yui = ctx.federating("yui").await;
+        follower(&ctx, &yui, &there, "alice").await;
+        leaves(&ctx, &yui, &there).await;
+        new.alias("yui", &ctx.actor_url(&yui).await);
+        ctx.rpc("RotateFederationKey", Some(&yui), json!({})).await.unwrap();
+        ctx.moves(&yui, &new.actor("yui")).await.unwrap();
+        // The server is away: what told of the key alone is not sent any more, and of the move it hears nothing.
+        there.away(true);
+        ctx.deliver_all(&yui).await;
+        there.away(false);
+        let said_moved = ctx.pending(&yui).await;
+        assert_eq!(said_moved.len(), 1);
+        if taken_back {
+            new.unalias("yui");
+            ctx.fed.send_move(yui.id, ctx.move_id(&yui).await).await.unwrap();
+        } else {
+            undo(&ctx, &yui).await;
+        }
+        ctx.time_passes(&yui).await;
+        let outcome = ctx.fed.deliver(said_moved[0].0).await.unwrap();
+        assert_eq!(outcome, Some(Outcome::Cancelled("the account moved or came back")));
+        ctx.purge().await;
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_former_keys WHERE user_id = $1")
+            .bind(yui.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(kept, 1, "taken back: {taken_back}");
+        assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+        assert_eq!(said_to_live(&there), None);
+    }
+}
+
+/// Undone while the account is off, or off and on again before the servers heard of the undoing: whoever did not take
+/// the farewell has the account still, as one that moved.
+#[tokio::test]
+async fn who_turns_it_on_again_says_that_the_move_ended() {
+    let ctx = start().await;
+    for undone_while_off in [true, false] {
+        let (there, new) = (Remote::start().await, Remote::start().await);
+        let yui = moved_with_everyone(&ctx, &there, &new).await;
+        if undone_while_off {
+            federates(&ctx, &yui, false).await;
+            undo(&ctx, &yui).await;
+        } else {
+            undo(&ctx, &yui).await;
+            federates(&ctx, &yui, false).await;
+        }
+        federates(&ctx, &yui, true).await;
+        assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+        assert_eq!(said_to_live(&there), None);
+        federates(&ctx, &yui, true).await;
+        assert!(ctx.pending(&yui).await.is_empty(), "it was on already");
+    }
+}
+
+/// Turned on again, the account tells how it reads now; what it said before it was turned off is a change after that.
+#[tokio::test]
+async fn a_name_from_before_it_was_turned_off_is_told_when_it_comes_back() {
+    let ctx = start().await;
+    let there = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &there, "alice").await;
+    let named = async |name: &str| {
+        sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+            .bind(yui.id)
+            .bind(name)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    named("ゆい").await;
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    federates(&ctx, &yui, false).await;
+    named("ゆいゆい").await;
+    federates(&ctx, &yui, true).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(there.last_of("Update")["object"]["name"], "ゆいゆい");
+    follower(&ctx, &yui, &there, "alice").await;
+    named("ゆい").await;
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(there.last_of("Update")["object"]["name"], "ゆい");
+}
+
+/// A move that ended while nobody could be told (the account was suspended and is not any more, this server did not
+/// federate, or it ended before what servers were told was written down) is told by the hourly pass, once.
+#[tokio::test]
+async fn the_hourly_pass_tells_of_a_move_that_ended_untold() {
+    let ctx = start().await;
+    let (there, new) = (Remote::start().await, Remote::start().await);
+    let yui = moved_with_everyone(&ctx, &there, &new).await;
+    sqlx::query("UPDATE account_moves SET undone_at = now() WHERE user_id = $1")
+        .bind(yui.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        ctx.fed.sync_standing(yui.id).await.unwrap();
+    }
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(said_to_live(&there), None);
 }
 
 #[tokio::test]
@@ -383,6 +648,7 @@ async fn a_note_that_was_on_its_way_when_the_account_moved_stops() {
     assert_eq!(ctx.deliver_all(&yui).await, ["create"], "one from before still goes");
     // As if both had been asked at once.
     ctx.rpc("UndoAccountMove", Some(&yui), json!({})).await.unwrap();
+    ctx.deliver_all(&yui).await;
     let after = ctx.post(&yui, "あと", "VISIBILITY_PUBLIC").await;
     sqlx::query("UPDATE account_moves SET undone_at = NULL WHERE user_id = $1")
         .bind(yui.id)

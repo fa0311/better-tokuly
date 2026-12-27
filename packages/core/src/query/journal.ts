@@ -125,6 +125,22 @@ export function pushToAll<T>(queryClient: QueryClient, prefix: QueryKey, update:
 }
 
 /**
+ * Shows `look` what every query under `prefix` holds now, and what each of their reads in flight brings once it
+ * has landed: that may have been answered before what the caller knows changed. `look` changes nothing, and may
+ * see the same thing more than once.
+ */
+export function lookAtAll<T>(
+  queryClient: QueryClient,
+  prefix: QueryKey,
+  look: (data: NonNullable<T>) => void,
+): void {
+  pushToAll<T>(queryClient, prefix, (data) => {
+    look(data);
+    return data;
+  });
+}
+
+/**
  * A read that is not the query's own but writes it: the comment fetched
  * after `commentAdded`, the answer to a mutation. `read` returns the change
  * its answer makes (or nothing). Pushes to `key` that arrive while it runs
@@ -165,14 +181,24 @@ export async function readBeside<T>(
   key: QueryKey,
   read: () => Promise<T>,
 ): Promise<T> {
-  const since = journalOf(queryClient).begin(hashKey(key));
-  let answer: T;
+  const [answer] = await readEachBeside(queryClient, [key], async () => [await read()]);
+  return answer as T;
+}
+
+/** `readBeside` for many things read at once: `read` gives one answer per key, in their order. */
+export async function readEachBeside<T>(
+  queryClient: QueryClient,
+  keys: readonly QueryKey[],
+  read: () => Promise<readonly T[]>,
+): Promise<T[]> {
+  const since = keys.map((key) => journalOf(queryClient).begin(hashKey(key)));
+  let answers: readonly T[];
   try {
-    answer = await read();
+    answers = await read();
   } finally {
-    since.cancel();
+    for (const pushes of since) pushes.cancel();
   }
-  return since.finish(answer) as T;
+  return answers.map((answer, index) => (since[index]?.finish(answer) ?? answer) as T);
 }
 
 /**
