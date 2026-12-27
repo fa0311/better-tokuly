@@ -124,6 +124,8 @@ export default {
     "One of these addresses is yours or this server's own. Please confirm once more",
   CANNOT_DEMOTE_SELF: "You cannot remove your own admin role",
   CANNOT_SANCTION_SELF: "You cannot do this to yourself",
+  CASE_ACCOUNT_DELETED:
+    "The account this case was about is deleted, and the case ended with it, so it cannot be reopened",
   CASE_ALREADY_RESOLVED: "This case is already resolved",
   CASE_CLOSED: "The case is resolved; reopen it to look again",
   CASE_UPLOAD_NOT_FOUND: "This upload isn't part of the case, or its file is gone",
@@ -500,6 +502,7 @@ export default {
   REDIRECT_URI_REQUIRED: "Enter at least one redirect URI",
   REVIEW_OUTDATED: "It changed or was decided while you were reviewing. Reload it",
   SCOPES_REQUIRED: "Choose at least one thing it may do",
+  OWN_TOKEN_REQUIRED: "An app cannot do this for you",
   SCOPE_NOT_FOR_BOTS: "One of the scopes cannot be given to a bot",
   SCOPE_UNKNOWN: "One of the scopes cannot be chosen",
   SESSION_REQUIRED: "Tokens cannot do this",

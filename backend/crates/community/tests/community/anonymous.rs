@@ -4,6 +4,7 @@ use crate::common;
 
 use common::*;
 use serde::Serialize;
+use tokuly_core::subject::Authorship;
 use tokuly_proto::{
     common::SubjectType,
     community::{community_event::Event as Pushed, *},
@@ -405,18 +406,19 @@ async fn reports_name_nobody_and_site_moderation_asks_for_the_author() {
     // Site moderation, working on a report, asks this domain who wrote it.
     let asked = |kind: SubjectType, id: &str| {
         let (ctx, id) = (&ctx, id.parse::<uuid::Uuid>().unwrap());
-        async move { ctx.community.author_for_moderation(kind, id).await.unwrap() }
+        async move { ctx.community.authorship_for_moderation(kind, id).await.unwrap() }
     };
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await, Some(s.author.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id).await, Some(s.author.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY, &s.community.id).await, Some(s.owner.id));
-    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &uuid::Uuid::now_v7().to_string()).await, None);
-    assert_eq!(asked(SUBJECT_TYPE_NOTE, &thread.id).await, None);
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id).await, Authorship::hidden(Some(s.author.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_REPLY, &reply.id).await, Authorship::hidden(Some(s.author.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY, &s.community.id).await, Authorship::named(Some(s.owner.id)));
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &uuid::Uuid::now_v7().to_string()).await, Authorship::default());
+    assert_eq!(asked(SUBJECT_TYPE_NOTE, &thread.id).await, Authorship::default());
     // A post that names its author is its author's, as everywhere else.
     let general = ctx.general(&s.owner, &s.community).await;
     let named = ctx.thread(&s.author, &general, "名前つき", "x").await;
     let as_named = subjects.resolve(SUBJECT_TYPE_COMMUNITY_THREAD, &named.id, Some(s.reader.id)).await.unwrap();
     assert_eq!(as_named.owner_id, s.author.id);
+    assert_eq!(asked(SUBJECT_TYPE_COMMUNITY_THREAD, &named.id).await, Authorship::named(Some(s.author.id)));
 }
 
 #[tokio::test]
