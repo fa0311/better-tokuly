@@ -38,6 +38,9 @@ local count = redis.call('INCRBY', KEYS[1], ARGV[2])
 if redis.call('TTL', KEYS[1]) < 0 then
     redis.call('EXPIRE', KEYS[1], ARGV[1])
 end
+if count > tonumber(ARGV[3]) then
+    redis.call('DECRBY', KEYS[1], ARGV[2])
+end
 return {count, redis.call('PTTL', KEYS[1])}
 ";
 
@@ -197,7 +200,7 @@ impl Cache {
         self.rate_limit_by(key, 1, max, window).await
     }
 
-    /// [`Self::rate_limit`] for something that counts for `hits`.
+    /// [`Self::rate_limit`] for something that counts for `hits`. Refused, it takes nothing of what is left.
     pub async fn rate_limit_by(&self, key: &str, hits: u32, max: u32, window: Duration) -> AppResult<()> {
         match self.counted(key, hits, max, window).await? {
             None => Ok(()),
@@ -219,6 +222,7 @@ impl Cache {
             .key(format!("rl:{key}"))
             .arg(window.as_secs().max(1))
             .arg(hits)
+            .arg(max)
             .invoke_async(&mut self.conn())
             .await?;
         Ok((count > i64::from(max)).then(|| Duration::from_millis(left)))

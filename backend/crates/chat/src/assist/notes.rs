@@ -200,10 +200,6 @@ impl Chat {
         let bot = self.bot_id().await?;
         // Nothing leaves for a recipient the asker was not asked about, whatever held when they posted it.
         let Some(run) = self.run_for(bot, asker).await? else { return Ok(NoteAnswered::Not(NotAllowed)) };
-        if !self.within_limits(asker, None, 1).await? {
-            return Ok(NoteAnswered::Not(Limited));
-        }
-
         let made_from = self.origins_of_answers(&question.above).await?;
         let words_of = |note: &NoteAbove| Origin::from(vec![note.author_id]);
         let origins: Vec<Origin> = question.above.iter().map(words_of).chain(made_from.values().cloned()).collect();
@@ -241,8 +237,10 @@ impl Chat {
         let looks = run.looks_at_pictures().await;
         let attached = self.attached(vec![showing], false, looks, &mut speakers).await;
         let prompt = asked_with(&before, attached, &question.text);
+        // At once and last: what ends before the AI service is asked counts for nothing.
         let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
-        if pictures > 0 && !self.within_limits(asker, None, pictures.saturating_mul(PICTURE_COUNTS)).await? {
+        let hits = pictures.saturating_mul(PICTURE_COUNTS).saturating_add(1);
+        if !self.within_limits(asker, None, hits).await? {
             return Ok(NoteAnswered::Not(Limited));
         }
 

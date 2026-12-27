@@ -45,6 +45,17 @@ async fn a_counter_left_without_an_expiry_gets_one() {
 }
 
 #[tokio::test]
+async fn what_is_refused_takes_nothing_of_what_is_left() {
+    let cache = cache().await;
+    let key = format!("test:{}", Uuid::now_v7());
+    cache.rate_limit_by(&key, 2, 4, WINDOW).await.expect("two of four");
+    assert_eq!(cache.rate_limit_by(&key, 3, 4, WINDOW).await.unwrap_err().reason, "RATE_LIMITED");
+    cache.rate_limit_by(&key, 2, 4, WINDOW).await.expect("the other two");
+    assert_eq!(cache.rate_limit(&key, 4, WINDOW).await.unwrap_err().reason, "RATE_LIMITED");
+    cache.del(&format!("rl:{key}")).await.unwrap();
+}
+
+#[tokio::test]
 async fn concurrent_hits_are_all_counted() {
     let cache = cache().await;
     let key = format!("test:{}", Uuid::now_v7());

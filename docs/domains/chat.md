@@ -267,7 +267,8 @@ writing assistant and Tokuly Bot.
   - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
     asking of a note (notes numbers them; it asks again only when the asker does). A note's row goes when the note is
     deleted.
-  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is one, with its pictures.
+  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is one, with its pictures,
+    counted right before the AI service is asked: one refused before that counts for nothing.
     The whole answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in

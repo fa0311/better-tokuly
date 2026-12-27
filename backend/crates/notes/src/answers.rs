@@ -403,7 +403,8 @@ impl Notes {
         let held =
             held(&mut tx, &[note.id]).await?.remove(&note.id).or_not_found("NOTE_NOT_FOUND", "note not found")?;
         let asking: Option<i64> = sqlx::query_scalar(
-            "UPDATE note_answers SET asking = DEFAULT, state = $2, failure = NULL, asked_at = now(), answered_at = NULL
+            "UPDATE note_answers SET asking = DEFAULT, state = $2, failure = NULL, made_from = '{}', asked_at = now(),
+                    answered_at = NULL
              WHERE note_id = $1 AND state IN ($3, $4) RETURNING asking",
         )
         .bind(note.id)

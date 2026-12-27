@@ -426,3 +426,39 @@ async fn only_the_author_asks_again_and_so_does_nothing_but_them() {
     // A note that asks nothing has nothing to ask again.
     assert!(ctx.ask_again(&alice, &ctx.post(&alice, "ひとりごと").await).await.unwrap().bot_answer.is_unset());
 }
+
+#[tokio::test]
+#[ignore = "waits for a decision: an edit of a note above leaves the answer (#2838)"]
+async fn an_edit_of_a_note_above_removes_the_answer_that_was_read_from_it() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
+    bot.on_for(&alice);
+    for (author, whom) in [(&alice, all(FOLLOWERS)), (&alice, all(PUBLIC)), (&bob, all(PUBLIC))] {
+        let above = ctx.post_for(author, "5時にあつまる", None, &whom).await;
+        let note = ctx.post_for(&alice, &format!("{}なんじ？", bot.at), Some(&above), &whom).await;
+        assert!(ctx.repeats(&note).await.contains("5時"));
+        ctx.edited(author, &above, |request| request.text = "6時にあつまる".into()).await;
+        let answer = ctx.answer_for(Some(&alice), &note).await.unwrap();
+        assert_eq!(answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED), "{:?} {}", whom.0, author.handle);
+        assert_eq!(ctx.askings(&note).await.len(), 1, "nothing is asked by itself");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_asked_for_again_is_kept_track_of_by_what_it_was_read_from_alone() {
+    let ctx = start().await;
+    let bot = Bot::of(&ctx).await;
+    let alice = ctx.member("alice").await;
+    bot.on_for(&alice);
+    let above = ctx.post_for(&alice, "けすノート", None, &all(FOLLOWERS)).await;
+    let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), Some(&above), &all(FOLLOWERS)).await;
+    ctx.question(&note).await.unwrap();
+    ctx.answered(&note, Outcome::Failed(NOTE_ANSWER_FAILURE_UNAVAILABLE)).await;
+    ctx.delete_note(&alice, &above).await;
+    ctx.ask_again(&alice, &note).await.unwrap();
+    ctx.answered(&note, said("あたらしい答え")).await;
+    // The bot reads it below the next question, though a note is gone that an earlier asking read.
+    let next = ctx.post_for(&alice, &format!("{}つづきは？", bot.at), Some(&note), &all(FOLLOWERS)).await;
+    assert!(ctx.repeats(&next).await.ends_with("あたらしい答え"));
+}

@@ -7,10 +7,12 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokuly_chat::{BotNoteJob, Chat, ChatConfig};
 use tokuly_core::{adults_only, events::Event};
+use tokuly_media::testing::stored_picture;
 use tokuly_notes::Notes;
 use tokuly_proto::{
     chat::*,
     common::{SubjectType, Visibility},
+    media::AssetPurpose,
     notes::{NoteAnswerFailure::*, NoteAnswerState::*, *},
     social::{BlockUserRequest, UnblockUserRequest},
 };
@@ -636,4 +638,28 @@ async fn the_same_tap_and_the_same_job_twice_at_once_are_one_answer_for_one_char
     // The second of two was counted, and once.
     let next = bot.post(&aoi, "@tokuly_bot もうひとつ", |_| {}).await;
     assert_eq!(failed(&bot.answered(&aoi, &next).await.0), Some(NOTE_ANSWER_FAILURE_LIMITED));
+}
+
+#[tokio::test]
+async fn a_question_refused_before_the_ai_service_is_asked_counts_for_nothing() {
+    let bot = Asked::start(|cfg| cfg.bot_hourly_limit = 3).await;
+    let aoi = bot.asker("aoi").await;
+    let words = async |answered: bool| {
+        let note = bot.post(&aoi, "@tokuly_bot おすすめは？", |_| {}).await;
+        let (answer, prompt) = bot.answered(&aoi, &note).await;
+        assert_eq!((failed(&answer).is_none(), prompt.is_empty()), (answered, !answered));
+    };
+    words(true).await;
+    // With its picture it counts for three, of which two are left.
+    let purpose = AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE;
+    let picture = stored_picture(&bot.app.core, aoi.id, purpose, [220, 30, 30], Some(0)).await.unwrap().id.to_string();
+    let note = bot.post(&aoi, "@tokuly_bot これなに？", |request| request.asset_ids = vec![picture]).await;
+    for _ in 0..2 {
+        let (answer, prompt) = bot.answered(&aoi, &note).await;
+        assert_eq!((failed(&answer), prompt.as_str()), (Some(NOTE_ANSWER_FAILURE_LIMITED), ""));
+        bot.ask_again(&aoi, &note).await;
+    }
+    words(true).await;
+    words(true).await;
+    words(false).await;
 }
