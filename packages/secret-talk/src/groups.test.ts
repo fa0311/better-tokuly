@@ -1,5 +1,5 @@
 import * as mls from "ts-mls";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type NewCommit, SecretApiError, SecretEngine, type TakenCommit } from "./engine";
 import { encodeName, NAME_EXTENSION, namesIn } from "./name";
 import type { SecretStore } from "./store";
@@ -380,41 +380,42 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
     expect(await marks()).toEqual({ [SORA]: false, [RIKU]: false });
   });
 
+  const suite = () => mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+
+  /** KeyPackages of an app from before there were names, in the place of the device's own. */
+  async function asOldApp(c: Client, session: string) {
+    const cs = await suite();
+    const kept = await c.store.get<{ id: string; signKey: Uint8Array; publicKey: Uint8Array }>(
+      "device",
+    );
+    if (!kept) throw new Error("no device");
+    const seconds = BigInt(Math.floor(Date.now() / 1000));
+    const made = await mls.generateKeyPackageWithKey({
+      credential: {
+        credentialType: mls.defaultCredentialTypes.basic,
+        identity: new TextEncoder().encode(`${c.userId}:${kept.id}`),
+      },
+      cipherSuite: cs,
+      signatureKeyPair: { signKey: kept.signKey, publicKey: kept.publicKey },
+      lifetime: { notBefore: seconds - 60n, notAfter: seconds + 86_400n },
+    });
+    const keyPackage = mls.encode(mls.keyPackageEncoder, made.publicPackage);
+    server.replacePackages(server.deviceOf(session), [
+      { keyPackage, expiresAt: Date.now() + 86_400_000 },
+    ]);
+  }
+
   describe("and its name", () => {
     const nameOf = async (c: Client) => (await namesIn(c.store))[talk];
     const stateOf = async (c: Client) => {
       const record = await c.store.get<{ state: Uint8Array }>(`group/${talk}`);
       return mls.decode(mls.clientStateDecoder, record?.state as Uint8Array) as mls.ClientState;
     };
-    const suite = () => mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
     const openContext = async () => ({
       cipherSuite: await suite(),
       authService: mls.unsafeTestingAuthenticationService,
     });
     const commits = () => server.session(HANA, "s0").listCommits(talk, 0);
-
-    /** KeyPackages of an app from before there were names, in the place of the device's own. */
-    async function asOldApp(c: Client, session: string) {
-      const cs = await suite();
-      const kept = await c.store.get<{ id: string; signKey: Uint8Array; publicKey: Uint8Array }>(
-        "device",
-      );
-      if (!kept) throw new Error("no device");
-      const seconds = BigInt(Math.floor(Date.now() / 1000));
-      const made = await mls.generateKeyPackageWithKey({
-        credential: {
-          credentialType: mls.defaultCredentialTypes.basic,
-          identity: new TextEncoder().encode(`${c.userId}:${kept.id}`),
-        },
-        cipherSuite: cs,
-        signatureKeyPair: { signKey: kept.signKey, publicKey: kept.publicKey },
-        lifetime: { notBefore: seconds - 60n, notAfter: seconds + 86_400n },
-      });
-      const keyPackage = mls.encode(mls.keyPackageEncoder, made.publicPackage);
-      server.replacePackages(server.deviceOf(session), [
-        { keyPackage, expiresAt: Date.now() + 86_400_000 },
-      ]);
-    }
 
     it("is read by everyone in it and who joins later, and by nobody else", async () => {
       const [hana, sora, riku] = (await groupOf(HANA, SORA, RIKU)) as [Client, Client, Client];
@@ -575,9 +576,43 @@ describe.each(STORES)("a secret talk of a group, kept in %s", (_, newStore) => {
       expect(await peopleIn(hana)).toEqual([HANA]);
       // The app is updated: it looks after its KeyPackages, and is let in.
       await phone.engine.prepare();
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60 * 1000 });
       await sync(hana);
+      vi.useRealTimers();
       expect(await sync(phone)).toBe("ready");
       expect(await nameOf(phone)).toBe("trip");
+    });
+  });
+
+  describe("and a device whose app knows no names", () => {
+    it("does not use up what may be claimed of the others", async () => {
+      talk = server.groupTalk([HANA, SORA]);
+      const hana = await device(HANA, "s0");
+      await sync(hana);
+      await hana.engine.rename(talk, "trip");
+      const sora = await device(SORA, "s1");
+      await asOldApp(sora, "s1");
+      for (let i = 0; i < 40; i++) await sync(hana);
+      server.addMember(talk, YUI);
+      const yui = await device(YUI, "y1");
+      await sync(hana);
+      expect(await sync(yui)).toBe("ready");
+    });
+
+    it("does not stop a name from coming back to a group that started over", async () => {
+      const [hana, sora] = (await groupOf(HANA, SORA)) as [Client, Client];
+      await hana.engine.rename(talk, "trip");
+      await sync(sora);
+      for (const session of ["s0", "s1"]) server.signOut(session);
+      const phone = await device(SORA, "phone");
+      await sync(phone);
+      await hana.engine.prepare();
+      await sync(phone);
+      const old = await device(SORA, "old");
+      await asOldApp(old, "old");
+      expect(await sync(hana)).toBe("ready");
+      await sync(phone);
+      expect((await namesIn(phone.store))[talk]).toBe("trip");
     });
   });
 

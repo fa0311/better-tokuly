@@ -76,6 +76,11 @@ const CLOCK_SLACK_MS = DAY_MS;
  * server keeps of them (4 MiB) for as long as an unused session lasts, so they push nobody out.
  */
 const REFRESH_MS = 7 * DAY_MS;
+/**
+ * How long a device whose app knows no names is left alone in a group that has one, before it is asked
+ * for again. Claims are limited per hour: asked for with every sync, it would leave none for others.
+ */
+const NAMELESS_MS = 10 * 60 * 1000;
 const PAGE = 100;
 /** Devices one request may name, and a group may have. */
 const MAX_DEVICES = 500;
@@ -628,6 +633,8 @@ export class SecretEngine {
   private chain: Promise<unknown> = Promise.resolve();
   /** Messages whose files are being looked up. */
   private readonly locating = new Map<string, Promise<FilePlace[]>>();
+  /** Devices whose KeyPackage was from an app that knows no names, and when it was. */
+  private readonly nameless = new Map<string, number>();
 
   private constructor(
     private readonly options: EngineOptions,
@@ -1395,6 +1402,7 @@ export class SecretEngine {
       group.devices.filter((d) => d.deviceId !== device.id),
       state,
       context,
+      name !== undefined,
     );
     const done = await this.commit(conversationId, group.epoch, device, state, context, {
       restart: true,
@@ -1406,7 +1414,7 @@ export class SecretEngine {
   /**
    * Takes and checks KeyPackages of devices to add, as many as a group may have. A device whose package is not its own, has
    * expired or is otherwise not valid (RFC 9420, section 10.1) is left out, and so is one that knows
-   * no names where the group has one: it comes in once its app is a newer one.
+   * no names where the group has one or is about to (`named`): it comes in once its app is a newer one.
    */
   private async claim(
     conversationId: string,
@@ -1414,8 +1422,11 @@ export class SecretEngine {
     devices: GroupDevice[],
     state: mls.ClientState,
     context: mls.MlsContext,
+    named: boolean,
   ): Promise<Add[]> {
-    const wanted = devices.filter((d) => d.addable).slice(0, MAX_DEVICES - 1);
+    const leftAlone = ({ deviceId }: GroupDevice) =>
+      named && this.now() - (this.nameless.get(deviceId) ?? Number.NEGATIVE_INFINITY) < NAMELESS_MS;
+    const wanted = devices.filter((d) => d.addable && !leftAlone(d)).slice(0, MAX_DEVICES - 1);
     if (!wanted.length) return [];
     let claimed: Claimed[];
     try {
@@ -1434,7 +1445,10 @@ export class SecretEngine {
       const keyPackage = mls.decode(mls.keyPackageDecoder, item.keyPackage);
       if (!keyPackage || !wanted.some((d) => d.deviceId === item.deviceId)) continue;
       if (identityOf(keyPackage.leafNode.credential)?.deviceId !== item.deviceId) continue;
-      if (nameData(state) && !takesNames(keyPackage.leafNode)) continue;
+      if (named && !takesNames(keyPackage.leafNode)) {
+        this.nameless.set(item.deviceId, this.now());
+        continue;
+      }
       try {
         const proposal = await mls.processKeyPackage({
           context: { ...context, clientConfig: addingConfig },
@@ -1564,6 +1578,7 @@ export class SecretEngine {
       missing,
       live.state,
       live.context,
+      name !== undefined || nameData(live.state) !== undefined,
     );
     const refreshOnly = !removes.length && !adds.length && !name;
     const due =
