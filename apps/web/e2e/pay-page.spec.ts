@@ -1,11 +1,11 @@
 import type { APIRequestContext } from "@playwright/test";
-import { askPayment, SHOP_BACK as BACK, consentToPay, shopApplication } from "./app-payments";
+import { askPayment, SHOP_BACK as BACK, consentTo, shopApplication } from "./app-payments";
 import { grantCoins } from "./stamp-packs";
 import { type Account, createAccount, expect, signInAs, test } from "./support";
 
 /** An application of `owner`, allowed by `person`: asks them for 50 coins. */
 async function application(request: APIRequestContext, owner: Account, person: Account) {
-  const token = await consentToPay(request, await shopApplication(request, owner), person);
+  const token = await consentTo(request, await shopApplication(request, owner), person);
   return (key: string, more: object = {}) => askPayment(request, token, key, more);
 }
 

@@ -435,18 +435,19 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("AcceptBotTransfer", Session, SignedIn),
         ("CancelBotTransfer", Session, SignedIn),
     ]),
+    // A token's calls reach the webhooks made with it, never the account's own (crates/dev/src/webhook_holders.rs).
     ("tokuly.dev.v1.WebhookService", &[
         ("ListEventTypes", Any, Anyone),
-        ("CreateWebhook", Session, SignedIn),
-        ("UpdateWebhook", Session, SignedIn),
+        ("CreateWebhook", Write, SignedIn),
+        ("UpdateWebhook", Write, SignedIn),
         ("GetWebhook", Read, SignedIn),
         ("ListWebhooks", Read, SignedIn),
-        ("DeleteWebhook", Session, SignedIn),
-        ("RotateWebhookSecret", Session, SignedIn),
-        ("PingWebhook", Session, SignedIn),
+        ("DeleteWebhook", Write, SignedIn),
+        ("RotateWebhookSecret", Write, SignedIn),
+        ("PingWebhook", Write, SignedIn),
         ("ListDeliveries", Read, SignedIn),
         ("GetDelivery", Read, SignedIn),
-        ("ReplayDelivery", Session, SignedIn),
+        ("ReplayDelivery", Write, SignedIn),
     ]),
     // A mini app's manifest, review and grants: a person's consent and a moderator's decision are not for a token.
     ("tokuly.dev.v1.MiniAppService", &[
@@ -1904,9 +1905,6 @@ mod tests {
             "/tokuly.search.v1.SearchAdminService/Reindex",
             "/tokuly.dev.v1.TokenService/CreateToken",
             "/tokuly.dev.v1.AppService/CreateApp",
-            "/tokuly.dev.v1.WebhookService/CreateWebhook",
-            "/tokuly.dev.v1.WebhookService/RotateWebhookSecret",
-            "/tokuly.dev.v1.WebhookService/ReplayDelivery",
             "/tokuly.identity.v1.AccountService/ListConnections",
             "/tokuly.community.v1.CommunityModerationService/RevealAuthor",
         ] {
@@ -1922,6 +1920,7 @@ mod tests {
         assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/GetMiniApp"), Some(Access::AnyToken));
         assert_eq!(access_for("/tokuly.dev.v1.MiniAppService/ListMyMiniApps"), Some(Access::SessionOnly));
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/GetDelivery"), ["dev:read"]);
+        assert_eq!(scopes("/tokuly.dev.v1.WebhookService/CreateWebhook"), ["dev:write"]);
     }
 
     /// What stays closed to every token, written out a second time: an RPC is
@@ -1954,10 +1953,6 @@ mod tests {
                 "dev.v1.BotService",
                 "CreateBot GetBot ListBots UpdateBot SetBotDisabled DeleteBot CreateBotToken ListBotTokens \
                  RevokeBotToken OfferBotTransfer ListBotTransfers AcceptBotTransfer CancelBotTransfer",
-            ),
-            (
-                "dev.v1.WebhookService",
-                "CreateWebhook UpdateWebhook DeleteWebhook RotateWebhookSecret PingWebhook ReplayDelivery",
             ),
             (
                 "dev.v1.MiniAppService",

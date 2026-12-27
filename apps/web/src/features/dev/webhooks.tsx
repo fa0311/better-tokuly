@@ -37,6 +37,7 @@ import {
   SecretDialog,
   Section,
   useSecretAction,
+  WebhookStatusChip,
   When,
 } from "./parts";
 import { CodeBlock } from "./reference/code-block";
@@ -150,20 +151,6 @@ function EventTypeChoices() {
   );
 }
 
-function StatusChip({ status }: { status: dev.WebhookStatus }) {
-  const { t } = useTranslation("dev");
-  return (
-    <Chip
-      className={cn(
-        status === dev.WebhookStatus.ACTIVE && "bg-lime text-[#17122b]",
-        status === dev.WebhookStatus.DISABLED && "bg-danger/15 text-danger",
-      )}
-    >
-      {t(`webhooks.status.${status}`)}
-    </Chip>
-  );
-}
-
 function DeliveryChip({ status }: { status: dev.DeliveryStatus }) {
   const { t } = useTranslation("dev");
   return (
@@ -264,7 +251,7 @@ export function WebhooksScreen({ botId }: { botId: string }) {
                   }
                   trailing={
                     <>
-                      <StatusChip status={webhook.status} />
+                      <WebhookStatusChip status={webhook.status} />
                       <ChevronRight className="size-5 shrink-0 text-ink-faint" />
                     </>
                   }
@@ -419,7 +406,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
     <>
       <Card className="p-4">
         <p className="flex flex-wrap items-center gap-2">
-          <StatusChip status={webhook.status} />
+          <WebhookStatusChip status={webhook.status} />
           {webhook.consecutiveFailures > 0 && (
             <span className="text-xs font-bold text-danger">
               {t("webhooks.failures", { count: webhook.consecutiveFailures })}
