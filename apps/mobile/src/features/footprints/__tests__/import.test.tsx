@@ -143,7 +143,7 @@ describe("the import screen", () => {
       ...completed,
       id: "i3",
       fileName: "atlas.gpx",
-      broughtInBy: { name: "Atlas", appId: "app1" },
+      broughtInBy: create(geo.ImportAccessSchema, { name: "Atlas", appId: "app1" }),
     });
     servicesWith([byApp, completed]);
     await show(<ImportScreen />);
