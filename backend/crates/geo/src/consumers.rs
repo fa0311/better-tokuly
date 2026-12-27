@@ -214,10 +214,31 @@ impl Geo {
         if self.ctx_of(user_id).await?.active {
             return Ok(());
         }
+        // Off the maps at once, after whatever was still being told by the rules before.
+        self.told_before(user_id).await?;
         let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
         self.update_maps(user_id, PinNews::Removed(&friends)).await?;
-        geoindex::remove(&self.core.cache, user_id).await?;
-        self.leave_gathering(user_id).await
+        // The rest under the account's pipeline lock: a position that was
+        // being recorded has been written by then, and is taken out again.
+        let changes = self
+            .with_state(user_id, move |geo, state| {
+                Box::pin(async move {
+                    // Back already, and perhaps with a new position.
+                    if geo.ctx_of(user_id).await?.active {
+                        return Ok(None);
+                    }
+                    geoindex::remove(&geo.core.cache, user_id).await?;
+                    // With nobody any more: once back, they are found anew.
+                    state.near = Default::default();
+                    state.gathering_with.clear();
+                    geo.sync_gathering(user_id, &[], (0.0, 0.0), Utc::now()).await.map(Some)
+                })
+            })
+            .await?;
+        match changes {
+            Some(changes) => self.publish_gathering_changes(changes).await,
+            None => Ok(()),
+        }
     }
 
     /// Privacy settings changed: what friends see follows at once, and a user
