@@ -19,7 +19,7 @@ export const goneFor =
 /** So many of the last things said to be gone are remembered: a push that crossed one is seconds late. */
 const GONE_KEPT = 500;
 
-/** By what is gone (a `Where`, a person, a gathering): the last reading that found it gone, for each query client. */
+/** By what is gone (a `Where`, a person, a gathering, a trip, an SOS): the last reading that found it gone, for each query client. */
 const goneLately = new WeakMap<QueryClient, Map<string, bigint>>();
 
 /** Something was said to be gone, by the reading `goneReadNumber`. */
