@@ -293,3 +293,97 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
         .unwrap();
     assert_eq!(kept, 0);
 }
+
+/// What a server like this one sends of a note that is everyone's, then its friends' alone, then everyone's again
+/// (`publishing.rs`), as another server like this one takes it.
+#[tokio::test]
+#[ignore = "fails: the note is refused for four days, and is not sent again after them"]
+async fn a_post_of_a_server_like_this_one_comes_back_when_it_is_everyones_again() {
+    let ctx = start().await;
+    let (listening, there) = (Remote::start().await, Remote::start().await);
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &listening, "alice").await;
+    let before = listening.activities().len();
+    let (note, _) = published(&ctx, &yui).await;
+    for visibility in ["VISIBILITY_FRIENDS", "VISIBILITY_PUBLIC"] {
+        ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
+        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        ctx.deliver_all(&yui).await;
+    }
+    // The same activities, from a server at another address.
+    let (actor, base) = (ctx.actor_url(&yui).await, format!("http://{}", there.host()));
+    let sent: Vec<Value> = listening.activities()[before..]
+        .iter()
+        .map(|activity| activity.to_string().replace(&actor, &there.actor("yui")).replace(HERE, &base))
+        .map(|activity| serde_json::from_str(&activity).unwrap())
+        .collect();
+    let kinds: Vec<&str> = sent.iter().map(|activity| activity["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["Create", "Delete", "Create"]);
+
+    let mio = ctx.federating("mio").await;
+    ctx.follow_accepted(&mio, &there, "yui").await;
+    for (activity, shown) in sent.iter().zip([1, 0, 1]) {
+        assert_eq!(send(&ctx, &there, "yui", activity).await, 202);
+        assert_eq!(ctx.timeline(&mio).await.len(), shown, "after {activity}");
+    }
+}
+
+/// Misskey from 13.14 to 2026.11, and Sharkey: a `Follow` of another server's account has an ID of its own
+/// (`/follows/<request>`), and its `Undo` names another one (`/follows/<follower>/<followee>`).
+#[tokio::test]
+#[ignore = "fails: the Undo is remembered by an ID its Follow does not have"]
+async fn a_follow_of_misskeys_that_was_taken_back_does_not_come() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let follow = remote.follow("bob", &ctx.actor_url(&yui).await);
+    let mut undone = undo(&remote, "bob", &follow);
+    undone["object"]["id"] = json!(format!("http://{}/follows/bob/yui", remote.host()));
+    undone["published"] = json!("2026-07-01T00:00:00.000Z");
+    assert_eq!(send(&ctx, &remote, "bob", &undone).await, 202);
+    assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+}
+
+/// Misskey up to 13.10 and what was made from it: one ID for every follow of the two. A `Block` there sends the `Undo` of
+/// the follow and the `Block`, and the second may arrive first.
+#[tokio::test]
+#[ignore = "fails: each new follow is refused without an answer, and taking it back has the next one refused"]
+async fn a_follow_after_an_undo_that_found_none_is_taken() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let actor = ctx.actor_url(&yui).await;
+    let follow = remote.follow("bob", &actor);
+    let block = remote.activity("bob", "Block", &json!(actor));
+    let undone = |minute: u32| {
+        let mut undone = undo(&remote, "bob", &follow);
+        undone["published"] = json!(format!("2026-07-01T00:{minute:02}:00.000Z"));
+        undone
+    };
+    for activity in [&follow, &block, &undone(1), &undo(&remote, "bob", &block)] {
+        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+    }
+    let mut followed = Vec::new();
+    for minute in 2..5 {
+        assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
+        followed.push(ctx.follower_count(&yui).await);
+        // Nothing came of it there: the request is taken back, to ask once more.
+        assert_eq!(send(&ctx, &remote, "bob", &undone(minute)).await, 202);
+    }
+    assert_eq!(followed, [1, 1, 1]);
+}
+
+#[tokio::test]
+async fn a_follow_and_its_undo_at_once_leave_nothing() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let actor = ctx.actor_url(&yui).await;
+    for round in 0..10 {
+        let follow = remote.follow("bob", &actor);
+        let undone = undo(&remote, "bob", if round % 2 == 0 { &follow["id"] } else { &follow });
+        let both = tokio::join!(send(&ctx, &remote, "bob", &undone), send(&ctx, &remote, "bob", &follow));
+        assert_eq!((both, ctx.follower_count(&yui).await), ((202, 202), 0), "round {round}");
+    }
+}
