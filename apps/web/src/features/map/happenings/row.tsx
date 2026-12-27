@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
+import { foundWords } from "@tokuly/core/drops";
 import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
 import { MapPinOff, MoreVertical } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
@@ -64,6 +65,9 @@ export function HappeningFace({ thing, unseen = false }: { thing: Happening; uns
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
+  // Of a drop two have found, the two are who did it.
+  const found = foundWords(thing.drop?.foundBy.map((user) => nameOf({ user })) ?? []);
+  const by = found ? t(found.key, found) : nameOf({ user: thing.user });
   return (
     <span className="flex min-h-14 items-center gap-3 py-2">
       <span className="relative shrink-0">
@@ -91,7 +95,7 @@ export function HappeningFace({ thing, unseen = false }: { thing: Happening; uns
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-xs font-bold text-ink-soft">
           {(thing.user
-            ? [nameOf({ user: thing.user }), compactAge(thing.startedAt)]
+            ? [by, compactAge(thing.startedAt)]
             : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)]
           )
             .filter(Boolean)

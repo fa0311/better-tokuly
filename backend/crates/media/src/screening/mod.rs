@@ -126,6 +126,7 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
         | ASSET_PURPOSE_CHAT_SECRET
         | ASSET_PURPOSE_STORY
         | ASSET_PURPOSE_DAY_MEMO
+        | ASSET_PURPOSE_DROP
         | ASSET_PURPOSE_MOMENT
         | ASSET_PURPOSE_REALMOJI
         | ASSET_PURPOSE_VLOG => false,

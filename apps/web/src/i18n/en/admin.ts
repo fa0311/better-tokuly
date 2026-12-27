@@ -156,6 +156,7 @@ export default {
         clips: "Clips",
         shorts: "Shorts",
         comments: "Comments",
+        drops: "Drops on the map",
         reactions: "Reactions",
         reports: "Reports",
         stamp_packs: "Stamp packs",
@@ -265,6 +266,7 @@ export default {
     },
     case: {
       openInApp: "Open in the app",
+      original: "The original post (opening it tells that server who looks):",
       reportedContent: "What was reported (including versions from before edits or withdrawal)",
       subjectId: "Subject ID",
       ownerRecord: "Owner's record",
@@ -1206,6 +1208,7 @@ export default {
       GROUP_INVITE: "Group invite",
       BIRTHDATE_REQUEST: "Change of a date of birth",
       RECEIVED_QUESTION: "Received question",
+      DROP: "Drop",
     },
     birthdateState: {
       UNSPECIFIED: "Unknown",

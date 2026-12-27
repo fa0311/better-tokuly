@@ -90,8 +90,7 @@ fn spotify(url: &Url) -> Option<Embed> {
 /// domain of the thing with the viewer's own permissions, so a hidden
 /// community stays hidden from whoever may not read it.
 fn tokuly(url: &Url) -> Option<Embed> {
-    let segments: Vec<&str> = url.path_segments()?.filter(|s| !s.is_empty()).collect();
-    let (kind, id) = pages::named(&segments)?;
+    let (kind, id) = pages::named(url)?;
     let kind = match kind {
         SubjectType::SUBJECT_TYPE_USER => "user",
         SubjectType::SUBJECT_TYPE_CHANNEL => "channel",

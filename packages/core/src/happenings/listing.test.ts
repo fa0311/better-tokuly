@@ -33,6 +33,13 @@ const happening = (id: string, userId?: string, along: ReturnType<typeof entry>[
 const ids = (listing: Listing | undefined) =>
   listing?.map(({ activity, along }) => [activity?.where?.id, ...along.map((e) => e.where?.id)]);
 
+/** A client whose lists of the last days are `lately`'s; nothing stands. */
+const newsOnly = (lately: (request: never) => Promise<unknown>) => () =>
+  ({
+    listHappenings: async (request: { standing?: boolean }) =>
+      request.standing ? { happenings: [] } : lately(request as never),
+  }) as never;
+
 describe("a listing", () => {
   const listing = [
     happening("trip", "aoi", [entry("photo"), entry("note")]),
@@ -55,6 +62,60 @@ describe("a listing", () => {
   it("drops everything of a person", () => {
     expect(ids(dropPerson(listing, "aoi"))).toEqual([["m"]]);
     expect(dropPerson(listing, "ren")).toBe(listing);
+  });
+});
+
+describe("what stands until it ends", () => {
+  const left = (id: string) =>
+    create(feed.HappeningSchema, {
+      activity: { ...entry(id), subject: { type: common.SubjectType.DROP, id } },
+    } as object);
+
+  it("is read beside the news of the last days, once each", async () => {
+    const asked: unknown[] = [];
+    const client = () =>
+      ({
+        listHappenings: async (request: { standing?: boolean; bounds?: unknown }) => {
+          asked.push([Boolean(request.standing), Boolean(request.bounds)]);
+          return create(feed.ListHappeningsResponseSchema, {
+            happenings: request.standing ? [left("old"), left("new")] : [left("new")],
+          });
+        },
+      }) as never;
+    const signal = new AbortController().signal;
+    expect(ids(await happeningQueries.newest(client).queryFn({ signal }))).toEqual([
+      ["new"],
+      ["old"],
+    ]);
+    const area = { south: 0, west: 0, north: 1, east: 1 };
+    expect(ids(await happeningQueries.within(client, area).queryFn({ signal }))).toHaveLength(2);
+    expect(asked).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ]);
+  });
+
+  it("has its sheet asked for again when it is told anew, or something left the map", async () => {
+    const queryClient = new QueryClient();
+    const tell = (event: feed.FeedEvent["event"]) =>
+      applyFeedEvent(queryClient, { event, goneReadNumber: 0n });
+    const hold = () => queryClient.setQueryData(mapKeys.drop("d"), null);
+    const stale = () => queryClient.getQueryState(mapKeys.drop("d"))?.isInvalidated;
+    hold();
+    tell({ case: "happened", value: left("other") });
+    expect(stale()).toBe(false);
+    tell({ case: "happened", value: left("d") });
+    await vi.waitFor(() => expect(stale()).toBe(true));
+    for (const event of [
+      { case: "goneWhereId", value: "w" },
+      { case: "goneUserId", value: "aoi" },
+    ] as const) {
+      hold();
+      tell(event);
+      await vi.waitFor(() => expect(stale()).toBe(true));
+    }
   });
 });
 
@@ -158,14 +219,26 @@ describe("what is told in another order than it was read in", () => {
     ] as const) {
       const queryClient = new QueryClient();
       let answer: (value: object) => void = () => {};
-      const client = () =>
-        ({ listHappenings: () => new Promise((resolve) => (answer = resolve)) }) as never;
+      const answered = new Promise((resolve) => (answer = resolve));
+      const client = () => ({ listHappenings: () => answered }) as never;
       const reading = queryClient.fetchQuery(happeningQueries.newest(client));
       await Promise.resolve();
       applyFeedEvent(queryClient, gone("short", 6n));
       answer({ happenings: [read("short", readNumber)] });
       expect(ids(await reading)?.flat()).toEqual(left);
     }
+  });
+
+  it("takes the later of two readings that both have it", async () => {
+    const client = () =>
+      ({
+        listHappenings: async ({ standing }: { standing?: boolean }) => ({
+          happenings: [read("both", standing ? 7n : 5n), ...(standing ? [] : [read("news", 5n)])],
+        }),
+      }) as never;
+    const { signal } = new AbortController();
+    const found = await happeningQueries.newest(client).queryFn({ signal });
+    expect(found.map(({ activity }) => activity?.where?.readNumber)).toEqual([7n, 5n]);
   });
 
   it("does not take in what was read before it was found gone and arrives after", () => {
@@ -328,8 +401,7 @@ describe("what an app holds", () => {
   it("loses a person at once and is read again: what they named stays theirs to show", async () => {
     const queryClient = new QueryClient();
     const answers: ((value: object) => void)[] = [];
-    const client = () =>
-      ({ listHappenings: () => new Promise((resolve) => answers.push(resolve)) }) as never;
+    const client = newsOnly(() => new Promise((resolve) => answers.push(resolve)));
     const off = new QueryObserver(queryClient, happeningQueries.newest(client)).subscribe(() => {});
     const held = () =>
       ids(queryClient.getQueryData<Listing>(mapKeys.happeningsIn("anywhere")))?.flat();
@@ -392,8 +464,7 @@ describe("what an app holds", () => {
   it("a read that began before does not bring back what left, nor lose what came", async () => {
     const queryClient = new QueryClient();
     let answer: (value: object) => void = () => {};
-    const client = () =>
-      ({ listHappenings: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    const client = newsOnly(() => new Promise((resolve) => (answer = resolve)));
     const read = queryClient.fetchQuery(happeningQueries.newest(client));
     await Promise.resolve();
     dropHappening(queryClient, "gone");
@@ -452,16 +523,13 @@ describe("what is asked for", () => {
 
   it("is read page by page, the newest first, up to a bound", async () => {
     const asked: { cursor: string; bounds: unknown }[] = [];
-    const client = () =>
-      ({
-        listHappenings: async (request: { bounds: unknown; page: { cursor: string } }) => {
-          asked.push({ cursor: request.page.cursor, bounds: request.bounds });
-          return {
-            happenings: [happening(`${asked.length}`)],
-            page: { nextCursor: `${asked.length}` },
-          };
-        },
-      }) as never;
+    const client = newsOnly(async (request: { bounds: unknown; page: { cursor: string } }) => {
+      asked.push({ cursor: request.page.cursor, bounds: request.bounds });
+      return {
+        happenings: [happening(`${asked.length}`)],
+        page: { nextCursor: `${asked.length}` },
+      };
+    });
     const area = { west: 1, south: 2, east: 3, north: 4 };
     const listing = await new QueryClient().fetchQuery(happeningQueries.within(client, area));
     expect(ids(listing)?.flat()).toEqual(["1", "2", "3"]);
@@ -480,10 +548,7 @@ describe("when who is seen changes", () => {
     vi.useFakeTimers();
     const queryClient = new QueryClient();
     const read = vi.fn(async () => ({ happenings: [] }));
-    const observed = new QueryObserver(
-      queryClient,
-      happeningQueries.newest(() => ({ listHappenings: read }) as never),
-    );
+    const observed = new QueryObserver(queryClient, happeningQueries.newest(newsOnly(read)));
     const off = observed.subscribe(() => {});
     await vi.advanceTimersByTimeAsync(10);
     const reader = pinnedReader(queryClient);

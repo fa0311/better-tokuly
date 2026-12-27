@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { positionSoon } from "../location";
+import { positionSoon, toOwnPosition } from "../location";
 
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3, High: 4 },
@@ -36,5 +36,11 @@ describe("positionSoon", () => {
     jest.mocked(Location.getCurrentPositionAsync).mockRejectedValue(new Error("off"));
     jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(null);
     expect(await positionSoon(10)).toBeNull();
+  });
+});
+
+describe("toOwnPosition", () => {
+  it("keeps that the system calls the position made up", () => {
+    expect(toOwnPosition({ ...(fix(35.1) as object), mocked: true } as never).mocked).toBe(true);
   });
 });

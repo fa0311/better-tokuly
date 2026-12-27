@@ -264,7 +264,13 @@ service HappeningService {
   // So are 2-second vlogs (`vlog.posted`, SUBJECT_TYPE_VLOG): a friend's for 24
   // hours, for its audience.
   // An API token gets either, the caller's own too, only with moments:read as well.
-  // They are in no activity log, so `Activity.id` is the moment's or the vlog's
+  // And drops (SUBJECT_TYPE_DROP, tokuly.geo.v1.DropService), under the rules of
+  // that service, until they end: `drop.sealed` for a friend who has not opened
+  // it, with nothing of what is in it; `drop.opened` for its author and who has;
+  // `drop.found` for its author and the first two who opened it, as far as they
+  // are friends (`with_users`; `occurred_at` is when the second one did).
+  // `data_json` has `ends_at`.
+  // They are in no activity log, so `Activity.id` is the thing's
   // own and ActivityService does not know it.
   // New items arrive as FeedEvent.happened; what the caller may not have any
   // more leaves as FeedEvent.gone_where_id or gone_user_id.
@@ -349,6 +355,11 @@ message ListHappeningsRequest {
   // span and the page do not count then. Nothing is listed when it is not the
   // caller's to see (any more), whatever the reason.
   string where_id = 6;
+  // Only what stands where it was left until it ends by itself (drops). They
+  // are listed with everything else too, by when they were left: this is for
+  // finding the ones older than what a map shows of the rest. Unset `from` =
+  // the last 31 days.
+  bool standing = 7;
 }
 
 message ListHappeningsResponse {
@@ -583,7 +594,7 @@ message NewsArticle {
   bool clicked = 10;
   // The reader's explicit feedback.
   NewsFeedback feedback = 11;
-  // Path of the article page in the app: `/news/articles/<id>`.
+  // Path of the article page in the app: `/news/<id>`.
   string path = 12;
   // How often the article was opened.
   int64 click_count = 13;

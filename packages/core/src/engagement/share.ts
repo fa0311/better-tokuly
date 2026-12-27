@@ -81,6 +81,8 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   studyRoom: TO_PEOPLE,
   moment: IN_PASSING,
   vlog: IN_PASSING,
+  // Only those it was left for ever learn of it: it is not passed on.
+  drop: [],
   watchParty: TO_PEOPLE,
   groupInvite: TO_PEOPLE,
   other: ["copy", "system"],

@@ -267,6 +267,7 @@ fit their order; "new" is an entity the transaction creates.
 | `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
+| `geo.drop.opened`, `geo.drop.placed` | `drop` | the drop |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted` | `clip` | the clip |
@@ -455,6 +456,8 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
   unit test of the web holds every entry against the routes, asking for a whole match, and one of the app
   against its screens. Entries that only a browser opens (a link in a mail, an address for another program) say
   so and are not asked of the app.
+- A comment is published at its page's address with `?comment=<id>` (`PagePath::at_comment`). An entry whose page
+  shows comments carries that address too (`atComment`), and both tests hold it: the same page, with the comment.
 - A field that may name no page is an `Option<PagePath>`; where it is kept, the empty string still stands for
   none (`pages::or_none`).
 - An address read back from where it was kept (an event, a job, a row) is the one value not made from the
