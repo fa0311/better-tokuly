@@ -162,11 +162,11 @@ pub struct DevConfig {
     )]
     pub webhook_rate_per_minute: u32,
 
-    /// Requests per minute that all webhooks of this server together may
-    /// send to one host that has not proved that it wants them, all names
-    /// under a registered one together. Bounds what webhooks can be made to
-    /// throw at somebody else's server; a tenth is kept for the proofs
-    /// themselves. What is beyond is sent later. 0 = unlimited.
+    /// Deliveries per minute that all webhooks of this server together may send
+    /// to one host that has not proved that it wants them, all names under a
+    /// registered one together. Bounds what webhooks can be made to throw at
+    /// somebody else's server. What is beyond is sent later. The requests by
+    /// which a host proves itself have limits of their own. 0 = unlimited.
     #[arg(
         id = "dev_webhook_host_rate_per_minute",
         long = "dev-webhook-host-rate-per-minute",
