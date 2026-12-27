@@ -11,6 +11,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { Slider } from "#/components/slider";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalFile } from "#/features/media/upload";
+import { RECORDED_BUFFER } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 
 /** Which picture stands for a short. */
@@ -129,6 +130,7 @@ function FramePicker({
   const step = length / FRAMES;
   const [frames, setFrames] = useState<VideoThumbnail[]>([]);
   const player = useVideoPlayer(src, (made) => {
+    made.bufferOptions = RECORDED_BUFFER;
     made.muted = true;
     made.currentTime = seconds;
   });
