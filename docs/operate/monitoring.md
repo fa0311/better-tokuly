@@ -119,7 +119,7 @@ certificate is checked when `TOKULY_PUBLIC_URL` is `https`. Every backup writes 
 
 Rate limits are counted in Valkey. While it does not answer, a limit in front of an account, money or somebody else's
 server refuses ("try again in a moment"): nobody can sign in, sign up, reset a password or pay, and
-webhooks wait: about twenty minutes (an event that failed for longer is a dead letter, sent again from the console).
+webhooks wait: about half an hour (a delivery that failed for longer is a failed job, started again from the console).
 Every other limit lets the call through, so the rest of Tokuly stays usable without its limits.
 `tokuly_limits_uncounted_total` counts both, by `limit` and `outcome` (`refused`, `let_through`), and the log of the
 service names each limit once a minute (`a rate limit could not count`).

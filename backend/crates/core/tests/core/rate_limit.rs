@@ -73,6 +73,33 @@ async fn concurrent_hits_are_all_counted() {
 }
 
 #[tokio::test]
+async fn what_counts_in_two_budgets_takes_a_place_in_both_or_in_neither() {
+    let cache = cache().await;
+    let (wide, narrow) = (Uuid::now_v7().to_string(), Uuid::now_v7().to_string());
+    let (out, host) = (limits::DEV_WEBHOOK_OUT, limits::DEV_WEBHOOK_HOST);
+    let budgets = [(out, wide.clone(), 8), (host, narrow.clone(), 5)];
+    let taken = futures::future::join_all((0..20).map(|_| cache.allowance_in_all(&budgets, WINDOW))).await;
+    let refused: Vec<_> = taken.into_iter().filter_map(|answer| answer.unwrap()).collect();
+    assert_eq!(refused.len(), 15, "five at once, however many ask");
+    assert!(refused.iter().all(|(which, wait)| *which == 1 && *wait <= WINDOW && !wait.is_zero()), "{refused:?}");
+    let counted: i64 = cache.conn().get(out.key(&wide)).await.unwrap();
+    assert_eq!(counted, 5, "what was refused by one budget cost the other nothing");
+    let ttl: i64 = cache.conn().ttl(out.key(&wide)).await.unwrap();
+    assert!((1..=60).contains(&ttl), "{ttl}");
+    // Full without an end, as only a mistake leaves it: it gets one.
+    let stuck = Uuid::now_v7().to_string();
+    cache.conn().set::<_, _, ()>(out.key(&stuck), 9).await.unwrap();
+    let (_, wait) = cache.allowance_in_all(&[(out, stuck.clone(), 3)], WINDOW).await.unwrap().expect("full");
+    assert!(!wait.is_zero() && wait <= WINDOW, "{wait:?}");
+    assert_eq!(cache.allowance_in_all(&[], WINDOW).await.unwrap(), None);
+    let off = cache.clone().with_rate_limits(false);
+    assert_eq!(off.allowance_in_all(&[(out, stuck.clone(), 3)], WINDOW).await.unwrap(), None);
+    for key in [out.key(wide), host.key(narrow), out.key(stuck)] {
+        cache.del(&key).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn switched_off_limits_count_nothing() {
     let cache = cache().await.with_rate_limits(false);
     let who = Uuid::now_v7();
@@ -97,6 +124,9 @@ async fn without_a_count_each_limit_does_what_its_kind_says() {
     assert_eq!((refused.code, refused.reason.as_ref()), (ErrorCode::Unavailable, limits::UNCOUNTED));
     assert!(refused.is_outage(), "work in the background tries again");
     assert!(cache.allowance(limits::DEV_WEBHOOK_OUT, who, 3, WINDOW).await.is_err());
+    let both = [(limits::NOTES_POST, who.to_string(), 3), (limits::DEV_WEBHOOK_HOST, who.to_string(), 3)];
+    assert_eq!(cache.allowance_in_all(&both, WINDOW).await.unwrap_err().reason, limits::UNCOUNTED, "one refuses");
+    assert_eq!(cache.allowance_in_all(&both[..1], WINDOW).await.unwrap(), None);
     assert!(cache.is_used_up(limits::SIGNIN_IP, who, 3).await.is_err());
 
     for _ in 0..5 {

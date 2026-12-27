@@ -16,6 +16,7 @@ export const KEYCHAIN_MOMENT_MS = 1_500;
 export type KeychainPatience = "quiet" | "waiting" | "answered";
 
 export interface PatientStore extends RefreshTokenStore {
+  leave(): Promise<void>;
   readonly patience: KeychainPatience;
   /** Whether what the keychain is asked for is a session that was left: to end it, not to go on with it. */
   readonly leaving: boolean;
@@ -66,12 +67,16 @@ export function keychainWithMemory(
     for (const listener of listeners) listener();
   };
   let held: string | null = null;
+  /** The token held until the person signed out: the server is being told, or was and did not answer. */
+  let signedOut: string | null = null;
   /** What the keychain holds, as far as this run knows; `undefined` until it said so. */
   let entry: string | null | undefined;
   /** What it holds is a session that was left, not an older token of this one. */
   let left = outdated.read();
   /** Counts the times the person signed in anew: a token kept before the last one is of a session left. */
   let signIns = 0;
+  /** The token of the session in use, as the keychain gave it out when none came after it. */
+  const current = () => held ?? (left ? null : (entry ?? null));
   /** It was asked for in this run and not given: it is not asked for again. */
   let refused = false;
   let told = false;
@@ -118,12 +123,17 @@ export function keychainWithMemory(
     }
   };
 
+  /** Puts `token` in the keychain, once a session left there is ended. */
+  const write = async (token: string) => {
+    if (left && !(await leave()).ended) throw new Error("the session before is not ended yet");
+    await ask(() => keychain.set(token));
+    entry = token;
+  };
+
   /** Keeps `token`, which is of the session there was after `signIn` sign-ins. */
   const keep = async (token: string, signIn: number) => {
     try {
-      if (left && !(await leave()).ended) throw new Error("the session before is not ended yet");
-      await ask(() => keychain.set(token));
-      entry = token;
+      await write(token);
       left = signIn !== signIns;
       // The keychain holds this session now. Unless signing out was asked while it was busy with
       // this write: that delete is still owed.
@@ -135,8 +145,20 @@ export function keychainWithMemory(
       onUnavailable();
     }
   };
-  const forget = async () => {
+  /** Makes the entry one to end, which is that of the session signed out of. */
+  const owe = async (token: string | null) => {
     try {
+      // The keychain may hold an older one yet, which the server may not know any more.
+      if (token && entry !== token) await write(token);
+    } catch {
+      // Nowhere to keep it: what the entry can still end is ended with it.
+    }
+    left = true;
+  };
+  /** Deletes the entry. `over`: the token of a session that has ended, which needs no other end. */
+  const forget = async (over: string | null = null) => {
+    try {
+      if (over && entry === over) left = false;
       if (left) {
         if (!(await leave()).deleted) return;
       } else await remove();
@@ -168,13 +190,13 @@ export function keychainWithMemory(
       if (held) return held;
       if (left) {
         // Nothing to go on with: the person need not wait for the end of what they left.
-        await forAMoment(inTurn(forget));
+        await forAMoment(inTurn(() => forget()));
         return held;
       }
       return inTurn(async () => {
         await read();
         // Signed in anew while the keychain was asking: that is the session now, whatever it says.
-        return held ?? (left ? null : (entry ?? null));
+        return current();
       });
     },
     async set(token) {
@@ -183,10 +205,19 @@ export function keychainWithMemory(
       // Not kept while the system asks: until it is, what the keychain holds is not this token.
       if (!(await forAMoment(inTurn(() => keep(token, signIn))))) outdated.write(true);
     },
-    async clear() {
+    async leave() {
+      if (!held && entry === null) return;
+      signedOut = current() ?? signedOut;
       held = null;
       outdated.write(true);
-      await forAMoment(inTurn(forget));
+      const token = signedOut;
+      await forAMoment(inTurn(() => owe(token)));
+    },
+    async clear() {
+      const over = current() ?? signedOut;
+      held = signedOut = null;
+      outdated.write(true);
+      await forAMoment(inTurn(() => forget(over)));
     },
   };
 }

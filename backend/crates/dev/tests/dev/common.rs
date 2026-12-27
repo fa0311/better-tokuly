@@ -45,9 +45,11 @@ pub struct Ctx {
     pub ip: IpAddr,
 }
 
-/// The defaults, except that webhooks may reach the local test receiver.
+/// The defaults, except that webhooks may reach the local test receiver, which
+/// is one host for every test there is: its budget is off but where a test
+/// brings a host of its own ([`Receiver::on_its_own_host`]).
 pub fn config() -> DevConfig {
-    DevConfig { webhook_allow_private: true, ..Default::default() }
+    DevConfig { webhook_allow_private: true, webhook_host_rate_per_minute: 0, ..Default::default() }
 }
 
 pub async fn start() -> Ctx {
@@ -546,28 +548,65 @@ pub struct Receiver {
     retry_after: Arc<AtomicU16>,
     /// A request is answered while it can take one of these.
     answers: Arc<tokio::sync::Semaphore>,
+    challenges: Arc<parking_lot::Mutex<AnswersTo>>,
 }
+
+/// The values of `webhook-challenge-response` an endpoint gives to a challenge.
+type AnswersTo = Box<dyn Fn(&str) -> Vec<String> + Send>;
 
 impl Receiver {
     pub async fn start() -> Self {
+        Self::at("127.0.0.1").await
+    }
+
+    /// One at a loopback address no other test uses, so that nothing else
+    /// counts in the budget of its host.
+    pub async fn on_its_own_host() -> Self {
+        let [a, b, c, ..] = Uuid::new_v4().into_bytes();
+        Self::at(&format!("127.{}.{b}.{}", a.max(1), c.clamp(1, 254))).await
+    }
+
+    async fn at(address: &str) -> Self {
+        let challenges: Arc<parking_lot::Mutex<AnswersTo>> =
+            Arc::new(parking_lot::Mutex::new(Box::new(|_: &str| Vec::new())));
+        let answering = challenges.clone();
         let hits = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let status = Arc::new(AtomicU16::new(200));
         let retry_after = Arc::new(AtomicU16::new(0));
         let answers = Arc::new(tokio::sync::Semaphore::new(64));
         let (recorded, answer, wait, open) = (hits.clone(), status.clone(), retry_after.clone(), answers.clone());
         let handler = move |uri: http::Uri, headers: http::HeaderMap, body: String| async move {
+            let challenge = headers.get("webhook-challenge").map(|value| value.to_str().expect("ASCII").to_owned());
             recorded.lock().push(Hit { path: uri.path().to_owned(), headers, body });
             let status = http::StatusCode::from_u16(answer.load(Ordering::SeqCst)).expect("a status");
             let _answered = open.acquire().await.expect("the endpoint answers");
             // A redirect points at this same server, where a followed one would be recorded.
             let wait = wait.load(Ordering::SeqCst).to_string();
-            let headers = [(http::header::LOCATION, "/redirected".to_owned()), (http::header::RETRY_AFTER, wait)];
-            (status, headers, "received by the test endpoint")
+            let mut answer = http::HeaderMap::new();
+            answer.insert(http::header::LOCATION, "/redirected".parse().expect("a header"));
+            answer.insert(http::header::RETRY_AFTER, wait.parse().expect("a header"));
+            if let Some(challenge) = challenge {
+                for value in answering.lock()(&challenge) {
+                    answer.append("webhook-challenge-response", value.parse().expect("a header"));
+                }
+            }
+            (status, answer, "received by the test endpoint")
         };
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a local port");
+        let listener = tokio::net::TcpListener::bind((address, 0)).await.expect("a local port");
         let url = format!("http://{}/hook", listener.local_addr().expect("address"));
         tokio::spawn(async move { axum::serve(listener, axum::Router::new().fallback(handler)).await });
-        Self { url, hits, status, retry_after, answers }
+        Self { url, hits, status, retry_after, answers, challenges }
+    }
+
+    /// What the endpoint answers to challenges from now on; nothing at first.
+    pub fn answer_challenges(&self, answer: impl Fn(&str) -> Vec<String> + Send + 'static) {
+        *self.challenges.lock() = Box::new(answer);
+    }
+
+    /// Answers challenges as the library of the standard does for a receiver that holds `secret`.
+    pub fn knows(&self, secret: &str) {
+        let webhook = standardwebhooks::Webhook::new(secret).expect("a secret of the standard");
+        self.answer_challenges(move |challenge| vec![webhook.endpoint_verification_response(challenge)]);
     }
 
     /// What the endpoint answers from now on.

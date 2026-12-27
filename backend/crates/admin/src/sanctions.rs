@@ -102,16 +102,12 @@ impl<'a> Sanction<'a> {
             .replacing(self.replaces.map(|action| action.id));
         if let Some(replaced) = self.replaces {
             let action = action.case(replaced.case_id).hidden_target(replaced.target_hidden);
-            return match replaced.subject() {
-                Some((subject_type, subject_id)) => action.subject(subject_type, subject_id, &replaced.subject_title),
-                None => action,
-            };
+            return action.subject(replaced.subject(), &replaced.subject_title);
         }
         match self.case {
-            Some(case) => action
-                .case(Some(case.id))
-                .subject(case.subject_type, case.subject_id, &case.subject_title)
-                .hidden_target(case.owner_hidden),
+            Some(case) => {
+                action.case(Some(case.id)).subject(case.subject(), &case.subject_title).hidden_target(case.owner_hidden)
+            }
             None => action,
         }
     }
@@ -220,8 +216,9 @@ impl Admin {
     ) -> AppResult<ActionRow> {
         let action =
             sanction.action(ModerationActionKind::MODERATION_ACTION_KIND_WARN, staff, target).insert(conn).await?;
-        if sanction.replaces.is_none() {
-            outbound::notify(&mut *conn, &notices::warning(target.id, action.id, sanction.reason)).await?;
+        // Who the entry names: nobody is told whose account was erased meanwhile.
+        if let Some(target_id) = action.target_user_id.filter(|_| sanction.replaces.is_none()) {
+            outbound::notify(&mut *conn, &notices::warning(target_id, action.id, sanction.reason)).await?;
         }
         sanction
             .audit(Audit::by(staff, "user.warned").user(target.id))

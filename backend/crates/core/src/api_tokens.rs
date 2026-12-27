@@ -136,6 +136,24 @@ pub enum ApiTokenKind {
     Bot,
 }
 
+impl ApiTokenKind {
+    /// Whether whoever owns the account made the token, for themselves. Not an
+    /// application's: that is in the hands of its developer.
+    pub fn is_own(self) -> bool {
+        match self {
+            Self::Personal | Self::Bot => true,
+            Self::OAuth => false,
+        }
+    }
+}
+
+pub(crate) fn own_token_required() -> AppError {
+    AppError::denied(
+        "OWN_TOKEN_REQUIRED",
+        "an application cannot do this for the person who allowed it; it takes a signed-in session or a token they made",
+    )
+}
+
 /// How many requests a token may make.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RateTier {
@@ -355,13 +373,19 @@ impl ApiGate {
             return Err(admitted.refuse(error, None, request_headers));
         }
         match access_for(path) {
-            Some(Access::Scopes(needed)) => match needed.iter().find(|scope| !admitted.token.scopes.allows(scope)) {
-                Some(missing) => {
-                    let error = AppError::denied("INSUFFICIENT_SCOPE", format!("this token lacks the scope {missing}"));
-                    Err(admitted.refuse(error, Some(missing), request_headers))
+            Some(Access::OwnToken(_)) if !admitted.token.kind.is_own() => {
+                Err(admitted.refuse(own_token_required(), None, request_headers))
+            }
+            Some(Access::Scopes(needed) | Access::OwnToken(needed)) => {
+                match needed.iter().find(|scope| !admitted.token.scopes.allows(scope)) {
+                    Some(missing) => {
+                        let error =
+                            AppError::denied("INSUFFICIENT_SCOPE", format!("this token lacks the scope {missing}"));
+                        Err(admitted.refuse(error, Some(missing), request_headers))
+                    }
+                    None => Ok(admitted),
                 }
-                None => Ok(admitted),
-            },
+            }
             Some(Access::AnyToken) => Ok(admitted),
             Some(Access::SessionOnly) => {
                 let error =

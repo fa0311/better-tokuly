@@ -340,6 +340,17 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
   });
 }
 
+/** Signs the browser in once: a later page load finds what the app itself left. */
+export async function signInOnce(page: Page, account: Account) {
+  const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
+    data: { identifier: account.handle, password: PASSWORD },
+    headers: OF_THE_WEB,
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.goto("/login");
+  await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
+}
+
 /** The live map has found where it opens, drawn it and named it, and is not on its way elsewhere. */
 export async function mapAtRest(page: Page): Promise<void> {
   await expect(page.locator("[data-map-frame] .maplibregl-map:not([aria-busy])")).toBeVisible({

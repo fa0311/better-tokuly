@@ -28,6 +28,8 @@
 //!   one (`GROUP_CHANGED`): the sender's device commits its removal first.
 //!   This is RFC 9420's rule for a pending proposal (section 12.4), with the
 //!   server's list of devices in the place of proposals.
+//! - **What a group is called** is in the group, for its devices alone. A
+//!   commit says a digest of it, by which only the owner and admins change it.
 //! - **Delivery.** Commits are kept for the devices that have not applied
 //!   them yet ([`prune_commits`]), welcomes wait for the device they add, messages are ordinary rows of the
 //!   conversation whose content is ciphertext (`MESSAGE_KIND_ENCRYPTED`).
@@ -52,8 +54,9 @@ use crate::{
     Chat,
     access::{self, Access, conversation_not_found, message_not_found},
     content,
+    conversations::not_allowed,
     events::{CONVERSATION_CREATED, ConversationCreated},
-    model::{CONV, ConversationRow, MessageRow, kind, msg, request},
+    model::{CONV, ConversationRow, MessageRow, SystemPayload, kind, msg, request},
     notices,
     send::{Draft, MlsContent, Notify},
 };
@@ -72,6 +75,8 @@ const COMMIT_PAGE: i64 = 100;
 pub const MAX_COMMIT_BYTES: i64 = 4 * 1024 * 1024;
 /// Devices a group may have: what one request of `SecretTalkService` names.
 pub const MAX_GROUP_DEVICES: i64 = 500;
+/// The digest of a group's name is a SHA-256.
+const NAME_DIGEST_BYTES: usize = 32;
 /// Unsent messages named per `ListUnsent` page.
 pub const UNSENT_PAGE: usize = 500;
 
@@ -164,6 +169,8 @@ pub(crate) struct GroupView {
     pub epoch: i64,
     pub devices: Vec<GroupDeviceRow>,
     pub open: bool,
+    /// Of the name it was last given (see [`CommitIn::name_digest`]).
+    pub name_digest: Option<Vec<u8>>,
 }
 
 /// A claimed KeyPackage.
@@ -188,6 +195,9 @@ pub(crate) struct CommitIn {
     pub welcome: Vec<u8>,
     /// The devices it adds, each with the KeyPackage it was added by.
     pub welcomed: Vec<(Uuid, Uuid)>,
+    /// A digest of the name the group then has, which says nothing about it;
+    /// `None` when it has none.
+    pub name_digest: Option<Vec<u8>>,
 }
 
 /// An accepted commit.
@@ -198,6 +208,7 @@ pub(crate) struct CommitRow {
     pub data: Vec<u8>,
     pub device_ids: Vec<Uuid>,
     pub restart: bool,
+    pub name_digest: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -549,13 +560,14 @@ impl Chat {
 
     pub(crate) async fn secret_group(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<GroupView> {
         let access = self.secret_access(user_id, conversation_id).await?;
-        let epoch: i64 = sqlx::query_scalar("SELECT epoch FROM chat_mls_groups WHERE conversation_id = $1")
-            .bind(conversation_id)
-            .fetch_one(&self.core.db)
-            .await?;
+        let (epoch, name_digest): (i64, Option<Vec<u8>>) =
+            sqlx::query_as("SELECT epoch, name_digest FROM chat_mls_groups WHERE conversation_id = $1")
+                .bind(conversation_id)
+                .fetch_one(&self.core.db)
+                .await?;
         let devices = self.group_devices(&access.conv).await?;
         let open = self.secret_open(&access).await?;
-        Ok(GroupView { epoch, devices, open })
+        Ok(GroupView { epoch, devices, open, name_digest })
     }
 
     /// The keys of those of `devices` that are or were a member's, or are named
@@ -686,7 +698,7 @@ impl Chat {
             .await?;
         let mut tx = core.db.begin().await?;
         // Members come and go under this lock, and messages are posted under it.
-        access::lock_conversation(&mut tx, conversation_id).await?;
+        let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
         let epoch = new.epoch;
         let moved = sqlx::query(
             "UPDATE chat_mls_groups SET epoch = epoch + 1, updated_at = now() WHERE conversation_id = $1 AND epoch = $2",
@@ -699,9 +711,10 @@ impl Chat {
             return Err(stale_epoch());
         }
         ensure_all_belong(&mut tx, conversation_id, &new.device_ids).await?;
+        let named = note_name(&mut tx, &conv, auth.user_id, new).await?;
         sqlx::query(
-            "INSERT INTO chat_mls_commits (conversation_id, epoch, device_id, data, device_ids, restart)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO chat_mls_commits (conversation_id, epoch, device_id, data, device_ids, restart, name_digest)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(conversation_id)
         .bind(epoch)
@@ -709,6 +722,7 @@ impl Chat {
         .bind(&new.data)
         .bind(&new.device_ids)
         .bind(new.restart)
+        .bind(&new.name_digest)
         .execute(&mut *tx)
         .await?;
         // The committer may still have to read its own commit back, and whoever
@@ -721,7 +735,17 @@ impl Chat {
             }
         }
         prune_commits(&mut tx, &[conversation_id]).await?;
+        // That it has another name, and by whom: what it is only its devices can read.
+        let line = if named {
+            let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_GROUP_RENAMED, Some(auth.user_id));
+            Some(self.post(&mut tx, &mut conv, Draft::system(payload)).await?)
+        } else {
+            None
+        };
         tx.commit().await?;
+        if let Some(line) = &line {
+            self.announce(line).await;
+        }
         self.push_secret_changed(conversation_id).await;
         Ok(epoch + 1)
     }
@@ -768,7 +792,7 @@ impl Chat {
     ) -> AppResult<Vec<CommitRow>> {
         self.secret_access(user_id, conversation_id).await?;
         Ok(sqlx::query_as(
-            "SELECT epoch, device_id, data, device_ids, restart FROM chat_mls_commits WHERE conversation_id = $1 AND epoch >= $2 ORDER BY epoch LIMIT $3",
+            "SELECT epoch, device_id, data, device_ids, restart, name_digest FROM chat_mls_commits WHERE conversation_id = $1 AND epoch >= $2 ORDER BY epoch LIMIT $3",
         )
         .bind(conversation_id)
         .bind(from_epoch)
@@ -992,6 +1016,59 @@ async fn ensure_group_is_current(
         // There is no group yet for anything to be encrypted to.
         None => Err(stale_epoch()),
     }
+}
+
+/// What a commit does to the group's name; whether the group is given another
+/// one. The server cannot read it and goes by its digest: another one than the
+/// group was last given is the owner's and the admins' to give, and the same
+/// one may be put back by anybody (the group had started over on a device that
+/// did not know it). The other devices compare the digest with the group they
+/// get. The caller holds the conversation's row lock.
+async fn note_name(
+    tx: &mut Transaction<'_, Postgres>,
+    conv: &ConversationRow,
+    user_id: Uuid,
+    new: &CommitIn,
+) -> AppResult<bool> {
+    let Some(digest) = &new.name_digest else { return Ok(false) };
+    ensure!(
+        conv.kind == kind::SECRET_GROUP && digest.len() == NAME_DIGEST_BYTES,
+        invalid,
+        "COMMIT_INVALID",
+        "only a group has a name, told by a digest of it"
+    );
+    if !new.restart {
+        let before: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT name_digest FROM chat_mls_commits WHERE conversation_id = $1 AND epoch = $2 - 1",
+        )
+        .bind(conv.id)
+        .bind(new.epoch)
+        .fetch_optional(&mut **tx)
+        .await?
+        .flatten();
+        if before.as_ref() != Some(digest) {
+            // It carries the name, for every device of the epoch it was made in.
+            ensure_group_is_current(tx, conv.id, new.epoch).await?;
+        }
+    }
+    let known: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT name_digest FROM chat_mls_groups WHERE conversation_id = $1")
+            .bind(conv.id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if known.as_ref() == Some(digest) {
+        return Ok(false);
+    }
+    let me = access::member_in_tx(tx, conv.id, user_id).await?.ok_or_else(conversation_not_found)?;
+    if !me.manages() {
+        return Err(not_allowed());
+    }
+    sqlx::query("UPDATE chat_mls_groups SET name_digest = $2 WHERE conversation_id = $1")
+        .bind(conv.id)
+        .bind(digest)
+        .execute(&mut **tx)
+        .await?;
+    Ok(true)
 }
 
 /// What a member who left still had to fetch: nobody keeps commits for their

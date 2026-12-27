@@ -50,6 +50,15 @@ impl Host {
         &self.0
     }
 
+    /// The part of the name somebody registered, by the Public Suffix List:
+    /// `example.co.jp` of `a.b.example.co.jp`, and `me.github.io`, under which
+    /// others have names of their own. `None` for an address, and for a name
+    /// anybody registers under (`co.jp`).
+    pub fn registrable(&self) -> Option<&str> {
+        let is_address = self.0.starts_with('[') || self.0.parse::<std::net::Ipv4Addr>().is_ok();
+        if is_address { None } else { psl::domain_str(&self.0) }
+    }
+
     /// The name in its own alphabet, for a name the reader has no reason to
     /// doubt: this server's own, or one they typed themselves.
     pub fn unicode(&self) -> String {
@@ -209,6 +218,27 @@ pub fn setting(text: &str) -> Result<String, std::convert::Infallible> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_registrable_name_is_what_somebody_registered() {
+        for (host, name) in [
+            ("a.b.example.co.jp", Some("example.co.jp")),
+            ("example.com", Some("example.com")),
+            // Services under which others have names of their own.
+            ("a.me.github.io", Some("me.github.io")),
+            // In Unicode and in Punycode, also where the suffix itself is international.
+            ("hooks.とくりー.ゆき.com", Some("xn--w8j2f.com")),
+            ("HOOKS.xn--y8j6b9ett.xn--w8j2f.com.", Some("xn--w8j2f.com")),
+            ("a.b.公司.cn", Some("b.xn--55qx5d.cn")),
+            ("a.b.xn--55qx5d.cn", Some("b.xn--55qx5d.cn")),
+            ("co.jp", None),
+            ("localhost", None),
+            ("192.0.2.7", None),
+            ("[2001:db8::1]", None),
+        ] {
+            assert_eq!(Host::parse(host).unwrap().registrable(), name, "{host}");
+        }
+    }
 
     const UNICODE: &str = "とくりー.ゆき.com";
     const ASCII: &str = "xn--y8j6b9ett.xn--w8j2f.com";

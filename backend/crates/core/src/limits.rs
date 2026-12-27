@@ -55,6 +55,27 @@ end
 return {count, redis.call('PTTL', KEYS[1])}
 ";
 
+/// Counts one hit in each of `KEYS`, unless one of them has reached its limit
+/// (`ARGV` from the second on): then in none, and the answer is which and the
+/// milliseconds until it opens. A full one without an end gets one.
+const COUNT_IN_ALL: &str = r"
+for i, key in ipairs(KEYS) do
+    if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i + 1]) then
+        if redis.call('TTL', key) < 0 then
+            redis.call('EXPIRE', key, ARGV[1])
+        end
+        return {i, redis.call('PTTL', key)}
+    end
+end
+for _, key in ipairs(KEYS) do
+    redis.call('INCR', key)
+    if redis.call('TTL', key) < 0 then
+        redis.call('EXPIRE', key, ARGV[1])
+    end
+end
+return {0, 0}
+";
+
 /// What becomes of a call a limit cannot count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Uncounted {
@@ -147,6 +168,33 @@ impl Cache {
         window: Duration,
     ) -> AppResult<Option<Duration>> {
         self.wait_after(limit, limit.key(who), 1, max, window).await
+    }
+
+    /// [`Self::allowance`] for something that counts in several budgets: takes a
+    /// place in each of them (limit, who, `max`) in one step, or in none. Else
+    /// the first that is full, by its place in the list, and how long until it
+    /// opens. Uncounted, it is refused if one of them refuses.
+    pub async fn allowance_in_all(
+        &self,
+        budgets: &[(Limit, String, u32)],
+        window: Duration,
+    ) -> AppResult<Option<(usize, Duration)>> {
+        let limits = || budgets.iter().map(|(limit, ..)| *limit);
+        let Some(strictest) = limits().find(|limit| limit.uncounted == Uncounted::Refused).or(limits().next()) else {
+            return Ok(None);
+        };
+        let counted: Option<(usize, i64)> = self
+            .counted(strictest, async {
+                let script = redis::Script::new(COUNT_IN_ALL);
+                let mut call = script.prepare_invoke();
+                call.arg(window.as_secs().max(1));
+                for (limit, who, max) in budgets {
+                    call.key(limit.key(who)).arg(max);
+                }
+                call.invoke_async(&mut self.conn()).await
+            })
+            .await?;
+        Ok(counted.and_then(|(full, left)| Some((full.checked_sub(1)?, Duration::from_millis(left.max(0) as u64)))))
     }
 
     /// Whether `who` has `max` hits already, without counting one: for a
@@ -249,7 +297,10 @@ mod tests {
         "dev-secret-rotate",
         "dev-token-create",
         "dev-user-code",
+        "dev-webhook-challenge",
+        "dev-webhook-challenge-host",
         "dev-webhook-create",
+        "dev-webhook-host",
         "dev-webhook-out",
         "dev-webhook-ping",
         "dev-webhook-replay",

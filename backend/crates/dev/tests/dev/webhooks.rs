@@ -893,14 +893,23 @@ async fn what_cannot_be_counted_is_put_off_and_not_dropped() {
         cache.set_string(key, "no number", Some(std::time::Duration::from_secs(600))).await.unwrap();
     }
 
-    let put_off = ctx.dev.fan_out(&event).await.unwrap_err();
+    assert_eq!(ctx.dev.fan_out(&event).await.unwrap(), 1);
+    let delivery = delivery_ids(&ctx, &webhook.id).await[0];
+    let put_off = ctx.dev.deliver(delivery).await.unwrap_err();
     assert_eq!(put_off.reason, limits::UNCOUNTED);
-    assert!(put_off.is_outage() && !put_off.is_permanent(), "the bus hands the event out again");
-    assert!(delivery_ids(&ctx, &webhook.id).await.is_empty());
+    assert!(put_off.is_outage() && !put_off.is_permanent(), "its job tries again");
+    assert!(receiver.hits().is_empty());
     let revoked = ctx.form("/oauth/revoke", None, &[("token", "any")]).await;
     assert_eq!((revoked.status, revoked.error().as_str()), (503, "temporarily_unavailable"));
     assert_eq!(revoked.header("retry-after"), "30");
 
     cache.del(&outgoing).await.unwrap();
-    assert_eq!(ctx.dev.fan_out(&event).await.unwrap(), 1);
+    // The try that failed keeps its claim for five minutes.
+    sqlx::query("UPDATE dev_webhook_deliveries SET claimed_at = NULL WHERE id = $1")
+        .bind(delivery)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let sent = ctx.dev.deliver(delivery).await.unwrap().unwrap();
+    assert_eq!((sent.status.as_known(), sent.attempts.len()), (Some(DeliveryStatus::DELIVERY_STATUS_SUCCEEDED), 1));
 }

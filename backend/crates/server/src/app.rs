@@ -270,6 +270,7 @@ pub async fn migrate(core: &Core, domains: &Domains) -> anyhow::Result<()> {
     tokuly_core::db::migrate(&core.db, &MIGRATOR).await?;
     tracing::info!("database migrations applied");
     domains.dev.read_earlier_oauth_records().await.map_err(|e| anyhow::anyhow!("OAuth records: {e}"))?;
+    domains.dev.place_webhooks().await.map_err(|e| anyhow::anyhow!("destinations of webhooks: {e}"))?;
     core.bus.ensure_streams().await?;
     core.storage.ensure_buckets().await?;
     tracing::info!("object storage buckets ready");
@@ -1040,7 +1041,7 @@ mod tests {
                     continue;
                 }
                 Access::AnyToken => (vec!["realtime:read".to_owned()], Vec::new()),
-                Access::Scopes(scopes) => {
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => {
                     let without = |left_out: &String| {
                         let kept = scopes.iter().filter(|scope| *scope != left_out).cloned();
                         let other = if left_out.starts_with("emoji:") { "search:read" } else { "emoji:read" };
