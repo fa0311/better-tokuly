@@ -509,7 +509,7 @@ async fn an_application_that_loses_dev_write_has_nothing_sent_any_more() {
     assert!(receiver.hits().is_empty());
     assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &bob)).await.unwrap(), 3);
     for (id, maker) in &kept {
-        assert_eq!(listed(&ctx, maker).await, [id.clone()]);
+        assert_eq!(listed(&ctx, maker).await, std::slice::from_ref(id));
     }
     // A token from before still carries the scope for up to an hour. It sets up nothing.
     let refused = try_create_webhook(&ctx, &hooks, &receiver.url, FRIENDS).await.unwrap_err();
@@ -655,7 +655,7 @@ async fn a_replayed_refresh_token_takes_the_consents_webhooks_and_leaves_the_con
     assert!(receiver.hits().is_empty());
     assert_eq!(ctx.dev.fan_out(&friend_request(&alice, &dana)).await.unwrap(), 2);
     for (id, maker) in &kept {
-        assert_eq!(listed(&ctx, maker).await, [id.clone()]);
+        assert_eq!(listed(&ctx, maker).await, std::slice::from_ref(id));
     }
     assert_eq!(try_create_webhook(&ctx, &thief, &receiver.url, FRIENDS).await.unwrap_err().status, 401);
     assert_eq!(authorized(&ctx, &alice).await.len(), 2, "the consent stays");
