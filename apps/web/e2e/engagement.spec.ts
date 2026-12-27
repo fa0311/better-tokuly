@@ -7,6 +7,7 @@ import {
   befriend,
   createAccount,
   expect,
+  needsOwnOrigin,
   openSettingsRow,
   rpc,
   signInAs,
@@ -734,6 +735,7 @@ test("a note is posted to a community from its share menu, as its card", async (
   me,
   request,
 }) => {
+  await needsOwnOrigin(request);
   const text = `e2e コミュニティに投稿するノート ${tag()}`;
   const { noteId } = await friendWithNote(request, me, text);
   const name = `シェア部 ${tag()}`;
