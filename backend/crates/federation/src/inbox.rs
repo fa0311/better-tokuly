@@ -15,7 +15,7 @@
 //! - `Follow` of an account that federates (accepted, or kept for the owner of
 //!   a locked account to answer, as [`tokuly_social::admission`] says; rejected
 //!   when that account blocked the follower or has as many followers as
-//!   allowed), and `Undo` of it;
+//!   allowed, or the follow was taken back before it arrived), and `Undo` of it;
 //! - `Accept` and `Reject` of a Follow sent from here (`following`);
 //! - `Create` and `Update` of a public post (a `Note` or a poll) by the
 //!   signer itself, taken only while someone here has an accepted follow of
@@ -36,6 +36,7 @@ use std::time::Duration;
 
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::Value;
+use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 use tokuly_social::admission::{self, Outcome};
 
@@ -54,7 +55,7 @@ use crate::{
     polls,
     remote::{self, FetchError, RemoteActor, authority},
     signatures::{MAX_SKEW, SignedRequest, Verified},
-    taken_back::{hold, usable_id, was_taken_back, was_taken_back_once},
+    taken_back::{follow_was_taken_back, hold, usable_id, was_taken_back},
 };
 
 /// The largest activity accepted.
@@ -179,6 +180,15 @@ fn allowed_while_suspended(signer: &RemoteActor, activity: &Value) -> bool {
 
 /// The longest content-warning line kept.
 const MAX_WARNING_CHARS: usize = 100;
+
+/// Whether `actor_uri` blocks `user_id`.
+async fn blocks(tx: &mut PgConnection, actor_uri: &str, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM federation_blocked_by WHERE user_id = $1 AND actor_uri = $2)")
+        .bind(user_id)
+        .bind(actor_uri)
+        .fetch_one(tx)
+        .await?)
+}
 
 impl Federation {
     /// Handles one posted activity; the status (and a word for logs) to answer with.
@@ -330,14 +340,15 @@ impl Federation {
         };
         let object = &activity["object"];
         let undone = as2::type_among(object, &["Block", "Like", "Announce", "Follow"]);
+        let only_named = object.is_string() || (undone.is_some() && object["object"].is_null());
         match as2::type_among(activity, ACTIVITIES) {
             Some("Follow") => self.followed(inbox_of, signer, activity).await,
+            Some("Undo") if only_named => self.undone_by_id(signer, activity).await,
             Some("Undo") if undone == Some("Block") => {
                 self.blocked_by(signer, id_of(&object["object"]), object["id"].as_str(), false).await
             }
             Some("Undo") if matches!(undone, Some("Like" | "Announce")) => self.undone(signer, object).await,
             Some("Undo") if undone == Some("Follow") => self.unfollowed(signer, activity).await,
-            Some("Undo") if object.is_string() => self.undone_by_id(signer, activity).await,
             Some(kind @ ("Like" | "Announce")) => {
                 let Some(note_id) = id_of(object).and_then(|object| self.our_note(object)) else {
                     // A boost of someone else's post: a later step.
@@ -674,13 +685,10 @@ impl Federation {
         // What becomes of the follow is the same question as for one of this server.
         let admitted = admission::admit_from_elsewhere(&self.core, user_id).await?;
         let mut tx = self.core.db.begin().await?;
-        // Its server knows that it does not follow: there is nothing to answer.
-        if was_taken_back_once(&mut tx, &signer.uri, follow_id).await? {
-            tx.commit().await?;
-            return Ok((StatusCode::ACCEPTED, "taken back"));
-        }
+        hold(&mut tx, &signer.uri, follow_id).await?;
         // Follows of one account are counted and stored one at a time.
         hold_followers(&mut tx, user_id).await?;
+        let taken_back = follow_was_taken_back(&mut tx, &signer.uri, user_id, follow_id).await?;
         // Blocked either way: no follow.
         let (blocked, already, waiting): (bool, bool, i64) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM federation_blocked_actors WHERE user_id = $1 AND actor_uri = $2)
@@ -695,7 +703,7 @@ impl Federation {
         // Nobody newly follows an account here that moved (FEP-7628), or asks to.
         // Who waits counts too, so that approving one can never go over.
         let full = follow_counts(&mut *tx, user_id).await?.followers + waiting >= self.cfg.max_followers;
-        let outcome = if blocked || policy.refuses_follows() || moved {
+        let outcome = if blocked || policy.refuses_follows() || moved || taken_back {
             None
         } else if already {
             Some(Outcome::Follows)
@@ -740,7 +748,7 @@ impl Federation {
             .bind(follow_id)
             .execute(&mut *tx)
             .await?;
-        } else if moved {
+        } else if moved || taken_back {
             // Its server is told that it does not follow: nor does it here.
             end(&mut tx, user_id, &signer.uri, None).await?;
         }
@@ -772,18 +780,17 @@ impl Federation {
             return Ok((StatusCode::ACCEPTED, "ignored"));
         };
         let mut tx = self.core.db.begin().await?;
-        let follow_id = usable_id(object["id"].as_str());
-        if let Some(follow_id) = follow_id {
-            if self.undone_before(&mut tx, signer, activity, follow_id).await? {
-                return Ok((StatusCode::ACCEPTED, "ignored"));
-            }
-            hold(&mut tx, &signer.uri, follow_id).await?;
+        if let Some(follow_id) = usable_id(object["id"].as_str())
+            && self.undone_before(&mut tx, signer, activity, follow_id).await?
+        {
+            return Ok((StatusCode::ACCEPTED, "ignored"));
         }
         hold_followers(&mut tx, user_id).await?;
         let ended = end(&mut tx, user_id, &signer.uri, None).await?;
-        // Not one that stood: its ID may be the next one's, too.
-        if let (None, Some(follow_id)) = (&ended, follow_id) {
-            self.remember_taken_back(&mut tx, signer, follow_id).await?;
+        // It may be on its way, unless a `Block` ended it (Misskey sends both): while that stands every follow is
+        // refused, and one that comes after it is new.
+        if ended.is_none() && !blocks(&mut tx, &signer.uri, user_id).await? {
+            self.remember_follow_taken_back(&mut tx, signer, user_id).await?;
         }
         tx.commit().await?;
         if ended.as_ref().is_some_and(|ended| ended.asked) {
@@ -792,10 +799,10 @@ impl Federation {
         Ok((StatusCode::ACCEPTED, if ended.is_some() { "unfollowed" } else { "ignored" }))
     }
 
-    /// `Undo` of something named by its ID alone, which does not say what it is: a follow, a block, a like or a boost
-    /// of this actor's, or what has not arrived yet.
+    /// `Undo` of something named by its ID alone, or without saying of what: a follow, a block, a like or a boost of this
+    /// actor's, or what has not arrived yet.
     async fn undone_by_id(&self, signer: &RemoteActor, activity: &Value) -> AppResult<Answer> {
-        let Some(id) = usable_id(activity["object"].as_str()) else { return Ok((StatusCode::ACCEPTED, "ignored")) };
+        let Some(id) = usable_id(id_of(&activity["object"])) else { return Ok((StatusCode::ACCEPTED, "ignored")) };
         let mut tx = self.core.db.begin().await?;
         if self.undone_before(&mut tx, signer, activity, id).await? {
             return Ok((StatusCode::ACCEPTED, "ignored"));

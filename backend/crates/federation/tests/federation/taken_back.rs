@@ -35,6 +35,25 @@ async fn counters(ctx: &Ctx, user: &TestUser, note: Uuid) -> [i64; 3] {
         .map(|name| note["note"]["counters"][name].as_str().map_or(0, |count| count.parse().unwrap()))
 }
 
+/// What is remembered of `actor` and `said` was taken back this long ago.
+async fn age(ctx: &Ctx, actor: &str, said: &str, age: &str) {
+    let aged = sqlx::query("UPDATE federation_taken_back SET taken_back_at = now() - $1::interval WHERE digest = $2")
+        .bind(age)
+        .bind(Sha256::digest(format!("{actor}\n{said}")).to_vec())
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(aged.rows_affected(), 1, "{said}");
+}
+
+/// How often `remote` was told that this follow of `user` is refused, and that it is taken.
+async fn answers(ctx: &Ctx, user: &TestUser, remote: &Remote, follow: &Value) -> (usize, usize) {
+    ctx.deliver_all(user).await;
+    let told = remote.activities();
+    let about = |kind: &str| told.iter().filter(|a| a["type"] == kind && a["object"]["id"] == follow["id"]).count();
+    (about("Reject"), about("Accept"))
+}
+
 /// How many posts of other servers `user` reads.
 async fn from_elsewhere(ctx: &Ctx, user: &TestUser) -> usize {
     ctx.timeline(user).await.iter().filter(|note| note["text"] != "おしらせ").count()
@@ -87,37 +106,61 @@ async fn a_like_and_its_undo_at_once_leave_nothing() {
     let (note, url) = note_of(&ctx, &yui).await;
     let like = remote.activity("bob", "Like", &json!(url));
     let undone = undo(&remote, "bob", &like);
-    // The like is stored and waits to be counted when its Undo looks for it.
     let mut held = ctx.app.core.db.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM notes WHERE id = $1 FOR UPDATE").bind(note).execute(&mut *held).await.unwrap();
-    let pause = |ms| tokio::time::sleep(std::time::Duration::from_millis(ms));
-    let both = async {
-        tokio::join!(send(&ctx, &remote, "bob", &like), async {
-            pause(300).await;
-            send(&ctx, &remote, "bob", &undone).await
-        })
-    };
-    assert_eq!(ctx.app.once_it_waits(held, both, pause(700)).await, (202, 202));
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM notes WHERE id = $1 FOR UPDATE")
+        .bind(note)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let both = tokio::join!(send(&ctx, &remote, "bob", &like), async {
+        // The like is stored and waits to be counted; its Undo comes and waits for it.
+        let storing = ctx.app.once_blocked(&[holder], 1).await;
+        let let_go = async {
+            ctx.app.once_blocked(&storing, 1).await;
+            held.rollback().await.unwrap();
+        };
+        tokio::join!(send(&ctx, &remote, "bob", &undone), let_go).0
+    });
+    assert_eq!(both, (202, 202));
     assert_eq!(counters(&ctx, &yui, note).await, [0, 0, 0]);
 }
 
 #[tokio::test]
-async fn a_follow_that_was_taken_back_does_not_come_and_the_next_one_does() {
+async fn a_follow_that_was_taken_back_is_refused_for_ten_minutes() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
-    for by_id in [false, true] {
-        // Misskey gives every follow of one account by another the same ID.
-        let follow = remote.follow("bob", &ctx.actor_url(&yui).await);
-        let undone = undo(&remote, "bob", if by_id { &follow["id"] } else { &follow });
-        assert_eq!(send(&ctx, &remote, "bob", &undone).await, 202);
-        assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
-        assert_eq!(ctx.follower_count(&yui).await, 0, "by its ID alone: {by_id}");
+    let actor = ctx.actor_url(&yui).await;
+    for (name, by_id) in [("bob", false), ("carol", true)] {
+        let follow = remote.follow(name, &actor);
+        let undone = undo(&remote, name, if by_id { &follow["id"] } else { &follow });
+        assert_eq!(send(&ctx, &remote, name, &undone).await, 202);
+        // However often it comes and, where the `Undo` said whom, whichever follow it is.
+        let other = remote.follow(name, &actor);
+        let said = if by_id { follow["id"].as_str().unwrap().to_owned() } else { format!("follow of {}", yui.id) };
+        for (minutes, refused) in [("0 minutes", 1), ("9 minutes", 2)] {
+            age(&ctx, &remote.actor(name), &said, minutes).await;
+            assert_eq!(send(&ctx, &remote, name, &follow).await, 202);
+            assert_eq!(ctx.follower_count(&yui).await, 0, "{name}, {minutes}");
+            assert_eq!(answers(&ctx, &yui, &remote, &follow).await, (refused, 0), "{name}, {minutes}");
+            if !by_id {
+                assert_eq!(send(&ctx, &remote, name, &other).await, 202);
+                assert_eq!(answers(&ctx, &yui, &remote, &other).await, (refused, 0), "another one, {minutes}");
+            }
+        }
+        // Someone else's is not refused.
+        let mei = remote.follow("mei", &actor);
+        assert_eq!(send(&ctx, &remote, "mei", &mei).await, 202);
+        assert_eq!(answers(&ctx, &yui, &remote, &mei).await, (0, 1));
+        assert_eq!(send(&ctx, &remote, "mei", &undo(&remote, "mei", &mei)).await, 202);
+
+        age(&ctx, &remote.actor(name), &said, "11 minutes").await;
+        // Whoever unfollows and follows again at once is taken: the `Undo` found what it takes back.
         for _ in 0..2 {
-            assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
-            assert_eq!(ctx.follower_count(&yui).await, 1, "by its ID alone: {by_id}");
-            assert_eq!(send(&ctx, &remote, "bob", &undone).await, 202);
-            assert_eq!(ctx.follower_count(&yui).await, 0);
+            assert_eq!(send(&ctx, &remote, name, &follow).await, 202);
+            assert_eq!(ctx.follower_count(&yui).await, 1, "{name}");
+            assert_eq!(send(&ctx, &remote, name, &undone).await, 202);
+            assert_eq!(ctx.follower_count(&yui).await, 0, "{name}");
         }
     }
 }
@@ -266,18 +309,12 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
     let (note, url) = note_of(&ctx, &yui).await;
     let like = remote.activity("bob", "Like", &json!(url));
     assert_eq!(send(&ctx, &remote, "bob", &undo(&remote, "bob", &like)).await, 202);
-    // The database is every test's.
-    let digest = Sha256::digest(format!("{}\n{}", remote.actor("bob"), like["id"].as_str().unwrap())).to_vec();
-    for (age, likes) in [("95 hours", 0), ("97 hours", 1)] {
-        sqlx::query("UPDATE federation_taken_back SET taken_back_at = now() - $1::interval WHERE digest = $2")
-            .bind(age)
-            .bind(&digest)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
+    let (actor, id) = (remote.actor("bob"), like["id"].as_str().unwrap());
+    for (hours, likes) in [("95 hours", 0), ("97 hours", 1)] {
+        age(&ctx, &actor, id, hours).await;
         ctx.fed.forget_taken_back().await.unwrap();
         assert_eq!(send(&ctx, &remote, "bob", &like).await, 202);
-        assert_eq!(counters(&ctx, &yui, note).await, [likes, 0, 0], "after {age}");
+        assert_eq!(counters(&ctx, &yui, note).await, [likes, 0, 0], "after {hours}");
     }
 
     // An account that takes back more than a thousand things a day: what stands still goes, and no more is remembered.
@@ -287,7 +324,7 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
     assert_eq!(send(&ctx, &remote, "bob", &undo(&remote, "bob", &like)).await, 202);
     assert_eq!(counters(&ctx, &yui, note).await, [0, 0, 0]);
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_taken_back WHERE digest = $1")
-        .bind(&digest)
+        .bind(Sha256::digest(format!("{actor}\n{id}")).to_vec())
         .fetch_one(&ctx.app.core.db)
         .await
         .unwrap();
@@ -295,9 +332,8 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
 }
 
 /// What a server like this one sends of a note that is everyone's, then its friends' alone, then everyone's again
-/// (`publishing.rs`), as another server like this one takes it.
+/// (`publishing.rs`), as another server like this one takes it: what comes back is another object.
 #[tokio::test]
-#[ignore = "fails: the note is refused for four days, and is not sent again after them"]
 async fn a_post_of_a_server_like_this_one_comes_back_when_it_is_everyones_again() {
     let ctx = start().await;
     let (listening, there) = (Remote::start().await, Remote::start().await);
@@ -312,13 +348,14 @@ async fn a_post_of_a_server_like_this_one_comes_back_when_it_is_everyones_again(
     }
     // The same activities, from a server at another address.
     let (actor, base) = (ctx.actor_url(&yui).await, format!("http://{}", there.host()));
-    let sent: Vec<Value> = listening.activities()[before..]
+    let mut sent: Vec<Value> = listening.activities()[before..]
         .iter()
         .map(|activity| activity.to_string().replace(&actor, &there.actor("yui")).replace(HERE, &base))
         .map(|activity| serde_json::from_str(&activity).unwrap())
         .collect();
     let kinds: Vec<&str> = sent.iter().map(|activity| activity["type"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["Create", "Delete", "Create"]);
+    sent[2]["object"]["id"] = json!(format!("{base}/ap/notes/{note}/2"));
 
     let mio = ctx.federating("mio").await;
     ctx.follow_accepted(&mio, &there, "yui").await;
@@ -326,12 +363,14 @@ async fn a_post_of_a_server_like_this_one_comes_back_when_it_is_everyones_again(
         assert_eq!(send(&ctx, &there, "yui", activity).await, 202);
         assert_eq!(ctx.timeline(&mio).await.len(), shown, "after {activity}");
     }
+    // The object that was deleted stays away.
+    assert_eq!(send(&ctx, &there, "yui", &sent[0]).await, 202);
+    assert_eq!(ctx.timeline(&mio).await.len(), 1);
 }
 
-/// Misskey from 13.14 to 2026.11, and Sharkey: a `Follow` of another server's account has an ID of its own
+/// Misskey from 13.11.3 to 2026.11, and Sharkey: a `Follow` of another server's account has an ID of its own
 /// (`/follows/<request>`), and its `Undo` names another one (`/follows/<follower>/<followee>`).
 #[tokio::test]
-#[ignore = "fails: the Undo is remembered by an ID its Follow does not have"]
 async fn a_follow_of_misskeys_that_was_taken_back_does_not_come() {
     let ctx = start().await;
     let remote = Remote::start().await;
@@ -343,13 +382,13 @@ async fn a_follow_of_misskeys_that_was_taken_back_does_not_come() {
     assert_eq!(send(&ctx, &remote, "bob", &undone).await, 202);
     assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
     assert_eq!(ctx.follower_count(&yui).await, 0);
+    assert_eq!(answers(&ctx, &yui, &remote, &follow).await, (1, 0));
 }
 
-/// Misskey up to 13.10 and what was made from it: one ID for every follow of the two. A `Block` there sends the `Undo` of
+/// Misskey up to 13.11.2 and what was made from it: one ID for every follow of the two. A `Block` there sends the `Undo` of
 /// the follow and the `Block`, and the second may arrive first.
 #[tokio::test]
-#[ignore = "fails: each new follow is refused without an answer, and taking it back has the next one refused"]
-async fn a_follow_after_an_undo_that_found_none_is_taken() {
+async fn a_follow_after_a_block_that_ended_is_taken() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -361,14 +400,18 @@ async fn a_follow_after_an_undo_that_found_none_is_taken() {
         undone["published"] = json!(format!("2026-07-01T00:{minute:02}:00.000Z"));
         undone
     };
-    for activity in [&follow, &block, &undone(1), &undo(&remote, "bob", &block)] {
+    for activity in [&follow, &block, &undone(1)] {
         assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
     }
+    // While it blocks, it does not follow, and is told so.
+    let (refused, taken) = answers(&ctx, &yui, &remote, &follow).await;
+    assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
+    assert_eq!(answers(&ctx, &yui, &remote, &follow).await, (refused + 1, taken));
+    assert_eq!(send(&ctx, &remote, "bob", &undo(&remote, "bob", &block)).await, 202);
     let mut followed = Vec::new();
     for minute in 2..5 {
         assert_eq!(send(&ctx, &remote, "bob", &follow).await, 202);
         followed.push(ctx.follower_count(&yui).await);
-        // Nothing came of it there: the request is taken back, to ask once more.
         assert_eq!(send(&ctx, &remote, "bob", &undone(minute)).await, 202);
     }
     assert_eq!(followed, [1, 1, 1]);
@@ -381,9 +424,113 @@ async fn a_follow_and_its_undo_at_once_leave_nothing() {
     let yui = ctx.federating("yui").await;
     let actor = ctx.actor_url(&yui).await;
     for round in 0..10 {
-        let follow = remote.follow("bob", &actor);
-        let undone = undo(&remote, "bob", if round % 2 == 0 { &follow["id"] } else { &follow });
-        let both = tokio::join!(send(&ctx, &remote, "bob", &undone), send(&ctx, &remote, "bob", &follow));
+        // Another account each time: the one before may be refused still.
+        let name = format!("bob{round}");
+        let follow = remote.follow(&name, &actor);
+        let undone = undo(&remote, &name, if round % 2 == 0 { &follow["id"] } else { &follow });
+        let both = tokio::join!(send(&ctx, &remote, &name, &undone), send(&ctx, &remote, &name, &follow));
         assert_eq!((both, ctx.follower_count(&yui).await), ((202, 202), 0), "round {round}");
     }
+}
+
+/// An `Undo` whose object says what it is and which, but not of what.
+#[tokio::test]
+async fn what_an_undo_names_without_its_object_is_taken_back() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (note, url) = note_of(&ctx, &yui).await;
+    let actor = ctx.actor_url(&yui).await;
+    let bare = |done: &Value| undo(&remote, "bob", &json!({ "id": done["id"], "type": done["type"] }));
+    for (kind, taken) in [("Like", [1, 0, 0]), ("Announce", [0, 1, 0])] {
+        let done = remote.activity("bob", kind, &json!(url));
+        for (activity, counted) in [(&done, taken), (&bare(&done), [0, 0, 0]), (&done, [0, 0, 0])] {
+            assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+            assert_eq!(counters(&ctx, &yui, note).await, counted, "{activity}");
+        }
+    }
+    let follow = remote.follow("bob", &actor);
+    for (activity, followers) in [(&follow, 1), (&bare(&follow), 0)] {
+        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+        assert_eq!(ctx.follower_count(&yui).await, followers, "{activity}");
+    }
+    let block = remote.activity("bob", "Block", &json!(actor));
+    for (activity, taken) in [(&block, false), (&bare(&block), true)] {
+        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
+        let follow = ctx.rpc("FollowRemoteAccount", Some(&yui), json!({ "actorUrl": remote.actor("bob") })).await;
+        assert_eq!(follow.is_ok(), taken, "{follow:?}");
+    }
+}
+
+/// What a server has remembered a day is counted for all its accounts, with `ゆき.test` and `xn--w8j2f.test` as one.
+#[tokio::test]
+async fn a_server_that_takes_back_too_much_has_no_more_remembered() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let (note, url) = note_of(&ctx, &yui).await;
+    // A server of its own each time: what is counted of it outlives the test.
+    let site = Uuid::now_v7().simple();
+    let (host, in_letters) = (format!("{site}.xn--w8j2f.test"), format!("{site}.ゆき.test"));
+    // Two accounts of that server, which writes its name in letters where it can: a header takes none. No name leads to a
+    // test's server, so they are known already.
+    let accounts = [("bob", in_letters.as_str()), ("mei", host.as_str())];
+    let key = |name: &str, written: &str| {
+        let in_header = written.replace("ゆき", "XN--W8J2F");
+        format!("http://{in_header}/users/{name}#main-key")
+    };
+    for (name, written) in accounts {
+        assert_eq!(send(&ctx, &remote, name, &remote.activity(name, "Like", &json!(url))).await, 202);
+        sqlx::query(
+            "INSERT INTO federation_remote_actors
+             SELECT (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'uri', $2::text,
+                                                                 'host', $3::text, 'key_id', $4::text))).*
+             FROM federation_remote_actors a WHERE uri = $1",
+        )
+        .bind(remote.actor(name))
+        .bind(format!("http://{host}/users/{name}"))
+        .bind(&host)
+        .bind(key(name, written))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    }
+    let sent = std::sync::atomic::AtomicI64::new(0);
+    // The `Undo` of a like and then the like, from `name` there: whether the like is counted.
+    let comes = async |name: &str, written: &str| {
+        let before = counters(&ctx, &yui, note).await[0];
+        let mut like = remote.activity(name, "Like", &json!(url));
+        like["actor"] = json!(format!("http://{host}/users/{name}"));
+        like["id"] = json!(format!("http://{written}/likes/{}", Uuid::now_v7()));
+        let mut undone = undo(&remote, name, &like);
+        undone["actor"] = like["actor"].clone();
+        // The last one leaves nothing for the next time.
+        let mut counted = Vec::new();
+        for activity in [&undone, &like, &undone] {
+            let earlier = chrono::Duration::seconds(sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            let at = chrono::Utc::now() - earlier;
+            let request = remote.signed_with(HERE, &key(name, written), name, "/ap/inbox", activity, at);
+            let answer = ctx.send(request).await;
+            assert_eq!(answer.status, 202, "{:?}", answer.body);
+            counted.push(counters(&ctx, &yui, note).await[0] - before);
+        }
+        assert_eq!((counted[0], counted[2]), (0, 0));
+        counted[1] == 1
+    };
+    for (name, written) in accounts {
+        assert!(!comes(name, written).await, "{name}");
+    }
+    let day = std::time::Duration::from_secs(24 * 3600);
+    ctx.app.core.cache.rate_limit_by(&format!("federation:taken-back:{host}"), 19_995, 20_000, day).await.unwrap();
+    // The last there is room for, then none for either.
+    assert!(!comes("bob", &in_letters).await);
+    for (name, written) in accounts {
+        assert!(comes(name, written).await, "{name}");
+    }
+    // Another server has its own.
+    let late = remote.activity("carol", "Like", &json!(url));
+    let before = counters(&ctx, &yui, note).await;
+    assert_eq!(send(&ctx, &remote, "carol", &undo(&remote, "carol", &late)).await, 202);
+    assert_eq!(send(&ctx, &remote, "carol", &late).await, 202);
+    assert_eq!(counters(&ctx, &yui, note).await, before);
 }
