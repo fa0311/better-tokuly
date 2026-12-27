@@ -77,7 +77,7 @@
   {
     "key": "question",
     "emoji": "❓",
-    "types": ["SUBJECT_TYPE_QUESTION"]
+    "types": ["SUBJECT_TYPE_QUESTION", "SUBJECT_TYPE_RECEIVED_QUESTION"]
   },
   {
     "key": "plan",

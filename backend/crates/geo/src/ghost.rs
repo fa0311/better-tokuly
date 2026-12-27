@@ -53,6 +53,19 @@ struct NewRule {
     fresh: bool,
 }
 
+/// SQL for "`owner` hides from nobody now": neither from everybody nor from
+/// some friend. Whoever is no friend has no rule of their own to go by, so this
+/// decides for them. Without a stored default an account shows nothing yet, and
+/// a timed default over what it started with ends back in that.
+pub(crate) fn hides_from_nobody_sql(owner: &str) -> String {
+    let everyone = Uuid::nil();
+    format!(
+        "(EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = {owner} AND r.viewer_id = '{everyone}')
+          AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = {owner}
+                          AND CASE WHEN r.until IS NULL OR r.until > now() THEN r.mode <> {PRECISE} ELSE r.by_default END))"
+    )
+}
+
 impl Geo {
     /// The caller's ghost settings (rules past their end left out).
     pub(crate) async fn ghost_settings(&self, owner: Uuid) -> AppResult<GetGhostSettingsResponse> {
@@ -83,8 +96,7 @@ impl Geo {
 
     /// Stores what an account starts with where nothing is stored yet:
     /// friends see nothing (`by_default`) until the person turns sharing on.
-    /// The context answers the same without the row; footprints and rankings
-    /// read it. The caller holds the owner's lock. Idempotent.
+    /// Whoever asks answers the same without the row. The caller holds the owner's lock. Idempotent.
     pub(crate) async fn settle_start(&self, owner: Uuid) -> AppResult<()> {
         let ctx = self.ctx_of(owner).await?;
         let Some(start) = ctx.ghost.start.as_ref().filter(|_| ctx.unsettled) else { return Ok(()) };
