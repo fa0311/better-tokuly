@@ -1,20 +1,26 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { BlobWriter, blobDesk, blobOf } from "./blobs";
+import { blobDesk, blobOf, writeBlob } from "./blobs";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 describe("a file in a browser", () => {
-  it("is written in any order, over what is there and beyond it", async () => {
-    const writer = new BlobWriter();
-    writer.write(bytes("....mdat"));
-    writer.write(bytes("sound"));
-    writer.write(bytes("size"), 0);
-    writer.write(bytes("!"));
-    expect(await writer.blob().text()).toBe("sizemdatsound!");
-    writer.write(bytes("d and more"), 12);
-    writer.write(bytes("x"), 24);
-    expect(await writer.blob().text()).toBe("sizemdatsound and more\0\0x");
+  it("is written in its order, with what comes later over what is there", async () => {
+    const { written, blob } = writeBlob();
+    const writer = written.getWriter();
+    await writer.write({ data: bytes("....mdat"), position: 0 });
+    await writer.write({ data: bytes("sound"), position: 8 });
+    await writer.write({ data: bytes("size"), position: 0 });
+    await writer.write({ data: bytes("D and more"), position: 12 });
+    await writer.write({ data: bytes("S"), position: 8 });
+    await writer.close();
+    expect(await (await blob()).text()).toBe("sizemdatSounD and more");
+  });
+
+  it("is never one with a hole", async () => {
+    const writer = writeBlob().written.getWriter();
+    await writer.write({ data: bytes("a"), position: 0 });
+    await expect(writer.write({ data: bytes("b"), position: 5 })).rejects.toThrow("missing");
   });
 
   it("is there only when all of it came", async () => {

@@ -77,7 +77,7 @@ export const streamOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
   });
 
 /** `content` as it is read, with a look at each piece, at the end, and at an error; those may throw. */
-function watched(
+export function watched(
   content: ReadableStream<Piece>,
   on: { piece(bytes: Uint8Array): void; end?(): unknown; error?(error: unknown): unknown },
 ): ReadableStream<Uint8Array> {

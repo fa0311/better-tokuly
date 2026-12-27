@@ -3,14 +3,13 @@
  * owner is taken out, and a small picture is made of a photo or a video. In an ordinary talk the
  * server does both, but it cannot read these. Loaded when the first file is sent.
  */
-import { BlobWriter } from "@tokuly/secret-talk/blobs";
+import { writeBlob } from "@tokuly/secret-talk/blobs";
 import {
   BlobSource,
   CannotClean,
   cleanImage,
   cleanMedia,
   MAX_PHOTO,
-  type StreamTargetChunk,
 } from "@tokuly/secret-talk/clean";
 import type { PreparedFile } from "@tokuly/secret-talk/client";
 import { type OutgoingFile, toJpeg } from "../attachments";
@@ -88,12 +87,9 @@ async function cleanPhoto({ file, name }: OutgoingFile) {
 
 /** A video or a recording, read from its `Blob` and written to another one in pieces. */
 async function cleanClip(file: Blob, kind: "video" | "audio") {
-  const writer = new BlobWriter();
-  const written = new WritableStream<StreamTargetChunk>({
-    write: ({ data, position }) => writer.write(data, position),
-  });
+  const { written, blob } = writeBlob();
   const contentType = await cleanMedia(new BlobSource(file), written, kind);
-  return { content: writer.blob(), contentType };
+  return { content: await blob(), contentType };
 }
 
 export async function prepareFile(file: OutgoingFile): Promise<PreparedFile> {
