@@ -92,7 +92,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
-| what Tokuly Bot answers to a note, on its card (`Note.botAnswer`) | the same card at one height, the same words, the reasons to the asker alone; where the author changes who sees the note, that more people mean asking again | same |
+| what Tokuly Bot answers to a note, on its card (`Note.botAnswer`) | the same card at one height, the same words, the reasons and "ask again" to the asker alone | same |
 | compose | `notes/compose`: photos or one video with their descriptions and sensitivity, poll, stamp, tag and @mention and emoji suggestions, scheduled posting, drafts on the server and what was left unsent on the device; a place tag where the phone is or a place picked from the directory, under the web's rule for under 18 (#1765); that Tokuly Bot will not answer the writer, said to them alone | partial |
 | `/notes/drafts` | `notes/drafts` | partial |
 | `/notes/lists` | `notes/lists/index` | same |

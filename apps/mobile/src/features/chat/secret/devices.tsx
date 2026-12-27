@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toDate } from "@tokuly/api";
 import { peerOf } from "@tokuly/core/chat";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -85,6 +85,7 @@ export function SecretDevicesSheet({
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const queryClient = useQueryClient();
+  const peer = peerOf(conversation, myId);
   const inGroup = useTalkDevices(conversation.id)?.now ?? [];
   const listed = useQuery({
     ...talkDevicesQuery(secretClient, accountClient, conversation.id, inGroup),
@@ -109,7 +110,7 @@ export function SecretDevicesSheet({
     onSuccess: () => {
       toast.success(t("secret.devices.removed"));
       // This phone takes it out of the group now, rather than whichever device syncs next.
-      secretTalks.sync(conversation.id, membersOf(conversation), myId);
+      secretTalks.sync(conversation.id, peopleOf(conversation), myId);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["identity", "sessions"] }),
@@ -158,7 +159,7 @@ export function SecretDevicesSheet({
               namespace="chat"
               retry={() => void listed.refetch()}
             />
-            <SafetySection conversation={conversation} myId={myId} />
+            {peer && <SafetySection conversationId={conversation.id} myId={myId} person={peer} />}
           </ScrollView>
         ) : listed.isPending ? (
           <Spinner />
@@ -199,7 +200,7 @@ export function SecretDevicesSheet({
             <View>
               <Text className={heading}>
                 {t("secret.devices.theirs", {
-                  name: nameOf({ user: peerOf(conversation, myId) }),
+                  name: nameOf({ user: peer }),
                 })}
               </Text>
               {theirs.length === 0 ? (
@@ -215,7 +216,7 @@ export function SecretDevicesSheet({
                 ))
               )}
             </View>
-            <SafetySection conversation={conversation} myId={myId} />
+            {peer && <SafetySection conversationId={conversation.id} myId={myId} person={peer} />}
           </ScrollView>
         )}
       </View>

@@ -1,7 +1,7 @@
 //! Nobody reads in an answer of Tokuly Bot what they may not see: when a note comes to reach somebody it did not, or a
-//! note its answer was read from is gone or for fewer, the answer goes and the note asks anew. The bot of these tests
+//! note its answer was read from is gone or for fewer, the answer is removed. Nothing is asked for that: its author may. The bot of these tests
 //! repeats what it read ([`Ctx::repeats`]).
-use tokuly_core::adults_only;
+use tokuly_core::{adults_only, error::AppResult};
 use tokuly_notes::answers::Outcome;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -67,12 +67,25 @@ impl Ctx {
         text
     }
 
-    /// The note says that it was asked again, to everybody who sees it, and has this many askings.
-    async fn asks_anew(&self, author: &TestUser, note: &Note, askings: usize) {
-        let answer = self.answer_for(Some(author), note).await.unwrap();
-        assert_eq!((answer.state.as_known(), answer.text.as_str()), (Some(NOTE_ANSWER_STATE_ASKED), ""));
+    pub async fn ask_again(&self, user: &TestUser, note: &Note) -> AppResult<Note> {
+        let request = AskBotAgainRequest { note_id: note.id.clone(), ..Default::default() };
+        let response: AskBotAgainResponse = self.note("AskBotAgain", Some(user), &request).await?;
+        Ok(response.note.as_option().cloned().unwrap())
+    }
+
+    /// The answer is gone for `reader`, nothing was asked for that, and `author` alone is offered to. They do.
+    async fn is_removed_and_asked_again(&self, reader: &TestUser, author: &TestUser, note: &Note) {
+        let before = self.askings(note).await;
+        for viewer in [reader, author] {
+            let answer = self.answer_for(Some(viewer), note).await.unwrap();
+            assert_eq!((answer.state.as_known(), answer.text.as_str()), (Some(NOTE_ANSWER_STATE_REMOVED), ""));
+            assert_eq!(answer.can_ask_again, viewer.id == author.id);
+        }
+        assert!(self.notes.question_of(id(&note.id), *before.last().unwrap()).await.unwrap().is_none());
+        let asked = self.ask_again(author, note).await.unwrap().bot_answer;
+        assert!(asked.state == NOTE_ANSWER_STATE_ASKED && !asked.can_ask_again);
         let all = self.askings(note).await;
-        assert!(all.len() == askings && all.is_sorted_by(|a, b| a < b), "{all:?}");
+        assert!(all.len() == before.len() + 1 && all.is_sorted_by(|a, b| a < b), "{all:?}");
     }
 
     async fn staff_mark(&self, note: &Note, adults_only: bool) {
@@ -110,7 +123,7 @@ async fn the_mark_for_adults_goes_and_with_it_what_was_read_under_it() {
     // By its author, who changes nothing else.
     let note = ask().await;
     ctx.edited(&alice, &note, |request| request.adults_only = Some(false)).await;
-    ctx.asks_anew(&young, &note, 2).await;
+    ctx.is_removed_and_asked_again(&young, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("おとなのはなし"));
     // Marked again it reaches fewer.
     ctx.edited(&alice, &note, |request| request.adults_only = Some(true)).await;
@@ -121,7 +134,7 @@ async fn the_mark_for_adults_goes_and_with_it_what_was_read_under_it() {
     ctx.staff_mark(&note, true).await;
     assert!(ctx.answer_for(Some(&bob), &note).await.unwrap().text.contains("おとなのはなし"), "as before");
     ctx.staff_mark(&note, false).await;
-    ctx.asks_anew(&young, &note, 2).await;
+    ctx.is_removed_and_asked_again(&young, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("おとなのはなし"));
 }
 
@@ -138,14 +151,15 @@ async fn one_more_person_named_does_not_read_what_the_others_did() {
     assert!(ctx.repeats(&note).await.contains("ふたりのひみつ"));
 
     let shown = ctx.share(&alice, &note, &named(&[&fan, &bob])).await;
-    assert_eq!(shown.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_ASKED), "the author is told at once");
-    ctx.asks_anew(&bob, &note, 2).await;
+    assert_eq!(shown.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_REMOVED), "the author is told at once");
     // Whoever is looking at it reads it again.
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{}", note.id)).await;
-    let asked = ctx.app.events("notes.note.asked").await.into_iter().rfind(|event| event.data["note_id"] == note.id);
-    ctx.notes.handle_event(asked.unwrap()).await.unwrap();
+    let removed = ctx.app.events("notes.note.answer_removed").await;
+    assert!(removed.len() == 1 && removed[0].data["note_id"] == note.id);
+    ctx.notes.handle_event(removed[0].clone()).await.unwrap();
     let pushed = pushes(&mut watching, std::time::Duration::from_millis(500)).await;
     assert!(matches!(&pushed[..], [Push::BotAnswerChangedId(changed)] if *changed == note.id), "{pushed:?}");
+    ctx.is_removed_and_asked_again(&bob, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("ふたりのひみつ"));
 }
 
@@ -161,11 +175,11 @@ async fn what_the_author_took_back_is_not_in_the_answer_everybody_comes_to_read(
     assert!(ctx.repeats(&note).await.contains("フォロワーだけ"));
 
     ctx.delete_note(&alice, &above).await;
-    ctx.asks_anew(&alice, &note, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
     assert!(!ctx.repeats(&note).await.contains("フォロワーだけ"));
     ctx.share(&alice, &note, &all(PUBLIC)).await;
     assert_eq!(ctx.answer_for(None, &note).await.unwrap().text, "");
-    ctx.asks_anew(&alice, &note, 3).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
     assert!(!ctx.answered_at(&note, old, said("フォロワーだけのはなし")).await);
 }
 
@@ -183,7 +197,7 @@ async fn an_answer_on_its_way_while_the_note_comes_to_reach_more_is_not_kept() {
     ctx.share(&alice, &note, &all(FOLLOWERS)).await;
     assert!(ctx.notes.question_of(id(&note.id), asking).await.unwrap().is_none());
     assert!(!ctx.answered_at(&note, asking, said("まえの人たちへの答え")).await);
-    ctx.asks_anew(&alice, &note, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
 
     // The same for one that is read for it and goes meanwhile.
     let above = ctx.post_for(&alice, "けすノート", None, &all(FRIENDS)).await;
@@ -192,11 +206,11 @@ async fn an_answer_on_its_way_while_the_note_comes_to_reach_more_is_not_kept() {
     assert_eq!(ctx.question(&note).await.unwrap().above.len(), 1);
     ctx.delete_note(&alice, &above).await;
     assert!(!ctx.answered_at(&note, asking, said("けすノート")).await);
-    ctx.asks_anew(&alice, &note, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
 }
 
 #[tokio::test]
-async fn two_changes_at_once_leave_one_question_for_whom_the_note_is_for_now() {
+async fn two_changes_at_once_remove_the_answer_and_two_taps_at_once_ask_once() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let alice = ctx.member("alice").await;
@@ -210,14 +224,16 @@ async fn two_changes_at_once_leave_one_question_for_whom_the_note_is_for_now() {
             ctx.answered_at(&note, first, said("おそい答え")).await;
         };
         tokio::join!(ctx.share(&alice, &note, &friends), ctx.share(&alice, &note, &everybody), keeps);
-        let askings = ctx.askings(&note).await;
-        // To friends and then to everybody it reaches more twice, the other way round once.
-        assert!((2..=3).contains(&askings.len()), "{askings:?}");
-        ctx.asks_anew(&alice, &note, askings.len()).await;
-        for old in &askings[..askings.len() - 1] {
-            assert!(!ctx.answered_at(&note, *old, said("おそい答え")).await);
-        }
+        let answer = ctx.answer_for(Some(&alice), &note).await.unwrap();
+        assert_eq!((answer.state.as_known(), answer.text.as_str()), (Some(NOTE_ANSWER_STATE_REMOVED), ""));
+        let (one, other) = tokio::join!(ctx.ask_again(&alice, &note), ctx.ask_again(&alice, &note));
+        assert!(one.is_ok() && other.is_ok());
+        assert_eq!(ctx.askings(&note).await.len(), 2);
+        assert!(!ctx.answered_at(&note, first, said("おそい答え")).await);
         assert!(ctx.answered(&note, said("いまの答え")).await);
+        // One that is there is left as it is.
+        assert_eq!(ctx.ask_again(&alice, &note).await.unwrap().bot_answer.text, "いまの答え");
+        assert_eq!(ctx.askings(&note).await.len(), 2);
     }
 }
 
@@ -243,7 +259,7 @@ async fn a_note_deleted_while_it_is_read_for_an_answer_is_in_none() {
 }
 
 #[tokio::test]
-async fn an_audience_asks_anew_only_when_somebody_comes_into_it() {
+async fn an_answer_is_removed_only_when_somebody_comes_into_the_audience() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let (alice, friend, fan) = (ctx.member("alice").await, ctx.member("friend").await, ctx.member("fan").await);
@@ -320,13 +336,13 @@ async fn an_audience_that_grows_by_itself_sees_all_the_answer_was_read_from() {
     // What is for fewer by now, or is gone, is not read out by the answers to anybody who comes later.
     ctx.share(&alice, &above, &named(&[&friend])).await;
     for note in [&first, &second] {
-        ctx.asks_anew(&late, note, 2).await;
+        ctx.is_removed_and_asked_again(&late, &alice, note).await;
         assert!(!ctx.repeats(note).await.contains("クラスのはなし"));
     }
     let (above, first, second) = thread("おとなになった", &class).await;
     ctx.staff_mark(&above, true).await;
-    ctx.asks_anew(&late, &first, 2).await;
-    ctx.asks_anew(&late, &second, 2).await;
+    ctx.is_removed_and_asked_again(&late, &alice, &first).await;
+    ctx.is_removed_and_asked_again(&late, &alice, &second).await;
 
     // A locked account's notes are its followers', and everybody's once it is unlocked: with what was read for them.
     ctx.set_locked(&alice, true).await;
@@ -338,7 +354,7 @@ async fn an_audience_that_grows_by_itself_sees_all_the_answer_was_read_from() {
     ctx.set_locked(&alice, false).await;
     ctx.deliver_lock_change(&alice).await;
     assert!(ctx.answer_for(None, &second).await.unwrap().text.contains("鍵のなかのはなし"));
-    ctx.asks_anew(&alice, &last, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &last).await;
 }
 
 #[tokio::test]
@@ -359,7 +375,7 @@ async fn a_note_back_from_a_takedown_has_its_answer_unless_that_was_read_from_wh
     let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.id).await;
     ctx.delete_note(&alice, &above).await;
     ctx.give_back(&takedown).await;
-    ctx.asks_anew(&alice, &note, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
 }
 
 #[tokio::test]
@@ -381,44 +397,31 @@ async fn what_was_read_is_kept_track_of_though_the_thread_breaks_before_the_answ
     assert!(ctx.question(&note).await.unwrap().above.is_empty());
     assert!(ctx.answered(&note, said("ともだちだけのはなし")).await);
     ctx.delete_note(&alice, &above).await;
-    ctx.asks_anew(&alice, &note, 2).await;
+    ctx.is_removed_and_asked_again(&alice, &alice, &note).await;
 }
 
 #[tokio::test]
-async fn a_question_is_charged_for_what_it_was_not_charged_yet_and_only_while_it_waits() {
+async fn only_the_author_asks_again_and_so_does_nothing_but_them() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
-    let alice = ctx.member("alice").await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
     bot.on_for(&alice);
-    let counted = std::sync::Mutex::new(Vec::new());
-    let charge = async |note: &Note, asking: i64, total: u32, there_is: bool| {
-        let counted = &counted;
-        let count = Box::new(move |hits| -> futures::future::BoxFuture<'_, _> {
-            Box::pin(async move {
-                counted.lock().unwrap().push(hits);
-                Ok(there_is)
-            })
-        });
-        ctx.notes.charge(id(&note.id), asking, total, count).await.unwrap()
-    };
-    let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), None, &all(FOLLOWERS)).await;
-    let first = ctx.asking(&note).await;
+    let above = ctx.post_for(&alice, "フォロワーのはなし", None, &all(FOLLOWERS)).await;
+    let note = ctx.post_for(&alice, &format!("{}これは？", bot.at), Some(&above), &all(FOLLOWERS)).await;
+    ctx.repeats(&note).await;
+    ctx.delete_note(&alice, &above).await;
+    ctx.follow(&bob, &alice).await;
+    assert_eq!(ctx.ask_again(&bob, &note).await.unwrap_err().reason, "NOT_NOTE_AUTHOR");
+    assert_eq!(ctx.askings(&note).await.len(), 1);
 
-    // What was refused was not charged.
-    assert_eq!(charge(&note, first, 1, false).await, Some(false));
-    // The same asking twice at once.
-    assert_eq!(tokio::join!(charge(&note, first, 1, true), charge(&note, first, 1, true)), (Some(true), Some(true)));
-    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [1, 1], "refused, and once");
-    // Its pictures count too, and what repeats it for nothing is not charged for them again.
-    assert_eq!(charge(&note, first, 4, true).await, Some(true));
-    ctx.staff_mark(&note, true).await;
-    ctx.staff_mark(&note, false).await;
-    let free = ctx.asking(&note).await;
-    assert_eq!(charge(&note, first, 4, true).await, None, "it asked anew");
-    assert_eq!(charge(&note, free, 4, true).await, Some(true));
-    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [3]);
-    // What its author chooses is charged from the start.
-    ctx.share(&alice, &note, &all(PUBLIC)).await;
-    assert_eq!(charge(&note, ctx.asking(&note).await, 1, true).await, Some(true));
-    assert_eq!(std::mem::take(&mut *counted.lock().unwrap()), [1]);
+    // Also one that failed, and that keeps why until then.
+    ctx.is_removed_and_asked_again(&bob, &alice, &note).await;
+    ctx.answered(&note, Outcome::Failed(NOTE_ANSWER_FAILURE_LIMITED)).await;
+    assert!(ctx.answer_for(Some(&alice), &note).await.unwrap().can_ask_again);
+    assert!(!ctx.answer_for(Some(&bob), &note).await.unwrap().can_ask_again);
+    let asked = ctx.ask_again(&alice, &note).await.unwrap().bot_answer;
+    assert!(asked.state == NOTE_ANSWER_STATE_ASKED && asked.failure == NOTE_ANSWER_FAILURE_UNSPECIFIED);
+
+    // A note that asks nothing has nothing to ask again.
+    assert!(ctx.ask_again(&alice, &ctx.post(&alice, "ひとりごと").await).await.unwrap().bot_answer.is_unset());
 }

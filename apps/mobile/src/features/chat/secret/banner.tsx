@@ -1,6 +1,6 @@
 import type { chat } from "@tokuly/api";
 import { peerOf } from "@tokuly/core/chat";
-import { membersOf } from "@tokuly/secret-talk/client";
+import { peopleOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,7 +54,7 @@ export function SecretBanner({
           testID="secret-retry"
           size="sm"
           variant="secondary"
-          onPress={() => secretTalks.sync(conversation.id, membersOf(conversation), myId)}
+          onPress={() => secretTalks.sync(conversation.id, peopleOf(conversation), myId)}
         >
           {t("secret.retry")}
         </Button>

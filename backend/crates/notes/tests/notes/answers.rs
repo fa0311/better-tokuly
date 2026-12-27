@@ -210,7 +210,7 @@ async fn why_it_failed_and_what_was_left_out_the_asker_alone_is_told() {
 }
 
 #[tokio::test]
-async fn an_edit_of_the_words_asks_anew_and_one_of_anything_else_leaves_the_answer() {
+async fn an_edit_of_the_words_removes_the_answer_and_one_of_anything_else_leaves_the_answer() {
     let ctx = start().await;
     let bot = Bot::of(&ctx).await;
     let alice = ctx.member("alice").await;
@@ -232,7 +232,12 @@ async fn an_edit_of_the_words_asks_anew_and_one_of_anything_else_leaves_the_answ
     assert_eq!(note.bot_answer.text, "最初の答え", "it answers the same words");
 
     let note = ctx.edited(&alice, &note, |request| request.text = format!("{}べつのこと", bot.at)).await;
-    assert_eq!((note.bot_answer.state.as_known(), note.bot_answer.text.as_str()), (Some(NOTE_ANSWER_STATE_ASKED), ""));
+    assert_eq!(
+        (note.bot_answer.state.as_known(), note.bot_answer.text.as_str()),
+        (Some(NOTE_ANSWER_STATE_REMOVED), "")
+    );
+    assert_eq!(ctx.askings(&note).await.len(), 1, "nothing is asked by itself");
+    ctx.ask_again(&alice, &note).await.unwrap();
     let askings = ctx.askings(&note).await;
     assert!(askings.len() == 2 && askings[0] < askings[1], "{askings:?}");
     assert!(ctx.notes.question_of(id(&note.id), askings[0]).await.unwrap().is_none());
@@ -245,6 +250,8 @@ async fn an_edit_of_the_words_asks_anew_and_one_of_anything_else_leaves_the_answ
 
     let note = ctx.edited(&alice, &note, |request| request.text = "ひとりごと".into()).await;
     assert!(note.bot_answer.is_unset(), "it asks nobody any more");
+    let note = ctx.edited(&alice, &note, |request| request.text = format!("{}やっぱり聞く", bot.at)).await;
+    assert_eq!(note.bot_answer.state.as_known(), Some(NOTE_ANSWER_STATE_ASKED), "it asks for the first time");
 }
 
 #[tokio::test]

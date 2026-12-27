@@ -16,8 +16,9 @@ use tokuly_social::events::BlockChanged;
 use crate::{
     Notes,
     events::{
-        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, NOTE_ANSWER_REMOVED, NOTE_ASKED, NoteAnswerRemoved, NoteAsked, STORY_EXPIRED,
-        StoryExpired, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, NOTE_ANSWER_REMOVED, NOTE_ASKED,
+        NoteAnswerRemoved, NoteAsked, STORY_EXPIRED, StoryExpired, USER_BANNED, USER_BLOCKED, USER_DELETED,
+        USER_UNBANNED,
     },
     posting::{AntennaMatch, AntennaMatchJob, PostNotify, PostNotifyJob},
 };

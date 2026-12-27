@@ -148,7 +148,7 @@ impl Chat {
         .fetch_all(&core.db)
         .await?;
         for (conversation_id, conversation_kind) in memberships {
-            if matches!(conversation_kind, kind::GROUP | kind::ANONYMOUS) {
+            if matches!(conversation_kind, kind::GROUP | kind::ANONYMOUS | kind::SECRET_GROUP) {
                 let mut tx = core.db.begin().await?;
                 let Some(mut conv) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
                     continue;

@@ -88,9 +88,7 @@ mod view_once;
 mod workers;
 
 pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};
-pub use assist::notes::{
-    BotNote, BotNoteJob, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered,
-};
+pub use assist::notes::{BotNote, BotNoteJob, NoteAbove, NoteAnswered, NoteQuestion, NoteQuestions, NoteUnanswered};
 pub use assist::tools::{BotLookup, Fits, Found, NoArguments, Rest, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;

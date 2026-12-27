@@ -93,6 +93,7 @@ export {
   canWrite,
   compareConversations,
   countsAsUnread,
+  hasLeft,
   isGroup,
   isListed,
   isMuted,

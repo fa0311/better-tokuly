@@ -14,10 +14,7 @@
 //! and the suspension of its author ([`crate::authors`]), a takedown and its end.
 //! They hold for the note and for the author's own notes it was read from alike.
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokuly_core::{
-    adults_only::Following,
-    prelude::*,
-};
+use tokuly_core::{adults_only::Following, prelude::*};
 
 use crate::{
     answers,
