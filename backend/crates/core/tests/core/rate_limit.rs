@@ -19,6 +19,16 @@ async fn cache() -> Cache {
     cache
 }
 
+/// What was counted before a release counts after it: a key that changes gives everybody a fresh start.
+#[test]
+fn the_keys_in_valkey_stay_as_they_are() {
+    assert_eq!(limits::SIGNIN_IP.key("192.0.2.1"), "rl:signin:ip:192.0.2.1");
+    assert_eq!(limits::NOTES_POST.key(7), "rl:notes:post:7");
+    assert_eq!(limits::DEV_WEBHOOK_OUT.key("7:a.example"), "rl:dev-webhook-out:7:a.example");
+    assert_eq!(limits::MATCH_CONTACTS_DISTINCT.key(7), "rl:match-contacts-distinct:7");
+    assert_eq!(limits::ALL_USER.key("7:29"), "rl:all:user:7:29");
+}
+
 #[tokio::test]
 async fn a_window_allows_its_hits_and_refuses_the_next() {
     let cache = cache().await;

@@ -132,7 +132,9 @@ Rate-limit anything one account can repeat to hurt others or the server:
 `core.cache.rate_limit(limits::NOTES_POST, user_id, max, window).await?`. Each limit is an entry of
 `core/src/limits/list.rs`, under one of two kinds that say what happens while Valkey cannot count: `refuses` for what
 protects an account, money or somebody else's server (outbound calls), `lets_through` for everything else. Nothing at
-the call decides it again; a limit `rate_limit` cannot express counts through `Cache::counted`. For per-address limits use `ctx.client().ip`: the
+the call decides it again; a limit `rate_limit` cannot express counts through `Cache::counted`. It is decided for each
+call, with no circuit breaker: what lets through waits half a second for the count (the overall limits 50 ms), what
+refuses as long as any command. For per-address limits use `ctx.client().ip`: the
 TCP peer, or the client named in `X-Forwarded-For` when the peer is a trusted proxy
 (`tokuly_core::proxies`). The auth middleware also counts every RPC per account, address and IPv6 /48
 (`tokuly_core::request_limits`): a floor, not a replacement for your own limit. `TOKULY_RATE_LIMITS=false`

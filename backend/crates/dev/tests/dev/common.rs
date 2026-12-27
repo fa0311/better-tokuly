@@ -42,7 +42,7 @@ pub struct Ctx {
     pub images: Arc<FakeImages>,
     pub notices: Arc<FakeNotices>,
     http: axum::Router,
-    ip: IpAddr,
+    pub ip: IpAddr,
 }
 
 /// The defaults, except that webhooks may reach the local test receiver.

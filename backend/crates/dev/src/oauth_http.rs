@@ -69,6 +69,15 @@ fn too_many_requests() -> Response {
     refusal(StatusCode::TOO_MANY_REQUESTS, ErrorCode::SlowDown, "too many requests")
 }
 
+/// The limit cannot count ([`tokuly_core::limits`]). RFC 7009 section 2.2.1
+/// has a client try again after this answer, when `Retry-After` says.
+fn uncounted() -> Response {
+    let mut response =
+        refusal(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::TemporarilyUnavailable, "try again in a moment");
+    response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+    response
+}
+
 fn server_error() -> Response {
     refusal(StatusCode::INTERNAL_SERVER_ERROR, ErrorCode::ServerError, "the request could not be processed")
 }
@@ -79,9 +88,7 @@ async fn limit(dev: &Dev, client: &Option<Extension<ClientMeta>>, limit: Limit, 
     match dev.core.cache.rate_limit(limit, ip, max, Duration::from_secs(60)).await {
         Ok(()) => Ok(()),
         Err(error) if error.code == connectrpc::ErrorCode::ResourceExhausted => Err(too_many_requests()),
-        Err(_) => {
-            Err(refusal(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::TemporarilyUnavailable, "try again in a moment"))
-        }
+        Err(_) => Err(uncounted()),
     }
 }
 

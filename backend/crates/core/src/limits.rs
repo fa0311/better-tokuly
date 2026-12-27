@@ -12,6 +12,10 @@
 //! - Every other one **lets the call through**: a guard of the product must
 //!   not take the product down with it.
 //!
+//! It is decided for each call: every call asks Valkey, also right after one
+//! that got no answer, so limits count again with the first answer. A Valkey
+//! that answers but lost its counts is no outage: they start anew.
+//!
 //! Either way it is logged, once a minute per limit, and counted
 //! (`tokuly.limits.uncounted`). All counting goes through [`Cache::counted`],
 //! so that nothing else decides this; a caller only sees a refusal or none.
@@ -268,6 +272,7 @@ mod tests {
         "devlogin:ip",
         "devpoll",
         "email-change",
+        "export",
         "handoff",
         "handoff:ip",
         "link-check-new",
@@ -297,6 +302,8 @@ mod tests {
         "media:remote-image-host",
         "media:remote-video-host",
         "media:text-walk",
+        // notify
+        "push-test",
         // quest
         "quest:claim",
         "quest:restore",
