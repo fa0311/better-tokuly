@@ -402,7 +402,8 @@ ID: redriving it is how a consumer that failed still erases its part.
 Each worker reports the backlog as OTLP metrics (`tokuly.outbox.oldest_age`, `tokuly.consumer.pending`,
 `tokuly.consumer.unacknowledged`, `tokuly.consumer.oldest_age`, `tokuly.consumer.blocked_age`,
 `tokuly.dead_letters`; `tokuly_core::backlog`) and is healthy while its
-outbox relay runs (`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
+outbox relay runs: it got through a round, or stood by for another worker's, in the last 30 seconds
+(`TOKULY_WORKER_HEALTH_LISTEN`, `/healthz`).
 
 ## Changing a payload
 

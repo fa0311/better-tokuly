@@ -58,12 +58,15 @@ function HostRow({
   host,
   proved,
   note,
+  hint,
   ask,
 }: {
   /** In ASCII, as the server has it. */
   host: string;
   proved: boolean;
   note?: string;
+  /** What else may be the reason when the host is not proved, whatever it answered. */
+  hint?: string;
   ask(): Promise<Challenged>;
 }) {
   const { t } = useTranslation("dev");
@@ -112,15 +115,27 @@ function HostRow({
           )
         }
       >
-        {challenge.data && <Outcome {...challenge.data} />}
+        {challenge.data && <Outcome {...challenge.data} hint={hint} />}
       </Dialog>
     </>
   );
 }
 
-/** What came of asking, and what to do about it. */
-function Outcome({ result, attempt, retryAt }: Challenged) {
+/** What a host that is not proved may have done. */
+const FAILURES = [
+  dev.WebhookChallengeResult.NO_ANSWER,
+  dev.WebhookChallengeResult.STATUS_NOT_OK,
+  dev.WebhookChallengeResult.HEADER_MISSING,
+  dev.WebhookChallengeResult.HEADER_WRONG,
+] as const;
+
+/**
+ * What came of asking, and what to do about it. Asked again, a host may fail in another way: every
+ * way takes the same room, so what is under it stays.
+ */
+function Outcome({ result, attempt, retryAt, hint }: Challenged & { hint?: string | undefined }) {
   const { t } = useTranslation("dev");
+  const attemptText = useAttemptText();
   const zone = useAccountTimeZone();
   if (result === dev.WebhookChallengeResult.PASSED)
     return <p className="text-sm leading-relaxed">{t("webhooks.host.results.1")}</p>;
@@ -135,15 +150,15 @@ function Outcome({ result, attempt, retryAt }: Challenged) {
   return (
     <div className="flex flex-col gap-4" role="status">
       <Notice tone="danger">
-        <p>{t(`webhooks.host.results.${result || dev.WebhookChallengeResult.NO_ANSWER}`)}</p>
-        {result === dev.WebhookChallengeResult.STATUS_NOT_OK && (
-          <p className="mt-1 font-mono text-xs">HTTP {attempt?.statusCode}</p>
-        )}
-        {result === dev.WebhookChallengeResult.NO_ANSWER && attempt?.error && (
-          <p className="mt-1 font-mono text-xs">{attempt.error}</p>
-        )}
+        <p className="mb-1 min-h-4 font-mono text-xs break-words">
+          {attempt && attemptText(attempt)}
+        </p>
+        <SteadyText others={FAILURES.map((failure) => t(`webhooks.host.results.${failure}`))}>
+          {t(`webhooks.host.results.${result || dev.WebhookChallengeResult.NO_ANSWER}`)}
+        </SteadyText>
       </Notice>
       <p className="text-sm leading-relaxed text-ink-soft">{t("webhooks.host.how")}</p>
+      {hint && <p className="text-sm leading-relaxed text-ink-soft">{hint}</p>}
       <CodeBlock
         code={WEBHOOK_CHALLENGE_EXAMPLE}
         language="ts"
@@ -232,6 +247,7 @@ export function AppWebhookHosts({ appId, disabled }: { appId: string; disabled: 
                 host={row.host}
                 proved={row.provedAt !== undefined}
                 note={t("webhooks.host.count", { count: row.webhookCount })}
+                hint={t("webhooks.host.ownWebhook")}
                 ask={async () => {
                   const answer = await appClient().proveAppWebhookHost({ appId, host: row.host });
                   void queryClient.invalidateQueries({ queryKey: keys.appWebhookHosts(appId) });

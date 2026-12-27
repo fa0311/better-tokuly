@@ -138,6 +138,7 @@ export default {
       gpx: "GPX",
       unknown: "File",
     },
+    broughtInBy: "Brought in by {{name}}",
     progressLabel: "Reading progress",
     points: "{{count}} points read",
     summary: "Unlocked {{cells}} new cells, {{countries}} countries and {{regions}} regions!",

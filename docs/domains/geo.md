@@ -74,6 +74,12 @@ their ghost rule.
   (`ListPlaceSuggestions`; `CreatePlace` or `DismissPlaceSuggestion` retire one; someone else's is
   `SUGGESTION_NOT_FOUND`). One import queued or reading per account; limits on points, cells, visits and suggestions
   fail with `IMPORT_TOO_LARGE`. `DeleteHistory` with footprints also deletes imported cells first reached in range.
+  A token brings history in with `geo:import`, a scope of its own that no bot holds (the upload itself takes
+  `media:write`). `geo_imports.access_id` is the access that started an import: a token lists, follows, cancels and
+  undoes only its own access's (`IMPORT_NOT_FOUND` otherwise), and the same file from another access is an import of its
+  own. The person, in a session, has them all and sees what brought each in (`Import.brought_in_by`); an import stays
+  when the access that started it ends. Only the person shows one to friends (`SetImportShared`, and `shared` in
+  `StartImport`: `SESSION_REQUIRED`). The limits are the account's, whatever starts the import.
 
 ### Ghost mode: what a viewer may learn
 
