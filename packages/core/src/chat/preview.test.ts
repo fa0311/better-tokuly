@@ -5,10 +5,9 @@ import { make } from "../testing/make";
 import { account } from "../testing/person";
 import { whoIs } from "./person";
 import { chatSentences, type Reader } from "./preview";
+import { groupTitle } from "./title";
 
-const { callText, groupTitle, miniAppLink, previewText, replyText, systemText } = chatSentences(
-  testI18n(),
-);
+const { callText, miniAppLink, previewText, replyText, systemText } = chatSentences(testI18n());
 
 const ME = "me";
 /** Whom the sentences are written for. */
@@ -108,7 +107,7 @@ describe("what a group is called", () => {
   const group = (extra: MessageInitShape<typeof chat.ConversationSchema>) =>
     make(chat.ConversationSchema, { kind: chat.ConversationKind.SECRET_GROUP }, extra);
   const title = (conversation: chat.Conversation) =>
-    groupTitle(conversation, ME, ({ displayName }) => displayName);
+    groupTitle(testI18n(), conversation, ME, ({ displayName }) => displayName);
 
   it("is its name, or the others in it with how many more there are", () => {
     const members = [account("aoi", "あおい"), account(ME, "わたし"), account("ren", "れん")];

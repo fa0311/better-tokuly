@@ -201,6 +201,7 @@ export {
   withReaction,
   withUpdated,
 } from "./timeline";
+export { groupTitle } from "./title";
 export {
   isUnread,
   markRead,

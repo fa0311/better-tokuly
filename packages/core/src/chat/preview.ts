@@ -2,8 +2,8 @@ import { chat, type common, media, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { byteSize } from "../format/bytes";
 import { type NamedLink, textInLine } from "../link-cards";
-import { isSecret, type WhyNotWrite } from "./model";
-import { accountOf, personId, type Shown, type Who } from "./person";
+import type { WhyNotWrite } from "./model";
+import { personId, type Shown, type Who } from "./person";
 import { chatTimes, playTime } from "./text";
 
 /** Who a sentence is written for: "you" is them, and `who` says how they know the others. */
@@ -56,28 +56,6 @@ export function chatSentences(i18n: I18n) {
       names: names.slice(0, 2).join(t("people.separator")),
       count: names.length - 2,
     });
-  }
-
-  /**
-   * What a group is called: its name or, where it has none, the others in it. `nameOf` is how the
-   * reader's app calls somebody.
-   */
-  function groupTitle(
-    conversation: chat.Conversation,
-    myId: string,
-    nameOf: (user: common.UserSummary) => string,
-  ): string {
-    if (conversation.name) return conversation.name;
-    // The conversation brings its first few members, and how many there are.
-    const names = conversation.members.flatMap((member) => {
-      const user = accountOf(member);
-      return user && user.id !== myId ? [nameOf(user)] : [];
-    });
-    if (names.length === 0)
-      return t(isSecret(conversation) ? "secret.group.title" : "group.unnamed");
-    const all = names.join(t("people.separator"));
-    const more = conversation.memberCount - 1 - names.length;
-    return more > 0 ? t("people.andMore", { names: all, count: more }) : all;
   }
 
   /** A notice from the server, in the language the app is shown in (or whichever it has). */
@@ -350,7 +328,6 @@ export function chatSentences(i18n: I18n) {
 
   return {
     nameOf,
-    groupTitle,
     disappearingTimeText,
     slowModeText,
     closedText,

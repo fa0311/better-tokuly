@@ -43,7 +43,7 @@ function usePeople(query: string) {
 export function NewChatScreen() {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id;
-  const { has: secretTalks } = useFeature("secretTalkEnabled");
+  const { has: secretTalks, reading } = useFeature("secretTalkEnabled");
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -113,6 +113,7 @@ export function NewChatScreen() {
                   tint="bg-sun"
                   title={t("secret.group.createTitle")}
                   lead={t("secret.group.createLead")}
+                  reading={reading}
                   refused={secretTalks === "unknown" ? t("toast.featureUnknown") : undefined}
                   onPress={() => router.push("/new-secret-group")}
                 />
@@ -152,6 +153,7 @@ function KindCard({
   tint,
   title,
   lead,
+  reading = false,
   refused,
   onPress,
   testID,
@@ -160,6 +162,8 @@ function KindCard({
   tint: string;
   title: string;
   lead: string;
+  /** The server has not said yet whether it has them: the room is kept, unseen. */
+  reading?: boolean;
   /** Why it cannot be made now, said when it is tapped. */
   refused?: string;
   onPress(): void;
@@ -172,8 +176,11 @@ function KindCard({
       accessibilityRole="button"
       accessibilityState={{ disabled: refused !== undefined }}
       accessibilityHint={refused}
+      accessibilityElementsHidden={reading}
+      importantForAccessibility={reading ? "no-hide-descendants" : "auto"}
+      pointerEvents={reading ? "none" : "auto"}
       onPress={() => (refused ? toast(refused) : onPress())}
-      className={`mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2 ${refused ? "opacity-55" : ""}`}
+      className={`mx-4 my-2 flex-row items-center gap-3 rounded-2xl border-2 border-ink bg-surface px-4 py-3 active:bg-surface-2 ${reading ? "opacity-0" : refused ? "opacity-55" : ""}`}
     >
       <View className={`size-11 items-center justify-center rounded-2xl ${tint}`}>
         <Icon size={22} color={INK_ON_BRIGHT} />

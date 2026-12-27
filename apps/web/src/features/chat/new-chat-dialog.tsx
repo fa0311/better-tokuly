@@ -102,7 +102,7 @@ function StartDirect({
   const [debounced, setDebounced] = useState("");
   const [starting, setStarting] = useState(false);
   const openDirect = useOpenDirect();
-  const { has: secretTalks } = useFeature("secretTalkEnabled");
+  const { has: secretTalks, reading } = useFeature("secretTalkEnabled");
   const secretNotYet = secretTalks === "unknown" ? t("toast.featureUnknown") : undefined;
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim().replace(/^@/, "")), 250);
@@ -162,6 +162,7 @@ function StartDirect({
               tint="bg-sun"
               title={t("secret.group.createTitle")}
               lead={t("secret.group.createLead")}
+              reading={reading}
               refused={secretNotYet}
               onClick={() => onGroup("secret")}
             />
@@ -227,6 +228,7 @@ function KindButton({
   tint,
   title,
   lead,
+  reading = false,
   refused,
   onClick,
 }: {
@@ -234,6 +236,8 @@ function KindButton({
   tint: string;
   title: string;
   lead: string;
+  /** The server has not said yet whether it has them: the room is kept, unseen. */
+  reading?: boolean;
   /** Why it cannot be made now, said when it is tapped. */
   refused?: string;
   onClick(): void;
@@ -246,7 +250,7 @@ function KindButton({
       onClick={() => (refused ? void toast(refused) : onClick())}
       className={cn(
         "pressable sticker flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left",
-        refused && "opacity-55",
+        reading ? "invisible" : refused && "opacity-55",
       )}
     >
       <span

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { type chat, social } from "@tokuly/api";
-import { isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
+import { groupTitle, isGroup, peerOf, personasQuery, type Who, whoIs } from "@tokuly/core/chat";
 import { friendQueries } from "@tokuly/core/friends";
 import { useCallback, useMemo } from "react";
 import { useNameOf, useNewest } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { conversationClient } from "./api";
 import { useLive } from "./live";
-import { groupTitle } from "./preview";
 
 export { matchesQuery } from "@tokuly/core/chat";
 
@@ -56,7 +56,7 @@ export function useTitleOf() {
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       isGroup(conversation)
-        ? groupTitle(conversation, myId, (user) => nameOf({ user }))
+        ? groupTitle(i18n, conversation, myId, (user) => nameOf({ user }))
         : nameOf({ user: peerOf(conversation, myId) }),
     [nameOf],
   );

@@ -26,6 +26,7 @@ const openDirect = jest.fn();
 const startSecretGroup = jest.fn();
 /** What the server says it has. */
 let capabilities: chat.Capabilities;
+const readCapabilities = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
   capabilities = create(chat.CapabilitiesSchema, {
@@ -33,6 +34,7 @@ beforeEach(() => {
     maxGroupMembers: 100,
     maxSecretGroupMembers: 2,
   });
+  readCapabilities.mockImplementation(async () => ({ capabilities }));
   startSecretGroup.mockImplementation(async () => ({ conversation: { id: "s1" } }));
   createGroup.mockImplementation(async () => ({ conversation: { id: "g1" } }));
   openDirect.mockImplementation(async () => ({ conversation: { id: "d1" } }));
@@ -58,7 +60,7 @@ beforeEach(() => {
       createGroup,
       openDirect,
       startSecretGroup,
-      getCapabilities: async () => ({ capabilities }),
+      getCapabilities: () => readCapabilities(),
     }),
   } as never);
   useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me: {} } as never });
@@ -177,6 +179,24 @@ test("people who cannot be together are refused at the choice of them, without s
     ),
   );
   expect(router.push).not.toHaveBeenCalled();
+});
+
+test("a secret group is not in sight before the server said whether it has them", async () => {
+  let answer = () => {};
+  readCapabilities.mockReturnValue(
+    new Promise((resolve) => {
+      answer = () => resolve({ capabilities });
+    }),
+  );
+  await show(<NewChatScreen />);
+  await screen.findByTestId("new-group-open");
+  expect(screen.queryByTestId("new-secret-group-open")).toBeNull();
+  // Its room is there, so nothing moves when it comes.
+  expect(
+    screen.getByTestId("new-secret-group-open", { includeHiddenElements: true }),
+  ).toBeOnTheScreen();
+  answer();
+  expect(await screen.findByTestId("new-secret-group-open")).toBeEnabled();
 });
 
 test("a secret group is offered where the server has secret talks", async () => {
