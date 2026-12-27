@@ -36,6 +36,20 @@ describe("every address the server publishes", () => {
     if (target?.type === "web") expect(target.url).toBe(`${SERVER_URL}${address}`);
   });
 
+  it.each(PAGES.flatMap((page) => (page.atComment ? [[page.template, page] as const] : [])))(
+    "%s opens at a comment, on the same screen",
+    (_, page) => {
+      const comment = page.atComment?.slice(page.example.length) ?? "";
+      expect(comment).toMatch(/^\?comment=/);
+      const plain = targetOf(exampleOf(page));
+      expect(plain?.type).toBe("screen");
+      expect(targetOf(`${exampleOf(page)}${comment}`)).toEqual({
+        type: "screen",
+        href: `${plain?.type === "screen" ? plain.href : ""}${comment}`,
+      });
+    },
+  );
+
   it("opens where this table says: a change here is one a person sees", () => {
     expect(
       Object.fromEntries(PAGES.map((page) => [page.template, opens(exampleOf(page))])),

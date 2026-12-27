@@ -214,28 +214,40 @@ mod tests {
         assert_eq!(named_at("/join/party/abc"), Some((SUBJECT_TYPE_WATCH_PARTY, "abc".to_owned())));
     }
 
+    /// The things whose pages show comments, so that a comment there is published at its page's address.
+    const COMMENTED: &[&Thing] =
+        &[&VIDEO, &SHORT, &LIVE_STREAM, &CLIP, &PLAYLIST, &STAMP_PACK, &PLACE, &NEWS_ARTICLE, &QUESTION, &PLAN, &VLOG];
+    /// The one of them that is no entry of the table of things.
+    const COMMENTED_PAGE: &str = "/g/{handle}/events/{event}";
+    const SAMPLE_COMMENT: &str = "0190a1b2-0000-7000-8000-000000000001";
+
     /// The value the checked-in list fills every variable with.
     const SAMPLE: &str = "aB3-x_9";
+
+    /// An entry as the checked-in list has it; `atComment` is the page opened at a comment, where it shows them.
+    fn entry(template: &str, path: &PagePath, web_only: bool, commented: bool) -> serde_json::Value {
+        serde_json::json!({
+            "template": template,
+            "example": path.as_str(),
+            "webOnly": web_only,
+            "atComment": commented.then(|| path.at_comment(SAMPLE_COMMENT)),
+        })
+    }
 
     fn published() -> String {
         let mut entries: Vec<serde_json::Value> = PUBLISHED
             .iter()
             .map(|thing| {
-                serde_json::json!({
-                    "template": thing.template(),
-                    "example": thing.path(SAMPLE).as_str(),
-                    "webOnly": false,
-                })
+                let path = thing.path(SAMPLE);
+                let commented = COMMENTED.iter().any(|other| other.at == thing.at);
+                entry(&thing.template(), &path, false, commented)
             })
             .collect();
         entries.extend(list::all().map(|page| {
             let values: Vec<(&'static str, String)> =
                 page.takes.iter().map(|name| (*name, SAMPLE.to_owned())).collect();
-            serde_json::json!({
-                "template": page.template,
-                "example": path::expand(page.template, &values).as_str(),
-                "webOnly": page.shown == list::Shown::WebOnly,
-            })
+            let path = path::expand(page.template, &values);
+            entry(page.template, &path, page.shown == list::Shown::WebOnly, page.template == COMMENTED_PAGE)
         }));
         format!("{}\n", serde_json::to_string_pretty(&entries).expect("the list is JSON"))
     }
