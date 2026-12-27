@@ -11,16 +11,13 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
     api_tokens::{ApiTokenKind, Scopes},
-    events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
 use tokuly_proto::dev::*;
 
 use crate::{
-    Dev, clean_name,
-    events::TokenEvent,
-    lock_limit, scopes,
+    Dev, clean_name, lock_limit, scopes,
     secrets::{self, SecretKind},
 };
 
@@ -29,8 +26,6 @@ const MAX_PAGE_SIZE: i64 = 100;
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct TokenRow {
     pub id: Uuid,
-    pub kind: String,
-    pub user_id: Uuid,
     pub name: String,
     pub hint: String,
     pub scopes: Vec<String>,
@@ -42,7 +37,7 @@ pub(crate) struct TokenRow {
 
 macro_rules! token_columns {
     () => {
-        "id, kind, user_id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
+        "id, name, hint, scopes, expires_at, last_used_at, last_used_ip, created_at"
     };
 }
 
@@ -146,8 +141,6 @@ impl Dev {
         .bind(expires_at)
         .fetch_one(&mut *tx)
         .await?;
-        let event = TokenEvent { token_id: row.id, user_id: row.user_id, kind: kind.to_owned(), reason: String::new() };
-        events::emit(&mut *tx, "dev.token.created", Key::of("token", row.id), Some(new.created_by), &event).await?;
         Ok((row, secret))
     }
 
@@ -160,11 +153,10 @@ impl Dev {
         filter: &'static str,
         id: Uuid,
         reason: &str,
-        actor: Option<Uuid>,
         made_before: Option<Time>,
     ) -> AppResult<Vec<TokenRow>> {
         let mut tx = self.core.db.begin().await?;
-        let rows = Self::revoke_tokens_in(&mut tx, filter, id, reason, actor, made_before).await?;
+        let rows = Self::revoke_tokens_in(&mut tx, filter, id, reason, made_before).await?;
         tx.commit().await?;
         let (hashes, tokens): (Vec<String>, Vec<TokenRow>) = rows.into_iter().unzip();
         self.forget_tokens(&hashes).await;
@@ -172,14 +164,13 @@ impl Dev {
     }
 
     /// The revocation of [`Self::revoke_tokens_where`] on a transaction of
-    /// the caller's, with its events; returns each token's hash and row. The
+    /// the caller's; returns each token's hash and row. The
     /// caller forgets the hashes ([`Self::forget_tokens`]) after the commit.
     pub(crate) async fn revoke_tokens_in(
         tx: &mut sqlx::PgConnection,
         filter: &'static str,
         id: Uuid,
         reason: &str,
-        actor: Option<Uuid>,
         made_before: Option<Time>,
     ) -> AppResult<Vec<(String, TokenRow)>> {
         let rows: Vec<(String, TokenRow)> = sqlx::query_as::<_, RevokedRow>(sqlx::AssertSqlSafe(format!(
@@ -195,15 +186,6 @@ impl Dev {
         .into_iter()
         .map(|row| (row.token_hash, row.token))
         .collect();
-        for (_, token) in &rows {
-            let event = TokenEvent {
-                token_id: token.id,
-                user_id: token.user_id,
-                kind: token.kind.clone(),
-                reason: reason.to_owned(),
-            };
-            events::emit(&mut *tx, "dev.token.revoked", Key::of("token", token.id), actor, &event).await?;
-        }
         Ok(rows)
     }
 
@@ -215,15 +197,15 @@ impl Dev {
              ORDER BY id LIMIT 500)";
         let (mut after, mut revoked) = (Uuid::nil(), 0);
         loop {
-            let batch = self.revoke_tokens_where(NEXT_BATCH, after, "operator", None, Some(made_before)).await?;
+            let batch = self.revoke_tokens_where(NEXT_BATCH, after, "operator", Some(made_before)).await?;
             let Some(last) = batch.iter().map(|token| token.id).max() else { return Ok(revoked) };
             (after, revoked) = (last, revoked + batch.len() as u64);
         }
     }
 
     /// Revokes one token on its owner's say-so.
-    pub(crate) async fn revoke_token(&self, token_id: Uuid, actor: Uuid) -> AppResult<Option<TokenRow>> {
-        Ok(self.revoke_tokens_where("id = $1", token_id, "owner", Some(actor), None).await?.pop())
+    pub(crate) async fn revoke_token(&self, token_id: Uuid) -> AppResult<Option<TokenRow>> {
+        Ok(self.revoke_tokens_where("id = $1", token_id, "owner", None).await?.pop())
     }
 
     /// Revokes every token `user_id` created — their own and their bots' —
@@ -234,7 +216,7 @@ impl Dev {
         reason: &str,
         made_before: Option<Time>,
     ) -> AppResult<usize> {
-        Ok(self.revoke_tokens_where("created_by = $1", user_id, reason, None, made_before).await?.len())
+        Ok(self.revoke_tokens_where("created_by = $1", user_id, reason, made_before).await?.len())
     }
 
     /// Revokes the tokens `creator` made under another password than the one
@@ -261,15 +243,6 @@ impl Dev {
         .bind(self.password_marks(password.as_deref()))
         .fetch_all(&mut *tx)
         .await?;
-        for row in &rows {
-            let event = TokenEvent {
-                token_id: row.token.id,
-                user_id: row.token.user_id,
-                kind: row.token.kind.clone(),
-                reason: "password_changed".to_owned(),
-            };
-            events::emit(&mut *tx, "dev.token.revoked", Key::of("token", row.token.id), None, &event).await?;
-        }
         tx.commit().await?;
         let hashes: Vec<String> = rows.into_iter().map(|row| row.token_hash).collect();
         self.forget_tokens(&hashes).await;
@@ -283,7 +256,7 @@ impl Dev {
         reason: &str,
         made_before: Option<Time>,
     ) -> AppResult<usize> {
-        Ok(self.revoke_tokens_where("user_id = $1", user_id, reason, None, made_before).await?.len())
+        Ok(self.revoke_tokens_where("user_id = $1", user_id, reason, made_before).await?.len())
     }
 
     /// The live tokens of `kind` acting as `user_id`, newest first.
@@ -410,7 +383,7 @@ impl TokenService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let token = self.owned_token(parse_id(request.token_id)?, user_id, "pat").await?;
-            self.revoke_token(token.id, user_id).await?;
+            self.revoke_token(token.id).await?;
             let attrs = serde_json::json!({ "token_id": token.id, "name": token.name });
             self.identity.log_security_event(user_id, "API_TOKEN_REVOKED", &ctx.client(), "", attrs).await;
             ok(RevokeTokenResponse::default())

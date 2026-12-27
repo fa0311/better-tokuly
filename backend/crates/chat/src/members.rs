@@ -13,7 +13,7 @@ use crate::{
     access::{self, Access, conversation_not_found},
     calls::CallChange,
     conversations::{delete_conversation, ensure_group, not_allowed},
-    events::{MEMBER_JOINED, MEMBER_LEFT, MemberJoined, MemberLeft},
+    events::{MEMBER_LEFT, MemberLeft},
     invites,
     model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
     notices,
@@ -149,14 +149,6 @@ impl Chat {
         let mut posted = vec![self.post(&mut tx, &mut conv, Draft::system(payload)).await?];
         posted.extend(self.turn_off_for_tx(&mut tx, &mut conv, &stays_on).await?);
         for member in &new {
-            events::emit(
-                &mut *tx,
-                MEMBER_JOINED,
-                Key::of("conversation", conversation_id),
-                Some(user_id),
-                &MemberJoined { conversation_id, user_id: *member, added_by: Some(user_id) },
-            )
-            .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*member, &adder, user_id, &conv)).await?;
         }
         tx.commit().await?;

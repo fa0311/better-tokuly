@@ -27,7 +27,6 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike as _, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use tokuly_core::{
     db, events,
@@ -127,16 +126,6 @@ pub fn reaches(visibility: i32, circle: Option<Uuid>, viewer: &Viewer) -> bool {
         Some(Visibility::VISIBILITY_CIRCLE) => tied && circle.is_some_and(|c| tie.circles.contains(&c)),
         _ => false,
     }
-}
-
-/// `identity.profile.updated`: what changed, so search and feeds can react
-/// to the parts they show.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProfileUpdated {
-    pub user_id: Uuid,
-    /// Groups that changed: `mbti`, `blood_type`, `pronouns`, `long_bio`,
-    /// `theme`, `visibility`, `oshi`, `tags`, `links`, `qa_cards`, `pinned_song`.
-    pub changed: Vec<String>,
 }
 
 // ───────────────────────────── prompts ─────────────────────────────
@@ -930,7 +919,7 @@ impl Identity {
             replace_cards(&mut tx, user_id, cards).await?;
         }
         if !changed.is_empty() {
-            emit_profile_updated(&mut tx, user_id, &changed).await?;
+            emit_user_updated(&mut tx, user_id).await?;
         }
         if links_to_check {
             jobs::enqueue(&mut tx, CheckLinks, &LinkCheckJob { user_id, again: false }, EnqueueOptions::default())
@@ -956,7 +945,7 @@ impl Identity {
             .bind(json)
             .execute(&mut *tx)
             .await?;
-        emit_profile_updated(&mut tx, user_id, &["pinned_song"]).await?;
+        emit_user_updated(&mut tx, user_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -973,13 +962,9 @@ async fn lock_extras(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-async fn emit_profile_updated(tx: &mut PgConnection, user_id: Uuid, changed: &[&str]) -> AppResult<()> {
-    let payload = ProfileUpdated { user_id, changed: changed.iter().map(|c| (*c).to_owned()).collect() };
-    events::emit(&mut *tx, "identity.profile.updated", Key::of("user", user_id), Some(user_id), &payload).await?;
-    // The account's public face changed: search rebuilds its document on this.
-    events::emit(&mut *tx, "identity.user.updated", Key::of("user", user_id), Some(user_id), &UserRef { user_id })
-        .await?;
-    Ok(())
+/// The account's public face changed: search rebuilds its document on this.
+async fn emit_user_updated(tx: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    events::emit(&mut *tx, "identity.user.updated", Key::of("user", user_id), Some(user_id), &UserRef { user_id }).await
 }
 
 async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan], shown: assets::Shown) -> AppResult<()> {

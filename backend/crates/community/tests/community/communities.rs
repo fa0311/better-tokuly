@@ -44,9 +44,7 @@ async fn creating_a_community_makes_the_caller_its_owner() {
     assert_eq!(channels[0].name, "雑談");
     assert!(channels[0].can_post);
 
-    // The rest of the system hears about it.
-    assert_eq!(ctx.community_events("community.created", &community.id).await.len(), 1);
-    assert_eq!(ctx.community_events("community.member.joined", &community.id).await.len(), 1);
+    // Search finds it.
     let docs = ctx.search_changes("community", &community.id).await;
     assert_eq!(docs.last().unwrap()["doc"]["title"], "Apex部");
 

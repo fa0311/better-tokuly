@@ -455,7 +455,7 @@ impl StampStudioService for Stamp {
                 None => false,
             };
             if access::submission_needs_moderator(&pack.facts(), pack.needs_review, trusted) {
-                lifecycle::send_to_review(&mut tx, &pack, user_id).await?;
+                lifecycle::send_to_review(&mut tx, &pack).await?;
             } else {
                 lifecycle::publish(&mut tx, &pack, Approval::Automatic, Some(user_id)).await?;
             }

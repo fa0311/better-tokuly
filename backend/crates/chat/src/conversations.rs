@@ -14,7 +14,7 @@ use crate::{
     access::{self, Access, conversation_not_found},
     assist::consent::question_open,
     content,
-    events::{CONVERSATION_CREATED, ConversationCreated, MEMBER_JOINED, MemberJoined},
+    events::{CONVERSATION_CREATED, ConversationCreated},
     invites,
     model::{
         CONV, ConversationRow, MEMBER, MSG, MemberRow, MessageRow, SystemPayload, kind, request, role, unread_now,
@@ -312,14 +312,6 @@ impl Chat {
         )
         .await?;
         for other in &others {
-            events::emit(
-                &mut *tx,
-                MEMBER_JOINED,
-                Key::of("conversation", conversation_id),
-                Some(user_id),
-                &MemberJoined { conversation_id, user_id: *other, added_by: Some(user_id) },
-            )
-            .await?;
             outbound::notify(&mut *tx, &notices::added_to_group(*other, &creator, user_id, &conv)).await?;
         }
         tx.commit().await?;

@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
-use tokuly_core::{events, prelude::*};
+use tokuly_core::prelude::*;
 use tokuly_proto::{common::PageInfo, engagement::Collection};
 
 use crate::{
     Engagement,
     effects::Effects,
-    events::{BOOKMARK_CHANGED, BookmarkChanged},
     stats::{self, Counter},
     subjects::{LooseSubject, Subject, SubjectKey},
     text,
@@ -198,9 +197,6 @@ impl Engagement {
         if put(&mut tx, user_id, &default, subject.key, limit).await? {
             stats::add(&mut tx, subject.key, Some(subject.info.owner_id), Counter::Bookmark, 1).await?;
             effects.count(subject.key, Counter::Bookmark, 1);
-            let event =
-                BookmarkChanged { user_id, subject_type: subject.key.kind, subject_id: subject.key.id, saved: true };
-            events::emit(&mut *tx, BOOKMARK_CHANGED, Key::of("user", user_id), Some(user_id), &event).await?;
         }
         if let Some(named) = &named {
             put(&mut tx, user_id, named, subject.key, limit).await?;
@@ -240,8 +236,6 @@ impl Engagement {
                     let owner_id = subject.subject.as_ref().map(|subject| subject.info.owner_id);
                     stats::add(&mut tx, key, owner_id, Counter::Bookmark, -1).await?;
                     effects.count(key, Counter::Bookmark, -1);
-                    let event = BookmarkChanged { user_id, subject_type: key.kind, subject_id: key.id, saved: false };
-                    events::emit(&mut *tx, BOOKMARK_CHANGED, Key::of("user", user_id), Some(user_id), &event).await?;
                 }
                 false
             }
