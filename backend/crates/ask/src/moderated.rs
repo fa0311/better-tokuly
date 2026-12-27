@@ -93,7 +93,7 @@ pub async fn authorship_for_moderation(core: &Core, item_id: Uuid) -> AppResult<
 
 /// Site moderation only: whether `user_id` sent `item_id` or got it, and so
 /// must not be told who the other is, also when the item is gone.
-pub async fn is_party_for_moderation(core: &Core, item_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+pub async fn is_party_for_moderation(conn: &mut PgConnection, item_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1 FROM (SELECT sender_id, recipient_id FROM ask_moderated WHERE item_id = $1
@@ -104,6 +104,6 @@ pub async fn is_party_for_moderation(core: &Core, item_id: Uuid, user_id: Uuid) 
     )
     .bind(item_id)
     .bind(user_id)
-    .fetch_one(&core.db)
+    .fetch_one(conn)
     .await?)
 }

@@ -98,6 +98,7 @@ impl Admin {
         .bind(days.into_iter().collect::<Vec<_>>())
         .fetch_all(&self.core.db)
         .await?;
+        let mut conn = self.core.db.acquire().await?;
         let mut asked: HashMap<(i32, Uuid), bool> = HashMap::new();
         for (day, subject_type, subject_id) in hidden {
             if untold.0.contains(&day) {
@@ -106,7 +107,7 @@ impl Admin {
             let party = match asked.get(&(subject_type, subject_id)) {
                 Some(party) => *party,
                 None => {
-                    let party = self.is_party_to_hidden(staff.id, subject_type, subject_id).await?;
+                    let party = self.is_party_to_hidden(&mut conn, staff.id, subject_type, subject_id).await?;
                     asked.insert((subject_type, subject_id), party);
                     party
                 }

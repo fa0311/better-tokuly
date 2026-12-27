@@ -329,9 +329,9 @@ impl Admin {
     /// Whether the case hides its author and `staff` is involved in what it is about: another moderator handles it, and
     /// this one learns neither the author nor who else reported it. Reporters are people of that thread or group too,
     /// and in an anonymous group nobody is told who is in it.
-    pub(crate) async fn involved_in(&self, staff: &Staff, case: &CaseRow) -> AppResult<bool> {
+    pub(crate) async fn involved_in(&self, conn: &mut PgConnection, staff: &Staff, case: &CaseRow) -> AppResult<bool> {
         match case.subject().filter(|_| case.owner_hidden) {
-            Some((subject_type, subject_id)) => self.is_party_to_hidden(staff.id, subject_type, subject_id).await,
+            Some((subject_type, subject_id)) => self.is_party_to_hidden(conn, staff.id, subject_type, subject_id).await,
             None => Ok(false),
         }
     }
@@ -346,7 +346,7 @@ impl Admin {
         staff: &Staff,
         row: &CaseRow,
     ) -> AppResult<(ModerationCase, bool)> {
-        let involved = self.involved_in(staff, row).await?;
+        let involved = self.involved_in(&mut *self.core.db.acquire().await?, staff, row).await?;
         let reveal = !involved;
         if row.owner_hidden && reveal && row.subject_owner_id.is_some() {
             self.limit_reveals(staff, row.id).await?;

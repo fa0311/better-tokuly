@@ -221,7 +221,7 @@ impl ModerationService for Admin {
             let case = self.case(parse_id(request.case_id)?).await?;
             Self::refuse_own_case(&staff, &case)?;
             ensure!(
-                !self.involved_in(&staff, &case).await?,
+                !self.involved_in(&mut *self.core.db.acquire().await?, &staff, &case).await?,
                 denied,
                 "CONFLICT_OF_INTEREST",
                 "you are involved in this post; another moderator has to handle the case"
@@ -241,7 +241,8 @@ impl ModerationService for Admin {
             let case = self.case(parse_id(request.case_id)?).await?;
             Self::refuse_own_case(&staff, &case)?;
             let page = Page::from_view(request.page.as_option(), 100);
-            let only_by = self.involved_in(&staff, &case).await?.then_some(staff.id);
+            let only_by =
+                self.involved_in(&mut *self.core.db.acquire().await?, &staff, &case).await?.then_some(staff.id);
             self.core.staff_looks.record(&ctx, case.look(LookKind::Case)).await?;
             let (reports, info) = self.case_reports(case.id, only_by, &page).await?;
             ok(ListCaseReportsResponse { reports, page: info.into(), ..Default::default() })

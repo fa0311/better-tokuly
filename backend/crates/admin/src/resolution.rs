@@ -185,6 +185,8 @@ impl Admin {
         let case = self.lock_case(&mut *tx, case_id).await?;
         // Re-checked under the lock: another moderator may have been faster.
         ensure!(case.is_open(), precondition, "CASE_ALREADY_RESOLVED", "this case has already been resolved");
+        // So is this: the moderator may have reported it or written there since.
+        self.refuse_involved(&mut *tx, staff, &case).await?;
         let (subject_type, subject_id) = case.subject_to_act_on()?;
 
         let sanction = Sanction {
@@ -315,16 +317,17 @@ impl Admin {
             }
         }
 
+        self.limit_sanctions(staff).await?;
+        let mut tx = self.core.db.begin().await?;
         // Taking the post down tells its author, and the moderation log names
         // them: not something for a moderator who is involved in it.
         ensure!(
-            !(subject.author.hidden && self.is_party_to_hidden(staff.id, subject_type as i32, subject.id).await?),
+            !(subject.author.hidden
+                && self.is_party_to_hidden(&mut tx, staff.id, subject_type as i32, subject.id).await?),
             denied,
             "CONFLICT_OF_INTEREST",
             "you are involved in this post; another moderator has to handle it"
         );
-        self.limit_sanctions(staff).await?;
-        let mut tx = self.core.db.begin().await?;
         let removal = Removal {
             subject_type: subject_type as i32,
             subject_id: subject.id,
@@ -338,6 +341,18 @@ impl Admin {
         let action = self.remove_content(&mut tx, staff, removal).await?;
         tx.commit().await?;
         Ok(Takedown { action, resolved_case: None })
+    }
+
+    /// An anonymous post: whoever is involved in it leaves the case to another
+    /// moderator, as they would inside the community.
+    async fn refuse_involved(&self, conn: &mut PgConnection, staff: &Staff, case: &CaseRow) -> AppResult<()> {
+        ensure!(
+            !self.involved_in(conn, staff, case).await?,
+            denied,
+            "CONFLICT_OF_INTEREST",
+            "you are involved in this post; another moderator has to handle the case"
+        );
+        Ok(())
     }
 
     /// Whether `staff` may apply `resolution` to `case`. Returns the content
@@ -355,14 +370,8 @@ impl Admin {
             "CONFLICT_OF_INTEREST",
             "you cannot resolve a case about yourself or your own content"
         );
-        // An anonymous post: whoever is involved in it leaves the case to
-        // another moderator, as they would inside the community.
-        ensure!(
-            !self.involved_in(staff, case).await?,
-            denied,
-            "CONFLICT_OF_INTEREST",
-            "you are involved in this post; another moderator has to handle the case"
-        );
+        // Before anything that a refusal below would say about the author.
+        self.refuse_involved(&mut *self.core.db.acquire().await?, staff, case).await?;
         ensure!(
             !(resolution.remove_content && case.is_about_account()),
             invalid,

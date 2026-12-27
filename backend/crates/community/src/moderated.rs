@@ -181,6 +181,7 @@ impl Community {
     /// anything that is no anonymous post of this domain and no upload of one.
     pub async fn is_party_for_moderation(
         &self,
+        conn: &mut PgConnection,
         subject_type: SubjectType,
         subject_id: Uuid,
         user_id: Uuid,
@@ -200,13 +201,13 @@ impl Community {
         .bind(user_id)
         .bind(THREAD as i32)
         .bind(REPLY as i32)
-        .fetch_all(&self.core.db)
+        .fetch_all(&mut *conn)
         .await?;
         for post in posts {
             if post.there || post.author_id == Some(user_id) {
                 return Ok(true);
             }
-            if self.is_party(user_id, post.thread_id, post.author_id).await? {
+            if self.is_party(&mut *conn, user_id, post.thread_id, post.author_id).await? {
                 return Ok(true);
             }
         }
