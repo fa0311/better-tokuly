@@ -293,14 +293,23 @@ describe("the day's listing", () => {
   it("changes with every event the map's other listings change with", async () => {
     const { queryClient, query } = read(3);
     await queryClient.fetchQuery(query);
-    applyFeedEvent(queryClient, { case: "goneWhereId", value: "w-p2" });
+    applyFeedEvent(queryClient, {
+      event: { case: "goneWhereId", value: "w-p2" },
+      goneReadNumber: 0n,
+    });
     expect(held(queryClient)).toEqual(["p1", "p3"]);
     applyFeedEvent(queryClient, {
-      case: "happened",
-      value: listed(entry("new", "ren", "20:00")),
+      event: {
+        case: "happened",
+        value: listed(entry("new", "ren", "20:00")),
+      },
+      goneReadNumber: 0n,
     });
     expect(held(queryClient)).toEqual(["new", "p1", "p3"]);
-    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    applyFeedEvent(queryClient, {
+      event: { case: "goneUserId", value: "aoi" },
+      goneReadNumber: 0n,
+    });
     expect(held(queryClient)).toEqual(["new"]);
     expect(queryClient.getQueryState(query.queryKey)?.isInvalidated).toBe(true);
   });

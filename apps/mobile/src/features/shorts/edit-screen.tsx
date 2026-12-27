@@ -27,13 +27,13 @@ import { SoundLink } from "#/components/named-links";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { ProcessingWords } from "#/components/processing-words";
 import { toast } from "#/components/toast";
+import { uploadPicked } from "#/features/media/upload";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { useWatchedAsset } from "#/lib/withheld";
 import { CaptionField } from "./caption-field";
 import { ShortCover } from "./cover";
@@ -124,8 +124,8 @@ function EditForm({ short }: { short: shorts.Short }) {
   const save = async () => {
     setSaving(true);
     try {
-      const answer = await asAccount(async ({ api }) =>
-        api.service(shorts.ShortService).updateShort({
+      const answer = await asAccount(async (account) =>
+        account.api.service(shorts.ShortService).updateShort({
           shortId: short.id,
           ...changes,
           cover:
@@ -137,12 +137,8 @@ function EditForm({ short }: { short: shorts.Short }) {
                 : {
                     cover: {
                       case: "assetId",
-                      value: (
-                        await uploadAndProcess(cover.file, {
-                          purpose: media.AssetPurpose.THUMBNAIL,
-                          api,
-                        })
-                      ).id,
+                      value: (await uploadPicked(account, media.AssetPurpose.THUMBNAIL, cover.file))
+                        .id,
                     },
                   }),
         }),

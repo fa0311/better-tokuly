@@ -6,8 +6,10 @@ import {
   charCount,
   promptQueries,
   QUESTION_MAX,
+  questionSubject,
   RESPONSE_FILTERS,
   type ResponseTab,
+  receivedSubject,
   refreshPrompt,
   responseTabs,
 } from "@tokuly/core/ask";
@@ -369,7 +371,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         ]}
       />
       <ReportSheet
-        questionId={reporting ? response.id : null}
+        subject={reporting ? receivedSubject(response.id) : null}
         onClose={() => setReporting(false)}
       />
     </View>
@@ -462,7 +464,10 @@ function FriendView({
           </Text>
         </Pressable>
       </KeyboardAwareScrollView>
-      <ReportSheet questionId={reporting ? prompt.id : null} onClose={() => setReporting(false)} />
+      <ReportSheet
+        subject={reporting ? questionSubject(prompt.id) : null}
+        onClose={() => setReporting(false)}
+      />
     </SafeAreaView>
   );
 }

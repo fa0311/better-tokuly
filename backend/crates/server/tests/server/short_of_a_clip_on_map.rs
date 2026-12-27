@@ -8,7 +8,7 @@ use tokuly_proto::{common::SubjectType, media::AssetPurpose};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
-use crate::wheres::{World, gone, text, video};
+use crate::wheres::{World, gone, gone_by_reading, text, video};
 
 /// A short made from somebody else's clip is on the map of those its source
 /// reaches at that moment.
@@ -105,14 +105,32 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
     near_is(30).await;
     assert!(on_nears_map().await, "and is 30 after all");
     let closed = json!({ "videoId": source_id, "visibility": "VISIBILITY_PRIVATE" });
-    world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed.clone()).await;
     assert!(!on_nears_map().await, "the source closed");
     told("the source closed", true, true).await;
 
     let opened = json!({ "videoId": source_id, "visibility": "VISIBILITY_PUBLIC" });
-    world.call(&world.far, "video.v1.VideoService/UpdateVideo", opened).await;
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", opened.clone()).await;
     assert!(on_nears_map().await, "open again");
     world.where_id(&grown, &short).await;
+
+    // What is said to be gone may arrive after the source opened again and the
+    // map was read again: its number is between those of the two readings.
+    let read = async || world.read_numbers(&world.near, SubjectType::SUBJECT_TYPE_SHORT, &short).await;
+    let mut late = world.open_app(&world.near).await;
+    let before = read().await;
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
+    world.relay().await;
+    world.call(&world.far, "video.v1.VideoService/UpdateVideo", opened).await;
+    let after = read().await;
+    let said = gone_by_reading(world, &world.near, &mut late).await;
+    let numbers: Vec<i64> = said.into_iter().filter(|(id, _)| *id == where_id).map(|(_, number)| number).collect();
+    assert!(!numbers.is_empty(), "the source closed");
+    for number in numbers {
+        assert!(before.iter().all(|read| (1..number).contains(read)), "{before:?} is older than {number}");
+        assert!(after.iter().all(|read| *read > number), "{after:?} is newer than {number}");
+    }
+    told("closed and opened again", true, true).await;
     let far = json!({ "userId": world.far.id });
     world.call(&world.near, "social.v1.FriendService/BlockUser", far.clone()).await;
     told("Near blocked the source's owner", true, false).await;

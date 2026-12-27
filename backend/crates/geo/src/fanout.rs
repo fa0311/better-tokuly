@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{prelude::*, presence};
+use tokuly_core::{prelude::*, presence, wheres::ReadNumber};
 use tokuly_proto::{
     feed::{FeedEvent, feed_event::Event as Push},
     geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event},
@@ -154,8 +154,7 @@ impl Geo {
     pub(crate) async fn update_maps(&self, owner: Uuid, news: PinNews<'_>) -> AppResult<()> {
         if let PinNews::Removed(viewers) = news {
             self.push_removed(viewers, owner).await;
-            self.tell_all_gone(viewers, owner).await;
-            return Ok(());
+            return self.tell_all_gone(viewers, owner).await;
         }
         match news {
             PinNews::Shown(recipients, cause) => {
@@ -169,9 +168,10 @@ impl Geo {
     }
 
     /// Tells the open maps of these people that something is gone for them,
-    /// and not why. A map without it does nothing.
-    pub(crate) async fn push_gone(&self, viewers: &[Uuid], gone: Push) {
-        let event = FeedEvent { event: Some(gone), ..Default::default() };
+    /// and not why. A map without it does nothing, nor does one that was given
+    /// it by a reading after `read`.
+    pub(crate) async fn push_gone(&self, viewers: &[Uuid], gone: Push, read: ReadNumber) {
+        let event = FeedEvent { event: Some(gone), gone_read_number: read.0, ..Default::default() };
         self.core.rt.notify_users(viewers.iter().copied(), &event).await;
     }
 
