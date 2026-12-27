@@ -448,7 +448,7 @@ impl Engagement {
         let mut effects = Effects::default();
         let (row, mut parent) = lock_thread(&mut tx, comment_id).await?.ok_or_else(comment_not_found)?;
         // What the people who read it read stays reportable.
-        kept::keep_deleted(&mut tx, &row).await?;
+        kept::keep_deleted(&mut tx, &[row.id]).await?;
         let removed = lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
         events::emit(&mut *tx, COMMENT_DELETED, Key::of("comment", row.id), Some(user_id), &comment_event(&row))
             .await?;

@@ -9,6 +9,7 @@
 //! - [`activity`] → `activity.recorded`  → activity log / friends' feed / map stories
 //! - [`index`] / [`unindex`] → `search.changed` → search index
 //! - [`subject_deleted`] → `subject.deleted` → whatever other domains attached to the subject
+//! - [`subject_emptied`] → `subject.emptied` → the same, of what the subject was until then
 //! - [`subject_restricted`] → `subject.restricted` → whoever shows it on something that is open
 //! - [`subject_unrestricted`] → `subject.unrestricted` → whoever took it back from others then
 use std::collections::BTreeMap;
@@ -30,6 +31,7 @@ pub const NOTIFY_TOPIC: &str = "notify.requested";
 pub const ACTIVITY_TOPIC: &str = "activity.recorded";
 pub const SEARCH_TOPIC: &str = "search.changed";
 pub const SUBJECT_DELETED_TOPIC: &str = "subject.deleted";
+pub const SUBJECT_EMPTIED_TOPIC: &str = "subject.emptied";
 /// A subject became for adults only.
 pub const SUBJECT_RESTRICTED_TOPIC: &str = "subject.restricted";
 /// Topic of [`subject_unrestricted`].
@@ -488,6 +490,22 @@ pub async fn subject_deleted<'e, E: PgExecutor<'e>>(
     subject_id: Uuid,
 ) -> AppResult<()> {
     subjects_deleted(executor, subject_type, &[subject_id]).await
+}
+
+/// Says that what a subject was is gone for good while its ID stays, and may
+/// hold something else from now on: the answer to a question, whose ID is the
+/// question's. The generic domains drop what they attached to it until this
+/// transaction committed; what comes later is about what took its place.
+/// Payload as [`SubjectDeleted`].
+///
+/// An edit is no such thing: what is edited keeps what people gave it.
+pub async fn subject_emptied<'e, E: PgExecutor<'e>>(
+    executor: E,
+    subject_type: SubjectType,
+    subject_id: Uuid,
+) -> AppResult<()> {
+    let subject = SubjectDeleted { subject_type: subject_type as i32, subject_id };
+    events::emit(executor, SUBJECT_EMPTIED_TOPIC, Key::of("subject", subject_id), None, &subject).await
 }
 
 /// Says that a subject became for adults only ([`crate::adults_only`]): what
