@@ -48,7 +48,7 @@ impl ProfileExtension for Plans {
                 title: text(Localized::new("ひま", "Free")).into(),
                 text: text(Localized::new(ja, en)).into(),
                 emoji: "🙌".into(),
-                path: "/plans/free".into(),
+                path: tokuly_core::pages::PLANS_FREE.into(),
                 data: data([
                     ("status_id", status.id.to_string()),
                     ("starts_at", status.starts_at.to_rfc3339()),
@@ -78,7 +78,7 @@ impl ProfileExtension for Plans {
                     title: text(title).into(),
                     text: text(copy::couple_days(&name_of(&partner), days, couple.count_start_day)).into(),
                     emoji: if couple.emoji.is_empty() { "💑".into() } else { couple.emoji.clone() },
-                    path: tokuly_core::pages::USER.path(&partner.handle),
+                    path: tokuly_core::pages::USER.path(&partner.handle).into(),
                     data: data([
                         ("anniversary_id", couple.id.to_string()),
                         ("partner_id", partner_id.to_string()),
@@ -98,7 +98,7 @@ impl ProfileExtension for Plans {
                 title: text(Localized::same(countdown.title.clone())).into(),
                 text: text(Localized::new(ja, en)).into(),
                 emoji: countdown.emoji.clone(),
-                path: countdown_path(countdown.id),
+                path: countdown_path(countdown.id).into(),
                 data: data([
                     ("countdown_id", countdown.id.to_string()),
                     ("date", dates::format_date(countdown.next_date(calendar::day_of(now, zone)))),

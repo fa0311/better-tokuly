@@ -146,7 +146,7 @@ impl Social {
             }
             .into(),
             emoji: "👥".into(),
-            path: if handle.is_empty() { String::new() } else { format!("/u/{handle}/followers") },
+            path: if handle.is_empty() { String::new() } else { tokuly_core::pages::followers(handle).into() },
             data: [
                 ("follower_count".to_owned(), followers.to_string()),
                 ("following_count".to_owned(), following_count.to_string()),

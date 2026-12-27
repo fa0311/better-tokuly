@@ -110,7 +110,11 @@ impl Identity {
     pub(crate) async fn send_recovery_codes_revoked_mail(&self, to: &str, locale: &str) -> AppResult<()> {
         self.deliver(
             to,
-            Mail::new(server_locale::catalog(locale), "recoveryCodes", self.core.web_url("settings/security")),
+            Mail::new(
+                server_locale::catalog(locale),
+                "recoveryCodes",
+                self.core.web_url(&tokuly_core::pages::SETTINGS_SECURITY),
+            ),
         )
         .await
     }
@@ -152,7 +156,8 @@ impl Identity {
         notice: SecurityNotice,
     ) -> AppResult<()> {
         let Some(email) = &user.email else { return Ok(()) };
-        let mail = notice.mail(server_locale::catalog(&user.locale), self.core.web_url("reset-password"));
+        let mail =
+            notice.mail(server_locale::catalog(&user.locale), self.core.web_url(&tokuly_core::pages::RESET_PASSWORD));
         let (text, html) = render(&mail)?;
         let letter = Letter { to: email.clone(), subject: mail.subject, text, html };
         mail::queue(tx, &self.core.keys, user.id, &letter).await
@@ -311,11 +316,11 @@ impl Identity {
 
     fn link_mail(&self, link: Link, catalog: &Catalog, mailed: &Mailed) -> Mail {
         let (key, page) = match link {
-            Link::Verify | Link::Change => ("verification", "verify-email"),
-            Link::Reset => ("passwordReset", "reset-password"),
-            Link::Revert => ("emailChanged", "undo-email-change"),
+            Link::Verify | Link::Change => ("verification", tokuly_core::pages::verify_email(&mailed.token)),
+            Link::Reset => ("passwordReset", tokuly_core::pages::reset_password_with(&mailed.token)),
+            Link::Revert => ("emailChanged", tokuly_core::pages::undo_email_change(&mailed.token)),
         };
-        let mut mail = Mail::new(catalog, key, self.core.web_url(&format!("{page}?token={}", mailed.token)));
+        let mut mail = Mail::new(catalog, key, self.core.web_url(&page));
         if link == Link::Change {
             mail.heading = catalog.text("mail.verification.changeHeading").to_owned();
         }

@@ -188,9 +188,15 @@ impl Wallet {
                 };
                 // One event, one push: a transfer is another domain's (a gift, a sale), which tells the
                 // recipient's devices of it and knows when not to. This is the inbox's line about the money.
-                let notice = NotificationRequest::new(user_id, "wallet.received", title, body, "/wallet/earnings")
-                    .collapse(collapse)
-                    .inbox_only();
+                let notice = NotificationRequest::new(
+                    user_id,
+                    "wallet.received",
+                    title,
+                    body,
+                    tokuly_core::pages::WALLET_EARNINGS,
+                )
+                .collapse(collapse)
+                .inbox_only();
                 match from {
                     Some(from) => notice.actor(from),
                     None => notice,
@@ -206,15 +212,15 @@ impl Wallet {
                         format!("+{amount}コインがウォレットに戻ったよ。"),
                         format!("{amount} coins are back in your wallet."),
                     ),
-                    "/wallet",
+                    tokuly_core::pages::WALLET,
                 )
             }
             Received::Adjustment { coins, earnings } => {
                 let amount = format_coins(coins);
                 let (ja_balance, en_balance, path) = if earnings {
-                    ("売上", "earnings", "/wallet/earnings")
+                    ("売上", "earnings", tokuly_core::pages::WALLET_EARNINGS)
                 } else {
-                    ("ウォレット", "wallet", "/wallet")
+                    ("ウォレット", "wallet", tokuly_core::pages::WALLET)
                 };
                 NotificationRequest::new(
                     user_id,

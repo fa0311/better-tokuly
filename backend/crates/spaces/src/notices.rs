@@ -180,7 +180,7 @@ pub(crate) fn search_doc(space: &SpaceRow) -> SearchDoc {
         owner_id: Some(space.host_id),
         public: space.is_public() && !space.is_over(),
         image_url: None,
-        path: space_path(space.id),
+        path: Some(space_path(space.id)),
         created_at: when.timestamp(),
         score: f64::from(space.listener_count.max(space.reminder_count)),
         extra: serde_json::json!({
@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(joined.title.ja, "はなこさんがたまり場にいるよ！");
         assert_eq!(joined.body.ja, "「🛋️ いつメン」で話そう！");
         assert_eq!(joined.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));
-        assert_eq!(joined.path, format!("/hangouts/{}", hangout.id));
+        assert_eq!(joined.path, format!("/spaces/hangouts/{}", hangout.id));
         let invited = hangout_invitation(new_id(), &user("はなこ"), who, &hangout);
         assert_eq!(invited.kind, "spaces.invited");
         assert_eq!(invited.data["hangout_id"], hangout.id.to_string());

@@ -343,7 +343,7 @@ fn search_doc(emoji: &EmojiRow) -> SearchDoc {
         owner_id: None,
         public: emoji.is_approved(),
         image_url: Some(emoji.image().url).filter(|url| !url.is_empty()),
-        path: emoji.path(),
+        path: Some(emoji.path()),
         created_at: emoji.approved_at.unwrap_or(emoji.created_at).timestamp(),
         score: 0.0,
         extra: serde_json::json!({
@@ -364,7 +364,7 @@ async fn notify_author(
     kind: &str,
     title: Localized,
     body: Localized,
-    path: String,
+    path: tokuly_core::pages::PagePath,
 ) -> AppResult<()> {
     let Some(author_id) = emoji.author_id else { return Ok(()) };
     // One notice per emoji: a later decision replaces the earlier one.
@@ -595,7 +595,7 @@ pub async fn reject(
             format!("{} は承認されなかったよ。理由: {reason}", rejected.shortcode()),
             format!("{} was declined. Reason: {reason}", rejected.shortcode()),
         ),
-        "/emoji/submissions".to_owned(),
+        tokuly_core::pages::EMOJI_SUBMISSIONS,
     )
     .await?;
     fx.author_updates.push(rejected.id);
@@ -634,7 +634,7 @@ pub async fn disable(
                 format!("{} はカタログから外されたよ。理由: {reason}", disabled.shortcode()),
                 format!("{} was taken out of the catalogue. Reason: {reason}", disabled.shortcode()),
             ),
-            "/emoji/submissions".to_owned(),
+            tokuly_core::pages::EMOJI_SUBMISSIONS,
         )
         .await?;
     }

@@ -49,8 +49,8 @@ fn studying_card(studying: &StudyingFriend) -> ProfileCard {
         text: text(ja, en).into(),
         emoji: if resting { "☕" } else { "📖" }.into(),
         path: match studying.room_id.parse::<Uuid>() {
-            Ok(room_id) => rooms::path(room_id),
-            Err(_) => "/school/study".into(),
+            Ok(room_id) => rooms::path(room_id).into(),
+            Err(_) => tokuly_core::pages::SCHOOL_STUDY.into(),
         },
         data: [
             ("session_id", studying.session_id.clone()),
@@ -100,7 +100,11 @@ fn class_card(calendar: &Calendar, class: &ResolvedClass, current: bool) -> Prof
         title: title.into(),
         text: body.into(),
         emoji: "🏫".into(),
-        path: if calendar.own { "/school/timetable".into() } else { format!("/school/timetable/{}", calendar.owner) },
+        path: if calendar.own {
+            tokuly_core::pages::SCHOOL_TIMETABLE.into()
+        } else {
+            tokuly_core::pages::school_timetable_of(calendar.owner).into()
+        },
         data: [
             ("state", if current { "current" } else { "next" }.to_owned()),
             ("period", class.period.to_string()),
@@ -133,7 +137,7 @@ fn exam_card(exam: &ExamRow, today: chrono::NaiveDate, own: bool) -> ProfileCard
         text: body.into(),
         emoji: "📝".into(),
         // The exam itself (subjects, results) is its owner's alone.
-        path: if own { format!("/school/exams/{}", exam.id) } else { String::new() },
+        path: if own { tokuly_core::pages::school_exam(exam.id).into() } else { String::new() },
         data: [
             ("status", if status == ExamStatus::EXAM_STATUS_ONGOING { "ongoing" } else { "upcoming" }.to_owned()),
             ("name", exam.name.clone()),

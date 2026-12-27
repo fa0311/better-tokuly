@@ -192,6 +192,8 @@ async fn muted_words_reports_and_takedowns_apply() {
     assert!(info.owner_id.is_nil());
     assert!(!info.interactions_enabled);
     assert_eq!(info.title, "ふつう リンク");
+    // A page of this server, not the address of the post on its own.
+    assert!(info.path.as_str().starts_with("/fediverse/@"), "{}", info.path);
     assert!(subjects.resolve(note, &id, Some(other.id)).await.is_err());
     assert_eq!(ctx.app.card_titles(note, &[&id], Some(me.id)).await[&id], "ふつう リンク");
     assert!(ctx.app.card_titles(note, &[&id], Some(other.id)).await.is_empty());

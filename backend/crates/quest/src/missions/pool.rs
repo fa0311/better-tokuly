@@ -24,8 +24,8 @@ pub struct MissionDef {
     pub emoji: &'static str,
     pub title: Text,
     pub description: Text,
-    /// Where in the app it is done; empty = anywhere.
-    pub path: &'static str,
+    /// Where in the app it is done; `None` = anywhere.
+    pub path: Option<tokuly_core::pages::PagePath>,
     /// Friends a player needs for the mission to be possible.
     pub friends: i32,
     /// Only offered to players who have done this before: nobody is asked
@@ -79,7 +79,7 @@ const fn mission(
         emoji,
         title,
         description,
-        path: "",
+        path: None,
         friends: 0,
         experienced: None,
         badge: "",
@@ -87,8 +87,9 @@ const fn mission(
 }
 
 impl MissionDef {
-    const fn at(mut self, path: &'static str) -> MissionDef {
-        self.path = path;
+    const fn at(mut self, path: tokuly_core::pages::PagePath) -> MissionDef {
+        // (An assignment would drop the old value, which a `const fn` cannot.)
+        std::mem::forget(self.path.replace(path));
         self
     }
 
@@ -150,7 +151,7 @@ pub const POOL: &[MissionDef] = &[
         t("ログインボーナスをもらおう", "Collect the login bonus"),
         t("今日のログインボーナスを受け取ろう！", "Collect today's login bonus!"),
     )
-    .at("/wallet"),
+    .at(tokuly_core::pages::WALLET),
     // ── daily: friends ──
     mission(
         "add_friend",
@@ -162,7 +163,7 @@ pub const POOL: &[MissionDef] = &[
         t("ともだちを追加しよう", "Add a friend"),
         t("新しいともだちを1人追加しよう！", "Make one new friend!"),
     )
-    .at("/friends?tab=find"),
+    .at(tokuly_core::pages::FRIENDS_FIND),
     mission(
         "reach_3",
         DAILY,
@@ -173,7 +174,7 @@ pub const POOL: &[MissionDef] = &[
         t("3人に話しかけよう", "Reach out to 3 friends"),
         t("メッセージやリアクションで、3人のともだちに話しかけよう！", "Message or react to three different friends!"),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(3),
     mission(
         "bump_1",
@@ -185,7 +186,7 @@ pub const POOL: &[MissionDef] = &[
         t("バンプしよう", "Bump a friend"),
         t("ともだちと会ってスマホをバンプ！", "Meet a friend and bump phones!"),
     )
-    .at("/map")
+    .at(tokuly_core::pages::MAP)
     .needs_friends(1),
     mission(
         "map_reaction_1",
@@ -197,7 +198,7 @@ pub const POOL: &[MissionDef] = &[
         t("マップでリアクション", "React on the map"),
         t("マップでともだちにリアクションを送ろう！", "Send a friend a reaction on the map!"),
     )
-    .at("/map")
+    .at(tokuly_core::pages::MAP)
     .needs_friends(1),
     // ── daily: chat and stamps ──
     mission(
@@ -210,7 +211,7 @@ pub const POOL: &[MissionDef] = &[
         t("メッセージを5回送ろう", "Send 5 messages"),
         t("ともだちにメッセージを5回送ろう！", "Send your friends five messages!"),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(1),
     mission(
         "messages_20",
@@ -222,7 +223,7 @@ pub const POOL: &[MissionDef] = &[
         t("メッセージを20回送ろう", "Send 20 messages"),
         t("今日はたくさん話そう！メッセージを20回！", "A chatty day: send twenty messages!"),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(1),
     mission(
         "call_1",
@@ -234,7 +235,7 @@ pub const POOL: &[MissionDef] = &[
         t("通話しよう", "Make a call"),
         t("ともだちと1分以上通話しよう！", "Talk to a friend on a call for a minute or more!"),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(1),
     mission(
         "stamp_1",
@@ -246,7 +247,7 @@ pub const POOL: &[MissionDef] = &[
         t("スタンプを送ろう", "Send a stamp"),
         t("お気に入りのスタンプを1回送ろう！", "Send your favourite stamp!"),
     )
-    .at("/chat"),
+    .at(tokuly_core::pages::CHAT),
     mission(
         "stamps_5",
         DAILY,
@@ -257,7 +258,7 @@ pub const POOL: &[MissionDef] = &[
         t("スタンプを5回送ろう", "Send 5 stamps"),
         t("スタンプを5回送ろう！", "Send five stamps!"),
     )
-    .at("/chat"),
+    .at(tokuly_core::pages::CHAT),
     // ── daily: notes and reactions ──
     mission(
         "note_1",
@@ -269,7 +270,7 @@ pub const POOL: &[MissionDef] = &[
         t("ノートを投稿しよう", "Post a note"),
         t("今なにしてる？ノートを1つ投稿しよう！", "What are you up to? Post a note!"),
     )
-    .at("/notes"),
+    .at(tokuly_core::pages::NOTES),
     mission(
         "story_1",
         DAILY,
@@ -280,7 +281,7 @@ pub const POOL: &[MissionDef] = &[
         t("記憶を投稿しよう", "Post a story"),
         t("今日の記憶（ストーリー）を1つ投稿しよう！", "Post a story of your day!"),
     )
-    .at("/notes"),
+    .at(tokuly_core::pages::NOTES),
     mission(
         "likes_3",
         DAILY,
@@ -322,7 +323,7 @@ pub const POOL: &[MissionDef] = &[
         t("チェックインしよう", "Check in"),
         t("今いる場所にチェックインしよう！", "Check in where you are!"),
     )
-    .at("/map"),
+    .at(tokuly_core::pages::MAP),
     // ── daily: study ──
     mission(
         "study_30",
@@ -334,7 +335,7 @@ pub const POOL: &[MissionDef] = &[
         t("30分勉強しよう", "Study for 30 minutes"),
         t("タイマーをつけて30分勉強しよう！", "Start the timer and study for thirty minutes!"),
     )
-    .at("/school/study"),
+    .at(tokuly_core::pages::SCHOOL_STUDY),
     mission(
         "study_90",
         DAILY,
@@ -345,7 +346,7 @@ pub const POOL: &[MissionDef] = &[
         t("90分勉強しよう", "Study for 90 minutes"),
         t("今日は集中！合計90分勉強しよう！", "Focus day: study ninety minutes in total!"),
     )
-    .at("/school/study"),
+    .at(tokuly_core::pages::SCHOOL_STUDY),
     // ── daily: together ──
     mission(
         "answer_1",
@@ -357,7 +358,7 @@ pub const POOL: &[MissionDef] = &[
         t("質問に答えよう", "Answer a question"),
         t("質問箱に届いた質問に1つ答えよう！", "Answer one question from your box!"),
     )
-    .at("/ask"),
+    .at(tokuly_core::pages::ASK),
     mission(
         "vote_5",
         DAILY,
@@ -368,7 +369,7 @@ pub const POOL: &[MissionDef] = &[
         t("ほめ投票に5回答えよう", "Vote 5 times"),
         t("ほめ投票に5回答えてともだちをほめよう！", "Answer five compliment polls!"),
     )
-    .at("/ask/polls")
+    .at(tokuly_core::pages::ASK_POLLS)
     .needs_friends(4),
     mission(
         "plan_1",
@@ -380,7 +381,7 @@ pub const POOL: &[MissionDef] = &[
         t("予定を立てよう", "Make a plan"),
         t("ともだちと遊ぶ予定を1つ立てよう！", "Plan something with your friends!"),
     )
-    .at("/plans")
+    .at(tokuly_core::pages::PLANS)
     .needs_friends(1),
     // ── weekly ──
     mission(
@@ -423,7 +424,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週100回メッセージ", "Send 100 messages"),
         t("今週メッセージを100回送ろう！", "Send a hundred messages this week!"),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(1),
     mission(
         "w_reach_10",
@@ -438,7 +439,7 @@ pub const POOL: &[MissionDef] = &[
             "Reach out to friends ten times this week (once per friend a day)!",
         ),
     )
-    .at("/chat")
+    .at(tokuly_core::pages::CHAT)
     .needs_friends(2),
     mission(
         "w_bumps_3",
@@ -450,7 +451,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週3回バンプしよう", "Bump three times this week"),
         t("今週、ともだちと3回バンプしよう！", "Bump friends three times this week!"),
     )
-    .at("/map")
+    .at(tokuly_core::pages::MAP)
     .needs_friends(2)
     .with_badge("mission_social"),
     mission(
@@ -463,7 +464,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週スタンプ30回", "Send 30 stamps"),
         t("今週スタンプを30回送ろう！", "Send thirty stamps this week!"),
     )
-    .at("/chat"),
+    .at(tokuly_core::pages::CHAT),
     mission(
         "w_notes_5",
         WEEKLY,
@@ -474,7 +475,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週ノートを5回", "Post 5 notes"),
         t("今週ノートを5回投稿しよう！", "Post five notes this week!"),
     )
-    .at("/notes"),
+    .at(tokuly_core::pages::NOTES),
     mission(
         "w_checkins_3",
         WEEKLY,
@@ -485,7 +486,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週3回チェックイン", "Check in 3 times"),
         t("今週3回チェックインしよう！", "Check in three times this week!"),
     )
-    .at("/map"),
+    .at(tokuly_core::pages::MAP),
     mission(
         "w_region_1",
         WEEKLY,
@@ -496,7 +497,7 @@ pub const POOL: &[MissionDef] = &[
         t("新しい地域に行こう", "Reach a new region"),
         t("今週、行ったことのない地域に行ってみよう！", "Reach a region you have never been to this week!"),
     )
-    .at("/footprints")
+    .at(tokuly_core::pages::FOOTPRINTS)
     .with_badge("mission_explorer"),
     mission(
         "w_study_300",
@@ -508,7 +509,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週300分勉強しよう", "Study 300 minutes this week"),
         t("今週、合計300分勉強しよう！", "Study three hundred minutes in total this week!"),
     )
-    .at("/school/study")
+    .at(tokuly_core::pages::SCHOOL_STUDY)
     .with_badge("mission_scholar"),
     mission(
         "w_answers_5",
@@ -520,7 +521,7 @@ pub const POOL: &[MissionDef] = &[
         t("今週質問に5回答えよう", "Answer 5 questions"),
         t("今週、質問に5回答えよう！", "Answer five questions this week!"),
     )
-    .at("/ask"),
+    .at(tokuly_core::pages::ASK),
     mission(
         "w_video_1",
         WEEKLY,
@@ -531,7 +532,7 @@ pub const POOL: &[MissionDef] = &[
         t("動画を公開しよう", "Publish a video"),
         t("今週、動画を1本公開しよう！", "Publish a video this week!"),
     )
-    .at("/studio")
+    .at(tokuly_core::pages::STUDIO)
     .for_experienced(M::VideosPublished),
 ];
 

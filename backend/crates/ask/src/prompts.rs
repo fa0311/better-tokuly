@@ -41,8 +41,8 @@ pub(crate) fn response_holder(response_id: Uuid) -> String {
     format!("ask:response:{response_id}")
 }
 
-pub(crate) fn prompt_path(prompt_id: Uuid) -> String {
-    format!("/ask/prompts/{prompt_id}")
+pub(crate) fn prompt_path(prompt_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::ask_prompt(prompt_id)
 }
 
 /// SQL condition for "this response is in the owner's view": not deleted or
@@ -138,7 +138,7 @@ impl PromptRow {
             held_count: if is_owner { self.held_count as i32 } else { 0 },
             responded: !is_owner && self.responded,
             can_respond,
-            path: prompt_path(self.id),
+            path: prompt_path(self.id).into(),
             ..Default::default()
         }
     }

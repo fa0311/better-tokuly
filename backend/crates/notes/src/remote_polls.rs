@@ -478,7 +478,7 @@ fn remote_poll_ended(recipient: Uuid, post: &RemoteRow) -> NotificationRequest {
         "notes.poll_ended",
         polls::voted_poll_ended(),
         Localized::same(format!("{shown} {}", post.title())),
-        format!("/fediverse/{}", post.address),
+        tokuly_core::pages::fediverse(&post.address),
     )
     .subject(SubjectType::SUBJECT_TYPE_NOTE, post.id)
     .collapse(format!("notes.poll_ended:{}", post.id))

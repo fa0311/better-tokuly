@@ -197,7 +197,7 @@ impl School {
                     format!("{}さんが応援しているよ📣", sender.display_name),
                     format!("{} is cheering you on 📣", sender.display_name),
                 ),
-                "/school/study",
+                tokuly_core::pages::SCHOOL_STUDY,
             )
             .actor(from)
             .collapse(format!("{KIND_CHEER}:{}:{from}", session.id))

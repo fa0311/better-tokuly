@@ -21,7 +21,7 @@ fn message() -> PushMessage {
         title: "ありす".into(),
         body: "やっほー！".into(),
         image_url: None,
-        path: "/chat/42".into(),
+        path: tokuly_core::pages::chat_conversation("42"),
         url: "https://tokuly.example/chat/42".into(),
         locale: "ja".into(),
         collapse_key: Some("chat:42".into()),

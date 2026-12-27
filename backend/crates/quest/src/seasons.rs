@@ -351,7 +351,7 @@ impl Quest {
                 "quest.season",
                 Localized::new(format!("{}が終わったよ！", name.ja), format!("The {} is over!", name.en)),
                 body,
-                "/quest/ranking",
+                tokuly_core::pages::QUEST_RANKING,
             )
             .collapse(format!("quest.season:{season}"))
             .data(serde_json::json!({ "season": season, "rank": rank, "group_size": group_size, "badge_won": won }));
