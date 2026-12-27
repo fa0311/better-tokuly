@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,7 +34,9 @@ function SignOutCard() {
 
   const signOut = async (everywhere: boolean) => {
     setBusy(everywhere ? "everywhere" : "here");
-    await signOutOfApp(everywhere);
+    const ended = await signOutOfApp(everywhere);
+    // Here it is done either way; elsewhere it is not yet.
+    if (everywhere && !ended) toast(t("data.signOut.everywherePending"));
     await navigate({ to: "/" });
   };
   // A shared computer: every account of this browser, switched-away ones included.
