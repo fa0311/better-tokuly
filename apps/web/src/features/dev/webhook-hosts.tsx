@@ -150,12 +150,12 @@ function Outcome({ result, attempt, retryAt, hint }: Challenged & { hint?: strin
   return (
     <div className="flex flex-col gap-4" role="status">
       <Notice tone="danger">
+        <p className="mb-1 min-h-4 font-mono text-xs break-words">
+          {attempt && attemptText(attempt)}
+        </p>
         <SteadyText others={FAILURES.map((failure) => t(`webhooks.host.results.${failure}`))}>
           {t(`webhooks.host.results.${result || dev.WebhookChallengeResult.NO_ANSWER}`)}
         </SteadyText>
-        <p className="mt-1 min-h-4 font-mono text-xs break-words">
-          {attempt && attemptText(attempt)}
-        </p>
       </Notice>
       <p className="text-sm leading-relaxed text-ink-soft">{t("webhooks.host.how")}</p>
       {hint && <p className="text-sm leading-relaxed text-ink-soft">{hint}</p>}
