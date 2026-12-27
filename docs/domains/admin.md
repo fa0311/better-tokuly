@@ -173,6 +173,9 @@ opened:
   - The ID of an appeal tells when it was sent. Nothing staff see of an account says when it appealed.
   - Cases opened before their group or community was asked about, whose group or community is gone, keep the owner's
     name: nothing says any more that it was hidden.
+  - What was decided before migration 1624 about a stamp somebody made themselves, where the stamp is gone, no anonymous
+    group that is still known was sent it, and either the decision had no case or the owner was erased before the case
+    hid them (migration 1612): it says that it hides nobody. Nothing tells such a stamp from one of a pack any more.
   - A question or a response to a prompt that was gone when its sender became a hidden owner (migration 1808): the log
     names the sender no more where a look says who that was, but who got it is not known, unless they reported it or it had a
     picture. To them the day is not untold.

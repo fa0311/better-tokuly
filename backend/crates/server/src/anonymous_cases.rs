@@ -2823,3 +2823,222 @@ async fn a_decision_before_moderation_hears_of_the_erasure_keeps_no_words() {
         .unwrap();
     assert_eq!(titles, [""]);
 }
+
+/// What the case, the decisions and the audit log say about whether `subject` hides its owner.
+async fn hiding(app: &TestApp, subject: Uuid) -> Vec<(String, bool, bool)> {
+    sqlx::query_as(
+        "SELECT 'case', owner_hidden, true FROM moderation_cases WHERE subject_id = $1
+         UNION ALL SELECT 'decided ' || kind, target_hidden, target_hidden = untimed FROM moderation_actions
+                   WHERE subject_id = $1 OR case_id IN (SELECT id FROM moderation_cases WHERE subject_id = $1)
+         UNION ALL SELECT action, target_hidden, target_hidden = untimed AND target_hidden = (subject_id IS NOT NULL)
+                   FROM admin_audit_log l
+                   WHERE target_id LIKE '%:' || $1::text
+                      OR target_id IN (SELECT id::text FROM moderation_cases WHERE subject_id = $1)
+                      OR l.target_type = 'appeal' AND l.target_id IN (
+                          SELECT p.id::text FROM moderation_appeals p JOIN moderation_actions d ON d.id = p.action_id
+                          WHERE d.subject_id = $1)
+                      OR l.target_type = 'user' AND l.after ->> 'case_id' IN (
+                          SELECT id::text FROM moderation_cases WHERE subject_id = $1)
+         ORDER BY 1",
+    )
+    .bind(subject)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap()
+}
+
+/// Writes all of that down as if the thing hid nobody.
+async fn hide_nobody(app: &TestApp, subject: Uuid) {
+    for query in [
+        "UPDATE admin_audit_log SET target_hidden = false, untimed = false, subject_type = NULL, subject_id = NULL
+         WHERE subject_id = $1",
+        "UPDATE moderation_actions SET target_hidden = false, untimed = false WHERE subject_id = $1",
+        "UPDATE moderation_cases SET owner_hidden = false WHERE subject_id = $1",
+    ] {
+        sqlx::query(query).bind(subject).execute(&app.core.db).await.unwrap();
+    }
+    let now = hiding(app, subject).await;
+    assert!(now.iter().all(|(_, hidden, _)| !hidden), "{now:?}");
+}
+
+async fn carry_over_unnamed(app: &TestApp) {
+    let migration = include_str!("../../../migrations/1624_admin_unnamed_uploads_and_stamps_hide.sql");
+    for _ in 0..2 {
+        sqlx::raw_sql(migration).execute(&app.core.db).await.unwrap();
+    }
+}
+
+/// Until #2886 a case about an upload or a stamp whose owner was not known any more said that it hides nobody. Carried
+/// over it hides them, also when the thing itself is gone; what names its owner goes on hiding nobody.
+#[tokio::test]
+async fn cases_about_uploads_and_stamps_that_are_gone_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let scene = scene().await;
+    let app = &scene.app;
+    let mut stamps = Vec::new();
+    // Two sent in the group and two that no group knows; of each one is reported and one is only taken down.
+    for name in ["うち", "うち2", "そと", "そと2"] {
+        let made = json!({
+            "assetId": picture(app, &scene.author, AssetPurpose::ASSET_PURPOSE_STAMP).await, "name": name,
+        });
+        let made = done(app, &scene.author, "stamp.v1.StampLibraryService/CreatePersonalStamp", made).await;
+        let stamp = made["stamp"]["stampRef"]["id"].as_str().unwrap().to_owned();
+        if name.starts_with("うち") {
+            let words = json!({ "conversationId": scene.group, "clientId": Uuid::new_v4(), "stampId": stamp });
+            done(app, &scene.author, "chat.v1.MessageService/SendMessage", words).await;
+        }
+        stamps.push(stamp.parse::<Uuid>().unwrap());
+    }
+    let named = picture(app, &scene.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let reported = [stamps[0], stamps[2]];
+    for stamp in reported {
+        let subject = json!({ "type": "SUBJECT_TYPE_STAMP", "id": stamp });
+        let report = json!({ "subject": subject, "category": "REPORT_CATEGORY_HARASSMENT" });
+        done(app, &scene.reporter, "engagement.v1.ReportService/CreateReport", report).await;
+    }
+    scene.case_events().await;
+    let of_photo = flag(app, &scene.domains, scene.photo).await;
+    let of_named = flag(app, &scene.domains, named).await;
+    let mut cases = vec![of_photo.clone(), of_named];
+    for stamp in reported {
+        cases.push(case_of(app, stamp).await);
+    }
+    for case in &cases {
+        done(app, &scene.outside, &format!("{MODERATION}/GetCase"), json!({ "caseId": case })).await;
+        let dismiss = json!({ "caseId": case, "action": "MODERATION_ACTION_KIND_DISMISS", "reason": "なし" });
+        done(app, &scene.outside, &format!("{MODERATION}/ResolveCase"), dismiss).await;
+    }
+    for (kind, id) in [("STAMP", stamps[1]), ("STAMP", stamps[3]), ("UPLOAD", scene.photo)] {
+        let subject = json!({ "type": format!("SUBJECT_TYPE_{kind}"), "id": id });
+        let takedown = json!({ "subject": subject, "reason": "なし" });
+        done(app, &scene.outside, &format!("{MODERATION}/TakedownContent"), takedown).await;
+    }
+
+    // The owner is erased and all of it goes; nobody is named, as when the cases had been opened only then.
+    let things = [scene.photo, stamps[0], stamps[1], stamps[2]];
+    let mut before = Vec::new();
+    for thing in things {
+        let record = hiding(app, thing).await;
+        assert!(record.len() >= 2 && record.iter().all(|(_, hidden, right)| *hidden && *right), "{record:?}");
+        before.push(record);
+    }
+    erase(app, &scene.domains, &scene.author).await;
+    sqlx::query("DELETE FROM stamps WHERE owner_id = $1").bind(scene.author.id).execute(&app.core.db).await.unwrap();
+    let purge = "UPDATE media_assets SET deleted_at = now(), purged_at = now() WHERE id = $1";
+    sqlx::query(purge).bind(scene.photo).execute(&app.core.db).await.unwrap();
+    // As a case that was opened when the owner was gone kept it: only what comes with the report.
+    let path = "UPDATE moderation_cases SET subject_path = '/stamps' WHERE subject_id = ANY($1)";
+    sqlx::query(path).bind(&reported[..]).execute(&app.core.db).await.unwrap();
+    let of_pack: Uuid = sqlx::query_scalar(
+        "INSERT INTO moderation_cases (subject_type, subject_id, subject_path, last_reported_at)
+         VALUES (14, uuidv7(), '/stamps/packs/pakku', now()) RETURNING subject_id",
+    )
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    // Taken down without a case, in no group and gone: nothing says any more that somebody made it for themselves.
+    let unknown = stamps[3];
+    for thing in things.into_iter().chain([named, of_pack, unknown]) {
+        hide_nobody(app, thing).await;
+    }
+
+    carry_over_unnamed(app).await;
+    for (thing, before) in things.into_iter().zip(before) {
+        assert_eq!(hiding(app, thing).await, before);
+    }
+    for thing in [named, of_pack, unknown] {
+        let record = hiding(app, thing).await;
+        assert!(!record.is_empty() && record.iter().all(|(_, hidden, _)| !hidden), "{record:?}");
+    }
+    for case in [&of_photo, &case_of(app, stamps[0]).await] {
+        assert_not_told(app, case, &scene.reporter, &scene.inside.each_ref()).await;
+    }
+}
+
+/// A server that got screening and `shown_unnamed` at once did not mark the pictures that anonymous posts and questions
+/// showed, and a screening of what was there already opened cases by name (#3022). They hide the owner as if the picture
+/// had been marked. A picture that was shown without a name only after its case was opened was named rightly.
+#[tokio::test]
+async fn cases_that_named_the_owner_of_a_picture_from_before_screening_are_carried_over() {
+    let _alone = CARRYING_OVER.lock().await;
+    let board = board().await;
+    let app = &board.app;
+    let settings = json!({ "boxOpen": true, "allowImages": true, "audience": "ASKER_AUDIENCE_SIGNED_IN" });
+    done(app, &board.involved[0], "ask.v1.QuestionBoxService/UpdateSettings", settings).await;
+    let photo = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let question = json!({ "user": board.involved[0].id, "text": "これなに", "imageAssetId": photo });
+    done(app, &board.author, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+    let later = picture(app, &board.author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let anonymous = [board.pictures[0], board.pictures[1], photo];
+    sqlx::query("UPDATE media_assets SET shown_unnamed = false WHERE id = ANY($1)")
+        .bind(&anonymous[..])
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let mut cases = Vec::new();
+    for upload in anonymous.into_iter().chain([later]) {
+        let flagged = Event {
+            id: Uuid::now_v7(),
+            topic: "media.asset.flagged".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({
+                "asset_id": upload, "owner_id": board.author.id, "kind": 1, "matched": false, "held": true,
+                "refused": false,
+            }),
+        };
+        board.domains.admin.handle_event(flagged).await.unwrap();
+        cases.push(case_of(app, upload).await);
+    }
+    // One is decided with a warning, and there is an appeal against its hold; the others are open.
+    let appeal: Uuid = sqlx::query_scalar(
+        "INSERT INTO moderation_appeals (action_id, appellant_id, text)
+         SELECT id, target_user_id, 'ちがうよ' FROM moderation_actions WHERE case_id = $1::uuid RETURNING id",
+    )
+    .bind(&cases[0])
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    done(app, &board.outside, "admin.v1.AppealService/GetAppeal", json!({ "appealId": appeal })).await;
+    done(app, &board.outside, &format!("{MODERATION}/GetCase"), json!({ "caseId": cases[0] })).await;
+    let warn = json!({
+        "caseId": cases[0], "action": "MODERATION_ACTION_KIND_WARN", "reason": "だめだよ", "removeContent": true,
+    });
+    done(app, &board.outside, &format!("{MODERATION}/ResolveCase"), warn).await;
+    for upload in anonymous {
+        let record = hiding(app, upload).await;
+        assert!(record.iter().all(|(_, hidden, right)| !hidden && *right), "{record:?}");
+    }
+    assert!(hiding(app, anonymous[0]).await.len() >= 8, "{:?}", hiding(app, anonymous[0]).await);
+    let channel: Uuid = sqlx::query_scalar("SELECT channel_id FROM community_threads WHERE id = $1")
+        .bind(board.thread)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    let thread = json!({ "channelId": channel, "title": "あとから", "body": "きいて", "assetIds": [later] });
+    done(app, &board.author, "community.v1.CommunityBoardService/CreateThread", thread).await;
+
+    let marks = include_str!("../../../migrations/0426_media_refused_unnamed.sql");
+    sqlx::raw_sql(marks).execute(&app.core.db).await.unwrap();
+    carry_over_unnamed(app).await;
+    for upload in anonymous {
+        let record = hiding(app, upload).await;
+        assert!(record.iter().all(|(_, hidden, right)| *hidden && *right), "{record:?}");
+    }
+    let record = hiding(app, later).await;
+    assert!(record.iter().all(|(_, hidden, _)| !hidden), "{record:?}");
+    for case in &cases[..2] {
+        board.assert_shown(case).await;
+    }
+    assert_author_shown(app, &cases[2], &board.author, &board.outside, &[&board.involved[0]]).await;
+    // Where it was shown is not forgotten with the picture.
+    let asked: Vec<bool> = sqlx::query_scalar(
+        "SELECT asked FROM community_moderated WHERE subject_id = ANY($1)
+         UNION ALL SELECT asked FROM ask_unnamed_uploads WHERE asset_id = ANY($1)",
+    )
+    .bind(&anonymous[..])
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(asked, [true; 3]);
+}
