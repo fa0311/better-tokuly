@@ -960,7 +960,7 @@ impl Notes {
         }
         // An account that goes takes its questions along, all of them.
         if !matches!(reason, RemovalReason::AccountDeleted) {
-            answers::sources_left(&mut *tx, note_ids, actor).await?;
+            answers::sources_left(&mut *tx, note_ids).await?;
         }
         let uncounted: Vec<_> = gone
             .iter()

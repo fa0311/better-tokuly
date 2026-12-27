@@ -19,7 +19,6 @@ tokuly-stamp.workspace = true
 tokuly-media.workspace = true
 tokuly-emoji.workspace = true
 clickhouse.workspace = true
-futures.workspace = true
 regex.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
@@ -46,4 +45,5 @@ aho-corasick = "1.1.5"
 # API packages only the tests name.
 tokuly-proto = { workspace = true, features = ["social", "stamp"] }
 tokuly-testkit.workspace = true
+futures.workspace = true
 rand.workspace = true

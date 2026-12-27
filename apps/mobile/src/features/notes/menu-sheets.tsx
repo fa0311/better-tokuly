@@ -14,7 +14,6 @@ import { Sheet } from "#/components/sheet";
 import { engagementClient, useEngagement } from "#/features/engagement/data";
 import { noteSubject, useSetVisibility } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
-import { BotAskedAgain } from "./bot-answer";
 import { noteClient } from "./data";
 
 /** How much of the window's height a sheet with a list takes. */
@@ -96,23 +95,20 @@ export function VisibilitySheet({ note, onClose }: { note: notes.Note; onClose()
       onChange={(audience) => !saving && setValue(audience)}
       onClose={onClose}
       footer={
-        <>
-          <BotAskedAgain note={note} />
-          <Button
-            testID="note-visibility-save"
-            block
-            disabled={sameAudience(value, noteAudience(note))}
-            loading={saving}
-            onPress={async () => {
-              setSaving(true);
-              const changed = await setVisibility(note, value);
-              setSaving(false);
-              if (changed) onClose();
-            }}
-          >
-            {t("visibility.save")}
-          </Button>
-        </>
+        <Button
+          testID="note-visibility-save"
+          block
+          disabled={sameAudience(value, noteAudience(note))}
+          loading={saving}
+          onPress={async () => {
+            setSaving(true);
+            const changed = await setVisibility(note, value);
+            setSaving(false);
+            if (changed) onClose();
+          }}
+        >
+          {t("visibility.save")}
+        </Button>
       }
     />
   );

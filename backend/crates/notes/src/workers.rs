@@ -16,7 +16,7 @@ use tokuly_social::events::BlockChanged;
 use crate::{
     Notes,
     events::{
-        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, NOTE_ASKED, NoteAsked, STORY_EXPIRED,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, NOTE_ANSWER_REMOVED, NOTE_ASKED, NoteAnswerRemoved, NoteAsked, STORY_EXPIRED,
         StoryExpired, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
     },
     posting::{AntennaMatch, AntennaMatchJob, PostNotify, PostNotifyJob},
@@ -149,7 +149,7 @@ impl Notes {
     /// Starts the notes workers (worker processes only): the consumer of
     /// `identity.user.deleted`, `.banned`, `.unbanned`, `social.user.blocked`, `media.asset.deleted`,
     /// `admin.content.removed`, `admin.content.restored`, `subject.restricted` and `.unrestricted`, and of
-    /// its own `notes.note.asked`, for whoever is looking at the note.
+    /// its own `notes.note.asked` and `.answer_removed`, for whoever is looking at the note.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -169,6 +169,7 @@ impl Notes {
                     SUBJECT_RESTRICTED_TOPIC,
                     SUBJECT_UNRESTRICTED_TOPIC,
                     NOTE_ASKED,
+                    NOTE_ANSWER_REMOVED,
                 ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
@@ -199,6 +200,10 @@ impl Notes {
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             NOTE_ASKED => {
                 self.answer_changed(event.data::<NoteAsked>()?.note_id).await;
+                Ok(())
+            }
+            NOTE_ANSWER_REMOVED => {
+                self.answer_changed(event.data::<NoteAnswerRemoved>()?.note_id).await;
                 Ok(())
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,

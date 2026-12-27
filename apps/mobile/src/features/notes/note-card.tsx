@@ -193,7 +193,7 @@ export function NoteBody({ note }: { note: notes.Note }) {
           }
         />
       )}
-      {note.botAnswer && <BotAnswer answer={note.botAnswer} />}
+      {note.botAnswer && <BotAnswer noteId={note.id} answer={note.botAnswer} />}
       {note.place?.name && (
         <PlaceLink
           placeId={note.place.placeId}

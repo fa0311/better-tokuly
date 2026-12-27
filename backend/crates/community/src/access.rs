@@ -112,11 +112,12 @@ pub struct Access {
 
 impl Access {
     /// Somebody who has nothing to do with the community and no account.
+    #[cfg(test)]
     pub fn outsider(community: CommunityRow) -> Self {
         Self { community, user_id: None, role: SiteRole::default(), member: None, ban: None, requested: false }
     }
 
-    /// The same, now that their membership is `member`.
+    /// The same person, now that their membership is `member`.
     pub fn as_member(&self, member: MemberRow) -> Self {
         Self { member: Some(member), ..self.clone() }
     }
@@ -523,6 +524,7 @@ impl Community {
         community: &CommunityRow,
         owner: tokuly_proto::common::UserSummary,
         viewer: Option<pb::CommunityViewer>,
+        threads_apart: i32,
     ) -> pb::Community {
         pb::Community {
             id: community.id.to_string(),
@@ -539,7 +541,7 @@ impl Community {
             visibility: community.visibility.into(),
             school_name: community.school_name.clone(),
             member_count: community.member_count,
-            thread_count: community.thread_count,
+            thread_count: (community.thread_count + threads_apart).max(0),
             owner: owner.into(),
             join_questions: community.join_questions.clone(),
             settings: pb::CommunitySettings {
@@ -571,7 +573,9 @@ impl Community {
                 viewer.review_queue_count = self.review_queue_count(community.id).await?;
             }
         }
-        Ok(self.community_proto(community, owner, viewer))
+        let blocked = self.blocked(access.user_id).await?;
+        let threads = self.threads_apart(access.user_id, &blocked, &[community.id]).await?;
+        Ok(self.community_proto(community, owner, viewer, threads.in_community(community.id)))
     }
 
     /// Communities for a list, each with the caller's relation to it. The
@@ -588,6 +592,9 @@ impl Community {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let owner_ids: Vec<Uuid> = rows.iter().map(|row| row.owner_id).collect();
         let owners = tokuly_identity::summaries(core, &owner_ids).await?;
+
+        let blocked = self.blocked(caller.user_id).await?;
+        let threads = self.threads_apart(caller.user_id, &blocked, &ids).await?;
 
         let mut members: HashMap<Uuid, MemberRow> = HashMap::new();
         let mut bans: HashMap<Uuid, BanRow> = HashMap::new();
@@ -640,7 +647,8 @@ impl Community {
                 if let Some(viewer) = viewer.as_mut() {
                     viewer.has_unread = unread.contains(&row.id);
                 }
-                self.community_proto(row, tokuly_identity::users::pick(&owners, row.owner_id), viewer)
+                let owner = tokuly_identity::users::pick(&owners, row.owner_id);
+                self.community_proto(row, owner, viewer, threads.in_community(row.id))
             })
             .collect())
     }

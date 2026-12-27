@@ -82,6 +82,13 @@ service NoteService {
   // CIRCLE_NOT_FOUND, TOO_MANY_RECIPIENTS, RECIPIENT_NOT_FOUND, RATE_LIMITED
   // (visibility changes have a limit of their own).
   rpc SetNoteVisibility(SetNoteVisibilityRequest) returns (SetNoteVisibilityResponse);
+  // Asks Tokuly Bot again what one of the caller's notes asks, where it has
+  // no answer or none any more (`NoteBotAnswer.can_ask_again`). It counts for
+  // the caller's hourly limit like the first time, and ends like it: used up,
+  // the answer FAILED as LIMITED. A note that is answered or waits for its
+  // answer is returned as it is.
+  // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, RATE_LIMITED.
+  rpc AskBotAgain(AskBotAgainRequest) returns (AskBotAgainResponse);
   // Pins one of the caller's notes to the top of their profile (up to five,
   // the latest pinned first). Pinning a pinned note changes nothing.
   // Errors: NOTE_NOT_FOUND, NOT_NOTE_AUTHOR, TOO_MANY_PINNED.
@@ -297,10 +304,11 @@ message Note {
 
 // The answer of Tokuly Bot to a note whose author mentions it (`@tokuly_bot`)
 // and may be answered. The note has it from the moment it is posted, as ASKED,
-// so clients keep its place. It is ASKED anew, and the answer gone, when the
-// note's text is edited, when the note comes to reach somebody it did not (a
-// wider audience, its mark for adults taken off), and when a note of its author
-// the answer was read from is gone or for fewer people.
+// so clients keep its place. The answer is REMOVED when the note's text is
+// edited, when the note comes to reach somebody it did not (a wider audience,
+// its mark for adults taken off), and when a note of its author the answer was
+// read from is gone or for fewer people. It is asked again only by its author
+// (AskBotAgain).
 message NoteBotAnswer {
   NoteAnswerState state = 1;
   // The bot's account, for its name, picture, badge and profile.
@@ -313,6 +321,8 @@ message NoteBotAnswer {
   bool notes_left_out = 4;
   // The note's author only, FAILED only: why.
   NoteAnswerFailure failure = 5;
+  // The note's author only: there is no answer, and AskBotAgain asks for one.
+  bool can_ask_again = 6;
 }
 
 enum NoteAnswerState {
@@ -322,6 +332,8 @@ enum NoteAnswerState {
   NOTE_ANSWER_STATE_ANSWERED = 2;
   // There will be none.
   NOTE_ANSWER_STATE_FAILED = 3;
+  // It was taken back, because the note or one above it changed.
+  NOTE_ANSWER_STATE_REMOVED = 4;
 }
 
 enum NoteAnswerFailure {
@@ -335,19 +347,17 @@ enum NoteAnswerFailure {
   // The bot or the AI assistant was switched off meanwhile, or the author has
   // not agreed to who would receive the note now.
   NOTE_ANSWER_FAILURE_NOT_ALLOWED = 4;
-  // As LIMITED, of a note that had an answer: that was taken back, and there
-  // is no other in its place.
-  NOTE_ANSWER_FAILURE_LIMITED_ANEW = 5;
 }
 
 // What a caller's numbers of a note have more (or, below zero, less) than
-// everybody's: the replies and quotes only some may see and the caller does,
-// without what is by people hidden from them (a block).
+// everybody's: the replies and quotes only some may see and the caller does and
+// their own private clips, without what is by people hidden from them (a block).
 message NoteCountersApart {
   sint64 reply_count = 1;
   sint64 renote_count = 2;
   sint64 quote_count = 3;
   sint64 like_count = 4;
+  sint64 clip_count = 5;
 }
 
 // Where a note from another server comes from.
@@ -632,8 +642,8 @@ message PlaceTag {
 }
 
 // Engagement numbers of a note. In answers they are the caller's: replies and
-// quotes they may see, likes and renotes of people who are not hidden from
-// them. What they muted is counted. Pushed live (NotesEvent.counters_changed)
+// quotes they may see, likes, renotes and public clips of people who are not
+// hidden from them, their own private clips. What they muted is counted. Pushed live (NotesEvent.counters_changed)
 // they are everybody's: what no one is kept from.
 message NoteCounters {
   string note_id = 1;
@@ -642,7 +652,8 @@ message NoteCounters {
   int64 quote_count = 4;
   int64 like_count = 5;
   int64 view_count = 6;
-  // Public clips (ClipService) that hold the note.
+  // The clips that hold the note, as many as ClipService.ListNoteClips has for
+  // the caller. Of everybody's: the public ones.
   int64 clip_count = 7;
   // Of `reply_count`, the replies written on other servers (federation):
   // they are not listed in the thread; the author was told of each.
@@ -806,6 +817,14 @@ message SetNoteVisibilityRequest {
 }
 
 message SetNoteVisibilityResponse {
+  Note note = 1;
+}
+
+message AskBotAgainRequest {
+  string note_id = 1;
+}
+
+message AskBotAgainResponse {
   Note note = 1;
 }
 

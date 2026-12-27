@@ -18,7 +18,6 @@ import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { BotMentionHint } from "#/features/chat/bot";
-import { BotAskedAgain } from "./bot-answer";
 import { asAccount, noteClient } from "./data";
 import { NoteRichText } from "./rich-text";
 
@@ -101,7 +100,6 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
               </field.Control>
             )}
           </form.AppField>
-          {note.adultsOnly && <BotAskedAgain note={note} />}
         </SentFields>
         <form.AppForm>
           <form.SubmitButton testID="note-edit-save" block disabled={!changed}>

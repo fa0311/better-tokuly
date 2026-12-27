@@ -48,12 +48,11 @@ export default {
     label: "Tokuly Bot's answer",
     asked: "Thinking…",
     failed: "Couldn't answer",
+    removed: "The answer was removed",
     // Two short lines at most, in the card's fixed height.
     why: {
       limited: "You asked a lot. Try again in about an hour",
-      // It had an answer, which went because who sees this note or one above it changed.
-      limitedAnew:
-        "The earlier answer was taken back. You asked a lot, so ask again in about an hour",
+      changed: "This note or one above it changed",
       unavailable: "The AI service didn't answer. Ask again in a bit",
       refused: "The AI service won't answer that. Try asking differently",
       notAllowed: "It doesn't answer you with your current settings",
@@ -62,8 +61,7 @@ export default {
     leftOut: "Some notes weren't read",
     leftOutLong:
       "It answered without some notes above: those of people who didn't allow AI use, and those not everyone who sees this note can see (only you see this)",
-    // Where one changes who sees a note it answered.
-    askedAgain: "If more people can see it, Tokuly Bot is asked again",
+    askAgain: "Ask again",
     more: "Show more",
     less: "Show less",
   },

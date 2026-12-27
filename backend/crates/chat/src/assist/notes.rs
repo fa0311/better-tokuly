@@ -18,15 +18,11 @@
 //! reads the answer, so nothing is looked up or remembered for it, as in a group.
 //!
 //! It counts for the hourly limit of the asker's questions, wherever they ask.
-//! What an asking counts for, the notes domain knows: it says which repeats one
-//! that was charged ([`NoteQuestions::charge`]).
-//! Each asking of a note is taken up once (`Chat::take_up`): the notes domain
-//! numbers them, and asks anew when the text changes or the note comes to reach
-//! others.
+//! Each asking of a note is taken up once (`Chat::take_up`), so it is counted
+//! once: the notes domain numbers them, and asks again only when the asker does.
 use std::{collections::HashMap, pin::pin, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use tokuly_core::{
@@ -118,17 +114,11 @@ pub enum NoteAnswered {
     Not(NoteUnanswered),
 }
 
-/// Counts so much for the asker's hourly limit; false when that is used up.
-pub type Count<'a> = Box<dyn FnOnce(u32) -> BoxFuture<'a, AppResult<bool>> + Send + 'a>;
-
 /// The notes domain, for the bot.
 #[async_trait]
 pub trait NoteQuestions: Send + Sync {
     /// The question of a note while it waits for its answer.
     async fn question(&self, note_id: Uuid, asking: i64) -> AppResult<Option<NoteQuestion>>;
-    /// Has the asker charged `total` for this asking, with `count` for what is still to be charged of it. False when
-    /// that says that their limit is used up, `None` when the note does not wait for this asking any more.
-    async fn charge(&self, note_id: Uuid, asking: i64, total: u32, count: Count<'_>) -> AppResult<Option<bool>>;
     /// Keeps the answer. One that is waited for no more is dropped.
     async fn answered(&self, note_id: Uuid, asking: i64, answer: NoteAnswered) -> AppResult<()>;
 }
@@ -210,14 +200,8 @@ impl Chat {
         let bot = self.bot_id().await?;
         // Nothing leaves for a recipient the asker was not asked about, whatever held when they posted it.
         let Some(run) = self.run_for(bot, asker).await? else { return Ok(NoteAnswered::Not(NotAllowed)) };
-        let charge = async |total: u32| {
-            let count: Count<'_> = Box::new(move |hits| Box::pin(self.within_limits(asker, None, hits)));
-            notes.charge(job.note_id, job.asking, total, count).await
-        };
-        match charge(1).await? {
-            Some(true) => {}
-            Some(false) => return Ok(NoteAnswered::Not(Limited)),
-            None => return Ok(NoteAnswered::Not(Unavailable)),
+        if !self.within_limits(asker, None, 1).await? {
+            return Ok(NoteAnswered::Not(Limited));
         }
 
         let made_from = self.origins_of_answers(&question.above).await?;
@@ -258,12 +242,8 @@ impl Chat {
         let attached = self.attached(vec![showing], false, looks, &mut speakers).await;
         let prompt = asked_with(&before, attached, &question.text);
         let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
-        if pictures > 0 {
-            match charge(pictures.saturating_mul(PICTURE_COUNTS).saturating_add(1)).await? {
-                Some(true) => {}
-                Some(false) => return Ok(NoteAnswered::Not(Limited)),
-                None => return Ok(NoteAnswered::Not(Unavailable)),
-            }
+        if pictures > 0 && !self.within_limits(asker, None, pictures.saturating_mul(PICTURE_COUNTS)).await? {
+            return Ok(NoteAnswered::Not(Limited));
         }
 
         let (said, heard) = watch::channel(String::new());

@@ -338,7 +338,7 @@ export function NoteBody({
         />
       )}
       {!embedded && note.quote && <QuoteEmbed quote={note.quote} />}
-      {!embedded && note.botAnswer && <BotAnswer answer={note.botAnswer} />}
+      {!embedded && note.botAnswer && <BotAnswer noteId={note.id} answer={note.botAnswer} />}
       {note.place?.name && (
         <p className="flex max-w-full text-sm">
           <PlaceLink

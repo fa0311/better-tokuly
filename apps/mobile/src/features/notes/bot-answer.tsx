@@ -1,35 +1,34 @@
 import type { notes } from "@tokuly/api";
-import { botAnswerSays, isAskedAgain } from "@tokuly/core/notes";
+import { botAnswerSays } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
+import { useAskBotAgain } from "./actions";
 
 /** The card's words, in lines of their own height: what is folded away ends between two of them. */
 const LINE = 22;
 const LINES = 3;
 
-/** Where its author changes who sees a note Tokuly Bot answered: that it is asked again when more people do. */
-export function BotAskedAgain({ note }: { note: notes.Note }) {
-  const { t } = useTranslation("notes");
-  if (!isAskedAgain(note)) return null;
-  return (
-    <Text testID="bot-asked-again" className="text-center text-xs text-ink-soft">
-      {t("bot.askedAgain")}
-    </Text>
-  );
-}
-
 /**
  * What Tokuly Bot answers to a note, on the note's card, as on the web. It has its height from the first time the
  * note is shown, whatever it comes to say: three lines and one below them, so nothing moves when the answer comes; a
- * tap shows all of a longer one. Why it failed and that notes were left out, the server tells the asker alone.
+ * tap shows all of a longer one. Why there is none, that notes were left out and that one can
+ * ask again, the server tells the asker alone.
  */
-export function BotAnswer({ answer }: { answer: notes.NoteBotAnswer }) {
+export function BotAnswer({
+  noteId,
+  answer,
+}: {
+  noteId: string;
+  answer: notes.NoteBotAnswer;
+}) {
   const { t } = useTranslation("notes");
   const { fontScale } = useWindowDimensions();
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const askAgain = useAskBotAgain();
   const [height, setHeight] = useState(0);
   // Another answer, to other words, is folded again.
   const [shown, setShown] = useState(answer.text);
@@ -105,6 +104,24 @@ export function BotAnswer({ answer }: { answer: notes.NoteBotAnswer }) {
             onPress={() => router.push("/settings/chat-ai")}
           >
             <Text className="text-xs font-black text-brand">{t("bot.settings")}</Text>
+          </Pressable>
+        )}
+        {answer.canAskAgain && (
+          <Pressable
+            testID="note-bot-answer-again"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: asking }}
+            disabled={asking}
+            hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
+            onPress={async () => {
+              setAsking(true);
+              await askAgain(noteId);
+              setAsking(false);
+            }}
+          >
+            <Text className={`text-xs font-black text-brand ${asking ? "opacity-50" : ""}`}>
+              {t("bot.askAgain")}
+            </Text>
           </Pressable>
         )}
       </View>

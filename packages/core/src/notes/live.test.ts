@@ -32,8 +32,8 @@ describe("applyNotesEvent", () => {
   it("shows the viewer's own counters: as far from the pushed ones as they last were", () => {
     const note = create(notes.NoteSchema, {
       id: "n",
-      counters: { noteId: "n", replyCount: 3n, likeCount: 0n },
-      countersApart: { replyCount: 1n, likeCount: -1n },
+      counters: { noteId: "n", replyCount: 3n, likeCount: 0n, clipCount: 0n },
+      countersApart: { replyCount: 1n, likeCount: -1n, clipCount: -1n },
     });
     const queryClient = new QueryClient();
     queryClient.setQueryData(notesKeys.note("n"), note);
@@ -41,10 +41,15 @@ describe("applyNotesEvent", () => {
     const push = (replyCount: bigint, likeCount: bigint) =>
       applyNotesEvent(queryClient, {
         case: "countersChanged",
-        value: create(notes.NoteCountersSchema, { noteId: "n", replyCount, likeCount }),
+        value: create(notes.NoteCountersSchema, {
+          noteId: "n",
+          replyCount,
+          likeCount,
+          clipCount: 3n,
+        }),
       });
     push(4n, 2n);
-    expect(shown()).toMatchObject({ replyCount: 5n, likeCount: 1n });
+    expect(shown()).toMatchObject({ replyCount: 5n, likeCount: 1n, clipCount: 2n });
     // Whoever is hidden from them took their like back: never below nothing.
     push(4n, 0n);
     expect(shown()).toMatchObject({ replyCount: 5n, likeCount: 0n });

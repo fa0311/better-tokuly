@@ -171,11 +171,7 @@ impl Notes {
         sqlx::query("DELETE FROM note_mentions WHERE note_id = $1").bind(current.id).execute(&mut *tx).await?;
         save_mentions(&mut tx, current.id, &mentioned).await?;
         if updated.text != current.text {
-            // What was answered was asked in other words.
-            answers::forget(&mut tx, updated.id).await?;
-            if let Some(bot) = asked {
-                answers::ask(&mut tx, &updated, bot).await?;
-            }
+            answers::edited(&mut tx, &updated, asked).await?;
         }
         if updated.is_listed() {
             outbound::index(&mut *tx, search_doc(&updated, &actor)).await?;

@@ -1,30 +1,29 @@
 import { Link } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
-import { botAnswerSays, isAskedAgain } from "@tokuly/core/notes";
+import { botAnswerSays } from "@tokuly/core/notes";
 import { useEffect, useRef, useState } from "react";
 import { UserFace, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-
-/** Where its author changes who sees a note Tokuly Bot answered: that it is asked again when more people do. */
-export function BotAskedAgain({ note }: { note: notes.Note }) {
-  const { t } = useTranslation("notes");
-  if (!isAskedAgain(note)) return null;
-  return (
-    <p data-testid="bot-asked-again" className="text-xs text-ink-soft">
-      {t("bot.askedAgain")}
-    </p>
-  );
-}
+import { useAskBotAgain } from "./actions";
 
 /**
  * What Tokuly Bot answers to a note, on the note's card. It has its height from the first time the note is
  * shown, whatever it comes to say: three lines and one below them, so nothing moves when the answer comes; a tap
- * shows all of a longer one. Why it failed and that notes were left out, the server tells the asker alone.
+ * shows all of a longer one. Why there is none, that notes were left out and that one can
+ * ask again, the server tells the asker alone.
  */
-export function BotAnswer({ answer }: { answer: notes.NoteBotAnswer }) {
+export function BotAnswer({
+  noteId,
+  answer,
+}: {
+  noteId: string;
+  answer: notes.NoteBotAnswer;
+}) {
   const { t } = useTranslation("notes");
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const askAgain = useAskBotAgain();
   const [cut, setCut] = useState(false);
   const words = useRef<HTMLDivElement>(null);
   const says = botAnswerSays(answer);
@@ -105,6 +104,20 @@ export function BotAnswer({ answer }: { answer: notes.NoteBotAnswer }) {
           >
             {t("bot.settings")}
           </Link>
+        )}
+        {answer.canAskAgain && (
+          <button
+            type="button"
+            disabled={asking}
+            onClick={async () => {
+              setAsking(true);
+              await askAgain(noteId);
+              setAsking(false);
+            }}
+            className="relative shrink-0 font-black text-brand underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:underline disabled:opacity-50"
+          >
+            {t("bot.askAgain")}
+          </button>
         )}
       </p>
     </section>

@@ -14,6 +14,7 @@ pub const NOTE_DELETED: &str = "notes.note.deleted";
 pub const NOTE_VISIBILITY_CHANGED: &str = "notes.note.visibility_changed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
 pub const NOTE_ASKED: &str = "notes.note.asked";
+pub const NOTE_ANSWER_REMOVED: &str = "notes.note.answer_removed";
 pub const NOTE_VIEWED: &str = "notes.note.viewed";
 pub const STORY_CREATED: &str = "notes.story.created";
 pub const STORY_DELETED: &str = "notes.story.deleted";
@@ -101,15 +102,21 @@ pub struct NoteEditedEvent {
 }
 
 /// `notes.note.asked`: the note asks Tokuly Bot something. Emitted as it is
-/// posted, and again when its text was changed, when it came to reach others,
-/// and when a note its answer was read from did not reach the same people any
-/// more (see [`crate::answers`]).
+/// posted (or edited, when it asked nothing before), and each time its author
+/// asks again (see [`crate::answers`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteAsked {
     pub note_id: Uuid,
     pub author_id: Uuid,
     /// The number of this asking, higher than those of the note before it.
     pub asking: i64,
+}
+
+/// `notes.note.answer_removed`: what Tokuly Bot answered to the note, or was
+/// answering, is taken back (see [`crate::answers`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoteAnswerRemoved {
+    pub note_id: Uuid,
 }
 
 /// `notes.story.created`: a story was posted.

@@ -45,28 +45,21 @@ pub struct Marks {
     /// place of its own (emoji).
     pub from_cases: bool,
     /// What the domain keeps in step with the mark of its content (a count of
-    /// what is marked): called with the row's ID, its new mark and who changed
-    /// it, in the transaction that did, and only when it did change.
+    /// what is marked): called with the row's ID and its new mark in the
+    /// transaction that changed it, whoever did, and only when it did change.
     pub follow: Option<Follow>,
 }
 
 /// [`Marks::follow`].
-pub type Follow = for<'c> fn(&'c mut PgConnection, Uuid, bool, MarkedBy) -> Following<'c>;
+pub type Follow = for<'c> fn(&'c mut PgConnection, Uuid, bool) -> Following<'c>;
 pub type Following<'c> = BoxFuture<'c, AppResult<()>>;
 
-/// Who changed a mark.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MarkedBy {
-    Owner,
-    Staff,
-}
-
 /// The row of `id` gets its new mark, and with it what follows from it.
-async fn set(conn: &mut PgConnection, marks: Marks, id: Uuid, adults_only: bool, by: MarkedBy) -> AppResult<()> {
+async fn set(conn: &mut PgConnection, marks: Marks, id: Uuid, adults_only: bool) -> AppResult<()> {
     let sql = format!("UPDATE {} SET adults_only = $2 WHERE id = $1", marks.table);
     sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
     match marks.follow {
-        Some(follow) => follow(conn, id, adults_only, by).await,
+        Some(follow) => follow(conn, id, adults_only).await,
         None => Ok(()),
     }
 }
@@ -146,7 +139,7 @@ pub async fn mark_by_owner(
         "ADULTS_ONLY_BY_STAFF",
         "a moderator marked this as for adults only; the mark stays"
     );
-    set(conn, marks, id, adults_only, MarkedBy::Owner).await?;
+    set(conn, marks, id, adults_only).await?;
     tell(conn, subject_type, id, adults_only).await
 }
 
@@ -165,7 +158,7 @@ pub async fn mark_by_staff(
     let sql = format!("UPDATE {} SET adults_only_by_staff = $2 WHERE id = $1", marks.table);
     sqlx::query(AssertSqlSafe(sql)).bind(id).bind(adults_only).execute(&mut *conn).await?;
     if marked != adults_only {
-        set(conn, marks, id, adults_only, MarkedBy::Staff).await?;
+        set(conn, marks, id, adults_only).await?;
     }
     tell(conn, subject_type, id, adults_only).await?;
     Ok(true)

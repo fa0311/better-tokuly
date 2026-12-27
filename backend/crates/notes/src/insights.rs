@@ -38,11 +38,12 @@ impl Notes {
                 renote_count: note.renote_count,
                 reply_count: note.reply_count,
                 quote_count: note.quote_count,
+                clip_count: note.clip_count,
                 ..Default::default()
             },
             apart.get(&note.id),
         );
-        let engagements = here.like_count + here.renote_count + here.reply_count + here.quote_count + note.clip_count;
+        let engagements = here.like_count + here.renote_count + here.reply_count + here.quote_count + here.clip_count;
         let impressions = note.view_count;
         let hours = self
             .core

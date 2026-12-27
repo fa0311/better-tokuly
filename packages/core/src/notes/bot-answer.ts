@@ -10,31 +10,23 @@ export function botAnswerSays(answer: notes.NoteBotAnswer) {
       return null;
     case notes.NoteAnswerState.FAILED:
       return { line: "bot.failed", why: WHY[answer.failure] ?? null } as const;
+    case notes.NoteAnswerState.REMOVED:
+      return { line: "bot.removed", why: answer.canAskAgain ? "bot.why.changed" : null } as const;
     default:
       return { line: "bot.asked", why: null } as const;
   }
-}
-
-/**
- * Whether Tokuly Bot is asked again when more people come to see the note, which its author is told where they
- * change that: it answered, or is about to. One that failed stays as it is.
- */
-export function isAskedAgain({ botAnswer }: Pick<notes.Note, "botAnswer">): boolean {
-  return botAnswer !== undefined && botAnswer.state !== notes.NoteAnswerState.FAILED;
 }
 
 const WHY: Partial<
   Record<
     notes.NoteAnswerFailure,
     | "bot.why.limited"
-    | "bot.why.limitedAnew"
     | "bot.why.unavailable"
     | "bot.why.refused"
     | "bot.why.notAllowed"
   >
 > = {
   [notes.NoteAnswerFailure.LIMITED]: "bot.why.limited",
-  [notes.NoteAnswerFailure.LIMITED_ANEW]: "bot.why.limitedAnew",
   [notes.NoteAnswerFailure.UNAVAILABLE]: "bot.why.unavailable",
   [notes.NoteAnswerFailure.REFUSED]: "bot.why.refused",
   [notes.NoteAnswerFailure.NOT_ALLOWED]: "bot.why.notAllowed",

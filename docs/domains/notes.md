@@ -1,6 +1,6 @@
 # notes — notes, stories (記憶)
 
-Crate `tokuly-notes`, migrations `0700`–`0733`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
+Crate `tokuly-notes`, migrations `0700`–`0739`, API `tokuly.notes.v1` (`NoteService`, `NoteDraftService`,
 `NoteMuteService`, `NoteListService`, `AntennaService`, `NoteChannelService`, `ClipService`, `StoryService`; realtime
 `NotesEvent`). Depends on `identity`, `social`, `stamp`, `media` and `emoji`.
 
@@ -35,11 +35,11 @@ Posts and stories:
     bridge: only it knows who switched the bot on and agreed to what) and written in it, so the note is born with the
     place of its answer. A mention that asks nothing says so to nobody: it would tell about the author's settings. Their
     own composer tells them.
-  - `note_answers` holds one row a note: asked, answered or failed, at one `asking`, a number every asking gets anew. An
+  - `note_answers` holds one row a note: asked, answered, failed or removed, at one `asking`, a number every asking gets anew. An
     answer to an earlier asking is not taken. A question nobody answered within ten minutes fails.
-  - **Nobody reads in an answer what they may not see.** An answer may repeat all the bot read. So it goes, and the note
-    asks anew, against the audience it has then:
-    - when the note's text is edited and still mentions the bot;
+  - **Nobody reads in an answer what they may not see.** An answer may repeat all the bot read. So it is removed at
+    once, and one being made is not taken (`take_back`):
+    - when the note's text is edited (one that does not mention the bot any more loses the place of the answer too);
     - when the note comes to reach somebody it did not: `share_with` or `follow_mark` in `tokuly_notes::audience`, the
       one place where the audience of a note (`visibility`, `circle_id`, `direct_user_ids`) and its mark for adults,
       taken off by its author or by staff, change. What else changes them goes through there;
@@ -51,17 +51,11 @@ Posts and stories:
     block, an account unlocked. Whoever comes in that way sees the note and all of its author's that the answer was read
     from. **What everybody could read when the bot read it stays in the answer**, also when its author deletes it, hides
     it or marks it for adults later, as in a note somebody wrote about it.
-  - **Who pays for an asking** is whoever's act it comes of. What the author does themselves counts for them: the note
-    posted, its text edited, another audience given to it, and a note of theirs above it deleted, marked for adults or
-    shared with fewer. What somebody else does (another author's note, a takedown or a mark by staff, one that is taken
-    back) is free, ten times (`FREE_ASKINGS`) for one asking the author chose; past that it counts too, until they
-    choose again. Whether or not another answer comes, the old one goes at once.
-    - The charge is stored with the question (`note_answers.charged`, `free_askings`) and made there
-      (`Notes::charge`, with the row held): an asking is charged once, with its pictures, however often it is repeated,
-      taken down and given back, and a restart forgets nothing.
-    - Where the limit leaves none after an answer was taken back (`taken_back`), its author is told both
-      (`LIMITED_ANEW`).
-  - That an answer failed everybody sees; why, and that notes above were not read for it, the author alone.
+  - **Nothing is asked by itself.** A question is asked as the note is posted, or edited to be one, and again only when
+    its author says so on the card (`AskBotAgain`), which they can wherever there is no answer: removed or failed. That
+    counts for their hourly limit like the first time. So nobody else can use it up, and what they do to a note above
+    costs nothing. Of two at once one asks.
+  - That an answer failed or was removed everybody sees; why, that one can ask again, and that notes above were not read for it, the author alone.
   - What the bot may read with a question (`Notes::question_of`): the notes above it, ten at most, that everybody who
     sees the question sees: listed ones, and the author's own for the same audience. A note marked for adults goes only
     with a question marked so. Whether its author lets an AI service read it is the chat domain's to ask.
@@ -182,9 +176,11 @@ Emitted:
 - `notes.note.created` — a note, reply or quote note was posted.
 - `notes.note.deleted` — gone for good; `reason` is `author`, `moderation`, `account_deleted` or `media_deleted`.
 - `notes.note.edited` — the author changed a note's words within the edit window. Audience and media do not change.
-- `notes.note.asked` — a note asks Tokuly Bot, for the `asking`-th of all times one did: as it is posted, and again as
-  *Behaviour* says. Consumed by chat, which answers it, and by notes itself, which has whoever is looking at the note
+- `notes.note.asked` — a note asks Tokuly Bot, for the `asking`-th of all times one did: as it is posted, and each
+  time its author asks again. Consumed by chat, which answers it, and by notes itself, which has whoever is looking at the note
   read it again.
+- `notes.note.answer_removed` — what Tokuly Bot answered to a note is taken back. Consumed by notes itself, for
+  whoever is looking at the note.
 - `notes.note.visibility_changed` — the author changed who may see a note, or locked or unlocked their account
   (once per public note whose reach changed). The withdrawal event, below.
 - `notes.note.viewed` — a signed-in non-author viewer's view counted. For monetization, only while it is on
@@ -236,18 +232,21 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 
 ## Counters
 
-The replies, quotes, renotes and likes of a note, and the notes of a channel, are for each reader as many as the list
+The replies, quotes, renotes, likes and clips of a note, and the notes of a channel, are for each reader as many as the list
 behind the number has for them ([the rule](../develop/backend/cross-domain.md#content-only-some-may-see)). Notes of people
 the reader muted count.
 
 - **Stored** is what is open to everybody: replies, quotes and channel notes that are listed and not for adults only (a note
   taken out of its channel is not in it), likes and renotes of accounts that are not suspended. A locked account's likes
-  count. The triggers of migration 0729 are the one place that moves these numbers, in the transaction of the change.
+  count. A clip counts while it is public and its owner is not suspended. The triggers of migrations 0729 and
+  0733 are the one place that moves these numbers, in the transaction of the change.
 - **For a reader** (`note_counts`) a request takes off what is by accounts apart from them (in a block, or locked or
   suspended a moment ago), and adds what is not open and they may see. It is one query for a page of notes, over the
   indexes 0726 to 0728; without a block and a fresh lock or suspension nothing is asked for likes and renotes.
 - A like and a renote carry whether their giver is suspended (`note_likes.suspended`), kept with the other copies of an
   account's standing (`authors`).
+- A clip in the number is one the reader could open (`clips::shown`): nobody's in a block with them, and their own also
+  when it is private.
 - `Note.counters` are the reader's, and so are those in the answers to a like and a renote.
   `Note.counters_apart` is how far they are from everybody's, left out where they are the same.
 - After the reader's own block or follow, or the end of one, the clients read the numbers of every note they hold again
@@ -271,7 +270,7 @@ the reader muted count.
   nothing, and others who may see it have the new number with their next read.
 - `note_deleted_id`, `note_edited` (read again), `link_preview_resolved` (to the topic only when the note is listed;
   always to the author).
-- `bot_answer_changed_id` — what Tokuly Bot answers to the note is there, failed, or is asked for again: read the note again. It carries no
+- `bot_answer_changed_id` — what Tokuly Bot answers to the note is there, failed, was removed, or is asked for again: read the note again. It carries no
   text, so whoever may not see the note any more learns nothing.
 - `poll_updated` — someone voted (coalesced) or the poll closed. Carries whether it closed and, only when everyone may
   see results, the voter count; clients read the note again.

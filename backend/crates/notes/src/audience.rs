@@ -5,8 +5,8 @@
 //! `circle_id`, `direct_user_ids`), which [`share_with`] alone writes, and in its
 //! mark for adults, which `tokuly_core::adults_only` writes for the author and
 //! for staff, and says so to [`follow_mark`]. A note that reaches somebody new by
-//! either asks Tokuly Bot anew, and answers read from a note that reaches fewer
-//! go ([`crate::answers`]). **Whatever else comes to change those columns goes
+//! either loses what Tokuly Bot answered to it, and answers read from a note that
+//! reaches fewer go ([`crate::answers`]). **Whatever else comes to change those columns goes
 //! through here.**
 //!
 //! What changes who sees a note without changing for whom it is, needs nothing
@@ -15,7 +15,7 @@
 //! They hold for the note and for the author's own notes it was read from alike.
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    adults_only::{Following, MarkedBy},
+    adults_only::Following,
     prelude::*,
 };
 
@@ -50,30 +50,21 @@ pub(crate) async fn share_with(
         .fetch_one(&mut **tx)
         .await?;
     if reaches_others(tx, note, &updated, author).await? {
-        answers::ask_anew(&mut *tx, &[note.id], Some(note.author_id)).await?;
+        answers::take_back(&mut *tx, &[note.id]).await?;
     }
     if reaches_others(tx, &updated, note, author).await? {
-        answers::sources_left(&mut *tx, &[note.id], Some(note.author_id)).await?;
+        answers::sources_left(&mut *tx, &[note.id]).await?;
     }
     Ok(updated)
 }
 
 /// The mark of a note was set or taken off (`tokuly_core::adults_only::Marks::follow`).
-pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: bool, by: MarkedBy) -> Following<'_> {
+pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: bool) -> Following<'_> {
     Box::pin(async move {
         hashtags::follow_mark(&mut *conn, note_id, adults_only).await?;
-        let by: Option<Uuid> = match by {
-            MarkedBy::Owner => {
-                sqlx::query_scalar("SELECT author_id FROM notes WHERE id = $1")
-                    .bind(note_id)
-                    .fetch_optional(&mut *conn)
-                    .await?
-            }
-            MarkedBy::Staff => None,
-        };
         match adults_only {
-            true => answers::sources_left(conn, &[note_id], by).await,
-            false => answers::ask_anew(conn, &[note_id], by).await,
+            true => answers::sources_left(conn, &[note_id]).await,
+            false => answers::take_back(conn, &[note_id]).await,
         }
     })
 }

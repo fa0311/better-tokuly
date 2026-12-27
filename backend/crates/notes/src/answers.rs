@@ -16,32 +16,27 @@
 //! **Nobody reads in an answer what they may not see.** The bot reads of the
 //! notes above only what everybody who sees the question sees ([`as_wide`]), and
 //! an answer may repeat all of it. So when that is no longer so the answer goes
-//! and the note asks anew, each asking with a number of its own:
+//! ([`take_back`]), and one being made is not taken:
 //!
-//! - the note comes to reach somebody it did not reach ([`ask_anew`], from
+//! - the note comes to reach somebody it did not reach (from
 //!   [`crate::audience`], the one place where that changes);
 //! - a note it was read from is gone or for fewer ([`sources_left`]). Only the
 //!   author's own that are not everybody's are kept track of (`made_from`): of
-//!   those everybody could read, everybody could.
+//!   those everybody could read, everybody could;
+//! - the note says something else ([`edited`]).
 //!
 //! The second is what lets an audience grow by itself (another follower, a
 //! friend, somebody new in a circle, an account unlocked): such an audience is
 //! the list as it is now, for the note as for those it was read from, so whoever
 //! comes in sees them all.
 //!
-//! **Who pays for an asking.** Each is a call of the AI service, and counts for
-//! the hourly limit of the note's author when it follows from something they did
-//! themselves, to the question or to a note of theirs above it. One that follows
-//! from what somebody else did (staff, another author) repeats the last one that
-//! counted for nothing, [`FREE_ASKINGS`] times at most for each asking they chose;
-//! after that it counts, whoever did it. What was charged stands with the
-//! question ([`Notes::charge`]), so it is charged once however often it is
-//! repeated, taken down and given back. Whether or not another answer comes, the
-//! old one goes at once.
-use std::collections::HashMap;
+//! **Nothing is asked by itself.** Each asking is a call of the AI service that
+//! counts for the hourly limit of the note's author, so only what they do to ask
+//! makes one: to post the note, and [`Notes::ask_again`] where there is no
+//! answer (any more). Each has a number of its own.
+use std::{collections::HashMap, time::Duration};
 
 use async_trait::async_trait;
-use futures::future::BoxFuture;
 use sqlx::{PgConnection, PgExecutor};
 use tokuly_core::{events, prelude::*};
 use tokuly_proto::{
@@ -52,7 +47,7 @@ use tokuly_proto::{
 
 use crate::{
     Notes,
-    events::{NOTE_ASKED, NoteAsked},
+    events::{NOTE_ANSWER_REMOVED, NOTE_ASKED, NoteAnswerRemoved, NoteAsked},
     model::{NOTE_COLUMNS, NoteRow, note_topic},
     posting::Mentioned,
     visibility::{PUBLIC, Viewer},
@@ -60,15 +55,10 @@ use crate::{
 
 /// Notes above the question that are looked through for the bot, the nearest first.
 const ABOVE: i32 = 10;
+/// Every one is a job, also those the hourly limit then refuses.
+const ASKED_AGAIN_PER_MINUTE: u32 = 30;
 /// An answer nobody gave within this time comes no more: longer than the AI service is waited for, with every try.
 const GIVEN_UP_AFTER_SECONDS: f64 = 600.0;
-
-/// How often an asking its author chose is repeated for nothing. A question is read from ten notes above it at most, so
-/// that covers each of them going once.
-pub const FREE_ASKINGS: i16 = 10;
-
-/// Counts so much for the author's hourly limit; false when that is used up.
-pub type Count<'a> = Box<dyn FnOnce(u32) -> BoxFuture<'a, AppResult<bool>> + Send + 'a>;
 
 /// Says whether a note asks Tokuly Bot.
 #[async_trait]
@@ -140,7 +130,9 @@ pub(crate) struct AnswerRow {
 impl AnswerRow {
     /// `to_author`: with what is told to whoever asked alone.
     pub(crate) fn shown(&self, bot: UserSummary, to_author: bool) -> NoteBotAnswer {
+        let ended = [NoteAnswerState::NOTE_ANSWER_STATE_FAILED, NoteAnswerState::NOTE_ANSWER_STATE_REMOVED];
         NoteBotAnswer {
+            can_ask_again: to_author && ended.map(stored).contains(&self.state),
             state: i32::from(self.state).into(),
             bot: bot.into(),
             text: self.text.clone(),
@@ -169,38 +161,49 @@ async fn tell_asked(conn: &mut PgConnection, asked: NoteAsked) -> AppResult<()> 
     events::emit(&mut *conn, NOTE_ASKED, Key::of("note", asked.note_id), Some(asked.author_id), &asked).await
 }
 
-/// These notes reach somebody they did not when they asked: what was answered goes, and so does what is being
-/// answered, and they ask again. One that failed says nothing of anybody and stays. `by`: who did what they ask again
-/// for, `None` when nobody who may have asked did. It counts for an author who did it themselves (see the module).
-pub(crate) async fn ask_anew(conn: &mut PgConnection, note_ids: &[Uuid], by: Option<Uuid>) -> AppResult<()> {
-    let asked: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
+/// What was answered to these notes goes, and so does what is being answered: it may say what not everybody who sees
+/// them now may read, or answers other words. One that failed says nothing of anybody and stays. Their authors may ask
+/// again ([`Notes::ask_again`]).
+pub(crate) async fn take_back(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
+    let removed: Vec<Uuid> = sqlx::query_scalar(
         "WITH held AS (
-             SELECT note_id FROM note_answers WHERE note_id = ANY($1) AND state <> $2 ORDER BY note_id FOR UPDATE
+             SELECT note_id FROM note_answers WHERE note_id = ANY($1) AND state IN ($2, $3) ORDER BY note_id FOR UPDATE
          )
-         UPDATE note_answers a SET asking = DEFAULT,
-                charged = CASE WHEN n.author_id = $4 OR a.free_askings >= $5 THEN 0 ELSE a.charged END,
-                free_askings = CASE WHEN n.author_id = $4 THEN 0 ELSE LEAST(a.free_askings + 1, $5) END,
-                taken_back = a.taken_back OR a.text <> '',
-                state = $3, text = '', made_from = '{}', left_out = false, asked_at = now(), answered_at = NULL
-         FROM held JOIN notes n ON n.id = held.note_id
-         WHERE a.note_id = held.note_id RETURNING a.note_id, n.author_id, a.asking",
+         UPDATE note_answers a SET state = $4, text = '', made_from = '{}', left_out = false, answered_at = NULL
+         FROM held WHERE a.note_id = held.note_id RETURNING a.note_id",
     )
     .bind(note_ids)
-    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_FAILED))
     .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-    .bind(by)
-    .bind(FREE_ASKINGS)
+    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ANSWERED))
+    .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_REMOVED))
     .fetch_all(&mut *conn)
     .await?;
-    for (note_id, author_id, asking) in asked {
-        tell_asked(conn, NoteAsked { note_id, author_id, asking }).await?;
+    for note_id in removed {
+        let gone = NoteAnswerRemoved { note_id };
+        events::emit(&mut *conn, NOTE_ANSWER_REMOVED, Key::of("note", note_id), None, &gone).await?;
     }
     Ok(())
 }
 
+/// The note says something else, and asks `bot` with it or nobody.
+pub(crate) async fn edited(conn: &mut PgConnection, note: &NoteRow, bot: Option<Uuid>) -> AppResult<()> {
+    let Some(bot) = bot else {
+        sqlx::query("DELETE FROM note_answers WHERE note_id = $1").bind(note.id).execute(conn).await?;
+        return Ok(());
+    };
+    let asked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM note_answers WHERE note_id = $1)")
+        .bind(note.id)
+        .fetch_one(&mut *conn)
+        .await?;
+    match asked {
+        true => take_back(conn, &[note.id]).await,
+        false => ask(conn, note, bot).await,
+    }
+}
+
 /// `note_ids` are gone or for fewer: the answers read from them go. Whoever calls it holds the notes, which
-/// [`Notes::question_of`] waits for. `by`: who did it.
-pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid], by: Option<Uuid>) -> AppResult<()> {
+/// [`Notes::question_of`] waits for.
+pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid]) -> AppResult<()> {
     let from: Vec<Uuid> =
         sqlx::query_scalar("SELECT note_id FROM note_answers WHERE made_from <> '{}' AND made_from && $1")
             .bind(note_ids)
@@ -208,7 +211,7 @@ pub(crate) async fn sources_left(conn: &mut PgConnection, note_ids: &[Uuid], by:
             .await?;
     match from.is_empty() {
         true => Ok(()),
-        false => ask_anew(conn, &from, by).await,
+        false => take_back(conn, &from).await,
     }
 }
 
@@ -225,7 +228,7 @@ pub(crate) async fn back_with(conn: &mut PgConnection, note: &NoteRow) -> AppRes
     if made_from.iter().all(|id| there.get(id).is_some_and(|source| as_wide(source, note, true))) {
         return Ok(());
     }
-    ask_anew(conn, &[note.id], None).await
+    take_back(conn, &[note.id]).await
 }
 
 /// Those of `ids` that are there, as they are until the transaction is over.
@@ -248,12 +251,6 @@ async fn answers_in(db: impl PgExecutor<'_>, note_ids: &[Uuid]) -> AppResult<Has
     .fetch_all(db)
     .await?;
     Ok(rows.into_iter().map(|row| (row.note_id, row)).collect())
-}
-
-/// The words that were answered are no longer the note's.
-pub(crate) async fn forget(conn: &mut PgConnection, note_id: Uuid) -> AppResult<()> {
-    sqlx::query("DELETE FROM note_answers WHERE note_id = $1").bind(note_id).execute(conn).await?;
-    Ok(())
 }
 
 /// Whether everybody who sees `question` sees `above` too: everyone does, or it is by the same author for the same
@@ -295,9 +292,9 @@ impl Notes {
         Ok(answer.map(|answer| format!("\n🤖 Tokuly Bot: {}", answer.text)).unwrap_or_default())
     }
 
-    /// The question a note asks at `asking`, while it waits for its answer; `None` once it is gone, asks anew or was
-    /// answered. Keeps which of the author's notes it is read from (`made_from`), while they are held: if one of them
-    /// goes or is for fewer from then on, the note asks anew.
+    /// The question a note asks at `asking`, while it waits for its answer; `None` once it is gone, was
+    /// answered or taken back. Keeps which of the author's notes it is read from (`made_from`), while they are held: if one of them
+    /// goes or is for fewer from then on, the answer does.
     pub async fn question_of(&self, note_id: Uuid, asking: i64) -> AppResult<Option<Question>> {
         let core = &self.core;
         let sql = format!(
@@ -347,7 +344,7 @@ impl Notes {
         let mut tx = core.db.begin().await?;
         let there_now = held(&mut tx, &sources).await?;
         above.retain(|note| !own(note) || there_now.get(&note.id).is_some_and(&reaches_all));
-        // One that lost what it was read from meanwhile was asked anew, and has no text.
+        // One that lost what it was read from meanwhile was taken back, and has no text.
         let mut answers = answers_in(&mut *tx, &ids).await?;
         answers.retain(|_, answer| {
             !answer.text.is_empty() && answer.made_from.iter().all(|source| there_now.contains_key(source))
@@ -393,39 +390,36 @@ impl Notes {
         }))
     }
 
-    /// Has the author of a question charged `total` for `asking`, with `count` for what they were not charged yet: for
-    /// one that repeats an asking for nothing, that is nothing. False when their limit is used up; `None` when the note
-    /// does not wait for this asking any more. The question is held meanwhile, so two askings at once are not both
-    /// charged, nor neither.
-    pub async fn charge(&self, note_id: Uuid, asking: i64, total: u32, count: Count<'_>) -> AppResult<Option<bool>> {
+    /// `user_id` asks again what their note asks, where it has no answer (any more). One that has one or waits for it
+    /// asks nothing, so two at once ask once. Returns the note.
+    pub(crate) async fn ask_again(&self, user_id: Uuid, note_id: Uuid) -> AppResult<NoteRow> {
+        self.core
+            .cache
+            .rate_limit(&format!("notes:ask-again:{user_id}"), ASKED_AGAIN_PER_MINUTE, Duration::from_secs(60))
+            .await?;
+        let note = self.own_note(user_id, note_id).await?;
         let mut tx = self.core.db.begin().await?;
-        let charged: Option<i32> = sqlx::query_scalar(
-            "SELECT charged FROM note_answers WHERE note_id = $1 AND asking = $2 AND state = $3 FOR UPDATE",
+        // Whom it is for may be about to change, which takes back only what was asked by then.
+        let held = held(&mut tx, &[note.id]).await?.remove(&note.id).or_not_found("NOTE_NOT_FOUND", "note not found")?;
+        let asking: Option<i64> = sqlx::query_scalar(
+            "UPDATE note_answers SET asking = DEFAULT, state = $2, failure = NULL, asked_at = now(), answered_at = NULL
+             WHERE note_id = $1 AND state IN ($3, $4) RETURNING asking",
         )
-        .bind(note_id)
-        .bind(asking)
+        .bind(note.id)
         .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
+        .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_FAILED))
+        .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_REMOVED))
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(charged) = charged else { return Ok(None) };
-        let more = total.saturating_sub(charged.unsigned_abs());
-        if more == 0 {
-            return Ok(Some(true));
+        if let Some(asking) = asking {
+            tell_asked(&mut tx, NoteAsked { note_id: note.id, author_id: note.author_id, asking }).await?;
         }
-        if !count(more).await? {
-            return Ok(Some(false));
-        }
-        sqlx::query("UPDATE note_answers SET charged = charged + $2 WHERE note_id = $1")
-            .bind(note_id)
-            .bind(i32::try_from(more).unwrap_or(i32::MAX))
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
-        Ok(Some(true))
+        Ok(held)
     }
 
     /// Keeps how `asking` of a note ended, once, and has whoever is looking at it read it again. False when it does
-    /// not wait for that any more: it asked anew, was answered, or is gone.
+    /// not wait for that any more: it was taken back, answered, or is gone.
     pub async fn keep_answer(&self, note_id: Uuid, asking: i64, outcome: Outcome) -> AppResult<bool> {
         let (state, text, left_out, failure) = match outcome {
             Outcome::Answered { text, left_out } => (NoteAnswerState::NOTE_ANSWER_STATE_ANSWERED, text, left_out, None),
@@ -433,7 +427,7 @@ impl Notes {
         };
         let kept = sqlx::query(
             "UPDATE note_answers SET state = $3, text = $4, left_out = $5, answered_at = now(),
-                    failure = CASE WHEN $6 = $8 AND taken_back THEN $9 ELSE $6 END
+                    failure = $6
              WHERE note_id = $1 AND asking = $2 AND state = $7",
         )
         .bind(note_id)
@@ -443,8 +437,6 @@ impl Notes {
         .bind(left_out)
         .bind(failure)
         .bind(stored(NoteAnswerState::NOTE_ANSWER_STATE_ASKED))
-        .bind(NoteAnswerFailure::NOTE_ANSWER_FAILURE_LIMITED as i16)
-        .bind(NoteAnswerFailure::NOTE_ANSWER_FAILURE_LIMITED_ANEW as i16)
         .execute(&self.core.db)
         .await?
         .rows_affected()

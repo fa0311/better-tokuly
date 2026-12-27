@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useMe } from "#/stores/session";
-import { loadNote, markNoteDeleted, noteClient } from "./api";
+import { loadNote, markNoteDeleted, noteClient, readCardAgain } from "./api";
 import { openCompose } from "./compose-store";
 
 const say = (key: string) => i18n.t(key, { ns: "notes" });
@@ -100,6 +100,23 @@ export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
   };
 }
 
+/**
+ * Asks Tokuly Bot again what a note of the viewer asks. The card is then read again, in turn with what is pushed: the
+ * answer may be there before the server has said that it was asked.
+ */
+export function useAskBotAgain(): (noteId: string) => Promise<void> {
+  const queryClient = useQueryClient();
+  return async (noteId) => {
+    try {
+      await noteClient().askBotAgain({ noteId });
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "notes" }));
+      return;
+    }
+    await readCardAgain(queryClient, noteId);
+  };
+}
+
 /** Opens the composer to answer a note of which only the ID is at hand; says so when it is gone. */
 export async function answerNote(noteId: string): Promise<void> {
   const replyTo = await loadNote(noteId);
@@ -146,7 +163,7 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
               circleId: applied.circleId,
               directRecipients: applied.directRecipients,
               viewer: applied.viewer,
-              // Asked anew when more people see it.
+              // Gone when more people see it.
               botAnswer: applied.botAnswer,
             }
           : current,

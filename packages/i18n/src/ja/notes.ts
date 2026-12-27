@@ -48,11 +48,11 @@ export default {
     label: "Tokuly Bot の答え",
     asked: "答えを考えてるよ…",
     failed: "答えられなかったよ",
+    removed: "答えを消したよ",
     // Two short lines at most, in the card's fixed height.
     why: {
       limited: "たくさん聞いたから、ひとやすみ。1時間くらいしたらまた聞いてね",
-      // It had an answer, which went because who sees this note or one above it changed.
-      limitedAnew: "前の答えは消したよ。たくさん聞いたから、1時間くらいしたらまた聞いてね",
+      changed: "このノートか、上のノートが変わったから",
       unavailable: "AIサービスから答えがこなかったよ。少ししたらまた聞いてね",
       refused: "AIサービスが答えない質問みたい。聞きかたを変えてみてね",
       notAllowed: "いまの設定だと、あなたには答えないよ",
@@ -61,8 +61,7 @@ export default {
     leftOut: "見てないノートがあるよ",
     leftOutLong:
       "見せられないノートは、見ないで答えてるよ（AIに見せるのをOKしてない人のや、このノートを見られる人みんなには見えないもの。あなたにだけ見えてるよ）",
-    // Where one changes who sees a note it answered.
-    askedAgain: "見られる人がふえると、Tokuly Bot に聞きなおすよ",
+    askAgain: "もう一度聞く",
     more: "もっと見る",
     less: "とじる",
   },
