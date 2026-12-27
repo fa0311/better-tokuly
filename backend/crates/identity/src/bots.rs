@@ -49,7 +49,7 @@ pub async fn create_bot_account(
     .await
     .map_err(handle_taken)?
     .or_not_found("USER_NOT_FOUND", "the owner's account does not exist")?;
-    text_links::posted(tx, TEXTS.table, bot, bio).await?;
+    text_links::posted(tx, &TEXTS, bot, bio).await?;
     Ok(bot)
 }
 
@@ -111,7 +111,7 @@ pub async fn change_bot_profile(
     .map_err(handle_taken)?;
     ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
     if let Some(bio) = &change.bio {
-        text_links::edited(tx, TEXTS.table, bot_id, bio).await?;
+        text_links::edited(tx, &TEXTS, bot_id, bio).await?;
     }
     Ok(())
 }

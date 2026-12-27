@@ -48,6 +48,7 @@ impl Chat {
         let chat = self.clone();
         self.core.text_tables.register(TextTable {
             table: TABLE,
+            key: "id",
             rows: "chat_live_messages",
             text: "text",
             author: "sender_id",

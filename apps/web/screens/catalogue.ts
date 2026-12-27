@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { World } from "../../../tools/screens/world.ts";
+import { conversationOf, type World } from "../../../tools/screens/world.ts";
 import { meetIs, replayIs } from "./open.ts";
 import type { Renewal } from "./world.ts";
 
@@ -32,7 +32,7 @@ export interface Screen {
    * For a thing of the world that ends by itself (a watch party ends a minute after its last member
    * leaves, a payment waits 15 minutes): makes it again just before the shot, into this shot's copy of the world.
    */
-  renew?: Renewal;
+  renew?: Renewal | ((variant: string) => Renewal | undefined);
   /**
    * What a person does once the screen has settled, for a state no address reaches (a press that
    * turns something on). It ends when the new state shows; the screen settles again before the shot.
@@ -52,6 +52,10 @@ export interface NotAScreen {
 }
 
 export type Entry = Screen | NotAScreen;
+
+/** What is made again just before this shot. */
+export const renewalOf = ({ renew }: Screen, variant: string): Renewal | undefined =>
+  typeof renew === "function" ? renew(variant) : renew;
 
 export const isScreen = (entry: Entry): entry is Screen => "area" in entry;
 
@@ -201,10 +205,9 @@ export const WEB_SCREENS: Record<string, Entry> = {
   ...area("chat", {
     "_app/chat.index.tsx": member(),
     "_app/chat.$conversationId.tsx": member({
-      variants: ["direct", "group", "links"],
-      params: (w, variant) => ({
-        conversationId: w.chat[variant as "direct" | "group" | "links"],
-      }),
+      variants: ["direct", "group", "links", "upcoming", "onAir", "over"],
+      params: (w, variant) => ({ conversationId: conversationOf(w, variant) }),
+      renew: (variant) => (variant === "onAir" ? "onAir" : undefined),
     }),
     "_app/chat.calls.tsx": member(),
     "join.group.$code.tsx": guest({ params: (w) => ({ code: w.chat.groupInvite.code }) }),
@@ -392,7 +395,15 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("live", {
     "_app/live.index.tsx": member(),
-    "_app/live.$streamId.tsx": member({ params: (w) => ({ streamId: w.live.stream }) }),
+    "_app/live.$streamId.tsx": member({
+      variants: ["", "info"],
+      params: (w) => ({ streamId: w.live.stream }),
+      act: async (page, variant) => {
+        // Wide screens have it beside the chat.
+        const info = page.getByRole("button", { name: "配信の詳細をひらく" });
+        if (variant && (await info.isVisible())) await info.click();
+      },
+    }),
     "_app/live.gifts.tsx": member(),
     "_app/live.clips.new.tsx": owner({ search: (w) => `video=${w.video.video}` }),
     "_app/clip.$clipId.tsx": member({ params: (w) => ({ clipId: w.live.clip }) }),

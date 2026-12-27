@@ -6,7 +6,7 @@
 //! domain (`tokuly_media::text_links`), which knows none of them. Each domain
 //! says at start which of its tables hold such texts ([`TextTables::register`]).
 //!
-//! Such a table has `id uuid` as its key and four columns:
+//! Such a table has a `uuid` as its key and four columns:
 //!
 //! ```sql
 //! link_url        text,         -- the first link, normalised
@@ -29,6 +29,8 @@ pub type Changed = Arc<dyn Fn(Uuid) -> BoxFuture<'static, AppResult<()>> + Send 
 #[derive(Clone)]
 pub struct TextTable {
     pub table: &'static str,
+    /// The column of its key: `id`, or `user_id` where an account has one row.
+    pub key: &'static str,
     /// The table, or a view of it, that has only what can still be read.
     pub rows: &'static str,
     /// The column of the text.

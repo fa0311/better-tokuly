@@ -104,6 +104,9 @@ impl Video {
     pub fn new(core: Core, identity: Identity, cfg: VideoConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core);
+        for texts in [channels::TEXTS, videos::TEXTS] {
+            core.text_tables.register(texts);
+        }
         core.content_tables.register(&[
             ("channels", "channels"),
             ("videos", "videos"),

@@ -72,16 +72,16 @@ export function useTextInLine(text: string): string {
  */
 export function useLinkCardLive(url: string, card: Card | undefined): void {
   const queryClient = useQueryClient();
-  const timed = card?.status === "available" && card.state ? card.subject.id : undefined;
+  const shown = card?.status === "available" ? card.subject.id : undefined;
   const readAgain = () => void reread(queryClient, [linkTargetKeys.target(url)]);
   useCardTopic(linkCardTopic(card), readAgain);
   useEffect(() => {
-    if (!timed) return;
+    if (!shown) return;
     return realtime().onFrame((frame) => {
-      if (changedLinkTarget(frame.body) === timed)
+      if (changedLinkTarget(frame.body) === shown)
         void reread(queryClient, [linkTargetKeys.target(url)]);
     });
-  }, [queryClient, url, timed]);
+  }, [queryClient, url, shown]);
 }
 
 export interface LinkCardProps {
@@ -207,7 +207,9 @@ function NamedCard({
         testID="link-card"
         style={{ height }}
         accessibilityRole="link"
-        accessibilityLabel={t("link.open", { title: person ? kind : `${kind} ${title}` })}
+        accessibilityLabel={t("link.open", {
+          title: person ? kind : [kind, title, state && t(state)].filter(Boolean).join(" "),
+        })}
         onLongPress={onLongPress}
         delayLongPress={300}
         onPress={open}
@@ -234,21 +236,9 @@ function NamedCard({
           </View>
         )}
         <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-1.5">
-            <Text numberOfLines={1} className="shrink text-[11px] font-black text-brand">
-              {kind}
-            </Text>
-            {state ? (
-              <Text
-                testID="link-card-state"
-                className={`overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
-                  card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
-                }`}
-              >
-                {t(state)}
-              </Text>
-            ) : null}
-          </View>
+          <Text numberOfLines={1} className="text-[11px] font-black text-brand">
+            {kind}
+          </Text>
           {person ? (
             <>
               <UserName user={person} link={false} size="sm" />
@@ -274,6 +264,17 @@ function NamedCard({
           )}
         </View>
         <ChevronRight size={20} color={colors["ink-faint"]} />
+        {state ? (
+          // In the corner, out of the way of the text: a state that comes or goes moves nothing.
+          <Text
+            testID="link-card-state"
+            className={`absolute top-2 right-2 overflow-hidden rounded-full px-1.5 text-[10px] font-black ${
+              card.state === "onAir" ? "bg-coral text-white" : "bg-surface-3 text-ink-soft"
+            }`}
+          >
+            {t(state)}
+          </Text>
+        ) : null}
       </Pressable>
       <OnMapButton subject={card.subject} onLeave={onLeave} />
     </View>
