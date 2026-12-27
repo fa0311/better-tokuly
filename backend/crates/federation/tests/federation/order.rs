@@ -183,17 +183,21 @@ async fn likes_that_arrive_at_once_are_all_counted() {
     let yui = ctx.federating("yui").await;
     let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
     ctx.fed.note_posted(note, yui.id).await.unwrap();
-    let like = |name: &'static str| {
-        let activity = remote.activity(name, "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    let send = |name: &'static str, kind: &'static str| {
+        let activity = remote.activity(name, kind, &json!(format!("{HERE}/ap/notes/{note}")));
         let request = remote.signed(name, "/ap/inbox", &activity);
         let ctx = &ctx;
         async move { assert_eq!(ctx.send(request).await.status, 202) }
     };
+    // Both are known already: the first word of a new server makes others of it wait for a reason of its own.
+    for name in ["bob", "carol"] {
+        send(name, "Announce").await;
+    }
     // Neither may store its count before both have come as far as they can.
     let mut held = ctx.app.core.db.begin().await.unwrap();
     sqlx::query("SELECT 1 FROM notes WHERE id = $1 FOR UPDATE").bind(note).execute(&mut *held).await.unwrap();
     let settle = tokio::time::sleep(std::time::Duration::from_millis(500));
-    ctx.app.once_it_waits(held, async { tokio::join!(like("bob"), like("carol")) }, settle).await;
+    ctx.app.once_it_waits(held, async { tokio::join!(send("bob", "Like"), send("carol", "Like")) }, settle).await;
     let likes: i32 = sqlx::query_scalar("SELECT remote_like_count::int FROM notes WHERE id = $1")
         .bind(note)
         .fetch_one(&ctx.app.core.db)
