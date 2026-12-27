@@ -693,7 +693,7 @@ test.describe("earnings", () => {
     await form.getByLabel("運営へのメッセージ（任意）").scrollIntoViewIfNeeded();
     const send = form.getByRole("button", { name: "申請する" });
     await send.click();
-    await expect(form.getByText("受け取り額が変わったよ。もう一度たしかめてね")).toBeInViewport();
+    await expect(form.getByText("金額が変わったよ。もう一度たしかめてね")).toBeInViewport();
     await expect(form.getByTestId("payout-money")).toHaveText(/^[¥￥]2,500$/);
     await expect(form.getByTestId("payout-money")).toBeInViewport();
     expect(await laidOut(form)).toEqual(before);
