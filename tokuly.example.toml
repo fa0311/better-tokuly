@@ -524,6 +524,11 @@
 # (TOKULY_MEDIA_MAX_FILE_MB; console; applies at once)
 # max_file_mb = 100
 
+# Largest encrypted file in secret talks. The devices encrypt and decrypt a file as a whole, in
+# memory, and an app on Android has as little as 192 MB of it: 60 MB did not fit there.
+# (TOKULY_MEDIA_MAX_SECRET_FILE_MB; console; applies at once)
+# max_secret_file_mb = 32
+
 # Largest location history to import (a Takeout ZIP, a Timeline JSON or a GPX file; geo reads it
 # once and deletes it).
 # (TOKULY_MEDIA_MAX_LOCATION_IMPORT_MB; console; applies at once)

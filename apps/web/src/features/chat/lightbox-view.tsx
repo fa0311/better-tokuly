@@ -161,6 +161,7 @@ export function LightboxView({
         ),
         slide: ({ slide, offset }) => {
           const entry = items[slides.indexOf(slide as SlideImage)];
+          if (entry?.waiting) return entry.waiting;
           return entry?.attachment.kind === media.AssetKind.VIDEO ? (
             <LightboxVideo
               key={entry.key}

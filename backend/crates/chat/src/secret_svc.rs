@@ -286,6 +286,20 @@ impl SecretTalkService for Chat {
         })
         .await
     }
+
+    async fn get_encrypted_attachments(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetEncryptedAttachmentsRequest>,
+    ) -> ServiceResult<GetEncryptedAttachmentsResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            let attachments = self.encrypted_attachments(auth.user_id, parse_id(request.message_id)?).await?;
+            ok(GetEncryptedAttachmentsResponse { attachments, ..Default::default() })
+        })
+        .await
+    }
+
     async fn list_unsent(
         &self,
         ctx: RequestContext,

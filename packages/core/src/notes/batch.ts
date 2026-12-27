@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import { type notes, toMillis } from "@tokuly/api";
 import { type ClientSource, readBeside, reread } from "../query";
 import { together } from "../query/together";
-import { patchNote } from "./cache";
+import { patchNote, withNumbersOf } from "./cache";
 import { notesKeys } from "./keys";
 
 /** `BatchGetNotes` takes at most this many IDs. */
@@ -46,9 +46,7 @@ export async function readNoteAgain(
   const fresh = await readBeside(queryClient, notesKeys.noteChanges(noteId), () => load(noteId));
   if (fresh)
     patchNote(queryClient, noteId, (note) =>
-      toMillis(note.editedAt) > toMillis(fresh.editedAt)
-        ? { ...note, counters: fresh.counters, countersApart: fresh.countersApart }
-        : fresh,
+      toMillis(note.editedAt) > toMillis(fresh.editedAt) ? withNumbersOf(note, fresh) : fresh,
     );
   return fresh === null;
 }
