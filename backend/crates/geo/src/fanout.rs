@@ -18,7 +18,7 @@ use crate::{
     geocode::Gazetteer,
     math::Point,
     state::{Area, Pin, StayPlace},
-    visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer},
+    visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer, Weather},
     wheres::postable,
 };
 
@@ -43,10 +43,10 @@ fn watching_key(viewer: Uuid) -> String {
 }
 
 /// Each viewer's running count of the pushes that change who is on their
-/// map (a removal, the pin of someone who just became visible), which a
-/// snapshot reports so that an app can order the two. It outlives any app
-/// session; when it is lost the count starts over, and an app still holding
-/// higher numbers leaves removed users off until their next pin.
+/// map or how they are seen (a removal, the pin of someone who just became
+/// visible, a pin under another ghost rule), which snapshots and pins report
+/// so that an app can order them. It outlives any app session, and starts at
+/// the clock's milliseconds: one that was lost goes on above what an app holds.
 const CHANGES_TTL_SECONDS: i64 = 30 * 24 * 3600;
 
 fn changes_key(viewer: Uuid) -> String {
@@ -70,19 +70,16 @@ pub(crate) enum Cause {
     /// a frozen pin get nothing, a frozen pin does not move.
     Live,
     /// A change to ghost rules, privacy or status: everyone gets their
-    /// current view again.
+    /// current view again, numbered like a removal, so that a pin read
+    /// before it does not undo it.
     Refresh,
-    /// The owner just became visible to the recipients (a new friend, a
-    /// lifted ban): as `Refresh`, and numbered like a removal, so that a
-    /// snapshot read before it does not take them off again.
-    Appeared,
 }
 
 /// Who a pin update goes to.
 pub(crate) enum Recipients<'a> {
     /// Every friend of the owner.
     Friends,
-    /// These users (the caller made sure they are friends).
+    /// Those of these users who are friends.
     Only(&'a [Uuid]),
 }
 
@@ -95,6 +92,20 @@ pub(crate) enum PinNews<'a> {
     Shown(Recipients<'a>, Cause),
     /// Nothing is said about it: a pin that is being frozen must not twitch.
     Still,
+}
+
+/// A pin and who may see it, as [`Geo::read_pin`] found them.
+struct PinRead {
+    pin: Option<Pin>,
+    weather: Option<Weather>,
+    ctx: OwnerCtx,
+    friends: Vec<Uuid>,
+}
+
+impl PinRead {
+    fn subject(&self, owner: Uuid, online: bool) -> Subject<'_> {
+        Subject { id: owner, pin: self.pin.as_ref(), ctx: &self.ctx, online, weather: self.weather.as_ref() }
+    }
 }
 
 /// Something that happened at a place, to tell friends about.
@@ -168,12 +179,7 @@ impl Geo {
             return self.tell_all_gone(viewers, owner).await;
         }
         match news {
-            PinNews::Shown(recipients, cause) => {
-                let ctx = self.ctx_of(owner).await?;
-                let state = self.load_state(owner).await?;
-                let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-                self.fan_out(owner, pin, &ctx, recipients, cause).await
-            }
+            PinNews::Shown(recipients, cause) => self.fan_out(owner, recipients, cause).await,
             _ => Ok(()),
         }
     }
@@ -197,16 +203,20 @@ impl Geo {
         let numbered: Vec<Uuid> = viewers.iter().copied().filter(|viewer| watching.contains(viewer)).collect();
         let numbers: HashMap<Uuid, i64> = numbered.iter().copied().zip(self.number_changes(&numbered).await).collect();
         for viewer in viewers {
-            let event = GeoEvent {
-                event: Some(Event::LocationRemovedUserId(user_id.to_string())),
-                removal_sequence: numbers.get(viewer).copied().unwrap_or(0),
-                ..Default::default()
-            };
-            self.core.rt.notify_user(*viewer, &event).await;
+            self.push_removal(*viewer, user_id, numbers.get(viewer).copied().unwrap_or(0)).await;
         }
     }
 
-    /// Numbers a change to who is on each viewer's map, per viewer. A
+    async fn push_removal(&self, viewer: Uuid, user_id: Uuid, removal_sequence: i64) {
+        let event = GeoEvent {
+            event: Some(Event::LocationRemovedUserId(user_id.to_string())),
+            removal_sequence,
+            ..Default::default()
+        };
+        self.core.rt.notify_user(viewer, &event).await;
+    }
+
+    /// Numbers a change to who is on each viewer's map or how, per viewer. A
     /// snapshot read before it reports a lower number ([`Self::changes_seen`]),
     /// so the app can tell it came first even when it answers after the
     /// push. Only what is pushed to a viewer who watches is numbered: a
@@ -216,10 +226,11 @@ impl Geo {
         if viewers.is_empty() {
             return Vec::new();
         }
+        let start = Utc::now().timestamp_millis();
         let mut pipe = redis::pipe();
         for viewer in viewers {
             let key = changes_key(*viewer);
-            pipe.incr(&key, 1).expire(&key, CHANGES_TTL_SECONDS).ignore();
+            pipe.set_nx(&key, start).ignore().incr(&key, 1).expire(&key, CHANGES_TTL_SECONDS).ignore();
         }
         pipe.query_async(&mut self.core.cache.conn()).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "geo: changes to who is on the map not numbered");
@@ -227,13 +238,33 @@ impl Geo {
         })
     }
 
-    /// How many changes to who is on the map `viewer` has been pushed. Read
-    /// before the snapshot it goes with, so that every change it counts is
-    /// already in effect.
+    /// The count ([`Self::number_changes`]) of a viewer who asks for a
+    /// snapshot, begun if they have none. Read before the snapshot, so that
+    /// every change it counts is already in effect.
     pub(crate) async fn changes_seen(&self, viewer: Uuid) -> AppResult<i64> {
-        let seen: Option<i64> =
-            redis::cmd("GET").arg(changes_key(viewer)).query_async(&mut self.core.cache.conn()).await?;
-        Ok(seen.unwrap_or(0))
+        let key = changes_key(viewer);
+        let (seen,): (i64,) = redis::pipe()
+            .set_nx(&key, Utc::now().timestamp_millis())
+            .ignore()
+            .expire(&key, CHANGES_TTL_SECONDS)
+            .ignore()
+            .get(&key)
+            .query_async(&mut self.core.cache.conn())
+            .await?;
+        Ok(seen)
+    }
+
+    /// The counts of `viewers`, read before the pins they go with. Whoever has
+    /// none gets what it would begin at, and it is not begun: when it was would
+    /// tell a viewer who is sent nothing that somebody moved.
+    async fn counts_of(&self, viewers: &[Uuid]) -> AppResult<Vec<i64>> {
+        if viewers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let start = Utc::now().timestamp_millis();
+        let keys: Vec<String> = viewers.iter().map(|viewer| changes_key(*viewer)).collect();
+        let counts: Vec<Option<i64>> = redis::cmd("MGET").arg(&keys).query_async(&mut self.core.cache.conn()).await?;
+        Ok(counts.into_iter().map(|count| count.unwrap_or(start)).collect())
     }
 
     /// Forgets a deleted account's count of changes.
@@ -282,35 +313,47 @@ impl Geo {
     ///
     /// Only friends who watch (the app open, or the pins just loaded) get a
     /// push: the others load every pin when they open it (`ListFriendLocations`).
-    pub(crate) async fn fan_out(
-        &self,
-        owner: Uuid,
-        pin: Option<&Pin>,
-        ctx: &OwnerCtx,
-        recipients: Recipients<'_>,
-        cause: Cause,
-    ) -> AppResult<()> {
-        let refresh = cause != Cause::Live;
-        let friends = match recipients {
-            Recipients::Friends => graph::friend_ids(&self.core, owner).await?,
-            Recipients::Only(ids) => ids.to_vec(),
-        };
-        if friends.is_empty() || !ctx.active {
+    ///
+    /// Pushes cross on their way, so each says which reading it comes from, by
+    /// the recipient's own count: what is pushed was read after the count it
+    /// carries, and an app drops a pin whose count is behind the last change
+    /// it was told about the owner.
+    pub(crate) async fn fan_out(&self, owner: Uuid, recipients: Recipients<'_>, cause: Cause) -> AppResult<()> {
+        let refresh = cause == Cause::Refresh;
+        let friends = self.friends_among(owner, &recipients).await?;
+        if friends.is_empty() {
             return Ok(());
         }
         let watching = self.watching(&friends).await?;
-        let online = presence::is_online(&self.core.cache, owner).await.unwrap_or(false);
-        let weather = self.weather_at(&[pin.map(Pin::position)]).await.pop().flatten();
         let languages = self.languages(&friends).await?;
+        let online = presence::is_online(&self.core.cache, owner).await.unwrap_or(false);
+        let counted: Vec<Uuid> = if refresh {
+            // Only what is pushed is numbered: who has something to see now?
+            let read = self.read_pin(owner, &recipients).await?;
+            let subject = read.subject(owner, online);
+            let now = Utc::now();
+            let env = self.view_env(now);
+            let shown =
+                |viewer: &Uuid| visibility::friend_view(&env, &subject, Viewer { id: *viewer, ja: true }).is_some();
+            read.friends.iter().copied().filter(|id| watching.contains(id) && shown(id)).collect()
+        } else {
+            friends.iter().copied().filter(|id| watching.contains(id)).collect()
+        };
+        let counts = if refresh { self.number_changes(&counted).await } else { self.counts_of(&counted).await? };
+        let counts: HashMap<Uuid, i64> = counted.into_iter().zip(counts).collect();
+
+        let read = self.read_pin(owner, &recipients).await?;
+        let ctx = &read.ctx;
+        let subject = read.subject(owner, online);
         let now = Utc::now();
         let env = self.view_env(now);
-        let subject = Subject { id: owner, pin, ctx, online, weather: weather.as_ref() };
         // What viewers who do not see the precise pin were last sent: they
         // get a push when what THEY see changes, not whenever the owner
         // moves — how often an unchanged stand-in arrives would say whether
         // its owner is walking or sitting still.
         let key = shown_key(owner);
-        let any_blurred = friends.iter().any(|viewer| matches!(visibility::sight(ctx, *viewer, now), Sight::Blurred));
+        let any_blurred =
+            read.friends.iter().any(|viewer| matches!(visibility::sight(ctx, *viewer, now), Sight::Blurred));
         let mut shown: HashMap<String, String> = if any_blurred {
             redis::cmd("HGETALL").arg(&key).query_async(&mut self.core.cache.conn()).await?
         } else {
@@ -318,13 +361,13 @@ impl Geo {
         };
         let mut changed = Vec::new();
         let mut outgoing = Vec::new();
-        for viewer in friends {
+        for viewer in read.friends.iter().copied() {
             let sight = visibility::sight(ctx, viewer, now);
             if !refresh && matches!(sight, Sight::Frozen(_)) {
                 continue;
             }
-            let watches = watching.contains(&viewer);
-            if !watches && !matches!(sight, Sight::Blurred) {
+            let count = counts.get(&viewer).copied();
+            if count.is_none() && !matches!(sight, Sight::Blurred) {
                 continue;
             }
             let viewer = Viewer { id: viewer, ja: languages.get(&viewer).copied().unwrap_or(true) };
@@ -340,16 +383,24 @@ impl Geo {
                 shown.insert(field.clone(), now_shown.clone());
                 changed.push((field, now_shown));
             }
-            if watches {
-                outgoing.push((viewer.id, view));
+            if let Some(count) = count {
+                outgoing.push((viewer.id, view, count));
             }
         }
-        let viewers: Vec<Uuid> = outgoing.iter().map(|(viewer, _)| *viewer).collect();
-        let numbers =
-            if cause == Cause::Appeared { self.number_changes(&viewers).await } else { vec![0; viewers.len()] };
-        for ((viewer, view), removal_sequence) in outgoing.into_iter().zip(numbers) {
-            let event =
-                GeoEvent { event: Some(Event::Location(Box::new(view))), removal_sequence, ..Default::default() };
+        if refresh {
+            // Gone from their map since they were numbered: the number is of that.
+            let told: HashSet<Uuid> = outgoing.iter().map(|(viewer, ..)| *viewer).collect();
+            for (viewer, number) in counts.iter().filter(|(viewer, _)| !told.contains(viewer)) {
+                self.push_removal(*viewer, owner, *number).await;
+            }
+        }
+        for (viewer, view, count) in outgoing {
+            let event = GeoEvent {
+                event: Some(Event::Location(Box::new(view))),
+                removal_sequence: if refresh { count } else { 0 },
+                location_read_sequence: count,
+                ..Default::default()
+            };
             self.core.rt.notify_user(viewer, &event).await;
         }
         if !changed.is_empty() {
@@ -358,6 +409,25 @@ impl Geo {
             redis::cmd("EXPIRE").arg(&key).arg(SHOWN_TTL_SECONDS).query_async::<()>(&mut conn).await?;
         }
         Ok(())
+    }
+
+    /// The owner's friends that `recipients` names.
+    async fn friends_among(&self, owner: Uuid, recipients: &Recipients<'_>) -> AppResult<Vec<Uuid>> {
+        let mut friends = graph::friend_ids(&self.core, owner).await?;
+        if let Recipients::Only(ids) = recipients {
+            friends.retain(|friend| ids.contains(friend));
+        }
+        Ok(friends)
+    }
+
+    /// Reads the owner's pin and who may see it, the pin first: it never goes
+    /// out under rules older than itself.
+    async fn read_pin(&self, owner: Uuid, recipients: &Recipients<'_>) -> AppResult<PinRead> {
+        let pin = self.load_state(owner).await?.filter(|state| state.located()).map(|state| state.pin);
+        let weather = self.weather_at(&[pin.as_ref().map(Pin::position)]).await.pop().flatten();
+        let ctx = self.ctx_of(owner).await?;
+        let friends = if ctx.active { self.friends_among(owner, recipients).await? } else { Vec::new() };
+        Ok(PinRead { pin, weather, ctx, friends })
     }
 
     /// Re-sends every friend their current view of the owner's pin.
@@ -379,12 +449,6 @@ impl Geo {
             return Ok(());
         }
         self.update_maps(owner, PinNews::Shown(Recipients::Only(viewers), Cause::Refresh)).await
-    }
-
-    /// Shows the owner's pin to those it just became visible to: a new
-    /// friend, or every friend once a ban is lifted.
-    pub(crate) async fn show_appeared(&self, owner: Uuid, recipients: Recipients<'_>) -> AppResult<()> {
-        self.update_maps(owner, PinNews::Shown(recipients, Cause::Appeared)).await
     }
 
     /// Publishes the owner's pin on the topic of each of their live shares.
