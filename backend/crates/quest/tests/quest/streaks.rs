@@ -318,6 +318,12 @@ async fn a_lost_streak_can_be_restored_once_a_month_for_coins() {
 
     // It costs coins, and Alice has none.
     assert_error(ctx.restore(&alice, &bob).await, "failed_precondition", "INSUFFICIENT_COINS");
+    let wallet: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM wallet_accounts WHERE user_id = $1)")
+        .bind(alice.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(!wallet, "the order was withdrawn, and what was refused left no account");
     assert_eq!(ctx.streak(&alice, &bob).await.state, StreakState::STREAK_STATE_LOST);
 
     ctx.fund(&alice, 150).await;

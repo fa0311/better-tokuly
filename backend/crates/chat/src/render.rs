@@ -17,7 +17,7 @@ use tokuly_proto::{
 
 use crate::{
     Chat, content,
-    model::{CALL, CallRow, MSG, MemberRow, MessageRow, POV, PovRow, msg, request},
+    model::{CALL, CallRow, MSG, MemberRow, MessageRow, POV, PovRow, Reads, msg, request},
     shown::Shown,
 };
 
@@ -256,19 +256,26 @@ impl Chat {
         };
 
         // Read cursors of the members who accepted, per conversation.
-        let mut cursors: HashMap<Uuid, Vec<(Uuid, i64)>> = HashMap::new();
+        let mut cursors: HashMap<Uuid, Vec<(Uuid, Reads)>> = HashMap::new();
         if view.read_counts {
             let conversation_ids: Vec<Uuid> =
                 rows.iter().map(|row| row.conversation_id).collect::<HashSet<_>>().into_iter().collect();
-            let rows: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
-                "SELECT conversation_id, user_id, read_seq FROM chat_members WHERE conversation_id = ANY($1) AND request_state = $2",
+            #[derive(sqlx::FromRow)]
+            struct Cursor {
+                conversation_id: Uuid,
+                user_id: Uuid,
+                #[sqlx(flatten)]
+                reads: Reads,
+            }
+            let rows: Vec<Cursor> = sqlx::query_as(
+                "SELECT conversation_id, user_id, joined_seq, read_seq FROM chat_members WHERE conversation_id = ANY($1) AND request_state = $2",
             )
             .bind(&conversation_ids)
             .bind(request::ACCEPTED)
             .fetch_all(&core.db)
             .await?;
-            for (conversation_id, user_id, read_seq) in rows {
-                cursors.entry(conversation_id).or_default().push((user_id, read_seq));
+            for Cursor { conversation_id, user_id, reads } in rows {
+                cursors.entry(conversation_id).or_default().push((user_id, reads));
             }
         }
 
@@ -359,7 +366,7 @@ impl Chat {
                 .map(|cursors| {
                     cursors
                         .iter()
-                        .filter(|(user_id, read_seq)| Some(*user_id) != sender && *read_seq >= row.seq)
+                        .filter(|(user_id, reads)| Some(*user_id) != sender && reads.have_read(row.seq))
                         .count() as i32
                 })
                 .unwrap_or(0);

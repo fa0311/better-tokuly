@@ -1622,8 +1622,8 @@ message GeoEvent {
     VisitEvent visit = 9;
     // The recipient uncovered new footprint cells.
     FootprintProgress footprint_progress = 10;
-    // A trip the recipient saw is not for them to see any more: one of the two
-    // left the plan it leads to.
+    // A trip the recipient saw is not theirs to see any more, or was deleted.
+    // Nothing says why.
     TripGone trip_gone = 14;
   }
   // The recipient's running count of changes to who is on their map and how
