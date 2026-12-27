@@ -80,7 +80,10 @@ is session only. Every way a call ends in more coins for the token's account:
 - The reward of a round of compliment polls (`Vote`) and the coins of a new level: nothing collects them. The server owes
   them for what the person's scopes do name (voting, posting, a chat) and pays them by itself, now or from a worker.
   `ListMissions`, `GetProgress` and `GetRound` pay what was owed before and decide nothing.
-- A refund (`RefundAppPayment` to who paid; a pack or a streak that could not be delivered) returns coins that were spent.
+- A refund (`RefundAppPayment` to who paid; a pack, a streak or a live gift that could not be delivered) returns coins that
+  were spent.
+- Impression earnings ([monetization](monetization.md), off by default): a timer pays them for what other people viewed. No
+  call collects them.
 - Buying coins, and taking back a payout request: session only.
 
 ### Webhooks
