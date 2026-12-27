@@ -18,7 +18,7 @@
 //! federates (its farewell only while it does not). While the account is suspended its Update goes out that
 //! says so, and what takes something back (a Delete, an Undo, a Reject); everything else is `held` until that
 //! ends ([`crate::standing`]). What is said of a note goes to a server one after the other, and a Move after the
-//! account's Update ([`Federation::after_what_comes_first`]). A Delete waits for nothing, and goes once more where the
+//! account's Update ([`Federation::after_what_comes_first`]). A Delete waits for none of that, and goes once more where the
 //! server may not have been done with the note ([`until_done_with`]).
 //! To a server that was not told of the account's key yet, what is not that goes out after it ([`crate::handover`]).
 //! It is signed then, with the account's key as it is then, and sent
@@ -551,7 +551,7 @@ impl Federation {
     ///   once and drops what is about a note it does not have: the counts of a poll, or a `Delete` that the note then
     ///   outlives. An `Update` waits for a `Create` that failed until now as well; of the others what is not sent yet is
     ///   not wanted any more once there is something newer ([`Self::still_wanted`]).
-    /// - A `Delete` waits for nothing: until it is there people read what was taken back. See [`until_done_with`].
+    /// - A `Delete` waits for none of it: until it is there people read what was taken back. See [`until_done_with`].
     /// - A `Move` waits for every `Update` of the account, which says first that it moved. No longer: Mastodon and
     ///   Misskey do not need the one to be done with the other.
     ///

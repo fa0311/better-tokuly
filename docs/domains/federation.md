@@ -1,7 +1,7 @@
 # federation — 連合（Misskey・Mastodon）
 
 Crate `tokuly-federation`, migrations `2600_federation.sql` to
-`2633_federation_actor_inbox_index.sql`, API `tokuly.federation.v1`
+`2636_federation_deliveries_note_index.sql`, API `tokuly.federation.v1`
 (`FederationService`, `FederationAdminService`; no realtime event), plus plain
 HTTP endpoints for other servers. Depends on `identity` and `media` (the image
 proxy). The notes it publishes come through `PublicNotes`, which the server
@@ -168,12 +168,17 @@ inbox, a `Create` or `Update` of a note therefore goes a minute after what was s
 (`after_what_comes_first` in `delivery.rs`), and waits for what is being sent; an `Update` also waits while the `Create` has only
 failed so far, until that is taken or given up on. Other notes and other inboxes are not held up.
 
-**But a withdrawal waits for nothing.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
+**But a withdrawal does not wait for what was said before.** The `Delete` of a note that was deleted, narrowed, marked for adults only or closed with
 its author's lock goes at once, and what of the note was not sent yet never is. Where the note, or an edit of it, may have been taken in
 the three minutes before, or is being sent, the same `Delete` goes once more when those are over (`until_done_with`,
 `federation_deliveries.once_more`): a server that was not done with the note may have forgotten the first. "May have been
 taken" (`sent_at`) is an answer of 2xx, an error of that server (5xx), or no answer after the connection stood. A note that comes
 back goes a minute after the last `Delete`, the second one included.
+
+One thing it does wait for: a server that is still to be told of [a new key](#a-replaced-key) would refuse the `Delete` signed with
+it, so there it goes with everything else, ten minutes after that server took the `Update`.
+
+A note that comes back is not seen again on Mastodon: it keeps a `Tombstone` of the address and refuses every later `Create`.
 
 | | Mastodon 5.0.4 | Misskey 2026.12.0 |
 |---|---|---|
