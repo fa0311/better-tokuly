@@ -67,8 +67,8 @@ impl Scene {
         let core = &self.ctx.app.core;
         let reversal = self.ctx.app.end_takedown(takedown).await;
         let mut tx = core.db.begin().await.unwrap();
-        for (from, to) in &reversal.handed_over {
-            tokuly_media::takedown::hand_over(&mut tx, *from, *to).await.unwrap();
+        for handed in &reversal.handed_over {
+            tokuly_media::takedown::hand_over(&mut tx, handed).await.unwrap();
         }
         tx.commit().await.unwrap();
         for _ in 0..2 {

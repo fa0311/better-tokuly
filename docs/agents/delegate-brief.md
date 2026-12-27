@@ -1,10 +1,16 @@
 # What every delegated agent is told
 
-Every brief begins with the whole output of `tools/agent/brief.sh <linux|mac>`: [`rules.md`](rules.md), this
-file and the environment's section, word for word ([`rules.md`](rules.md#rules-are-kept)). A link is not enough
-and neither is a summary: agents keep what stands in their own brief. After it come the issue, what the lead
-found in the code, the decisions already made, and the points of this list that the task meets most, named
-again with their specifics (which libraries and standards to look at, which places the rule reaches).
+A brief is the whole output of `tools/agent/brief.sh <linux|mac> build <issues> <task-file>` (for a read:
+`… read <pr> <task-file>`): [`rules.md`](rules.md), this file and the environment's section, word for word
+([`rules.md`](rules.md#rules-are-kept)), and then the task. A link is not enough and neither is a summary:
+agents keep what stands in their own brief.
+
+The task has four sections and the script refuses any other: **Decides** (one to three lines), **Must hold**
+(at most five lines, each quoted from the issue, `docs/product.md` or an owner decision, with its source),
+**Not yours**, and **Facts** (files to read, what the lead found, libraries and standards, decisions made).
+"Must hold" is what the change has to do. You add no refusal, limit, error, confirmation step or narrower
+permission that it does not name; where you think one is needed, it is a line under `LIMITS WANTED` in your
+report. Reason: limits added on an agent's own judgment have twice taken away what the product is for.
 
 - **Foreground only, never end your turn before the report**: never `run_in_background`; nothing wakes you
   after your turn ends. Split anything longer than ten minutes into calls of at most 600000 ms; to wait for
@@ -15,11 +21,11 @@ again with their specifics (which libraries and standards to look at, which plac
   the domain's `docs/domains/<domain>.md`, and for backend work
   [`docs/develop/backend/checklist.md`](../develop/backend/checklist.md) (binding).
 - **Style**: [`docs/develop/writing-docs.md`](../develop/writing-docs.md) for docs; match the surrounding code.
-- **The scope is the rule, not the list**: places named in an issue or in the brief are where the gap was
-  noticed. Search every domain for the other places the same state is written or read, cover them, and list
-  them in the pull request, each done or with its reason ([`process.md`](process.md#a-rule-is-enforced-once)).
-  When that turns the task into a design several domains must follow, stop and report it to the lead instead of
-  building it: the lead writes those.
+- **The scope is the task's domain**: places named in an issue or in the brief are where the gap was noticed.
+  Inside that domain, find the other places the same state is written or read, cover them, and list them in
+  the pull request, each done or with its reason ([`process.md`](process.md#a-rule-is-enforced-once)). The same
+  pattern in another domain is a line under `NEARBY` in your report, not a change: the lead decides whether it
+  is worth its cost. When the task turns into a design several domains must follow, stop and report.
 - **Never end your turn with only a plan**: when told what to do next, start it in the same turn and keep going
   item after item; a reply that only says what you will do leaves you idle until someone notices.
 - **Never end your turn while waiting**: a build, test or CI run wakes nobody when it finishes. Wait inside a
@@ -44,7 +50,7 @@ again with their specifics (which libraries and standards to look at, which plac
   not specific to Tokuly, search for the maintained library or tool and for the RFC or published standard that
   covers it, and take them when they fit. The pull request's "Libraries and standards looked at" names what
   you searched and why each was taken or not, also when you found nothing.
-- **Fixing a bug**: look for the same pattern elsewhere and fix it there too, or list where. Client state built
+- **Fixing a bug**: look for the same pattern in the same domain and fix it there too; elsewhere, list where. Client state built
   from a snapshot plus realtime pushes follows
   [`docs/domains/realtime.md`](../domains/realtime.md#client-contract); extend the contract rather than patching
   one race. A flaky test is first suspected to be an app bug.
@@ -75,6 +81,17 @@ again with their specifics (which libraries and standards to look at, which plac
   sees what, sign-in and permission checks, money, a migration that rewrites or removes stored rows; a screen
   that only draws what those rules answer is not one): that one stands alone, says that it waits for a read, and is merged by whoever reads it
   ([`process.md`](process.md#reviewing-and-merging)); go on with your next item on another branch meanwhile.
-- **Report** (your last message; the lead reads only this): what changed, what you checked, what is not done
-  and why, the pull requests that wait for a read, and what you saw near your change that you did not fix;
-  last line `PR <url>, head <sha>, checks and reviews <state>`.
+- **Stop and report** when: the task needs something "Must hold" does not name; two of its lines cannot both
+  hold; the change reaches a second domain's design; three hours of work have passed on one item.
+- **Report** (your last message, in this form and nothing else; the lead reads only this):
+
+  ```
+  DONE: <each issue> — merged | waits for a read | not done: <why>
+  MUST HOLD: <each line> — holds; shown by <test or command> | does not hold: <why>
+  LIMITS ADDED: none | <each refusal, limit or error this change adds, and the line of Must hold that asks for it>
+  LIMITS WANTED: none | <one you think is needed and did not build: who is harmed today, how, what it costs everybody else>
+  NEARBY: <faults seen outside this task, one line each; you file no issue, the lead decides>
+  NOT CHECKED: <what you did not run or watch>
+  MACHINE: <servers stopped, accounts deleted, scratch dropped>
+  PR <url>, head <sha>, checks and reviews <state>
+  ```

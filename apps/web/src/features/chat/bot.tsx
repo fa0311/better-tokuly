@@ -17,6 +17,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { SwitchRow } from "#/components/ui/switch";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings, useAssistSettingsChange } from "./ai-settings";
 import { assistClient, chatKeys, conversationClient } from "./api";
@@ -305,7 +306,7 @@ const MENTION_HINTS = {
 } as const;
 
 /** Why the bot will not answer the writer's mention (`botHint`), shown only to the writer, never part of the conversation. */
-export function BotMentionHint({ text }: { text: string }) {
+export function BotMentionHint({ text, className }: { text: string; className?: string }) {
   const { t } = useTranslation("chat");
   const settings = useAssistSettings();
   const { enable, isPending, question } = useEnableBot(t("bot.turnedOn"));
@@ -313,7 +314,10 @@ export function BotMentionHint({ text }: { text: string }) {
   if (!hint) return null;
   return (
     <div
-      className="flex items-center gap-2 border-b-2 border-line bg-sky/40 px-4 py-2 text-sm font-bold"
+      className={cn(
+        "flex items-center gap-2 bg-sky/40 px-4 py-2 text-sm font-bold",
+        className ?? "border-b-2 border-line",
+      )}
       data-testid="bot-mention-hint"
     >
       <Bot className="size-4 shrink-0" aria-hidden />

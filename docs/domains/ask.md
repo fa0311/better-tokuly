@@ -119,8 +119,11 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   that could not be paid when it ended is paid by the timer `ask.rewards`, whether or not the player comes back, or by
   their next `GetRound` if that is sooner; the purge keeps the round until then. A bot's round, and one of an account
   that was erased meanwhile, ends with no reward.
-- **Hints** are paid once however often a purchase repeats or races; a purchase interrupted after the charge is
-  completed by the next attempt.
+- **Hints** are sold as the buyer was shown them: a purchase names the hint (`position`) and its price
+  (`expected_price`). One they have already, from
+  an earlier tap, another device or a migration, is given again for nothing; the next one is charged; any other is
+  refused (`HINT_NOT_NEXT`), and so is one whose price is another now (`PRICE_CHANGED`). A hint is paid once however many purchases race, and the coins are taken in the transaction
+  that stores it: nobody pays for one they do not have.
 - **Filtered words.** Words (server-wide list plus the owner's own) hold a question or response in the
   recipient's FILTERED folder.
 - **Numbers.** How many answers a Q&A page has (`ask_answer_counts`, per audience) and how many responses a prompt's
@@ -245,9 +248,9 @@ runs before the first poll of a process).
 - **Profile card** `ask.box` on profiles of users whose box is open (order 40).
 - **Data exporter** `ask`: settings, questions received (sender only if signed) and sent, sender blocks, prompts
   with responses, responses sent, flames received with bought hints, votes, rounds.
-- **Coins** through `tokuly_wallet::ledger`, memos carry only the user's own IDs: `ask.round` grants
+- **Coins** through `tokuly_wallet`, memos carry only the user's own IDs: `ask.round` grants
   `round_reward_coins × votes / polls` once per round (key `ask.round:<round id>`; a skipped-only round pays
-  nothing); `ask.hint` spends the price of the next hint about a flame's sender (key
+  nothing); `ask.hint` spends the price of a hint about a flame's sender (key
   `ask.hint:<flame id>:<position>`).
 - **Roles:** `moderator` — `InspectQuestion`, `InspectPromptResponse`, `InspectFlame`, `ListPollQuestions`;
   `admin` — those plus `AddPollQuestion`, `SetPollQuestionEnabled`.

@@ -458,7 +458,7 @@ export default {
         waitsForQuestion:
           "Their record no longer has it. The question or response it belongs to is removed too, so it is shown once that comes back. They are told so.",
         waitsForPost:
-          "Their record no longer has it. The post it belongs to is removed too, so it is shown once that comes back. They are told so.",
+          "Their record no longer has it. The post or comment it belongs to is removed too, so it is shown once that comes back. They are told so.",
         waitsForDecision:
           "Their record no longer has it. Another decision removed the same content, so it is shown once that is taken back too. They are told so.",
         never:
@@ -481,7 +481,7 @@ export default {
       contentNow: {
         shownAgain: "Shown again",
         waitsForQuestion: "Waits for the question or response it belongs to",
-        waitsForPost: "Waits for the post it belongs to",
+        waitsForPost: "Waits for the post or comment it belongs to",
         waitsForDecision: "Another decision that removed it still stands",
         never: "Cannot be brought back",
       },

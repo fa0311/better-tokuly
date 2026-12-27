@@ -456,13 +456,18 @@ impl Admin {
             .appealable(self.cfg.moderation_appeal_days)
             .insert(&mut *conn)
             .await?;
-        // Nobody can appeal for content without an owner, or whose owner was
-        // erased while this was decided: nothing is kept of it.
+        // Nobody can appeal for content without an owner, or whose owner was erased while this was decided: nothing is
+        // kept of it. What a takedown of the content it hangs on has of it is taken from there, or it would come back
+        // with that.
         let owner_id = action.target_user_id;
-        if owner_id.is_some() {
-            let subject = (removal.subject_type, removal.subject_id);
-            for taken in takedown::keep(&self.core.takedowns, &mut *conn, action.id, subject, owner_id).await? {
+        let subject = (removal.subject_type, removal.subject_id);
+        let takedowns = &self.core.takedowns;
+        if owner_id.is_some() || takedown::is_held_by_another(takedowns, &mut *conn, subject).await? {
+            for taken in takedown::keep(takedowns, &mut *conn, action.id, subject, owner_id).await? {
                 self.keep_uploads(&mut *conn, &taken).await?;
+            }
+            if owner_id.is_none() {
+                self.let_go_of(&mut *conn, action.id, Some(staff.id)).await?;
             }
         }
         // What cannot stand without it goes with it, and is told of like any other content.
@@ -571,7 +576,7 @@ impl Admin {
                 "the item was not found; private content must be referenced by its UUID",
             )
         })?;
-        // Earlier reports are the only other place its owner and title are known.
+        // Earlier reports know its owner and title.
         let known: Option<(Option<Uuid>, bool, String)> =
             sqlx::query_as("SELECT subject_owner_id, owner_hidden, subject_title FROM moderation_cases WHERE subject_type = $1 AND subject_id = $2 ORDER BY id DESC LIMIT 1")
                 .bind(subject_type as i32)
@@ -584,7 +589,12 @@ impl Admin {
             Some(_) => Authorship { hidden: was_hidden, account: owner_id },
             // A case that hid somebody still does, whom nobody knows any more.
             None => {
-                let now = self.authorship(None, subject_type as i32, id).await?;
+                // Away with other content that was taken down: the row kept with that says whose it is.
+                let subject = (subject_type as i32, id);
+                let mut conn = self.core.db.acquire().await?;
+                let kept = takedown::owner_kept(&self.core.takedowns, &mut conn, subject).await?;
+                drop(conn);
+                let now = self.authorship(kept, subject.0, id).await?;
                 Authorship { hidden: was_hidden || now.hidden, ..now }
             }
         };

@@ -214,7 +214,7 @@ pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 6,
+        agreed_wording: 7,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -249,7 +249,7 @@ pub(crate) async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
             "Assist",
             "SetAiMessageConsent",
             user,
-            &SetAiMessageConsentRequest { allow, wording: 5, ..Default::default() },
+            &SetAiMessageConsentRequest { allow, wording: 6, ..Default::default() },
         )
         .await
         .unwrap();
@@ -666,7 +666,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 6,
+        agreed_wording: 7,
         ..Default::default()
     };
     for other in [

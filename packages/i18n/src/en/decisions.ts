@@ -54,7 +54,7 @@ export default {
       waitsForQuestion:
         "The question or response it belongs to is removed at the moment too. When that comes back, this comes back with it.",
       waitsForPost:
-        "The post it belongs to is removed at the moment too. When that comes back, this comes back with it.",
+        "The post or comment it belongs to is removed at the moment too. When that comes back, this comes back with it.",
       waitsForDecision:
         "Another decision that removed the same content still stands. It comes back when that is taken back too.",
       never: "We are sorry: what was removed cannot be brought back.",

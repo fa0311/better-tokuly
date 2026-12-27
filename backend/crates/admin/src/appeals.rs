@@ -23,7 +23,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound,
     prelude::*,
-    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Return},
+    takedown::{self, EXPUNGED_TOPIC, HandedOver, RESTORED_TOPIC, Return},
     text::clean,
 };
 use tokuly_identity::session_source::AccountChanged;
@@ -615,7 +615,7 @@ impl Admin {
     async fn give_back(&self, conn: &mut PgConnection, staff: &Staff, decision: &ActionRow) -> AppResult<Return> {
         let Some((subject_type, subject_id)) = decision.subject() else { return Ok(Return::Never) };
         // Nothing begins to wait for it from here on.
-        takedown::hold(&mut *conn, decision.id).await?;
+        takedown::one_at_a_time(&mut *conn).await?;
         let waiting: Vec<(Uuid, Uuid)> = sqlx::query_as(
             "SELECT p.id, p.content_waits_on FROM moderation_appeals p
              JOIN content_takedowns t ON t.action_id = p.content_waits_on
@@ -628,13 +628,8 @@ impl Admin {
             waiting.iter().filter(|(_, on)| *on == id).map(|(appeal_id, _)| *appeal_id).collect()
         };
         let reversal = takedown::reverse(&self.core.takedowns, &mut *conn, decision.id).await?;
-        for (from, to) in &reversal.handed_over {
-            self.hand_uploads_over(&mut *conn, *from, *to).await?;
-            sqlx::query("UPDATE moderation_appeals SET content_waits_on = $2 WHERE id = ANY($1)")
-                .bind(waited_on(*from))
-                .bind(to)
-                .execute(&mut *conn)
-                .await?;
+        for handed in &reversal.handed_over {
+            self.follow(&mut *conn, handed).await?;
         }
         for content in &reversal.given_back {
             // Whoever is to be told of it is told by its domain, once it is there again.
@@ -652,15 +647,34 @@ impl Admin {
             let id = content.subject_id;
             core_events::emit(&mut *conn, EXPUNGED_TOPIC, Key::of("subject", id), Some(staff.id), content).await?;
         }
-        if !reversal.given_back.iter().any(|content| content.action_id == decision.id) {
-            return Ok(reversal.itself());
+        let itself = reversal.itself();
+        let comes_back = reversal.given_back.iter().any(|content| content.action_id == decision.id);
+        if itself == Return::Never && !comes_back {
+            return Ok(itself);
         }
         Audit::by(staff, "content.restored")
             .subject(subject_type, subject_id, decision.target_user_id, decision.target_hidden)
-            .after(serde_json::json!({ "action_id": decision.id }))
+            .after(serde_json::json!({ "action_id": decision.id, "waits_for": waits_on(itself) }))
             .record(conn)
             .await?;
-        Ok(reversal.itself())
+        Ok(itself)
+    }
+
+    /// What one takedown handed to another: the uploads, and the appeals whose
+    /// content waits for it.
+    pub(crate) async fn follow(&self, conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
+        self.hand_uploads_over(&mut *conn, handed).await?;
+        sqlx::query(
+            "UPDATE moderation_appeals SET content_waits_on = $2
+             WHERE content_waits_on = $1 AND ($3 OR action_id = ANY($4))",
+        )
+        .bind(handed.from)
+        .bind(handed.to)
+        .bind(handed.same)
+        .bind(&handed.waiting)
+        .execute(conn)
+        .await?;
+        Ok(())
     }
 
     /// Writes the answer to the open appeal against `decision` and tells the

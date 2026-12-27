@@ -140,10 +140,11 @@ function picturesIn(content: unknown): number {
  * A local server speaking OpenAI's Chat Completions protocol with tools, for
  * Tokuly Bot (whose runs call tools and answer in plain text). `answer`
  * returns the text to answer with, `{ call }` to call a tool first, `{ breaksOff }`: the words after
- * which the connection is gone, or `{ refuses }`: what is wrong with the request.
+ * which the connection is gone, or `{ refuses }`: what is wrong with the request. A promise keeps the server
+ * waiting for as long as the test wants.
  */
 export async function startBotStub(
-  answer: (turn: BotTurn) => BotReply,
+  answer: (turn: BotTurn) => BotReply | Promise<BotReply>,
   /** Milliseconds between two pieces of an answer. */
   pace = 20,
 ): Promise<Stub> {
@@ -153,7 +154,7 @@ export async function startBotStub(
     incoming.on("data", (chunk) => {
       raw += chunk;
     });
-    incoming.on("end", () => {
+    incoming.on("end", async () => {
       const body = JSON.parse(raw || "{}") as Record<string, unknown>;
       requests.push({ body });
       const messages = (body.messages ?? []) as { role: string; content: unknown }[];
@@ -162,7 +163,7 @@ export async function startBotStub(
       );
       const toolMessages = messages.filter((message) => message.role === "tool");
       const asked = messages.find((m) => m.role === "user")?.content;
-      const reply = answer({
+      const reply = await answer({
         system: textOf(
           messages.find((m) => m.role === "system" || m.role === "developer")?.content,
         ),

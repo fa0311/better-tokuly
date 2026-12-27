@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type ask, toMillis } from "@tokuly/api";
-import { askKeys } from "@tokuly/core/ask";
+import { useNavigate } from "@tanstack/react-router";
+import { type ask, errorReason, toMillis } from "@tokuly/api";
+import { askKeys, hintOnOffer, knownFlame } from "@tokuly/core/ask";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -283,13 +283,20 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const balance = useBalance();
-  // One key per opened confirmation: a retried tap is charged once.
-  const [key] = useState(() => crypto.randomUUID());
-  const price = flame.nextHintPrice;
+  const navigate = useNavigate();
+  // What this confirmation is for, whatever the list says since: a retried tap asks for the same hint at the same price.
+  const offerOf = (shown: ask.Flame) => ({ ...hintOnOffer(shown), key: crypto.randomUUID() });
+  const [{ position, price, key }, setOffer] = useState(() => offerOf(flame));
   const short = balance.coins !== undefined && balance.coins < price;
 
   const buy = useMutation({
-    mutationFn: () => complimentClient().buyHint({ flameId: flame.id, idempotencyKey: key }),
+    mutationFn: () =>
+      complimentClient().buyHint({
+        flameId: flame.id,
+        position,
+        expectedPrice: price,
+        idempotencyKey: key,
+      }),
     onSuccess: (response) => {
       if (response.flame) rememberFlame(queryClient, response.flame);
       void balance.refresh();
@@ -301,11 +308,21 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       );
       onClose();
     },
-    onError: (error) => {
-      toastError(error);
+    onError: async (error) => {
       void balance.refresh();
+      if (errorReason(error) !== "PRICE_CHANGED") return toastError(error);
+      // The new price takes the old one's place, and is agreed to anew.
+      await queryClient.refetchQueries({ queryKey: askKeys.flames });
+      const now = knownFlame(queryClient, flame.id);
+      if (now) setOffer(offerOf(now));
     },
   });
+  const wrong =
+    short && balance.coins !== undefined
+      ? t("flames.purchase.short", { count: Number(price - balance.coins) })
+      : errorReason(buy.error) === "PRICE_CHANGED"
+        ? t("errors:PRICE_CHANGED")
+        : undefined;
 
   return (
     <Dialog
@@ -318,22 +335,14 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
           <Button variant="ghost" onClick={onClose} disabled={buy.isPending}>
             {t("actions.cancel", { ns: "common" })}
           </Button>
-          {short ? (
-            <Link
-              to="/wallet"
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("flames.purchase.toWallet")}
-            </Link>
-          ) : (
-            <Button
-              loading={buy.isPending}
-              disabled={balance.coins === undefined}
-              onClick={() => buy.mutate()}
-            >
-              {t("flames.purchase.confirm")}
-            </Button>
-          )}
+          <Button
+            loading={buy.isPending}
+            disabled={balance.coins === undefined}
+            labels={[t("flames.purchase.confirm"), t("flames.purchase.toWallet")]}
+            onClick={() => (short ? void navigate({ to: "/wallet" }) : buy.mutate())}
+          >
+            {short ? t("flames.purchase.toWallet") : t("flames.purchase.confirm")}
+          </Button>
         </>
       }
     >
@@ -346,7 +355,7 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
         </div>
         <div className="flex items-center justify-between" data-testid="hint-balance">
           <dt>{t("flames.purchase.balance")}</dt>
-          <dd>
+          <dd className="flex h-6 items-center">
             {balance.coins === undefined ? (
               <Skeleton className="h-5 w-14 rounded-full" />
             ) : (
@@ -354,27 +363,24 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
             )}
           </dd>
         </div>
-        {balance.coins !== undefined && !short && (
-          <div
-            className="flex items-center justify-between border-t-2 border-line pt-2"
-            data-testid="hint-after"
-          >
-            <dt>{t("flames.purchase.after")}</dt>
-            <dd>
+        <div
+          className="flex items-center justify-between border-t-2 border-line pt-2"
+          data-testid="hint-after"
+        >
+          <dt>{t("flames.purchase.after")}</dt>
+          <dd className="flex h-6 items-center">
+            {balance.coins === undefined ? (
+              <Skeleton className="h-5 w-14 rounded-full" />
+            ) : short ? (
+              "－"
+            ) : (
               <Coins amount={balance.coins - price} />
-            </dd>
-          </div>
-        )}
+            )}
+          </dd>
+        </div>
       </dl>
       <div className="mt-3">
-        <FormError
-          data-testid="hint-short"
-          error={
-            short && balance.coins !== undefined
-              ? t("flames.purchase.short", { count: Number(price - balance.coins) })
-              : undefined
-          }
-        />
+        <FormError data-testid="hint-short" error={wrong} />
       </div>
     </Dialog>
   );

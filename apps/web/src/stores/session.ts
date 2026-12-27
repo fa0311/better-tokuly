@@ -2,6 +2,7 @@ import type { identity, SessionState } from "@tokuly/api";
 import { create } from "zustand";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
+import { owedSignOut } from "#/lib/owed-sign-out";
 import { forgetSignedOutAccount } from "#/seams/sign-out";
 
 interface SessionStore {
@@ -66,9 +67,11 @@ function forgetWhenIdle(): void {
 
 /**
  * Says that this browser has a session again, before a reload that must
- * resume it (another account on this device became the active one).
+ * resume it (another account on this device became the active one). Its cookie is
+ * another one now: a sign-out still owed is not for it.
  */
 export function rememberSession(): void {
+  owedSignOut.write(null);
   window.localStorage.setItem(SESSION_HINT_KEY, "1");
 }
 
@@ -173,8 +176,11 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     else if (state.status === "signedOut" && !state.resumable) forgetWhenIdle();
   });
   // The hand-off may have brought another account than the one kept here: the server says who.
-  if (handedOff) void session.restore();
-  else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
+  if (handedOff) {
+    // Its cookie is new, and no sign-out from before is for it.
+    owedSignOut.write(null);
+    void session.restore();
+  } else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
     const loading = loadKept();
     // Read only once it is needed: by then another tab may have signed the account out.
     void session.restore(() =>
@@ -243,12 +249,14 @@ function runHook(hook: BeforeSignOut): Promise<void> {
 /**
  * Signs out, after giving the registered hooks their moment, and returns once
  * nothing of the account is left in this browser. Signing out always
- * completes: a hook that fails or hangs is left behind.
+ * completes: a hook that fails or hangs is left behind, and a server that does not answer is told
+ * later. Resolves to whether it was told now.
  */
-export async function signOut(allSessions = false, allAccountsOnDevice = false): Promise<void> {
+export async function signOut(allSessions = false, allAccountsOnDevice = false): Promise<boolean> {
   await Promise.all([...beforeSignOut].map(runHook));
-  await api().session.signOut(allSessions, allAccountsOnDevice);
+  const ended = await api().session.signOut(allSessions, allAccountsOnDevice);
   // Before the wait: a cleanup that cannot load starts this page anew instead of returning.
   if (allAccountsOnDevice) announceAccountChange();
   await forgetting;
+  return ended;
 }

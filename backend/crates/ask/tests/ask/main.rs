@@ -5,6 +5,7 @@ mod anonymity;
 mod common;
 mod concurrency;
 mod failing_row;
+mod hints_paid_for_migration;
 mod polls;
 mod prompts;
 mod question_box;

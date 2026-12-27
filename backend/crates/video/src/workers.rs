@@ -534,6 +534,7 @@ impl Video {
             sqlx::query(sqlx::AssertSqlSafe(sql)).bind(ids).execute(&mut *tx).await?;
         }
         if takedown::put_back(&mut tx, restored.action_id, "video", &[]).await? == 0 {
+            tx.commit().await?;
             return Ok(());
         }
         // The owner may have been suspended or locked, or the end of either,

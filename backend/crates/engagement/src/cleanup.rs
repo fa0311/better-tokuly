@@ -144,7 +144,12 @@ async fn empty_subject(conn: &mut PgConnection, effects: &mut Effects, key: Subj
 /// comment, and what hangs on any content. The texts kept of comments their
 /// authors had removed do not come back.
 pub(crate) const KEPT: &[Kept] = &[
-    Kept { holders: COMMENT_HOLDERS, ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT) },
+    Kept {
+        holders: COMMENT_HOLDERS,
+        ends: &["pinned_at"],
+        owner: Some("author_id"),
+        ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT)
+    },
     Kept { rows_are: Some(SubjectType::SUBJECT_TYPE_COMMENT), ..Kept::hanging("engagement", "comments") },
     Kept::hanging("engagement", "reactions"),
     Kept::hanging("engagement", "reaction_emoji_counts"),
@@ -189,13 +194,16 @@ impl Engagement {
     /// about it is purged. Either way the open reports about it are
     /// answered: action was taken. Not where it only went with other content:
     /// nobody decided about it, and its own case answers them.
-    pub(crate) async fn on_content_removed(&self, removed: ContentRemoved) -> AppResult<()> {
+    pub(crate) async fn on_content_removed(&self, removed: ContentRemoved, at: Time) -> AppResult<()> {
         let key = SubjectKey { kind: removed.subject_type, id: removed.subject_id };
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         if key.is_comment() {
-            // Already gone (or the event came twice): nothing to delete.
-            if let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await? {
+            // Already gone (or the event came twice): nothing to delete. Nor where that was reversed since: it may be
+            // back with the content it is on, whose events come in no order with its own.
+            if !takedown::was_restored_after(&mut *tx, key.kind, key.id, at).await?
+                && let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await?
+            {
                 lifecycle::delete(&mut tx, &mut effects, &row, parent.as_mut()).await?;
                 events::emit(
                     &mut *tx,
@@ -242,9 +250,9 @@ impl Engagement {
                 told.1 += row["comment_count"].as_i64().unwrap_or_default();
             }
         }
-        let unpinned = [("comments", serde_json::json!({ "pinned_at": null }))];
-        let with = if key.is_comment() { unpinned.as_slice() } else { &[] };
-        if takedown::put_back(&mut tx, restored.action_id, "engagement", with).await? == 0 {
+        if takedown::put_back(&mut tx, restored.action_id, "engagement", &[]).await? == 0 {
+            // It may have gone to the takedown that has the content, to be put back with that.
+            tx.commit().await?;
             return Ok(());
         }
         sqlx::query("SELECT id FROM bookmark_collections WHERE id = ANY($1) ORDER BY id FOR UPDATE")
@@ -258,6 +266,9 @@ impl Engagement {
         .bind(&comments)
         .fetch_all(&mut *tx)
         .await?;
+        for comment_id in &missing {
+            assets::detach_holder(&mut tx, &image_holder(*comment_id)).await?;
+        }
         forget_subjects(&mut tx, SubjectType::SUBJECT_TYPE_COMMENT as i32, &missing).await?;
         let mut keys: Vec<SubjectKey> =
             comments.into_iter().filter(|id| !missing.contains(id)).map(SubjectKey::of_comment).collect();

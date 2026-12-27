@@ -795,6 +795,11 @@ impl TestApp {
         self.refuse("UPDATE", table, column, account).await;
     }
 
+    /// Like [`Self::refuse_changes`], for a new row with that value.
+    pub async fn refuse_insertion(&self, table: &str, column: &str, value: Uuid) {
+        self.refuse("INSERT", table, column, value).await;
+    }
+
     /// Like [`Self::refuse_changes`], for the deletion of the row.
     pub async fn refuse_deletion(&self, table: &str, column: &str, id: Uuid) {
         self.refuse("DELETE", table, column, id).await;
@@ -802,11 +807,12 @@ impl TestApp {
 
     async fn refuse(&self, change: &str, table: &str, column: &str, value: Uuid) {
         let name = format!("refuse_{}", Uuid::now_v7().simple());
+        let row = if change == "INSERT" { "NEW" } else { "OLD" };
         let sql = format!(
             "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS
                  $$ BEGIN RAISE EXCEPTION 'testkit: refused'; END $$;
              CREATE TRIGGER {name} BEFORE {change} ON {table}
-                 FOR EACH ROW WHEN (OLD.{column} = '{value}') EXECUTE FUNCTION {name}()"
+                 FOR EACH ROW WHEN ({row}.{column} = '{value}') EXECUTE FUNCTION {name}()"
         );
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.core.db).await.expect("testkit: refuse changes");
     }
@@ -848,6 +854,7 @@ impl TestApp {
         let mut taken = taken.into_iter().map(|taken| Takedown {
             action_id: taken.id,
             holders: taken.holders,
+            handed_over: taken.handed_over,
             removed: serde_json::json!({
                 "subject_type": taken.subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
                 "part": taken.subject.0 != subject.0,
@@ -869,7 +876,8 @@ impl TestApp {
         assert_eq!(reversal.itself(), tokuly_core::takedown::Return::Now, "testkit: the content comes back");
     }
 
-    /// Reverses the takedown and says what that comes to, which may be nothing.
+    /// Reverses the takedown and says what that comes to, which may be nothing,
+    /// or that the content waits for what it hangs on.
     pub async fn end_takedown(&self, takedown: &Takedown) -> tokuly_core::takedown::Reversal {
         let mut tx = self.core.db.begin().await.expect("testkit: begin");
         let reversal = tokuly_core::takedown::reverse(&self.core.takedowns, &mut tx, takedown.action_id)
@@ -923,6 +931,8 @@ pub struct Takedown {
     pub action_id: Uuid,
     /// The holders of the uploads that go with the content.
     pub holders: Vec<String>,
+    /// What other takedowns had of it, and what it left to theirs.
+    pub handed_over: Vec<tokuly_core::takedown::HandedOver>,
     /// The data of `admin.content.removed`.
     pub removed: serde_json::Value,
     /// The data of `admin.content.restored`.

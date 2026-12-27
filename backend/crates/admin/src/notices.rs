@@ -316,8 +316,8 @@ fn content_result(content: Return) -> Localized {
             "The question or response it belongs to is removed at the moment too. When that comes back, this comes back with it.",
         ),
         Return::Waits(Waits { stands_on: Some(_), .. }) => Localized::new(
-            "この内容のもとになった投稿も、いまは削除されています。それがもとに戻ったときに、この内容ももとに戻ります。",
-            "The post it belongs to is removed at the moment too. When that comes back, this comes back with it.",
+            "この内容のもとになった投稿・コメントも、いまは削除されています。それがもとに戻ったときに、この内容ももとに戻ります。",
+            "The post or comment it belongs to is removed at the moment too. When that comes back, this comes back with it.",
         ),
         Return::Waits(Waits { stands_on: None, .. }) => Localized::new(
             "同じ内容を削除した別の判断が残っています。それも取り消されたときに、もとに戻ります。",
