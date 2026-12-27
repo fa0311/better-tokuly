@@ -82,6 +82,10 @@ message Where {
   string trip_id = 7;
   // When the person was there.
   google.protobuf.Timestamp at = 8;
+  // Which reading of the map's things gave the caller this: a later reading has a
+  // higher number. What tokuly.feed.v1.FeedEvent says is gone is held against it.
+  // 0 for a visitor.
+  int64 read_number = 9;
 }
 
 // The way someone went, simplified: 2 to 200 points, in order. The points

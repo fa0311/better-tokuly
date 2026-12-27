@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
-import { common, type feed, type geo, toMillis } from "@tokuly/api";
+import { common, type feed, type geo, type moments, toMillis } from "@tokuly/api";
 import { dropWhere, rereadWheres } from "../engagement/cache";
 import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
@@ -202,10 +202,52 @@ function whereOf(happening: feed.Happening): string | undefined {
   return happening.activity?.where?.id;
 }
 
-/** With something that just happened, told once or twice. */
+/** With something that just happened, told once or twice; what a later reading gave of it stays. */
 export function withHappened(listing: Listing, happening: feed.Happening): Listing {
-  const id = whereOf(happening);
-  return id ? [happening, ...listing.filter((other) => whereOf(other) !== id)] : listing;
+  const where = happening.activity?.where;
+  if (!where?.id) return listing;
+  const held = listing.find((other) => whereOf(other) === where.id)?.activity?.where;
+  if (held && held.readNumber > where.readNumber) return listing;
+  return [happening, ...listing.filter((other) => whereOf(other) !== where.id)];
+}
+
+/**
+ * Which readings something gone holds against (`docs/domains/realtime.md#client-contract`, rule 4):
+ * the reading `goneReadNumber` found it gone, so what was read before goes and what was read after
+ * stays. 0 is no reading: it goes whenever it was read.
+ */
+const goneFor =
+  (goneReadNumber: bigint) =>
+  (readNumber: bigint): boolean =>
+    goneReadNumber === 0n || readNumber <= goneReadNumber;
+
+/** So many of the last things said to be gone are remembered: a push that crossed one is seconds late. */
+const GONE_KEPT = 500;
+
+/** By `Where` or person: the last reading that found it gone, for each query client. */
+const goneLately = new WeakMap<QueryClient, Map<string, bigint>>();
+
+function rememberGone(queryClient: QueryClient, id: string, goneReadNumber: bigint): void {
+  let gone = goneLately.get(queryClient);
+  if (!gone) {
+    gone = new Map();
+    goneLately.set(queryClient, gone);
+  }
+  const before = gone.get(id) ?? 0n;
+  // The newest last: the first one is the one to forget.
+  gone.delete(id);
+  gone.set(id, before > goneReadNumber ? before : goneReadNumber);
+  const [oldest] = gone.keys();
+  if (gone.size > GONE_KEPT && oldest !== undefined) gone.delete(oldest);
+}
+
+/** Whether something was said to be gone by a reading that is not older than the one that gave `happening`. */
+function goneSince(queryClient: QueryClient, { activity }: feed.Happening): boolean {
+  const gone = goneLately.get(queryClient);
+  const readNumber = activity?.where?.readNumber ?? 0n;
+  return [activity?.where?.id, activity?.actor?.id].some(
+    (id) => id !== undefined && readNumber <= (gone?.get(id) ?? -1n),
+  );
 }
 
 /** Without what `gone` picks, among what was posted along a trip too; the same list when that is nothing. */
@@ -253,21 +295,39 @@ function dropEntries(queryClient: QueryClient, gone: (entry: feed.Activity) => b
   });
 }
 
-/** {@link drop} everywhere, in what holds the thing itself too. */
-export function dropHappening(queryClient: QueryClient, whereId: string): void {
+/**
+ * {@link drop} everywhere, in what holds the thing itself too. `goneReadNumber`: which reading found
+ * it gone; without one it goes whenever it was read.
+ */
+export function dropHappening(
+  queryClient: QueryClient,
+  whereId: string,
+  goneReadNumber = 0n,
+): void {
   if (!whereId) return;
-  dropEntries(queryClient, isAt(whereId));
-  dropMomentPlaces(queryClient, ({ where }) => where?.id === whereId);
-  dropVlogPlaces(queryClient, ({ where }) => where?.id === whereId);
-  dropWhere(queryClient, whereId);
+  const goes = goneFor(goneReadNumber);
+  const gone = ({ where }: { where?: common.Where }) =>
+    where?.id === whereId && goes(where.readNumber);
+  dropEntries(queryClient, gone);
+  dropMomentPlaces(queryClient, gone);
+  dropVlogPlaces(queryClient, gone);
+  dropWhere(queryClient, whereId, goes);
 }
 
-/** {@link dropPerson} everywhere, and the places in their moments and vlogs. */
-export function dropHappeningsOf(queryClient: QueryClient, userId: string): void {
+/** {@link dropPerson} everywhere, and the places in their moments and vlogs; `goneReadNumber` as in {@link dropHappening}. */
+export function dropHappeningsOf(
+  queryClient: QueryClient,
+  userId: string,
+  goneReadNumber = 0n,
+): void {
   if (!userId) return;
-  dropEntries(queryClient, isBy(userId));
-  dropMomentPlaces(queryClient, ({ author }) => author?.id === userId);
-  dropVlogPlaces(queryClient, ({ author }) => author?.id === userId);
+  const goes = goneFor(goneReadNumber);
+  const theirs = isBy(userId);
+  dropEntries(queryClient, (entry) => theirs(entry) && goes(entry.where?.readNumber ?? 0n));
+  const gone = ({ author, where }: moments.Moment | moments.Vlog) =>
+    author?.id === userId && goes(where?.readNumber ?? 0n);
+  dropMomentPlaces(queryClient, gone);
+  dropVlogPlaces(queryClient, gone);
 }
 
 /** A thing is deleted, as its own feature says (a story): where it happened goes with it. */
@@ -296,23 +356,30 @@ function rereadDrop(queryClient: QueryClient, subject: common.SubjectRef | undef
  * What a pushed `FeedEvent` changes on the map, for both apps. An ID nothing
  * here has is ignored. An event may be lost: the apps also read again when they
  * come to the front, on every Welcome, and when the people seen on the map
- * change (`pinnedChanged`).
+ * change (`pinnedChanged`). Two pushes, or a push and an answer, may arrive in another order than
+ * they were read in: the reading's number says which is the newer.
  */
-export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["event"]): void {
+export function applyFeedEvent(
+  queryClient: QueryClient,
+  { event, goneReadNumber }: Pick<feed.FeedEvent, "event" | "goneReadNumber">,
+): void {
   switch (event.case) {
     case "happened": {
       const { value } = event;
+      if (goneSince(queryClient, value)) break;
       change(queryClient, (listing) => withHappened(listing, value));
       rereadDrop(queryClient, value.activity?.subject);
       break;
     }
     case "goneWhereId":
-      dropHappening(queryClient, event.value);
+      rememberGone(queryClient, event.value, goneReadNumber);
+      dropHappening(queryClient, event.value, goneReadNumber);
       void reread(queryClient, [mapKeys.drops]);
       void rereadTray(queryClient);
       break;
     case "goneUserId":
-      dropHappeningsOf(queryClient, event.value);
+      rememberGone(queryClient, event.value, goneReadNumber);
+      dropHappeningsOf(queryClient, event.value, goneReadNumber);
       // Some of it may still be theirs to see: a place the person named.
       void reread(queryClient, [
         ...HAPPENING_KEYS,

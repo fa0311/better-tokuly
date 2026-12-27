@@ -1,14 +1,14 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { create, media } from "@tokuly/api";
+import { uploadPicked } from "#/features/media/upload";
 import type { Account } from "#/features/session/account";
-import { uploadAndProcess } from "#/lib/upload";
 import { usePictureUpload } from "../picture-upload";
 
-jest.mock("#/lib/upload", () => ({ uploadAndProcess: jest.fn() }));
+jest.mock("#/features/media/upload", () => ({ uploadPicked: jest.fn() }));
 let mockActive = true;
 jest.mock("#/features/session/account", () => ({ isActive: () => mockActive }));
 
-type Options = Parameters<typeof uploadAndProcess>[1];
+type Options = NonNullable<Parameters<typeof uploadPicked>[3]>;
 interface Sent {
   options: Options;
   ready(): void;
@@ -34,8 +34,8 @@ beforeEach(() => {
   sent = [];
   mockActive = true;
   refused.mockReset();
-  jest.mocked(uploadAndProcess).mockImplementation(
-    (_file, options) =>
+  jest.mocked(uploadPicked).mockImplementation(
+    (_account, _purpose, _file, options = {}) =>
       new Promise((resolve, reject) => {
         const id = `asset-${sent.length + 1}`;
         sent.push({

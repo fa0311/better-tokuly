@@ -19,7 +19,7 @@ use tokuly_core::{
     prelude::*,
     presence,
     subject::MapEntry,
-    wheres::{MapLayer, SubjectKey, Where},
+    wheres::{MapLayer, ReadNumber, SubjectKey, Where},
 };
 use tokuly_geo::wheres::Nearby;
 use tokuly_proto::{
@@ -306,7 +306,11 @@ impl Feed {
 impl MapLayer for Feed {
     /// The reading `ListHappenings` does for one `where_id`, for the entries
     /// about these posts and for those that keep none ([`UNLOGGED`]).
-    async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>> {
+    async fn on_map(
+        &self,
+        viewer: Uuid,
+        subjects: &[SubjectKey],
+    ) -> AppResult<HashMap<SubjectKey, (Uuid, ReadNumber)>> {
         let (types, ids): (Vec<i32>, Vec<Uuid>) =
             subjects.iter().filter(|(kind, _)| POSTS.iter().any(|post| *post as i32 == *kind)).copied().unzip();
         let mut where_ids: Vec<Uuid> = Vec::new();
@@ -342,7 +346,9 @@ impl MapLayer for Feed {
             .named(&reader, &owners, &where_ids)
             .await?
             .into_iter()
-            .filter_map(|OnMap { row, place, .. }| Some((row.subject_type.zip(row.subject_id)?, place.id)))
+            .filter_map(|OnMap { row, place, .. }| {
+                Some((row.subject_type.zip(row.subject_id)?, (place.id, reader.read)))
+            })
             .collect())
     }
 }

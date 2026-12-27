@@ -4,6 +4,7 @@ use crate::common;
 
 use std::str::FromStr as _;
 
+use buffa::Enumeration as _;
 use chrono::{DateTime, Duration, Utc};
 use common::*;
 use rand::RngExt as _;
@@ -564,6 +565,142 @@ async fn leaderboards_rank_friends_and_respect_who_shows_their_map() {
         .await
         .unwrap();
     assert!(empty.entries.is_empty() && empty.me.as_option().is_none());
+}
+
+/// The global ranking asks who shows their footprints where `GetCells` asks,
+/// at the read: nothing here waits for an event to be handled.
+#[tokio::test]
+async fn the_global_ranking_holds_nobody_the_viewer_does_not_see_now() {
+    let ctx = start().await;
+    let center = open_ocean();
+    let ((country, _), _) = make_island(&ctx, center).await;
+    let (aoi, star, ren) = (ctx.app.user("aoi").await, ctx.app.user("star").await, ctx.app.user("ren").await);
+    ctx.befriend(&star, &ren).await;
+    let widen = async |audience: Audience| {
+        // Without the event: `ctx.set_privacy` would handle it.
+        let privacy = tokuly_proto::identity::PrivacyChange {
+            footprints_visible_to: Some(audience.into()),
+            ..Default::default()
+        };
+        let request =
+            tokuly_proto::identity::UpdateSettingsRequest { privacy_change: privacy.into(), ..Default::default() };
+        let _: tokuly_proto::identity::UpdateSettingsResponse = ctx
+            .app
+            .call("tokuly.identity.v1.AccountService/UpdateSettings", Some(&star), &request)
+            .await
+            .expect("update settings");
+    };
+    widen(Audience::AUDIENCE_EVERYONE).await;
+    for (index, (user, count)) in [(&aoi, 3), (&star, 9)].into_iter().enumerate() {
+        ride_along(&ctx, user, &cells_east((center.0 + index as f64 * 0.02, center.1 - 0.05), count), minutes_ago(30))
+            .await;
+    }
+
+    // Whether the viewer sees Star's cells, finds Star in the ranking, and stands behind them.
+    let seen = async |viewer: &TestUser| {
+        let cells = cells(&ctx, viewer, Some(&star), around(center, 0.1), 15.0).await;
+        let mut boards = Vec::new();
+        for region_id in [country.as_str(), ""] {
+            let request = GetLeaderboardRequest {
+                region_id: region_id.to_owned(),
+                scope: LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL.into(),
+                limit: 100,
+                ..Default::default()
+            };
+            let board: GetLeaderboardResponse = ctx.footprints("GetLeaderboard", viewer, &request).await.unwrap();
+            let listed = board.entries.iter().any(|entry| entry.user.as_option().unwrap().id == star.id.to_string());
+            if region_id == country && viewer.id == aoi.id {
+                assert_eq!(
+                    board.me.as_option().unwrap().rank,
+                    if listed { 2 } else { 1 },
+                    "the rank counts who is seen"
+                );
+            }
+            boards.push(listed);
+        }
+        assert_eq!(boards[0], boards[1], "of the country and of the world");
+        assert_eq!(boards[0], cells.is_ok(), "the ranking and GetCells answer the same");
+        boards[0]
+    };
+    let sees = async || (seen(&aoi).await, seen(&ren).await);
+    assert_eq!(sees().await, (true, true));
+
+    // A narrower audience.
+    // Every value there is, so that one added to the setting is asked about here too.
+    for &audience in Audience::values()
+        .iter()
+        .filter(|audience| !matches!(audience, Audience::AUDIENCE_UNSPECIFIED | Audience::AUDIENCE_EVERYONE))
+    {
+        widen(audience).await;
+        assert!(!seen(&aoi).await, "{audience:?}");
+        widen(Audience::AUDIENCE_EVERYONE).await;
+        assert!(seen(&aoi).await);
+    }
+    // Settings as they lie in rows of any age.
+    for (stored, open) in [
+        ("{}", false),
+        (r#"{"shareBattery":true}"#, false),
+        (r#"{"footprintsVisibleTo":"AUDIENCE_UNSPECIFIED"}"#, false),
+        (r#"{"footprintsVisibleTo":"AUDIENCE_EVERYONE"}"#, true),
+    ] {
+        sqlx::query("UPDATE users SET privacy = $2::jsonb WHERE id = $1")
+            .bind(star.id)
+            .bind(stored)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(seen(&aoi).await, open, "{stored}");
+    }
+
+    // A block, whoever made it.
+    for (by, whom) in [(&star, &aoi), (&aoi, &star)] {
+        let user_id = whom.id.to_string();
+        let request = tokuly_proto::social::BlockUserRequest { user_id: user_id.clone(), ..Default::default() };
+        let _: tokuly_proto::social::BlockUserResponse =
+            ctx.app.call("tokuly.social.v1.FriendService/BlockUser", Some(by), &request).await.expect("block");
+        assert_eq!(sees().await, (false, true));
+        let request = tokuly_proto::social::UnblockUserRequest { user_id, ..Default::default() };
+        let _: tokuly_proto::social::UnblockUserResponse =
+            ctx.app.call("tokuly.social.v1.FriendService/UnblockUser", Some(by), &request).await.expect("unblock");
+        assert_eq!(sees().await, (true, true));
+    }
+    // A suspension.
+    ctx.app.set_suspended(&star, true).await;
+    assert_eq!(sees().await, (false, false));
+    ctx.app.set_suspended(&star, false).await;
+    assert_eq!(sees().await, (true, true));
+
+    // Ghost mode: hidden from one friend is hidden from strangers.
+    ctx.ghost(&star, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    assert_eq!(sees().await, (false, false));
+    ctx.ghost(&star, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    ctx.ghost(&star, &[], GhostMode::GHOST_MODE_BLURRED, 3600).await.unwrap();
+    assert_eq!(sees().await, (false, false));
+    let default = async |mode: i16, until: &str, by_default: bool| {
+        let sql = format!(
+            "UPDATE geo_ghost_rules SET mode = $2, until = {until}, by_default = $3
+             WHERE owner_id = $1 AND viewer_id = '00000000-0000-0000-0000-000000000000'"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(star.id)
+            .bind(mode)
+            .bind(by_default)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    // Run out and not swept yet: over a choice to share, and over what an account starts with.
+    default(2, "now() - interval '1 second'", false).await;
+    assert!(seen(&aoi).await);
+    default(1, "now() - interval '1 second'", true).await;
+    assert!(!seen(&aoi).await);
+    // No default stored yet.
+    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1")
+        .bind(star.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert!(!seen(&aoi).await);
 }
 
 #[tokio::test]

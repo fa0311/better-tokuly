@@ -23,6 +23,7 @@ import {
   storeCreated,
   storeUpdated,
 } from "@tokuly/core/chat";
+import { AssetFailedError } from "@tokuly/core/errors";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
 import { type PreparedFile, payloadOf, type SealedFile } from "@tokuly/secret-talk/client";
 import { SEALED_TYPE } from "@tokuly/secret-talk/files";
@@ -30,12 +31,12 @@ import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { create as createStore } from "zustand";
-import { uploadFile as uploadFromDisk } from "#/features/media/upload";
+import { type LocalFile, newUpload, type UploadState, uploadFile } from "#/features/media/upload";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { readKeptOutbox, writeKeptOutbox } from "#/features/session/kept";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
-import { type LocalFile, uploadAndProcess, uploadFile } from "#/lib/upload";
+
 import { forgetPicked } from "#/platform/transfer";
 import { chatSync, fetchConversation } from "./data";
 import { secretTalks } from "./secret/talk";
@@ -50,7 +51,9 @@ export interface OutgoingFile extends LocalFile {
   waveform?: Uint8Array;
   /** Bytes, when the chooser said. */
   size?: number;
-  /** Set once the bytes are on the server, so a retry does not send them again. */
+  /** How far its upload came: a retry goes on from there. */
+  upload?: UploadState;
+  /** Set once the server has it. */
   assetId?: string;
   /** In a secret talk instead: the file as it is on the server, encrypted. */
   sealed?: SealedFile;
@@ -170,16 +173,22 @@ async function upload(item: Outgoing): Promise<string[]> {
   return Promise.all(
     item.files.map(async (file, index) => {
       if (file.assetId) return file.assetId;
-      const options = {
-        api: item.account.api,
-        purpose: ATTACHMENT_PURPOSE[file.kind],
-        onProgress: (fraction: number) => report(index, fraction),
-      };
-      // A video may be sent while it is still being transcoded; everything else must be ready.
-      const asset =
-        file.kind === "video"
-          ? await uploadFile(file, options)
-          : await uploadAndProcess(file, options);
+      const asset = await uploadFile(
+        item.account,
+        ATTACHMENT_PURPOSE[file.kind],
+        file.upload ?? newUpload(file),
+        {
+          // A video may be sent while it is still being transcoded; everything else must be ready.
+          until: file.kind === "video" ? "stored" : "ready",
+          save: (upload) => keep(item, index, { upload }),
+          onProgress: (fraction) => report(index, fraction),
+          signal: new AbortController().signal,
+        },
+      ).catch((error: unknown) => {
+        // The server could not use what it got: a retry sends it anew.
+        if (error instanceof AssetFailedError) keep(item, index, { upload: undefined });
+        throw error;
+      });
       keep(item, index, { assetId: asset.id });
       return asset.id;
     }),
@@ -213,8 +222,7 @@ async function uploadSealed(queryClient: QueryClient, item: Outgoing): Promise<S
             uploads += 1;
             // The preview goes first and is small: the bar is the file's.
             const isFile = !file.preview || uploads === 2;
-            // Sent from the disk: React Native's own requests hold a body in memory more than once.
-            const asset = await uploadFromDisk(
+            const asset = await uploadFile(
               item.account,
               media.AssetPurpose.CHAT_SECRET,
               { uri, name: "file", contentType: SEALED_TYPE, size: sealed.length },
@@ -303,6 +311,7 @@ function deliver(
     } catch (error) {
       const held = find(conversationId, clientId);
       if (!held) return; // Discarded, or the account left, while it was on its way.
+      if (!isActive(item.account)) return settle(conversationId, clientId);
       // Nothing answered: it goes out again by itself, when the network is back or a little
       // later. Offline tries are not counted: the phone may stay in a tunnel for long.
       const online = onlineManager.isOnline();

@@ -218,11 +218,6 @@ impl Geo {
     async fn privacy_changed(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
         let ctx = self.ctx_of(user_id).await?;
-        sqlx::query("UPDATE geo_users SET footprints_audience = $2 WHERE user_id = $1")
-            .bind(user_id)
-            .bind(ctx.privacy.footprints_audience as i16)
-            .execute(&self.core.db)
-            .await?;
         if !ctx.privacy.record_history {
             self.with_state(user_id, move |geo, state| Box::pin(async move {
                 if let Some(visit_id) = state.visit_id.take() {

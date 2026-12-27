@@ -199,6 +199,17 @@ impl World {
         placed(&self.call(viewer, "feed.v1.HappeningService/ListHappenings", long_ago).await)
     }
 
+    /// Which reading gives `viewer` the subject's `Where` now, asked of the
+    /// map's list and of the subject's engagement, in this order.
+    pub(crate) async fn read_numbers(&self, viewer: &TestUser, kind: SubjectType, subject: &str) -> [i64; 2] {
+        let listed = self.call(viewer, "feed.v1.HappeningService/ListHappenings", json!({})).await;
+        let happenings = listed["happenings"].as_array().expect("a list");
+        let item = happenings.iter().find(|item| item["activity"]["subject"]["id"] == subject).expect("on the map");
+        let request = json!({ "subjects": [{ "type": kind.proto_name(), "id": subject }] });
+        let answer = self.call(viewer, "engagement.v1.EngagementService/BatchGetEngagement", request).await;
+        [&item["activity"]["where"]["readNumber"], &answer["engagements"][0]["whereReadNumber"]].map(read_number_of)
+    }
+
     /// `user` opens the app, which hears what leaves their map.
     pub(crate) async fn open_app(&self, user: &TestUser) -> FrameListener {
         self.app.open_app(user.id).await
@@ -356,16 +367,25 @@ async fn every_kind_is_on_the_map_of_friends_whatever_ghost_mode_is() {
     }
 }
 
-/// The happenings of an answer: what each is about, and where it was.
+/// The happenings of an answer: what each is about, and where it was, without
+/// which reading gave it (another one at each look).
 fn placed(listed: &Value) -> Vec<(String, Value)> {
     let happenings = listed["happenings"].as_array().cloned().unwrap_or_default();
     happenings
         .into_iter()
         .map(|item| {
             let activity = &item["activity"];
-            (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
+            let mut place = activity["where"].clone();
+            assert!(read_number_of(&place["readNumber"]) > 0, "{place}");
+            place.as_object_mut().expect("a place").remove("readNumber");
+            (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), place)
         })
         .collect()
+}
+
+/// Which reading said something, as JSON has it.
+fn read_number_of(value: &Value) -> i64 {
+    value.as_str().and_then(|number| number.parse().ok()).unwrap_or_default()
 }
 
 /// The name of the type of something with a row of reactions, or of a place.
@@ -388,6 +408,11 @@ fn engaged_as(kind: i32) -> Option<&'static str> {
 /// that changes nothing.) Everything travels in order, so a marker ends the
 /// reading, however slow the machine is.
 pub(crate) async fn gone(world: &World, user: &TestUser, app: &mut FrameListener) -> Vec<String> {
+    gone_by_reading(world, user, app).await.into_iter().map(|(gone, _)| gone).collect()
+}
+
+/// [`gone`], each with the number of the reading that found it.
+pub(crate) async fn gone_by_reading(world: &World, user: &TestUser, app: &mut FrameListener) -> Vec<(String, i64)> {
     let marker = Uuid::now_v7().to_string();
     let end = FeedEvent { event: Some(FeedPush::GoneWhereId(marker.clone())), ..Default::default() };
     world.app.core.rt.notify_users([user.id], &end).await;
@@ -396,8 +421,8 @@ pub(crate) async fn gone(world: &World, user: &TestUser, app: &mut FrameListener
         let event: FeedEvent = app.next_event(std::time::Duration::from_secs(20)).await.expect("the marker arrives");
         match event.event {
             Some(FeedPush::GoneWhereId(id)) if id == marker => return gone,
-            Some(FeedPush::GoneWhereId(id)) => gone.push(id),
-            Some(FeedPush::GoneUserId(id)) => gone.push(format!("everything of {id}")),
+            Some(FeedPush::GoneWhereId(id)) => gone.push((id, event.gone_read_number)),
+            Some(FeedPush::GoneUserId(id)) => gone.push((format!("everything of {id}"), event.gone_read_number)),
             Some(FeedPush::Happened(_) | FeedPush::Opened(_)) | None => {}
         }
     }

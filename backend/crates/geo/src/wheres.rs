@@ -38,7 +38,7 @@ use tokuly_core::{
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
     takedown,
-    wheres::{NamedPlace, Route, Source, Spot, SubjectKey, Where, Whereabouts},
+    wheres::{NamedPlace, ReadNumber, Route, Source, Spot, SubjectKey, Where, Whereabouts},
 };
 use tokuly_proto::{
     common::SubjectType,
@@ -619,26 +619,42 @@ impl Geo {
         let now = Utc::now();
         let mut hidden = graph::friend_ids(&self.core, owner).await?;
         hidden.retain(|friend| !visibility::sees_precisely(&ctx, *friend, now));
-        self.tell_gone(&hidden, owner, &records).await;
-        Ok(())
+        self.tell_gone(&hidden, owner, &records).await
     }
 
     /// Tells the open maps of `viewers` that these `Where`s of `owner`'s are
     /// gone for them. Of many at once they are told that everything of this
-    /// person is, and read again what is left.
-    pub async fn tell_gone(&self, viewers: &[Uuid], owner: Uuid, where_ids: &[Uuid]) {
+    /// person is, and read again what is left. The caller has read that they are
+    /// gone, and nothing it goes by is read after this.
+    pub async fn tell_gone(&self, viewers: &[Uuid], owner: Uuid, where_ids: &[Uuid]) -> AppResult<()> {
+        if viewers.is_empty() || where_ids.is_empty() {
+            return Ok(());
+        }
         if where_ids.len() > MAX_ONE_BY_ONE {
             return self.tell_all_gone(viewers, owner).await;
         }
+        let read = self.read_number().await?;
         for id in where_ids {
-            self.push_gone(viewers, Push::GoneWhereId(id.to_string())).await;
+            self.push_gone(viewers, Push::GoneWhereId(id.to_string()), read).await;
         }
+        Ok(())
     }
 
     /// Tells the open maps of `viewers` that everything of `owner`'s is gone
     /// for them: they read again what is left.
-    pub async fn tell_all_gone(&self, viewers: &[Uuid], owner: Uuid) {
-        self.push_gone(viewers, Push::GoneUserId(owner.to_string())).await;
+    pub async fn tell_all_gone(&self, viewers: &[Uuid], owner: Uuid) -> AppResult<()> {
+        if viewers.is_empty() {
+            return Ok(());
+        }
+        let read = self.read_number().await?;
+        self.push_gone(viewers, Push::GoneUserId(owner.to_string()), read).await;
+        Ok(())
+    }
+
+    /// Draws the next [`ReadNumber`]: the numbers follow the order they are
+    /// asked for in, whatever process asks.
+    pub async fn read_number(&self) -> AppResult<ReadNumber> {
+        Ok(ReadNumber(sqlx::query_scalar("SELECT nextval('geo_read_numbers')").fetch_one(&self.core.db).await?))
     }
 
     /// Deletes these `Where`s, with the entries that showed them.
@@ -981,6 +997,10 @@ pub(crate) fn postable<'a>(
 
 #[async_trait]
 impl Whereabouts for Geo {
+    async fn read_number(&self) -> AppResult<ReadNumber> {
+        Geo::read_number(self).await
+    }
+
     async fn here(&self, owner: Uuid, acted_at: Time) -> AppResult<Option<Spot>> {
         let now = Utc::now();
         // What is handled late says nothing about where they are now.
