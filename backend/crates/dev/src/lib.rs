@@ -71,6 +71,7 @@ mod tokens;
 mod transfers;
 mod usage;
 mod verify;
+mod webhook_destinations;
 mod webhook_holders;
 pub mod webhooks;
 mod workers;

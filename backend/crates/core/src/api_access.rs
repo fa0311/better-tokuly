@@ -6,7 +6,9 @@
 //! `<domain>:write`, which includes reading), scopes of other domains as
 //! well, or a power of its own (`With`: an RPC whose answer carries location
 //! needs the location scope whatever package it lives in, and going on air
-//! takes `live:broadcast`, not `live:write`), any valid token (`Any`), or a
+//! takes `live:broadcast`, not `live:write`), writing it with a token the
+//! account's owner made themselves (`Own` → `<domain>:write`, never with that
+//! of an application they allowed), any valid token (`Any`), or a
 //! signed-in session (`Session`: what a leaked token must never do —
 //! obtain or mint credentials, take over or delete the account, move money
 //! out, moderate).
@@ -34,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Read, Session, With, Write};
+use Rule::{Any, Own, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +70,9 @@ impl Caller {
 pub enum Access {
     /// The token needs every one of these scopes, e.g. `["feed:read", "geo:read"]`.
     Scopes(Vec<String>),
+    /// As `Scopes`, and the token must be one the person made for themselves or
+    /// their bot: an application they allowed cannot do this for them.
+    OwnToken(Vec<String>),
     /// Any valid token may call it, whatever its scopes.
     AnyToken,
     /// No token may call it: it takes an interactive session.
@@ -80,6 +85,8 @@ enum Rule {
     Read,
     /// `<domain>:write`.
     Write,
+    /// `<domain>:write`, and no application's token.
+    Own,
     /// All of the scopes named.
     With(&'static [&'static str]),
     Any,
@@ -97,6 +104,7 @@ pub fn access_for(path: &str) -> Option<Access> {
     Some(match rule {
         Read => Access::Scopes(vec![format!("{domain}:read")]),
         Write => Access::Scopes(vec![format!("{domain}:write")]),
+        Own => Access::OwnToken(vec![format!("{domain}:write")]),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
         Session => Access::SessionOnly,
@@ -411,6 +419,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
+        ("ListAppWebhookHosts", Session, SignedIn),
+        // The developer's act: neither is for whoever allows the application, with its token.
+        ("ProveAppWebhookHost", Own, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
         // The card everybody sees, the application's own included.
@@ -450,6 +461,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteWebhook", Write, SignedIn),
         ("RotateWebhookSecret", Write, SignedIn),
         ("PingWebhook", Write, SignedIn),
+        ("ProveWebhookHost", Own, SignedIn),
         ("ListDeliveries", Read, SignedIn),
         ("GetDelivery", Read, SignedIn),
         ("ReplayDelivery", Write, SignedIn),
@@ -1972,7 +1984,11 @@ mod tests {
                  GetEncryptedAttachments ListUnsent",
             ),
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
-            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AppService",
+                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers \
+                 ListAppWebhookHosts",
+            ),
             (
                 "dev.v1.AuthorizationService",
                 "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \
@@ -2039,6 +2055,20 @@ mod tests {
         let opened: Vec<_> = expected.iter().filter(|path| !closed.contains(path)).collect();
         let added: Vec<_> = closed.iter().filter(|path| !expected.contains(path)).collect();
         assert!(opened.is_empty() && added.is_empty(), "opened to tokens: {opened:?}; closed to them: {added:?}");
+    }
+
+    /// What an application cannot do for the person who allowed it, though their own token can.
+    #[test]
+    fn only_a_persons_own_token_has_a_host_proved() {
+        let own: Vec<_> = classified().filter(|(_, access)| matches!(access, Access::OwnToken(_))).collect();
+        let needs = || Access::OwnToken(vec!["dev:write".into()]);
+        assert_eq!(
+            own,
+            [
+                ("/tokuly.dev.v1.AppService/ProveAppWebhookHost".to_owned(), needs()),
+                ("/tokuly.dev.v1.WebhookService/ProveWebhookHost".to_owned(), needs()),
+            ]
+        );
     }
 
     #[test]

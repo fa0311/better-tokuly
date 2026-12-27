@@ -774,7 +774,7 @@ mod tests {
     fn the_catalogue_and_the_access_table_agree() {
         let needed: std::collections::BTreeSet<String> = tokuly_core::api_access::classified()
             .filter_map(|(_, access)| match access {
-                Access::Scopes(scopes) => Some(scopes),
+                Access::Scopes(scopes) | Access::OwnToken(scopes) => Some(scopes),
                 _ => None,
             })
             .flatten()

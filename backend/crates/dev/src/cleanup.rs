@@ -179,6 +179,7 @@ impl Dev {
             "dev_mini_app_uses WHERE user_id",
             "dev_developer_modes WHERE user_id",
             "dev_webhook_holders WHERE account_id",
+            "dev_webhook_destinations WHERE account_id",
             "dev_tokens WHERE user_id",
             "dev_tokens WHERE created_by",
         ] {
@@ -331,8 +332,8 @@ impl DataExporter for DevExporter {
             ).await?,
             "webhooks": section(
                 "SELECT jsonb_build_object('id', w.id, 'account_id', h.account_id, 'made_by_application', p.name, 'made_with_token', t.name, 'url', w.url, 'description', w.description, 'event_types', w.event_types, 'status', w.status,
-                        'created_at', w.created_at)
-                 FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id
+                        'created_at', w.created_at, 'host_proved_at', d.proved_at)
+                 FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id LEFT JOIN dev_webhook_destinations d ON d.id = w.destination_id
                  LEFT JOIN dev_tokens t ON t.id = h.token_id
                  LEFT JOIN dev_oauth_consents c ON c.listed_id = h.consent_id LEFT JOIN dev_apps p ON p.id::text = c.client_id
                  WHERE h.account_id = $1 OR h.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"
