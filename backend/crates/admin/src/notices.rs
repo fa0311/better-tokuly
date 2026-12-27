@@ -245,9 +245,9 @@ pub(crate) fn appeal_answered(
     decided: ModerationActionKind,
     outcome: AppealOutcome,
     answer: &str,
-    content_lost: bool,
+    content: Content,
 ) -> NotificationRequest {
-    let result = appeal_result(decided, outcome, content_lost);
+    let result = appeal_result(decided, outcome, content);
     let body = if answer.is_empty() {
         result
     } else {
@@ -265,17 +265,32 @@ pub(crate) fn appeal_answered(
     )
 }
 
+/// What becomes of removed content when the removal is reversed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Content {
+    #[default]
+    Back,
+    /// What it hangs on is down itself, and it comes back with that.
+    Waits,
+    /// It was not kept.
+    Lost,
+}
+
 /// What the answer to an appeal comes to, in a sentence or two.
-fn appeal_result(decided: ModerationActionKind, outcome: AppealOutcome, content_lost: bool) -> Localized {
+fn appeal_result(decided: ModerationActionKind, outcome: AppealOutcome, content: Content) -> Localized {
     use ModerationActionKind::{MODERATION_ACTION_KIND_HOLD as HOLD, MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVED};
     match (outcome, decided) {
         (AppealOutcome::APPEAL_OUTCOME_REVERSED, HOLD) => Localized::new(
             "確認の結果、画像・動画をもとの公開範囲で表示できるようにしました。",
             "We looked again, and your picture or video can be shown to everyone it was meant for.",
         ),
-        (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) if content_lost => Localized::new(
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) if content == Content::Lost => Localized::new(
             "もう一度確認し、削除の判断を取り消しました。申し訳ありませんが、削除した内容をもとに戻すことはできません。",
             "We looked again and took the decision back. We are sorry: what was removed cannot be brought back.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) if content == Content::Waits => Localized::new(
+            "もう一度確認し、削除の判断を取り消しました。もとの投稿やコメントもいまは削除されているため、それがもとに戻ったときに、いっしょに表示されます。ご迷惑をおかけしました。",
+            "We looked again and took the decision back. The post or comment it belongs to is removed at the moment: if that comes back, yours comes back with it. We are sorry for the trouble.",
         ),
         (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) => Localized::new(
             "もう一度確認し、削除の判断を取り消しました。削除した内容はもとに戻ります。ご迷惑をおかけしました。",
@@ -464,10 +479,10 @@ pub(crate) fn appeal_answered_mail(
     decided: ModerationActionKind,
     outcome: AppealOutcome,
     answer: &str,
-    content_lost: bool,
+    content: Content,
     standing: Standing,
 ) -> Mail {
-    let result = appeal_result(decided, outcome, content_lost);
+    let result = appeal_result(decided, outcome, content);
     if is_japanese(locale) {
         let mut paragraphs = vec!["いつもTokulyをご利用いただきありがとうございます。".to_owned(), result.ja];
         if !answer.is_empty() {
@@ -526,7 +541,7 @@ mod tests {
 
     fn answered(locale: &str, decided: ModerationActionKind, standing: Standing) -> Mail {
         let outcome = AppealOutcome::APPEAL_OUTCOME_REVERSED;
-        appeal_answered_mail(locale, "Asia/Tokyo", decided, outcome, "<確認>しました", false, standing)
+        appeal_answered_mail(locale, "Asia/Tokyo", decided, outcome, "<確認>しました", Content::Back, standing)
     }
 
     fn suspended(locale: &str, time_zone: &str, reason: &str, until: Option<DateTime<Utc>>) -> Mail {

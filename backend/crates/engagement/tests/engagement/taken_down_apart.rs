@@ -287,8 +287,88 @@ async fn a_pinned_comment_that_waited_for_its_video_does_not_push_the_pinned_one
     pin(&other.id).await;
     let of_video = take(SubjectType::SUBJECT_TYPE_VIDEO, &scene.ids[VIDEO]).await;
     assert!(ctx.app.end_takedown(&of_comment).await.handed_over.is_some());
-    ctx.app.reverse_takedown(&of_video).await;
+    // Its removal was announced, and nothing else says that it is back.
+    let back = ctx.app.end_takedown(&of_video).await.given_back.unwrap();
+    assert_eq!(back.with, [scene.ids[COMMENT].parse::<Uuid>().unwrap()]);
     ctx.deliver("admin.content.restored", None, of_video.restored.clone()).await;
     let pinned = async |id: &str| ctx.get_comment(Some(reader), id).await.unwrap().comment.pinned;
     assert_eq!((pinned(&other.id).await, pinned(&scene.ids[COMMENT]).await), (true, false));
+}
+
+/// The video is taken down in the moment in which its comment is put back.
+#[tokio::test]
+async fn a_comment_that_is_being_put_back_goes_down_with_its_video_and_comes_back_with_it() {
+    let ctx = start().await;
+    keeps_videos(&ctx);
+    let [owner, author, reader] = &people(&ctx).await;
+    let scene = Scene::new(&ctx, [owner, author, reader]).await;
+    let of_comment = ctx.app.take_down(SubjectType::SUBJECT_TYPE_COMMENT, &scene.ids[COMMENT]).await;
+    ctx.deliver("admin.content.removed", None, of_comment.removed.clone()).await;
+    ctx.app.reverse_takedown(&of_comment).await;
+
+    let mut putting_back = ctx.app.core.db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *putting_back).await.unwrap();
+    let back = tokuly_core::takedown::put_back(&mut putting_back, of_comment.action_id, "engagement", &[]).await;
+    assert!(back.unwrap() > 0);
+    let commit = async {
+        ctx.app.once_blocked(&[holder], 1).await;
+        putting_back.commit().await.unwrap();
+    };
+    let (of_video, ()) = tokio::join!(ctx.app.take_down(SubjectType::SUBJECT_TYPE_VIDEO, &scene.ids[VIDEO]), commit);
+    ctx.deliver("admin.content.removed", None, of_video.removed.clone()).await;
+    ctx.deliver("admin.content.restored", None, of_comment.restored.clone()).await;
+    assert!(ctx.get_comment(Some(reader), &scene.ids[COMMENT]).await.is_err());
+    ctx.app.reverse_takedown(&of_video).await;
+    ctx.deliver("admin.content.restored", None, of_video.restored.clone()).await;
+    for id in &scene.ids[1..] {
+        assert!(ctx.get_comment(Some(reader), id).await.is_ok(), "{id} is lost");
+    }
+}
+
+/// Two moderators, one at the comment and one at the video, in the same moment.
+#[tokio::test]
+async fn what_two_moderators_decide_at_once_leaves_one_holder() {
+    let ctx = start().await;
+    keeps_videos(&ctx);
+    let (comments, videos) = (SubjectType::SUBJECT_TYPE_COMMENT, SubjectType::SUBJECT_TYPE_VIDEO);
+    for _ in 0..8 {
+        let [owner, author, reader] = &people(&ctx).await;
+        let scene = Scene::new(&ctx, [owner, author, reader]).await;
+        let before = scene.rows().await;
+        let holders = async || -> i64 {
+            sqlx::query_scalar(
+                "SELECT count(*) FROM content_takedown_rows WHERE table_name = 'comments' AND NOT is_link AND data ->> 'id' = $1",
+            )
+            .bind(&scene.ids[COMMENT])
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap()
+        };
+        let (of_comment, of_video) = tokio::join!(
+            ctx.app.take_down(comments, &scene.ids[COMMENT]),
+            ctx.app.take_down(videos, &scene.ids[VIDEO])
+        );
+        assert_eq!(holders().await, 1);
+        for takedown in [&of_video, &of_comment] {
+            for handed in &takedown.handed_over {
+                hand_taken_down_over(&ctx.app.core, handed).await.unwrap();
+            }
+            keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+            ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+        }
+        let (comment, video) = tokio::join!(ctx.app.end_takedown(&of_comment), ctx.app.end_takedown(&of_video));
+        assert_eq!(holders().await, 1);
+        assert!(video.given_back.is_some());
+        for (takedown, reversal) in [(&of_comment, comment), (&of_video, video)] {
+            if let Some(handed) = &reversal.handed_over {
+                hand_taken_down_over(&ctx.app.core, handed).await.unwrap();
+            }
+            if reversal.given_back.is_some() {
+                put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+                ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+            }
+        }
+        assert_eq!(holders().await, 0);
+        assert_eq!(scene.rows().await, before);
+    }
 }

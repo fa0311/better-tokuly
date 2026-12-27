@@ -90,7 +90,8 @@ hangs on it: its own while that stands, otherwise the one that took what it hang
 before its video, or while that is down, stays away when the video comes back, and its replies with it; reversed while
 the video is still down, it goes over to the takedown of the video and comes back with that. Its uploads go the same
 way. `takedown::reverse` says which of the two happened (`Reversal`), and only what is given back is announced with
-`admin.content.restored`. A thing that is taken down while what it hangs on is down, without anybody known to whom it
+`admin.content.restored`, naming what waited for it (`with`). Whose appeal was granted while the content is down is told
+that theirs comes back if that does. A thing that is taken down while what it hangs on is down, without anybody known to whom it
 belongs, goes for good at once: nobody can appeal for it. What a domain only marks (community threads and replies) has a
 mark of its own on each row, which does the same.
 
@@ -424,8 +425,8 @@ Emitted:
 
 - `admin.content.removed` — a moderator took content down (case resolution or direct takedown); actor: the
   moderator. Carries `subject_type` as `tokuly.common.v1.SubjectType`.
-- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`; the domains put back
-  what they had. Actor: the moderator who answered.
+- `admin.content.restored` — a takedown was reversed: `action_id`, `subject_type`, `subject_id`, and `with`: the IDs of
+  what had a takedown of its own, reversed meanwhile, and comes back with it; the domains put back what they had. Actor: the moderator who answered.
 - `admin.content.expunged` — a takedown is final: same payload; media deletes what it withheld.
 - `admin.content.released` — a flagged upload was decided about without removing it; media shows it again.
 - `admin.report.resolved` — a case was resolved; carries the `report_id` of every report filed into it and whether

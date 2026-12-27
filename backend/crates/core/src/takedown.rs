@@ -89,6 +89,10 @@ pub struct Restored {
     /// `tokuly.common.v1.SubjectType`.
     pub subject_type: i32,
     pub subject_id: Uuid,
+    /// What comes back with it after a takedown of its own ([`Reversal::handed_over`]):
+    /// its removal was announced, and nothing else says that it is back.
+    #[serde(default)]
+    pub with: Vec<Uuid>,
 }
 
 /// Which rows of a table belong to a subject.
@@ -345,9 +349,13 @@ pub async fn keep(
     .bind(owner_id)
     .execute(&mut *conn)
     .await?;
-    copy(&mut *conn, &schema, &tables, action_id, subject).await?;
-
     let hands = Hands { schema: &schema, tables: &tables, subjects: &subjects };
+    let coming_back = hands.coming_back(&mut *conn).await?;
+    copy(&mut *conn, &schema, &tables, action_id, subject).await?;
+    if hands.came_back(&mut *conn, action_id, subject.1, &coming_back).await? {
+        copy(&mut *conn, &schema, &tables, action_id, subject).await?;
+    }
+
     let mut handed_over = Vec::new();
     for from in holding {
         let rows = hands.rows_under(&mut *conn, from, subject).await?;
@@ -619,18 +627,53 @@ impl Hands<'_> {
         Ok(handed_over)
     }
 
+    /// What reversed takedowns have yet to put back that hangs on something.
+    async fn coming_back(&self, conn: &mut PgConnection) -> AppResult<Vec<ComingBack>> {
+        let mut coming = Vec::new();
+        for (from, kind) in reversed(&mut *conn).await? {
+            for kept in of_type(self.tables, kind).filter(|kept| !kept.marked) {
+                let on = hangs_on(&mut *conn, self.schema, from, kept.table).await?;
+                if !on.is_empty() {
+                    coming.push(ComingBack { from, table: kept.table, on });
+                }
+            }
+        }
+        Ok(coming)
+    }
+
+    /// Whether some of that came back while this takedown copied what it hangs
+    /// on, unseen by the copy. Waits for the domains that are at it.
+    async fn came_back(
+        &self,
+        conn: &mut PgConnection,
+        action_id: Uuid,
+        subject_id: Uuid,
+        coming_back: &[ComingBack],
+    ) -> AppResult<bool> {
+        let mut came = false;
+        for ComingBack { from, table, on } in coming_back {
+            let is_ours: bool = sqlx::query_scalar(
+                "SELECT $2 = ANY($3) OR EXISTS (SELECT 1 FROM content_takedown_rows
+                                               WHERE action_id = $1 AND NOT is_link AND data ->> 'id' = ANY($3::uuid[]::text[]))",
+            )
+            .bind(action_id)
+            .bind(subject_id)
+            .bind(on)
+            .fetch_one(&mut *conn)
+            .await?;
+            if is_ours {
+                hold(&mut *conn, *from).await?;
+                came |= hangs_on(&mut *conn, self.schema, *from, table).await?.is_empty();
+            }
+        }
+        Ok(came)
+    }
+
     /// What hangs on what this takedown takes and is on its way back from one of
     /// its own, which was reversed a moment ago: it waits for this one now.
     async fn over_from_reversed(&self, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<HandedOver>> {
-        let reversed: Vec<(Uuid, i32)> = sqlx::query_as(
-            "SELECT action_id, subject_type FROM content_takedowns t
-             WHERE restored_at IS NOT NULL AND EXISTS (SELECT 1 FROM content_takedown_rows r WHERE r.action_id = t.action_id)
-             ORDER BY action_id",
-        )
-        .fetch_all(&mut *conn)
-        .await?;
         let mut handed_over = Vec::new();
-        for (from, kind) in reversed {
+        for (from, kind) in reversed(&mut *conn).await? {
             for kept in of_type(self.tables, kind).filter(|kept| !kept.marked) {
                 if above_standing(&mut *conn, self.schema, from, kept.table).await? == Some(action_id) {
                     // Its domain may be putting it back this moment.
@@ -641,6 +684,24 @@ impl Hands<'_> {
             }
         }
         Ok(handed_over)
+    }
+
+    /// What `action_id` keeps that had a takedown of its own, which was reversed
+    /// while this one stood ([`Restored::with`]).
+    async fn back_with(&self, conn: &mut PgConnection, action_id: Uuid) -> AppResult<Vec<Uuid>> {
+        let (of_table, of_kind) = self.subjects.columns();
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT t.subject_id FROM content_takedown_rows r
+             JOIN unnest($2::text[], $3::int[]) AS s(of_table, kind) ON s.of_table = r.table_name
+             JOIN content_takedowns t ON t.subject_type = s.kind AND t.subject_id::text = r.data ->> 'id'
+             WHERE r.action_id = $1 AND NOT r.is_link AND t.action_id <> $1 AND t.restored_at IS NOT NULL
+             ORDER BY t.subject_id",
+        )
+        .bind(action_id)
+        .bind(of_table)
+        .bind(of_kind)
+        .fetch_all(conn)
+        .await?)
     }
 
     /// The holders of the uploads of what `action_id` keeps, or of these rows of it.
@@ -662,6 +723,25 @@ impl Hands<'_> {
         }
         Ok(holders)
     }
+}
+
+/// The subject of a reversed takedown that its domain has yet to put back.
+struct ComingBack {
+    from: Uuid,
+    table: &'static str,
+    /// What it hangs on ([`hangs_on`]).
+    on: Vec<Uuid>,
+}
+
+/// The reversed takedowns that still keep something, each with the type of its subject.
+async fn reversed(conn: &mut PgConnection) -> AppResult<Vec<(Uuid, i32)>> {
+    Ok(sqlx::query_as(
+        "SELECT action_id, subject_type FROM content_takedowns t
+         WHERE restored_at IS NOT NULL AND EXISTS (SELECT 1 FROM content_takedown_rows r WHERE r.action_id = t.action_id)
+         ORDER BY action_id",
+    )
+    .fetch_all(conn)
+    .await?)
 }
 
 /// Has `to` keep these rows of `from`; what it has already stays as it has it.
@@ -971,7 +1051,8 @@ pub async fn reverse(takedowns: &Takedowns, conn: &mut PgConnection, action_id: 
         let handed_over = hands.over(&mut *conn, action_id, to, &rows).await?;
         return Ok(Reversal { handed_over, ..Default::default() });
     }
-    let given_back = Some(Restored { action_id, subject_type: subject.0, subject_id: subject.1 });
+    let with = hands.back_with(&mut *conn, action_id).await?;
+    let given_back = Some(Restored { action_id, subject_type: subject.0, subject_id: subject.1, with });
     Ok(Reversal { given_back, ..Default::default() })
 }
 
@@ -1316,7 +1397,7 @@ pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Optio
     .bind(action_id)
     .fetch_optional(conn)
     .await?;
-    Ok(gone.map(|(subject_type, subject_id)| Restored { action_id, subject_type, subject_id }))
+    Ok(gone.map(|(subject_type, subject_id)| Restored { action_id, subject_type, subject_id, with: Vec::new() }))
 }
 
 /// Something ended that a takedown may keep a copy of (a person deleted their
@@ -1376,6 +1457,6 @@ pub async fn erase_user(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec
     .await?;
     Ok(gone
         .into_iter()
-        .map(|(action_id, subject_type, subject_id)| Restored { action_id, subject_type, subject_id })
+        .map(|(action_id, subject_type, subject_id)| Restored { action_id, subject_type, subject_id, with: Vec::new() })
         .collect())
 }

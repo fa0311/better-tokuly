@@ -154,6 +154,15 @@ impl Scene {
         seen["decision"]["appeal"]["contentLost"].as_bool().unwrap_or(false)
     }
 
+    /// What the newest answer to an appeal of theirs says.
+    async fn told_of_the_answer(&self, whose: &TestUser) -> String {
+        let mut told = self.app.events("notify.requested").await;
+        told.retain(|event| {
+            event.data["user_id"] == whose.id.to_string() && event.data["kind"] == "system.appeal_answered"
+        });
+        at(&told.pop().expect("they are told").data, "/body/en")
+    }
+
     async fn is_shown(&self, upload: Uuid) -> bool {
         sqlx::query_scalar("SELECT held_at IS NULL FROM media_assets WHERE id = $1")
             .bind(upload)
@@ -239,6 +248,8 @@ async fn what_is_taken_down_by_itself_is_no_part_of_what_the_content_brings_back
                 assert!(!scene.give_back(&author, &of_it).await, "{case}");
             } else {
                 assert!(!scene.give_back(&author, &of_it).await, "{case}: it comes back with the content");
+                let told = scene.told_of_the_answer(&author).await;
+                assert!(told.contains("if that comes back, yours comes back with it"), "{case}: {told}");
                 assert_eq!(scene.under(on).await, None, "{case}");
                 let seen = json!({ "commentId": bad });
                 let seen = ask(&scene.app, &scene.reader, "engagement.v1.CommentService/GetComment", seen).await;
@@ -271,6 +282,32 @@ async fn what_nobody_can_appeal_for_does_not_come_back_with_the_content() {
             .await
             .unwrap();
     assert_eq!(kept, 0);
+}
+
+/// The writer is known all the same: the row that is kept with the content names them. A removal of the same comment
+/// while its content is there tells them, and they may appeal.
+#[tokio::test]
+#[ignore = "to be decided (#3012): what they wrote goes for good, without a notice and without an appeal"]
+async fn who_wrote_what_is_taken_down_with_its_content_away_is_told_and_may_appeal() {
+    let _others = CARRYING_OVER.read().await;
+    let mut scene = Scene::new().await;
+    let author = scene.author.clone();
+    let kind = SubjectType::SUBJECT_TYPE_VIDEO;
+    for content_is_down in [false, true] {
+        let id = scene.content(kind).await;
+        let bad = scene.comment((kind, &id), "ひどいこと").await;
+        if content_is_down {
+            scene.take_down(kind, &id, false).await;
+        }
+        let of_it = scene.take_down(COMMENT, &bad, false).await;
+        let told = scene.app.events("notify.requested").await.iter().any(|event| {
+            event.data["user_id"] == author.id.to_string()
+                && event.data["path"].as_str().is_some_and(|path| path.contains(&of_it))
+        });
+        let appeal = json!({ "decisionId": of_it, "text": "これはちがうよ" });
+        let appeal = ask(&scene.app, &author, "admin.v1.DecisionService/AppealDecision", appeal).await;
+        assert_eq!((told, appeal.err()), (true, None), "the content is down: {content_is_down}");
+    }
 }
 
 /// Once the takedown of the comment is final it is gone, whatever becomes of the content.
@@ -321,14 +358,20 @@ async fn what_the_version_before_kept_goes_to_the_takedown_it_belongs_to() {
             .execute(&scene.app.core.db)
             .await
             .unwrap();
-        for bad in [&reply, &other] {
+        let forgiven = scene.comment(on, "ゆるされた").await;
+        for bad in [&reply, &other, &forgiven] {
             scene.report(COMMENT, bad).await;
         }
+        let elsewhere = scene.content(kind).await;
+        scene.comment((kind, &elsewhere), "べつの動画").await;
         let of_content = scene.take_down(kind, &id, false).await;
         let mut theirs = Vec::new();
         for bad in [&reply, &other] {
             theirs.push(scene.take_down(COMMENT, bad, false).await);
         }
+        // Taken back by the version before, which then left it with the content.
+        let of_forgiven = scene.take_down(COMMENT, &forgiven, false).await;
+        scene.give_back(&author, &of_forgiven).await;
         // As it was: all of it with the content, and its own takedown with a copy or with nothing.
         for own in &theirs {
             for sql in [
@@ -355,12 +398,17 @@ async fn what_the_version_before_kept_goes_to_the_takedown_it_belongs_to() {
         }
 
         scene.give_back(&owner, &of_content).await;
-        assert_eq!(scene.under(on).await, found(&["うえ", "ふつうのこと"]), "nothing recorded: {nothing_recorded}");
+        assert_eq!(
+            scene.under(on).await,
+            found(&["うえ", "ふつうのこと", "ゆるされた"]),
+            "nothing recorded: {nothing_recorded}"
+        );
+        assert_eq!(scene.under((kind, &elsewhere)).await, found(&["べつの動画"]));
         assert!(!scene.is_shown(picture).await);
         for own in &theirs {
             assert!(!scene.give_back(&author, own).await);
         }
-        assert_eq!(scene.under(on).await, found(&["うえ", "ひどいこと", "ふつうのこと", "写真"]));
+        assert_eq!(scene.under(on).await, found(&["うえ", "ひどいこと", "ふつうのこと", "ゆるされた", "写真"]));
         let names: Option<Uuid> = sqlx::query_scalar("SELECT reply_to_id FROM comments WHERE id = $1::uuid")
             .bind(&answer)
             .fetch_one(&scene.app.core.db)
