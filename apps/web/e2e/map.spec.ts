@@ -44,7 +44,7 @@ function sample(lat: number, lng: number, minutesAgo = 0, extra: Record<string, 
 async function report(
   request: APIRequestContext,
   who: Account,
-  ...samples: ReturnType<typeof sample>[]
+  ...samples: (ReturnType<typeof sample> & { mocked?: boolean })[]
 ) {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, who);
 }
