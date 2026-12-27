@@ -82,7 +82,7 @@ pub fn search_doc(community: &CommunityRow) -> SearchDoc {
         owner_id: Some(community.owner_id),
         public: !community.is_hidden() && community.deleted_at.is_none(),
         image_url: community.icon_url(),
-        path: community.path(),
+        path: Some(community.path()),
         created_at: community.created_at.timestamp(),
         score: f64::from(community.member_count),
         extra: serde_json::json!({

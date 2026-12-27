@@ -199,7 +199,7 @@ pub fn doc(kind: &str, owner: Option<Uuid>, title: &str) -> SearchDoc {
         owner_id: owner,
         public: true,
         image_url: None,
-        path: format!("/{kind}/test"),
+        path: Some(tokuly_core::pages::NOTE.path("test")),
         created_at: unix_now() as i64,
         score: 0.0,
         extra: serde_json::json!({}),

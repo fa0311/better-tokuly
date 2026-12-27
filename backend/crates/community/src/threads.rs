@@ -58,7 +58,7 @@ pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
         owner_id: (!thread.anonymous).then_some(thread.author_id),
         public: community.is_public() && community.deleted_at.is_none() && thread.is_visible(),
         image_url: thread.image_url(),
-        path: thread.path(community),
+        path: Some(thread.path(community)),
         created_at: thread.created_at.timestamp(),
         score: thread.like_count as f64 + f64::from(thread.reply_count),
         extra: serde_json::json!({
@@ -406,7 +406,7 @@ impl Community {
                     .reply(thread.id, reply_id)
                     .author(author_id, anonymous),
                 author_id,
-                format!("{}?reply={reply_id}", thread.path(community)),
+                tokuly_core::pages::community::reply(&community.handle, &thread.short_id, reply_id),
             ),
             None => (
                 LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_POST_HIDDEN)

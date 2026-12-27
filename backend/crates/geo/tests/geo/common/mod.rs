@@ -93,7 +93,7 @@ impl Ctx {
             core.wheres.record(&mut tx, user.id, Some((subject_type as i32, subject_id)), spot).await.expect("record");
         let entry = ActivityEntry::new(user.id, kind, audience, Localized::new(format!("{kind}した"), kind.to_owned()))
             .subject(subject_type, subject_id)
-            .path(format!("/things/{subject_id}"))
+            .path(tokuly_core::pages::NOTE.path(subject_id))
             .happened_at(where_id);
         outbound::activity(&mut *tx, &entry).await.unwrap();
         tx.commit().await.unwrap();

@@ -19,10 +19,16 @@ fn about_comment(
     text: &str,
     edited_at: Option<DateTime<Utc>>,
 ) -> NotificationRequest {
-    NotificationRequest::new(to.id, kind, Localized::same("コメント"), Localized::same(text), "/notes/1")
-        .actor(from.id)
-        .subject(SubjectType::SUBJECT_TYPE_NOTE, Uuid::now_v7())
-        .data(serde_json::json!({ "comment_id": comment, "parent_id": null, "edited_at": edited_at }))
+    NotificationRequest::new(
+        to.id,
+        kind,
+        Localized::same("コメント"),
+        Localized::same(text),
+        tokuly_core::pages::NOTE.path("1"),
+    )
+    .actor(from.id)
+    .subject(SubjectType::SUBJECT_TYPE_NOTE, Uuid::now_v7())
+    .data(serde_json::json!({ "comment_id": comment, "parent_id": null, "edited_at": edited_at }))
 }
 
 fn edited(

@@ -290,7 +290,7 @@ async fn replies_form_one_level_threads() {
     let fetched = ctx.get_comment(None, &second.id).await.unwrap();
     assert_eq!((fetched.comment.id.as_str(), fetched.parent.id.as_str()), (second.id.as_str(), top.id.as_str()));
     assert_eq!((fetched.subject.title.as_str(), fetched.subject.available), ("v", true));
-    assert_eq!(fetched.subject.path, video.path);
+    assert_eq!(fetched.subject.path, video.path.as_str());
 }
 
 #[tokio::test]

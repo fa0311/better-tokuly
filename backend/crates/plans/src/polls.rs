@@ -52,8 +52,8 @@ const REMIND_BEFORE_DEADLINE_HOURS: i64 = 24;
 const REMIND_WITHOUT_DEADLINE_HOURS: i64 = 48;
 
 /// Path of a poll in the app: its link.
-fn poll_path(short_id: &str) -> String {
-    format!("/plans/polls/{short_id}")
+fn poll_path(short_id: &str) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::plans_poll(short_id)
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]

@@ -56,7 +56,7 @@ async fn articles_carry_what_the_info_sheet_needs() {
     assert_eq!(source.favicon_url, proxy_url(core, Kind::Icon, &row.source_favicon_url));
     assert!(source.favicon_url.contains("/media/link-image/icon/"), "{}", source.favicon_url);
     assert_eq!(article.feedback, NewsFeedback::NEWS_FEEDBACK_LESS);
-    assert_eq!(article.path, format!("/news/articles/{}", row.id));
+    assert_eq!(article.path, format!("/news/{}", row.id));
     assert_eq!((article.click_count, article.like_count, article.comment_count), (12, 3, 1));
 
     let untouched = row.to_proto(core, &ReaderMarks::default(), false);
@@ -73,7 +73,7 @@ async fn search_documents_are_public_ownerless_news() {
     assert_eq!((doc.kind.as_str(), doc.id, doc.public, doc.owner_id), ("news", row.id, true, None));
     assert_eq!((doc.title.as_str(), doc.text.as_str()), ("見出し", "要約"));
     assert_eq!(doc.tags, row.tags);
-    assert_eq!(doc.path, article_path(row.id));
+    assert_eq!(doc.path, Some(article_path(row.id)));
     assert_eq!(doc.image_url, Some(proxy_url(core, Kind::Image, &row.image_url)));
     assert_eq!(doc.created_at, row.published_at.timestamp());
     assert_eq!(doc.extra["source_name"], "Example News");

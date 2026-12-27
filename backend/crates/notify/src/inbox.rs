@@ -57,7 +57,7 @@ pub struct NotificationRow {
     pub body_ja: String,
     pub body_en: String,
     pub image_url: Option<String>,
-    pub path: String,
+    pub path: tokuly_core::pages::PagePath,
     pub subject_type: Option<i32>,
     pub subject_id: Option<Uuid>,
     pub collapse_key: Option<String>,
@@ -71,7 +71,7 @@ pub struct NotificationRow {
     /// The title and path for a recipient who may not have it.
     pub without_where_ja: Option<String>,
     pub without_where_en: Option<String>,
-    pub without_where_path: Option<String>,
+    pub without_where_path: Option<tokuly_core::pages::PagePath>,
     /// The custom emoji of another server the title and body name.
     pub emojis: sqlx::types::Json<Emojis>,
 }
@@ -120,7 +120,7 @@ impl NotificationRow {
             title: links.in_line(self.title().pick(locale), locale),
             body: links.in_line(self.body().pick(locale), locale),
             image_url: self.image_url.clone().unwrap_or_default(),
-            path: self.path.clone(),
+            path: self.path.to_string(),
             subject: subject.into(),
             collapse_key: self.collapse_key.clone().unwrap_or_default(),
             group_count: self.group_count,
@@ -154,7 +154,7 @@ pub struct NewNotification<'a> {
     pub title: &'a Localized,
     pub body: &'a Localized,
     pub image_url: Option<&'a str>,
-    pub path: &'a str,
+    pub path: &'a tokuly_core::pages::PagePath,
     pub subject: Option<(i32, Uuid)>,
     pub collapse_key: Option<&'a str>,
     pub data: &'a serde_json::Value,
@@ -375,13 +375,13 @@ pub async fn settle_place(
     tells: Option<&TellsWhere>,
     title: &mut Localized,
     body: &mut Localized,
-    path: &mut String,
+    path: &mut tokuly_core::pages::PagePath,
 ) -> AppResult<()> {
     let Some(tells) = tells else { return Ok(()) };
     if !core.wheres.seen(recipient, &[tells.where_id]).await?.contains_key(&tells.where_id) {
         *title = tells.title.clone();
         *body = Localized::default();
-        path.clone_from(&tells.path);
+        *path = tells.path.clone();
     }
     Ok(())
 }
@@ -449,7 +449,7 @@ mod tests {
             body_ja: "やっほー".into(),
             body_en: "Hi there".into(),
             image_url: None,
-            path: "/chat/1".into(),
+            path: tokuly_core::pages::chat_conversation("1"),
             subject_type: Some(11),
             subject_id: Some(Uuid::nil()),
             collapse_key: Some("chat:1".into()),

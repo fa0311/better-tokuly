@@ -151,7 +151,7 @@ pub(super) fn applause(
         KIND_LIKE,
         title,
         Localized::same(excerpt(&subject.info.title, 100)),
-        &subject.info.path,
+        subject.info.path.clone(),
     )
     .actor(actor_id)
     .subject(subject.key.subject_type(), subject.key.id)
@@ -231,7 +231,7 @@ mod tests {
                 id: Uuid::now_v7(),
                 owner_id: owner,
                 title: "今日のランチ".into(),
-                path: "/notes/abc".into(),
+                path: tokuly_core::pages::NOTE.path("abc"),
                 image_url: Some("https://media.test/a.webp".into()),
                 interactions_enabled: true,
                 own_replies: false,

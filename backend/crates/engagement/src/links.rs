@@ -344,16 +344,19 @@ mod tests {
     fn what_a_domain_publishes_is_resolved_to_its_kind() {
         for thing in pages::PUBLISHED {
             let path = thing.path("aB3-x_9");
-            assert_eq!(named(&path), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
+            assert_eq!(named(path.as_str()), Some((thing.kind, "aB3-x_9".to_owned())), "{path}");
         }
         use pages::community;
-        assert_eq!(named(&community::home("neko")), Some((SubjectType::SUBJECT_TYPE_COMMUNITY, "neko".to_owned())));
         assert_eq!(
-            named(&community::reply("neko", "bXou6FpLkfK", "0190a1b2")),
+            named(community::home("neko").as_str()),
+            Some((SubjectType::SUBJECT_TYPE_COMMUNITY, "neko".to_owned()))
+        );
+        assert_eq!(
+            named(community::reply("neko", "bXou6FpLkfK", "0190a1b2").as_str()),
             Some((SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "bXou6FpLkfK".to_owned()))
         );
         assert_eq!(
-            named(&community::event("neko", "abc")),
+            named(community::event("neko", "abc").as_str()),
             Some((SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned()))
         );
     }

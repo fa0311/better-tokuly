@@ -65,7 +65,7 @@ const ANNOUNCED_CHANGES_PER_HOUR: u32 = 6;
 const PREVIEW_PARTICIPANTS: usize = 5;
 
 /// Path of a plan in the app.
-pub(crate) fn plan_path(plan_id: Uuid) -> String {
+pub(crate) fn plan_path(plan_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::PLAN.path(plan_id)
 }
 

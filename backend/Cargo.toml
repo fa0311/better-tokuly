@@ -157,6 +157,7 @@ ipnet = "2.12"
 # The IANA special-purpose address registries (egress guard).
 iprfc = "1.0"
 percent-encoding = "2.3"
+iri-string = "0.7"
 crc32fast = "1.5"
 regex = "1.13"
 # Sentry's protocol, which the operator's error tracker takes (GlitchTip, Sentry): types only, no client.

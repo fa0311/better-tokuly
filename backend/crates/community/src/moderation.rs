@@ -93,7 +93,7 @@ impl Post {
         }
     }
 
-    fn path(&self, community: &CommunityRow) -> String {
+    fn path(&self, community: &CommunityRow) -> tokuly_core::pages::PagePath {
         match self {
             Self::Thread(thread) => thread.path(community),
             Self::Reply(reply) => reply.path(community),

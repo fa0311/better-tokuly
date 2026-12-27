@@ -181,7 +181,7 @@ impl StampReviewService for Stamp {
                         "これからは審査なしでスタンプを公開できるよ！",
                         "Your stamp packs are now published without review.",
                     ),
-                    "/stamps/studio",
+                    tokuly_core::pages::STAMPS_STUDIO,
                 );
                 outbound::notify(&mut *tx, &notice).await?;
             }

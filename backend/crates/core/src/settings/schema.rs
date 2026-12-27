@@ -63,7 +63,7 @@ pub struct SectionSpec {
     pub empty_is_value: &'static [&'static str],
     /// Key prefixes that have a screen of their own in the console, with its path:
     /// the settings page links there instead of editing them.
-    pub managed: &'static [(&'static str, &'static str)],
+    pub managed: &'static [(&'static str, crate::pages::PagePath)],
     pub check: Option<Check>,
 }
 
@@ -109,7 +109,7 @@ impl SectionSpec {
         self
     }
 
-    pub fn managed(mut self, prefixes: &'static [(&'static str, &'static str)]) -> Self {
+    pub fn managed(mut self, prefixes: &'static [(&'static str, crate::pages::PagePath)]) -> Self {
         self.managed = prefixes;
         self
     }
@@ -158,7 +158,7 @@ pub struct Def {
     pub empty_is_value: bool,
     pub live: bool,
     /// The console path of the screen this setting is edited on instead.
-    pub managed_at: Option<&'static str>,
+    pub managed_at: Option<crate::pages::PagePath>,
     pub processes: &'static [Process],
     pub(crate) arg: Arg,
 }
@@ -295,7 +295,7 @@ impl Registry {
                     values.join(&delimiter.unwrap_or(',').to_string())
                 });
                 let help = doc_text(arg);
-                let managed_at = spec.managed.iter().find(|(p, _)| key.starts_with(p)).map(|(_, path)| *path);
+                let managed_at = spec.managed.iter().find(|(p, _)| key.starts_with(p)).map(|(_, path)| path.clone());
                 let def = Def {
                     section: spec.name,
                     live: spec.live.contains(&key.as_str()),

@@ -83,13 +83,13 @@ impl PackRow {
     }
 
     /// Path of the pack page in the app.
-    pub fn path(&self) -> String {
+    pub fn path(&self) -> tokuly_core::pages::PagePath {
         tokuly_core::pages::STAMP_PACK.path(&self.short_id)
     }
 
     /// Path of the pack in the creator studio.
-    pub fn studio_path(&self) -> String {
-        format!("/stamps/studio/{}", self.short_id)
+    pub fn studio_path(&self) -> tokuly_core::pages::PagePath {
+        tokuly_core::pages::stamps_studio(&self.short_id)
     }
 
     pub fn cover_url(&self) -> Option<String> {

@@ -99,8 +99,8 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
     let story_type = SubjectType::SUBJECT_TYPE_STORY;
     let info = subjects.resolve(story_type, &story.id, Some(friend.id)).await.unwrap();
     assert_eq!(
-        (info.owner_id, info.title.as_str(), info.path.clone()),
-        (alice.id, "海", format!("/stories/{}", story.id))
+        (info.owner_id, info.title.as_str(), info.path.as_str()),
+        (alice.id, "海", format!("/stories/{}", story.id).as_str())
     );
     assert!(
         info.image_url.is_some() && !info.interactions_enabled,

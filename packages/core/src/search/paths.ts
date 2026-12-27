@@ -16,9 +16,9 @@ export function isAppPath(path: string): boolean {
 
 /**
  * Where a result leads, as a path of the web app (the phone opens it as it
- * opens any server link). People, notes, hashtags, news and emoji have pages whose address is made
- * from what the hit names now; a place opens on the map; everything else (answers and audio
- * rooms among them) opens at the path its domain published. `undefined` when there is no usable path: the
+ * opens any server link): the path its domain published, except that people and emoji are found
+ * under the name the hit has now, a hashtag opens its page over every kind of post and a place the
+ * map. `undefined` when there is no usable path: the
  * app then searches for the hit instead.
  */
 export function hitPath(
@@ -33,8 +33,6 @@ export function hitPath(
       const handle = extraText(extra, "handle") || hit.owner?.handle;
       return handle ? `/u/${segment(handle)}` : published;
     }
-    case K.NOTE:
-      return `/notes/${segment(hit.id)}`;
     case K.HASHTAG: {
       const tag = extraText(extra, "tag") || hit.title.replace(/^[#＃]+/, "");
       return tag ? `/tag/${segment(tag)}` : published;
@@ -42,8 +40,6 @@ export function hitPath(
     // Where something is leads to the map: the place's sheet there, with its own page one tap further.
     case K.PLACE:
       return wherePath({ placeId: hit.id }) ?? published;
-    case K.NEWS:
-      return `/news/${segment(hit.id)}`;
     case K.EMOJI: {
       const name = extraText(extra, "name") || hit.title.replace(/^:|:$/g, "");
       return name ? `/emoji/${segment(name)}` : published;
