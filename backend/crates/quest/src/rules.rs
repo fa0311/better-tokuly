@@ -408,9 +408,8 @@ pub const RULES: &[Rule] = &[
         .counts(&[One(M::RegionsExplored)])
         .text("新しい地域に行く", "Reach a new region"),
     // ── study ──
-    // Through the activity entry, not `school.study.session_ended`: the
-    // entry exists only for sessions the server timed, of players who show
-    // their studying (see `payloads::studied`).
+    // The entry exists only for sessions the server timed, of players who
+    // show their studying (see `payloads::studied`).
     Rule::event("study.session", "activity.recorded", payloads::studied)
         .kind("school.studied")
         .earns_per(S::Study, 1, t("1分", "minute"))

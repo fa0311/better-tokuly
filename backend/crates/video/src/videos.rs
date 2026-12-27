@@ -50,7 +50,7 @@ use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
     captioned,
     channels::{self, ChannelRow},
-    events::{VIDEO_CREATED, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
+    events::{VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
     games, locks, party, playlists, search, subtitles, validate,
 };
 
@@ -752,14 +752,6 @@ impl CheckedVideo {
             assets::attach(&mut **tx, thumbnail_asset_id, &holder(video_id), shown).await?;
         }
         let row = find_in(tx, video_id).await?.ok_or_else(not_found)?;
-        core_events::emit(
-            &mut **tx,
-            VIDEO_CREATED,
-            Key::of("video", row.id),
-            Some(channel.owner_id),
-            &row.event(false),
-        )
-        .await?;
         if new.publish {
             request_publish_in(core, tx, &row, None).await?;
         }

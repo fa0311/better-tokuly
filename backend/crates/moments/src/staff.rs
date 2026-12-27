@@ -3,7 +3,7 @@
 //!
 //! Sending now is the planner's job with an earlier time: under the day's
 //! row lock the day is announced (`days::announce`, with the admin as
-//! `sent_by` and the event's actor), and the `moments.prompt` job tells the
+//! `sent_by`), and the `moments.prompt` job tells the
 //! region as it would have. Once per band and date: a day that went out, or
 //! whose time has come and whose job is on its way, is not the admin's to
 //! send. A day the job skipped (workers were down) never went out, so it
@@ -97,7 +97,7 @@ impl Moments {
             .bind(now)
             .execute(&mut *tx)
             .await?;
-        days::announce(&mut tx, day_id, band.name, date, now, Some(admin)).await?;
+        days::announce(&mut tx, day_id, band.name, now, Some(admin)).await?;
         jobs::enqueue(&mut tx, Prompt, &PromptJob { day_id }, EnqueueOptions::default()).await?;
         tx.commit().await?;
         tracing::info!(%admin, region = band.name, %date, %day_id, "moments prompt sent now by an admin");

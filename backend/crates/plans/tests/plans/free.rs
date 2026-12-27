@@ -85,12 +85,6 @@ async fn friends_see_who_is_free() {
     assert!(free_friends(&ctx, &stranger).await.statuses.is_empty());
     assert!(status_of(&ctx, &stranger, mika).await.is_none());
 
-    // Other domains hear about it, without the note or the area.
-    let events = ctx.app.events_by("plans.free.set", mika.id).await;
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].data["status_id"], serde_json::json!(mine.id));
-    assert_eq!(events[0].data["window"], serde_json::json!(FreeWindow::FREE_WINDOW_NOW as i32));
-    assert!(events[0].data.get("note").is_none() && events[0].data.get("area_lat").is_none());
     // Setting a status notifies nobody by default.
     assert!(ctx.notifications_for(yui.id, "plans.friend_free").await.is_empty());
 }

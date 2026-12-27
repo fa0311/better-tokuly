@@ -237,7 +237,7 @@ How it is kept (`tokuly_core::events`):
 An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself,
 and never `seq` or `tx`, which are the trigger's.
 
-Every producer of a topic uses the same kind of key; `crates/server/tests/server/event_keys.rs` compares the calls
+Every producer of a topic uses the same kind of key; `crates/server/src/event_keys.rs` compares the calls
 with this table. The last column is what the emitting transaction locks, and so whether the contents of two events
 fit their order; "new" is an entity the transaction creates.
 
@@ -269,47 +269,55 @@ fit their order; "new" is an entity the transaction creates.
 | `feed.activity.kind_hidden` | `user` | a lock per user |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
-| `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
+| `live.clip.deleted` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |
-| `live.stream.archived`, `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
+| `live.stream.deleted`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.put_away`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
-| `moments.prompt.sent` | `moment_day` | the day |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
 | `moments.vlogs.hidden` | `user` | nothing: a hint to read again |
 | `notes.note.created`, `notes.note.asked`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
 | `notify.requested` | `user` | nothing in general: the key is the recipient |
-| `plans.anniversary.started` | `anniversary` | the anniversary |
-| `plans.free.set` | `user` | a lock per user |
-| `plans.plan.attended`, `plans.plan.cancelled`, `plans.plan.created`, `plans.plan.rsvp_changed` | `plan` | the plan |
-| `plans.poll.created`, `plans.poll.finalized` | `poll` | the poll |
-| `school.room.closed`, `school.room.opened` | `study_room` | the room |
-| `school.study.goal_reached` | `user` | the session that reached it |
-| `school.study.session_ended` | `study_session` | the session |
+| `plans.plan.created` | `plan` | the plan |
 | `search.changed` | `subject` | what the document is about; nothing in jobs that rewrite documents from what they read |
 | `search.reindex.requested` | `none` | — |
-| `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
+| `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
 | `shorts.short.viewed` | `none` | — |
-| `social.bump.created`, `social.follow.created`, `social.follow.prefs_changed`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.follow.requested`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.request_withdrawn`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
-| `social.circle.created`, `social.circle.deleted`, `social.circle.members_changed`, `social.circle.updated` | `circle` | the circle; only the memberships when a tie between two people ends |
+| `social.bump.created`, `social.follow.created`, `social.follow.removed`, `social.follow.request_withdrawn`, `social.friend.accepted`, `social.friend.prefs_changed`, `social.friend.removed`, `social.friend.request_withdrawn`, `social.friend.requested`, `social.user.blocked`, `social.user.unblocked` | `pair` | the pair (`graph::lock_pair`; a bump: its row in `friend_pairs`); only the relation's own row in an unblock, a change of preferences, the approval of follow requests in bulk and the erasure of an account |
+| `social.circle.deleted`, `social.circle.members_changed` | `circle` | the circle; only the memberships when a tie between two people ends |
 | `social.follow.settings_changed` | `user` | the user's follow settings |
 | `social.intro.created` | `user` | new, one per invited user |
-| `spaces.hangout.joined` | `hangout` | the hangout |
-| `spaces.room.ended`, `spaces.room.joined`, `spaces.room.started` | `space` | the room |
+| `spaces.room.started` | `space` | the room |
 | `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.removed`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
 | `subject.restricted`, `subject.unrestricted` | `subject` | the subject's row, marked for adults only or no longer |
-| `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
+| `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
-| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
 
 <!-- event-keys:end -->
+
+**An event has a reader.** It is written, relayed and kept for days, so a topic without a consumer is not emitted "for
+later": it comes with the first thing that reads it. A webhook event type counts, since the webhooks' fan-out consumes
+its topic. Who changed what is written in the audit log or the domain's own tables: the stream forgets. The same test
+starts the workers and compares what their consumers ask for with what is emitted. A topic that stays without a reader
+stands here with its reason:
+
+<!-- unread-events:start -->
+
+| Topics | Why it is emitted |
+|---|---|
+| `community.deleted`, `community.member.left`, `community.updated` | A community closed, hid itself or lost a member: whoever keeps a copy of who is in it, or of what it shows, has to follow this. Nobody keeps one outside the domain; its search documents change in the same transaction |
+| `moments.vlog.deleted` | A vlog is gone before its day is over. What is kept of it elsewhere, its place, goes by `geo.where.withdrawn`; another copy has this to follow |
+| `stamp.pack.removed` | A takedown, as the stamp domain carried it out. Copies follow `admin.content.removed` |
+
+<!-- unread-events:end -->
 
 Product analytics and location samples travel on streams of their own (`ANALYTICS`, `LOCATIONS`)
 and have no keys and no order.

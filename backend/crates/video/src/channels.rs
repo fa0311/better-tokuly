@@ -24,10 +24,7 @@ use tokuly_social::lock_copies::{self, Hold};
 
 use crate::{
     access::Viewer,
-    events::{
-        CHANNEL_CREATED, CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CHANNEL_UPDATED, ChannelEvent,
-        SubscriptionEvent,
-    },
+    events::{CHANNEL_DELETED, CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, ChannelEvent, SubscriptionEvent},
     locks, search, validate,
     videos::{self, Aftermath},
 };
@@ -509,8 +506,6 @@ pub async fn create(core: &Core, owner_id: Uuid, max_channels: i64, edit: Channe
         assets::attach(&mut *tx, art.asset_id, &art_holder("banner", channel_id), shown).await?;
     }
     let channel = find_in(&mut tx, channel_id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_CREATED, Key::of("channel", channel.id), Some(owner_id), &channel.event())
-        .await?;
     search::index_channel(&mut tx, &channel).await?;
     tx.commit().await?;
     Ok(channel)
@@ -591,8 +586,6 @@ pub async fn update(core: &Core, owner_id: Uuid, channel: &ChannelRow, edit: Cha
             .await?;
     }
     let updated = find_in(&mut tx, channel.id).await?.ok_or_else(not_found)?;
-    core_events::emit(&mut *tx, CHANNEL_UPDATED, Key::of("channel", updated.id), Some(owner_id), &updated.event())
-        .await?;
     search::index_channel(&mut tx, &updated).await?;
     tx.commit().await?;
     Ok(updated)

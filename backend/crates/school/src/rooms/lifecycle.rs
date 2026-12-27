@@ -5,7 +5,6 @@ use std::{collections::HashSet, time::Duration as StdDuration};
 use chrono::Duration;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -23,9 +22,7 @@ use super::{
     member_sessions, not_found, path, store_timer, topic,
 };
 use crate::{
-    School,
-    events::{ROOM_CLOSED, ROOM_OPENED, RoomClosed, RoomOpened},
-    settings,
+    School, settings,
     study::{
         focus::{Active, Gone},
         sessions::{self, ENDED, End, Ended, NewSession, SOURCE_ROOM, SessionRow},
@@ -177,8 +174,6 @@ impl School {
         .bind(reason as i16)
         .execute(&mut **tx)
         .await?;
-        let event = RoomClosed { room_id: room.id, host_id: room.host_id, reason: reason as i32 };
-        events::emit(&mut **tx, ROOM_CLOSED, Key::of("study_room", room.id), Some(room.host_id), &event).await?;
         Ok(ended)
     }
 
@@ -407,13 +402,6 @@ impl School {
         };
         let session = sessions::insert(&mut tx, &new).await?;
         let invited = self.add_invites(&mut tx, &room, &host, &invitees).await?;
-        let opened = RoomOpened {
-            room_id: room.id,
-            host_id: user_id,
-            audience: room.audience as i32,
-            title: room.title.clone(),
-        };
-        events::emit(&mut *tx, ROOM_OPENED, Key::of("study_room", room.id), Some(user_id), &opened).await?;
         tx.commit().await?;
 
         if let Some((old, ended)) = &made_way {

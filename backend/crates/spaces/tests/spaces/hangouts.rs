@@ -414,8 +414,6 @@ async fn the_voice_room_shows_who_is_inside() {
     assert!(!notification.urgent, "quiet hours apply");
     assert_eq!(notification.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));
     assert_eq!(ctx.notifications(&muted).await.iter().filter(|n| n.kind == "spaces.hangout_joined").count(), 0);
-    let event = ctx.app.events_by("spaces.hangout.joined", owner.id).await.pop().unwrap();
-    assert_eq!((event.data["first"].as_bool(), event.data["inside_count"].as_i64()), (Some(true), Some(1)));
 
     // The second one in is no news for the notifications, but shows on the list.
     let _ = ctx.join_hangout(&eager, &hangout.id).await;
@@ -462,7 +460,6 @@ async fn the_voice_room_shows_who_is_inside() {
     // Opening it again a moment later does not ring everyone's phone again.
     let _ = ctx.join_hangout(&owner, &hangout.id).await;
     assert_eq!(ctx.notifications(&eager).await.iter().filter(|n| n.kind == "spaces.hangout_joined").count(), 1);
-    assert_eq!(ctx.app.events_by("spaces.hangout.joined", owner.id).await.len(), 2);
 }
 
 #[tokio::test]
