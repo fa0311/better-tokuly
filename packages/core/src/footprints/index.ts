@@ -33,4 +33,4 @@ export {
   regionLevel,
   type SeenLevels,
 } from "./levels";
-export { footprintQueries } from "./queries";
+export { footprintQueries, TURF_FRESH_MS } from "./queries";

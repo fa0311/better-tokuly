@@ -15,8 +15,11 @@ use tokuly_core::{
     outbound::{self, ActivityAudience, ActivityEntry, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_proto::{geo::*, identity::Audience};
-use tokuly_social::graph;
+use tokuly_proto::{common::BoundingBox, geo::*, identity::Audience};
+use tokuly_social::{
+    graph,
+    reach::{Action, Facts},
+};
 
 use crate::{
     Geo,
@@ -144,7 +147,7 @@ impl Geo {
 
         // Parents for low zoom levels, and the area per region.
         let fresh: HashSet<i64> = out.new_cells.iter().copied().collect();
-        let mut parents: BTreeMap<(i16, i64), (f64, f64)> = BTreeMap::new();
+        let mut parents: BTreeMap<(i16, i64), ((f64, f64), i16)> = BTreeMap::new();
         let mut per_region: BTreeMap<&str, (i64, f64)> = BTreeMap::new();
         let mut added_km2 = 0.0;
         for (cell, region) in cells.iter().zip(&regions) {
@@ -164,20 +167,22 @@ impl Geo {
                 if let Some(parent) = cell.parent(resolution) {
                     parents
                         .entry((u8::from(resolution) as i16, math::cell_to_db(parent)))
-                        .or_insert_with(|| math::cell_center(parent));
+                        .or_insert_with(|| (math::cell_center(parent), 0))
+                        .1 += 1;
                 }
             }
         }
         // (BTreeMaps: rows are always written in the same order, so concurrent writers cannot deadlock.)
         let resolutions: Vec<i16> = parents.keys().map(|(res, _)| *res).collect();
         let parent_ids: Vec<i64> = parents.keys().map(|(_, cell)| *cell).collect();
-        let parent_lats: Vec<f64> = parents.values().map(|center| center.0).collect();
-        let parent_lngs: Vec<f64> = parents.values().map(|center| center.1).collect();
+        let parent_lats: Vec<f64> = parents.values().map(|(center, _)| center.0).collect();
+        let parent_lngs: Vec<f64> = parents.values().map(|(center, _)| center.1).collect();
+        let within: Vec<i16> = parents.values().map(|(_, within)| *within).collect();
         sqlx::query(
-            "INSERT INTO geo_cells (user_id, res, cell, lat, lng, first_at)
-             SELECT $1, t.res, t.cell, t.lat, t.lng, $2
-             FROM UNNEST($3::smallint[], $4::bigint[], $5::float8[], $6::float8[]) AS t(res, cell, lat, lng)
-             ON CONFLICT DO NOTHING",
+            "INSERT INTO geo_cells (user_id, res, cell, lat, lng, first_at, within)
+             SELECT $1, t.res, t.cell, t.lat, t.lng, $2, t.within
+             FROM UNNEST($3::smallint[], $4::bigint[], $5::float8[], $6::float8[], $7::smallint[]) AS t(res, cell, lat, lng, within)
+             ON CONFLICT (user_id, res, cell) DO UPDATE SET within = geo_cells.within + EXCLUDED.within",
         )
         .bind(user_id)
         .bind(at)
@@ -185,6 +190,7 @@ impl Geo {
         .bind(parent_ids)
         .bind(parent_lats)
         .bind(parent_lngs)
+        .bind(within)
         .execute(&mut *tx)
         .await?;
 
@@ -307,7 +313,7 @@ impl Geo {
         .bind(user_id)
         .fetch_all(&mut **tx)
         .await?;
-        let mut parents: BTreeMap<(i16, i64), ((f64, f64), DateTime<Utc>)> = BTreeMap::new();
+        let mut parents: BTreeMap<(i16, i64), ((f64, f64), DateTime<Utc>, i16)> = BTreeMap::new();
         let mut per_region: BTreeMap<String, (i64, f64, DateTime<Utc>)> = BTreeMap::new();
         let mut total_km2 = 0.0;
         for (cell, first_at, country_id, admin1_id) in &cells {
@@ -326,16 +332,18 @@ impl Geo {
                 if let Some(parent) = cell.parent(resolution) {
                     let entry = parents
                         .entry((u8::from(resolution) as i16, math::cell_to_db(parent)))
-                        .or_insert_with(|| (math::cell_center(parent), *first_at));
+                        .or_insert_with(|| (math::cell_center(parent), *first_at, 0));
                     entry.1 = entry.1.min(*first_at);
+                    entry.2 += 1;
                 }
             }
         }
         sqlx::query("DELETE FROM geo_cells WHERE user_id = $1 AND res <> 9").bind(user_id).execute(&mut **tx).await?;
         sqlx::query(
-            "INSERT INTO geo_cells (user_id, res, cell, lat, lng, first_at)
-             SELECT $1, t.res, t.cell, t.lat, t.lng, t.first_at
-             FROM UNNEST($2::smallint[], $3::bigint[], $4::float8[], $5::float8[], $6::timestamptz[]) AS t(res, cell, lat, lng, first_at)",
+            "INSERT INTO geo_cells (user_id, res, cell, lat, lng, first_at, within)
+             SELECT $1, t.res, t.cell, t.lat, t.lng, t.first_at, t.within
+             FROM UNNEST($2::smallint[], $3::bigint[], $4::float8[], $5::float8[], $6::timestamptz[], $7::smallint[])
+                  AS t(res, cell, lat, lng, first_at, within)",
         )
         .bind(user_id)
         .bind(parents.keys().map(|k| k.0).collect::<Vec<_>>())
@@ -343,6 +351,7 @@ impl Geo {
         .bind(parents.values().map(|v| v.0.0).collect::<Vec<_>>())
         .bind(parents.values().map(|v| v.0.1).collect::<Vec<_>>())
         .bind(parents.values().map(|v| v.1).collect::<Vec<_>>())
+        .bind(parents.values().map(|v| v.2).collect::<Vec<_>>())
         .execute(&mut **tx)
         .await?;
         sqlx::query("DELETE FROM geo_region_stats WHERE user_id = $1").bind(user_id).execute(&mut **tx).await?;
@@ -392,22 +401,30 @@ impl Geo {
         Ok(totals)
     }
 
-    /// Whether `viewer` (`None`: signed out) sees the footprints of somebody
-    /// else, whose context is at hand: they are in the audience the owner
-    /// chose, and see the owner on the map now. Whoever is no friend has no
-    /// pin; for them the owner must hide from nobody, or a friend who is shut
-    /// out would only have to sign out.
-    async fn sees_footprints(&self, viewer: Option<Uuid>, owner: Uuid, ctx: &OwnerCtx) -> AppResult<bool> {
-        if !tokuly_social::reach::may(&self.core, viewer, owner, tokuly_social::reach::Action::SeeFootprints).await? {
-            return Ok(false);
-        }
+    /// Which of `owners` show their footprints to `viewer` (`None`: signed
+    /// out): the one rule, for one person's map and for everybody's at once.
+    /// The viewer is in the audience the owner chose, and sees the owner on
+    /// the map now. Whoever is no friend has no pin to go by; for them the
+    /// owner must hide from nobody, or a friend who is shut out would only have
+    /// to sign out.
+    async fn showing_footprints(&self, viewer: Option<Uuid>, owners: &[Uuid]) -> AppResult<Vec<Uuid>> {
+        let facts = Facts::load(&self.core, viewer, owners).await?;
+        let mut showing = owners.to_vec();
+        showing.retain(|owner| facts.may(*owner, Action::SeeFootprints));
+        let contexts = self.ctx_many(&showing).await?;
         let now = Utc::now();
-        Ok(match viewer {
-            Some(viewer) if graph::are_friends(&self.core, owner, viewer).await? => {
-                visibility::sees_precisely(ctx, viewer, now)
-            }
-            _ => ctx.active && !ctx.ghost.hides_from_anyone(now.timestamp_millis()),
-        })
+        showing.retain(|owner| {
+            contexts.get(owner).is_some_and(|ctx| match viewer {
+                Some(viewer) if facts.are_friends(*owner) => visibility::sees_precisely(ctx, viewer, now),
+                _ => ctx.active && !ctx.ghost.hides_from_anyone(now.timestamp_millis()),
+            })
+        });
+        Ok(showing)
+    }
+
+    /// Whether `viewer` sees the footprints of somebody else.
+    async fn sees_footprints(&self, viewer: Option<Uuid>, owner: Uuid) -> AppResult<bool> {
+        Ok(!self.showing_footprints(viewer, &[owner]).await?.is_empty())
     }
 
     /// Whose footprints a request is about. Someone else's are refused to
@@ -425,7 +442,7 @@ impl Geo {
             "user not found"
         );
         ensure!(
-            self.sees_footprints(Some(viewer), owner, &ctx).await?,
+            self.sees_footprints(Some(viewer), owner).await?,
             denied,
             "FOOTPRINTS_PRIVATE",
             "this scratch map is not shown to you"
@@ -435,15 +452,77 @@ impl Geo {
 
     /// The friends whose footprints `user_id` sees now.
     async fn footprint_friends(&self, user_id: Uuid) -> AppResult<Vec<Uuid>> {
-        let friends = self.precise_friends(user_id).await?;
-        if friends.is_empty() {
-            return Ok(friends);
+        let friends = graph::friend_ids(&self.core, user_id).await?;
+        self.showing_footprints(Some(user_id), &friends).await
+    }
+
+    /// The cells of one person in a viewport, by index; for themselves (`own`)
+    /// with their unshared imports, which nobody else ever gets.
+    async fn cells_in(&self, owner: Uuid, own: bool, view: &Viewport, limit: i64) -> AppResult<Vec<i64>> {
+        let mut cells: Vec<i64> = sqlx::query_scalar(
+            "SELECT cell FROM geo_cells
+             WHERE user_id = $1 AND res = $2 AND lat BETWEEN $3 AND $4
+               AND CASE WHEN $7 THEN (lng >= $5 OR lng <= $6) ELSE lng BETWEEN $5 AND $6 END
+             ORDER BY cell LIMIT $8",
+        )
+        .bind(owner)
+        .bind(view.res)
+        .bind(view.south)
+        .bind(view.north)
+        .bind(view.west)
+        .bind(view.east)
+        .bind(view.crossing)
+        .bind(limit)
+        .fetch_all(&self.core.db)
+        .await?;
+        if own {
+            let (lat, lng) = ((view.south, view.north), (view.west, view.east));
+            cells.extend(self.own_import_cells(owner, view.res, lat, lng, view.crossing, limit).await?);
+            cells.sort_unstable();
+            cells.dedup();
         }
-        Ok(sqlx::query_scalar("SELECT user_id FROM geo_users WHERE user_id = ANY($1) AND footprints_audience <> $2")
-            .bind(&friends)
-            .bind(NOBODY as i16)
-            .fetch_all(&self.core.db)
-            .await?)
+        Ok(cells)
+    }
+
+    /// The cells `people` uncovered in a viewport, by index: how many of them
+    /// did, and the few who know each best. The callers have asked whose
+    /// footprints the viewer sees.
+    ///
+    /// Whoever is in a resolution-9 cell uncovered all of it, so there it goes
+    /// by the neighbourhood (its parent at resolution 7), never by when they
+    /// were there, which no answer tells.
+    async fn known_cells(&self, people: &[Uuid], view: &Viewport, limit: i64) -> AppResult<Vec<(i64, i64, Vec<Uuid>)>> {
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        let margin = margin_degrees(h3o::Resolution::Seven);
+        Ok(sqlx::query_as(
+            "WITH here AS (
+                 SELECT user_id, cell, within,
+                        CASE WHEN $2 = 9 THEN (cell & ~(15::bigint << 52)) | (7::bigint << 52) | ((1::bigint << 24) - 1) END AS around
+                 FROM geo_cells
+                 WHERE user_id = ANY($1) AND res = $2 AND lat BETWEEN $3 AND $4
+                   AND CASE WHEN $7 THEN (lng >= $5 OR lng <= $6) ELSE lng BETWEEN $5 AND $6 END
+             ), known AS (
+                 SELECT user_id, cell, within FROM geo_cells
+                 WHERE $2 = 9 AND user_id = ANY($1) AND res = 7 AND lat BETWEEN $3 - $9 AND $4 + $9
+             )
+             SELECT h.cell, count(*), (array_agg(h.user_id ORDER BY COALESCE(k.within, h.within) DESC, h.user_id))[1:$10]
+             FROM here h LEFT JOIN known k ON k.user_id = h.user_id AND k.cell = h.around
+             GROUP BY h.cell ORDER BY h.cell LIMIT $8",
+        )
+        .bind(people)
+        .bind(view.res)
+        .bind(view.south)
+        .bind(view.north)
+        .bind(view.west)
+        .bind(view.east)
+        .bind(view.crossing)
+        .bind(limit)
+        .bind(margin)
+        .bind(TURF_NAMED)
+        .fetch_all(&self.core.db)
+        .await?)
     }
 
     /// The share of the user's home country they have explored, and how many
@@ -453,7 +532,7 @@ impl Geo {
     /// Nothing for a `viewer` who does not see the footprints.
     pub(crate) async fn explored_summary(&self, viewer: Option<Uuid>, user_id: Uuid) -> AppResult<(f64, i32)> {
         let own = viewer == Some(user_id);
-        if !own && !self.sees_footprints(viewer, user_id, &self.ctx_of(user_id).await?).await? {
+        if !own && !self.sees_footprints(viewer, user_id).await? {
             return Ok((0.0, 0));
         }
         let index = self.region_index().await?;
@@ -489,6 +568,58 @@ fn margin_degrees(resolution: h3o::Resolution) -> f64 {
         h3o::Resolution::Nine => 0.003,
         h3o::Resolution::Seven => 0.02,
         _ => 0.15,
+    }
+}
+
+/// Cells of one answer of turf at most, whatever the zoom: more hexagons than
+/// a screen tells apart.
+const TURF_CELLS: i64 = 4000;
+/// Friends named per cell of turf; the others are a number.
+const TURF_NAMED: i32 = 3;
+/// How many tiles of its zoom level a viewport spans at most: a wide screen
+/// with the margin clients ask for around it.
+const VIEWPORT_TILES: f64 = 12.0;
+
+/// The part of the map a request asks for, at the resolution its cells are
+/// drawn with.
+struct Viewport {
+    res: i16,
+    south: f64,
+    north: f64,
+    west: f64,
+    east: f64,
+    /// West of east: it crosses the antimeridian.
+    crossing: bool,
+}
+
+impl Viewport {
+    /// `INVALID_BOUNDS` unless the box is one. One larger than a screen shows
+    /// at `zoom` is read as the zoom at which a screen shows it.
+    fn of(bounds: Option<&BoundingBox>, zoom: f64) -> AppResult<Self> {
+        let corners = bounds.and_then(|b| b.south_west.as_option().zip(b.north_east.as_option()));
+        let Some((sw, ne)) = corners else {
+            bail!(invalid, "INVALID_BOUNDS", "a viewport is required");
+        };
+        ensure!(
+            math::valid_coordinates(sw.lat, sw.lng) && math::valid_coordinates(ne.lat, ne.lng) && sw.lat <= ne.lat,
+            invalid,
+            "INVALID_BOUNDS",
+            "the viewport is not a valid box"
+        );
+        let crossing = sw.lng > ne.lng;
+        let width = if crossing { 360.0 + ne.lng - sw.lng } else { ne.lng - sw.lng };
+        let span = width.max(ne.lat - sw.lat).max(1e-9);
+        let widest = (VIEWPORT_TILES * 360.0 / span).log2();
+        let resolution = math::resolution_for_zoom(if zoom.is_finite() { zoom.min(widest) } else { widest });
+        let margin = margin_degrees(resolution);
+        Ok(Self {
+            res: u8::from(resolution) as i16,
+            south: sw.lat - margin,
+            north: ne.lat + margin,
+            west: sw.lng - margin,
+            east: ne.lng + margin,
+            crossing,
+        })
     }
 }
 
@@ -560,63 +691,69 @@ impl FootprintService for Geo {
         handle(async {
             let viewer = ctx.user_id()?;
             let req = request.to_owned_message();
-            let bounds =
-                req.bounds.as_option().ok_or_else(|| AppError::invalid("INVALID_BOUNDS", "a viewport is required"))?;
-            let (Some(sw), Some(ne)) = (bounds.south_west.as_option(), bounds.north_east.as_option()) else {
-                bail!(invalid, "INVALID_BOUNDS", "a viewport is required");
-            };
-            ensure!(
-                math::valid_coordinates(sw.lat, sw.lng) && math::valid_coordinates(ne.lat, ne.lng) && sw.lat <= ne.lat,
-                invalid,
-                "INVALID_BOUNDS",
-                "the viewport is not a valid box"
-            );
+            let viewport = Viewport::of(req.bounds.as_option(), req.zoom)?;
             let owner = self.footprint_owner(viewer, &req.user_id).await?;
-
-            let resolution = math::resolution_for_zoom(req.zoom);
-            let margin = margin_degrees(resolution);
-            let (south, north) = (sw.lat - margin, ne.lat + margin);
-            let (west, east) = (sw.lng - margin, ne.lng + margin);
-            // West of east: the viewport crosses the antimeridian.
-            let crossing = sw.lng > ne.lng;
             let limit = self.cfg.max_cells;
-            let mut cells: Vec<i64> = sqlx::query_scalar(
-                "SELECT cell FROM geo_cells
-                 WHERE user_id = $1 AND res = $2 AND lat BETWEEN $3 AND $4
-                   AND CASE WHEN $7 THEN (lng >= $5 OR lng <= $6) ELSE lng BETWEEN $5 AND $6 END
-                 ORDER BY cell LIMIT $8",
-            )
-            .bind(owner)
-            .bind(u8::from(resolution) as i16)
-            .bind(south)
-            .bind(north)
-            .bind(west)
-            .bind(east)
-            .bind(crossing)
-            .bind(limit + 1)
-            .fetch_all(&self.core.db)
-            .await?;
-            if owner == viewer {
-                // The owner's unshared imports, on their map only.
-                let imported = self
-                    .own_import_cells(
-                        owner,
-                        u8::from(resolution) as i16,
-                        (south, north),
-                        (west, east),
-                        crossing,
-                        limit + 1,
-                    )
-                    .await?;
-                cells.extend(imported);
-                cells.sort_unstable();
-                cells.dedup();
-            }
+            let mut cells = self.cells_in(owner, owner == viewer, &viewport, limit + 1).await?;
             let truncated = cells.len() as i64 > limit;
             cells.truncate(limit as usize);
             ok(GetCellsResponse {
                 cells: cells.into_iter().map(math::cell_hex).collect(),
-                resolution: u8::from(resolution) as i32,
+                resolution: viewport.res as i32,
+                truncated,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn get_turf(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetTurfRequest>,
+    ) -> ServiceResult<GetTurfResponse> {
+        handle(async {
+            let viewer = ctx.user_id()?;
+            let req = request.to_owned_message();
+            let viewport = Viewport::of(req.bounds.as_option(), req.zoom)?;
+            self.core.cache.rate_limit(&format!("geo-turf:{viewer}"), 120, std::time::Duration::from_secs(60)).await?;
+            let friends = self.footprint_friends(viewer).await?;
+            let (mine, theirs) = tokio::try_join!(
+                self.cells_in(viewer, true, &viewport, TURF_CELLS + 1),
+                self.known_cells(&friends, &viewport, TURF_CELLS + 1),
+            )?;
+
+            // Both lists are the lowest indexes there are, so the lowest of the two together are complete.
+            let mut cells: BTreeMap<i64, TurfCell> = BTreeMap::new();
+            for cell in mine {
+                cells.insert(cell, TurfCell { mine: true, ..Default::default() });
+            }
+            let mut named: BTreeMap<i64, Vec<Uuid>> = BTreeMap::new();
+            for (cell, people, best) in theirs {
+                cells.entry(cell).or_default().more = people as i32 - best.len() as i32;
+                named.insert(cell, best);
+            }
+            let truncated = cells.len() as i64 > TURF_CELLS;
+            while cells.len() as i64 > TURF_CELLS {
+                cells.pop_last();
+            }
+
+            let mut people: Vec<Uuid> = Vec::new();
+            let mut index: HashMap<Uuid, u32> = HashMap::new();
+            for (cell, turf) in &mut cells {
+                turf.cell = math::cell_hex(*cell);
+                for friend in named.remove(cell).unwrap_or_default() {
+                    turf.best.push(*index.entry(friend).or_insert_with(|| {
+                        people.push(friend);
+                        people.len() as u32 - 1
+                    }));
+                }
+            }
+            let summaries = tokuly_identity::summaries(&self.core, &people).await?;
+            ok(GetTurfResponse {
+                cells: cells.into_values().collect(),
+                friends: people.iter().map(|id| tokuly_identity::users::pick(&summaries, *id)).collect(),
+                resolution: viewport.res as i32,
                 truncated,
                 ..Default::default()
             })
@@ -862,7 +999,7 @@ impl FootprintService for Geo {
                 .await?;
             }
             let bounds = match (south, west, north, east) {
-                (Some(south), Some(west), Some(north), Some(east)) => Some(tokuly_proto::common::BoundingBox {
+                (Some(south), Some(west), Some(north), Some(east)) => Some(BoundingBox {
                     south_west: math::lat_lng(south, west).into(),
                     north_east: math::lat_lng(north, east).into(),
                     ..Default::default()
