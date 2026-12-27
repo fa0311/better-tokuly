@@ -444,7 +444,7 @@ async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
         let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, if over { 21.0 } else { 13.0 }).await;
         let message = format!("chat:message:{}", Uuid::now_v7());
         assets::attach_until(&core.db, asset_id(&photo), &message, Shown::CHOSEN, Some(ends_at)).await.unwrap();
-        assets::settle_files(core, &[asset_id(&photo)]).await;
+        settle_files(core, asset_id(&photo)).await;
         let action_id = take_down(&s, &[&message], None).await;
         // Its domain deletes the message.
         assets::detach_holder(&mut core.db.acquire().await.unwrap(), &message).await.unwrap();
@@ -482,7 +482,7 @@ async fn a_photo_that_opens_once_is_never_public_however_it_comes_back() {
         let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, patch).await;
         let holder = format!("chat:message:{}", Uuid::now_v7());
         assets::attach_addressed(&core.db, asset_id(&photo), &holder, Shown::CHOSEN, None).await.unwrap();
-        assets::settle_files(core, &[asset_id(&photo)]).await;
+        settle_files(core, asset_id(&photo)).await;
         (photo, holder)
     };
     let public = async |photo: &Asset| {
@@ -535,7 +535,7 @@ async fn a_photo_that_opens_once_is_never_public_however_it_comes_back() {
     let (photo, holder) = message(40.0).await;
     s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
     s.attach(&photo, "notes:note:once", Shown::as_admitted(Audience::OPEN)).await;
-    assets::settle_files(core, &[asset_id(&photo)]).await;
+    settle_files(core, asset_id(&photo)).await;
     assert!(public(&photo).await);
     assets::detach_holder(&mut core.db.acquire().await.unwrap(), "notes:note:once").await.unwrap();
     assert!(shows(&holder).await && !public(&photo).await, "narrowed");
@@ -1816,6 +1816,7 @@ async fn a_picture_leaves_the_server_without_its_metadata_and_only_when_nothing_
 #[tokio::test]
 async fn without_screening_a_picture_waits_for_nothing() {
     let h = start_with(MediaConfig { screening_device: ScreeningDevice::Off, ..MediaConfig::default() }).await;
+    let _turn = alone(&h).await;
     let owner = h.app.user("owner").await;
     let chat = AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE;
     let sent = h.upload_and_process(&owner, chat, "photo.png", "image/png", png_with_alpha(300, 200)).await;

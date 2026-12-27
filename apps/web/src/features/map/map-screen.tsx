@@ -161,6 +161,11 @@ const TurfSheet = onDemand(
   "toast",
   "nothing",
 );
+const DropSheet = onDemand(
+  () => import("./drops").then((module) => module.DropSheet),
+  "toast",
+  "nothing",
+);
 const PlacesLayer = onDemand(() => import("./spot").then((module) => module.PlacesLayer));
 
 /** A stack drawn on the map, and the zoom at which its pins part (`Infinity`: not by zooming). */
@@ -1295,6 +1300,8 @@ function PanelHost() {
       return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
     case "post":
       return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
+    case "drop":
+      return <DropSheet key={panel.id} id={panel.id} />;
     case "flag":
       return <FlagSheet key={panel.flag.id} flag={panel.flag} />;
     case "meet":

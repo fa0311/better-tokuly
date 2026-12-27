@@ -19,8 +19,8 @@ type Read = () => PageSubject;
 interface CreateStore {
   read: Read | undefined;
   open: boolean;
-  /** The one form without a screen of its own is open. */
-  startingHangout: boolean;
+  /** The form without a screen of its own that is open. */
+  form: "hangout" | "drop" | undefined;
   /** What the page was about when the button was pressed. */
   subject: PageSubject;
 }
@@ -28,7 +28,7 @@ interface CreateStore {
 export const useCreate = create<CreateStore>(() => ({
   read: undefined,
   open: false,
-  startingHangout: false,
+  form: undefined,
   subject: {},
 }));
 
@@ -57,7 +57,8 @@ export const making = (about: () => PageSubject) =>
     },
     story: () => router.push("/stories/new"),
     checkIn: () => router.push("/places/check-in" as Href),
-    hangout: () => useCreate.setState({ startingHangout: true, subject: about() }),
+    drop: () => useCreate.setState({ form: "drop", subject: about() }),
+    hangout: () => useCreate.setState({ form: "hangout", subject: about() }),
   }) satisfies Partial<Record<ActionId, () => void>>;
 
 /** The same from an empty page, with what the page on screen is about. */

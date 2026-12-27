@@ -1337,6 +1337,9 @@ message Trip {
   repeated string shared_with_user_ids = 11;
   // The people the trip is shared with are notified on arrival.
   bool notify_on_arrival = 12;
+  // One more with every change of the trip: of two that arrive, in whatever
+  // order, the higher one is the later. A trip that ended never runs again.
+  int64 revision = 13;
 }
 
 message StartTripRequest {
@@ -1633,7 +1636,8 @@ service WhereService {
   // Deletes where one of the caller's things happened; the thing stays. A
   // trip's recap goes with its route. Succeeds when there is nothing (left)
   // to remove.
-  // Errors: MISSING_TARGET.
+  // Errors: MISSING_TARGET, DROP_IS_ITS_PLACE (a drop is nothing without its
+  // place: DropService.DeleteDrop).
   rpc RemoveWhere(RemoveWhereRequest) returns (RemoveWhereResponse);
 }
 
@@ -1647,3 +1651,164 @@ message RemoveWhereRequest {
 }
 
 message RemoveWhereResponse {}
+
+// ───────────────────────────── Drops ─────────────────────────────
+
+// Drops: something left at a place for friends, which opens only there.
+//
+// - Who a drop is for is asked each time it is read: a friend of its author's
+//   who is in its audience, with no block between the two. For everybody else
+//   it does not exist, whether they had opened it or not: DROP_GONE, the same
+//   answer as for one that ended and for one that never was.
+// - Until they open it a friend has it sealed: who left it, where and when.
+//   That there is more to it than that (words, pictures, how much) is not said.
+// - Opening is the person's own act, as a check-in is, and tells the author and
+//   the friends of the person who opened it too, whatever ghost mode says.
+//   Nothing is told, counted or stored of who comes near a drop.
+// - On the map a drop is a happening (tokuly.feed.v1.HappeningService) of the
+//   kind `drop.sealed`, `drop.opened` or `drop.found`, subject
+//   SUBJECT_TYPE_DROP.
+// - It ends by itself (`Drop.ends_at`), or when its author deletes it: gone for
+//   everybody, with its pictures.
+service DropService {
+  // Leaves a drop at a point or a place the caller picked: they need not be
+  // there, and where they are is not read.
+  // Errors: DROP_EMPTY (no text, picture or stamp), TEXT_TOO_LONG,
+  // TOO_MANY_IMAGES, MISSING_TARGET, INVALID_LOCATION, PLACE_NOT_FOUND,
+  // INVALID_AUDIENCE (unknown, or a circle or people audience without its
+  // circle or people), CIRCLE_NOT_FOUND, TOO_MANY_USERS, NOT_FRIENDS,
+  // STAMP_NOT_USABLE, ASSET_NOT_FOUND / ASSET_WRONG_PURPOSE / ASSET_NOT_READY /
+  // ASSET_FAILED / ASSET_NOT_IMAGE (tokuly.media.v1; the pictures are uploads
+  // for ASSET_PURPOSE_DROP) / ASSET_IN_USE (in another drop), TOO_MANY_DROPS
+  // (as many as one person may have out at a time), DROPS_PER_DAY,
+  // RATE_LIMITED.
+  rpc CreateDrop(CreateDropRequest) returns (CreateDropResponse);
+  // Deletes one of the caller's drops, for everybody. Succeeds when it is gone.
+  // Errors: DROP_GONE (not the caller's).
+  rpc DeleteDrop(DeleteDropRequest) returns (DeleteDropResponse);
+  // One drop, as the caller has it: sealed, opened, or their own.
+  // Errors: DROP_GONE.
+  rpc GetDrop(GetDropRequest) returns (GetDropResponse);
+  // Opens a drop where it lies. Whether the caller is there is decided from
+  // what their phone last reported to the server (ReportLocations), never from
+  // this request. One that is open for the caller already answers as GetDrop.
+  // Errors: DROP_GONE, DROP_POSITION_STALE (the server has no position of the
+  // caller from the last two minutes: report one and ask again),
+  // DROP_POSITION_MOCKED (the phone says that another app made its position up),
+  // DROP_NOT_HERE (they are not there; not how far it is), RATE_LIMITED.
+  rpc OpenDrop(OpenDropRequest) returns (OpenDropResponse);
+  // Who opened a drop, the newest first: its author gets everybody who is
+  // still a friend of theirs; who opened it gets those who are friends of
+  // their own.
+  // Errors: DROP_GONE (also while it is sealed for the caller).
+  rpc ListDropOpenings(ListDropOpeningsRequest) returns (ListDropOpeningsResponse);
+}
+
+// Whom a drop is for. Always friends of its author's.
+enum DropAudience {
+  DROP_AUDIENCE_UNSPECIFIED = 0;
+  DROP_AUDIENCE_FRIENDS = 1;
+  DROP_AUDIENCE_CLOSE_FRIENDS = 2;
+  // One circle of the author's.
+  DROP_AUDIENCE_CIRCLE = 3;
+  // The friends the author named.
+  DROP_AUDIENCE_PEOPLE = 4;
+}
+
+message Drop {
+  string id = 1;
+  tokuly.common.v1.UserSummary author = 2;
+  // Where it lies; a place the author named, and never where they were.
+  tokuly.common.v1.Where where = 3;
+  google.protobuf.Timestamp placed_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+  bool mine = 6;
+  // What is in it. Unset while it is sealed for the caller.
+  DropContent content = 7;
+  // When the caller opened it; unset on their own.
+  google.protobuf.Timestamp opened_at = 8;
+  // Only on the caller's own: whom it is for.
+  DropAudience audience = 9;
+  string circle_id = 10;
+  // For DROP_AUDIENCE_PEOPLE: those of them who are friends of the caller now.
+  repeated tokuly.common.v1.UserSummary people = 11;
+}
+
+message DropContent {
+  string text = 1;
+  repeated tokuly.common.v1.Image pictures = 2;
+  // Unset without one, and when the stamp is not there for the caller.
+  tokuly.common.v1.StampRef stamp = 3;
+}
+
+message DropOpening {
+  tokuly.common.v1.UserSummary user = 1;
+  google.protobuf.Timestamp opened_at = 2;
+}
+
+message CreateDropRequest {
+  oneof where {
+    // A place the caller may see.
+    string place_id = 1;
+    tokuly.common.v1.LatLng position = 2;
+  }
+  // At most 500 characters.
+  string text = 3;
+  repeated string picture_asset_ids = 4 [
+    (buf.validate.field).repeated.max_items = 4,
+    (tokuly.common.v1.reason) = "TOO_MANY_IMAGES"
+  ];
+  string stamp_id = 5;
+  DropAudience audience = 6;
+  string circle_id = 7;
+  repeated string people_ids = 8 [
+    (buf.validate.field).repeated = {
+      max_items: 50
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "TOO_MANY_USERS",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "string.uuid"
+      reason: "INVALID_ID"
+    }
+  ];
+}
+
+message CreateDropResponse {
+  Drop drop = 1;
+}
+
+message DeleteDropRequest {
+  string drop_id = 1;
+}
+
+message DeleteDropResponse {}
+
+message GetDropRequest {
+  string drop_id = 1;
+}
+
+message GetDropResponse {
+  Drop drop = 1;
+}
+
+message OpenDropRequest {
+  string drop_id = 1;
+}
+
+message OpenDropResponse {
+  Drop drop = 1;
+}
+
+message ListDropOpeningsRequest {
+  string drop_id = 1;
+  // At most 100 per page.
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListDropOpeningsResponse {
+  repeated DropOpening openings = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}

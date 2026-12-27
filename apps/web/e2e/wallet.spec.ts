@@ -358,6 +358,7 @@ test.describe("buying coins", () => {
 
       await dialog.getByRole("button", { name: "購入をやめる" }).click();
       await expect(dialog.getByText("この購入はキャンセルされたよ")).toBeVisible();
+      await expect(page.getByText("購入をやめたよ")).toBeVisible();
       await expect(dialog.getByText("コインは増えていないよ。")).toBeVisible();
       // Trying again starts over at the confirmation.
       await dialog.getByRole("button", { name: "もう一度ためす" }).click();
@@ -366,6 +367,27 @@ test.describe("buying coins", () => {
           .getByRole("dialog", { name: "コインの購入" })
           .getByRole("button", { name: /500で購入する/ }),
       ).toBeVisible();
+    });
+
+    test("a purchase that was paid before it could be cancelled shows the coins", async ({
+      page,
+      me: _me,
+    }) => {
+      await page.route(`**/api/${WALLET}/CancelPurchase`, (route) =>
+        route.fulfill(
+          proto(
+            wallet.CancelPurchaseResponseSchema,
+            create(wallet.CancelPurchaseResponseSchema, {
+              purchase: purchase(wallet.PurchaseStatus.COMPLETED),
+            }),
+          ),
+        ),
+      );
+      const dialog = await startPendingPurchase(page);
+
+      await dialog.getByRole("button", { name: "購入をやめる" }).click();
+      await expect(dialog.getByText("コインが届いたよ！")).toBeVisible();
+      await expect(page.getByText("購入をやめたよ")).toHaveCount(0);
     });
   });
 });

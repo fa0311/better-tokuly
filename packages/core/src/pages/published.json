@@ -384,6 +384,12 @@
     "atComment": null
   },
   {
+    "template": "/map{?drop}",
+    "example": "/map?drop=aB3-x_9",
+    "webOnly": false,
+    "atComment": null
+  },
+  {
     "template": "/map{?sos}",
     "example": "/map?sos=aB3-x_9",
     "webOnly": false,

@@ -267,6 +267,7 @@ fit their order; "new" is an entity the transaction creates.
 | `federation.follow_request.withdrawn` | `follow_request` | the request, deleted |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
 | `feed.activity.kind_hidden` | `user` | a lock per user |
+| `geo.drop.opened`, `geo.drop.placed` | `drop` | the drop |
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted (a recap with its trip) |
 | `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.email_verified`, `identity.user.password_changed`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted` | `clip` | the clip |
@@ -449,7 +450,9 @@ compile. A link someone wrote is read back to its thing from the same table (`pa
 `EngagementService.ResolveLinks`), and a test there takes every published address back to its kind.
 
 - An entry of the list is a URI Template (RFC 6570, expanded by `iri-string`): `/developers/apps/{id}`,
-  `/map{?friend}`. What it takes is escaped by the expansion.
+  `/map{?friend}`. What it takes is escaped by the expansion. One whose page is about a thing says which of what it
+  takes is that thing, and its kind (`map_drop(drop) = "/map{?drop}", drop: SUBJECT_TYPE_DROP`): that is all
+  `pages::named` reads a link by, so a page that is published for a thing is also read back to it.
 - The list is written to `packages/core/src/pages/published.json`
   (`TOKULY_WRITE_PAGES=1 cargo test -p tokuly-core pages::`; the test fails when the file is out of date). A
   unit test of the web holds every entry against the routes, asking for a whole match, and one of the app

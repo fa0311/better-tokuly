@@ -132,6 +132,12 @@ pub struct MapEntry {
     pub summary: Localized,
     pub path: PagePath,
     pub image_url: Option<String>,
+    /// Who else it is about.
+    pub with: Vec<Uuid>,
+    /// When it happened, if that is not when it was put on the map.
+    pub at: Option<Time>,
+    /// What an entry of that kind has as its `data`.
+    pub data: serde_json::Value,
 }
 
 /// What links show their reader: by the reference in the link (an ID, a short

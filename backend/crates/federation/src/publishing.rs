@@ -20,10 +20,17 @@
 //! `federation_held_notes` and goes out when the suspension ends ([`crate::standing`]). What is withdrawn for
 //! another reason meanwhile is withdrawn at once.
 //!
+//! Before it is published nothing about a note is told: a vote, an edit or a withdrawal that comes while it goes out
+//! finds nothing other servers have. The note is therefore looked at once more when it is published
+//! ([`Federation::look_once_more`]), and what it says otherwise by then is told. A change that is written in one
+//! transaction with the question whether the note is published takes [`lock`] for it.
+//!
 //! Every handler reads the note as it is now through [`crate::PublicNotes`]
 //! and moves `federation_notes` with one conditional statement, so an event
 //! that comes twice, late, or after the note is gone changes nothing.
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::PgConnection;
 use tokuly_core::{
     events::Event,
     jobs::{self, EnqueueOptions, JobKind, Kind},
@@ -97,6 +104,28 @@ pub(crate) struct PublishJob {
     pub publication: Publication,
     /// Until when it waits.
     pub until: Time,
+}
+
+/// What a transaction does while it holds [`lock`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lock {
+    /// Changes what the note says, and asks whether other servers have it.
+    Change,
+    /// Publishes it.
+    Publish,
+}
+
+/// Until the transaction ends: a change to a note is there when it is published, or finds it published. For a note
+/// that has no row to lock yet. Taken before the row.
+pub(crate) async fn lock(tx: &mut PgConnection, note_id: Uuid, what: Lock) -> AppResult<()> {
+    sqlx::query(match what {
+        Lock::Change => "SELECT pg_advisory_xact_lock_shared(hashtextextended('federation-note:' || $1::text, 0))",
+        Lock::Publish => "SELECT pg_advisory_xact_lock(hashtextextended('federation-note:' || $1::text, 0))",
+    })
+    .bind(note_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 impl Federation {
@@ -193,9 +222,9 @@ impl Federation {
             Publication::Edit { .. } | Publication::Counts { .. } => state.as_deref() == Some("published"),
         };
         if !due {
-            // Published already: this may be the repeat of a publication that broke off before its second look (below).
+            // Published already: this may be the repeat of a publication that broke off before it looked once more.
             return match state.as_deref() {
-                Some("published") => self.withdraw_unless_everyones(note_id, author_id).await.map(drop),
+                Some("published") => self.look_once_more(note_id, author_id, actor.actor_id).await,
                 _ => Ok(()),
             };
         }
@@ -241,6 +270,9 @@ impl Federation {
             _ => self.find_mentioned(&note).await?,
         };
         let mut tx = self.core.db.begin().await?;
+        if matches!(publication, Publication::First | Publication::Again) {
+            lock(&mut tx, note_id, Lock::Publish).await?;
+        }
         // Decided by one conditional statement, whatever came in between.
         let generation: Option<i32> = sqlx::query_scalar(match publication {
             Publication::First => {
@@ -310,9 +342,43 @@ impl Federation {
         let out = Outgoing { user_id: author_id, kind, activity: &activity, note: Some((note_id, generation)) };
         delivery::queue(&mut tx, &out, &inboxes).await?;
         tx.commit().await?;
-        // The note was read before, and other servers may have been asked since. Somebody who narrowed it or locked
-        // the account meanwhile found nothing published to withdraw: it is looked at once more, now that it is.
-        self.withdraw_unless_everyones(note_id, author_id).await.map(drop)
+        // The note was read before, and other servers may have been asked since.
+        self.look_once_more(note_id, author_id, actor.actor_id).await
+    }
+
+    /// Looks at a published note again. Whoever narrowed it, locked the account, edited it or voted while it went out
+    /// found nothing published to withdraw or to send again: that is done now.
+    async fn look_once_more(&self, note_id: Uuid, author_id: Uuid, actor_id: Uuid) -> AppResult<()> {
+        if self.withdraw_unless_everyones(note_id, author_id).await? {
+            return Ok(());
+        }
+        // Hidden with its suspended author: what it says goes out when that ends.
+        let Some(note) = self.everyones_note(note_id, author_id).await? else { return Ok(()) };
+        // What was said last, in this publication. Nothing: nobody was told, or it is long ago.
+        let said: Option<Value> = sqlx::query_scalar(
+            "SELECT d.activity -> 'object' FROM federation_deliveries d JOIN federation_notes n USING (note_id, generation)
+             WHERE d.user_id = $1 AND d.note_id = $2 AND d.kind IN ('create', 'update') AND n.state = 'published'
+             ORDER BY d.id DESC LIMIT 1",
+        )
+        .bind(author_id)
+        .bind(note_id)
+        .fetch_optional(&self.core.db)
+        .await?
+        .flatten();
+        let Some(mut said) = said else { return Ok(()) };
+        let mentioned = self.mentioned_in([&note]).await?.remove(&note_id).unwrap_or_default();
+        let mut says = documents::note_object(&self.urls, actor_id, &note, &mentioned);
+        if said == says {
+            return Ok(());
+        }
+        for object in [&mut said, &mut says].into_iter().filter_map(Value::as_object_mut) {
+            object.retain(|part, _| !polls::POLL_PARTS.contains(&part.as_str()));
+        }
+        if said == says {
+            return self.counts_went_out_old(&note).await;
+        }
+        // Its event may still come: the same version is sent once.
+        Box::pin(self.publish(note_id, author_id, Publication::Edit { version: note.version }, None)).await
     }
 
     /// Withdraws the note if it is no longer everyone's. Says whether it is not.

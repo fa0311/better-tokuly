@@ -3,7 +3,7 @@ import { Code, ConnectError, chat, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
 import { account } from "../testing/person";
-import { mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
+import { dropPath, mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
 import { mapKeys } from "./keys";
 import { findSubject, type SubjectClients } from "./subject";
 
@@ -72,6 +72,7 @@ function server(answers: {
   friends?: string[];
   gatherings?: geo.Gathering[];
   place?: geo.Place | Code;
+  drop?: geo.Drop | Code;
   post?: FoundPost;
   /** The members of a group, a page each. */
   members?: string[][] | Code;
@@ -94,6 +95,13 @@ function server(answers: {
     locations: () =>
       ({
         listGatherings: () => answer(answers.gatherings && { gatherings: answers.gatherings }),
+      }) as never,
+    drops: () =>
+      ({
+        getDrop: () =>
+          typeof answers.drop === "number"
+            ? Promise.reject(new ConnectError("no", answers.drop))
+            : answer(answers.drop && { drop: answers.drop }),
       }) as never,
     conversations: () =>
       ({
@@ -128,12 +136,19 @@ describe("what a subject opens", () => {
     queryClient.setQueryData(mapKeys.friends, [
       create(social.FriendSchema, { user: { id: "aoi" } }),
     ]);
-    const now = server({ sos: running([]), gatherings: [], friends: [], place: Code.NotFound });
+    const now = server({
+      sos: running([]),
+      gatherings: [],
+      friends: [],
+      place: Code.NotFound,
+      drop: Code.NotFound,
+    });
     for (const [kind, id] of [
       ["sos", "a"],
       ["gathering", "g"],
       ["friend", "aoi"],
       ["place", "p"],
+      ["drop", "d"],
       ["post", "note:n"],
     ] as const)
       expect(await findSubject(queryClient, now, { kind, id }, "me")).toBeNull();
@@ -153,6 +168,19 @@ describe("what a subject opens", () => {
     expect(await findSubject(queryClient, now, { kind: "sos", id: "m" }, "me")).toEqual({
       kind: "mySos",
     });
+  });
+
+  it("is a drop where it lies, sealed or not", async () => {
+    const drop = create(geo.DropSchema, { id: "d", where: { point: { lat: 1, lng: 2 } } });
+    expect(mapSubject(Object.fromEntries(new URL(dropPath("d"), "http://x").searchParams))).toEqual(
+      {
+        kind: "drop",
+        id: "d",
+      },
+    );
+    expect(
+      await findSubject(new QueryClient(), server({ drop }), { kind: "drop", id: "d" }, "me"),
+    ).toEqual({ kind: "drop", drop, point: { lat: 1, lng: 2 } });
   });
 
   it("leaves the list it asked for with the map, which on a cold start has none yet", async () => {

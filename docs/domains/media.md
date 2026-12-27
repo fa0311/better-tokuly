@@ -352,7 +352,7 @@ sent anywhere.
 |---|---|---|
 | Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | nothing until it is used for something open: then a case, and above the second threshold refused |
 | Pictures, avatars, emoji and videos of [other servers](#pictures-and-videos-of-other-servers) | waits | open from the start: a case, and above the second threshold held |
-| Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing, unless the same upload is later used for something open |
+| Chat, stories, moments, vlogs, drops and what else only goes to chosen people | shown at once | nothing, unless the same upload is later used for something open |
 
 - **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Audience` of its
   holders), and when: at the [gate](#holders), once somebody uses it.

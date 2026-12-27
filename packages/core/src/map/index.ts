@@ -7,6 +7,7 @@
  */
 
 export {
+  dropPath,
   type MapPoint,
   type MapSubject,
   mapSubject,

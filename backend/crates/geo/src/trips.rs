@@ -71,10 +71,12 @@ pub(crate) struct TripRow {
     pub route_polyline: String,
     pub shared_with: Vec<Uuid>,
     pub notify_on_arrival: bool,
+    /// One more with every change: every `UPDATE` of what a trip says raises it.
+    pub revision: i64,
 }
 
 const TRIP_COLUMNS: &str = "id, user_id, dest_user_id, dest_place_id, dest_name, dest_told_name, dest_lat, dest_lng, dest_hidden, mode, status, started_at, ended_at, eta, \
-                            distance_remaining_m, route_polyline, shared_with, notify_on_arrival";
+                            distance_remaining_m, route_polyline, shared_with, notify_on_arrival, revision";
 
 fn trip_not_found() -> AppError {
     AppError::not_found("TRIP_NOT_FOUND", "trip not found")
@@ -163,6 +165,7 @@ impl TripRow {
                 Vec::new()
             },
             notify_on_arrival: self.notify_on_arrival,
+            revision: self.revision,
             ..Default::default()
         }
     }
@@ -325,7 +328,7 @@ impl Geo {
         let mut tx = self.core.db.begin().await?;
         let held = sight::hold(&mut tx, &before.people()).await?;
         let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE geo_trips SET status = $2, ended_at = now(),
+            "UPDATE geo_trips SET status = $2, ended_at = now(), revision = revision + 1,
                     distance_remaining_m = CASE WHEN $2 = {ARRIVED} THEN 0 ELSE distance_remaining_m END
              WHERE id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
         )))
@@ -380,7 +383,7 @@ impl Geo {
             return Ok(());
         }
         let row: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE geo_trips SET eta = $2, distance_remaining_m = $3, dest_lat = $4, dest_lng = $5, updated_at = now()
+            "UPDATE geo_trips SET eta = $2, distance_remaining_m = $3, dest_lat = $4, dest_lng = $5, updated_at = now(), revision = revision + 1
              WHERE id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
         )))
         .bind(trip.id)
@@ -446,7 +449,7 @@ impl Geo {
             self.finish_trip(trip_id, CANCELLED, false).await?;
         }
         let unshared = sqlx::query(
-            "UPDATE geo_trips SET shared_with = array_remove(array_remove(shared_with, $1), $2)
+            "UPDATE geo_trips SET shared_with = array_remove(array_remove(shared_with, $1), $2), revision = revision + 1
              WHERE status = 1 AND ((user_id = $1 AND $2 = ANY(shared_with)) OR (user_id = $2 AND $1 = ANY(shared_with)))",
         )
         .bind(a)
@@ -491,7 +494,7 @@ impl TripService for Geo {
             let people: Vec<Uuid> = std::iter::once(user_id).chain(destination.user_id).collect();
             let held = sight::hold(&mut tx, &people).await?;
             let replaced: Option<TripRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE geo_trips SET status = {CANCELLED}, ended_at = now() WHERE user_id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
+                "UPDATE geo_trips SET status = {CANCELLED}, ended_at = now(), revision = revision + 1 WHERE user_id = $1 AND status = {ACTIVE} RETURNING {TRIP_COLUMNS}"
             )))
             .bind(user_id)
             .fetch_optional(&mut *tx)
@@ -710,6 +713,7 @@ mod tests {
             route_polyline: "abc".into(),
             shared_with: vec![Uuid::now_v7()],
             notify_on_arrival: true,
+            revision: 1,
         }
     }
 

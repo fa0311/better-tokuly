@@ -41,6 +41,8 @@ pub struct PublicNote {
     pub has_more: bool,
     pub created_at: Time,
     pub edited_at: Option<Time>,
+    /// How often it was edited.
+    pub version: i32,
 }
 
 impl PublicNote {
