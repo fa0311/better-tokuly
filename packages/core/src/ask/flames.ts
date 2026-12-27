@@ -49,6 +49,14 @@ export function rememberFlame(queryClient: QueryClient, flame: ask.Flame): void 
   );
 }
 
+/**
+ * The hint a flame sells next, as its confirmation shows it. The purchase names its position, and the
+ * server sells that one or none: a confirmation keeps what it opened with, whatever the list says since.
+ */
+export function hintOnOffer(flame: ask.Flame): { position: number; price: bigint } {
+  return { position: flame.hints.length + 1, price: flame.nextHintPrice };
+}
+
 /** How many coins a hint costs more than the viewer has; 0 when they can buy it. */
 export function hintShortfall(coins: bigint, price: bigint): bigint {
   return coins < price ? price - coins : 0n;

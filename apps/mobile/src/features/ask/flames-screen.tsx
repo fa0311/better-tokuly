@@ -1,6 +1,13 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ask, wallet } from "@tokuly/api";
-import { askKeys, flameQueries, hintShortfall, localized, rememberFlame } from "@tokuly/core/ask";
+import {
+  askKeys,
+  flameQueries,
+  hintOnOffer,
+  hintShortfall,
+  localized,
+  rememberFlame,
+} from "@tokuly/core/ask";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -281,14 +288,15 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const balance = useQuery(walletQueries.balance(walletClient, queryClient));
-  // One key per opened confirmation: a retried tap is charged once.
-  const [key] = useState(randomUUID);
-  const price = flame.nextHintPrice;
+  // What this confirmation is for, from its opening to its end: a retried tap asks for the same hint.
+  const [{ position, price, key }] = useState(() => ({ ...hintOnOffer(flame), key: randomUUID() }));
   const coins = balance.data?.coins;
   const short = coins === undefined ? 0n : hintShortfall(coins, price);
   const buy = useMutation({
     mutationFn: () =>
-      asAccount(() => complimentClient().buyHint({ flameId: flame.id, idempotencyKey: key })),
+      asAccount(() =>
+        complimentClient().buyHint({ flameId: flame.id, position, idempotencyKey: key }),
+      ),
     onSuccess: (answer) => {
       if (!answer) return;
       if (answer.flame) rememberFlame(queryClient, answer.flame);

@@ -187,6 +187,7 @@ export default {
   FLAME_NOT_FOUND: "この🔥は見つからないよ",
   FOLDER_INVALID: "そこには移動できないよ",
   FRIENDS_ONLY: "ともだちだけが質問できるよ",
+  HINT_NOT_NEXT: "ひとつ前のヒントから順番に見てね",
   HINTS_UNAVAILABLE: "この🔥はヒントなしだよ",
   IMAGES_NOT_ALLOWED: "この相手には画像を送れないよ",
   IMAGE_ALREADY_USED: "この画像はもう使われてるよ。もう一度えらびなおしてね",

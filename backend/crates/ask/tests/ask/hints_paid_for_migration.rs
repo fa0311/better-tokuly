@@ -9,9 +9,13 @@ use crate::common::*;
 
 const MIGRATION: &str = include_str!("../../../../migrations/1814_ask_hints_paid_for.sql");
 
+/// Held by a test that applies the migration: it finishes the charges of every other one, too.
+static CHARGES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn every_hint_that_was_paid_for_is_given() {
     let ctx = start().await;
+    let _alone = CHARGES.lock().await;
     let (core, buyer) = (&ctx.app.core, ctx.user("Buyer").await);
     ctx.give_coins(&buyer, 1000).await;
     // The question bank is there from the first round on.
@@ -57,8 +61,11 @@ async fn every_hint_that_was_paid_for_is_given() {
         sqlx::raw_sql(MIGRATION).execute(&core.db).await.unwrap();
     }
     let hints: Vec<(Uuid, i16, i16, String, i64, Uuid)> = sqlx::query_as(
-        "SELECT flame_id, position, kind, value, price, entry_id FROM ask_flame_hints ORDER BY flame_id, position",
+        "SELECT h.flame_id, h.position, h.kind, h.value, h.price, h.entry_id
+         FROM ask_flame_hints h JOIN ask_flames f ON f.id = h.flame_id
+         WHERE f.receiver_id = $1 ORDER BY h.flame_id, h.position",
     )
+    .bind(buyer.id)
     .fetch_all(&core.db)
     .await
     .unwrap();
@@ -75,9 +82,9 @@ async fn every_hint_that_was_paid_for_is_given() {
 /// The server stops between the charge and the hint, to be replaced by the release with this migration, while the
 /// buyer's confirmation is open. They see an error and tap again: the same request, under the same key.
 #[tokio::test]
-#[ignore = "fails: the retry is sold the second hint, for 60 coins, where the screen says 30"]
 async fn a_purchase_the_migration_finished_is_not_sold_the_next_hint_when_it_is_sent_again() {
     let ctx = start().await;
+    let _alone = CHARGES.lock().await;
     let voter = ctx.user("Voter").await;
     let friends = ctx.friends_of(&voter, 4).await;
     let (core, receiver) = (&ctx.app.core, &friends[0]);
@@ -88,7 +95,12 @@ async fn a_purchase_the_migration_finished_is_not_sold_the_next_hint_when_it_is_
     ledger::spend(core, receiver.id, 30, "ask.hint", &key, memo).await.unwrap();
     sqlx::raw_sql(MIGRATION).execute(&core.db).await.unwrap();
 
-    let again = BuyHintRequest { flame_id: flame.id, idempotency_key: "first-tap-0001".into(), ..Default::default() };
+    let again = BuyHintRequest {
+        flame_id: flame.id,
+        position: 1,
+        idempotency_key: "first-tap-0001".into(),
+        ..Default::default()
+    };
     let answer: BuyHintResponse = ctx.call(POLLS, "BuyHint", receiver, &again).await.unwrap();
     assert_eq!((answer.coins_spent, answer.hint.as_option().unwrap().value.as_str()), (0, "V"));
     assert_eq!(ctx.coins(receiver).await, 70);

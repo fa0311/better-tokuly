@@ -16,7 +16,7 @@ export {
   refreshInbox,
   rememberCounts,
 } from "./cache";
-export { flameQueries, hintShortfall, rememberFlame } from "./flames";
+export { flameQueries, hintOnOffer, hintShortfall, rememberFlame } from "./flames";
 export { askKeys } from "./keys";
 export {
   ANSWER_AUDIENCES,

@@ -181,58 +181,75 @@ impl Ask {
         Ok(stored(&hints[..hints.len().min(self.hint_prices.len())]))
     }
 
-    /// The hint of a flame that was bought under `key`.
-    async fn hint_bought_with(&self, flame_id: Uuid, key: &str) -> AppResult<Option<HintRow>> {
-        Ok(sqlx::query_as(
-            "SELECT flame_id, kind, value FROM ask_flame_hints WHERE flame_id = $1 AND $2 = ANY(request_keys)",
-        )
-        .bind(flame_id)
-        .bind(key)
-        .fetch_optional(&self.core.db)
-        .await?)
-    }
-
-    /// Buys the next hint about the sender of one of `receiver`'s flames.
-    /// Returns the flame with its hints, the hint this purchase is for, and
-    /// the coins this call charged (0 when it repeated an earlier one).
+    /// Buys the hint at `position` (from 1) about the sender of one of
+    /// `receiver`'s flames. Returns the flame with its hints, that hint, and
+    /// the coins this call charged: 0 when the receiver had it already.
+    ///
+    /// The request says which hint its buyer was shown, and no other is sold:
+    /// a tap that comes twice, from another device, or after the hint arrived
+    /// some other way gets what it asked for and pays nothing.
     ///
     /// Everything comes from the flame. The coins are taken and the hint is
     /// stored in one transaction: whatever stops it, nobody has paid for a
     /// hint they do not have. The charge has a key made of the flame and the
-    /// hint's position, so that however the request is repeated, and however
-    /// many arrive at once, one hint is paid for once.
+    /// hint's position, so that however many requests arrive at once, one
+    /// hint is paid for once.
     pub(crate) async fn purchase_hint(
         &self,
         receiver: Uuid,
         flame_id: Uuid,
+        position: i32,
         key: &str,
     ) -> AppResult<(Flame, Hint, i64)> {
+        #[derive(sqlx::FromRow)]
+        struct Bought {
+            position: i16,
+            #[sqlx(flatten)]
+            hint: HintRow,
+            by_this_key: bool,
+        }
         check_key(key)?;
         self.core
             .cache
             .rate_limit(&format!("ask:hint:{receiver}"), PURCHASES_PER_MINUTE, Duration::from_secs(60))
             .await?;
         let flame = self.received_flame(receiver, flame_id).await?;
-        // Counted before the look for the key. Another copy of this request
-        // may be storing its hint: stored before the count, it is found by
-        // the look; stored later, it was counted at the same position and
-        // the two share its charge. The other way round, this key could be
-        // sold the next hint as well.
-        let bought: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_flame_hints WHERE flame_id = $1")
-            .bind(flame_id)
-            .fetch_one(&self.core.db)
-            .await?;
-        let (hint, charged) = match self.hint_bought_with(flame_id, key).await? {
-            // A retry of a purchase that already went through.
-            Some(hint) => (hint, 0),
-            None => self.charge_for_hint(receiver, &flame, bought as usize, key).await?,
+        let mut bought: Vec<Bought> = sqlx::query_as(
+            "SELECT position, flame_id, kind, value, $2 = ANY(request_keys) AS by_this_key
+             FROM ask_flame_hints WHERE flame_id = $1",
+        )
+        .bind(flame_id)
+        .bind(key)
+        .fetch_all(&self.core.db)
+        .await?;
+        let (hint, charged) = match bought.iter().position(|hint| i32::from(hint.position) + 1 == position) {
+            Some(had) => (bought.swap_remove(had).hint, 0),
+            None => {
+                let on_offer = flame.hints_on_offer as usize;
+                ensure!(on_offer > 0, precondition, "HINTS_UNAVAILABLE", "this flame sells no hints");
+                let price = self.next_hint_price(bought.len(), on_offer);
+                ensure!(price > 0, precondition, "NO_MORE_HINTS", "there are no more hints for this flame");
+                ensure!(
+                    usize::try_from(position) == Ok(bought.len() + 1),
+                    precondition,
+                    "HINT_NOT_NEXT",
+                    "`position` is not the next hint of this flame"
+                );
+                ensure!(
+                    !bought.iter().any(|hint| hint.by_this_key),
+                    precondition,
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "this idempotency key bought another hint"
+                );
+                self.charge_for_hint(receiver, &flame, bought.len(), price, key).await?
+            }
         };
         let mut flames = self.render_flames(std::slice::from_ref(&flame)).await?;
         let flame = flames.pop().ok_or_else(|| AppError::internal(anyhow::anyhow!("a rendered flame went missing")))?;
         Ok((flame, hint.to_proto(), charged))
     }
 
-    /// Takes the price of the hint at `position` and stores the hint, both or
+    /// Takes `price` for the hint at `position` (from 0) and stores the hint, both or
     /// neither. Returns it with the coins taken: 0 when another request paid
     /// for this position first.
     async fn charge_for_hint(
@@ -240,13 +257,9 @@ impl Ask {
         receiver: Uuid,
         flame: &FlameRow,
         position: usize,
+        price: i64,
         key: &str,
     ) -> AppResult<(HintRow, i64)> {
-        let on_offer = flame.hints_on_offer as usize;
-        ensure!(on_offer > 0, precondition, "HINTS_UNAVAILABLE", "this flame sells no hints");
-        let price = self.next_hint_price(position, on_offer);
-        ensure!(price > 0, precondition, "NO_MORE_HINTS", "there are no more hints for this flame");
-
         let mut tx = self.core.db.begin().await?;
         ledger_tx::bound(&mut tx).await?;
         // The flame stays until the hint is stored; it is held before the wallet's account.

@@ -125,6 +125,7 @@ async fn one_purchase_sent_many_times_at_once_is_charged_once() {
 
     let request = BuyHintRequest {
         flame_id: flame.id.clone(),
+        position: 1,
         idempotency_key: "one-purchase-0001".into(),
         ..Default::default()
     };
@@ -150,8 +151,12 @@ async fn two_purchases_that_saw_the_same_flame_share_one_charge() {
     let receiver = &friends[0];
     ctx.give_coins(receiver, 100).await;
     let flame = flame_for(&ctx, &voter, receiver).await;
-    let buy =
-        |key: &str| BuyHintRequest { flame_id: flame.id.clone(), idempotency_key: key.into(), ..Default::default() };
+    let buy = |key: &str| BuyHintRequest {
+        flame_id: flame.id.clone(),
+        position: 1,
+        idempotency_key: key.into(),
+        ..Default::default()
+    };
     let (one, other) = (buy("first-tap-0001"), buy("second-tap-0002"));
 
     // Neither gets to the coins before both have looked.
@@ -196,8 +201,12 @@ async fn two_purchases_at_once_never_pay_twice_for_the_same_hint() {
 
     for attempt in 0..4 {
         let flame = flame_for(&ctx, &voter, receiver).await;
-        let buy =
-            |key: String| BuyHintRequest { flame_id: flame.id.clone(), idempotency_key: key, ..Default::default() };
+        let buy = |key: String| BuyHintRequest {
+            flame_id: flame.id.clone(),
+            position: 1,
+            idempotency_key: key,
+            ..Default::default()
+        };
         let (one, other) = (buy(format!("two-at-once-{attempt}-a")), buy(format!("two-at-once-{attempt}-b")));
         let before = ctx.coins(receiver).await;
         let (first, second) = tokio::join!(
@@ -205,15 +214,10 @@ async fn two_purchases_at_once_never_pay_twice_for_the_same_hint() {
             ctx.call::<_, BuyHintResponse>(POLLS, "BuyHint", receiver, &other),
         );
         let (first, second) = (first.unwrap(), second.unwrap());
-        let charged = first.coins_spent + second.coins_spent;
         let hints = ctx.flames(receiver).await.remove(0).hints.len();
-        // Either both asked for the first hint (one paid, both have it), or
-        // one of them came second and bought the second hint.
-        assert!(
-            (charged, hints) == (30, 1) || (charged, hints) == (90, 2),
-            "charged {charged} coins for {hints} hints"
-        );
-        assert_eq!(ctx.coins(receiver).await, before - charged);
+        // Both asked for the first hint: one paid, both have it.
+        assert_eq!((first.coins_spent + second.coins_spent, hints), (30, 1));
+        assert_eq!(ctx.coins(receiver).await, before - 30);
     }
 }
 

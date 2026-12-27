@@ -186,6 +186,7 @@ export default {
   FLAME_NOT_FOUND: "That flame can't be found",
   FOLDER_INVALID: "It can't be moved there",
   FRIENDS_ONLY: "Only friends can ask here",
+  HINT_NOT_NEXT: "Hints open in order: get the one before it first",
   HINTS_UNAVAILABLE: "This flame has no hints",
   IMAGES_NOT_ALLOWED: "They don't take pictures",
   IMAGE_ALREADY_USED: "That picture is already in use. Pick it again",

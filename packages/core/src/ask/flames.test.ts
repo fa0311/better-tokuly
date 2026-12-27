@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { ask, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { hintShortfall, rememberFlame } from "./flames";
+import { hintOnOffer, hintShortfall, rememberFlame } from "./flames";
 import { askKeys } from "./keys";
 
 describe("flames", () => {
@@ -17,6 +17,13 @@ describe("flames", () => {
     rememberFlame(queryClient, hinted);
     const data = queryClient.getQueryData<{ pages: ask.ListFlamesResponse[] }>(askKeys.flames);
     expect(data?.pages[0]?.flames).toEqual([hinted, other]);
+  });
+
+  it("sell the hint after the ones that were bought", () => {
+    const flame = create(ask.FlameSchema, { nextHintPrice: 30n });
+    expect(hintOnOffer(flame)).toEqual({ position: 1, price: 30n });
+    const hinted = create(ask.FlameSchema, { hints: [{ kind: 1 }], nextHintPrice: 60n });
+    expect(hintOnOffer(hinted)).toEqual({ position: 2, price: 60n });
   });
 
   it("say how many coins are missing for a hint", () => {
