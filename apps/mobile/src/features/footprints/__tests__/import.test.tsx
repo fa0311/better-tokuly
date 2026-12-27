@@ -138,6 +138,21 @@ describe("the import screen", () => {
     );
   });
 
+  it("says which application brought an import in, and nothing of the person's own", async () => {
+    const byApp = create(geo.ImportSchema, {
+      ...completed,
+      id: "i3",
+      fileName: "atlas.gpx",
+      broughtInBy: create(geo.ImportAccessSchema, { name: "Atlas", appId: "app1" }),
+    });
+    servicesWith([byApp, completed]);
+    await show(<ImportScreen />);
+
+    expect(await screen.findByText("atlas.gpx")).toBeTruthy();
+    expect(screen.getAllByText(/がとりこみ/)).toHaveLength(1);
+    expect(screen.getByText("「Atlas」がとりこみ")).toBeTruthy();
+  });
+
   it("shows how far an import being read is, and stops it; no second file meanwhile", async () => {
     const written = servicesWith([reading]);
     await show(<ImportScreen />);

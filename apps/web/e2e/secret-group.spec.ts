@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { pushes } from "./races";
 import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
 import {
   type Account,
@@ -38,14 +39,13 @@ const openInfo = (page: Page) =>
     .first()
     .click();
 
-/** Picks these friends in "new chat" as a secret group. */
-async function pickForSecretGroup(page: Page, ...friends: Account[]) {
+/** Picks these friends in "new chat" as a secret group, and names it. */
+async function pickForSecretGroup(page: Page, friends: Account[], name = "") {
   await page.goto("/chat");
   await page.getByRole("button", { name: "新しいチャット" }).first().click();
   await page.getByRole("button", { name: /シークレットグループをつくる/ }).click();
   const dialog = page.getByRole("dialog");
-  // The server would read a name and an icon: there are none.
-  await expect(dialog.getByLabel("グループ名")).toHaveCount(0);
+  await dialog.getByLabel("グループ名（なくてもOK）").fill(name);
   for (const { handle } of friends) await dialog.getByText(`@${handle}`).click();
   await dialog.getByRole("button", { name: "シークレットグループをつくる" }).click();
 }
@@ -62,7 +62,7 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
     Account,
   ];
   await signInAs(page, me);
-  await pickForSecretGroup(page, aoi, ren);
+  await pickForSecretGroup(page, [aoi, ren]);
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
   const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
   await expect(page.getByTestId("conversation-title")).toHaveText(/^(Aoi、Ren|Ren、Aoi)$/);
@@ -80,7 +80,7 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
   await openInfo(page);
   const info = page.getByRole("dialog").or(page.getByRole("complementary")).last();
   await expect(info.getByTestId("member-row")).toHaveCount(3);
-  for (const name of ["招待リンク", "グループ名を変更", "アイコンをえらぶ", "さがす"])
+  for (const name of ["招待リンク", "アイコンをえらぶ", "さがす"])
     await expect(info.getByRole("button", { name })).toHaveCount(0);
 
   // Somebody comes while another writes: both arrive, and the new one reads on from there.
@@ -126,6 +126,55 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
   await expect(page.getByTestId("conversation-title")).toHaveText("Sora");
 });
 
+test("a secret group is called by its name on its members' devices, and the server never hears it", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  const [aoi, ren] = (await friendsOf(request, me, "Aoi", "Ren")) as [Account, Account];
+  const heard: string[] = [];
+  page.on("request", (sent) => heard.push(sent.postDataBuffer()?.toString() ?? ""));
+  await signInAs(page, me);
+  await pickForSecretGroup(page, [aoi], "ないしょの旅");
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  const title = (of: Page) => of.getByTestId("conversation-title");
+  await expect(title(page)).toHaveText("ないしょの旅");
+  await expect(page.getByTestId("message-list")).toContainText("グループ名を変更したよ");
+  const aoiPage = await browserOf(browser, aoi);
+  await openTalk(aoiPage, conversationId);
+  await expect(title(aoiPage)).toHaveText("ないしょの旅");
+  // Aoi is no admin.
+  await openInfo(aoiPage);
+  await expect(aoiPage.getByRole("button", { name: "グループ名を変更" })).toHaveCount(0);
+
+  // Another name reaches the others where they are, and the list after a reload, no talk opened.
+  const heardByAoi = await pushes(aoiPage);
+  await aoiPage.goto("/chat");
+  await expect(aoiPage.getByText("ないしょの旅").first()).toBeVisible();
+  // What came before the page is connected it would hear of with the talk only.
+  await expect.poll(heardByAoi).toBeGreaterThan(0);
+  await openInfo(page);
+  await page.getByRole("button", { name: "グループ名を変更" }).click();
+  await page.getByLabel("グループ名", { exact: true }).fill("もっとないしょの旅");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(title(page)).toHaveText("もっとないしょの旅");
+  await expect(aoiPage.getByText("もっとないしょの旅").first()).toBeVisible();
+  await aoiPage.reload();
+  await expect(aoiPage.getByText("もっとないしょの旅").first()).toBeVisible();
+
+  // Who comes later has it with the group; before their device is in, it goes by its members.
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await page.getByText(`@${ren.handle}`).click();
+  await page.getByRole("button", { name: "1人を追加する" }).click();
+  const renPage = await browserOf(browser, ren);
+  await openTalk(renPage, conversationId);
+  await expect(title(renPage)).toHaveText("もっとないしょの旅");
+  expect(heard.join("\n")).toContain(conversationId);
+  expect(heard.join("\n")).not.toContain("ないしょの旅");
+});
+
 test("two friends who blocked each other are both in it, and nobody is told", async ({
   page,
   me,
@@ -135,7 +184,7 @@ test("two friends who blocked each other are both in it, and nobody is told", as
   const [aoi, ren] = (await friendsOf(request, me, "Aoi", "Ren")) as [Account, Account];
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: aoi.userId }, ren);
   await signInAs(page, me);
-  await pickForSecretGroup(page, aoi, ren);
+  await pickForSecretGroup(page, [aoi, ren]);
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
   const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
   await expect(page.getByTestId("conversation-title")).toHaveText(/^(Aoi、Ren|Ren、Aoi)$/);

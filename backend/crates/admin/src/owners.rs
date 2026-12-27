@@ -7,9 +7,16 @@
 //! domain that keeps such content knows the author, and this domain must not
 //! depend on it — so the server hands in a lookup ([`HiddenOwners`]).
 //!
-//! The answer is stored as the case's owner, marked as hidden
-//! (`moderation_cases.owner_hidden`), and from there it is handled the way
-//! the keeping domain handles it itself:
+//! It answers two questions apart ([`Authorship`]): whether the content hides its
+//! author, which the content says and which stays true when the account is
+//! erased, and who that is, which nobody is from then on. The first alone
+//! decides who is kept out of a case: whoever reported it is somebody of the
+//! same thread or group, whether or not there still is an author to name. An
+//! empty owner never says that nothing is hidden.
+//!
+//! Both are stored with the case (`moderation_cases.owner_hidden`,
+//! `subject_owner_id`), and from there it is handled the way the keeping domain
+//! handles it itself:
 //!
 //! - **Nobody unmasks someone they have a quarrel with.** A moderator who
 //!   reported the post, or is otherwise involved in it (the lookup knows:
@@ -26,7 +33,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, subject::Authorship};
 use tokuly_proto::common::SubjectType;
 
 use crate::Admin;
@@ -34,9 +41,10 @@ use crate::Admin;
 /// Who answers for content whose resolver names no owner.
 #[async_trait]
 pub trait HiddenOwners: Send + Sync + 'static {
-    /// The account behind `subject_id`, or `None` when the subject type is
-    /// not one the implementation knows, or there is no such subject.
-    async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>>;
+    /// Whether `subject_id` hides its author, and who that is. The default when
+    /// the subject type is not one the implementation knows, or there is no such
+    /// subject.
+    async fn authorship(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Authorship>;
 
     /// Whether `user_id` is involved in the subject beyond having written
     /// it: took part in the same conversation, is mentioned or answered by
@@ -52,16 +60,31 @@ impl Admin {
         let _ = self.hidden_owners.set(owners);
     }
 
-    /// The owner of a subject nothing else names an owner for. `None`
-    /// without a lookup, for subject types this build does not know, and
-    /// when the lookup has no answer.
-    pub(crate) async fn hidden_owner(&self, subject_type: i32, subject_id: Uuid) -> AppResult<Option<Uuid>> {
-        let (Some(owners), Some(subject_type)) =
-            (self.hidden_owners.get(), buffa::EnumValue::<SubjectType>::from(subject_type).as_known())
-        else {
-            return Ok(None);
+    /// Whose a subject is and whether it hides them: `named` where a report, a
+    /// finding or a resolver says whose it is, else what the keeping domain
+    /// answers (nothing without a lookup, and for subject types this build does
+    /// not know). The one place where that is concluded. No erased account is
+    /// among it; one that is erased from here on is left out by whoever writes
+    /// it down (`existing_account`).
+    pub(crate) async fn authorship(
+        &self,
+        named: Option<Uuid>,
+        subject_type: i32,
+        subject_id: Uuid,
+    ) -> AppResult<Authorship> {
+        let known = match (named.filter(|owner_id| !owner_id.is_nil()), self.hidden_owners.get()) {
+            (Some(owner_id), _) => Authorship::named(Some(owner_id)),
+            (None, Some(owners)) => match buffa::EnumValue::<SubjectType>::from(subject_type).as_known() {
+                Some(subject_type) => owners.authorship(subject_type, subject_id).await?,
+                None => Authorship::default(),
+            },
+            (None, None) => Authorship::default(),
         };
-        owners.owner_for_moderation(subject_type, subject_id).await
+        let account = match known.account {
+            Some(account) => self.existing_user(account).await?,
+            None => None,
+        };
+        Ok(Authorship { account, ..known })
     }
 
     /// Whether `staff_id` must not learn the hidden owner of a subject:

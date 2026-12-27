@@ -49,6 +49,7 @@ import {
 } from "./rules";
 import { ScopePicker } from "./scope-picker";
 import { UsagePanel } from "./usage";
+import { AppWebhookHosts } from "./webhook-hosts";
 
 /** The editable fields of an application as the form holds them. */
 interface AppValues {
@@ -575,6 +576,10 @@ function AppDetail({ app }: { app: dev.App }) {
 
       <Section title={t("apps.users")}>
         <AppUsers appId={app.id} />
+      </Section>
+
+      <Section title={t("webhooks.host.title")}>
+        <AppWebhookHosts appId={app.id} disabled={disabled} />
       </Section>
 
       <Section title={t("payments.title")}>

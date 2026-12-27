@@ -4,8 +4,11 @@
 //! Every RPC of the API is listed here, one by one, with what it takes:
 //! reading its domain (`Read` → `<domain>:read`), writing it (`Write` →
 //! `<domain>:write`, which includes reading), scopes of other domains as
-//! well (`With`: an RPC whose answer carries location needs the location
-//! scope whatever package it lives in), any valid token (`Any`), or a
+//! well, or a power of its own (`With`: an RPC whose answer carries location
+//! needs the location scope whatever package it lives in, and going on air
+//! takes `live:broadcast`, not `live:write`), writing it with a token the
+//! account's owner made themselves (`Own` → `<domain>:write`, never with that
+//! of an application they allowed), any valid token (`Any`), or a
 //! signed-in session (`Session`: what a leaked token must never do —
 //! obtain or mint credentials, take over or delete the account, move money
 //! out, moderate).
@@ -33,7 +36,7 @@
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
 use Caller::{Anyone, Guest, SignedIn, Staff, StaffChange, StaffLook, Suspended};
-use Rule::{Any, Read, Session, With, Write};
+use Rule::{Any, Own, Read, Session, With, Write};
 
 /// Who may call an RPC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +70,9 @@ impl Caller {
 pub enum Access {
     /// The token needs every one of these scopes, e.g. `["feed:read", "geo:read"]`.
     Scopes(Vec<String>),
+    /// As `Scopes`, and the token must be one the person made for themselves or
+    /// their bot: an application they allowed cannot do this for them.
+    OwnToken(Vec<String>),
     /// Any valid token may call it, whatever its scopes.
     AnyToken,
     /// No token may call it: it takes an interactive session.
@@ -79,6 +85,8 @@ enum Rule {
     Read,
     /// `<domain>:write`.
     Write,
+    /// `<domain>:write`, and no application's token.
+    Own,
     /// All of the scopes named.
     With(&'static [&'static str]),
     Any,
@@ -96,6 +104,7 @@ pub fn access_for(path: &str) -> Option<Access> {
     Some(match rule {
         Read => Access::Scopes(vec![format!("{domain}:read")]),
         Write => Access::Scopes(vec![format!("{domain}:write")]),
+        Own => Access::OwnToken(vec![format!("{domain}:write")]),
         With(scopes) => Access::Scopes(scopes.iter().map(|scope| (*scope).to_owned()).collect()),
         Any => Access::AnyToken,
         Session => Access::SessionOnly,
@@ -251,7 +260,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.ask.v1.ComplimentService", &[
         ("GetRound", Read, SignedIn),
         // Deliberately without the wallet scope: finishing a round pays its small
-        // reward into the caller's own account, and nothing can be spent here.
+        // reward into the caller's own account, and nothing can be spent here. The
+        // server owes it for the votes, which the scope's words name; no call collects it.
         ("Vote", Write, SignedIn),
         ("SkipPoll", Write, SignedIn),
         ("ShufflePoll", Write, SignedIn),
@@ -409,6 +419,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteApp", Session, SignedIn),
         ("RotateClientSecret", Session, SignedIn),
         ("ListAppUsers", Session, SignedIn),
+        ("ListAppWebhookHosts", Session, SignedIn),
+        // The developer's act: neither is for whoever allows the application, with its token.
+        ("ProveAppWebhookHost", Own, SignedIn),
     ]),
     ("tokuly.dev.v1.AuthorizationService", &[
         // The card everybody sees, the application's own included.
@@ -448,6 +461,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteWebhook", Write, SignedIn),
         ("RotateWebhookSecret", Write, SignedIn),
         ("PingWebhook", Write, SignedIn),
+        ("ProveWebhookHost", Own, SignedIn),
         ("ListDeliveries", Read, SignedIn),
         ("GetDelivery", Read, SignedIn),
         ("ReplayDelivery", Write, SignedIn),
@@ -722,15 +736,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetLeaderboard", Read, SignedIn),
         ("GetRecap", Read, SignedIn),
     ]),
-    // Location history from before Tokuly is more sensitive than live
-    // footprints: only the apps themselves bring it in, never a token.
+    // Location history from before Tokuly: bringing it in is a power of its
+    // own, which the words of `geo:write` do not say. A token finds only what
+    // its own access brought in; who else sees it is the person's decision.
     ("tokuly.geo.v1.ImportService", &[
-        ("StartImport", Session, SignedIn),
-        ("GetImport", Session, SignedIn),
-        ("ListImports", Session, SignedIn),
+        ("StartImport", With(&["geo:import"]), SignedIn),
+        ("GetImport", With(&["geo:import"]), SignedIn),
+        ("ListImports", With(&["geo:import"]), SignedIn),
         ("SetImportShared", Session, SignedIn),
-        ("CancelImport", Session, SignedIn),
-        ("UndoImport", Session, SignedIn),
+        ("CancelImport", With(&["geo:import"]), SignedIn),
+        ("UndoImport", With(&["geo:import"]), SignedIn),
     ]),
     ("tokuly.geo.v1.TripService", &[
         ("StartTrip", Write, SignedIn),
@@ -851,6 +866,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("CreateNote", Write, SignedIn),
         ("DeleteNote", Write, SignedIn),
         ("SetNoteVisibility", Write, SignedIn),
+        ("AskBotAgain", Write, SignedIn),
         ("PinNote", Write, SignedIn),
         ("UnpinNote", Write, SignedIn),
         ("GetNote", Read, Guest),
@@ -1222,10 +1238,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Which friends are on air, friends-only streams included.
         ("ListFriendStreams", With(&["live:read", "social:read"]), SignedIn),
         // The stream key and the ingest URLs that carry it.
-        ("GetIngestInfo", Session, SignedIn),
-        ("RotateStreamKey", Session, SignedIn),
+        ("GetIngestInfo", With(&["live:broadcast"]), SignedIn),
+        ("RotateStreamKey", With(&["live:broadcast"]), SignedIn),
         // Going on air.
-        ("StartStream", Session, SignedIn),
+        ("StartStream", With(&["live:broadcast"]), SignedIn),
         ("EndStream", Write, SignedIn),
         ("SetReminder", Write, SignedIn),
         // Puts the account into the audience; the answer carries no playback token.
@@ -1233,7 +1249,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         // Who is watching.
         ("ListViewers", Read, SignedIn),
         // Ends the stream and sends its whole audience to someone else's, which the words of `live:write` do not say.
-        ("RaidStream", Session, SignedIn),
+        ("RaidStream", With(&["live:broadcast"]), SignedIn),
         // Whose raids the caller's channel takes.
         ("GetRaidSettings", Read, SignedIn),
         ("SetRaidSettings", Write, SignedIn),
@@ -1584,8 +1600,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.quest.v1.MissionService", &[
         // Draws today's missions and pays claims already made, if needed.
         ("ListMissions", Read, SignedIn),
-        // Puts the reward's coins into the wallet.
-        ("ClaimMission", With(&["quest:write", "wallet:write"]), SignedIn),
+        // Collects coins for the person, which no scope's words name (docs/domains/dev.md).
+        ("ClaimMission", Session, SignedIn),
         ("RerollMission", Write, SignedIn),
     ]),
     ("tokuly.quest.v1.BadgeService", &[
@@ -1805,7 +1821,6 @@ mod tests {
     #[test]
     fn quest_spaces_and_shorts_follow_the_same_rules() {
         // Coins move only with the wallet scope.
-        assert_eq!(scopes("/tokuly.quest.v1.MissionService/ClaimMission"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.StreakService/RestoreStreak"), ["quest:write", "wallet:write"]);
         assert_eq!(scopes("/tokuly.quest.v1.MissionService/RerollMission"), ["quest:write"]);
         // Staff.
@@ -1832,13 +1847,9 @@ mod tests {
     }
 
     #[test]
-    fn live_streams_keep_their_keys_tokens_and_the_air_to_sessions() {
-        // The stream key, going on air, sending the audience away, widget tokens, appointing moderators.
+    fn live_streams_keep_widget_tokens_and_moderators_to_sessions() {
+        // Widget tokens, appointing moderators.
         for path in [
-            "/tokuly.live.v1.LiveStreamService/GetIngestInfo",
-            "/tokuly.live.v1.LiveStreamService/RotateStreamKey",
-            "/tokuly.live.v1.LiveStreamService/StartStream",
-            "/tokuly.live.v1.LiveStreamService/RaidStream",
             "/tokuly.live.v1.OverlayService/ListOverlays",
             "/tokuly.live.v1.OverlayService/CreateOverlay",
             "/tokuly.live.v1.OverlayService/UpdateOverlay",
@@ -1848,6 +1859,10 @@ mod tests {
             "/tokuly.live.v1.LiveChatService/RemoveModerator",
         ] {
             assert_eq!(access_for(path), Some(Access::SessionOnly), "{path}");
+        }
+        // The stream key, going on air and sending the audience on: what `live:write` says it cannot do.
+        for rpc in ["GetIngestInfo", "RotateStreamKey", "StartStream", "RaidStream"] {
+            assert_eq!(scopes(&format!("/tokuly.live.v1.LiveStreamService/{rpc}")), ["live:broadcast"], "{rpc}");
         }
         // Coins move only with the wallet scope, and what was paid is read with it.
         assert_eq!(scopes("/tokuly.live.v1.LiveGiftService/SendGift"), ["live:write", "wallet:write"]);
@@ -1927,6 +1942,32 @@ mod tests {
         assert_eq!(scopes("/tokuly.dev.v1.WebhookService/CreateWebhook"), ["dev:write"]);
     }
 
+    /// Every named power (not `read` or `write`) and exactly the RPCs it opens,
+    /// written out a second time: one moved to another power, or into one, is
+    /// noticed here and not by a person who agreed to something else.
+    #[test]
+    fn every_named_power_opens_exactly_these_rpcs() {
+        let expected = [
+            ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
+            ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+        ];
+        let mut expected: Vec<(String, String)> = expected
+            .iter()
+            .flat_map(|(scope, service, methods)| {
+                methods.split_whitespace().map(move |method| (scope.to_string(), format!("/tokuly.{service}/{method}")))
+            })
+            .collect();
+        let mut opened: Vec<(String, String)> = Vec::new();
+        for (path, access) in classified() {
+            let Access::Scopes(needed) = access else { continue };
+            let named = needed.iter().filter(|scope| !scope.ends_with(":read") && !scope.ends_with(":write"));
+            opened.extend(named.map(|scope| (scope.to_string(), path.clone())));
+        }
+        expected.sort();
+        opened.sort();
+        assert_eq!(opened, expected);
+    }
+
     /// What stays closed to every token, written out a second time: an RPC is
     /// opened by taking its name off here as well, so not by a slip in the table.
     #[test]
@@ -1947,7 +1988,11 @@ mod tests {
                  GetEncryptedAttachments ListUnsent",
             ),
             ("dev.v1.TokenService", "CreateToken ListTokens RevokeToken"),
-            ("dev.v1.AppService", "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers"),
+            (
+                "dev.v1.AppService",
+                "CreateApp UpdateApp GetApp ListApps DeleteApp RotateClientSecret ListAppUsers \
+                 ListAppWebhookHosts",
+            ),
             (
                 "dev.v1.AuthorizationService",
                 "GetConsent ApproveAuthorization DenyAuthorization GetDeviceConsent ApproveDevice DenyDevice \
@@ -1972,7 +2017,7 @@ mod tests {
             ),
             ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
             ("geo.v1.DropService", "CreateDrop DeleteDrop"),
-            ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
+            ("geo.v1.ImportService", "SetImportShared"),
             ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
             (
                 "identity.v1.AuthService",
@@ -1989,11 +2034,11 @@ mod tests {
                  ListDataExports ListConnections BeginConnection FinishConnection DeleteConnection AgreeToTerms",
             ),
             ("notify.v1.PushService", "RegisterDevice UnregisterDevice ListDevices"),
-            ("live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
             ("live.v1.LiveChatService", "AddModerator RemoveModerator"),
             ("live.v1.OverlayService", "ListOverlays CreateOverlay UpdateOverlay DeleteOverlay RotateOverlayToken"),
             ("wallet.v1.WalletService", "StartPurchase ConfirmPurchase CancelPurchase SetSpendingLimit"),
             ("wallet.v1.EarningsService", "RequestPayout CancelPayoutRequest"),
+            ("quest.v1.MissionService", "ClaimMission"),
             ("community.v1.CommunityModerationService", "RevealAuthor"),
             ("spaces.v1.SpaceService", "CreateSpace StartSpace JoinSpace RespondToStageInvite"),
             ("spaces.v1.HangoutService", "JoinHangout"),
@@ -2014,6 +2059,20 @@ mod tests {
         let opened: Vec<_> = expected.iter().filter(|path| !closed.contains(path)).collect();
         let added: Vec<_> = closed.iter().filter(|path| !expected.contains(path)).collect();
         assert!(opened.is_empty() && added.is_empty(), "opened to tokens: {opened:?}; closed to them: {added:?}");
+    }
+
+    /// What an application cannot do for the person who allowed it, though their own token can.
+    #[test]
+    fn only_a_persons_own_token_has_a_host_proved() {
+        let own: Vec<_> = classified().filter(|(_, access)| matches!(access, Access::OwnToken(_))).collect();
+        let needs = || Access::OwnToken(vec!["dev:write".into()]);
+        assert_eq!(
+            own,
+            [
+                ("/tokuly.dev.v1.AppService/ProveAppWebhookHost".to_owned(), needs()),
+                ("/tokuly.dev.v1.WebhookService/ProveWebhookHost".to_owned(), needs()),
+            ]
+        );
     }
 
     #[test]

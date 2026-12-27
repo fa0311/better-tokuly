@@ -34,7 +34,7 @@ async fn the_store_meets_the_storage_contract() {
         let (app, db, keys) = (&app, db.clone(), keys.clone());
         async move {
             empty(app).await;
-            OAuthStore::new(db, keys)
+            OAuthStore::new(db, keys, Default::default())
         }
     })
     // Spawned tasks: the atomicity checks race.

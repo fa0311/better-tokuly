@@ -74,6 +74,12 @@ their ghost rule.
   (`ListPlaceSuggestions`; `CreatePlace` or `DismissPlaceSuggestion` retire one; someone else's is
   `SUGGESTION_NOT_FOUND`). One import queued or reading per account; limits on points, cells, visits and suggestions
   fail with `IMPORT_TOO_LARGE`. `DeleteHistory` with footprints also deletes imported cells first reached in range.
+  A token brings history in with `geo:import`, a scope of its own that no bot holds (the upload itself takes
+  `media:write`). `geo_imports.access_id` is the access that started an import: a token lists, follows, cancels and
+  undoes only its own access's (`IMPORT_NOT_FOUND` otherwise), and the same file from another access is an import of its
+  own. The person, in a session, has them all and sees what brought each in (`Import.brought_in_by`); an import stays
+  when the access that started it ends. Only the person shows one to friends (`SetImportShared`, and `shared` in
+  `StartImport`: `SESSION_REQUIRED`). The limits are the account's, whatever starts the import.
 
 ### Ghost mode: what a viewer may learn
 
@@ -219,6 +225,20 @@ nobody else is: "gone" says that something was there.
 | the account is suspended or deleted | removed | `trip_gone`; with a deleted friend a trip towards them goes from its traveller too |
 | the plan is left, declined or gone | stays | `trip_gone` |
 | the history is deleted | stays | `trip_gone` for one still in its plan's list |
+
+**The open page of a live share** (`/share/<token>`) has no viewer Tokuly knows: the link is a grant of its own. It is
+over for everybody at once, and says so in place of the map, when nobody may have the person on a map any more or the
+grant itself ends. One function says it (`Geo::tell_shares_over`); a link of a suspended or deleted account opens
+nothing from that moment, and an open page's stream looks again every 30 seconds in case it was not told.
+
+| Cause | The open page |
+|---|---|
+| the account is suspended | over, for good: a lifted ban does not open it again |
+| the account is deleted | over; one whose deletion is only scheduled is on friends' maps still, and on the page |
+| the share is switched off, or its time is up | over |
+| the person stops sharing | the pin where it was, paused, as friends have it |
+| ghost mode, for everybody or for some | goes on: whoever makes a link shows their position to those who have it |
+| a friendship ends, a block | goes on: nobody knows who has the page open. The person can switch the share off |
 
 A circle decides about posts, drops and stories, not about pins and trips: leaving one takes those away
 ([below](#what-leaves-a-map-says-so)).
@@ -686,13 +706,13 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 
 - `identity.user.deleted` — every row about the user goes (places with their photos and search documents, visits,
   nights, cells, trips, alerts, SOS, shares, ghost rules, bumps), their raw points in ClickHouse, live state and
-  geoindex entry; live shares end; they leave other people's active SOS.
+  geoindex entry; live shares [end](#losing-sight-is-told); they leave other people's active SOS.
 - `identity.user.privacy_changed` — rebuilds the cached context, closes the open visit
   and drops pending distance when `record_history` was switched off, and re-pushes the pin to friends.
 - `identity.user.status_changed`, `identity.user.updated` — rebuilds the cached context and re-pushes the pin.
 - `identity.user.created` — stores that friends see nothing yet (above; what they see does not wait for it).
-- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, off the geoindex, out of
-  gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
+- `identity.user.banned` / `identity.user.unbanned` — banned: removal pushed to friends, live shares ended, off
+  the geoindex, out of gatherings, samples ignored; unbanned: the pin is pushed again. A position that is being recorded at that moment does
   not hold the removal up, of the pin or from a gathering that is on a map, and brings nothing back: the index and the
   gathering's rows are cleared under the account's pipeline lock, after it, and news of a visit or a share goes by the
   rows of the moment it is told (`tokuly_geo::sight`).
@@ -762,7 +782,7 @@ A friend who stops sharing is pushed as a pin that says so, where they were last
 
 Topic `share:<token>` is deliberately unguarded: the 32-character token is the capability, and the kind is declared
 open to anyone (`TopicGuards::open_to_anyone`), so its viewers follow it on servers that keep guests out too. When a share ends
-(revoked, expired, account deleted) its topic is closed after `location_removed_user_id`.
+([causes](#losing-sight-is-told)) its topic is closed after `location_removed_user_id`.
 
 ## Notifications
 

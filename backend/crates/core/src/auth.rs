@@ -959,6 +959,7 @@ mod tests {
         ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: Uuid::now_v7(),
             app_id: None,
             scopes: Scopes::new(scopes.iter().copied()),

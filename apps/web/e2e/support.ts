@@ -231,6 +231,14 @@ export async function mailpitIsUp(request: APIRequestContext): Promise<boolean> 
   }
 }
 
+/** The address the API under test goes by, which it names in links. */
+async function ownOrigin(request: APIRequestContext): Promise<string> {
+  // The issuer is the API's public address (RFC 8414).
+  const metadata = await request.get("/api/.well-known/oauth-authorization-server");
+  expect(metadata.ok(), "the API says its public address").toBe(true);
+  return new URL(((await metadata.json()) as { issuer: string }).issuer).origin;
+}
+
 /**
  * For tests of what the API makes of an address of its own (the cards of links and shares, oEmbed):
  * the origin both the web under test and the API go by. An API started for another web (a
@@ -240,10 +248,7 @@ export async function mailpitIsUp(request: APIRequestContext): Promise<boolean> 
  */
 export async function needsOwnOrigin(request: APIRequestContext): Promise<string> {
   const web = new URL(base.info().project.use.baseURL ?? "").origin;
-  // The issuer is the API's public address (RFC 8414).
-  const metadata = await request.get("/api/.well-known/oauth-authorization-server");
-  expect(metadata.ok(), "the API says its public address").toBe(true);
-  const own = new URL(((await metadata.json()) as { issuer: string }).issuer).origin;
+  const own = await ownOrigin(request);
   if (process.env.CI) expect(own, "the API's public address is the web's").toBe(web);
   base.skip(own !== web, `needs an API started for this web: it goes by ${own}, the web by ${web}`);
   return own;
@@ -264,17 +269,21 @@ export async function mailedVerificationToken(
   return new URL(await mailedLink(request, to, options)).searchParams.get("token") ?? "";
 }
 
-/** The newest link to `path` mailed to `to`, whole; as `mailedVerificationToken` finds it. */
+/**
+ * The newest link to `path` mailed to `to`, whole; as `mailedVerificationToken` finds it. Only a link to the API under
+ * test is its mail: several may share one mailbox on a machine, and all of them write to the admin's address.
+ */
 export async function mailedLink(
   request: APIRequestContext,
   to: string,
   { path = "verify-email", mails = 1 }: { path?: string; mails?: number } = {},
 ): Promise<string> {
+  const own = await ownOrigin(request);
   let address = "";
   await expect(async () => {
     const found = (await (
       await request.get(`${MAILPIT}/api/v1/search`, {
-        params: { query: `to:${to}`, limit: 5 },
+        params: { query: `to:${to}`, limit: 50 },
       })
     ).json()) as { messages: { ID: string }[] };
     expect(found.messages.length, `${mails} mails to ${to}`).toBeGreaterThanOrEqual(mails);
@@ -285,7 +294,7 @@ export async function mailedLink(
       const link = new RegExp(`https?://[^\\s/]+/${path}\\?token=[\\w.~%-]+`).exec(
         message.Text ?? "",
       );
-      if (link) {
+      if (link && new URL(link[0]).origin === own) {
         address = link[0];
         return;
       }
@@ -338,6 +347,17 @@ export async function signInAs(page: Page, account: Account): Promise<void> {
   await page.addInitScript(() => {
     if (window.top === window) window.localStorage.setItem("tokuly.signedIn", "1");
   });
+}
+
+/** Signs the browser in once: a later page load finds what the app itself left. */
+export async function signInOnce(page: Page, account: Account) {
+  const response = await page.request.post("/api/tokuly.identity.v1.AuthService/SignIn", {
+    data: { identifier: account.handle, password: PASSWORD },
+    headers: OF_THE_WEB,
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.goto("/login");
+  await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
 }
 
 /** The live map has found where it opens, drawn it and named it, and is not on its way elsewhere. */

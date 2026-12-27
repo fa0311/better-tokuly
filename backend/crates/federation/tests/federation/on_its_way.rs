@@ -324,12 +324,13 @@ async fn a_deletion_does_not_wait_for_the_note_that_is_being_sent() {
 
 async fn show(ctx: &Ctx, user: &TestUser, note: Uuid, visibility: &str) {
     ctx.notes("SetNoteVisibility", user, json!({ "noteId": note, "visibility": visibility })).await;
-    ctx.fed.note_reach_changed(note, user.id).await.unwrap();
+    ctx.fed.note_reach_changed(note, user.id, changed()).await.unwrap();
 }
 
-/// Everyone's again right after its deletion was taken: it is not to arrive before that is done.
+/// Everyone's again right after its deletion was taken: it is another object there, which waits for nothing said of the
+/// one before, and the second `Delete` of that one is still sent.
 #[tokio::test]
-async fn a_note_that_comes_back_waits_for_its_last_deletion() {
+async fn a_note_that_comes_back_does_not_wait_for_what_was_said_of_it_before() {
     let ctx = start().await;
     let (yui, remote) = asking(&ctx).await;
     let note = ctx.post(&yui, "おしらせ", "VISIBILITY_PUBLIC").await;
@@ -337,35 +338,17 @@ async fn a_note_that_comes_back_waits_for_its_last_deletion() {
     attempt(&ctx, &yui).await;
     show(&ctx, &yui, note, "VISIBILITY_FRIENDS").await;
     attempt(&ctx, &yui).await;
-    // Two minutes later: the first is long done with, the second still to come.
-    sqlx::query("UPDATE federation_deliveries SET sent_at = sent_at - interval '2 minutes' WHERE note_id = $1")
-        .bind(note)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
     show(&ctx, &yui, note, "VISIBILITY_PUBLIC").await;
     attempt(&ctx, &yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete"]);
-    let after_the_second: bool = sqlx::query_scalar(
-        "SELECT c.retry_at >= d.retry_at + interval '1 minute' FROM federation_deliveries c JOIN federation_deliveries d USING (note_id)
-         WHERE c.note_id = $1 AND c.kind = 'create' AND c.generation = 2 AND d.kind = 'delete'",
-    )
-    .bind(note)
-    .fetch_one(&ctx.app.core.db)
-    .await
-    .unwrap();
-    assert!(after_the_second);
-    // The second is still sent, though the note is everyone's again, and the note only a minute after it.
+    assert_eq!(told(&remote), ["Create", "Delete", "Create"]);
     ctx.time_passes(&yui).await;
     attempt(&ctx, &yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete", "Delete"]);
-    ctx.time_passes(&yui).await;
-    attempt(&ctx, &yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete", "Delete"]);
-    ctx.time_passes(&yui).await;
-    ctx.all_is_worked_through(&yui).await;
-    attempt(&ctx, &yui).await;
-    assert_eq!(told(&remote), ["Create", "Delete", "Delete", "Create"]);
+    assert_eq!(told(&remote), ["Create", "Delete", "Create", "Delete"]);
+    let first = format!("{HERE}/ap/notes/{note}");
+    let about: Vec<Value> =
+        remote.activities().iter().filter(|a| a["object"].is_object()).map(|a| a["object"]["id"].clone()).collect();
+    let about = &about[about.len() - 4..];
+    assert_eq!(about, [json!(first), json!(first), json!(format!("{first}/2")), json!(first)]);
     assert!(ctx.pending(&yui).await.is_empty());
     assert_eq!(held(&ctx, note).await, 1);
     let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM graphile_worker._private_jobs WHERE key = $1")

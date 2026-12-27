@@ -19,7 +19,6 @@ use std::{
 use parking_lot::RwLock;
 use tokuly_core::{
     events::Event,
-    host::Host,
     outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
     prelude::*,
 };
@@ -133,34 +132,6 @@ fn notification_data(request: &NotificationRequest) -> serde_json::Value {
 }
 
 impl Dev {
-    /// Whether one more delivery may go to the host of `url` on behalf of
-    /// `owner` this minute. All webhooks about one person (their bots' and
-    /// those of the applications they use included) share the budget per host, so that subscribing many of
-    /// them to a busy event cannot turn Tokuly into a flood aimed at
-    /// somebody's server. Events over the budget are dropped, not queued.
-    async fn within_delivery_budget(&self, owner: Uuid, url: &str) -> AppResult<bool> {
-        if self.cfg.webhook_rate_per_minute == 0 {
-            return Ok(true);
-        }
-        // The host alone: another port of it is the same machine.
-        let host = url::Url::parse(url).ok().and_then(|url| Host::of(&url)).map(|host| host.to_string());
-        let host = host.unwrap_or_default();
-        match self
-            .core
-            .cache
-            .rate_limit(
-                &format!("dev-webhook-out:{owner}:{host}"),
-                self.cfg.webhook_rate_per_minute,
-                Duration::from_secs(60),
-            )
-            .await
-        {
-            Ok(()) => Ok(true),
-            Err(e) if e.code == connectrpc::ErrorCode::ResourceExhausted => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
-
     /// The event types somebody subscribes to, from memory when recent.
     async fn subscribed_types(&self) -> AppResult<Arc<HashSet<String>>> {
         if let Some(types) = self.subscribed.fresh() {
@@ -209,17 +180,13 @@ impl Dev {
             #[derive(sqlx::FromRow)]
             struct Subscription {
                 id: Uuid,
-                url: String,
                 #[sqlx(flatten)]
                 holder: Holder,
-                /// The person behind the account.
-                owner: Uuid,
             }
             let subscriptions: Vec<Subscription> = sqlx::query_as(
-                "SELECT w.id, w.url, h.account_id, h.consent_id, h.token_id, COALESCE(u.bot_owner_id, u.id) AS owner
+                "SELECT w.id, h.account_id, h.consent_id, h.token_id
                  FROM dev_webhook_holders h
                  JOIN dev_webhooks w ON w.holder_id = h.id
-                 JOIN users u ON u.id = h.account_id
                  WHERE h.account_id = ANY($1) AND w.status = 'active' AND w.event_types @> ARRAY[$2]",
             )
             .bind(&accounts)
@@ -227,16 +194,12 @@ impl Dev {
             .fetch_all(&self.core.db)
             .await?;
             let payload = envelope(event.id, event_type.name, event.occurred_at, data);
-            for Subscription { id, url, holder, owner } in subscriptions {
+            for Subscription { id, holder } in subscriptions {
                 let hears = match heard.entry(holder) {
                     Entry::Occupied(known) => known.into_mut(),
                     Entry::Vacant(new) => new.insert(self.hears(&holder).await?),
                 };
                 if !hears.allows(event_type) {
-                    continue;
-                }
-                if !self.within_delivery_budget(owner, &url).await? {
-                    tracing::debug!(webhook_id = %id, "webhook delivery dropped: too many events for this host in a minute");
                     continue;
                 }
                 if self.queue_delivery(id, event.id, event_type.name, &payload, None).await?.is_some() {

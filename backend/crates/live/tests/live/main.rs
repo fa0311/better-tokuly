@@ -14,4 +14,5 @@ mod reconciler;
 mod revocation;
 mod rewinding;
 mod standing;
+mod stream_keys_migration;
 mod streams;

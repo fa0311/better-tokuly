@@ -322,8 +322,8 @@ impl Quest {
             let memo = serde_json::json!({ "level": reached });
             match ledger_tx::grant(&mut tx, user_id, amount, "quest.level_up", &key, &memo).await {
                 Ok(_) => coins += amount,
-                // A bot levels up without coins.
-                Err(e) if e.reason == ledger::NOT_FOR_BOTS => {}
+                // A bot levels up without coins, and so does an account erased meanwhile.
+                Err(e) if ledger::has_no_wallet(&e) => {}
                 Err(e) => return Err(e),
             }
         }

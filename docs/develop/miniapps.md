@@ -112,6 +112,7 @@ and [redeems the code](#authorising) itself.
 | `BUSY` | Another sheet is open, or the person said no a moment ago. |
 | `TOKEN_REFUSED` | The code was not redeemed: its 60 seconds ran out, or the application has a client secret and its server has to redeem it. The message says which. |
 | `INSUFFICIENT_SCOPE` | The token lacks the RPC's scope: name it in `authorize`. |
+| `OWN_TOKEN_REQUIRED` | No application's token may do this, only a session or a token the person made themselves. |
 | `SESSION_REQUIRED` | No token may do this, only the person in Tokuly ([what stays closed](#scopes-and-consent)). |
 | `TOKEN_INVALID` | The token ran out, or [the consent it came from ended](#scopes-and-consent) or lost a scope it carries. A typed client authorises again by itself; after `session.fetch`, call `authorize`. |
 | `RATE_LIMITED` | Too many calls in a short time. Wait, then try again. |
@@ -368,6 +369,7 @@ have, and three of the mini app's own.
 | `friends` | the bridge's `pickFriends` |
 | `account` | a token that tells who the person is, by their ID for this mini app, and opens no RPC |
 | `<domain>:read`, `<domain>:write` | the RPCs of that domain, as for every application; writing includes reading |
+| `<domain>:<name>` (`live:broadcast`) | what the domain's `write` leaves out; includes neither of the two |
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.

@@ -23,6 +23,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useColumnNavigate } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { readCardAgain, useIsDeleted } from "./api";
+import { BotAnswer } from "./bot-answer";
 import { ChannelChip } from "./channels-chip";
 import { attachmentImage, ImageGrid, isVideo, NoteVideo } from "./media";
 import { NoteActions, NoteMenu, noteSubject } from "./note-actions";
@@ -244,7 +245,7 @@ function ReplyContext({ note }: { note: notes.Note }) {
 }
 
 /**
- * What a note says: text, media, stamp, link preview, quoted note, place.
+ * What a note says: text, media, stamp, link preview, quoted note, what Tokuly Bot answered, place.
  * A note marked sensitive keeps all of it behind a tap.
  */
 export function NoteBody({
@@ -337,6 +338,7 @@ export function NoteBody({
         />
       )}
       {!embedded && note.quote && <QuoteEmbed quote={note.quote} />}
+      {!embedded && note.botAnswer && <BotAnswer noteId={note.id} answer={note.botAnswer} />}
       {note.place?.name && (
         <p className="flex max-w-full text-sm">
           <PlaceLink

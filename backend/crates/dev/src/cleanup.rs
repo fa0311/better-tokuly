@@ -3,6 +3,7 @@
 //! report subject for applications; the personal data export.
 use async_trait::async_trait;
 use tokuly_core::{
+    api_tokens::Left,
     events::Event,
     export::DataExporter,
     outbound::{self, Localized, NotificationRequest},
@@ -89,8 +90,7 @@ impl Dev {
     /// the database; this makes it permanent, so lifting the ban does not
     /// revive them.)
     pub async fn on_user_banned(&self, user_id: Uuid, banned_at: Time) -> AppResult<()> {
-        self.revoke_tokens_created_by(user_id, "banned", Some(banned_at)).await?;
-        self.revoke_tokens_of(user_id, "banned", Some(banned_at)).await?;
+        self.revoke_account_tokens(user_id, "banned", Some(banned_at), None).await?;
         let apps: Vec<Uuid> =
             sqlx::query_scalar(
                 "SELECT DISTINCT client_id::uuid FROM dev_oauth_consents WHERE subject = $1::text AND to_timestamp(granted_at_ns / 1e9) <= $2",
@@ -100,7 +100,18 @@ impl Dev {
                 .fetch_all(&self.core.db)
                 .await?;
         for app_id in apps {
-            self.revoke_authorization(app_id, user_id).await?;
+            self.revoke_authorization(app_id, user_id, None).await?;
+        }
+        // The applications they own are suspended with them.
+        let owned: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM dev_apps WHERE owner_id = $1 ORDER BY id")
+            .bind(user_id)
+            .fetch_all(&self.core.db)
+            .await?;
+        for app_id in owned {
+            let mut tx = self.core.db.begin().await?;
+            sqlx::query("SELECT 1 FROM dev_apps WHERE id = $1 FOR UPDATE").bind(app_id).execute(&mut *tx).await?;
+            self.end_access_of_app(&mut tx, app_id, Left::Suspended, None).await?;
+            tx.commit().await?;
         }
         self.judge_afresh(user_id).await
     }
@@ -137,6 +148,7 @@ impl Dev {
     pub async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         self.forget_account_tokens(user_id).await?;
         self.remove_account_grants(user_id).await?;
+        self.revoke_account_tokens(user_id, "account_deleted", None, Some(user_id)).await?;
         let bots: Vec<Uuid> =
             sqlx::query_scalar("SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL")
                 .bind(user_id)
@@ -167,6 +179,7 @@ impl Dev {
             "dev_mini_app_uses WHERE user_id",
             "dev_developer_modes WHERE user_id",
             "dev_webhook_holders WHERE account_id",
+            "dev_webhook_destinations WHERE account_id",
             "dev_tokens WHERE user_id",
             "dev_tokens WHERE created_by",
         ] {
@@ -209,6 +222,7 @@ impl Dev {
         )
         .subject(SubjectType::SUBJECT_TYPE_APP, app_id);
         outbound::notify(&mut *tx, &notice).await?;
+        self.end_access_of_app(&mut tx, app_id, Left::Suspended, None).await?;
         tx.commit().await?;
         self.forget_app_tokens(app_id).await
     }
@@ -318,8 +332,8 @@ impl DataExporter for DevExporter {
             ).await?,
             "webhooks": section(
                 "SELECT jsonb_build_object('id', w.id, 'account_id', h.account_id, 'made_by_application', p.name, 'made_with_token', t.name, 'url', w.url, 'description', w.description, 'event_types', w.event_types, 'status', w.status,
-                        'created_at', w.created_at)
-                 FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id
+                        'created_at', w.created_at, 'host_proved_at', d.proved_at)
+                 FROM dev_webhooks w JOIN dev_webhook_holders h ON h.id = w.holder_id LEFT JOIN dev_webhook_destinations d ON d.id = w.destination_id
                  LEFT JOIN dev_tokens t ON t.id = h.token_id
                  LEFT JOIN dev_oauth_consents c ON c.listed_id = h.consent_id LEFT JOIN dev_apps p ON p.id::text = c.client_id
                  WHERE h.account_id = $1 OR h.account_id IN (SELECT b.user_id FROM dev_bots b JOIN users u ON u.id = b.user_id WHERE u.bot_owner_id = $1 AND b.deleted_at IS NULL) ORDER BY w.id"

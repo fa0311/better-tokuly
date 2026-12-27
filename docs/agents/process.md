@@ -68,10 +68,13 @@ Run `tools/agent/watchdog.sh`, then act on what it shows (what it checks of the 
 One agent per area, with the issues of that area in sequence, in its own worktree and build directory. Small
 issues of one area share a pull request (a section and `Closes #n` for each), together with the other small
 flaws the agent sees while it is there; a change in a risky area ([below](#reviewing-and-merging)) is alone in
-its pull request, so it can be read and, if wrong, taken back by itself. The brief begins with the rules themselves, whole
-(`tools/agent/brief.sh`, [`rules.md`](rules.md#rules-are-kept)), and then names the issues, the files
-to read, what the lead found in the code, the libraries and standards the lead found for it, the decisions
-already made, the checks and the report format. Agents run long commands in the foreground: a background command's
+its pull request, so it can be read and, if wrong, taken back by itself. The brief is written by `tools/agent/brief.sh`, never by hand: the rules themselves, whole
+([`rules.md`](rules.md#rules-are-kept)), and then a task of four sections, of which the script refuses any
+other: what the change decides, what must hold (at most five lines, each quoted from the issue,
+`docs/product.md` or an owner decision), what is not the agent's, and the facts (files to read, what the lead
+found, libraries and standards, decisions made). A line the lead cannot quote from a source is not a
+requirement yet: it goes to the owner, not into a brief. The report has a fixed form
+([`delegate-brief.md`](delegate-brief.md), [`review.md`](review.md#report)). Agents run long commands in the foreground: a background command's
 completion does not wake them.
 
 ## Reviewing and merging
@@ -95,6 +98,16 @@ completion does not wake them.
   reviewer delegate, as it does with its own) and merges it or returns it with the findings. Reason: a wrong
   audience or a wrong migration on `main` is found by the person it harmed, not by a test; a reader on every
   change near those areas made every change wait.
+- **A change is read once.** The reader follows [`review.md`](review.md#how-a-read-goes): one pass over the
+  lines that must hold, at most three small fixes, a report in the fixed form. If the change comes back, the
+  lead reads what changed since; there is no third read. A change that still does not hold then is the wrong
+  design: the lead rewrites it or takes the question to the owner.
+- **What a read found outside the change is weighed before it is an issue.** A reader files none; its report
+  lists them under `NEARBY`. The lead files one only when it can write three lines: who is harmed today, how
+  (reproduced, or only read), and what the fix costs everybody else. A fault that needs several accounts
+  acting together, a hostile server or a moment of a second, and costs one wrong number or one late notice, is
+  not filed. A fix that adds a refusal or a limit, or reaches several domains, goes to the owner first
+  ([above](#a-requirement-is-questioned-before-it-is-built)).
 - **A migration that deletes or clears what people entered for a feature that stays waits for the owner**
   ([`rules.md`](rules.md#talking-to-the-owner)). Data of a requirement that was removed is dropped with it.
 - **Everything else the author merges** as soon as the checks they chose pass:

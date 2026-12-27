@@ -73,7 +73,8 @@ complete dates.
 - A running streak is declared lost only a grace period after that midnight (events arrive a moment after they
   happen); read through the API, a streak past its deadline is already lost.
 - A lost streak can be restored for 24 hours by either friend, for coins, once per player and calendar month; it
-  forgives every date up to yesterday and gives both until tonight. A restore is an order stored, with the loss it is
+  forgives every date up to yesterday and gives both until tonight. It is ordered at the price the player was shown
+  (`expected_price`) or not at all (`PRICE_CHANGED`), and paid at that price whenever it is settled. A restore is an order stored, with the loss it is
   for, before any coins move; one transaction then charges the wallet (idempotent on the order) and restores the
   streak, or withdraws the order when there is nothing left to restore or it cannot be paid, which also gives the
   month's restore back. An order left unsettled is finished from wherever it is seen next (`RestoreStreak`,
@@ -88,6 +89,9 @@ that is the owning domain's setting, so a ranking kept here could go on showing 
 A season is a calendar month on each player's own calendar, finalized when it is over in every time zone, with a
 snapshot of XP and rank among friends who took part; the top third of each group wins the month's badge, first place
 in a group of three or more is a champion, groups of one have no contest.
+
+A mission's reward is claimed by the person, never by an application's token
+([why](dev.md#coins-a-token-brings-in)).
 
 Coins settle exactly once and are never lost: grants follow the change they reward, which records that they are owed
 (`paid_at` on a claimed mission, `bonus_paid_at`, `rewarded_level`); what is still owed is granted from every later

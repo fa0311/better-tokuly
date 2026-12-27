@@ -164,6 +164,14 @@ once ([frame delivery](#frame-delivery)). The clients' half:
    cannot bring the thing back. An answer to a mutation that writes the cache,
    and an add that first fetches what it adds, are reads too. Updates must be
    idempotent: add by ID, remove by ID, keep the higher version.
+
+   **Numbers of which a reader has their own** (what a block keeps out is not counted for them) are pushed as
+   everybody's, and a client shows them as far from the reader's as the last read said. A push that such numbers
+   are out of date (`…_outdated`) says that the distance is not right any more, so they are read again
+   (`readInTurn`), and while that read is on its way a push of the totals is **not** applied, neither now nor to
+   the answer: with the old distance it would show the reader a change they are not to hear of. The answer brings
+   the number and its distance from one moment and replaces both. It may have been made before what the push told
+   of, so a push that came meanwhile is one more read after it (`pushInTurn`), one for all of them.
 3. **A removed person leaves every feature.** A `friendRemovedUserId` push runs
    the same forgetters as the viewer's own block or unfriend (`seams/forget-user.ts`
    on both platforms, called from the friends feature); no feature listens for
@@ -231,6 +239,7 @@ The helpers, in `@tokuly/core/query`:
 | `pushAnswer(queryClient, keys, request, change)` | the same for one answer that changes several queries |
 | `readBeside(queryClient, key, read)` | a read whose answer goes wherever the thing is held (a note in every list): the answer with what was pushed to `key` meanwhile |
 | `readInTurn(queryClient, what, read)` | a push that says only that something is out of date (`…_outdated`): one read at a time, and one more for all that came meanwhile |
+| `pushInTurn(queryClient, what, apply)` | everybody's totals of such a thing: applied, or while `what` is being read one more read after it |
 | `holdNewest(queryClient, key, values)` | rule 5: values from an answer or a push into the store under `key` |
 | `heldOnceQuery(key, read, atOnce)` | rule 5: the store as a query, whose own read asks for the IDs it holds |
 | `heldValues(queryClient, key)` | rule 5 for a kind of the whole app: each value watched and let go by itself (accounts and channels: `@tokuly/core/identity/held`) |

@@ -25,7 +25,6 @@ import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
 import { ImageField } from "./image-field";
 import { Notice, type RevealedSecret, SecretDialog, Section, useSecretAction } from "./parts";
-import { allowedForBots } from "./scopes";
 import { TokenCard, type TokenDraft, TokenFormDialog } from "./tokens";
 import { UsagePanel } from "./usage";
 
@@ -473,7 +472,7 @@ function BotTokens({ botId }: { botId: string }) {
           title={t("bots.newTokenTitle")}
           lead={t("bots.newTokenLead")}
           onSubmit={create.run}
-          offered={allowedForBots}
+          offered={(scope) => scope.forBots}
         />
       )}
       <SecretDialog revealed={revealed} onClose={() => setRevealed(null)} />

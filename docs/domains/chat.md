@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0642`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0650`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -184,8 +184,9 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 5 names the pictures one sent that somebody shows Tokuly Bot, besides messages and all else others can ask it
-    about (the timetable and the pin on the map one shows them, with what one is doing and one's name, and the places one
+    Wording 6 names the notes one wrote that somebody asks Tokuly Bot below, besides messages, the pictures one sent that
+    somebody shows it, and all else others can ask it about (the timetable and the pin on the map one shows them, with
+    what one is doing and one's name, and the places one
     made), so a yes to an older one counts no more;
     the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
@@ -250,6 +251,26 @@ writing assistant and Tokuly Bot.
     gets none. Until then it cannot be forwarded or translated, and it goes along with no question.
   - Clients keep the later copy (`packages/core/src/chat/answer.ts`): the higher `answer_revision` of two that are being
     written, and never one that is being written over one that ended.
+
+- Asked in a note (`assist/notes.rs`): the bot answers a note that mentions it. The answer is a part of that note, which
+  the [notes](notes.md#behaviour) domain keeps and shows; here is who is answered, what is sent and how often.
+  - **Whether a note asks** (`Chat::asked_in_note`, asked as it is posted): what holds for a mention in a group. The bot
+    works here, the author has it and their AI assistant on, agreed to who receives it, may use the app, is in no block
+    with it and is no bot. All of it is asked again before anything is sent, and before the answer is handed over.
+  - **What is sent**: the question with its pictures, and the notes above it that everybody who sees the question sees
+    (notes says which), each only with the yes of its author and across no block (`Chat::ai_message_use_allowed`, as for
+    messages), labelled `asker`, `member1`, never by name. An earlier answer of the bot goes with its note while all
+    whose words it may repeat still say yes. A picture above is only named. The asker alone is told that notes were left
+    out; their authors are not asked, for there is no conversation to ask them in. Which notes go is told to notes before
+    they do (`NoteQuestions::reads`), so that the answer goes when one of them changes.
+  - **Everybody who sees the note reads the answer**, so as in a group it looks up nothing, remembers nothing and has no
+    instructions of a conversation.
+  - **Once**: a question is a row of `chat_bot_replies`, claimed before the service is asked: a message, or one
+    asking of a note (notes numbers them; it asks again only when the asker does). A note's row goes when the note is
+    deleted.
+  - It counts for the asker's hourly limit together with what they ask in chats. Each asking is one, with its pictures,
+    counted right before the AI service is asked: one refused before that counts for nothing.
+    The whole answer is handed over at its end; one that was cut off is a failure, not a part of an answer.
 
 - The pictures the bot is shown (`assist/sight.rs`): those of the question, those of the message it replies to, and in
   the bot's direct conversation those the asker sent without a word right before it (ten minutes). At most four.
@@ -435,7 +456,8 @@ disappearing messages, moderation.
   without their owner's name, so a case that screening opens about one goes the same way, and so does one about a stamp somebody made
   themselves and sent there. `chat_moderated` keeps what a case needs (the author, and who has been there) after the
   message and the group are gone, for as long as the case, which has no end; no RPC shows it, and an erased account is taken
-  out of it. A message is written down when it is reported or taken down; an upload, the group's picture and a
+  out of it and not written down again by a case opened later, which hides its author all the same: `src/moderated.rs` says
+  apart that the message hides its author and who that is. A message is written down when it is reported or taken down; an upload, the group's picture and a
   self-made stamp when they are sent, since they can be unsent before screening or a report asks. One that no case was
   asked about (`chat_moderated_asked`) is forgotten once the upload or the stamp is gone.
   Who joins after they opened a case is involved from then on. They matched nothing by it: what was said before is not shown to
@@ -466,11 +488,32 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
     does not exist in a secret talk: the server refuses it to everybody.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
-  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
-    and a picture, which the server would read. It is called by its members' names (`groupTitle` of
-    `@tokuly/core/chat`), and calls are not offered either: they are not end-to-end encrypted.
+  - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
+    a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.
   - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
     devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
+- **A group's name is read by its members' devices only** (`packages/secret-talk/src/name.ts`). It is an extension of the
+  MLS group's `GroupContext` (RFC 9420, section 13; type `0xF7A1`, of those for private use), changed by a
+  `GroupContextExtensions` proposal in a commit, so who joins gets it with the group. Our commits are private messages and
+  the group info of a welcome is encrypted, so it needs no key of its own. A group may have none; then, and on a device
+  that does not know it (a list before the keys are there, a notification), it is called by its members' names.
+  A device that was away when the name changed shows the one it knows until the group is opened there or changes again:
+  nothing is decrypted before.
+  - *What the server knows*: that there is a name, when it changed and by whom, which is a line in the timeline
+    (`GROUP_RENAMED` with no text; who it names is the server's word, as in every such line). Every name takes the same
+    number of bytes. A commit says a digest of the name it leads to (`CommitRequest.name_digest`): SHA-256 over it and 32
+    random bytes, so names cannot be tried against it.
+  - *Who changes it*: the owner and admins, as in an ordinary group. The server takes another digest from nobody else, by
+    the role at that moment, which a device that reads the commit later could not know; and each device compares the digest
+    with the group it gets, and follows no commit that says something else, as with `device_ids`.
+  - *A group that starts over* keeps it, from a device that knows it. When one started it over that does not, any that does
+    puts it back: the server has the digest of the last one, so an old name does not come back.
+  - *Who is gone does not learn it*: a commit is encrypted for the epoch it is made in, so one that names the group is
+    refused (`GROUP_CHANGED`) while a device is in it that does not belong there.
+  - *Apps from before there were names* say so in their leaf and KeyPackages. The standard lets such a device be in no
+    group with the extension: while one is in the group it takes no name (`SECRET_NAME_NOT_YET`), and into a group that
+    has one it comes once its app is updated. Until then each of the others asks for its KeyPackage every ten minutes at
+    most (`NAMELESS_MS`): claims are limited per hour, and somebody else may need them.
 - **Whoever is gone reads nothing that is said after.** The server refuses a message while the MLS group holds a device
   that does not belong in it, because its person left or was removed or its session ended, and a commit that leaves one in
   (`GROUP_CHANGED`). The sender's device then takes it out and sends again, unseen. It is RFC 9420's rule for a proposal
@@ -649,7 +692,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the app goes to the background; what an app that was ended still showed goes at its next start, and so does the copy handed to another app from the viewer. Android gives an app as
   little as 192 MB, so a file crosses to JavaScript a MiB at a time, a part of an upload is cut out the same way, and a
   player of a file as it was recorded buffers 32 MiB of it (`RECORDED_BUFFER`).
-- **Later phases.** Mini-app cards, and a name for a group that only its members can read.
+- **Later phases.** Mini-app cards.
 
 ## For other domains
 
@@ -715,6 +758,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
   tombstone; a group using it as icon loses it.
+- `notes.note.asked` — queues the answer of Tokuly Bot to the note; `notes.note.deleted` — what is kept about having
+  answered it goes.
 - `admin.content.removed` — `SUBJECT_TYPE_CHAT_MESSAGE`: the message is deleted for everyone (`moderated`); other
   subject types are ignored.
 
@@ -775,6 +820,7 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
 - Job `chat.bot_reply` — queued with a message that addresses Tokuly Bot, and answers it; claims the message first so
   that a job that runs twice answers nothing twice, then writes the answer or posts a fixed text (limit reached, assistant off, AI failed). A process that stops gives an answer
   three seconds to end by itself, then ends it as interrupted.
+- Job `chat.bot_note` — queued by `notes.note.asked`, and answers that note; claims it first in the same way.
 - Job `chat.bot_answers` (every 10 seconds) — ends as interrupted the answers nobody has written on for 15 seconds: their
   process was killed.
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.

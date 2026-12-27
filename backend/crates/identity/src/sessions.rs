@@ -108,6 +108,15 @@ pub(crate) enum Presented {
     Spent,
 }
 
+/// The session a sign-out names.
+pub(crate) struct NamedSession {
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+    /// It was named by a token the account could go on with, which may speak for all of its
+    /// sessions. A replaced one that no refresh takes any more ends its own and no other.
+    pub vouches: bool,
+}
+
 /// What a session's row knows of its refresh tokens.
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct TokenState {
@@ -515,6 +524,19 @@ impl Identity {
         .bind(hashes)
         .fetch_all(&self.core.db)
         .await?)
+    }
+
+    /// The live session a sign-out without a valid access token ends: that of
+    /// `token`, current or replaced. One that names none is no error and no
+    /// replay (RFC 7009, 2.2): whoever signs out gives the session up.
+    pub(crate) async fn signed_out_by(&self, token: &str, meta: &ClientMeta) -> AppResult<Option<NamedSession>> {
+        if token.is_empty() {
+            return Ok(None);
+        }
+        let tokens = [token.to_owned()];
+        let vouches = !self.live_sessions(&tokens, meta).await?.is_empty();
+        let named = self.sessions_behind(&tokens).await?.into_iter().next();
+        Ok(named.map(|(session_id, user_id)| NamedSession { user_id, session_id, vouches }))
     }
 
     /// Revokes one session of a user. Returns whether it existed. Goes to its

@@ -136,3 +136,117 @@ async fn the_pictures_of_a_thread_and_its_replies_come_back_with_it() {
     of_staying.is_only_the_cases().await;
     of_thread.is_only_the_cases().await;
 }
+
+/// A reply that was taken down by itself has a mark of its own: the thread brings back the others, and a reply that is
+/// given back while the thread is down is seen with the thread.
+#[tokio::test]
+async fn a_reply_taken_down_by_itself_does_not_come_back_with_its_thread() {
+    let ctx = start().await;
+    let (owner, author) = (ctx.app.user("Owner").await, ctx.app.user("Author").await);
+    let community = ctx.public(&owner).await;
+    ctx.join(&author, &community).await;
+    let general = ctx.general(&owner, &community).await;
+    let (threads, replies) = (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY);
+    let take = async |kind: SubjectType, id: &str| {
+        let takedown = ctx.app.take_down(kind, id).await;
+        ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+        takedown
+    };
+    let give = async |takedown: &tokuly_testkit::Takedown| {
+        ctx.app.reverse_takedown(takedown).await;
+        ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    };
+    for (reply_first, thread_back_first) in [(true, true), (true, false), (false, true), (false, false)] {
+        let thread = ctx.thread(&author, &general, "スレッド", "本文").await;
+        let reply = ctx.reply(&author, &thread, "ひどいこと").await;
+        ctx.reply(&owner, &thread, "ふつうのこと").await;
+        let (of_reply, of_thread) = if reply_first {
+            let of_reply = take(replies, &reply.id).await;
+            (of_reply, take(threads, &thread.id).await)
+        } else {
+            let of_thread = take(threads, &thread.id).await;
+            (take(replies, &reply.id).await, of_thread)
+        };
+        if thread_back_first {
+            give(&of_thread).await;
+            let texts: Vec<_> = ctx.replies(Some(&owner), &thread.id).await.into_iter().map(|r| r.body).collect();
+            assert_eq!(texts, ["ふつうのこと"], "reply first: {reply_first}");
+            give(&of_reply).await;
+        } else {
+            give(&of_reply).await;
+            assert!(ctx.get_thread(Some(&owner), &thread.id).await.is_err(), "reply first: {reply_first}");
+            give(&of_thread).await;
+        }
+        assert_eq!(ctx.replies(Some(&owner), &thread.id).await.len(), 2);
+        assert_eq!(ctx.get_thread(Some(&owner), &thread.id).await.unwrap().reply_count, 2);
+    }
+}
+
+/// Every order in which a thread and a reply are each taken down and given back, heard at once or when all of it is
+/// decided, each thing in its order but either of the two first, and twice.
+#[tokio::test]
+async fn a_thread_and_its_reply_are_as_decided_in_every_order_however_late_it_is_heard() {
+    const THREAD: usize = 0;
+    const REPLY: usize = 1;
+    let ctx = start().await;
+    let (owner, author) = (ctx.app.user("Owner").await, ctx.app.user("Author").await);
+    let community = ctx.public(&owner).await;
+    ctx.join(&author, &community).await;
+    let general = ctx.general(&owner, &community).await;
+    let kinds = [SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY];
+    for order in [
+        [THREAD, THREAD, REPLY, REPLY],
+        [THREAD, REPLY, THREAD, REPLY],
+        [THREAD, REPLY, REPLY, THREAD],
+        [REPLY, REPLY, THREAD, THREAD],
+        [REPLY, THREAD, REPLY, THREAD],
+        [REPLY, THREAD, THREAD, REPLY],
+    ] {
+        for heard_first in [None, Some(THREAD), Some(REPLY)] {
+            let case = format!("{order:?}, late: {heard_first:?}");
+            let thread = ctx.thread(&author, &general, "スレッド", "本文").await;
+            let reply = ctx.reply(&author, &thread, "ひどいこと").await;
+            ctx.reply(&owner, &thread, "ふつうのこと").await;
+            let ids = [&thread.id, &reply.id];
+            let mut taken = [None, None];
+            let mut late = [Vec::new(), Vec::new()];
+            for what in order {
+                let event = match taken[what].take() {
+                    None => {
+                        let takedown = ctx.app.take_down(kinds[what], ids[what]).await;
+                        let removed = takedown.removed.clone();
+                        taken[what] = Some(takedown);
+                        ("admin.content.removed", removed)
+                    }
+                    Some(takedown) => {
+                        ctx.app.reverse_takedown(&takedown).await;
+                        ("admin.content.restored", takedown.restored)
+                    }
+                };
+                if heard_first.is_some() {
+                    late[what].push(event);
+                    continue;
+                }
+                for _ in 0..2 {
+                    ctx.deliver(event.0, None, event.1.clone()).await;
+                }
+                let found = ctx.get_thread(Some(&owner), &thread.id).await;
+                assert_eq!(found.is_ok(), taken[THREAD].is_none(), "{case}");
+                if let Ok(found) = found {
+                    let up = 1 + usize::from(taken[REPLY].is_none());
+                    assert_eq!(ctx.replies(Some(&owner), &thread.id).await.len(), up, "{case}");
+                    assert_eq!(found.reply_count as usize, up, "{case}");
+                }
+            }
+            for what in heard_first.into_iter().flat_map(|first| [first, 1 - first]) {
+                for (topic, data) in &late[what] {
+                    for _ in 0..2 {
+                        ctx.deliver(topic, None, data.clone()).await;
+                    }
+                }
+            }
+            assert_eq!(ctx.replies(Some(&owner), &thread.id).await.len(), 2, "{case}");
+            assert_eq!(ctx.get_thread(Some(&owner), &thread.id).await.unwrap().reply_count, 2, "{case}");
+        }
+    }
+}

@@ -27,6 +27,7 @@ use tokuly_core::{
     jobs::Turns,
     prelude::*,
     staff_looks::{LookKind, SiteRole},
+    takedown::{HandedOver, Taken},
 };
 use tokuly_proto::{
     admin::{CaseUpload, ModerationActionKind, ViewCaseUploadResponse},
@@ -77,6 +78,19 @@ pub trait ReportEvidence: Send + Sync + 'static {
         _action_id: Uuid,
         _used_by: &[String],
         _upload: Option<Uuid>,
+    ) -> AppResult<()> {
+        Ok(())
+    }
+
+    /// What the takedown `from` kept of the content that shows its uploads as one
+    /// of `holders` is kept by the takedown `to` from now on, and the uploads
+    /// with it. On the transaction that decides about either.
+    async fn hand_taken_down_over(
+        &self,
+        _conn: &mut PgConnection,
+        _from: Uuid,
+        _to: Uuid,
+        _holders: &[String],
     ) -> AppResult<()> {
         Ok(())
     }
@@ -205,14 +219,14 @@ impl Admin {
 
     /// The uploads of a case, for a moderator who may look at it.
     pub(crate) async fn case_uploads(&self, staff: &Staff, case: &CaseRow) -> AppResult<Vec<CaseUpload>> {
-        let (Some(evidence), Some(subject_type)) =
-            (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known())
+        let (Some(evidence), Some(subject_type), Some(subject_id)) =
+            (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known(), case.subject_id)
         else {
             return Ok(Vec::new());
         };
         let takedowns = self.takedowns_of(case).await?;
         let role = staff.site_role(&self.core.staff_looks);
-        evidence.uploads(staff.id, &role, subject_type, case.subject_id, &case_holder(case.id), &takedowns).await
+        evidence.uploads(staff.id, &role, subject_type, subject_id, &case_holder(case.id), &takedowns).await
     }
 
     /// The takedowns that resolved the case.
@@ -225,17 +239,29 @@ impl Admin {
     }
 
     /// Keeps the uploads of content that is being taken down
-    /// ([`ReportEvidence::keep_taken_down`]).
+    /// ([`ReportEvidence::keep_taken_down`]), after what changed hands with it.
     pub(crate) async fn keep_uploads(
         &self,
         conn: &mut PgConnection,
         action_id: Uuid,
         (subject_type, subject_id): (i32, Uuid),
-        used_by: &[String],
+        taken: &Taken,
     ) -> AppResult<()> {
+        for handed in &taken.handed_over {
+            self.hand_uploads_over(&mut *conn, handed).await?;
+        }
         let Some(evidence) = self.evidence.get() else { return Ok(()) };
         let upload = (subject_type == SubjectType::SUBJECT_TYPE_UPLOAD as i32).then_some(subject_id);
-        evidence.keep_taken_down(conn, action_id, used_by, upload).await
+        evidence.keep_taken_down(conn, action_id, &taken.holders, upload).await
+    }
+
+    /// Has the uploads follow what one takedown handed to another
+    /// ([`ReportEvidence::hand_taken_down_over`]).
+    pub(crate) async fn hand_uploads_over(&self, conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
+        match self.evidence.get() {
+            Some(evidence) => evidence.hand_taken_down_over(conn, handed.from, handed.to, &handed.holders).await,
+            None => Ok(()),
+        }
     }
 
     /// One upload of a case with URLs, on record before it is given out.
@@ -245,10 +271,11 @@ impl Admin {
         case: &CaseRow,
         asset_id: Uuid,
     ) -> AppResult<ViewCaseUploadResponse> {
-        let found = match (self.evidence.get(), buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known()) {
-            (Some(evidence), Some(subject_type)) => {
+        let subject_type = buffa::EnumValue::<SubjectType>::from(case.subject_type).as_known();
+        let found = match (self.evidence.get(), subject_type, case.subject_id) {
+            (Some(evidence), Some(subject_type), Some(subject_id)) => {
                 let takedowns = self.takedowns_of(case).await?;
-                evidence.view_upload(subject_type, case.subject_id, &case_holder(case.id), &takedowns, asset_id).await?
+                evidence.view_upload(subject_type, subject_id, &case_holder(case.id), &takedowns, asset_id).await?
             }
             _ => None,
         };

@@ -332,40 +332,44 @@ async fn what_was_taken_back_is_remembered_for_days_and_not_without_end() {
 }
 
 /// What a server like this one sends of a note that is everyone's, then its friends' alone, then everyone's again
-/// (`publishing.rs`), as another server like this one takes it: what comes back is another object.
+/// (`publishing.rs`), as another server like this one takes it, in that order and with the `Delete` first: what comes back is another object,
+/// and the first one stays gone.
 #[tokio::test]
 async fn a_post_of_a_server_like_this_one_comes_back_when_it_is_everyones_again() {
     let ctx = start().await;
-    let (listening, there) = (Remote::start().await, Remote::start().await);
+    let listening = Remote::start().await;
     let yui = ctx.federating("yui").await;
     follower(&ctx, &yui, &listening, "alice").await;
     let before = listening.activities().len();
     let (note, _) = published(&ctx, &yui).await;
     for visibility in ["VISIBILITY_FRIENDS", "VISIBILITY_PUBLIC"] {
         ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": note, "visibility": visibility })).await;
-        ctx.fed.note_reach_changed(note, yui.id).await.unwrap();
+        ctx.fed.note_reach_changed(note, yui.id, changed()).await.unwrap();
         ctx.deliver_all(&yui).await;
     }
-    // The same activities, from a server at another address.
-    let (actor, base) = (ctx.actor_url(&yui).await, format!("http://{}", there.host()));
-    let mut sent: Vec<Value> = listening.activities()[before..]
-        .iter()
-        .map(|activity| activity.to_string().replace(&actor, &there.actor("yui")).replace(HERE, &base))
-        .map(|activity| serde_json::from_str(&activity).unwrap())
-        .collect();
-    let kinds: Vec<&str> = sent.iter().map(|activity| activity["type"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["Create", "Delete", "Create"]);
-    sent[2]["object"]["id"] = json!(format!("{base}/ap/notes/{note}/2"));
+    let (actor, kept) = (ctx.actor_url(&yui).await, listening.activities().split_off(before));
+    for (reader, order, shown) in [("mio", [0, 1, 2, 0], [1, 0, 1, 1]), ("rin", [1, 0, 2, 0], [0, 0, 1, 1])] {
+        // The same activities, from a server at another address.
+        let there = Remote::start().await;
+        let base = format!("http://{}", there.host());
+        let sent: Vec<Value> = kept
+            .iter()
+            .map(|activity| activity.to_string().replace(&actor, &there.actor("yui")).replace(HERE, &base))
+            .map(|activity| serde_json::from_str(&activity).unwrap())
+            .collect();
+        let said: Vec<_> =
+            sent.iter().map(|activity| (activity["type"].as_str(), activity["object"]["id"].as_str())).collect();
+        let (first, again) = (format!("{base}/ap/notes/{note}"), format!("{base}/ap/notes/{note}/2"));
+        let both = [("Create", &first), ("Delete", &first), ("Create", &again)];
+        assert_eq!(said, both.map(|(kind, id)| (Some(kind), Some(id.as_str()))));
 
-    let mio = ctx.federating("mio").await;
-    ctx.follow_accepted(&mio, &there, "yui").await;
-    for (activity, shown) in sent.iter().zip([1, 0, 1]) {
-        assert_eq!(send(&ctx, &there, "yui", activity).await, 202);
-        assert_eq!(ctx.timeline(&mio).await.len(), shown, "after {activity}");
+        let reader = ctx.federating(reader).await;
+        ctx.follow_accepted(&reader, &there, "yui").await;
+        for (activity, shown) in order.into_iter().zip(shown) {
+            assert_eq!(send(&ctx, &there, "yui", &sent[activity]).await, 202);
+            assert_eq!(ctx.timeline(&reader).await.len(), shown, "activity {activity} of {order:?}");
+        }
     }
-    // The object that was deleted stays away.
-    assert_eq!(send(&ctx, &there, "yui", &sent[0]).await, 202);
-    assert_eq!(ctx.timeline(&mio).await.len(), 1);
 }
 
 /// Misskey from 13.11.3 to 2026.11, and Sharkey: a `Follow` of another server's account has an ID of its own
@@ -533,41 +537,6 @@ async fn a_server_that_takes_back_too_much_has_no_more_remembered() {
     assert_eq!(send(&ctx, &remote, "carol", &undo(&remote, "carol", &late)).await, 202);
     assert_eq!(send(&ctx, &remote, "carol", &late).await, 202);
     assert_eq!(counters(&ctx, &yui, note).await, before);
-}
-
-/// The answer to a `Follow` was lost, its `Undo` ended it, and its server tries the `Follow` again. #2980, point 5, has it
-/// refused; an `Undo` that ended a follow is not remembered.
-#[tokio::test]
-#[ignore = "for the lead to decide: what an Undo that ended a follow leaves behind"]
-async fn a_follow_tried_again_after_the_undo_that_ended_it_does_not_come() {
-    let ctx = start().await;
-    let remote = Remote::start().await;
-    let yui = ctx.federating("yui").await;
-    let actor = ctx.actor_url(&yui).await;
-    let follow = remote.follow("bob", &actor);
-    for (activity, followers) in [(&follow, 1), (&undo(&remote, "bob", &follow), 0), (&follow, 0)] {
-        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
-        assert_eq!(ctx.follower_count(&yui).await, followers, "{activity}");
-    }
-    // Whoever follows again at once is taken: that is another follow.
-    assert_eq!(send(&ctx, &remote, "bob", &remote.follow("bob", &actor)).await, 202);
-    assert_eq!(ctx.follower_count(&yui).await, 1);
-}
-
-/// A `Block` that could not be delivered comes after its `Undo` and after the follow that was made since: nobody blocks,
-/// and they follow, there.
-#[tokio::test]
-#[ignore = "for the lead to decide: what a Block that was taken back still ends"]
-async fn a_block_that_was_taken_back_leaves_the_follow_made_since() {
-    let ctx = start().await;
-    let remote = Remote::start().await;
-    let yui = ctx.federating("yui").await;
-    let actor = ctx.actor_url(&yui).await;
-    let block = remote.activity("bob", "Block", &json!(actor));
-    for activity in [&undo(&remote, "bob", &block), &remote.follow("bob", &actor), &block] {
-        assert_eq!(send(&ctx, &remote, "bob", activity).await, 202);
-    }
-    assert_eq!(ctx.follower_count(&yui).await, 1);
 }
 
 /// Only who did something takes it back, and only what bears just that ID.

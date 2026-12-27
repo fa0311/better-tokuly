@@ -135,6 +135,9 @@ describe("system notices", () => {
     expect(systemText(event(chat.SystemEventType.GROUP_CREATED), TO)).toMatch(
       /がシークレットグループをつくったよ$/,
     );
+    expect(systemText(event(chat.SystemEventType.GROUP_RENAMED), TO)).toBe(
+      "あおいがグループ名を変更したよ",
+    );
     expect(systemText(event(chat.SystemEventType.GROUP_CREATED, { text: "放課後" }), TO)).toBe(
       "あおいがグループ「放課後」をつくったよ",
     );

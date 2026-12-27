@@ -246,6 +246,7 @@ impl ApiTokenVerifier for TokensOf {
         Ok(ApiToken {
             kind: ApiTokenKind::Personal,
             id: Uuid::now_v7(),
+            name: "test".into(),
             user_id: self.0,
             app_id: None,
             scopes: Scopes::new(scopes.split(',')),

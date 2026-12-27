@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(of_kind("moments.prompt").id, "moments");
         assert_eq!(of_kind("community.mention").id, "community");
         assert_eq!(of_kind("shorts.published").id, "shorts");
-        for kind in ["live.started", "live.reminder", "live.gift", "live.moderator"] {
+        for kind in ["live.started", "live.reminder", "live.gift", "live.moderator", "live.stream_key"] {
             assert_eq!(of_kind(kind).id, "live", "{kind}");
         }
         // Tokens and connected applications are about the account's security.
