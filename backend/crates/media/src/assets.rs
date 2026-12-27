@@ -144,7 +144,7 @@ pub use crate::holders::{
 };
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};
-pub use crate::timed::address_until;
+pub use crate::timed::{address_image_until, address_until};
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 
 /// How long the presigned download URL of a private file stays valid.

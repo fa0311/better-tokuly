@@ -35,6 +35,7 @@ use crate::{
         push_not_involving, to_activity,
     },
     activity_svc::time_range,
+    events::DropOpened,
 };
 
 const MAX_PAGE_SIZE: i64 = 100;
@@ -59,7 +60,12 @@ const POSTS: [SubjectType; 5] = [
 
 /// What somebody posts that keeps no entry in the log: its own domain says
 /// what a map gives of it (`SubjectResolver::map_entries`).
-const UNLOGGED: [SubjectType; 2] = [SubjectType::SUBJECT_TYPE_MOMENT, SubjectType::SUBJECT_TYPE_VLOG];
+const UNLOGGED: [SubjectType; 3] =
+    [SubjectType::SUBJECT_TYPE_MOMENT, SubjectType::SUBJECT_TYPE_VLOG, SubjectType::SUBJECT_TYPE_DROP];
+
+/// What stands where it was left until it ends by itself
+/// (`ListHappeningsRequest.standing`).
+const STANDING: &[i32] = &[SubjectType::SUBJECT_TYPE_DROP as i32];
 
 /// An entry with where it happened, both of which the reader may have.
 #[derive(Debug, Clone)]
@@ -208,6 +214,7 @@ impl Feed {
             to: now + chrono::Duration::minutes(1),
             bounds: None,
             after: None,
+            kinds: None,
             limit: BATCH,
         };
         // What keeps no entry goes by more than an audience (a moment's lock, a
@@ -256,17 +263,33 @@ impl Feed {
         }
     }
 
+    /// Somebody opened a drop: it is another thing now on the maps of whoever
+    /// opened it and, of those told of it (`tokuly_geo::drops`), its author and
+    /// the two who found it together. Nobody else hears that anything happened.
+    pub(crate) async fn tell_opened(&self, opened: &DropOpened) -> AppResult<()> {
+        let place = self.place_of(opened.owner_id, SubjectType::SUBJECT_TYPE_DROP, opened.drop_id).await?;
+        let Some(where_id) = place else { return Ok(()) };
+        let mut people = vec![opened.owner_id, opened.user_id];
+        people.extend(opened.found_by.iter().filter(|id| **id != opened.user_id));
+        self.tell(&people, where_id).await
+    }
+
     /// The `Where` of a thing of `owner`'s that keeps no entry, if it has one.
     pub(crate) async fn place_of(&self, owner: Uuid, kind: SubjectType, id: Uuid) -> AppResult<Option<Uuid>> {
         Ok(self.core.wheres.of_subjects(owner, kind, &[id]).await?.remove(&id).map(|place| place.id))
     }
 
-    /// Tells the owner and friends about a new `Where`: each what the list
-    /// would give them now, and nothing when that is nothing.
+    /// Tells the owner and friends about a new `Where`.
     async fn tell_news(&self, owner: Uuid, where_id: Uuid) -> AppResult<()> {
         let mut people = graph::friend_ids(&self.core, owner).await?;
         people.push(owner);
-        for viewer in presence::online_among(&self.core.cache, &people).await? {
+        self.tell(&people, where_id).await
+    }
+
+    /// Tells each of `people` what the list would give them now of this `Where`,
+    /// and nothing when that is nothing.
+    async fn tell(&self, people: &[Uuid], where_id: Uuid) -> AppResult<()> {
+        for viewer in presence::online_among(&self.core.cache, people).await? {
             let reader = self.reader_for(viewer).await?;
             let place = self.geo.seen_wheres(Some(viewer), &[where_id]).await?.into_values().collect();
             let items = self.on_map(&reader, place).await?;
@@ -334,15 +357,15 @@ fn only_on_map(place: &Where, entry: MapEntry) -> ActivityRow {
         audience: AUDIENCE_FRIENDS,
         subject_type,
         subject_id,
-        with_user_ids: Vec::new(),
+        with_user_ids: entry.with,
         summary_ja: entry.summary.ja,
         summary_en: entry.summary.en,
         path: entry.path,
         image_url: entry.image_url,
         where_id: Some(place.id),
         needs_where: false,
-        data: serde_json::Value::Null,
-        occurred_at: place.at,
+        data: entry.data,
+        occurred_at: entry.at.unwrap_or(place.at),
     }
 }
 
@@ -359,7 +382,7 @@ impl HappeningService for Feed {
             let request = request.to_owned_message();
             let (from, to) = time_range(request.from.as_option(), request.to.as_option())?;
             let to = to.unwrap_or_else(|| now() + chrono::Duration::minutes(1));
-            let from = from.unwrap_or(to - DEFAULT_SPAN);
+            let from = from.unwrap_or(to - if request.standing { MAX_SPAN } else { DEFAULT_SPAN });
             ensure!(from < to && to - from <= MAX_SPAN, invalid, "INVALID_RANGE", "a span is at most 31 days");
             let bounds = match request.bounds.as_option() {
                 Some(bounds) => {
@@ -389,7 +412,8 @@ impl HappeningService for Feed {
             let mut items = match one {
                 Some(one) => self.named(&reader, &owners, &[one]).await?,
                 None => {
-                    let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
+                    let kinds = request.standing.then_some(STANDING);
+                    let query = Nearby { owners: &owners, from, to, bounds, after, kinds, limit: BATCH };
                     self.happened(&reader, query, page.fetch() as usize, |_| true).await?
                 }
             };

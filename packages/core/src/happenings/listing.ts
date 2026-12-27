@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
-import { type feed, type geo, toMillis } from "@tokuly/api";
+import { common, type feed, type geo, toMillis } from "@tokuly/api";
 import { dropWhere, rereadWheres } from "../engagement/cache";
 import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
@@ -67,17 +67,19 @@ export function areaOf(view: Area): Area | undefined {
 
 type Happenings = ClientSource<typeof feed.HappeningService>;
 
+const boundsOf = ({ south, west, north, east }: Area) => ({
+  southWest: { lat: south, lng: west },
+  northEast: { lat: north, lng: east },
+});
+
 /** What happened in a piece of the ground since `since` (without one, as far back as the map shows). */
 async function readArea(
   client: Happenings,
-  { south, west, north, east }: Area,
+  area: Area,
   signal: AbortSignal,
   since?: number,
 ): Promise<Listing> {
-  const bounds = {
-    southWest: { lat: south, lng: west },
-    northEast: { lat: north, lng: east },
-  };
+  const bounds = boundsOf(area);
   const from = since === undefined ? undefined : timestampFromMs(since);
   const found: feed.Happening[] = [];
   let cursor: string | undefined = "";
@@ -92,6 +94,26 @@ async function readArea(
   return found;
 }
 
+/** What stands until it ends, however long ago it was left (drops), wherever or in one piece of the ground. */
+const readStanding = async (
+  client: Happenings,
+  signal: AbortSignal,
+  area?: Area,
+): Promise<Listing> =>
+  (
+    await client().listHappenings(
+      { standing: true, bounds: area && boundsOf(area), page: { limit: PAGE } },
+      { signal },
+    )
+  ).happenings;
+
+/** Both lists; what was left lately is in each. */
+const withStanding = async (lately: Promise<Listing>, standing: Promise<Listing>) => {
+  const [news, stands] = await Promise.all([lately, standing]);
+  const known = new Set(news.map(whereOf));
+  return [...news, ...stands.filter((happening) => !known.has(whereOf(happening)))];
+};
+
 const keyOf = ({ south, west, north, east }: Area) => [south, west, north, east].join();
 
 /**
@@ -103,7 +125,12 @@ export const happeningQueries = {
   newest: (client: Happenings) => ({
     queryKey: mapKeys.happeningsIn("anywhere"),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> =>
-      (await client().listHappenings({ page: { limit: PAGE } }, { signal })).happenings,
+      withStanding(
+        client()
+          .listHappenings({ page: { limit: PAGE } }, { signal })
+          .then(({ happenings }) => happenings),
+        readStanding(client, signal),
+      ),
     persister: journal,
     staleTime: 60_000,
     refetchOnMount: "always" as const,
@@ -113,7 +140,7 @@ export const happeningQueries = {
   within: (client: Happenings, area: Area | undefined) => ({
     queryKey: mapKeys.happeningsIn(area ? keyOf(area) : "nowhere"),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> =>
-      area ? readArea(client, area, signal) : [],
+      area ? withStanding(readArea(client, area, signal), readStanding(client, signal, area)) : [],
     persister: journal,
     staleTime: 60_000,
     refetchOnMount: "always" as const,
@@ -171,7 +198,9 @@ export const dayQuery = (
 /** What to read again after a gap: on every Welcome and when the app comes to the front. */
 export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.happeningDays, mapKeys.storyReels];
 
-const whereOf = (happening: feed.Happening) => happening.activity?.where?.id;
+function whereOf(happening: feed.Happening): string | undefined {
+  return happening.activity?.where?.id;
+}
 
 /** With something that just happened, told once or twice. */
 export function withHappened(listing: Listing, happening: feed.Happening): Listing {
@@ -257,6 +286,12 @@ async function rereadTray(queryClient: QueryClient): Promise<void> {
   if (tray?.entries.length) await reread(queryClient, [mapKeys.storyTray]);
 }
 
+/** A drop was left, or somebody opened it: its sheet and who opened it are asked for again. */
+function rereadDrop(queryClient: QueryClient, subject: common.SubjectRef | undefined): void {
+  if (subject?.type === common.SubjectType.DROP)
+    void reread(queryClient, [mapKeys.drop(subject.id)]);
+}
+
 /**
  * What a pushed `FeedEvent` changes on the map, for both apps. An ID nothing
  * here has is ignored. An event may be lost: the apps also read again when they
@@ -268,10 +303,12 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
     case "happened": {
       const { value } = event;
       change(queryClient, (listing) => withHappened(listing, value));
+      rereadDrop(queryClient, value.activity?.subject);
       break;
     }
     case "goneWhereId":
       dropHappening(queryClient, event.value);
+      void reread(queryClient, [mapKeys.drops]);
       void rereadTray(queryClient);
       break;
     case "goneUserId":
@@ -279,6 +316,7 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
       // Some of it may still be theirs to see: a place the person named.
       void reread(queryClient, [
         ...HAPPENING_KEYS,
+        mapKeys.drops,
         momentKeys.friends,
         momentKeys.moments,
         vlogKeys.friends,

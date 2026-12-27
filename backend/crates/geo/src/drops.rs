@@ -1,0 +1,1005 @@
+//! Drops: something left at a place for friends, which opens only there. Also
+//! `DropService`.
+//!
+//! - **Who a drop is for** is asked of the social graph on every read
+//!   ([`Reader`] for many, [`Geo::reached_drop`] for one, live): a friend of
+//!   the author's who is in its audience, with no block between the two and
+//!   neither account gone. For anybody else, and once it ended, it does not
+//!   exist, opened before or not: `DROP_GONE`, whatever the reason.
+//! - **Sealed** until they open it: who left it, where and when. That there is
+//!   anything else to know is not said, nor how much of it there is.
+//! - **Opening** is the person's own act, like a check-in. Whether they are
+//!   there is decided by what their phone last reported ([`there`]), never by
+//!   the request. The author and the friends of whoever opened it who opened it
+//!   too are told, whatever ghost mode says. This is the one thing about a drop
+//!   that says where somebody was: nothing here is told, counted or stored of
+//!   who comes near one, and no read of a drop looks at anybody's position.
+//! - **Where it lies** is a place named on it (`crate::wheres`), and never where
+//!   its author was: they need not be there, and are not asked.
+//! - **On the map** it is a happening without an entry in the activity log
+//!   ([`DropSubjects`]).
+//! - **Its end** (its time, its author, a moderator) takes it from everybody
+//!   with its pictures. The row stays for the evidence period, for reports, and
+//!   is purged ([`Geo::purge_drops`]).
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
+
+use async_trait::async_trait;
+use chrono::Utc;
+use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use serde::{Deserialize, Serialize};
+use sqlx::{Arguments as _, PgConnection, postgres::PgArguments};
+use tokuly_core::{
+    events,
+    jobs::Turns,
+    outbound::{self, Localized, NotificationRequest, TellsWhere},
+    prelude::*,
+    subject::{MapEntry, Seen, SubjectInfo, SubjectResolver},
+    takedown::Restored,
+    wheres::{NamedPlace, Where, Whereabouts as _},
+};
+use tokuly_identity::users;
+use tokuly_media::assets;
+use tokuly_proto::{
+    common::{Image, SubjectType},
+    geo::{create_drop_request::Where as Target, *},
+    media::AssetPurpose,
+};
+use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
+use tokuly_stamp::SendContext;
+
+use crate::{
+    Geo,
+    geocode::Gazetteer,
+    math::{self, Point},
+    places,
+    state::LiveState,
+    visibility,
+};
+
+/// `geo.drop.placed`: a drop is on its audience's maps.
+pub const DROP_PLACED: &str = "geo.drop.placed";
+/// `geo.drop.opened`: somebody opened a drop.
+pub const DROP_OPENED: &str = "geo.drop.opened";
+
+/// Payload of [`DROP_PLACED`]. Says nothing of where or what.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DropPlaced {
+    pub drop_id: Uuid,
+    pub owner_id: Uuid,
+}
+
+/// Payload of [`DROP_OPENED`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DropOpened {
+    pub drop_id: Uuid,
+    pub owner_id: Uuid,
+    /// Who opened it.
+    pub user_id: Uuid,
+    /// Who found it together, once it was opened a second time: the first two.
+    pub found_by: Vec<Uuid>,
+}
+
+const DROP: SubjectType = SubjectType::SUBJECT_TYPE_DROP;
+const PICTURE: &[AssetPurpose] = &[AssetPurpose::ASSET_PURPOSE_DROP];
+const MAX_TEXT_CHARS: usize = 500;
+/// The kind of the notification that a drop was left.
+const NOTIFICATION: &str = "geo.drop";
+/// The most openings on one page.
+const MAX_OPENINGS: i64 = 100;
+const HOUR: Duration = Duration::from_secs(3600);
+
+/// A position older than this says nothing about where its owner is, for a drop.
+pub const FRESH: chrono::Duration = chrono::Duration::minutes(2);
+/// Who is this close to a drop is there...
+pub const REACH_M: f64 = 100.0;
+/// ...or within the accuracy of their fix when that is worse, up to this.
+pub const MAX_REACH_M: f64 = 250.0;
+
+/// `geo_drops.audience` (`tokuly.geo.v1.DropAudience`).
+mod audience {
+    pub const FRIENDS: i16 = 1;
+    pub const CLOSE_FRIENDS: i16 = 2;
+    pub const CIRCLE: i16 = 3;
+    pub const PEOPLE: i16 = 4;
+}
+
+/// Why a drop ended (`geo_drops.end_reason`).
+pub(crate) mod reason {
+    pub const EXPIRED: &str = "expired";
+    pub const OWNER: &str = "owner";
+    pub const MODERATION: &str = "moderation";
+    pub const MEDIA_DELETED: &str = "media_deleted";
+}
+
+/// What media calls the holder of a drop's pictures, before its ID.
+pub(crate) const HOLDER: &str = "geo:drop:";
+
+pub fn drop_holder(drop_id: Uuid) -> String {
+    format!("{HOLDER}{drop_id}")
+}
+
+fn gone() -> AppError {
+    AppError::not_found("DROP_GONE", "this drop is not there")
+}
+
+/// Whether the phone of whoever is in `state` last said that they are at
+/// `drop`: within [`REACH_M`] of it, or within the accuracy of the fix.
+fn there(state: Option<&LiveState>, drop: Point, now: Time) -> AppResult<()> {
+    let state = state
+        .filter(|state| state.located() && state.pin.sharing)
+        .filter(|state| now.timestamp_millis() - state.pin.recorded_ms <= FRESH.num_milliseconds())
+        .ok_or_else(|| AppError::precondition("DROP_POSITION_STALE", "no position from the last two minutes"))?;
+    let reach = if state.pin.accuracy.is_finite() { state.pin.accuracy.clamp(REACH_M, MAX_REACH_M) } else { REACH_M };
+    ensure!(
+        !state.mocked && math::distance(state.pin.position(), drop) <= reach,
+        precondition,
+        "DROP_NOT_HERE",
+        "a drop opens where it lies"
+    );
+    Ok(())
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct DropRow {
+    id: Uuid,
+    user_id: Uuid,
+    text: String,
+    pictures: serde_json::Value,
+    stamp_id: Option<Uuid>,
+    audience: i16,
+    circle_id: Option<Uuid>,
+    people: Vec<Uuid>,
+    placed_at: Time,
+    ends_at: Time,
+    ended_at: Option<Time>,
+}
+
+const DROP_COLUMNS: &str = "d.id, d.user_id, d.text, d.pictures, d.stamp_id, d.audience, d.circle_id, d.people,
+     d.placed_at, d.ends_at, d.ended_at";
+
+/// SQL on `d`: it has not ended.
+const STANDING: &str = "(d.ended_at IS NULL AND d.ends_at > now())";
+
+impl DropRow {
+    fn standing(&self) -> bool {
+        self.ended_at.is_none() && self.ends_at > now()
+    }
+
+    /// Whom it is for among the author's friends, as the social graph names it.
+    /// (Those the author named are friends of theirs besides, [`Self::names`].)
+    fn content_audience(&self) -> ContentAudience {
+        match (self.audience, self.circle_id) {
+            (audience::FRIENDS | audience::PEOPLE, _) => ContentAudience::Friends,
+            (audience::CLOSE_FRIENDS, _) => ContentAudience::CloseFriends,
+            (audience::CIRCLE, Some(circle_id)) => ContentAudience::Circle(circle_id),
+            _ => ContentAudience::Private,
+        }
+    }
+
+    fn names(&self, viewer: Uuid) -> bool {
+        self.audience != audience::PEOPLE || self.people.contains(&viewer)
+    }
+
+    /// The pictures, at addresses that answer until the drop ends.
+    fn pictures(&self, core: &Core) -> Vec<Image> {
+        let mut pictures: Vec<Image> = serde_json::from_value(self.pictures.clone()).unwrap_or_default();
+        pictures.iter_mut().for_each(|picture| assets::address_image_until(core, picture, self.ends_at));
+        pictures
+    }
+}
+
+/// A viewer as the queries of several drops need them: $1 to $5 of each
+/// ([`Reader::args`]), what follows is the query's own.
+struct Reader {
+    id: Uuid,
+    audience: AudienceViewer,
+}
+
+impl Reader {
+    async fn load(core: &Core, id: Uuid) -> AppResult<Self> {
+        Ok(Self { id, audience: AudienceViewer::load(core, Some(id)).await? })
+    }
+
+    fn args(&self) -> AppResult<PgArguments> {
+        let mut args = PgArguments::default();
+        args.add(self.id).map_err(sqlx::Error::Encode)?;
+        for ids in [
+            self.audience.friend_ids(),
+            self.audience.hidden_ids(),
+            self.audience.close_friend_of(),
+            self.audience.circle_ids(),
+        ] {
+            args.add(ids).map_err(sqlx::Error::Encode)?;
+        }
+        Ok(args)
+    }
+
+    /// SQL on a drop `d` of the account `u`: it is there for the viewer, as
+    /// [`Geo::reached_drop`] says it for one.
+    fn sees() -> String {
+        format!(
+            "({STANDING} AND u.deleted_at IS NULL AND u.banned_at IS NULL
+              AND (d.user_id = $1
+                   OR (d.user_id = ANY($2) AND d.user_id <> ALL($3)
+                       AND (d.audience = {friends}
+                            OR (d.audience = {close} AND d.user_id = ANY($4))
+                            OR (d.audience = {circle} AND d.circle_id = ANY($5))
+                            OR (d.audience = {people} AND $1 = ANY(d.people))))))",
+            friends = audience::FRIENDS,
+            close = audience::CLOSE_FRIENDS,
+            circle = audience::CIRCLE,
+            people = audience::PEOPLE,
+        )
+    }
+}
+
+/// What a drop holds, checked.
+struct Content {
+    text: String,
+    pictures: Vec<(Uuid, serde_json::Value)>,
+    stamp_id: Option<Uuid>,
+}
+
+/// Whom a drop is for, checked.
+#[derive(Default)]
+struct For {
+    audience: i16,
+    circle_id: Option<Uuid>,
+    people: Vec<Uuid>,
+}
+
+impl Geo {
+    async fn drop_content(&self, user_id: Uuid, request: &CreateDropRequest) -> AppResult<Content> {
+        let text = request.text.trim().to_owned();
+        ensure!(
+            text.chars().count() <= MAX_TEXT_CHARS,
+            invalid,
+            "TEXT_TOO_LONG",
+            "a drop has at most {MAX_TEXT_CHARS} characters"
+        );
+        let mut pictures: Vec<(Uuid, serde_json::Value)> = Vec::new();
+        for id in parse_ids(&request.picture_asset_ids)? {
+            if !pictures.iter().any(|(known, _)| *known == id) {
+                pictures.push((id, assets::require_image_json(&self.core, id, user_id, PICTURE).await?));
+            }
+        }
+        let stamp_id = parse_opt_id(&request.stamp_id)?;
+        if let Some(stamp_id) = stamp_id {
+            tokuly_stamp::ensure_usable(&self.core, user_id, stamp_id).await?;
+        }
+        ensure!(
+            !text.is_empty() || !pictures.is_empty() || stamp_id.is_some(),
+            invalid,
+            "DROP_EMPTY",
+            "a drop holds a text, a picture or a stamp"
+        );
+        Ok(Content { text, pictures, stamp_id })
+    }
+
+    async fn drop_audience(&self, user_id: Uuid, request: &CreateDropRequest) -> AppResult<For> {
+        let whole = |audience| For { audience, ..Default::default() };
+        Ok(match request.audience.as_known() {
+            Some(DropAudience::DROP_AUDIENCE_FRIENDS) => whole(audience::FRIENDS),
+            Some(DropAudience::DROP_AUDIENCE_CLOSE_FRIENDS) => whole(audience::CLOSE_FRIENDS),
+            Some(DropAudience::DROP_AUDIENCE_CIRCLE) if !request.circle_id.is_empty() => {
+                let circle_id = parse_id(&request.circle_id)?;
+                graph::ensure_circle_of(&self.core, user_id, circle_id).await?;
+                For { circle_id: Some(circle_id), ..whole(audience::CIRCLE) }
+            }
+            Some(DropAudience::DROP_AUDIENCE_PEOPLE) if !request.people_ids.is_empty() => {
+                let mut people = parse_ids(&request.people_ids)?;
+                people.sort_unstable();
+                people.dedup();
+                let friends = graph::friend_ids(&self.core, user_id).await?;
+                ensure!(
+                    people.iter().all(|id| friends.contains(id)),
+                    precondition,
+                    "NOT_FRIENDS",
+                    "a drop is for friends"
+                );
+                For { people, ..whole(audience::PEOPLE) }
+            }
+            _ => bail!(
+                invalid,
+                "INVALID_AUDIENCE",
+                "unknown audience, or a circle or people audience without its circle or people"
+            ),
+        })
+    }
+
+    /// Where a new drop lies. A place is named where the map would name it to
+    /// every friend (`visibility::shown_place`: the author's home never); of any
+    /// other the point is told, which is what they chose to tell.
+    async fn drop_spot(&self, user_id: Uuid, request: &CreateDropRequest) -> AppResult<NamedPlace> {
+        match &request.r#where {
+            Some(Target::PlaceId(place_id)) => {
+                let place = self.visible_place(user_id, place_id).await?;
+                let (lat, lng) = place.center();
+                let named = visibility::shown_place(user_id, &place.stay_place(), false, None, true).is_some();
+                Ok(NamedPlace {
+                    place_id: named.then_some(place.id),
+                    name: if named { place.name.clone() } else { String::new() },
+                    lat,
+                    lng,
+                })
+            }
+            Some(Target::Position(position)) => {
+                let (lat, lng) = places::clean_point(Some(position))?;
+                Ok(NamedPlace { place_id: None, name: String::new(), lat, lng })
+            }
+            None => bail!(invalid, "MISSING_TARGET", "say where to leave it: a place or a position"),
+        }
+    }
+
+    async fn place_drop(&self, user_id: Uuid, request: CreateDropRequest) -> AppResult<Uuid> {
+        let core = &self.core;
+        core.cache.rate_limit(&format!("geo-drop:{user_id}"), 60, HOUR).await?;
+        // Everything read through the pool is read before the transaction.
+        let place = self.drop_spot(user_id, &request).await?;
+        let (whom, content) =
+            (self.drop_audience(user_id, &request).await?, self.drop_content(user_id, &request).await?);
+        let ends_at = now() + chrono::Duration::days(self.cfg.drop_days);
+        let row = DropRow {
+            id: Uuid::now_v7(),
+            user_id,
+            text: content.text,
+            pictures: content.pictures.iter().map(|(_, picture)| picture.clone()).collect(),
+            stamp_id: content.stamp_id,
+            audience: whom.audience,
+            circle_id: whom.circle_id,
+            people: whom.people,
+            placed_at: now(),
+            ends_at,
+            ended_at: None,
+        };
+        let asset_ids: Vec<Uuid> = content.pictures.iter().map(|(id, _)| *id).collect();
+        let name = tokuly_identity::summary(core, user_id).await?.display_name;
+        let reached = self.drop_audience_ids(&row).await?;
+        let (where_ja, where_en) = if place.name.is_empty() {
+            let area = Gazetteer::shared().area(place.lat, place.lng);
+            (area.label(true), area.label(false))
+        } else {
+            (format!("「{}」", place.name), place.name.clone())
+        };
+        let spot = core.wheres.named(place).ok_or_else(|| AppError::invalid("INVALID_LOCATION", "no such point"))?;
+
+        let mut tx = core.db.begin().await?;
+        // Two at once are counted one after the other.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('geo-drops:' || $1::text, 0))")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        let (out, today, used): (i64, i64, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FILTER (WHERE {STANDING}), count(*) FILTER (WHERE d.placed_at > now() - interval '1 day'),
+                    COALESCE(bool_or(d.picture_asset_ids && $2), false)
+             FROM geo_drops d WHERE d.user_id = $1"
+        )))
+        .bind(user_id)
+        .bind(&asset_ids)
+        .fetch_one(&mut *tx)
+        .await?;
+        ensure!(!used, already_exists, "ASSET_IN_USE", "this upload is in a drop already");
+        ensure!(
+            out < self.cfg.drops_at_once,
+            precondition,
+            "TOO_MANY_DROPS",
+            "as many drops as one person may have out"
+        );
+        ensure!(today < self.cfg.drops_per_day, precondition, "DROPS_PER_DAY", "as many drops as fit in a day");
+        sqlx::query(
+            "INSERT INTO geo_drops (id, user_id, text, pictures, picture_asset_ids, stamp_id, audience, circle_id, people,
+                                    placed_at, ends_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(row.id)
+        .bind(user_id)
+        .bind(&row.text)
+        .bind(&row.pictures)
+        .bind(&asset_ids)
+        .bind(row.stamp_id)
+        .bind(row.audience)
+        .bind(row.circle_id)
+        .bind(&row.people)
+        .bind(row.placed_at)
+        .bind(ends_at)
+        .execute(&mut *tx)
+        .await?;
+        for asset_id in &asset_ids {
+            assets::attach_until(&mut *tx, *asset_id, &drop_holder(row.id), assets::Shown::CHOSEN, Some(ends_at))
+                .await?;
+        }
+        let where_id = core.wheres.record(&mut tx, user_id, Some((DROP as i32, row.id)), Some(spot)).await?;
+        let where_id = where_id.ok_or_else(|| AppError::internal(anyhow::anyhow!("a drop without a place")))?;
+        let placed = DropPlaced { drop_id: row.id, owner_id: user_id };
+        events::emit(&mut *tx, DROP_PLACED, Key::of("drop", row.id), Some(user_id), &placed).await?;
+        // Those who are friends still.
+        let friends = graph::friends_in(&mut tx, &[user_id]).await?.remove(&user_id).unwrap_or_default();
+        for friend in reached.into_iter().filter(|id| friends.contains(id)) {
+            let notification = NotificationRequest::new(
+                friend,
+                NOTIFICATION,
+                Localized::new(
+                    format!("{name}さんが{where_ja}にドロップを置いたよ！"),
+                    format!("{name} left a drop at {where_en}"),
+                ),
+                Localized::new("そこに行くとひらけるよ", "Go there to open it"),
+                tokuly_core::pages::map::drop(row.id),
+            )
+            .actor(user_id)
+            .subject(DROP, row.id)
+            .telling_where(TellsWhere {
+                where_id,
+                title: Localized::new(format!("{name}さんがドロップを置いたよ！"), format!("{name} left a drop")),
+                path: tokuly_core::pages::map::drop(row.id),
+            });
+            outbound::notify(&mut *tx, &notification).await?;
+        }
+        tx.commit().await?;
+        if let Some(stamp_id) = row.stamp_id {
+            tokuly_stamp::record_send(core, user_id, stamp_id, SendContext::Map).await?;
+        }
+        Ok(row.id)
+    }
+
+    /// Whom a drop reaches: friends of the author's in its audience, active
+    /// accounts only, nobody in a block with them.
+    async fn drop_audience_ids(&self, row: &DropRow) -> AppResult<Vec<Uuid>> {
+        let core = &self.core;
+        let friends: HashSet<Uuid> = graph::friend_ids(core, row.user_id).await?.into_iter().collect();
+        let mut members = graph::audience_member_ids(core, row.user_id, row.content_audience()).await?;
+        // A circle may count followers too, a drop only friends.
+        members.retain(|id| friends.contains(id) && row.names(*id));
+        members.sort_unstable();
+        Ok(members)
+    }
+
+    async fn find_drop(&self, drop_id: Uuid) -> AppResult<Option<DropRow>> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {DROP_COLUMNS} FROM geo_drops d WHERE d.id = $1")))
+            .bind(drop_id)
+            .fetch_optional(&self.core.db)
+            .await?)
+    }
+
+    /// The drop if it is there for `viewer`, checked live.
+    async fn reached_drop(&self, viewer: Uuid, drop_id: Uuid) -> AppResult<Option<DropRow>> {
+        let core = &self.core;
+        let Some(row) = self.find_drop(drop_id).await?.filter(DropRow::standing) else { return Ok(None) };
+        let owner = row.user_id;
+        if users::filter_active(core, &[owner]).await?.is_empty() {
+            return Ok(None);
+        }
+        // `may_see` covers the block.
+        let there_for = owner == viewer
+            || (row.names(viewer)
+                && graph::are_friends(core, owner, viewer).await?
+                && graph::may_see(core, owner, Some(viewer), row.content_audience()).await?);
+        Ok(there_for.then_some(row))
+    }
+
+    async fn require_drop(&self, viewer: Uuid, drop_id: &str) -> AppResult<DropRow> {
+        let drop_id = Uuid::parse_str(drop_id).map_err(|_| gone())?;
+        self.reached_drop(viewer, drop_id).await?.ok_or_else(gone)
+    }
+
+    /// Of `ids`, the drops that are there for `viewer` ([`Self::reached_drop`]
+    /// for many).
+    async fn seen_drops(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<Vec<DropRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let reader = Reader::load(&self.core, viewer).await?;
+        let sql = format!(
+            "SELECT {DROP_COLUMNS} FROM geo_drops d JOIN users u ON u.id = d.user_id WHERE d.id = ANY($6) AND {}",
+            Reader::sees(),
+        );
+        Ok(sqlx::query_as_with(sqlx::AssertSqlSafe(sql), reader.args()?).bind(ids).fetch_all(&self.core.db).await?)
+    }
+
+    async fn opened_at(&self, drop_id: Uuid, user_id: Uuid) -> AppResult<Option<Time>> {
+        Ok(sqlx::query_scalar("SELECT opened_at FROM geo_drop_openings WHERE drop_id = $1 AND user_id = $2")
+            .bind(drop_id)
+            .bind(user_id)
+            .fetch_optional(&self.core.db)
+            .await?)
+    }
+
+    /// The drop as `viewer`, for whom it is there, has it.
+    async fn render_drop(&self, viewer: Uuid, row: &DropRow) -> AppResult<Drop> {
+        let core = &self.core;
+        let mine = row.user_id == viewer;
+        let opened_at = if mine { None } else { self.opened_at(row.id, viewer).await? };
+        let content = if mine || opened_at.is_some() {
+            let stamps = tokuly_stamp::stamp_refs(core, &[viewer], &Vec::from_iter(row.stamp_id)).await?;
+            Some(DropContent {
+                text: row.text.clone(),
+                pictures: row.pictures(core),
+                stamp: row.stamp_id.and_then(|id| stamps.get(&id).cloned()).into(),
+                ..Default::default()
+            })
+        } else {
+            None
+        };
+        let named: Vec<Uuid> = if mine && !row.people.is_empty() {
+            let friends = graph::friend_ids(core, viewer).await?;
+            row.people.iter().filter(|id| friends.contains(id)).copied().collect()
+        } else {
+            Vec::new()
+        };
+        let mut people = named.clone();
+        people.push(row.user_id);
+        let names = tokuly_identity::summaries(core, &people).await?;
+        let wheres = core.wheres.of_subjects(viewer, DROP, &[row.id]).await?;
+        Ok(Drop {
+            id: row.id.to_string(),
+            author: users::pick(&names, row.user_id).into(),
+            r#where: wheres.get(&row.id).map(Where::to_proto).into(),
+            placed_at: ts(row.placed_at),
+            ends_at: ts(row.ends_at),
+            mine,
+            content: content.into(),
+            opened_at: opened_at.map(ts).unwrap_or_default(),
+            audience: if mine { i32::from(row.audience).into() } else { Default::default() },
+            circle_id: row.circle_id.filter(|_| mine).map(|id| id.to_string()).unwrap_or_default(),
+            people: named.into_iter().filter_map(|id| names.get(&id).cloned()).collect(),
+            ..Default::default()
+        })
+    }
+
+    /// Opens a drop that is there for `viewer`, once, if they are there.
+    async fn open(&self, viewer: Uuid, row: &DropRow) -> AppResult<()> {
+        let core = &self.core;
+        if row.user_id == viewer || self.opened_at(row.id, viewer).await?.is_some() {
+            return Ok(());
+        }
+        let lies = core.wheres.of_subjects(viewer, DROP, &[row.id]).await?.remove(&row.id).ok_or_else(gone)?;
+        there(self.load_state(viewer).await?.as_ref(), lies.point, Utc::now())?;
+
+        let mut tx = core.db.begin().await?;
+        // Two who open it at once come one after the other, and so does its end.
+        let standing: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id FROM geo_drops d WHERE d.id = $1 AND {STANDING} FOR UPDATE"
+        )))
+        .bind(row.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let friends = graph::friends_in(&mut tx, &[viewer]).await?.remove(&viewer).unwrap_or_default();
+        if standing.is_none() || !friends.contains(&row.user_id) {
+            return Err(gone());
+        }
+        let nth: Option<i32> = sqlx::query_scalar(
+            "INSERT INTO geo_drop_openings (drop_id, user_id, nth)
+             SELECT id, $2, opened_count + 1 FROM geo_drops WHERE id = $1
+             ON CONFLICT (drop_id, user_id) DO NOTHING RETURNING nth",
+        )
+        .bind(row.id)
+        .bind(viewer)
+        .fetch_optional(&mut *tx)
+        .await?;
+        // Their other device was first.
+        let Some(nth) = nth else { return Ok(()) };
+        sqlx::query("UPDATE geo_drops SET opened_count = $2 WHERE id = $1")
+            .bind(row.id)
+            .bind(nth)
+            .execute(&mut *tx)
+            .await?;
+        let found_by = if nth == 2 { first_two(&mut tx, row.id).await? } else { Vec::new() };
+        let opened = DropOpened { drop_id: row.id, owner_id: row.user_id, user_id: viewer, found_by };
+        events::emit(&mut *tx, DROP_OPENED, Key::of("drop", row.id), Some(viewer), &opened).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Ends a drop for `reason`: gone for everybody at once, with its pictures.
+    /// Idempotent.
+    async fn end_drop(&self, drop_id: Uuid, reason: &str) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let ended = sqlx::query(
+            "UPDATE geo_drops SET ended_at = now(), end_reason = $2 WHERE id = $1 AND ended_at IS NULL
+               AND ($2 <> 'expired' OR ends_at <= now())",
+        )
+        .bind(drop_id)
+        .bind(reason)
+        .execute(&mut *tx)
+        .await?;
+        if ended.rows_affected() == 0 {
+            return Ok(false);
+        }
+        assets::withdraw(&mut tx, &[drop_holder(drop_id)]).await?;
+        self.forget(&mut tx, (DROP as i32, drop_id)).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Ends the drops whose time is up. (Every read asks the clock: until this
+    /// ran they are only on maps that are open.)
+    pub(crate) async fn expire_drops(&self) -> AppResult<u64> {
+        let due: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM geo_drops WHERE ended_at IS NULL AND ends_at <= now() ORDER BY ends_at LIMIT 1000",
+        )
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut turns = Turns::new("ending a drop");
+        let mut ended = 0;
+        for drop_id in due {
+            ended += u64::from(turns.took(drop_id, self.end_drop(drop_id, reason::EXPIRED).await).unwrap_or(false));
+        }
+        turns.end().map(|()| ended)
+    }
+
+    /// Removes for good the ended drops whose evidence period is over, with who
+    /// opened them. Returns how many went. Public so tests and operators can
+    /// trigger it.
+    pub async fn purge_drops(&self) -> AppResult<u64> {
+        let over: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM geo_drops WHERE ended_at < now() - make_interval(days => $1::int) ORDER BY ended_at",
+        )
+        .bind(self.cfg.drop_evidence_days as i32)
+        .fetch_all(&self.core.db)
+        .await?;
+        let mut turns = Turns::new("purging an ended drop");
+        let mut gone = 0;
+        for drop_id in over {
+            gone += u64::from(turns.took(drop_id, self.purge_drop(drop_id).await).unwrap_or(false));
+        }
+        turns.end().map(|()| gone)
+    }
+
+    /// Removes one ended drop; false if somebody else has it.
+    async fn purge_drop(&self, drop_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let gone = sqlx::query(
+            "DELETE FROM geo_drops
+             WHERE id = (SELECT id FROM geo_drops WHERE id = $1 AND ended_at IS NOT NULL FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(drop_id)
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(false);
+        }
+        assets::detach_holder(&mut tx, &drop_holder(drop_id)).await?;
+        outbound::subject_deleted(&mut *tx, DROP, drop_id).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    // ── What happens elsewhere ───────────────────────────────────────────
+
+    /// A moderator took a drop down.
+    pub(crate) async fn take_down_drop(&self, drop_id: Uuid) -> AppResult<()> {
+        self.end_drop(drop_id, reason::MODERATION).await.map(drop)
+    }
+
+    /// The takedown of a drop was reversed: it is there again, unless its time
+    /// is up by now. Its place was put back on the same transaction.
+    pub(crate) async fn restore_drop(&self, conn: &mut PgConnection, restored: &Restored) -> AppResult<()> {
+        let back: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE geo_drops SET ended_at = NULL, end_reason = ''
+             WHERE id = $1 AND end_reason = $2 AND ends_at > now() RETURNING user_id",
+        )
+        .bind(restored.subject_id)
+        .bind(reason::MODERATION)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let standing: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM geo_drops d WHERE d.id = $1 AND {STANDING})"
+        )))
+        .bind(restored.subject_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !standing {
+            return self.forget(conn, (DROP as i32, restored.subject_id)).await;
+        }
+        if let Some(owner_id) = back {
+            assets::show_again(&mut *conn, &[drop_holder(restored.subject_id)]).await?;
+            let placed = DropPlaced { drop_id: restored.subject_id, owner_id };
+            events::emit(&mut *conn, DROP_PLACED, Key::of("drop", restored.subject_id), None, &placed).await?;
+        }
+        Ok(())
+    }
+
+    /// A picture in a drop was deleted: it leaves the drop, and a drop that
+    /// held nothing else ends.
+    pub(crate) async fn drop_picture_deleted(&self, asset_id: Uuid) -> AppResult<()> {
+        let empty: Vec<Option<Uuid>> = sqlx::query_scalar(
+            "UPDATE geo_drops SET pictures = pictures - (array_position(picture_asset_ids, $1) - 1),
+                    picture_asset_ids = array_remove(picture_asset_ids, $1)
+             WHERE picture_asset_ids @> ARRAY[$1]::uuid[]
+             RETURNING CASE WHEN text = '' AND stamp_id IS NULL AND cardinality(picture_asset_ids) = 0 THEN id END",
+        )
+        .bind(asset_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        for drop_id in empty.into_iter().flatten() {
+            self.end_drop(drop_id, reason::MEDIA_DELETED).await?;
+        }
+        Ok(())
+    }
+
+    /// Everything of a deleted account: the drops it left, and that it opened
+    /// others'. (Their places went with [`Geo::forget_all_wheres`].)
+    pub(crate) async fn forget_drops(&self, conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+        let drops: Vec<Uuid> = sqlx::query_scalar("DELETE FROM geo_drops WHERE user_id = $1 RETURNING id")
+            .bind(user_id)
+            .fetch_all(&mut *conn)
+            .await?;
+        assets::detach_holders(&mut *conn, &drops.iter().copied().map(drop_holder).collect::<Vec<_>>()).await?;
+        outbound::subjects_deleted(&mut *conn, DROP, &drops).await?;
+        sqlx::query("DELETE FROM geo_drop_openings WHERE user_id = $1").bind(user_id).execute(&mut *conn).await?;
+        sqlx::query("UPDATE geo_drops SET people = array_remove(people, $1) WHERE $1 = ANY(people)")
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    }
+}
+
+/// The first two who opened a drop, as far as their accounts are there.
+async fn first_two(conn: &mut PgConnection, drop_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT user_id FROM geo_drop_openings WHERE drop_id = $1 AND nth <= 2 ORDER BY nth")
+        .bind(drop_id)
+        .fetch_all(conn)
+        .await?)
+}
+
+/// Drops as subjects. Without comments or reactions; on the map without an
+/// entry in the activity log. What a drop holds is said to nobody here but by
+/// a report, whose reporter opened it.
+pub(crate) struct DropSubjects(pub Geo);
+
+fn drop_info(row: &DropRow, title: String) -> SubjectInfo {
+    SubjectInfo {
+        id: row.id,
+        owner_id: row.user_id,
+        title,
+        path: tokuly_core::pages::map::drop(row.id),
+        image_url: None,
+        interactions_enabled: false,
+        own_replies: false,
+    }
+}
+
+const TITLE: &str = "ドロップ";
+
+/// An opening among the first two, as the map needs it.
+#[derive(sqlx::FromRow)]
+struct Early {
+    drop_id: Uuid,
+    user_id: Uuid,
+    opened_at: Time,
+}
+
+#[async_trait]
+impl SubjectResolver for DropSubjects {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
+        Ok(self.0.reached_drop(viewer, id).await?.map(|row| drop_info(&row, TITLE.into())))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<Seen> {
+        let Some(viewer) = viewer else { return Ok(Seen::new()) };
+        Ok(self.0.seen_drops(viewer, ids).await?.into_iter().map(|row| (row.id, row.user_id)).collect())
+    }
+
+    async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let geo = &self.0;
+        let rows = geo.seen_drops(viewer, ids).await?;
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let opened: HashSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+            "SELECT drop_id FROM geo_drop_openings WHERE drop_id = ANY($1) AND user_id = $2",
+        )
+        .bind(&ids)
+        .bind(viewer)
+        .fetch_all(&geo.core.db)
+        .await?
+        .into_iter()
+        .collect();
+        let early: Vec<Early> = sqlx::query_as(
+            "SELECT o.drop_id, o.user_id, o.opened_at FROM geo_drop_openings o JOIN users u ON u.id = o.user_id
+             WHERE o.drop_id = ANY($1) AND o.nth <= 2 AND u.deleted_at IS NULL AND u.banned_at IS NULL ORDER BY o.nth",
+        )
+        .bind(&ids)
+        .fetch_all(&geo.core.db)
+        .await?;
+        let friends: HashSet<Uuid> = graph::friend_ids(&geo.core, viewer).await?.into_iter().collect();
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let open = row.user_id == viewer || opened.contains(&row.id);
+                let two: Vec<&Early> = early.iter().filter(|opening| opening.drop_id == row.id).collect();
+                // Both of them are the viewer or a friend of theirs, and the viewer is
+                // the author or one of the two: they learn it of each other.
+                let found = two.len() == 2
+                    && two.iter().all(|opening| opening.user_id == viewer || friends.contains(&opening.user_id))
+                    && (row.user_id == viewer || two.iter().any(|opening| opening.user_id == viewer));
+                (row.id, drop_on_map(&row, open, if found { &two } else { &[] }))
+            })
+            .collect())
+    }
+
+    /// What the map's own reads take (`tokuly_core::api_access`).
+    fn map_scope(&self) -> Option<&'static str> {
+        Some("geo:read")
+    }
+
+    /// For who opened it (and its author), also after it ended; until the purge.
+    async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
+        let Some(row) = self.0.find_drop(id).await? else { return Ok(None) };
+        let had = row.user_id == viewer || self.0.opened_at(id, viewer).await?.is_some();
+        let title = if row.text.is_empty() { TITLE.to_owned() } else { row.text.clone() };
+        Ok(had.then(|| drop_info(&row, title)))
+    }
+
+    /// Under the lock that the purge takes.
+    async fn lock_for_report(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
+        let found: Option<Uuid> = sqlx::query_scalar("SELECT id FROM geo_drops WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+        Ok(found.is_some())
+    }
+}
+
+/// A drop on a map: sealed, `open` for the viewer, or `found` by two whom they
+/// may know it of.
+fn drop_on_map(row: &DropRow, open: bool, found: &[&Early]) -> MapEntry {
+    let (kind, summary) = if !found.is_empty() {
+        ("drop.found", Localized::new("ふたりともドロップを見つけたよ！", "Both found the drop"))
+    } else if open {
+        let text = Localized::same(&row.text);
+        ("drop.opened", if row.text.is_empty() { Localized::new("ドロップ", "Drop") } else { text })
+    } else {
+        ("drop.sealed", Localized::new("ドロップを置いたよ", "Left a drop"))
+    };
+    MapEntry {
+        kind,
+        summary,
+        path: tokuly_core::pages::map::drop(row.id),
+        image_url: None,
+        with: found.iter().map(|opening| opening.user_id).collect(),
+        at: found.last().map(|opening| opening.opened_at),
+        data: serde_json::json!({ "ends_at": row.ends_at }),
+    }
+}
+
+#[protovalidate_buffa::connect_impl]
+impl DropService for Geo {
+    async fn create_drop(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CreateDropRequest>,
+    ) -> ServiceResult<CreateDropResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let drop_id = self.place_drop(user_id, request.to_owned_message()).await?;
+            let row = self.reached_drop(user_id, drop_id).await?.ok_or_else(gone)?;
+            ok(CreateDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn delete_drop(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, DeleteDropRequest>,
+    ) -> ServiceResult<DeleteDropResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let drop_id = Uuid::parse_str(request.drop_id).map_err(|_| gone())?;
+            let row = self.find_drop(drop_id).await?.filter(|row| row.user_id == user_id).ok_or_else(gone)?;
+            self.end_drop(row.id, reason::OWNER).await?;
+            ok(DeleteDropResponse::default())
+        })
+        .await
+    }
+
+    async fn get_drop(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetDropRequest>,
+    ) -> ServiceResult<GetDropResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let row = self.require_drop(user_id, request.drop_id).await?;
+            ok(GetDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn open_drop(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, OpenDropRequest>,
+    ) -> ServiceResult<OpenDropResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.core.cache.rate_limit(&format!("geo-drop-open:{user_id}"), 120, HOUR).await?;
+            let row = self.require_drop(user_id, request.drop_id).await?;
+            self.open(user_id, &row).await?;
+            ok(OpenDropResponse { drop: self.render_drop(user_id, &row).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_drop_openings(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListDropOpeningsRequest>,
+    ) -> ServiceResult<ListDropOpeningsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let request = request.to_owned_message();
+            let row = self.require_drop(user_id, &request.drop_id).await?;
+            let open = row.user_id == user_id || self.opened_at(row.id, user_id).await?.is_some();
+            ensure!(open, not_found, "DROP_GONE", "this drop is not there");
+            let page = Page::from_request(request.page.as_option(), MAX_OPENINGS);
+            let after: Option<i32> = page.decode()?;
+            let friends = graph::friend_ids(&self.core, user_id).await?;
+            let mut rows: Vec<(i32, Uuid, Time)> = sqlx::query_as(
+                "SELECT o.nth, o.user_id, o.opened_at FROM geo_drop_openings o JOIN users u ON u.id = o.user_id
+                 WHERE o.drop_id = $1 AND o.user_id = ANY($2) AND u.deleted_at IS NULL AND u.banned_at IS NULL
+                   AND ($3::int IS NULL OR o.nth < $3)
+                 ORDER BY o.nth DESC LIMIT $4",
+            )
+            .bind(row.id)
+            .bind(friends)
+            .bind(after)
+            .bind(page.fetch())
+            .fetch_all(&self.core.db)
+            .await?;
+            let info = page.finish(&mut rows, |(nth, ..)| *nth);
+            let people: Vec<Uuid> = rows.iter().map(|(_, id, _)| *id).collect();
+            let names = tokuly_identity::summaries(&self.core, &people).await?;
+            let openings = rows
+                .into_iter()
+                .map(|(_, id, at)| DropOpening {
+                    user: users::pick(&names, id).into(),
+                    opened_at: ts(at),
+                    ..Default::default()
+                })
+                .collect();
+            ok(ListDropOpeningsResponse { openings, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Pin;
+
+    const SPOT: Point = (35.0, 139.0);
+
+    fn reported(meters: f64, accuracy: f64, seconds_ago: i64, now: Time) -> LiveState {
+        let (lat, lng) = math::destination(SPOT.0, SPOT.1, 90.0, meters);
+        let recorded_ms = now.timestamp_millis() - seconds_ago * 1000;
+        LiveState {
+            pin: Pin { lat, lng, accuracy, recorded_ms, sharing: true, ..Default::default() },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn being_there_is_what_the_phone_last_said() {
+        let now = Utc::now();
+        let refused = |state: Option<LiveState>| there(state.as_ref(), SPOT, now).err().map(|e| e.reason.into_owned());
+        let here = Some("DROP_NOT_HERE".to_owned());
+        let stale = Some("DROP_POSITION_STALE".to_owned());
+        assert_eq!(refused(None), stale);
+        assert_eq!(refused(Some(reported(99.0, 5.0, 119, now))), None);
+        assert_eq!(refused(Some(reported(101.0, 5.0, 0, now))), here);
+        assert_eq!(refused(Some(reported(180.0, 200.0, 0, now))), None, "within a poor fix");
+        assert_eq!(refused(Some(reported(251.0, 2000.0, 0, now))), here, "no fix is that poor");
+        assert_eq!(refused(Some(reported(0.0, 5.0, 121, now))), stale);
+        assert_eq!(refused(Some(reported(500.0, 5.0, 121, now))), stale, "an old position says nothing about here");
+        assert_eq!(refused(Some(LiveState { mocked: true, ..reported(0.0, 5.0, 0, now) })), here);
+        let mut off = reported(0.0, 5.0, 0, now);
+        off.pin.sharing = false;
+        assert_eq!(refused(Some(off)), stale);
+    }
+}

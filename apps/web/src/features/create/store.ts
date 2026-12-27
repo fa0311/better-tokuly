@@ -13,7 +13,7 @@ export interface PageSubject extends Pick<MeNow, "here" | "group" | "community">
 }
 
 /** What is made with a form that opens over the page. */
-export type FormOver = "story" | "checkIn" | "hangout";
+export type FormOver = "story" | "checkIn" | "drop" | "hangout";
 
 type Read = () => PageSubject;
 
@@ -60,6 +60,7 @@ export const making = (about: () => PageSubject) => {
     },
     story: form("story"),
     checkIn: form("checkIn"),
+    drop: form("drop"),
     hangout: form("hangout"),
   } satisfies Partial<Record<ActionId, () => void>>;
 };

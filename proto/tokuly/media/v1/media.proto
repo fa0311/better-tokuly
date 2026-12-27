@@ -155,6 +155,8 @@ enum AssetPurpose {
   // A picture or a video of another server, which this server fetches by itself
   // to show it. Nobody can upload for it.
   ASSET_PURPOSE_REMOTE = 29;
+  // A picture in a drop (tokuly.geo.v1.DropService): a still image.
+  ASSET_PURPOSE_DROP = 30;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).

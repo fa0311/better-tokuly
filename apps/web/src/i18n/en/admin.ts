@@ -156,6 +156,7 @@ export default {
         clips: "Clips",
         shorts: "Shorts",
         comments: "Comments",
+        drops: "Drops on the map",
         reactions: "Reactions",
         reports: "Reports",
         stamp_packs: "Stamp packs",
@@ -1205,6 +1206,7 @@ export default {
       WATCH_PARTY: "Watch party",
       GROUP_INVITE: "Group invite",
       BIRTHDATE_REQUEST: "Change of a date of birth",
+      DROP: "Drop",
     },
     birthdateState: {
       UNSPECIFIED: "Unknown",

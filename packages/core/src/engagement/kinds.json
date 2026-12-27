@@ -133,5 +133,10 @@
     "key": "other",
     "emoji": "✨",
     "types": []
+  },
+  {
+    "key": "drop",
+    "emoji": "🍬",
+    "types": ["SUBJECT_TYPE_DROP"]
   }
 ]

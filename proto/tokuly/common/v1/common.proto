@@ -272,6 +272,9 @@ enum SubjectType {
   // (tokuly.admin.v1.ModerationService). Nobody reports one, and it resolves
   // for nobody.
   SUBJECT_TYPE_BIRTHDATE_REQUEST = 34;
+  // Something left at a place for friends (tokuly.geo.v1.DropService):
+  // reportable by who opened it. It takes no comments or reactions.
+  SUBJECT_TYPE_DROP = 35;
 }
 
 // Polymorphic reference to a subject.

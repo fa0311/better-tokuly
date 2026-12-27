@@ -13,6 +13,7 @@
 use std::fmt::Display;
 
 use tokuly_proto::common::SubjectType;
+use url::Url;
 
 /// A page that names a thing: the path up to the ID, and which segments
 /// after it are other pages of the same area rather than IDs.
@@ -100,6 +101,20 @@ const ALSO: &[Thing] = &[
     Thing::new(SUBJECT_TYPE_WATCH_PARTY, &["join", "party"], &[]),
 ];
 
+/// Things that have no page of their own: they open on the map, at their pin,
+/// and the query names them instead of the path.
+pub mod map {
+    use std::fmt::Display;
+
+    /// The only segment of the map's address.
+    pub(super) const AT: &str = "map";
+    pub(super) const DROP: &str = "drop";
+
+    pub fn drop(id: impl Display) -> String {
+        format!("/{AT}?{DROP}={id}")
+    }
+}
+
 /// A community and what is inside it. Its pages hang under the community's
 /// handle, so they are functions of two names instead of entries above.
 pub mod community {
@@ -158,11 +173,14 @@ fn plain(id: &str) -> bool {
         && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// The thing the page at these path segments (empty ones left out) is:
-/// its kind and the ID or handle in the path. `None` for a page that is not
-/// one thing.
-pub fn named(segments: &[&str]) -> Option<(SubjectType, String)> {
-    let (kind, id) = match segments {
+/// The thing the page at this address of ours is: its kind and the ID or
+/// handle in the address. `None` for a page that is not one thing.
+pub fn named(url: &Url) -> Option<(SubjectType, String)> {
+    let segments: Vec<&str> = url.path_segments()?.filter(|segment| !segment.is_empty()).collect();
+    let asked = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, id)| id);
+    let on_map = if segments == [map::AT] { asked(map::DROP) } else { None };
+    let (kind, id) = match segments.as_slice() {
+        [map::AT] => (SUBJECT_TYPE_DROP, on_map.as_deref()?),
         // The short form of a profile, as people write it.
         [handle] if handle.starts_with('@') => (SUBJECT_TYPE_USER, &handle[1..]),
         // A community's other pages (`manage`) are the community.
@@ -190,9 +208,7 @@ mod tests {
     use super::*;
 
     fn named_at(path: &str) -> Option<(SubjectType, String)> {
-        let path = path.split(['?', '#']).next().unwrap_or_default();
-        let segments: Vec<&str> = path.split('/').filter(|segment| !segment.is_empty()).collect();
-        named(&segments)
+        named(&Url::parse("https://tokuly.example").unwrap().join(path).unwrap())
     }
 
     #[test]
@@ -210,6 +226,7 @@ mod tests {
         assert_eq!(named_at(&community::thread("neko", "bXou6FpLkfK")), thread);
         assert_eq!(named_at(&community::reply("neko", "bXou6FpLkfK", "0190a1b2")), thread);
         assert_eq!(named_at(&community::event("neko", "abc")), Some((SUBJECT_TYPE_COMMUNITY_EVENT, "abc".to_owned())));
+        assert_eq!(named_at(&map::drop("0190a1b2-0000")), Some((SUBJECT_TYPE_DROP, "0190a1b2-0000".to_owned())));
     }
 
     #[test]

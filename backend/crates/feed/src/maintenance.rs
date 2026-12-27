@@ -18,9 +18,9 @@ use tokuly_social::events::{BlockChanged, FriendRemoved};
 use crate::{
     Feed,
     events::{
-        ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FetchSource, FetchSourceJob,
-        MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED,
-        USER_CREATED, USER_DELETED, VLOG_POSTED, consumed_topics,
+        ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, DROP_OPENED, DROP_PLACED, DropPlaced,
+        FRIEND_REMOVED, FetchSource, FetchSourceJob, MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED,
+        RESTORED_TOPIC, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED, VLOG_POSTED, consumed_topics,
     },
     gone::{MomentEvent, VlogEvent},
     news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
@@ -177,6 +177,11 @@ impl Feed {
                 let posted: VlogEvent = event.data()?;
                 self.tell_unlogged(posted.owner_id, SubjectType::SUBJECT_TYPE_VLOG, posted.vlog_id).await
             }
+            DROP_PLACED => {
+                let placed: DropPlaced = event.data()?;
+                self.tell_unlogged(placed.owner_id, SubjectType::SUBJECT_TYPE_DROP, placed.drop_id).await
+            }
+            DROP_OPENED => self.tell_opened(&event.data()?).await,
             USER_CREATED => self.handle_user_created(event).await.map(|_| ()),
             USER_DELETED => {
                 let deleted: UserRef = event.data()?;

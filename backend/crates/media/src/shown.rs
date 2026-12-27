@@ -39,6 +39,7 @@ const SHOWN_AS: &[(SubjectType, &str)] = &[
     (SubjectType::SUBJECT_TYPE_MOMENT, "moments:moment:"),
     (SubjectType::SUBJECT_TYPE_MOMENT_REACTION, "moments:reaction:"),
     (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),
+    (SubjectType::SUBJECT_TYPE_DROP, "geo:drop:"),
 ];
 
 /// The content behind a holder; `None` for what is no subject of its own.

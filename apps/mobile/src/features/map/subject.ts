@@ -15,6 +15,7 @@ import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import {
   conversationClient,
+  dropClient,
   friendClient,
   locationClient,
   placeClient,
@@ -28,6 +29,7 @@ const clients = {
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  drops: dropClient,
   conversations: conversationClient,
 };
 

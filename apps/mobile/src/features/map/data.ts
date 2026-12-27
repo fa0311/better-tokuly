@@ -32,6 +32,7 @@ import { useLocations } from "./locations-store";
 export const locationClient = () => api().service(geo.LocationService);
 export const safetyClient = () => api().service(geo.SafetyService);
 export const tripClient = () => api().service(geo.TripService);
+export const dropClient = () => api().service(geo.DropService);
 export const placeClient = () => api().service(geo.PlaceService);
 export const conversationClient = () => api().service(chat.ConversationService);
 export const friendClient = () => api().service(social.FriendService);

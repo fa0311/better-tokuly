@@ -1,8 +1,8 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0309_geo_sharing_written_down.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0311_geo_drops.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
-`SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
+`SafetyService`, `ImportService`, `DropService`; realtime `GeoEvent`). Depends on `identity`, `social`, `media` and `stamp`.
 
 Where friends are: live pins with ghost mode, places and visits, gatherings, footprints, trips, place alerts, SOS.
 
@@ -55,10 +55,10 @@ their ghost rule.
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
   `?reel=<user id>` (what a friend, or oneself, did lately, played), `?group=<conversation id>` (the viewer's friends
   in a group chat: the list of them, with the map around those who have a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
-  says no place) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
+  says no place), `?drop=<id>` (a [drop](#drops), at its pin) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
-  On the web a post's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
+  On the web a post's, a drop's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
   comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
@@ -198,6 +198,7 @@ remembers which map was given what, and a client ignores an ID it does not know.
 |---|---|
 | the friendship ended, a block between friends (both ways), the account suspended or deleted | `gone_user_id` |
 | the live position hidden (blurred or frozen, by a rule or because an SOS or a timed exception ends) | `gone_where_id` for each thing Tokuly recorded by itself in the last 31 days; what the person posted stays |
+| a [drop](#drops) ended: its time is up, its author deleted it, it was taken down | `gone_where_id` |
 | `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people | `gone_where_id` |
 | what a short was made from closed, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
 | the post, or what it was made from, was marked for adults only, or the friend's birthdate was corrected to under 18 | `gone_where_id` |
@@ -475,6 +476,72 @@ has without a picture, and the number of people when they are several; the viewe
 fuller than anyone else's (a friend can have the same colour), and an edge in the colour of text. A tap names the people.
 The last answer stays while the next one loads or fails. With the calm switch on, the layer is off.
 
+### Drops
+
+A drop is a few words, pictures and a stamp (one of them at least) that a person leaves at a place for friends, who open
+it by going there (`crates/geo/src/drops.rs`, `geo_drops`, `geo_drop_openings`; `@tokuly/core/drops` for both apps).
+
+**It lies where its author pointed**: a place, or a point of the map, recorded as a *place named on something*
+([where things happened](#where-things-happened)). They need not be there, and nothing is read or said of where they
+are. A place is named only when every friend may know it; of any other the point alone is told.
+
+**It is for friends only**: all, close friends, a circle, or up to 50 the author names
+(`tokuly_social::graph::ContentAudience`, asked on every read, never copied). For anybody else, a friend outside the
+audience, either side of a block, a friend that was, and for everybody once it ended or its author is suspended, there is no drop:
+`DROP_GONE`, the same answer in each case, whether or not they had opened it.
+
+| Who | Gets |
+|---|---|
+| a friend it is for | a sealed pin: where, who left it, when, and the day it ends. Not what is in it, not how long the text is, not whether there are pictures (`Drop.content` unset) |
+| who opened it | what is in it, and which of *their own friends* opened it too |
+| its author | what is in it, and everybody who opened it, with when |
+
+**Opening is the person's act, like a check-in**, and the one thing here that is decided by a true position without
+asking ghost mode: it is the opener's own, and they are told before the tap that the author will know. `OpenDrop`
+carries no position. The server takes what their phone last reported: at most two minutes old, within 100 m of the drop,
+or within the accuracy of that fix when it is worse, up to 250 m.
+
+| Reason | When |
+|---|---|
+| `DROP_NOT_HERE` | they are somewhere else, or the position is a mock one. Nothing says how far |
+| `DROP_POSITION_STALE` | no position, an old one, or sharing is off. The client reports once and asks again; with sharing off the sheet says so and leads to the setting |
+| `DROP_GONE` | see above |
+
+Opened once, it stays open for them until it ends, wherever they are.
+
+**Who is told what.**
+
+- *Placed*: those it is for, by inbox and push (`geo.drop`), who and where, never what.
+- *Opened*: nobody is notified. The author's sheet has it, and an app of theirs that is open reads it again.
+- *Opened by a second one*: a happening at the place ("both found it", `drop.found`) for the author, if both are friends
+  of theirs still, and for the two if they are friends of each other. A third adds nothing.
+- *Walking past*: nobody, of anything. No "a drop is near", no number of how many passed; nothing is stored.
+
+**It ends** after 30 days, or when its author deletes it, or a moderator does: gone at that moment for everybody, opened or
+not, and its pictures with it (their addresses stop answering, media deletes the files). The row without its place is
+kept another 30 days for one use, so that who opened it can still report what was in it; then `purge_drops` removes it.
+A person has 20 out at a time (`TOO_MANY_DROPS`) and leaves 10 in 24 hours (`DROPS_PER_DAY`, those that ended count);
+all four numbers are [settings](#settings). Deleting the account removes the drops at once and the openings of others'.
+
+**On the map** a drop is a happening of its own kind (`drop.sealed`, `drop.opened`, `drop.found`), a card that stands
+until the drop ends; `ListHappenings` has those from before its usual span with `standing`. Like a moment it has
+no entry in the activity log ([feed](feed.md)): it is in no log, profile, feed, map story or recap. The calm map hides it. It is
+not taken off the map (`DROP_IS_ITS_PLACE`), it is deleted. There are no reactions, comments or shares of one, and no search document.
+
+**Every place a drop or an opening is read or told**
+
+| Surface | |
+|---|---|
+| map (`ListHappenings`), `FeedEvent.happened` | the subject's own rule (`map_entries`), per viewer, at the moment of the read |
+| sheet, `ListDropOpenings` | the table above; suspended and deleted accounts are left out |
+| inbox, push | `geo.drop`, only to those it is for in the transaction that places it. The place is asked again when it is read or sent ([notify.md](notify.md)) and left out for who may not have it |
+| `gone_where_id`, `gone_user_id` | as for [everything on a map](#what-leaves-a-map-says-so) |
+| pictures | addresses with an end ([media.md](media.md)), given out with the content only |
+| export | the author's own drops; of others', only which one was opened and when |
+| report | what was in it, from who opened it |
+| applications | map scopes may list and open (`geo:read`, `geo:write`); leaving and deleting take the person in Tokuly itself (`api_access.rs`) |
+| webhooks, search, activity log, level and badges | never |
+
 ### Places: who may know one
 
 A place is public, for friends or private (home, work and school always private). `known_to_sql`
@@ -491,7 +558,8 @@ Claimed positions (`tokuly_geo::claims`): social matches nearby discovery and bu
 asks this domain first (`tokuly_social::claims::PositionCheck`, plugged in by `Geo::new`). The answer is a verdict on
 the caller's own claim (plausible, not verified, too coarse), never a position or distance; ghost rules play no part.
 The real fix is the newest accurate, unmocked sample that follows from the last one at a plausible speed; a jump
-becomes real only after consecutive consistent fixes over a couple of minutes, and a mock sample drops it. The limit:
+becomes real only after consecutive consistent fixes over a couple of minutes, and a mock sample drops it (the app passes
+on what Android and iOS say of a fix, `LocationSample.mocked`; a browser says nothing). The limit:
 samples are the device's word, so a device that fakes a believable track moves its real fix there.
 
 ## For other domains
@@ -519,11 +587,13 @@ address for the asker's home, work and school, and no battery, status, weather o
 ## Events
 
 Emitted: `geo.recap.deleted` (a trip's recap is gone, with its trip or by its owner; the feed deletes the entry),
-`geo.where.withdrawn` (`Where`s were deleted; the feed takes them off open maps).
+`geo.where.withdrawn` (`Where`s were deleted; the feed takes them off open maps), `geo.drop.placed` and
+`geo.drop.opened` (IDs only; the feed tells the open maps of those who may have it).
 What else other domains need is live (`geoindex`) or goes through the generic topics
 ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)): `notify.requested`, `activity.recorded`,
 `search.changed` (kind `place`: shown to everyone, changed while so, stopped being public, deleted) and `subject.deleted`
-(`SUBJECT_TYPE_PLACE`, a place removed for good by its owner, a moderator or account deletion).
+(`SUBJECT_TYPE_PLACE`, a place removed for good by its owner, a moderator or account deletion; `SUBJECT_TYPE_DROP`, a
+drop purged).
 
 Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempotent:
 
@@ -543,10 +613,11 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
   and a second removal would reveal that it was a block.
 - `social.bump.created` — records the bump (for `GetStats.bump_count`) and sets the bump's place through
   `tokuly_social::bumps::set_bump_place`: a place both may know, else the area name.
-- `admin.content.removed` — `SUBJECT_TYPE_PLACE`: deletes the place (visits keep its name).
+- `admin.content.removed` — `SUBJECT_TYPE_PLACE`: deletes the place (visits keep its name). `SUBJECT_TYPE_DROP`: ends the drop.
 - `admin.content.restored` — where the content happened is back with it, unless its owner deleted that part of their
-  history meanwhile (`takedown::forget_copies`).
-- `media.asset.deleted` — removes the reference from the place photo or day memo that used it.
+  history meanwhile (`takedown::forget_copies`). A drop is there again if its time is not up.
+- `media.asset.deleted` — removes the reference from the place photo, day memo or drop that used it; a drop
+  that held nothing else ends.
 - `search.reindex.requested` — `kind = "place"`: republishes the search document of every public place.
 
 Samples arrive on `loc.sample.<user>` (JetStream `LOCATIONS`, durable consumer `geo-pipeline`, shared by worker
@@ -601,6 +672,7 @@ is, to whoever is a friend then. An alert that would go off for somebody who sto
 | `geo.gathering` | friends of at least two members who see both precisely | When a gathering forms, not at a member's home/work/school, throttled per pair. |
 | `geo.checkin_tagged` | friends tagged in the [check-in](#check-ins) | Without the place once they may not. |
 | `geo.checkin` | other friends | Collapsed per user. Without the place once they may not. |
+| `geo.drop` | the friends a [drop](#drops) is for | Who and where, never what. Opens the drop at its pin. |
 | `geo.new_region` | the user (no actor) | First time in a country or first-level subdivision, except where the account starts. |
 | `geo.import_completed` | the user (no actor) | What an import added. |
 | `geo.trip_started` | friends a trip was explicitly shared with, as far as they may see it | Not for trips shared with all friends. |
@@ -628,11 +700,12 @@ Search documents: kind `place` for public places.
 - Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
   those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
-  shares, place alerts that waited too long, abandoned or overlong trips, and gathering members silent too long.
+  shares, place alerts that waited too long, abandoned or overlong trips, gathering members silent too long, and drops whose time is up (a
+  read asks the clock itself, so this is for maps that are open).
 - Stuck-import sweep — fails imports queued or reading for hours (their job was dead-lettered) and deletes their
   uploads.
 - Daily pass (`enforce_retention`, `prune`, `count_visits`) — deletes raw points older than each user's
-  `location_history_days` (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention; counts the
+  `location_history_days` (0 = keep), ended alerts, shares, gatherings, SOS, trips and drops after their retention; counts the
   visits search ranks places by.
 
 ## Registrations
@@ -640,7 +713,7 @@ Search documents: kind `place` for public places.
 - Profile extension: `Profile.distance_meters` for friends (true distance when the viewer sees the precise pin,
   distance to the blurred point when blurred, unset when frozen, paused or unknown), plus `stats.explored_percent` of
   the home country and `stats.visited_country_count`.
-- Subject `SUBJECT_TYPE_PLACE` (path `/places/<id>`); exporter `geo`.
+- Subjects `SUBJECT_TYPE_PLACE` (path `/places/<id>`) and `SUBJECT_TYPE_DROP` (path `/map?drop=<id>`); exporter `geo`.
 - The pipeline's writes are idempotent (a batch can be processed twice): visits are keyed by `(user_id, arrived_at)`,
   hourly totals skip what they contain, cells and nights are upserts, alerts fire only on a change of side, a trip's
   arrival is announced in the transaction that ends it.
@@ -649,6 +722,6 @@ Search documents: kind `place` for public places.
 
 Groups: geocoder, routing and weather endpoints (`TOKULY_GEOCODER_URL`, `TOKULY_ROUTING_URL`, `TOKULY_WEATHER_URL`;
 empty falls back to the bundled gazetteer, a great-circle estimate and no weather), stay and gathering thresholds,
-upload cadence, backlog age, alert and SOS lifetimes, pipeline lanes, import concurrency. Keys and defaults are in
+upload cadence, backlog age, alert and SOS lifetimes, how long drops last and how many a person may leave, pipeline lanes, import concurrency. Keys and defaults are in
 `tokuly.example.toml`. Data sources and attribution of the bundled boundaries and gazetteer:
 `backend/crates/geo/data/README.md`.

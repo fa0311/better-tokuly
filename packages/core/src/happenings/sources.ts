@@ -22,7 +22,14 @@ import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
 import { BUBBLE_POINTS } from "./layout";
 import type { Listing } from "./listing";
-import { type Flight, type Happening, type HappeningKind, STORY_LASTS_MS, type Way } from "./model";
+import {
+  type DropSeen,
+  type Flight,
+  type Happening,
+  type HappeningKind,
+  STORY_LASTS_MS,
+  type Way,
+} from "./model";
 
 const { WhereSource } = common;
 
@@ -43,6 +50,15 @@ const ENTRY_KINDS: Record<string, HappeningKind> = {
   "vlog.posted": "post",
   "story.posted": "story",
   "live.started": "live",
+  "drop.sealed": "drop",
+  "drop.opened": "drop",
+  "drop.found": "drop",
+};
+
+const DROP_STATES: Readonly<Record<string, DropSeen["state"]>> = {
+  "drop.sealed": "sealed",
+  "drop.opened": "opened",
+  "drop.found": "found",
 };
 
 /** A trip that is over, with its way and what was posted on it. */
@@ -81,6 +97,7 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
     if (!activity || !thing) return [];
     const way = wayOf(activity, along, standing);
     if (way) return [{ ...thing, way }];
+    if (thing.drop) return [{ ...thing, ...dropOf(activity, thing.drop, standing.viewerId) }];
     const subjectId = activity.subject?.id ?? "";
     const mine = thing.user?.id === standing.viewerId;
     if (thing.kind === "live") {
@@ -112,6 +129,26 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
   });
 }
 
+const DropData = v.pipe(v.string(), v.parseJson(), v.object({ ends_at: v.string() }));
+
+/**
+ * What a drop says besides its place: when it ends and, of a found one, who found it. That two found
+ * it is news of its own, whether or not the drop was looked at before.
+ */
+function dropOf(
+  { id, dataJson, withUsers }: feed.Activity,
+  drop: DropSeen,
+  viewerId: string,
+): Partial<Happening> {
+  const data = v.safeParse(DropData, dataJson);
+  const endedAt = data.success ? Date.parse(data.output.ends_at) : Number.NaN;
+  return {
+    ...(Number.isNaN(endedAt) ? {} : { endedAt }),
+    ...(drop.state === "found" && { id: `activity:${id}:found` }),
+    drop: { ...drop, foundBy: withUsers.filter((user) => user.id !== viewerId) },
+  };
+}
+
 /** The way of a trip's recap with what was posted on it; none for anything else. */
 function wayOf(
   { kind, where }: feed.Activity,
@@ -139,6 +176,7 @@ export function entryHappening(entry: feed.Activity | undefined): Happening | nu
   // A trip's recap is news where it led.
   const spot = (entry.kind === RECAP && where.route?.points.at(-1)) || where.point;
   const kind = ENTRY_KINDS[entry.kind];
+  const dropState = DROP_STATES[entry.kind];
   return {
     id: `activity:${entry.id}`,
     kind: kind ?? "other",
@@ -150,6 +188,7 @@ export function entryHappening(entry: feed.Activity | undefined): Happening | nu
     // A check-in's page is this very map: it has none of its own.
     path: entry.path === "/map" ? "" : entry.path,
     subjectId: entry.subject?.id,
+    drop: dropState && { id: entry.subject?.id ?? "", state: dropState, foundBy: [] },
     post: postOfSubject(entry.subject),
     emoji: kindEmoji(entry.kind),
     picture: entry.imageUrl || undefined,
