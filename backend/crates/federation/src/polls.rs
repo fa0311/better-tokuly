@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
@@ -84,6 +84,24 @@ fn is_queued(due: Option<Time>) -> bool {
 }
 
 /// Queues the job that tells the counts, and notes when it is due unless it is the last.
+/// `actor_uri` did something to a note here that stands, so its server has it: it hears what becomes of it. Goes with the
+/// account elsewhere where that has an inbox of its own ([`Federation::forget_interactions`]).
+pub(crate) async fn has_note(tx: &mut PgConnection, note_id: Uuid, actor_uri: &str) -> AppResult<()> {
+    // The lock: a withdrawal finds the inbox, or this finds the note withdrawn.
+    sqlx::query(
+        "WITH standing AS (SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'published' FOR SHARE)
+         INSERT INTO federation_note_inboxes (note_id, inbox, by_vote)
+         SELECT s.note_id, COALESCE(a.shared_inbox, a.inbox), true
+         FROM standing s CROSS JOIN federation_remote_actors a WHERE a.uri = $2
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(note_id)
+    .bind(actor_uri)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 async fn queue_counts(tx: &mut Transaction<'_, Postgres>, job: TellCountsJob, run_at: Option<Time>) -> AppResult<()> {
     if let Some(run_at) = run_at.filter(|_| !job.ended) {
         sqlx::query("UPDATE federation_notes SET counts_due_at = $2 WHERE note_id = $1")
@@ -253,15 +271,7 @@ impl Federation {
         let Some((author_id, due)) = published else { return Ok(()) };
         if let Some(voter) = &change.voter {
             // Who votes has the note: their server hears of its results, and of its deletion.
-            sqlx::query(
-                "INSERT INTO federation_note_inboxes (note_id, inbox, by_vote)
-                 SELECT $1, COALESCE(shared_inbox, inbox), true FROM federation_remote_actors WHERE uri = $2
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(change.note_id)
-            .bind(voter)
-            .execute(&mut **tx)
-            .await?;
+            has_note(tx, change.note_id, voter).await?;
             // And it read the author's actor for that.
             known_to::heard_from_uri(tx, author_id, voter).await?;
         }

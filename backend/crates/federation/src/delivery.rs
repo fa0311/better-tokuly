@@ -109,6 +109,9 @@ pub(crate) enum Audience {
     Note(Uuid),
     /// An edit of a note: like the note, and the servers that hold it.
     NoteEdited(Uuid),
+    /// The servers that may hold a note which does not stand on any other: it was withdrawn, or went with its
+    /// account's farewell, and they did not take that ([`crate::delivery`]: `federation_note_inboxes`).
+    NoteHeld(Uuid),
     /// A note is gone: the servers that hold it, and the followers and everyone it
     /// named, moved or in a block too.
     NoteGone(Uuid),
@@ -140,6 +143,12 @@ pub(crate) async fn inboxes(tx: &mut PgConnection, user_id: Uuid, audience: Audi
                JOIN federation_remote_actors a ON a.uri = x.actor_uri WHERE x.note_id = $2";
     let (named, standing, holding, note_id) = match audience {
         Audience::KnownTo => return known_to::inboxes(tx, user_id).await,
+        Audience::NoteHeld(note_id) => {
+            return Ok(sqlx::query_scalar("SELECT inbox FROM federation_note_inboxes WHERE note_id = $1")
+                .bind(note_id)
+                .fetch_all(&mut *tx)
+                .await?);
+        }
         Audience::Followers => ("", ACTIVE, "", None),
         Audience::Profile => ("", ACTIVE, "", None),
         Audience::Note(note_id) => (NAMED_UNBLOCKED, ACTIVE, "", Some(note_id)),
@@ -261,13 +270,13 @@ async fn forget_inbox(tx: &mut PgConnection, delivery: &DeliveryRow) -> AppResul
         // The lock: a note published again now is sent there only after this.
         "delete" => (
             "WITH withdrawn AS (
-                 SELECT note_id FROM federation_notes WHERE note_id = $1 AND state = 'withdrawn' FOR SHARE)
+                 SELECT note_id FROM federation_notes WHERE note_id = $1 AND state <> 'published' FOR SHARE)
              DELETE FROM federation_note_inboxes i USING withdrawn w WHERE i.note_id = w.note_id AND i.inbox = $2",
             delivery.note_id,
         ),
         "delete_actor" => (
             "DELETE FROM federation_note_inboxes i USING federation_notes n
-             WHERE n.author_id = $1 AND n.state = 'withdrawn' AND i.note_id = n.note_id AND i.inbox = $2",
+             WHERE n.author_id = $1 AND n.state <> 'published' AND i.note_id = n.note_id AND i.inbox = $2",
             delivery.user_id,
         ),
         _ => return Ok(()),
@@ -488,12 +497,15 @@ impl Federation {
         }
         if let (Some(note_id), Some(generation)) = (delivery.note_id, delivery.generation) {
             // Written down before it is sent, under the lock a withdrawal takes:
-            // either that finds the inbox here, or this finds the note withdrawn.
+            // either that finds the inbox here, or this finds the note withdrawn. An edit of a note that went with its
+            // account's farewell goes only where that was not taken by now.
             let update = (delivery.kind == "update").then(|| delivery.activity["id"].as_str().unwrap_or_default());
             let newest: Option<bool> = sqlx::query_scalar(
                 "WITH standing AS (
                      SELECT note_id, COALESCE($4 = newest_update, true) AS newest FROM federation_notes
-                     WHERE note_id = $1 AND state = 'published' AND generation = $2 FOR SHARE),
+                     WHERE note_id = $1 AND generation = $2
+                       AND (state = 'published' OR (state = 'left' AND $4::text IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM federation_note_inboxes i WHERE i.note_id = $1 AND i.inbox = $3))) FOR SHARE),
                  held AS (
                      INSERT INTO federation_note_inboxes (note_id, inbox) SELECT note_id, $3 FROM standing WHERE newest
                      ON CONFLICT DO NOTHING)

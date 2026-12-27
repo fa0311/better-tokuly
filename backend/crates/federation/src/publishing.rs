@@ -5,7 +5,8 @@
 //! with the time it was posted. Edited publications are sent again (`Update`); one that is deleted, or that nobody
 //! outside its audience may see any more (narrowed, for adults only, the account locked), is withdrawn (`Delete`), and
 //! published again when it becomes everyone's once more. Not sent, only listed in the outbox: notes older than
-//! the opt-in, those that became everyone's after their author's account moved away, and those that only an unlock of
+//! the opt-in (a server that never took the farewell from before it still has some: their edits and withdrawals go
+//! there), those that became everyone's after their author's account moved away, and those that only an unlock of
 //! the account opens and that no other server had before.
 //!
 //! The new counts of its poll go out as an `Update` too ([`crate::polls`] says when). Of several `Update`s on their way
@@ -246,7 +247,8 @@ impl Federation {
         let due = match (publication, state.as_deref()) {
             (Publication::Whole(opening), None) => opening != Opening::Unlocked,
             (Publication::Whole(_), Some(state)) => state == "withdrawn",
-            (Publication::Edit { .. } | Publication::Counts { .. }, state) => state == Some("published"),
+            (Publication::Edit { .. }, state) => matches!(state, Some("published" | "left")),
+            (Publication::Counts { .. }, state) => state == Some("published"),
         };
         if !due {
             // Published already: this may be the repeat of a publication that broke off before it looked once more.
@@ -308,30 +310,30 @@ impl Federation {
             lock(&mut tx, note_id, Lock::Publish).await?;
         }
         // Decided by one conditional statement, whatever came in between.
-        let generation: Option<i32> = match publication {
+        let standing: Option<(i32, bool)> = match publication {
             // `$3`: it was withdrawn when it was read. One that was published and withdrawn since is not what was read.
-            Publication::Whole(_) => sqlx::query_scalar(
+            Publication::Whole(_) => sqlx::query_as(
                 "INSERT INTO federation_notes AS n (note_id, author_id, state)
                  SELECT $1, $2, 'published'
                  WHERE EXISTS (SELECT 1 FROM federation_accounts WHERE user_id = $2 AND enabled AND enabled_since = $4)
                  ON CONFLICT (note_id) DO UPDATE SET state = 'published', generation = n.generation + 1
                  WHERE $3 AND n.author_id = $2 AND n.state = 'withdrawn' AND NOT n.deleted
-                 RETURNING generation",
+                 RETURNING generation, true",
             )
             .bind(note_id)
             .bind(author_id)
             .bind(state.is_some())
             .bind(federates_since),
-            Publication::Edit { .. } | Publication::Counts { .. } => sqlx::query_scalar(
-                "SELECT generation FROM federation_notes
-                 WHERE note_id = $1 AND author_id = $2 AND state = 'published' FOR UPDATE",
+            Publication::Edit { .. } | Publication::Counts { .. } => sqlx::query_as(
+                "SELECT generation, state = 'published' FROM federation_notes
+                 WHERE note_id = $1 AND author_id = $2 AND state <> 'withdrawn' FOR UPDATE",
             )
             .bind(note_id)
             .bind(author_id),
         }
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(generation) = generation else { return Ok(()) };
+        let Some((generation, stands)) = standing else { return Ok(()) };
         // Nothing that says the poll runs is stored after its results, and no text or counts from before an `Update`
         // after that one, which would not be sent any more.
         let newest_now: Option<String> =
@@ -349,7 +351,8 @@ impl Federation {
                 // One Update per edit and publication, however often the event comes.
                 let stamp = format!("{generation}.{version}");
                 let update = documents::update(&self.urls, actor.actor_id, &note, &mentioned, stamp);
-                ("update", update, Audience::NoteEdited(note_id))
+                // Gone with the farewell of its account, it is only where that was not taken.
+                ("update", update, if stands { Audience::NoteEdited(note_id) } else { Audience::NoteHeld(note_id) })
             }
             Publication::Counts { ended } => {
                 let stamp = if ended { format!("{generation}.ended") } else { format!("{generation}.{}", new_id()) };
@@ -393,7 +396,7 @@ impl Federation {
         // What was said last, in this publication. Nothing: nobody was told, or it is long ago.
         let said: Option<Value> = sqlx::query_scalar(
             "SELECT d.activity -> 'object' FROM federation_deliveries d JOIN federation_notes n USING (note_id, generation)
-             WHERE d.user_id = $1 AND d.note_id = $2 AND d.kind IN ('create', 'update') AND n.state = 'published'
+             WHERE d.user_id = $1 AND d.note_id = $2 AND d.kind IN ('create', 'update') AND n.state <> 'withdrawn'
              ORDER BY d.id DESC LIMIT 1",
         )
         .bind(author_id)
@@ -451,7 +454,9 @@ impl Federation {
     }
 
     /// Sends a Delete for the note if it is published (`deleted`: it never
-    /// comes back). Goes out whatever the account's standing, while it federates.
+    /// comes back). Goes out whatever the account's standing. One that does not stand any more may still be held
+    /// somewhere (the farewell of its account was not taken there, and is not sent any more once the account is on
+    /// again): it goes there.
     async fn withdraw_note(&self, note_id: Uuid, author_id: Uuid, deleted: bool) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let withdrawn: Option<(bool, i32)> = sqlx::query_as(
@@ -465,22 +470,17 @@ impl Federation {
         .bind(deleted)
         .fetch_optional(&mut *tx)
         .await?;
-        if withdrawn.is_some() {
-            // What the note said leaves the delivery log at once.
-            delivery::forget_notes(&mut tx, author_id, Some(note_id)).await?;
-        }
-        let Some((true, generation)) = withdrawn else {
-            tx.commit().await?;
-            return Ok(());
-        };
-        let account: Option<(bool, Uuid)> =
-            sqlx::query_as("SELECT enabled, actor_id FROM federation_accounts WHERE user_id = $1")
-                .bind(author_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        if let Some((true, actor_id)) = account {
+        let Some((stood, generation)) = withdrawn else { return Ok(()) };
+        // What the note said leaves the delivery log at once.
+        delivery::forget_notes(&mut tx, author_id, Some(note_id)).await?;
+        let actor_id: Option<Uuid> = sqlx::query_scalar("SELECT actor_id FROM federation_accounts WHERE user_id = $1")
+            .bind(author_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if let Some(actor_id) = actor_id {
             let delete = documents::delete(&self.urls, actor_id, note_id, generation);
-            let inboxes = delivery::inboxes(&mut tx, author_id, Audience::NoteGone(note_id)).await?;
+            let audience = if stood { Audience::NoteGone(note_id) } else { Audience::NoteHeld(note_id) };
+            let inboxes = delivery::inboxes(&mut tx, author_id, audience).await?;
             let note = Some((note_id, generation));
             let out = Outgoing { user_id: author_id, kind: "delete", activity: &delete, note };
             delivery::queue(&mut tx, &out, &inboxes).await?;

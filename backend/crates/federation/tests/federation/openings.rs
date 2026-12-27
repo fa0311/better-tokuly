@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use serde_json::{Value, json};
 use tokuly_core::prelude::*;
+use tokuly_federation::delivery::Outcome;
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
@@ -359,7 +360,6 @@ async fn what_waited_and_is_not_everyones_any_more_is_not_sent() {
 
 /// Turned off and on again before the farewell was taken: that server still has the notes from before.
 #[tokio::test]
-#[ignore = "fails: `withdraw_note` takes a note that went with a farewell nobody took for gone (review of #2942)"]
 async fn a_server_that_missed_the_farewell_hears_what_becomes_of_the_notes_it_has() {
     let mut scene = Scene::start().await;
     let (gone, narrowed) = (scene.write(json!({})).await, scene.write(json!({})).await);
@@ -376,6 +376,84 @@ async fn a_server_that_missed_the_farewell_hears_what_becomes_of_the_notes_it_ha
     for note in [gone, narrowed] {
         assert_eq!(scene.told(note).last().unwrap(), "Delete");
     }
+}
+
+/// Of two servers one took the farewell. The other hears of an edit and of the end of what it has, the first of nothing.
+#[tokio::test]
+async fn only_who_missed_the_farewell_hears_of_an_edit_of_a_note_from_before_it() {
+    let mut scene = Scene::start().await;
+    let other = Remote::start().await;
+    follower(&scene.ctx, &scene.yui, &other, "carol").await;
+    let note = scene.write(json!({})).await;
+    let quiet = scene.write(json!({})).await;
+    assert_eq!(scene.hear().await.len(), 4);
+    let settings = async |enabled: bool| {
+        let settings = json!({ "enabled": enabled });
+        scene.ctx.rpc("UpdateFederationSettings", Some(&scene.yui), settings).await.unwrap();
+    };
+    // An edit from before is still to be tried again there.
+    scene.ctx.all_is_worked_through(&scene.yui).await;
+    scene.remote.away(true);
+    edited(&scene.ctx, &scene.yui, note).await;
+    settings(false).await;
+    for (id, kind, inbox) in scene.ctx.pending(&scene.yui).await {
+        if kind == "delete_actor" && inbox.contains(&other.host()) {
+            assert_eq!(scene.ctx.fed.deliver(id).await.unwrap(), Some(Outcome::Delivered));
+        }
+    }
+    settings(true).await;
+    scene.remote.away(false);
+    assert!(!scene.sent().await.contains(&"update".to_owned()));
+    let took = other.received().len();
+    follower(&scene.ctx, &scene.yui, &other, "carol").await;
+
+    let edit = json!({ "noteId": note, "text": "川にいった" });
+    scene.ctx.notes("EditNote", &scene.yui, edit).await;
+    assert_eq!(scene.hear().await, ["update"]);
+    let update = scene.remote.last_of("Update");
+    assert!(update["object"]["content"].as_str().unwrap().contains("川にいった"));
+    assert_eq!(scene.told(note), ["Create", "Update"]);
+    scene.show(note, "VISIBILITY_FRIENDS").await;
+    assert_eq!(scene.hear().await, ["delete"]);
+    scene.ctx.notes("EditNote", &scene.yui, json!({ "noteId": note, "text": "海" })).await;
+    scene.show(note, "VISIBILITY_PUBLIC").await;
+    assert!(scene.hear().await.is_empty(), "gone there, it does not come back");
+
+    // Deleted while federation is off once more, before that farewell was taken either.
+    let settings = async |enabled: bool| {
+        let settings = json!({ "enabled": enabled });
+        scene.ctx.rpc("UpdateFederationSettings", Some(&scene.yui), settings).await.unwrap();
+    };
+    settings(false).await;
+    scene.ctx.notes("DeleteNote", &scene.yui, json!({ "noteId": quiet })).await;
+    scene.ctx.fed.note_deleted(quiet, scene.yui.id).await.unwrap();
+    settings(true).await;
+    scene.sent().await;
+    assert_eq!(scene.told(quiet), ["Create", "Delete"]);
+    let after: Vec<Value> = other.activities().split_off(took);
+    assert!(
+        after.iter().all(|activity| activity["object"]["type"] != "Note" && activity["type"] != "Delete"),
+        "{after:?}"
+    );
+}
+
+/// Somebody liked a note on a server it was not sent to, which then missed the farewell.
+#[tokio::test]
+async fn a_server_that_only_liked_a_note_hears_that_it_is_gone_after_a_farewell_it_missed() {
+    let mut scene = Scene::start().await;
+    let other = Remote::start().await;
+    let note = scene.write(json!({})).await;
+    scene.hear().await;
+    let mut like = other.activity("bob", "Like", &json!(format!("{HERE}/ap/notes/{note}")));
+    like["id"] = json!(format!("{}/likes/{}", other.actor("bob"), Uuid::now_v7()));
+    assert_eq!(scene.ctx.send(other.signed("bob", "/ap/inbox", &like)).await.status, 202);
+    for enabled in [false, true] {
+        let settings = json!({ "enabled": enabled });
+        scene.ctx.rpc("UpdateFederationSettings", Some(&scene.yui), settings).await.unwrap();
+    }
+    scene.sent().await;
+    assert_eq!(deleted(&scene.ctx, &scene.yui, note).await, ["delete", "delete"]);
+    assert_eq!(other.last_of("Delete")["object"]["id"], format!("{HERE}/ap/notes/{note}"));
 }
 
 /// Narrowed, widened, marked, locked and edited in any order, heard of late and out of order: what the other server
@@ -442,7 +520,23 @@ async fn what_waits_is_carried_over() {
     let ctx = start().await;
     let yui = ctx.federating("yui").await;
     let sql = include_str!("../../../../migrations/2642_federation_note_openings.sql");
-    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    let remote = Remote::start().await;
+    follower(&ctx, &yui, &remote, "alice").await;
+    let db = &ctx.app.core.db;
+    let (left, _) = published(&ctx, &yui).await;
+    let (narrowed, _) = published(&ctx, &yui).await;
+    ctx.notes("SetNoteVisibility", &yui, json!({ "noteId": narrowed, "visibility": "VISIBILITY_FRIENDS" })).await;
+    ctx.fed.note_reach_changed(narrowed, yui.id, changed()).await.unwrap();
+    let mut like = remote.activity("alice", "Like", &json!(format!("{HERE}/ap/notes/{left}")));
+    like["id"] = json!(format!("{}/likes/{}", remote.actor("alice"), Uuid::now_v7()));
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &like)).await.status, 202);
+    let mut tx = alone_with(db, "federation_notes, federation_note_inboxes, federation_interactions").await;
+    // As a farewell nobody took left it, and one whose own withdrawal is on its way.
+    sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE note_id = $1")
+        .bind(left)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     let mut notes = Vec::new();
     for before in ["\"first\"", "\"again\"", "{\"edit\": {\"version\": 3}}"] {
         let note = Uuid::now_v7();
@@ -467,6 +561,13 @@ async fn what_waits_is_carried_over() {
     }
     let kept = &sql[sql.find("UPDATE federation_held_notes").unwrap()..];
     sqlx::raw_sql(kept).execute(&mut *tx).await.unwrap();
+    let states =
+        [left, narrowed].map(|note| (note, "SELECT state, generation FROM federation_notes WHERE note_id = $1"));
+    let mut found: Vec<(String, i32)> = Vec::new();
+    for (note, sql) in states {
+        found.push(sqlx::query_as(sql).bind(note).fetch_one(&mut *tx).await.unwrap());
+    }
+    assert_eq!(found, [("left".to_owned(), 2), ("withdrawn".to_owned(), 1)]);
     for (note, after) in notes.iter().zip([
         json!({ "whole": "posted" }),
         json!({ "whole": "unlocked" }),

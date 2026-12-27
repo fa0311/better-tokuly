@@ -389,11 +389,16 @@ impl Federation {
         for vote in standing::drop_held(tx, user_id).await? {
             self.vote_failed(tx, &vote).await?;
         }
-        // The notes went with the actor; turned on again, they are not sent again.
-        sqlx::query("UPDATE federation_notes SET state = 'withdrawn' WHERE author_id = $1 AND state = 'published'")
-            .bind(user_id)
-            .execute(&mut **tx)
-            .await?;
+        // The notes went with the actor; turned on again, they are not sent again. A server that does not take the farewell
+        // still has them, and is told what becomes of them. Nothing said of them before goes there any more: it is of
+        // the generation before.
+        sqlx::query(
+            "UPDATE federation_notes SET state = 'left', generation = generation + 1
+             WHERE author_id = $1 AND state = 'published'",
+        )
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 

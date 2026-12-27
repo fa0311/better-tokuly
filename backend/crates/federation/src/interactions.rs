@@ -32,6 +32,7 @@ use crate::{
     instances::covering_hosts,
     known_to,
     notes::RemoteEmoji,
+    polls,
     remote::RemoteActor,
 };
 
@@ -165,6 +166,10 @@ impl Federation {
             self.dropped(&signer.uri, cap);
             return Ok((StatusCode::ACCEPTED, "dropped"));
         }
+        if let Some(note_id) = incoming.note_id {
+            // Who likes, boosts or answers a note has it, also one that was never sent there.
+            polls::has_note(&mut tx, note_id, &signer.uri).await?;
+        }
         known_to::heard_from(&mut tx, user_id, signer).await?;
         if let Some(note_id) = incoming.note_id {
             self.recount(&mut tx, &[note_id]).await?;
@@ -297,7 +302,7 @@ impl Federation {
         .bind(actor_uris)
         .fetch_all(&mut *tx)
         .await?;
-        // An inbox of its own, kept because it voted, says who voted.
+        // An inbox of its own, kept because of what it did to a note, says who did it.
         sqlx::query(
             "DELETE FROM federation_note_inboxes i USING federation_remote_actors a
              WHERE i.by_vote AND i.inbox = a.inbox AND a.shared_inbox IS NULL AND a.uri = ANY($1)",
