@@ -33,13 +33,13 @@
 //!
 //! A moderator who is the recipient or the sender of something is treated
 //! as that, not as staff: nobody moderates their own box.
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
     prelude::*,
     staff_looks::{Look, LookKind, SiteRole},
-    subject::{Seen, SubjectInfo, SubjectResolver},
+    subject::{Numbers, Seen, SubjectInfo, SubjectResolver},
     text::excerpt,
 };
 use tokuly_media::assets::image_from_json;
@@ -474,6 +474,19 @@ impl SubjectResolver for Shown {
         };
         answers.retain(|answer| shows_answer(who(answer), answer.facts()));
         Ok(answers.into_iter().map(|answer| (answer.id, answer.owner_id)).collect())
+    }
+
+    /// How many comments an answer has for the viewer, as the answer itself says.
+    async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let core = &self.0.core;
+        let rows: Vec<(Uuid, i32)> =
+            sqlx::query_as("SELECT id, comment_count FROM ask_questions WHERE id = ANY($1) AND folder = 2")
+                .bind(ids)
+                .fetch_all(&core.db)
+                .await?;
+        let comments = core.comment_counts.apart(viewer, SubjectType::SUBJECT_TYPE_QUESTION, ids).await?;
+        let of = |id, stored: i32| Numbers::from_iter([("comment_count".to_owned(), comments.of(id, stored).into())]);
+        Ok(rows.into_iter().map(|(id, stored)| (id, of(id, stored))).collect())
     }
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
