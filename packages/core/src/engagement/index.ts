@@ -44,6 +44,7 @@ export {
   withSharedLink,
 } from "./share";
 export {
+  isDeletedAccount,
   postKindOf,
   postSubject,
   SUBJECT_TYPE_EMOJI,
