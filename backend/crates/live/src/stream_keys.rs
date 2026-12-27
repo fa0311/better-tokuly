@@ -463,12 +463,12 @@ impl OffAir {
                 pages::DEVELOPERS_BOTS,
             ),
             (None, Some(_)) => (
-                Localized::new("アプリの配信が止まったよ", "An app's broadcast stopped"),
+                Localized::new("アプリの配信が止まったよ", "An app is off the air"),
                 own_key(format!("「{name}」"), format!("\"{name}\"")),
                 pages::studio_live(&self.short_id),
             ),
             (None, None) => (
-                Localized::new("トークンの配信が止まったよ", "A token's broadcast stopped"),
+                Localized::new("トークンの配信が止まったよ", "A token is off the air"),
                 own_key(format!("トークン「{name}」"), format!("The token \"{name}\"")),
                 pages::studio_live(&self.short_id),
             ),

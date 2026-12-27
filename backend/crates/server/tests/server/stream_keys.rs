@@ -438,7 +438,7 @@ async fn the_person_is_told_once_of_what_took_them_off_the_air_without_them() {
     let told = w.told(&alice).await;
     assert_eq!(told.len(), 1, "{told:?}");
     let [title, body, path] = &told[0];
-    assert_eq!(title, "An app's broadcast stopped");
+    assert_eq!(title, "An app is off the air");
     assert_eq!(
         body,
         "Your own stream key has not changed and still works. \"Studio\" is no longer broadcasting for you."
