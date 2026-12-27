@@ -2,7 +2,7 @@
 //! forged highlights smuggled in through indexed text.
 use std::sync::atomic::Ordering;
 
-use tokuly_core::{prelude::*, subject::ShownNow};
+use tokuly_core::prelude::*;
 use tokuly_proto::{common::PageRequest, search::*};
 use tokuly_search::text::{HIGHLIGHT_END, HIGHLIGHT_START};
 
@@ -370,16 +370,39 @@ async fn a_playlist_never_shows_the_picture_stored_with_it() {
     let (first, second) = shown().await;
     assert!(first.image_url.is_empty() && second.image_url.is_empty());
 
-    let now = |image_url: Option<&str>, count: i32| ShownNow {
-        image_url: image_url.map(str::to_owned),
-        extra: [("item_count".to_owned(), count.into())].into_iter().collect(),
-    };
-    ctx.library.show(pictured.id, now(Some("https://cdn.example/open.webp"), 2));
-    ctx.library.show(bare.id, now(None, 1));
+    ctx.library.picture(pictured.id, "https://cdn.example/open.webp");
+    ctx.library.number(pictured.id, "item_count", 2);
     let (first, second) = shown().await;
     assert_eq!((first.image_url.as_str(), second.image_url.as_str()), ("https://cdn.example/open.webp", ""));
     let extra: serde_json::Value = serde_json::from_str(&first.extra_json).unwrap();
     assert_eq!((extra["item_count"].as_i64(), extra["short_id"].as_str()), (Some(2), Some("abc")));
+}
+
+/// A number that is another for each reader is never the document's: it is what
+/// the domain says, and none where that says nothing.
+#[tokio::test]
+async fn a_number_of_the_readers_is_never_the_one_stored_with_the_hit() {
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    for (kind, name) in [
+        ("thread", "reply_count"),
+        ("answer", "comment_count"),
+        ("stamp_pack", "stamp_count"),
+        ("playlist", "item_count"),
+    ] {
+        let word = unique("readersnumber");
+        let mut old = doc(kind, Some(author.id), &word);
+        old.extra = serde_json::json!({ "kept": "yes", name: 9 });
+        ctx.index(&[old.clone()]).await;
+        let shown = async || {
+            let hits = ctx.find(None, &word).await.hits;
+            assert_eq!(hits.len(), 1, "{kind}");
+            serde_json::from_str::<serde_json::Value>(&hits[0].extra_json).unwrap()
+        };
+        assert_eq!(shown().await, serde_json::json!({ "kept": "yes" }), "{kind}");
+        ctx.library.number(old.id, name, 4);
+        assert_eq!(shown().await, serde_json::json!({ "kept": "yes", name: 4 }), "{kind}");
+    }
 }
 
 /// Reads `word` to the end, page by page, and gives the pages' sizes and IDs.

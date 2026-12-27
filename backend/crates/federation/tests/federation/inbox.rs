@@ -282,3 +282,20 @@ async fn what_is_not_activitystreams_is_refused() {
     assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 400);
     assert_eq!(ctx.follower_count(&yui).await, 0);
 }
+
+/// The sender's server does not answer for a moment, just when its key is needed. A 401 would end it: Misskey gives up
+/// on one, and the follow would be lost.
+#[tokio::test]
+async fn what_cannot_be_checked_just_now_is_asked_for_again() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let follow = remote.follow("alice", &ctx.actor_url(&yui).await);
+    remote.busy("alice", true);
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 503);
+    assert_eq!(ctx.follower_count(&yui).await, 0);
+
+    remote.busy("alice", false);
+    assert_eq!(ctx.send(remote.signed("alice", "/ap/inbox", &follow)).await.status, 202);
+    assert_eq!(ctx.follower_count(&yui).await, 1);
+}
