@@ -1,7 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { admin, Code, ConnectError, create, identity } from "@tokuly/api";
+import { admin, Code, ConnectError, common, create, identity } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SignInScreen } from "#/features/session/sign-in-screen";
@@ -107,7 +107,11 @@ test("a refused appeal says why and keeps the words", async () => {
   expect(screen.getByDisplayValue("冗談でした")).toBeOnTheScreen();
 });
 
-test("the answer says what comes back", async () => {
+test.each([
+  [admin.ContentReturn.SHOWN_AGAIN, "削除した内容はもとに戻ります。"],
+  [admin.ContentReturn.WAITS, /質問・回答も、いまは削除されています。それがもとに戻ったときに/],
+  [admin.ContentReturn.NEVER, /もとに戻すことはできません/],
+])("the answer says what becomes of the content (%s)", async (contentReturn, words) => {
   serviceOf([
     decision({
       kind: Kind.REMOVE_CONTENT,
@@ -120,12 +124,17 @@ test("the answer says what comes back", async () => {
         outcome: admin.AppealOutcome.REVERSED,
         answer: "確認の結果、取り消します。",
         answeredAt: at(0),
+        contentReturn,
+        contentStandsOn:
+          contentReturn === admin.ContentReturn.WAITS
+            ? common.SubjectType.RECEIVED_QUESTION
+            : common.SubjectType.UNSPECIFIED,
       },
     }),
   ]);
   await show(<DecisionScreen decisionId="d1" />);
   expect(await screen.findByText("確認の結果、取り消します。")).toBeOnTheScreen();
-  expect(screen.getByText("削除した内容はもとに戻ります。")).toBeOnTheScreen();
+  expect(screen.getByText(words)).toBeOnTheScreen();
 });
 
 test("the list opens one, and somebody else's is not there", async () => {

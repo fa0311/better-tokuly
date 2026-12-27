@@ -1,6 +1,6 @@
 //! What happens to this domain's data when something elsewhere changes: an
-//! account is deleted or banned, one user blocks another, moderation takes
-//! content down, an upload is deleted. Plus the periodic purge.
+//! account is deleted or banned, one user blocks another, an upload is deleted.
+//! Plus the periodic purge. (Takedowns: `takedowns.rs`.)
 //!
 //! Every function here is the handler of an event that can arrive twice, so
 //! each is safe to repeat.
@@ -35,25 +35,17 @@ use tokuly_social::events::BlockChanged;
 
 use crate::{
     Ask,
-    answers::{SEARCH_KIND, answer_holder, question_holder, search_doc},
-    events::ContentRemoved,
+    answers::{SEARCH_KIND, answer_holder, indexed, question_holder, search_doc},
     moderated,
     prompts::response_holder,
-    questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
+    questions::{QuestionRow, REMOVED_BY_OWNER, question_columns},
     subjects::SUBJECT_TYPES,
+    takedowns::{counts_as_answered, takedowns_are_over},
     unnamed_uploads,
 };
 
 /// Days a finished round is kept (its questions steer the next rounds).
 const ROUND_RETENTION_DAYS: i32 = 30;
-
-/// SQL condition for "this answer has a search document": a public answer
-/// in the box.
-macro_rules! indexed {
-    () => {
-        concat!("q.folder = 2 AND q.answer_audience = 1 AND ", in_box!())
-    };
-}
 
 /// Marks what `user_id` sent under their name with whether they are suspended,
 /// which takes it out of the stored counts or back in. The account is read, not
@@ -207,7 +199,8 @@ impl Ask {
 
     /// `social.user.blocked`: what the two sent each other **under their
     /// names** and that is still waiting is withdrawn, and what this domain
-    /// remembers about their friendship is forgotten.
+    /// remembers about their friendship is forgotten. (A question whose answer
+    /// is down does not wait: [`Ask::on_content_gone`] when it does.)
     ///
     /// Anonymous items are left exactly where they are, on purpose. If a
     /// block made the blocked person's anonymous questions disappear, the
@@ -216,11 +209,12 @@ impl Ask {
     /// all (`BOX_NOT_FOUND`), like the rest of the blocker's profile.
     pub(crate) async fn on_user_blocked(&self, event: BlockChanged) -> AppResult<()> {
         let (a, b) = (event.user_id, event.blocked_id);
-        sqlx::query(
-            "UPDATE ask_questions SET removed_at = now(), removed_by = $3
-             WHERE signed AND folder <> 2 AND removed_at IS NULL
-               AND ((owner_id = $1 AND sender_id = $2) OR (owner_id = $2 AND sender_id = $1))",
-        )
+        sqlx::query(concat!(
+            "UPDATE ask_questions q SET removed_at = now(), removed_by = $3
+             WHERE q.signed AND q.removed_at IS NULL
+               AND ((q.owner_id = $1 AND q.sender_id = $2) OR (q.owner_id = $2 AND q.sender_id = $1)) AND NOT ",
+            counts_as_answered!("q")
+        ))
         .bind(a)
         .bind(b)
         .bind(REMOVED_BY_OWNER)
@@ -237,47 +231,6 @@ impl Ask {
         .execute(&self.core.db)
         .await?;
         self.forget_pair(a, b).await
-    }
-
-    /// `admin.content.removed`: a moderator took a question, a prompt or a
-    /// prompt response down. It is gone for everyone, its sender included, and
-    /// whether for what was asked or for what was answered: the page of an
-    /// answer shows both, and neither is left without the other.
-    /// An ID we do not know, or one that was taken down before, is done.
-    pub(crate) async fn on_content_removed(&self, event: ContentRemoved) -> AppResult<()> {
-        if !SUBJECT_TYPES.iter().any(|kind| *kind as i32 == event.subject_type) {
-            return Ok(());
-        }
-        let mut tx = self.core.db.begin().await?;
-        let question: Option<QuestionRow> = sqlx::query_as(concat!(
-            "SELECT ",
-            question_columns!(),
-            " FROM ask_questions q WHERE q.id = $2 AND q.removed_by IS DISTINCT FROM $3 FOR UPDATE"
-        ))
-        .bind(None::<Uuid>)
-        .bind(event.subject_id)
-        .bind(REMOVED_BY_MODERATION)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some(question) = question {
-            sqlx::query(
-                "UPDATE ask_questions SET removed_at = COALESCE(removed_at, now()), removed_by = $2 WHERE id = $1",
-            )
-            .bind(question.id)
-            .bind(REMOVED_BY_MODERATION)
-            .execute(&mut *tx)
-            .await?;
-            if question.is_answered() {
-                self.retract_answer(&mut tx, &question, None).await?;
-            }
-            // The upload is no longer shown anywhere; let the media domain collect it.
-            assets::detach_holder(&mut tx, &question_holder(question.id)).await?;
-            assets::detach_holder(&mut tx, &answer_holder(question.id)).await?;
-            tx.commit().await?;
-            return Ok(());
-        }
-        drop(tx);
-        self.take_down_prompt_content(event.subject_id).await
     }
 
     /// `media.asset.deleted`: an image we show no longer exists.
@@ -344,7 +297,8 @@ impl Ask {
     ///
     /// The retention counts from the day something was removed, not the
     /// day it was written: a question taken down after a year is kept for
-    /// moderators as long as one taken down the day it arrived.
+    /// moderators as long as one taken down the day it arrived. It also waits
+    /// until its takedown can no longer be reversed.
     ///
     /// Each goes in a transaction of its own, so that one that cannot be
     /// erased keeps no other here longer than its retention.
@@ -352,9 +306,11 @@ impl Ask {
         let (db, retention) = (&self.core.db, self.retention_days());
         let mut purged = 0;
         let mut turns = Turns::new("purging what was removed from a question box");
-        let questions: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM ask_questions WHERE removed_at < now() - make_interval(days => $1) ORDER BY removed_at",
-        )
+        let questions: Vec<Uuid> = sqlx::query_scalar(concat!(
+            "SELECT q.id FROM ask_questions q WHERE q.removed_at < now() - make_interval(days => $1) AND ",
+            takedowns_are_over!("q"),
+            " ORDER BY q.removed_at"
+        ))
         .bind(retention)
         .fetch_all(db)
         .await?;
@@ -364,8 +320,14 @@ impl Ask {
         // Responses: the ones removed themselves, and the ones
         // of prompts that were deleted long enough ago.
         let responses: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
-             WHERE r.removed_at < now() - make_interval(days => $1) OR p.removed_at < now() - make_interval(days => $1)",
+            concat!(
+                "SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
+                 WHERE (r.removed_at < now() - make_interval(days => $1) OR p.removed_at < now() - make_interval(days => $1))
+                   AND ",
+                takedowns_are_over!("r"),
+                " AND ",
+                takedowns_are_over!("p")
+            ),
         )
         .bind(retention)
         .fetch_all(db)
@@ -375,10 +337,11 @@ impl Ask {
         }
         // A prompt goes after its responses: one that is still there would go
         // with it without a word.
-        let prompts: Vec<Uuid> = sqlx::query_scalar(
+        let prompts: Vec<Uuid> = sqlx::query_scalar(concat!(
             "SELECT id FROM ask_prompts p WHERE removed_at < now() - make_interval(days => $1)
-             AND NOT EXISTS (SELECT 1 FROM ask_prompt_responses r WHERE r.prompt_id = p.id)",
-        )
+                 AND NOT EXISTS (SELECT 1 FROM ask_prompt_responses r WHERE r.prompt_id = p.id) AND ",
+            takedowns_are_over!("p")
+        ))
         .bind(retention)
         .fetch_all(db)
         .await?;

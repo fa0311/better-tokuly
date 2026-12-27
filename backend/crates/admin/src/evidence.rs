@@ -82,16 +82,9 @@ pub trait ReportEvidence: Send + Sync + 'static {
         Ok(())
     }
 
-    /// What the takedown `from` kept of the content that shows its uploads as one
-    /// of `holders` is kept by the takedown `to` from now on, and the uploads
-    /// with it. On the transaction that decides about either.
-    async fn hand_taken_down_over(
-        &self,
-        _conn: &mut PgConnection,
-        _from: Uuid,
-        _to: Uuid,
-        _holders: &[String],
-    ) -> AppResult<()> {
+    /// What one takedown handed to another: the uploads go with it. On the
+    /// transaction that decides about either.
+    async fn hand_taken_down_over(&self, _conn: &mut PgConnection, _handed: &HandedOver) -> AppResult<()> {
         Ok(())
     }
 
@@ -240,26 +233,21 @@ impl Admin {
 
     /// Keeps the uploads of content that is being taken down
     /// ([`ReportEvidence::keep_taken_down`]), after what changed hands with it.
-    pub(crate) async fn keep_uploads(
-        &self,
-        conn: &mut PgConnection,
-        action_id: Uuid,
-        (subject_type, subject_id): (i32, Uuid),
-        taken: &Taken,
-    ) -> AppResult<()> {
+    pub(crate) async fn keep_uploads(&self, conn: &mut PgConnection, taken: &Taken) -> AppResult<()> {
         for handed in &taken.handed_over {
-            self.hand_uploads_over(&mut *conn, handed).await?;
+            self.follow(&mut *conn, handed).await?;
         }
         let Some(evidence) = self.evidence.get() else { return Ok(()) };
+        let (subject_type, subject_id) = taken.subject;
         let upload = (subject_type == SubjectType::SUBJECT_TYPE_UPLOAD as i32).then_some(subject_id);
-        evidence.keep_taken_down(conn, action_id, &taken.holders, upload).await
+        evidence.keep_taken_down(conn, taken.id, &taken.holders, upload).await
     }
 
     /// Has the uploads follow what one takedown handed to another
     /// ([`ReportEvidence::hand_taken_down_over`]).
     pub(crate) async fn hand_uploads_over(&self, conn: &mut PgConnection, handed: &HandedOver) -> AppResult<()> {
         match self.evidence.get() {
-            Some(evidence) => evidence.hand_taken_down_over(conn, handed.from, handed.to, &handed.holders).await,
+            Some(evidence) => evidence.hand_taken_down_over(conn, handed).await,
             None => Ok(()),
         }
     }

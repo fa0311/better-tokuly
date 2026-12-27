@@ -118,9 +118,14 @@ impl<'a> Scene<'a> {
         };
         let reversal = self.ctx.app.end_takedown(&takedown).await;
         let above_is_down = (0..what).any(|above| self.takedowns[above].is_some());
-        assert_eq!((reversal.given_back.is_some(), reversal.handed_over.is_some()), (!above_is_down, above_is_down));
-        if let Some(handed) = &reversal.handed_over {
+        assert_eq!(
+            (!reversal.given_back.is_empty(), !reversal.handed_over.is_empty()),
+            (!above_is_down, above_is_down)
+        );
+        for handed in &reversal.handed_over {
             hand_taken_down_over(core, handed).await.unwrap();
+        }
+        if above_is_down {
             return;
         }
         if what == VIDEO {
@@ -286,9 +291,9 @@ async fn a_pinned_comment_that_waited_for_its_video_does_not_push_the_pinned_one
     let of_comment = take(SubjectType::SUBJECT_TYPE_COMMENT, &scene.ids[COMMENT]).await;
     pin(&other.id).await;
     let of_video = take(SubjectType::SUBJECT_TYPE_VIDEO, &scene.ids[VIDEO]).await;
-    assert!(ctx.app.end_takedown(&of_comment).await.handed_over.is_some());
+    assert!(ctx.app.end_takedown(&of_comment).await.handed_over.len() == 1);
     // Its removal was announced, and nothing else says that it is back.
-    let back = ctx.app.end_takedown(&of_video).await.given_back.unwrap();
+    let back = ctx.app.end_takedown(&of_video).await.given_back.remove(0);
     assert_eq!(back.with, [scene.ids[COMMENT].parse::<Uuid>().unwrap()]);
     ctx.deliver("admin.content.restored", None, of_video.restored.clone()).await;
     let pinned = async |id: &str| ctx.get_comment(Some(reader), id).await.unwrap().comment.pinned;
@@ -358,12 +363,12 @@ async fn what_two_moderators_decide_at_once_leaves_one_holder() {
         }
         let (comment, video) = tokio::join!(ctx.app.end_takedown(&of_comment), ctx.app.end_takedown(&of_video));
         assert_eq!(holders().await, 1);
-        assert!(video.given_back.is_some());
+        assert!(!video.given_back.is_empty());
         for (takedown, reversal) in [(&of_comment, comment), (&of_video, video)] {
-            if let Some(handed) = &reversal.handed_over {
+            for handed in &reversal.handed_over {
                 hand_taken_down_over(&ctx.app.core, handed).await.unwrap();
             }
-            if reversal.given_back.is_some() {
+            if !reversal.given_back.is_empty() {
                 put_back(&ctx.app.core, takedown.action_id).await.unwrap();
                 ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
             }

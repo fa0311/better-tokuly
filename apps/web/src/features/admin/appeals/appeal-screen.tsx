@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, isNotFound } from "@tokuly/api";
+import { contentReturnKey } from "@tokuly/core/decisions";
 import { Hand } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -217,6 +218,7 @@ function DecisionCard({
 function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
   const { t } = useTranslation("admin");
   const { replacement } = appeal;
+  const content = contentReturnKey(appeal);
   return (
     <Section title={t("appeals.answer.done")}>
       <dl className="divide-y divide-line">
@@ -230,6 +232,11 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
               {replacement.expiresAt &&
                 t("moderation.log.until", { time: formatDateTime(replacement.expiresAt) })}
             </span>
+          </Fact>
+        )}
+        {content && (
+          <Fact label={t("appeals.answer.content")}>
+            {t(`appeals.answer.contentNow.${content}`)}
           </Fact>
         )}
         {appeal.answer && (

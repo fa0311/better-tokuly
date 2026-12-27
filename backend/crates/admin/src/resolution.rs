@@ -472,21 +472,32 @@ impl Admin {
         let subject = (removal.subject_type, removal.subject_id);
         let takedowns = &self.core.takedowns;
         if owner_id.is_some() || takedown::is_held_by_another(takedowns, &mut *conn, subject).await? {
-            if let Some(taken) = takedown::keep(takedowns, &mut *conn, action.id, subject, owner_id).await? {
-                self.keep_uploads(&mut *conn, action.id, subject, &taken).await?;
+            for taken in takedown::keep(takedowns, &mut *conn, action.id, subject, owner_id).await? {
+                self.keep_uploads(&mut *conn, &taken).await?;
             }
             if owner_id.is_none() {
                 self.let_go_of(&mut *conn, action.id, Some(staff.id)).await?;
             }
         }
-        let event = ContentRemoved {
-            subject_type: removal.subject_type,
-            subject_id: removal.subject_id,
-            reason: removal.reason.to_owned(),
-            moderator_id: staff.id,
-        };
-        core_events::emit(&mut *conn, CONTENT_REMOVED, Key::of("subject", removal.subject_id), Some(staff.id), &event)
+        // What cannot stand without it goes with it, and is told of like any other content.
+        let parts = self.core.takedowns.parts_of(removal.subject_type);
+        for subject_type in std::iter::once(removal.subject_type).chain(parts) {
+            let event = ContentRemoved {
+                subject_type,
+                subject_id: removal.subject_id,
+                reason: removal.reason.to_owned(),
+                moderator_id: staff.id,
+                part: subject_type != removal.subject_type,
+            };
+            core_events::emit(
+                &mut *conn,
+                CONTENT_REMOVED,
+                Key::of("subject", removal.subject_id),
+                Some(staff.id),
+                &event,
+            )
             .await?;
+        }
         if let Some(owner_id) = owner_id {
             let notice = notices::content_removed(
                 owner_id,

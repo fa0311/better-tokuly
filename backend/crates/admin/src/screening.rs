@@ -165,7 +165,7 @@ impl Admin {
             },
             answer: &resolution.reason,
             note: &resolution.note,
-            content: notices::Content::Back,
+            content: None,
             replacement: None,
         };
         self.record_answer(conn, staff, &hold, answer).await
