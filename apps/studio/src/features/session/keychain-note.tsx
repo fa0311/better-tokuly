@@ -1,9 +1,9 @@
 import { KeyRound } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cn } from "#/lib/cn";
-import { systemName, useKeychainPatience } from "#/lib/desktop";
+import { refreshTokenStore, systemName, useKeychainPatience } from "#/lib/desktop";
 
 /**
  * On the sign-in screen, once the keychain has kept the person waiting: what the system asks
@@ -13,6 +13,9 @@ import { systemName, useKeychainPatience } from "#/lib/desktop";
 export function KeychainNote() {
   const { t } = useTranslation("studio");
   const patience = useKeychainPatience();
+  // Of the start: what the keychain is asked for then does not change under the person.
+  const [leaving] = useState(() => refreshTokenStore.leaving);
+  const mac = systemName() === "macOS";
   if (patience === "quiet") return null;
   const waiting = patience === "waiting";
   return (
@@ -24,11 +27,11 @@ export function KeychainNote() {
       <KeyRound className="mt-0.5 size-5 shrink-0 text-brand-strong" aria-hidden />
       <div className="grid">
         <div className={cn("col-start-1 row-start-1", !waiting && "invisible")}>
-          <p className="font-black">
-            {t(systemName() === "macOS" ? "keychain.macTitle" : "keychain.title")}
-          </p>
+          <p className="font-black">{t(mac ? "keychain.macTitle" : "keychain.title")}</p>
           <p className="mt-1">
-            {t(systemName() === "macOS" ? "keychain.macLead" : "keychain.lead")}
+            {leaving
+              ? t(mac ? "keychain.macLeaving" : "keychain.leaving")
+              : t(mac ? "keychain.macLead" : "keychain.lead")}
           </p>
           <p className="mt-1">{t("keychain.orSignIn")}</p>
         </div>

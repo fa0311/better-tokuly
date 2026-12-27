@@ -1,12 +1,17 @@
 import { expect, type Page } from "@playwright/test";
-import { createAccount, createChannel, signIn, test } from "./helpers";
+import { createAccount, createChannel, refreshStatus, sessionOf, signIn, test } from "./helpers";
 
 /**
- * The page as it is inside the desktop app, with a keychain that holds a sign-in and asks the
- * person before it gives it out. `window.answerKeychain` is their answer.
+ * The page as it is inside the desktop app, with a keychain that holds `kept` and asks the
+ * person before it gives it out. `window.answerKeychain` is their answer; what it
+ * holds outlives the page.
  */
-async function insideTheApp(page: Page) {
-  await page.addInitScript(() => {
+async function insideTheApp(page: Page, kept = "of-an-earlier-session") {
+  await page.addInitScript((first) => {
+    const holds = "e2e.keychain";
+    /** Set once this build wrote the entry itself: the system asks nothing about it then. */
+    const own = "e2e.keychain.own";
+    if (window.localStorage.getItem(holds) === null) window.localStorage.setItem(holds, first);
     let answer = (_allowed: boolean) => {};
     const answered = new Promise<boolean>((resolve) => {
       answer = resolve;
@@ -19,15 +24,21 @@ async function insideTheApp(page: Page) {
         transformCallback: () => ++callbacks,
         unregisterCallback: () => {},
         metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-        invoke: async (command: string) => {
+        invoke: async (command: string, { token }: { token?: string } = {}) => {
+          if (command === "keep_refresh_token") {
+            window.localStorage.setItem(holds, token ?? "");
+            window.localStorage.setItem(own, "1");
+          }
+          if (command === "forget_refresh_token") window.localStorage.setItem(holds, "");
           if (command !== "read_refresh_token") return null;
-          if (await answered) return "of-an-earlier-session";
+          if (window.localStorage.getItem(own) || (await answered))
+            return window.localStorage.getItem(holds) || null;
           throw new Error("the person said no");
         },
       },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     });
-  });
+  }, kept);
 }
 
 const answer = (page: Page, allowed: boolean) =>
@@ -69,4 +80,26 @@ test("signing in again works while the system still asks, and stands whatever is
   await answer(page, false);
   await expect(asks).toBeHidden();
   await expect(page.getByRole("button", { name: "ログアウト" })).toBeVisible();
+});
+
+test("signing in as somebody else ends the session before, which the server refuses from then on", async ({
+  page,
+  request,
+}) => {
+  const before = await createAccount(request, "before");
+  const other = await createAccount(request, "other");
+  await createChannel(request, other, "べつのひと");
+  const left = await sessionOf(request, before);
+  await insideTheApp(page, left);
+  await page.goto("/");
+  await expect(page.getByTestId("keychain-note")).toBeVisible();
+  await signIn(page, request, other);
+  const ended = page.waitForResponse((response) => response.url().endsWith("/SignOut"));
+  await answer(page, true);
+  expect((await ended).ok()).toBe(true);
+  expect(await refreshStatus(request, left)).toBe(401);
+
+  // The session of now was not the one that ended, and is what the next start goes on with.
+  await page.reload();
+  await expect(page.getByText(`${other.name} でログイン中`)).toBeVisible();
 });

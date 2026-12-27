@@ -3,7 +3,27 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { identity, type RefreshTokenStore, Session } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KEYCHAIN_MOMENT_MS, keychainWithMemory, type Mark } from "./token-store";
+import { KEYCHAIN_MOMENT_MS, type Mark, keychainWithMemory as storeWith } from "./token-store";
+
+/** The server's end of a session: says yes, and remembers whose. */
+function sessions(answers = true) {
+  const server = {
+    answers,
+    ended: [] as string[],
+    end: async (token: string) => {
+      if (server.answers) server.ended.push(token);
+      return server.answers;
+    },
+  };
+  return server;
+}
+
+const keychainWithMemory = (
+  store: RefreshTokenStore,
+  onUnavailable: () => void,
+  outdated: Mark,
+  end = sessions().end,
+) => storeWith(store, onUnavailable, outdated, end);
 
 /** The OS keychain with the token of the last run; `reachable` says whether it answers right now. */
 function keychain(reachable = true) {
@@ -168,10 +188,11 @@ describe("while the system asks the person before the keychain answers", () => {
       return get();
     };
     const storage = mark();
-    const store = keychainWithMemory(chain.store, () => {}, storage);
+    const server = sessions();
+    const store = keychainWithMemory(chain.store, () => {}, storage, server.end);
     const told: string[] = [];
     store.subscribe(() => told.push(store.patience));
-    return { chain, storage, store, told, answer };
+    return { chain, storage, store, server, told, answer };
   }
 
   it("says so after a moment, and when it is over", async () => {
@@ -197,6 +218,7 @@ describe("while the system asks the person before the keychain answers", () => {
   it("lets the person sign in again, and keeps that sign-in once it is asked no more", async () => {
     const { chain, store, answer } = asking();
     const read = store.get();
+    store.startAnew();
     const kept = store.set("signed-in-again");
     await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS);
     await kept;
@@ -235,6 +257,7 @@ describe("while the system asks the person before the keychain answers", () => {
     void session.restore();
     await vi.advanceTimersByTimeAsync(KEYCHAIN_MOMENT_MS);
     session.assumeSignedOut();
+    store.startAnew();
     const adopted = session.adopt(tokens("signed-in-again"));
     answer(true);
     await vi.advanceTimersByTimeAsync(3 * KEYCHAIN_MOMENT_MS);
@@ -245,18 +268,37 @@ describe("while the system asks the person before the keychain answers", () => {
     expect(await store.get()).not.toBeNull();
   });
 
-  // Waits for a decision (#2996): the next start goes on as whoever was signed in before the update.
-  it.skip("does not go back to the session before when the new sign-in could not be kept", async () => {
-    const { chain, storage, store, answer } = asking();
-    chain.store.set = async () => {
+  it("ends the session before and keeps the new one, once the person lets the keychain answer", async () => {
+    const { chain, storage, store, server, answer } = asking();
+    const read = store.get();
+    store.startAnew();
+    const kept = store.set("of-another-account");
+    answer(true);
+    await Promise.all([read, kept]);
+    expect(await read).toBe("of-another-account");
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(chain.kept()).toBe("of-another-account");
+    expect(storage.on).toBe(false);
+  });
+
+  it("does not go back to the session before when the new sign-in could not be kept", async () => {
+    const { chain, storage, store, server, answer } = asking();
+    chain.store.set = chain.store.clear = async () => {
       throw new Error("the person said no");
     };
     const read = store.get();
+    store.startAnew();
     const kept = store.set("of-another-account");
     answer(false);
     await Promise.all([read, kept]);
-    const nextStart = keychainWithMemory(keychain().store, () => {}, storage);
-    expect(await nextStart.get()).not.toBe("from-last-run");
+    expect(chain.kept()).toBe("from-last-run");
+    expect(server.ended).toEqual([]);
+    // The next start, where the keychain gives it out.
+    const next = keychain();
+    expect(await keychainWithMemory(next.store, () => {}, storage, server.end).get()).toBeNull();
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(next.kept()).toBeNull();
+    expect(storage.on).toBe(false);
   });
 
   it("lets the person sign out, and owes the delete until it is done", async () => {
@@ -270,5 +312,93 @@ describe("while the system asks the person before the keychain answers", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(chain.kept()).toBeNull();
     expect(storage.on).toBe(false);
+  });
+});
+
+describe("a session that was left", () => {
+  /** Started without a network, so signed out, with the keychain holding the session before; then signed in anew. */
+  async function signedInAnew(server = sessions()) {
+    const chain = keychain();
+    const storage = mark();
+    const store = keychainWithMemory(chain.store, () => {}, storage, server.end);
+    expect(await store.get()).toBe("from-last-run");
+    store.startAnew();
+    await store.set("of-another-account");
+    const restart = () => keychainWithMemory(chain.store, () => {}, storage, server.end);
+    return { chain, storage, server, store, restart };
+  }
+
+  it("is ended before the new one takes its place, and the next start goes on with the new one", async () => {
+    const { server, restart } = await signedInAnew();
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(await restart().get()).toBe("of-another-account");
+  });
+
+  it("stays, unused, until the server has answered", async () => {
+    const { chain, server, restart } = await signedInAnew(sessions(false));
+    expect(chain.kept()).toBe("from-last-run");
+    expect(await restart().get()).toBeNull();
+    expect(chain.kept()).toBe("from-last-run");
+    server.answers = true;
+    expect(await restart().get()).toBeNull();
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(chain.kept()).toBeNull();
+  });
+
+  it("is tried again with the next token to keep, which is remembered then", async () => {
+    const { server, store, restart } = await signedInAnew(sessions(false));
+    server.answers = true;
+    await store.set("renewed");
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(await restart().get()).toBe("renewed");
+  });
+
+  it("is never the one in use: a renewed token that cannot be kept ends nothing in this run", async () => {
+    const chain = keychain();
+    const storage = mark();
+    const server = sessions();
+    const store = keychainWithMemory(chain.store, () => {}, storage, server.end);
+    await store.get();
+    chain.reachable = false;
+    await store.set("renewed");
+    expect(storage.on).toBe(true);
+    chain.reachable = true;
+    // Kept the next time: the start after goes on with it.
+    await store.set("renewed-again");
+    expect(server.ended).toEqual([]);
+    expect(await keychainWithMemory(chain.store, () => {}, storage, server.end).get()).toBe(
+      "renewed-again",
+    );
+  });
+
+  it("is what a renewed token that was never kept leaves: the next start asks for a sign-in", async () => {
+    const chain = keychain();
+    const storage = mark();
+    const server = sessions();
+    const store = keychainWithMemory(chain.store, () => {}, storage, server.end);
+    await store.get();
+    chain.reachable = false;
+    await store.set("renewed");
+    chain.reachable = true;
+    expect(await keychainWithMemory(chain.store, () => {}, storage, server.end).get()).toBeNull();
+    expect(server.ended).toEqual(["from-last-run"]);
+    expect(chain.kept()).toBeNull();
+  });
+
+  it("is asked for once in a run, and deleted when it is not given out", async () => {
+    const chain = keychain();
+    let reads = 0;
+    chain.store.get = async () => {
+      reads++;
+      throw new Error("the person said no");
+    };
+    const server = sessions();
+    const store = keychainWithMemory(chain.store, () => {}, mark(), server.end);
+    expect(await store.get()).toBeNull();
+    store.startAnew();
+    await store.set("of-another-account");
+    expect(reads).toBe(1);
+    expect(server.ended).toEqual([]);
+    expect(chain.kept()).toBe("of-another-account");
   });
 });

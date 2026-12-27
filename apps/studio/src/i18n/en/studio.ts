@@ -25,7 +25,7 @@ export default {
     expired: "The code expired. Please start again.",
     failed: "Could not sign in. Check your connection and try again.",
     notRemembered:
-      "This computer's keychain is not available, so you will need to sign in again next time.",
+      "Your sign-in could not be put into this computer's keychain, so you will need to sign in again next time.",
     safety: "Never share the code. Only your own browser signs you in.",
   },
   keychain: {
@@ -34,6 +34,10 @@ export default {
       "It is to take your last sign-in out of this Mac's keychain, and it asks after each update of Tokuly Studio. Enter your Mac's login password and press “Always Allow” to go on where you left off. Tokuly never sees that password.",
     title: "Your computer's keychain is waiting for you",
     lead: "It is to take out your last sign-in. Answer what your computer asks to go on where you left off.",
+    macLeaving:
+      "It is to end a sign-in you no longer use, which is still in this Mac's keychain. Enter your Mac's login password and press “Allow”, and it is ended and deleted. Tokuly never sees that password.",
+    leaving:
+      "It is to end a sign-in you no longer use, which is still in the keychain. Answer what your computer asks, and it is ended and deleted.",
     orSignIn: "You can also leave it and sign in again with the button below!",
     answered: "The keychain has answered. If this screen stays, sign in with the button below.",
     macKeeping:

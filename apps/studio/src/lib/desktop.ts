@@ -4,6 +4,7 @@ import type { RefreshTokenStore } from "@tokuly/api";
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { SERVER_URL } from "./config";
+import { endSession } from "./end-session";
 import i18n from "./i18n";
 import {
   type KeychainPatience,
@@ -52,8 +53,8 @@ export function storedMark(name: string): Mark {
 /**
  * The session's refresh token: in the OS keychain under the server's origin,
  * and for this run in memory too (`keychainWithMemory`), so that a machine
- * without a keychain still signs in, only not for the next start. A sign-out
- * the keychain missed is noted, and finished on the next start.
+ * without a keychain still signs in, only not for the next start. What the
+ * keychain holds of a session that was left is noted, ended and deleted.
  */
 export const refreshTokenStore: PatientStore = inDesktopApp
   ? keychainWithMemory(
@@ -64,8 +65,9 @@ export const refreshTokenStore: PatientStore = inDesktopApp
       },
       () => toast.warning(i18n.t("studio:signIn.notRemembered")),
       storedMark("forgetSignIn"),
+      endSession,
     )
-  : keychainWithMemory(nothingKept, () => {}, { read: () => false, write: () => {} });
+  : keychainWithMemory(nothingKept, () => {}, { read: () => false, write: () => {} }, endSession);
 
 /** Whether the keychain keeps the person waiting: the window says then what the system asks them. */
 export function useKeychainPatience(): KeychainPatience {

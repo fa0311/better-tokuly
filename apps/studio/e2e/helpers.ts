@@ -80,6 +80,27 @@ export async function createAccount(request: APIRequestContext, name: string): P
   return account;
 }
 
+/** The refresh token of one more session of `as`, as the studio of another computer has one. */
+export async function sessionOf(request: APIRequestContext, as: Account): Promise<string> {
+  const signedIn = await rpc<{ refreshToken: string }>(
+    request,
+    "tokuly.identity.v1.AuthService/SignIn",
+    { identifier: as.handle, password: PASSWORD },
+  );
+  return signedIn.refreshToken;
+}
+
+/** What the server answers to a refresh with `refreshToken`. */
+export async function refreshStatus(
+  request: APIRequestContext,
+  refreshToken: string,
+): Promise<number> {
+  const answer = await request.post(`${API}/tokuly.identity.v1.AuthService/RefreshToken`, {
+    data: { refreshToken },
+  });
+  return answer.status();
+}
+
 /** Makes `as` a channel called `name`; returns its ID. */
 export async function createChannel(
   request: APIRequestContext,
