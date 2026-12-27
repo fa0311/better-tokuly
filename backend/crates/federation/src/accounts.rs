@@ -326,7 +326,7 @@ impl Federation {
         .execute(&mut *tx)
         .await?;
         if turned.rows_affected() == 0 {
-            return Ok(()); // on already
+            return Ok(()); // on already, or its row was just made and nobody knows it
         }
         // The farewell of an earlier "off" must not arrive after this "on".
         sqlx::query(
@@ -339,8 +339,9 @@ impl Federation {
         if let (Some(actor), Some(person)) = (actor, person)
             && key.as_deref() == Some(actor.public_key_pem.as_str())
         {
-            sqlx::query("UPDATE federation_accounts SET told_moved_to = $2 WHERE user_id = $1")
+            sqlx::query("UPDATE federation_accounts SET announced = $2, told_moved_to = $3 WHERE user_id = $1")
                 .bind(user_id)
+                .bind(digest_of(&person))
                 .bind(actor.moved_to())
                 .execute(&mut *tx)
                 .await?;

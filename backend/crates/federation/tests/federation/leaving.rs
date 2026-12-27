@@ -521,6 +521,36 @@ async fn who_turns_it_on_again_says_that_the_move_ended() {
     }
 }
 
+/// Turned on again, the account tells how it reads now; what it said before it was turned off is a change after that.
+#[tokio::test]
+async fn a_name_from_before_it_was_turned_off_is_told_when_it_comes_back() {
+    let ctx = start().await;
+    let there = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    follower(&ctx, &yui, &there, "alice").await;
+    let named = async |name: &str| {
+        sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+            .bind(yui.id)
+            .bind(name)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    named("ゆい").await;
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    ctx.deliver_all(&yui).await;
+    federates(&ctx, &yui, false).await;
+    named("ゆいゆい").await;
+    federates(&ctx, &yui, true).await;
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(there.last_of("Update")["object"]["name"], "ゆいゆい");
+    follower(&ctx, &yui, &there, "alice").await;
+    named("ゆい").await;
+    ctx.fed.announce_profile(yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["update_actor"]);
+    assert_eq!(there.last_of("Update")["object"]["name"], "ゆい");
+}
+
 /// A move that ended while nobody could be told (the account was suspended and is not any more, this server did not
 /// federate, or it ended before what servers were told was written down) is told by the hourly pass, once.
 #[tokio::test]
