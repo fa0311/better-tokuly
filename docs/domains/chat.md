@@ -461,9 +461,10 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   everything below, and a group in who is in it: friends are added and are in at once, roles, removing, leaving and who may
   add again somebody who was removed are the ordinary group's. An ordinary group is never turned into one, or back.
   - *Members*: at most `e2ee_max_group_members` (20 by default, 2 to 50), so that a phone stays quick (see **Size**).
-  - *Blocks.* Nobody is brought together with somebody they are in a block with, whoever of the two blocked: starting or
-    adding fails for everyone it was asked for with `CANNOT_BE_TOGETHER`, which says neither who nor why. A block
-    between two people who are in one already changes nothing, as in an ordinary group.
+  - *Blocks* keep nobody out, as in an ordinary group: a refusal would tell whoever makes the group that two of their friends
+    are in a block. The two hear nothing of each other there by the same code: no notification of a message, no typing, no
+    presence. What else is kept apart in an ordinary group (notifications of reactions and POVs, ringing, the assistant)
+    does not exist in a secret talk: the server refuses it to everybody.
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
   - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and a name
     and a picture, which the server would read. It is called by its members' names (`groupTitle` of
@@ -610,9 +611,14 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   read only once either is on the screen.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
-- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it, and
-  the report dialog says so; the server cannot check it against the ciphertext. Of files it names kind, name and size:
-  a report has no place for a file itself.
+- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it (of files:
+  kind, name and size), and the report dialog says so. The files themselves go along unless the reporter says no: the dialog has
+  a choice for it, on from the start, that says that they leave the encrypted talk and that the moderation team will see
+  them. The device then decrypts one after the other to where it keeps files, uploads it
+  ([evidence](media.md#behaviour)) and removes that copy; a file that is gone or is not what
+  the message says stays out, and when none can be sent the dialog says so before anything is reported. Only the
+  moderation team sees them, through the case, for as long as it keeps its evidence ([admin](admin.md#behaviour)). The server
+  cannot check any of it against the ciphertext (there is no message franking), and the console says so beside each file.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an

@@ -214,10 +214,33 @@ impl Geo {
         if self.ctx_of(user_id).await?.active {
             return Ok(());
         }
+        // Off the maps at once, after whatever was still being told by the rules before.
+        self.told_before(user_id).await?;
         let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
         self.update_maps(user_id, PinNews::Removed(&friends)).await?;
-        geoindex::remove(&self.core.cache, user_id).await?;
-        self.leave_gathering(user_id).await
+        // A gathering shows where its members are too: it goes by who sees them now.
+        self.refresh_gathering_of(user_id).await?;
+        // The rest under the account's pipeline lock: a position that was
+        // being recorded has been written by then, and is taken out again.
+        let changes = self
+            .with_state(user_id, move |geo, state| {
+                Box::pin(async move {
+                    // Back already, and perhaps with a new position.
+                    if geo.ctx_of(user_id).await?.active {
+                        return Ok(None);
+                    }
+                    geoindex::remove(&geo.core.cache, user_id).await?;
+                    // With nobody any more: once back, they are found anew.
+                    state.near = Default::default();
+                    state.gathering_with.clear();
+                    geo.sync_gathering(user_id, &[], (0.0, 0.0), Utc::now()).await.map(Some)
+                })
+            })
+            .await?;
+        match changes {
+            Some(changes) => self.publish_gathering_changes(changes).await,
+            None => Ok(()),
+        }
     }
 
     /// Privacy settings changed: what friends see follows at once, and a user
@@ -432,6 +455,10 @@ impl Geo {
         }
         let trips = self.delete_trips(&mut tx, &trips).await?;
         tx.commit().await?;
+        // Now, not at the end: what fails below is done again, and then nothing names these people any more.
+        affected.extend(trips.iter().map(|trip| trip.user_id));
+        affected.push(user_id);
+        self.invalidate_ctx(&affected).await;
         self.tell_deleted_trips(trips).await;
 
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
@@ -439,8 +466,6 @@ impl Geo {
         self.drop_changes(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
-        affected.push(user_id);
-        self.invalidate_ctx(&affected).await;
         Ok(())
     }
 }

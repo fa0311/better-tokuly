@@ -162,12 +162,12 @@ test("a secret group is only its members, up to a limit of its own", async () =>
   expect(createGroup).not.toHaveBeenCalled();
 });
 
-test("people who cannot be together are refused at the choice of them, without saying who", async () => {
+test("a refusal of the people for a secret group is said at the choice of them", async () => {
   startSecretGroup.mockRejectedValue(
     new ConnectError(
       "no",
       Code.FailedPrecondition,
-      new Headers({ "x-tokuly-error": "CANNOT_BE_TOGETHER" }),
+      new Headers({ "x-tokuly-error": "NOT_FRIENDS" }),
     ),
   );
   await show(<NewGroupScreen kind="secret" />);
@@ -175,7 +175,7 @@ test("people who cannot be together are refused at the choice of them, without s
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>
     expect(screen.getByTestId("group-members-line")).toHaveTextContent(
-      "この人たちは、いっしょのシークレットトークには入れないみたい",
+      "ともだち同士でないとできないよ",
     ),
   );
   expect(router.push).not.toHaveBeenCalled();
