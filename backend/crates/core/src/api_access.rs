@@ -736,15 +736,16 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetLeaderboard", Read, SignedIn),
         ("GetRecap", Read, SignedIn),
     ]),
-    // Location history from before Tokuly is more sensitive than live
-    // footprints: only the apps themselves bring it in, never a token.
+    // Location history from before Tokuly: bringing it in is a power of its
+    // own, which the words of `geo:write` do not say. A token finds only what
+    // its own access brought in; who else sees it is the person's decision.
     ("tokuly.geo.v1.ImportService", &[
-        ("StartImport", Session, SignedIn),
-        ("GetImport", Session, SignedIn),
-        ("ListImports", Session, SignedIn),
+        ("StartImport", With(&["geo:import"]), SignedIn),
+        ("GetImport", With(&["geo:import"]), SignedIn),
+        ("ListImports", With(&["geo:import"]), SignedIn),
         ("SetImportShared", Session, SignedIn),
-        ("CancelImport", Session, SignedIn),
-        ("UndoImport", Session, SignedIn),
+        ("CancelImport", With(&["geo:import"]), SignedIn),
+        ("UndoImport", With(&["geo:import"]), SignedIn),
     ]),
     ("tokuly.geo.v1.TripService", &[
         ("StartTrip", Write, SignedIn),
@@ -1946,8 +1947,10 @@ mod tests {
     /// noticed here and not by a person who agreed to something else.
     #[test]
     fn every_named_power_opens_exactly_these_rpcs() {
-        let expected =
-            [("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream")];
+        let expected = [
+            ("geo:import", "geo.v1.ImportService", "StartImport GetImport ListImports CancelImport UndoImport"),
+            ("live:broadcast", "live.v1.LiveStreamService", "GetIngestInfo RotateStreamKey StartStream RaidStream"),
+        ];
         let mut expected: Vec<(String, String)> = expected
             .iter()
             .flat_map(|(scope, service, methods)| {
@@ -2014,7 +2017,7 @@ mod tests {
             ),
             ("feed.v1.NewsService", "GetNewsTrainingConsent SetNewsTrainingConsent"),
             ("geo.v1.DropService", "CreateDrop DeleteDrop"),
-            ("geo.v1.ImportService", "StartImport GetImport ListImports SetImportShared CancelImport UndoImport"),
+            ("geo.v1.ImportService", "SetImportShared"),
             ("geo.v1.SafetyService", "TriggerSos ResolveSos"),
             (
                 "identity.v1.AuthService",
