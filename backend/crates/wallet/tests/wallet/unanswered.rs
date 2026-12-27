@@ -12,7 +12,7 @@ use common::*;
 use tokuly_core::prelude::*;
 use tokuly_proto::wallet::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
-use tokuly_wallet::{Checkout, PaymentProvider, PaymentState, PurchaseOrder, Wallet, WalletConfig};
+use tokuly_wallet::{Checkout, PaymentProvider, PaymentState, PurchaseOrder, Wallet, WalletConfig, ledger};
 
 /// Does what it is asked, and answers only the calls that are not `silent`.
 #[derive(Default)]
@@ -212,7 +212,7 @@ async fn a_provider_that_never_answers_decides_nothing() {
     let other: Uuid = start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.unwrap().id.parse().unwrap();
     expired_for(&app, other, 1).await;
     asked_long_ago(&app, purchase).await;
-    assert_eq!(wallet.close_checkouts().await.unwrap_err().reason, "PAYMENT_PROVIDER_TIMEOUT", "the round says so");
+    assert_eq!(wallet.close_checkouts().await.unwrap_err().reason, "PAYMENT_PROVIDER_ERROR", "the round says so");
     assert_eq!(state(&app, purchase).await, is("pending", false));
     assert_eq!(state(&app, other).await, is("expired", true));
     assert_eq!(fakepay.voided.lock().unwrap().len(), 1);
@@ -545,7 +545,7 @@ async fn a_hanging_provider_keeps_no_other_waiting_and_is_asked_less_and_less() 
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!round.is_finished(), "the others still hang");
-    assert_eq!(round.await.unwrap().unwrap_err().reason, "PAYMENT_PROVIDER_TIMEOUT");
+    assert_eq!(round.await.unwrap().unwrap_err().reason, "PAYMENT_PROVIDER_ERROR");
     let asked = provider.finds();
     assert_eq!(asked.len(), 24);
     let oldest: HashSet<&Uuid> = hanging.iter().rev().take(8).collect();
@@ -571,8 +571,8 @@ async fn a_hanging_provider_keeps_no_other_waiting_and_is_asked_less_and_less() 
     assert_eq!(provider.finds().len(), 24 * 4);
 }
 
-/// One tap on "buy" while the provider is away, given up at once: two months later it still fills the month of someone
-/// under 18, who can neither buy elsewhere nor give the coins they have.
+/// One tap on "buy" while the provider is away, given up at once, fills the month of someone under 18 only as long as it
+/// may be paid: two months later they buy elsewhere and give coins, though nobody ever heard what became of it.
 #[tokio::test]
 async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever() {
     let (app, wallet, provider, _turn) = impatient_app().await;
@@ -591,6 +591,14 @@ async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever
     cancel(&app, &buyer, purchase).await;
     let refused = start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.unwrap_err();
     assert_eq!(refused.reason, "SPENDING_LIMIT_REACHED", "it may be paid yet");
+    let creator = app.user("creator").await;
+    fund(&app, &buyer, 100).await;
+    let gift = async || {
+        let (from, to) = (buyer.id, creator.id);
+        let memo = serde_json::json!({});
+        ledger::transfer(&app.core, from, to, 100, 30, "live.gift", &key("gift"), memo, ledger::Hides::Nobody).await
+    };
+    assert_eq!(gift().await.unwrap_err().reason, "SPENDING_LIMIT_REACHED", "gifts share the limit");
     let long_ago = "UPDATE wallet_purchases SET created_at = created_at - interval '2 months',
                     expires_at = expires_at - interval '2 months', checkout_asked_at = checkout_asked_at - interval '2 months'
                     WHERE id = $1";
@@ -598,6 +606,7 @@ async fn a_provider_that_stays_silent_does_not_keep_a_minor_from_buying_for_ever
     wallet.close_checkouts().await.unwrap_err();
 
     start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.expect("another month, another provider");
+    gift().await.expect("and a gift");
 }
 
 /// The same for a checkout that is known and that the provider does not void.
@@ -613,4 +622,63 @@ async fn a_checkout_that_is_never_voided_counts_for_a_day_after_its_time() {
     assert_eq!(spent(&app, &buyer).await, 100);
     expired_for(&app, purchase, 25).await;
     assert_eq!(spent(&app, &buyer).await, 0);
+}
+
+/// Two workers at once (one was taken for dead and is not): each purchase is looked at by one of them.
+#[tokio::test]
+async fn two_rounds_at_once_look_at_each_purchase_once() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    provider.silence(&["create"]);
+    let buyer = app.user("twice").await;
+    let model = start_unanswered(&app, &buyer, &key("buy")).await;
+    let mut waiting = crowd(&app, model, 60).await;
+    let (one, two) = tokio::join!(wallet.close_checkouts(), wallet.close_checkouts());
+    one.unwrap();
+    two.unwrap();
+    let mut asked = provider.finds();
+    asked.sort();
+    waiting.sort();
+    assert_eq!(asked, waiting);
+}
+
+/// Dozens of failures of two providers are two lines in the log, not one for each purchase.
+#[tokio::test]
+async fn a_round_logs_one_line_for_each_provider_that_failed() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    let fakepay = with_fakepay(&wallet);
+    let buyer = app.user("log").await;
+    provider.silence(ALL);
+    let model = start_unanswered(&app, &buyer, &key("buy")).await;
+    crowd(&app, model, 12).await;
+    for _ in 0..3 {
+        let bought = start(&app, &buyer, FakePay::NAME, "coins_100", &key("buy")).await.unwrap();
+        expired_for(&app, bought.id.parse().unwrap(), 1).await;
+    }
+    *fakepay.down.lock().unwrap() = true;
+    let (_, lines) = tokuly_testkit::warnings(async { wallet.close_checkouts().await.unwrap_err() }).await;
+    let turns: Vec<_> = lines.iter().filter(|line| line.contains("one of many failed")).collect();
+    assert_eq!(turns.len(), 2, "{lines:#?}");
+    assert!(turns.iter().any(|line| line.contains("12 of 12 purchases with silentpay")), "{turns:#?}");
+    assert!(turns.iter().any(|line| line.contains("3 of 3 purchases with fakepay")), "{turns:#?}");
+}
+
+/// The provider had nothing when it was asked, and charged after that (it worked on the request for longer than the
+/// wallet waited). "None" settled the purchase, so neither the job nor "I did pay" asks again: paid, and no coins.
+#[tokio::test]
+#[ignore = "open question of #2893: a charge made after the provider said that there is none"]
+async fn a_charge_made_after_none_becomes_coins_when_the_buyer_says_so() {
+    let (app, wallet, provider, _turn) = impatient_app().await;
+    provider.silence(&["create"]);
+    *provider.lost.lock().unwrap() = true;
+    let buyer = app.user("slow").await;
+    let purchase = start_unanswered(&app, &buyer, &key("buy")).await;
+    asked_long_ago(&app, purchase).await;
+    wallet.close_checkouts().await.unwrap();
+    assert_eq!(state(&app, purchase).await, is("pending", true));
+
+    provider.set(purchase, PaymentState::Paid);
+    let request = ConfirmPurchaseRequest { purchase_id: purchase.to_string(), ..Default::default() };
+    let _: ConfirmPurchaseResponse =
+        app.call(&format!("{WALLET}/ConfirmPurchase"), Some(&buyer), &request).await.unwrap();
+    assert_eq!((state(&app, purchase).await.0.as_str(), balance(&app, &buyer).await.coins), ("completed", 100));
 }

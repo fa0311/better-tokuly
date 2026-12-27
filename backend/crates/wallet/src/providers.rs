@@ -100,13 +100,13 @@ pub trait PaymentProvider: Send + Sync + 'static {
 
     /// Makes the checkout `reference` impossible to pay. The wallet asks when
     /// a purchase is cancelled, fails or expires, and again later while this
-    /// returns an error: until it succeeds the purchase counts against the
-    /// buyer's spending limit, since it may still be paid. An answer can get
-    /// lost, so voiding one that is void already succeeds. One that was paid
-    /// is an error; the wallet then finds that out with [`Self::confirm`].
-    /// The default does
-    /// nothing, which is right only for providers whose checkouts cannot be
-    /// paid once they were not paid at once.
+    /// returns an error: until it succeeds the purchase may still be paid, and
+    /// counts against the buyer's spending limit until a day after its time.
+    /// An answer can get lost, so voiding one that is void already succeeds.
+    /// One that was paid is an error; the wallet then finds that out with
+    /// [`Self::confirm`]. The default does nothing, which is right only for
+    /// providers whose checkouts cannot be paid once they were not paid at
+    /// once.
     async fn cancel_checkout(&self, _order: &PurchaseOrder, _reference: &str) -> AppResult<()> {
         Ok(())
     }
@@ -149,7 +149,7 @@ impl Provider {
 
     async fn within<T>(&self, call: impl Future<Output = AppResult<T>>) -> AppResult<T> {
         tokio::time::timeout(self.limit, call).await.unwrap_or_else(|_| {
-            Err(AppError::unavailable("PAYMENT_PROVIDER_TIMEOUT", "the payment provider did not answer in time"))
+            Err(AppError::unavailable("PAYMENT_PROVIDER_ERROR", "the payment provider did not answer in time"))
         })
     }
 }

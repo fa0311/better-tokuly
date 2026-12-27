@@ -264,6 +264,8 @@ impl Wallet {
         Ok(existing)
     }
 
+    /// Writes down that its provider is about to be asked, by the clock as it
+    /// is: `now()` is from before the wait for the account's lock.
     async fn insert_purchase(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -274,7 +276,7 @@ impl Wallet {
     ) -> AppResult<PurchaseRow> {
         Ok(sqlx::query_as(concat!(
             "INSERT INTO wallet_purchases (user_id, package_id, sku, coins, bonus_coins, price_minor, currency, provider, idempotency_key, expires_at, checkout_asked_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), now())
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(mins => $10), clock_timestamp())
              RETURNING ",
             purchase_columns!()
         ))
@@ -655,8 +657,8 @@ impl Wallet {
     /// how many purchases it did something for.
     pub(crate) async fn settle_waiting_purchases(&self, turns: &mut Turns) -> AppResult<u64> {
         // The first three conditions are those of the index.
-        let due: Vec<(String, Uuid)> = sqlx::query_as(
-            "SELECT provider, id FROM wallet_purchases
+        let due: Vec<(String, Uuid, Option<Time>)> = sqlx::query_as(
+            "SELECT provider, id, checkout_looked_at FROM wallet_purchases
              WHERE status <> 'completed' AND checkout_voided_at IS NULL
                AND (status = 'pending' OR provider_ref <> '' OR checkout_absent_at IS NULL)
                AND ((status = 'pending' AND expires_at <= now())
@@ -671,12 +673,12 @@ impl Wallet {
         .bind(now() - LOOKED_FOR_WITHIN)
         .fetch_all(&self.core.db)
         .await?;
-        let mut lanes: BTreeMap<String, Vec<Uuid>> = BTreeMap::new();
-        for (provider, id) in due {
-            lanes.entry(provider).or_default().push(id);
+        let mut lanes: BTreeMap<String, Vec<(Uuid, Option<Time>)>> = BTreeMap::new();
+        for (provider, id, looked_at) in due {
+            lanes.entry(provider).or_default().push((id, looked_at));
         }
         let went = future::join_all(lanes.into_iter().map(async |(provider, due)| {
-            (provider, Lane::run(due, ROUND, |id| self.settle_waiting_purchase(id)).await)
+            (provider, Lane::run(due, ROUND, |id, looked_at| self.settle_waiting_purchase(id, looked_at)).await)
         }))
         .await;
         let mut done = 0;
@@ -691,17 +693,22 @@ impl Wallet {
         Ok(done)
     }
 
-    /// Takes its turn with one purchase. `false` when there was nothing to do.
-    async fn settle_waiting_purchase(&self, purchase_id: Uuid) -> AppResult<bool> {
-        // Before anything is asked: one that ends the process goes to the back as well.
-        let purchase: PurchaseRow = sqlx::query_as(concat!(
+    /// Takes its turn with one purchase that was last looked at `looked_at`.
+    /// `false` when there was nothing to do.
+    async fn settle_waiting_purchase(&self, purchase_id: Uuid, looked_at: Option<Time>) -> AppResult<bool> {
+        // Before anything is asked: one that ends the process goes to the back
+        // as well, and of two rounds at once (the other process was taken for
+        // dead) one has it.
+        let purchase: Option<PurchaseRow> = sqlx::query_as(concat!(
             "UPDATE wallet_purchases SET checkout_looked_at = now(), checkout_silences = checkout_silences + 1
-             WHERE id = $1 RETURNING ",
+             WHERE id = $1 AND checkout_looked_at IS NOT DISTINCT FROM $2 RETURNING ",
             purchase_columns!()
         ))
         .bind(purchase_id)
-        .fetch_one(&self.core.db)
+        .bind(looked_at)
+        .fetch_optional(&self.core.db)
         .await?;
+        let Some(purchase) = purchase else { return Ok(false) };
         // As it is now: it may have been paid since the round began.
         let done = match purchase.status.as_str() {
             "completed" => false,
@@ -766,7 +773,7 @@ impl Wallet {
         );
         let cancelled = self.close_unpaid(purchase.id, "cancelled", "").await?;
         // Its checkout was voided on the way (if the provider could not, it
-        // still completes when paid, and counts as spending until voided).
+        // still completes when paid, and counts as spending for a while).
         cancelled
             .ok_or_else(|| AppError::precondition("PURCHASE_NOT_PENDING", "only a pending purchase can be cancelled"))
     }
@@ -848,15 +855,15 @@ impl Lane {
     /// Does `work` for each of `due` in their order, [`ASKED_AT_ONCE`] at a
     /// time, and begins no more once `round` is over.
     async fn run<F: Future<Output = AppResult<bool>>>(
-        due: Vec<Uuid>,
+        due: Vec<(Uuid, Option<Time>)>,
         round: Duration,
-        work: impl Fn(Uuid) -> F,
+        work: impl Fn(Uuid, Option<Time>) -> F,
     ) -> Self {
         let began = tokio::time::Instant::now();
         let mut went = stream::iter(due)
             .take_while(|_| future::ready(began.elapsed() < round))
-            .map(|id| {
-                let turn = work(id);
+            .map(|(id, looked_at)| {
+                let turn = work(id, looked_at);
                 async move { (id, turn.await) }
             })
             .buffer_unordered(ASKED_AT_ONCE);
@@ -903,7 +910,7 @@ mod tests {
     async fn a_round_ends_and_leaves_the_rest_for_the_next() {
         let due: Vec<Uuid> = (0..100).map(|_| new_id()).collect();
         let taken = std::sync::Mutex::new(Vec::new());
-        let lane = Lane::run(due.clone(), Duration::from_millis(50), |id| {
+        let lane = Lane::run(due.iter().map(|id| (*id, None)).collect(), Duration::from_millis(50), |id, _| {
             taken.lock().unwrap().push(id);
             async {
                 tokio::time::sleep(Duration::from_millis(200)).await;
