@@ -1734,11 +1734,14 @@ async fn a_second_case_about_a_message_whose_author_was_erased_hides_them_too() 
             .await
             .unwrap();
     assert_eq!(cases.len(), 2);
-    let [_, second] = [cases[0], cases[1]].map(|case| case.to_string());
-    assert_kept_out(app, &second, &scene.inside[0], &[&scene.inside[1], &scene.inside[2]]).await;
-    for case in cases {
-        assert_kept_out(app, &case.to_string(), &scene.reporter, &[&scene.inside[1], &scene.inside[2]]).await;
-    }
+    let hide: Vec<(Option<Uuid>, bool)> =
+        sqlx::query_as("SELECT subject_owner_id, owner_hidden FROM moderation_cases WHERE id = ANY($1)")
+            .bind(&cases)
+            .fetch_all(&app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(hide, [(None, true), (None, true)]);
+    assert_kept_out(app, &cases[1].to_string(), &scene.inside[0], &[&scene.inside[1], &scene.inside[2]]).await;
 }
 
 /// Taken down without a case, a message, a post and a question each: whoever is involved cannot, and the decision

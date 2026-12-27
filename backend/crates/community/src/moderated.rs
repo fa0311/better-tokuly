@@ -186,8 +186,12 @@ impl Community {
         user_id: Uuid,
     ) -> AppResult<bool> {
         let posts: Vec<Kept> = sqlx::query_as(
-            "SELECT thread_id, author_id, $3 = ANY(there) AS there FROM community_moderated
-             WHERE subject_type = $1 AND subject_id = $2
+            // The post holds its author when their account is erased: whoever they
+            // mentioned or answered there, or who reported it, stays involved.
+            "SELECT k.thread_id, COALESCE(t.author_id, r.author_id, k.author_id) AS author_id, $3 = ANY(k.there) AS there
+             FROM community_moderated k
+             LEFT JOIN community_threads t ON t.id = k.post_id LEFT JOIN community_replies r ON r.id = k.post_id
+             WHERE k.subject_type = $1 AND k.subject_id = $2
              UNION ALL SELECT id, author_id, false FROM community_threads WHERE $1 = $4 AND id = $2
              UNION ALL SELECT thread_id, author_id, false FROM community_replies WHERE $1 = $5 AND id = $2",
         )
