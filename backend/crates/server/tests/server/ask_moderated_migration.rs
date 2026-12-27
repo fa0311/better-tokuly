@@ -77,6 +77,7 @@ async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_s
         "media_asset_holders",
         "content_takedowns",
         "reports",
+        "outbox",
     ]
     .map(|table| format!("CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL);"))
     .concat();
@@ -199,7 +200,13 @@ async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_s
         INSERT INTO content_takedowns (action_id, subject_type, subject_id) VALUES (u(212), 18, u(12)), (u(213), 18, u(13));
         INSERT INTO reports (id, reporter_id, subject_type, subject_id, subject_owner_id, category) VALUES
             (u(1), u(2), 18, u(11), NULL, 1), (u(2), u(9), 18, u(12), u(2), 1), (u(3), u(2), 18, u(15), NULL, 1),
-            (u(4), u(8), 18, u(12), NULL, 1), (u(5), u(2), 18, u(19), NULL, 1), (u(6), u(2), 6, u(11), NULL, 1);";
+            (u(4), u(8), 18, u(12), NULL, 1), (u(5), u(2), 18, u(19), NULL, 1), (u(6), u(2), 6, u(11), NULL, 1);
+        -- The case of these is not opened yet; and an event that is no report.
+        INSERT INTO outbox (topic, key, data)
+            SELECT 'engagement.report.created', id, jsonb_build_object('report_id', id, 'subject_type', subject_type)
+            FROM reports WHERE id IN (u(1), u(2), u(6));
+        INSERT INTO outbox (topic, key, data)
+            VALUES ('admin.content.removed', u(11), jsonb_build_object('subject_type', 18, 'subject_id', u(11)));";
     let since = since.replace("u(", "pg_temp.u(");
     sqlx::raw_sql(sqlx::AssertSqlSafe(since)).execute(&mut conn).await.unwrap();
     for sql in [PUT_RIGHT, RECEIVED] {
@@ -248,4 +255,15 @@ async fn what_was_about_the_sender_hides_them_and_what_was_about_the_recipient_s
     let reports = read("SELECT concat_ws(' ', pg_temp.n(id), subject_type) FROM reports ORDER BY id").await;
     // The fourth is somebody else's of an answer whose author is erased.
     assert_eq!(reports, ["1 35", "2 18", "3 35", "4 18", "5 18", "6 6"]);
+    let waiting =
+        read("SELECT concat_ws(' ', topic, pg_temp.n(key), data ->> 'subject_type') FROM outbox ORDER BY 1").await;
+    assert_eq!(
+        waiting,
+        [
+            "admin.content.removed 11 18",
+            "engagement.report.created 1 35",
+            "engagement.report.created 2 18",
+            "engagement.report.created 6 6",
+        ]
+    );
 }

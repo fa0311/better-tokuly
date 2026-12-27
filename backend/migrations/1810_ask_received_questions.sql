@@ -36,6 +36,12 @@ BEGIN
           AND (EXISTS (SELECT 1 FROM ask_moderated k WHERE k.item_id = r.subject_id AND k.recipient_id = r.reporter_id)
                OR EXISTS (SELECT 1 FROM ask_questions q WHERE q.id = r.subject_id AND q.owner_id = r.reporter_id)
                OR EXISTS (SELECT 1 FROM ask_prompt_responses p WHERE p.id = r.subject_id AND p.owner_id = r.reporter_id));
+
+        -- One whose case is not opened yet says so too, or the case would be about nobody.
+        UPDATE outbox o SET data = jsonb_set(o.data, '{subject_type}', '35')
+        FROM reports r
+        WHERE o.topic = 'engagement.report.created' AND o.data ->> 'subject_type' = '18'
+          AND r.id = (o.data ->> 'report_id')::uuid AND r.subject_type = 35;
     END IF;
 END
 $$;
