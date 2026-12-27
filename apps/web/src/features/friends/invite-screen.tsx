@@ -13,6 +13,7 @@ import { OpenInApp } from "#/features/pwa";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { relationChanged } from "#/seams/relation-changed";
 import { useSessionStatus } from "#/stores/session";
 import { useNewFriend } from "./new-friend";
 
@@ -46,9 +47,10 @@ export function InviteScreen({ code }: { code: string }) {
         inviteCode: code,
       }),
     onSuccess: (response) => {
-      if (response.relationship === identity.Relationship.FRIENDS)
+      if (response.relationship === identity.Relationship.FRIENDS) {
+        relationChanged(queryClient);
         toast.success(t("toast.accepted"), next(invite.data?.inviter));
-      else toast.success(t("toast.sent"));
+      } else toast.success(t("toast.sent"));
       return queryClient.invalidateQueries({ queryKey: friendKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error)),
