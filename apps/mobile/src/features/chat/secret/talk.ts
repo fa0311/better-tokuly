@@ -6,23 +6,24 @@
 import type { chat } from "@tokuly/api";
 import { isSecret } from "@tokuly/core/chat";
 import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
+import { namesIn } from "@tokuly/secret-talk/name";
+import { SqlStore } from "@tokuly/secret-talk/sql";
 import {
   noSecrets,
   type Plain,
-  type SecretState,
   type TalkDevices,
   type TalkStatus,
 } from "@tokuly/secret-talk/state";
 import { arriving, HELD_BACK_MS } from "@tokuly/secret-talk/view";
 import { useEffect, useRef, useState } from "react";
-import { create } from "zustand";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
 import { forgetFetched } from "#/platform/fetched";
 import type { DiskFile } from "./disk-file";
+import { useSecret } from "./held";
 import { sweepShownFiles } from "./shown-files";
-import { removeSecretTalks } from "./storage";
+import { removeSecretTalks, storageOf } from "./storage";
 
-export const useSecret = create<SecretState>(noSecrets);
+export { useSecret };
 
 /** What a talk's messages say; `undefined` until what the phone keeps was read. */
 export const useSecretPlain = (conversationId: string): Record<string, Plain> | undefined =>
@@ -65,6 +66,16 @@ export const secretTalks = new SecretClient<DiskFile>({
     const { openTalks } = await import("./runtime");
     ensureActive(account);
     return openTalks(account);
+  },
+  names: async (userId) => {
+    const account = currentAccount();
+    if (account?.userId !== userId) throw new AccountChanged();
+    const store = new SqlStore(storageOf(account));
+    try {
+      return await namesIn(store);
+    } finally {
+      await store.close();
+    }
   },
   change: (update) => useSecret.setState(update),
 });
