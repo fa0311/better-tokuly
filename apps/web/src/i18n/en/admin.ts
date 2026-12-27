@@ -277,10 +277,6 @@ export default {
       title: "What the chat asked of Tokuly Bot",
       hint: "From the latest report. The bot's answer may come from this. Neither who reported nor the chat's members are told that you see it.",
       changedBy: "Last changed by",
-      save: "Save",
-      fromReporter: "Sent by the reporter",
-      unverified:
-        "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
       gone: "The account is gone",
       changedAt: "Last changed",
     },
@@ -296,6 +292,10 @@ export default {
       violence: "Violent",
       show: "Show",
       pictureAlt: "The picture under review",
+      save: "Save",
+      fromReporter: "Sent by the reporter",
+      unverified:
+        "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
       gone: "The file is gone",
       shownIn: "Where it is used",
       elsewhere: "From another server (opening it tells that server who looks):",

@@ -65,7 +65,6 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
     (
         "of other servers",
         &[
-            "moderation_cases.original_url",
             "federation_interactions.url",
             "federation_remote_actors.avatar_url",
             "federation_remote_actors.emojis",

@@ -617,10 +617,6 @@ impl ReportEvidence for EvidenceOfReports {
         let holders = case_holders(subject_type, subject_id, holder, takedowns);
         let mut uploads = Vec::new();
         for found in assets::evidence(core, &holders).await? {
-            // What a secret talk stored: nobody here can open it.
-            if found.asset.is_sealed() {
-                continue;
-            }
             let mut shown_in = Vec::new();
             // For a case about an upload: where to find it. Private content
             // resolves for nobody who did not receive it, moderators included.

@@ -69,8 +69,17 @@ struct Scene {
 }
 
 async fn scene() -> Scene {
-    let (app, domains) = every_domain_with(|cfg| cfg.chat.e2ee_enabled = true).await;
-    let (sender, receiver) = (app.user("sender").await, app.user("receiver").await);
+    scene_with(&[]).await
+}
+
+async fn scene_with(roles_of_sender: &[&str]) -> Scene {
+    let (app, domains) = every_domain_with(|cfg| {
+        cfg.chat.e2ee_enabled = true;
+        // Nothing screens here, and what waits for it is not deleted before.
+        cfg.media.screening_device = tokuly_media::config::ScreeningDevice::Off;
+    })
+    .await;
+    let (sender, receiver) = (app.user_with_roles("sender", roles_of_sender).await, app.user("receiver").await);
     let moderator = app.user_with_roles("moderator", &["moderator"]).await;
     for (from, to) in [(&sender, &receiver), (&receiver, &sender)] {
         done(&app, from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
@@ -228,6 +237,100 @@ async fn a_file_that_came_with_a_report_is_opened_through_the_case_and_by_nobody
     assert_eq!(fetched(&viewed["fileUrl"]).await, None, "an address given out before opens nothing");
     // The talk keeps what was sent there.
     assert!(scene.stored(&scene.ciphertext).await);
+}
+
+/// Being staff opens nobody their own case, and an export of what one uploaded does not name the file.
+#[tokio::test]
+async fn a_reported_moderator_does_not_see_the_file_and_no_export_names_it() {
+    let scene = scene_with(&["moderator"]).await;
+    let file = scene.decrypted().await;
+    scene.report(&scene.message, &[&file]).await.unwrap();
+    let case = scene.case().await;
+    assert!(scene.viewed(&scene.moderator, case, &file).await.is_ok());
+    assert!(scene.viewed(&scene.sender, case, &file).await.is_err());
+    let own = scene.opened(&scene.sender, case).await.unwrap();
+    assert!(!own.to_string().contains(&file), "{own}");
+    for user in [&scene.sender, &scene.receiver] {
+        for exporter in scene.app.core.exporters.all() {
+            let exported = exporter.export(user.id).await.unwrap().to_string();
+            assert!(!exported.contains(&file), "{}: {exported}", exporter.name());
+        }
+    }
+}
+
+/// Whichever of the two erases their account, the file stays the case's, and goes when its evidence does.
+#[tokio::test]
+async fn the_file_goes_with_the_case_when_an_account_was_erased() {
+    for reporter_goes in [true, false] {
+        let scene = scene().await;
+        let core = &scene.app.core;
+        let file = scene.decrypted().await;
+        scene.report(&scene.message, &[&file]).await.unwrap();
+        let case = scene.case().await;
+        let gone = if reporter_goes { scene.receiver.id } else { scene.sender.id };
+        let event = Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": gone }),
+        };
+        scene.domains.admin.handle_event(event.clone()).await.unwrap();
+        scene.domains.media.on_user_deleted(event).await.unwrap();
+        assert!(scene.stored(&file).await, "the reporter goes: {reporter_goes}");
+        assert!(scene.viewed(&scene.moderator, case, &file).await.is_ok());
+        // Without the reported account the case is closed already.
+        let closed: bool = sqlx::query_scalar("SELECT status = 'resolved' FROM moderation_cases WHERE id = $1")
+            .bind(case)
+            .fetch_one(&core.db)
+            .await
+            .unwrap();
+        assert_eq!(closed, !reporter_goes);
+        sqlx::query(
+            "UPDATE moderation_cases SET status = 'resolved', resolved_at = now() - interval '91 days' WHERE id = $1",
+        )
+        .bind(case)
+        .execute(&core.db)
+        .await
+        .unwrap();
+        scene.domains.admin.release_due_evidence().await.unwrap();
+        scene.domains.media.sweep().await.unwrap();
+        assert!(!scene.stored(&file).await, "the reporter goes: {reporter_goes}");
+    }
+}
+
+/// What the server can read it holds itself: a file of an ordinary message opens for the case, also once it was
+/// unsent, and by then for nobody else.
+#[tokio::test]
+async fn a_file_of_an_ordinary_message_opens_through_its_case_only() {
+    let scene = scene().await;
+    let app = &scene.app;
+    let bytes = b"%PDF-1.4 what was sent";
+    let file = upload(app, &scene.sender, "ASSET_PURPOSE_CHAT_FILE", ("a.pdf", "application/pdf"), bytes).await;
+    let file = file["id"].as_str().unwrap();
+    let direct = json!({ "userId": scene.receiver.id });
+    let direct = done(app, &scene.sender, "chat.v1.ConversationService/OpenDirect", direct).await;
+    let send = json!({ "conversationId": direct["conversation"]["id"], "clientId": Uuid::new_v4(),
+        "attachmentAssetIds": [file] });
+    let sent = done(app, &scene.sender, "chat.v1.MessageService/SendMessage", send).await;
+    let message = sent["message"]["id"].as_str().unwrap().to_owned();
+    scene.report(&message, &[]).await.unwrap();
+    let scene = Scene { message, ..scene };
+    let case = scene.case().await;
+    let unsend = json!({ "messageId": scene.message });
+    done(&scene.app, &scene.sender, "chat.v1.MessageService/DeleteMessage", unsend).await;
+    move_objects(&scene.app.core, file.parse().unwrap()).await.unwrap();
+
+    let opened = scene.opened(&scene.moderator, case).await.unwrap();
+    let shown = &opened["uploads"][0];
+    assert_eq!((&shown["assetId"], &shown["viewable"]), (&json!(file), &json!(true)), "{opened}");
+    assert!(shown["fromReporter"].is_null(), "the server held it itself: {shown}");
+    let viewed = scene.viewed(&scene.moderator, case, file).await.unwrap();
+    assert_eq!(fetched(&viewed["fileUrl"]).await.as_deref(), Some(&bytes[..]));
+    for user in [&scene.sender, &scene.receiver] {
+        let get = ask(&scene.app, user, &format!("{MEDIA}/GetAsset"), json!({ "assetId": file })).await;
+        assert_eq!(get.unwrap_err(), "ASSET_NOT_FOUND");
+    }
 }
 
 #[tokio::test]

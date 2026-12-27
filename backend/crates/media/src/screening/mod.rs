@@ -564,15 +564,18 @@ pub struct Screening {
     pub refused: bool,
 }
 
-/// The uploads any of `holders` use or keep, for the moderators of a case.
+/// The uploads any of `holders` use or keep, for the moderators of a case. Not what a secret talk
+/// stored ([`AssetRow::is_sealed`]): nobody there can open it.
 pub async fn evidence(core: &Core, holders: &[String]) -> AppResult<Vec<Evidence>> {
     // Also what was deleted: an upload that matched a known hash outlives its takedown.
     let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STORED_COLUMNS} FROM media_assets
          WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($1)) AND purged_at IS NULL
+           AND purpose <> $2
          ORDER BY id LIMIT 20"
     )))
     .bind(holders)
+    .bind(AssetPurpose::ASSET_PURPOSE_CHAT_SECRET as i32)
     .fetch_all(&core.db)
     .await?;
     let mut evidence = Vec::with_capacity(rows.len());
