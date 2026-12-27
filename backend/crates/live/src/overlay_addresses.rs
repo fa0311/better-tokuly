@@ -311,8 +311,8 @@ async fn end(tx: &mut PgConnection, access_ids: &[Uuid]) -> AppResult<()> {
     .fetch_all(&mut *tx)
     .await?;
     for address in ended {
-        let key = Key::of("overlay", address.overlay_id);
-        core_events::emit(&mut *tx, OVERLAY_ADDRESS_ENDED, key, None, &address).await?;
+        core_events::emit(&mut *tx, OVERLAY_ADDRESS_ENDED, Key::of("overlay", address.overlay_id), None, &address)
+            .await?;
     }
     Ok(())
 }
