@@ -64,6 +64,13 @@ pub async fn moved_among<'e>(executor: impl PgExecutor<'e>, user_ids: &[Uuid]) -
     Ok(moved.into_iter().collect())
 }
 
+/// Every account that moved, with the new account's actor.
+pub async fn standing<'e>(executor: impl PgExecutor<'e>) -> AppResult<Vec<(Uuid, String)>> {
+    Ok(sqlx::query_as("SELECT user_id, target_uri FROM account_moves WHERE undone_at IS NULL")
+        .fetch_all(executor)
+        .await?)
+}
+
 /// `ACCOUNT_MOVED` for an account that moved: nobody newly follows it, and it publishes nothing new.
 pub async fn ensure_not_moved<'e>(executor: impl PgExecutor<'e>, user_id: Uuid) -> AppResult<()> {
     ensure!(

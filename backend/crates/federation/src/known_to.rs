@@ -82,16 +82,23 @@ async fn write(tx: &mut PgConnection, user_id: Uuid, inboxes: &[&str]) -> AppRes
 
 /// The farewell of `user_id` was taken at `inbox`: whoever is reached there has nothing of the account any more.
 /// Other addresses stay, those of the same host too: each was sent the farewell itself and answers for itself.
-/// Unless the account is federated again by now: a farewell that was on its way when it was turned on again
-/// cannot be called back, and what was done there since (a follow) may be older or newer than its taking the
-/// farewell. Then it stays known, which costs one delivery and loses nobody.
-pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str) -> AppResult<()> {
+/// Unless the account was turned on again since that farewell (`farewell` is its delivery), whether or not it is
+/// off once more: a farewell that was on its way then cannot be called back, and what was done there since (a
+/// follow) may be older or newer than its taking the farewell. Then it stays known, which costs one delivery and
+/// loses nobody, and the farewell that is owed now answers for it.
+pub(crate) async fn gone_from(tx: &mut PgConnection, user_id: Uuid, inbox: &str, farewell: Uuid) -> AppResult<()> {
     sqlx::query(
         "DELETE FROM federation_known_to k WHERE k.user_id = $1 AND k.inbox = $2
-         AND NOT EXISTS (SELECT 1 FROM federation_accounts f WHERE f.user_id = $1 AND f.enabled)",
+         AND NOT EXISTS (SELECT 1 FROM federation_accounts f WHERE f.user_id = $1 AND f.enabled)
+         AND NOT EXISTS (
+             SELECT 1 FROM federation_deliveries taken JOIN federation_deliveries later
+               ON later.user_id = taken.user_id AND later.inbox = taken.inbox AND later.kind = 'delete_actor'
+              AND later.created_at > taken.created_at
+             WHERE taken.id = $3)",
     )
     .bind(user_id)
     .bind(inbox)
+    .bind(farewell)
     .execute(&mut *tx)
     .await?;
     Ok(())
